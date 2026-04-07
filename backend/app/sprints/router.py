@@ -1,0 +1,201 @@
+"""Sprints router: Sprint CRUD, sprint items, kanban board view."""
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.sprint import Sprint, SprintItem, SprintItemStatus
+from app.models.user import User
+from app.sprints.schemas import (
+    SprintCreate,
+    SprintItemCreate,
+    SprintItemResponse,
+    SprintItemUpdate,
+    SprintResponse,
+    SprintUpdate,
+)
+
+router = APIRouter(prefix="/sprints", tags=["迭代管理"])
+
+
+# --- Sprint CRUD ---
+
+
+@router.get("/", response_model=list[SprintResponse])
+async def list_sprints(
+    project_id: uuid.UUID | None = None,
+    skip: int = 0,
+    limit: int = 50,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = select(Sprint)
+    if project_id:
+        query = query.where(Sprint.project_id == project_id)
+    query = query.offset(skip).limit(limit)
+    result = await db.execute(query)
+    return result.scalars().all()
+
+
+@router.get("/{sprint_id}", response_model=SprintResponse)
+async def get_sprint(
+    sprint_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Sprint).where(Sprint.id == sprint_id))
+    sprint = result.scalar_one_or_none()
+    if not sprint:
+        raise HTTPException(status_code=404, detail="迭代不存在")
+    return sprint
+
+
+@router.post("/", response_model=SprintResponse, status_code=status.HTTP_201_CREATED)
+async def create_sprint(
+    data: SprintCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    sprint = Sprint(**data.model_dump())
+    db.add(sprint)
+    await db.flush()
+    await db.refresh(sprint)
+    return sprint
+
+
+@router.put("/{sprint_id}", response_model=SprintResponse)
+async def update_sprint(
+    sprint_id: uuid.UUID,
+    data: SprintUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Sprint).where(Sprint.id == sprint_id))
+    sprint = result.scalar_one_or_none()
+    if not sprint:
+        raise HTTPException(status_code=404, detail="迭代不存在")
+
+    update_data = data.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(sprint, field, value)
+
+    await db.flush()
+    await db.refresh(sprint)
+    return sprint
+
+
+@router.delete("/{sprint_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_sprint(
+    sprint_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Sprint).where(Sprint.id == sprint_id))
+    sprint = result.scalar_one_or_none()
+    if not sprint:
+        raise HTTPException(status_code=404, detail="迭代不存在")
+
+    await db.delete(sprint)
+    await db.flush()
+
+
+# --- Sprint Items ---
+
+
+@router.post("/{sprint_id}/items", response_model=SprintItemResponse, status_code=status.HTTP_201_CREATED)
+async def add_sprint_item(
+    sprint_id: uuid.UUID,
+    data: SprintItemCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Sprint).where(Sprint.id == sprint_id))
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="迭代不存在")
+
+    item = SprintItem(sprint_id=sprint_id, **data.model_dump())
+    db.add(item)
+    await db.flush()
+    await db.refresh(item)
+    return item
+
+
+@router.get("/{sprint_id}/items", response_model=list[SprintItemResponse])
+async def list_sprint_items(
+    sprint_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(SprintItem).where(SprintItem.sprint_id == sprint_id)
+    )
+    return result.scalars().all()
+
+
+@router.put("/{sprint_id}/items/{item_id}", response_model=SprintItemResponse)
+async def update_sprint_item(
+    sprint_id: uuid.UUID,
+    item_id: uuid.UUID,
+    data: SprintItemUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(SprintItem).where(
+            SprintItem.id == item_id, SprintItem.sprint_id == sprint_id
+        )
+    )
+    item = result.scalar_one_or_none()
+    if not item:
+        raise HTTPException(status_code=404, detail="迭代事项不存在")
+
+    update_data = data.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(item, field, value)
+
+    await db.flush()
+    await db.refresh(item)
+    return item
+
+
+@router.delete("/{sprint_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_sprint_item(
+    sprint_id: uuid.UUID,
+    item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(SprintItem).where(
+            SprintItem.id == item_id, SprintItem.sprint_id == sprint_id
+        )
+    )
+    item = result.scalar_one_or_none()
+    if not item:
+        raise HTTPException(status_code=404, detail="迭代事项不存在")
+
+    await db.delete(item)
+    await db.flush()
+
+
+@router.get("/{sprint_id}/board")
+async def get_board(
+    sprint_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Kanban board view: items grouped by status."""
+    result = await db.execute(
+        select(SprintItem).where(SprintItem.sprint_id == sprint_id)
+    )
+    items = result.scalars().all()
+
+    board: dict[str, list] = {s.value: [] for s in SprintItemStatus}
+    for item in items:
+        board[item.status.value].append(SprintItemResponse.model_validate(item))
+
+    return {"sprint_id": sprint_id, "board": board}

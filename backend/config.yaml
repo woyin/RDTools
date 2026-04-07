@@ -1,0 +1,35 @@
+app:
+  name: "RDTools"
+  version: "0.1.0"
+  debug: true
+  secret_key: "change-this-to-a-secure-random-string"
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:5173"
+
+database:
+  url: "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
+  echo: false
+  pool_size: 10
+
+auth:
+  provider: "microsoft"
+  microsoft:
+    client_id: "your-microsoft-client-id"
+    client_secret: "your-microsoft-client-secret"
+    tenant_id: "your-microsoft-tenant-id"
+    redirect_uri: "http://localhost:8000/api/v1/auth/microsoft/callback"
+  jwt_secret: "change-this-to-a-secure-jwt-secret"
+  jwt_algorithm: "HS256"
+  jwt_expire_minutes: 1440
+
+ai:
+  default_provider: "openai"
+  providers:
+    openai:
+      api_base: "https://gateway.example.invalid/v1"
+      api_key: "5d855ac1-af55-49fc-8f1e-8278d0dd10cf"
+      model: "gpt-5.4"
+    google:
+      api_key: "your-google-api-key"
+      model: "gemini-2.5-pro"

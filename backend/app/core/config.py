@@ -1,0 +1,86 @@
+"""Configuration module for RDTools backend."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings
+
+
+class MicrosoftAuthConfig(BaseModel):
+    client_id: str = "your-microsoft-client-id"
+    client_secret: str = "your-microsoft-client-secret"
+    tenant_id: str = "your-microsoft-tenant-id"
+    redirect_uri: str = "http://localhost:8000/api/v1/auth/microsoft/callback"
+
+
+class AuthConfig(BaseModel):
+    provider: str = "microsoft"
+    microsoft: MicrosoftAuthConfig = MicrosoftAuthConfig()
+    jwt_secret: str = "change-this-to-a-secure-jwt-secret"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 1440
+
+
+class DatabaseConfig(BaseModel):
+    url: str = "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
+    echo: bool = False
+    pool_size: int = 10
+
+
+class OpenAIProviderConfig(BaseModel):
+    api_base: str = "https://gateway.example.invalid/v1"
+    api_key: str = ""
+    model: str = "gpt-5.4"
+
+
+class GoogleProviderConfig(BaseModel):
+    api_key: str = ""
+    model: str = "gemini-2.5-pro"
+
+
+class AIProvidersConfig(BaseModel):
+    openai: OpenAIProviderConfig = OpenAIProviderConfig()
+    google: GoogleProviderConfig = GoogleProviderConfig()
+
+
+class AIConfig(BaseModel):
+    default_provider: str = "openai"
+    providers: AIProvidersConfig = AIProvidersConfig()
+
+
+class AppConfig(BaseModel):
+    name: str = "RDTools"
+    version: str = "0.1.0"
+    debug: bool = True
+    secret_key: str = "change-this-to-a-secure-random-string"
+    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+
+
+def _load_yaml_config() -> dict[str, Any]:
+    config_path = Path(__file__).parent.parent.parent / "config.yaml"
+    if config_path.exists():
+        with open(config_path, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    return {}
+
+
+class Settings(BaseSettings):
+    app: AppConfig = AppConfig()
+    database: DatabaseConfig = DatabaseConfig()
+    auth: AuthConfig = AuthConfig()
+    ai: AIConfig = AIConfig()
+
+    model_config = {"env_prefix": "RDTOOLS_", "env_nested_delimiter": "__"}
+
+    @classmethod
+    def from_yaml(cls) -> "Settings":
+        yaml_data = _load_yaml_config()
+        return cls(**yaml_data)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings.from_yaml()

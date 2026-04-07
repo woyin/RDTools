@@ -1,0 +1,58 @@
+"""TestCase Pydantic schemas."""
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from app.models.test_case import TestCasePriority, TestCaseStatus, TestCaseType
+
+
+class TestCaseCreate(BaseModel):
+    project_id: uuid.UUID
+    requirement_id: uuid.UUID | None = None
+    title: str
+    description: str | None = None
+    preconditions: str | None = None
+    steps: str | None = None
+    expected_result: str | None = None
+    priority: TestCasePriority = TestCasePriority.medium
+    type: TestCaseType = TestCaseType.functional
+    assignee_id: uuid.UUID | None = None
+
+
+class TestCaseUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    preconditions: str | None = None
+    steps: str | None = None
+    expected_result: str | None = None
+    priority: TestCasePriority | None = None
+    status: TestCaseStatus | None = None
+    type: TestCaseType | None = None
+    assignee_id: uuid.UUID | None = None
+
+
+class TestCaseResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    requirement_id: uuid.UUID | None = None
+    title: str
+    description: str | None = None
+    preconditions: str | None = None
+    steps: str | None = None
+    expected_result: str | None = None
+    priority: TestCasePriority
+    status: TestCaseStatus
+    type: TestCaseType
+    assignee_id: uuid.UUID | None = None
+    ai_generated: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TestCaseGenerateRequest(BaseModel):
+    requirement_id: uuid.UUID
+    test_type: TestCaseType = TestCaseType.functional
