@@ -1,0 +1,82 @@
+"""Comments router: list, create, delete."""
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.comments.schemas import CommentCreate, CommentResponse
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.comment import Comment
+from app.models.user import User
+
+router = APIRouter(prefix="/comments", tags=["comments"])
+
+
+def _to_response(comment: Comment) -> CommentResponse:
+    return CommentResponse(
+        id=comment.id,
+        entity_type=comment.entity_type,
+        entity_id=comment.entity_id,
+        author_id=comment.author_id,
+        content=comment.content,
+        parent_id=comment.parent_id,
+        created_at=comment.created_at,
+        author_name=comment.author.full_name or comment.author.username
+        if comment.author
+        else None,
+    )
+
+
+@router.get("/", response_model=list[CommentResponse])
+async def list_comments(
+    entity_type: str,
+    entity_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Comment)
+        .where(Comment.entity_type == entity_type, Comment.entity_id == entity_id)
+        .order_by(Comment.created_at)
+    )
+    return [_to_response(c) for c in result.scalars().all()]
+
+
+@router.post("/", response_model=CommentResponse, status_code=status.HTTP_201_CREATED)
+async def create_comment(
+    data: CommentCreate,
+    entity_type: str,
+    entity_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    comment = Comment(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        author_id=current_user.id,
+        content=data.content,
+        parent_id=data.parent_id,
+    )
+    db.add(comment)
+    await db.flush()
+    await db.refresh(comment)
+    return _to_response(comment)
+
+
+@router.delete("/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_comment(
+    comment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Comment).where(Comment.id == comment_id))
+    comment = result.scalar_one_or_none()
+    if not comment:
+        raise HTTPException(status_code=404, detail="评论不存在")
+    if comment.author_id != current_user.id:
+        raise HTTPException(status_code=403, detail="只能删除自己的评论")
+    await db.delete(comment)
+    await db.flush()

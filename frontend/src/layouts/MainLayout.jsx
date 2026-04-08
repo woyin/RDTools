@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FolderKanban, FileText, TestTube2, Zap, Bot, Settings, LogOut, User } from 'lucide-react';
+import { LayoutDashboard, FolderKanban, FileText, TestTube2, Zap, Bot, BookOpen, GitBranch, Users, Settings, LogOut, User } from 'lucide-react';
 
 const navigation = [
   { name: '仪表盘', href: '/', icon: LayoutDashboard },
@@ -7,6 +7,9 @@ const navigation = [
   { name: '需求管理', href: '/requirements', icon: FileText },
   { name: '测试管理', href: '/test-cases', icon: TestTube2 },
   { name: '迭代管理', href: '/sprints', icon: Zap },
+  { name: '知识库', href: '/wiki', icon: BookOpen },
+  { name: '代码仓库', href: '/repos', icon: GitBranch },
+  { name: '团队管理', href: '/team', icon: Users },
   { name: 'AI助手', href: '/ai', icon: Bot },
 ];
 
@@ -16,6 +19,9 @@ const pageTitles = {
   '/requirements': '需求管理',
   '/test-cases': '测试管理',
   '/sprints': '迭代管理',
+  '/wiki': '知识库',
+  '/repos': '代码仓库',
+  '/team': '团队管理',
   '/ai': 'AI助手',
 };
 

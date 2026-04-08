@@ -17,9 +17,7 @@ settings = get_settings()
 
 @router.post("/login", response_model=TokenResponse)
 async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(User).where(User.username == request.username)
-    )
+    result = await db.execute(select(User).where(User.username == request.username))
     user = result.scalar_one_or_none()
 
     if not user or not user.hashed_password:
@@ -39,7 +37,9 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     return TokenResponse(access_token=access_token)
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
+)
 async def register(request: UserCreate, db: AsyncSession = Depends(get_db)):
     # Check if username already exists
     result = await db.execute(
@@ -58,7 +58,7 @@ async def register(request: UserCreate, db: AsyncSession = Depends(get_db)):
         email=request.email,
         hashed_password=get_password_hash(request.password),
         full_name=request.full_name,
-        role=request.role,
+        role=User.role.default.arg,
     )
     db.add(user)
     await db.flush()

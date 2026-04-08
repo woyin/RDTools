@@ -23,7 +23,9 @@ from app.requirements.schemas import (
 router = APIRouter(prefix="/requirements", tags=["需求管理"])
 
 
-def _build_tree(requirements: list[Requirement], parent_id: uuid.UUID | None = None) -> list[dict]:
+def _build_tree(
+    requirements: list[Requirement], parent_id: uuid.UUID | None = None
+) -> list[RequirementTreeResponse]:
     """Build tree structure from flat requirement list."""
     tree = []
     for req in requirements:
@@ -34,7 +36,9 @@ def _build_tree(requirements: list[Requirement], parent_id: uuid.UUID | None = N
     return tree
 
 
-@router.get("/", response_model=list[RequirementResponse] | list[RequirementTreeResponse])
+@router.get(
+    "/", response_model=list[RequirementResponse] | list[RequirementTreeResponse]
+)
 async def list_requirements(
     project_id: uuid.UUID,
     tree: bool = Query(False, description="以树形结构返回"),
@@ -68,7 +72,9 @@ async def get_requirement(
     return requirement
 
 
-@router.post("/", response_model=RequirementResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/", response_model=RequirementResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_requirement(
     data: RequirementCreate,
     db: AsyncSession = Depends(get_db),

@@ -18,9 +18,9 @@ export default function Login() {
       localStorage.setItem('token', res.data.access_token);
       navigate('/');
     } catch (err) {
-      // Dev fallback: use mock token
-      localStorage.setItem('token', 'mock-token-dev');
-      navigate('/');
+      const detail = err.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : '登录失败，请检查用户名和密码');
+      localStorage.removeItem('token');
     } finally {
       setLoading(false);
     }

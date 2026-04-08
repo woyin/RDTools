@@ -25,3 +25,15 @@ Thumbs.db
 
 # uv
 uv.lock
+
+# Database
+*.db
+
+# Git repo cache
+repo_cache/
+
+# Ruff
+.ruff_cache/
+
+# Pytest
+.pytest_cache/

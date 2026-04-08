@@ -17,11 +17,21 @@ from app.models.sprint import (
 )
 from app.models.test_case import TestCase, TestCasePriority, TestCaseStatus, TestCaseType
 from app.models.user import User, UserRole
+from app.models.wiki import WikiComment, WikiPage, WikiPageVersion, WikiSpace
+from app.models.comment import Comment
+from app.models.activity import ActivityLog
+from app.models.team import MemberRole, ProjectMember
+from app.models.repository import Repository
 
 __all__ = [
+    "ActivityLog",
     "BaseModelMixin",
+    "Comment",
+    "MemberRole",
     "Project",
+    "ProjectMember",
     "ProjectStatus",
+    "Repository",
     "Requirement",
     "RequirementPriority",
     "RequirementStatus",
@@ -37,4 +47,8 @@ __all__ = [
     "TestCaseType",
     "User",
     "UserRole",
+    "WikiComment",
+    "WikiPage",
+    "WikiPageVersion",
+    "WikiSpace",
 ]

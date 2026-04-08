@@ -9,11 +9,17 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-engine = create_async_engine(
-    settings.database.url,
-    echo=settings.database.echo,
-    pool_size=settings.database.pool_size,
-)
+_is_sqlite = settings.database.url.startswith("sqlite")
+
+_engine_kwargs: dict = {
+    "echo": settings.database.echo,
+}
+if _is_sqlite:
+    _engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    _engine_kwargs["pool_size"] = settings.database.pool_size
+
+engine = create_async_engine(settings.database.url, **_engine_kwargs)
 
 async_session = async_sessionmaker(
     engine,
@@ -24,6 +30,12 @@ async_session = async_sessionmaker(
 
 class Base(DeclarativeBase):
     pass
+
+
+async def init_db() -> None:
+    """Create all tables (used for SQLite dev/testing)."""
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

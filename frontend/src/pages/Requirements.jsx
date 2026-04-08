@@ -39,23 +39,28 @@ const mockRequirements = [
   },
 ];
 
-const typeConfig = {
-  '业务需求': 'bg-blue-100 text-blue-700',
-  '干系人需求': 'bg-purple-100 text-purple-700',
-  '功能需求': 'bg-green-100 text-green-700',
-  '非功能需求': 'bg-orange-100 text-orange-700',
-  '约束': 'bg-red-100 text-red-700',
-};
+const requirementTypeOptions = [
+  { value: 'business', label: '业务需求', className: 'bg-blue-100 text-blue-700' },
+  { value: 'stakeholder', label: '干系人需求', className: 'bg-purple-100 text-purple-700' },
+  { value: 'functional', label: '功能需求', className: 'bg-green-100 text-green-700' },
+  { value: 'non_functional', label: '非功能需求', className: 'bg-orange-100 text-orange-700' },
+  { value: 'constraint', label: '约束', className: 'bg-red-100 text-red-700' },
+];
 
-const statusConfig = {
-  '草稿': 'bg-gray-100 text-gray-600',
-  '评审中': 'bg-yellow-100 text-yellow-700',
-  '已批准': 'bg-green-100 text-green-700',
-  '进行中': 'bg-blue-100 text-blue-700',
-  '已实现': 'bg-purple-100 text-purple-700',
-  '已验证': 'bg-teal-100 text-teal-700',
-  '已拒绝': 'bg-red-100 text-red-700',
-};
+const requirementStatusOptions = [
+  { value: 'draft', label: '草稿', className: 'bg-gray-100 text-gray-600' },
+  { value: 'under_review', label: '评审中', className: 'bg-yellow-100 text-yellow-700' },
+  { value: 'approved', label: '已批准', className: 'bg-green-100 text-green-700' },
+  { value: 'in_progress', label: '进行中', className: 'bg-blue-100 text-blue-700' },
+  { value: 'implemented', label: '已实现', className: 'bg-purple-100 text-purple-700' },
+  { value: 'verified', label: '已验证', className: 'bg-teal-100 text-teal-700' },
+  { value: 'rejected', label: '已拒绝', className: 'bg-red-100 text-red-700' },
+];
+
+const typeConfig = Object.fromEntries(requirementTypeOptions.map((option) => [option.value, option.className]));
+const typeLabels = Object.fromEntries(requirementTypeOptions.map((option) => [option.value, option.label]));
+const statusConfig = Object.fromEntries(requirementStatusOptions.map((option) => [option.value, option.className]));
+const statusLabels = Object.fromEntries(requirementStatusOptions.map((option) => [option.value, option.label]));
 
 const priorityConfig = {
   high: { label: '高', color: 'text-red-500', dot: 'bg-red-500' },
@@ -87,13 +92,14 @@ function RequirementRow({ req, level = 0, onSelect, onAiAction }) {
         <span className="flex-1 text-sm font-medium text-gray-800 cursor-pointer hover:text-indigo-600" onClick={() => onSelect(req)}>
           {req.title}
         </span>
-
+ 
         <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[req.type] || 'bg-gray-100 text-gray-600'}`}>
-          {req.type}
+          {typeLabels[req.type] || req.type}
         </span>
         <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[req.status] || 'bg-gray-100 text-gray-600'}`}>
-          {req.status}
+          {statusLabels[req.status] || req.status}
         </span>
+
 
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
@@ -135,12 +141,14 @@ export default function Requirements() {
   const [searchQuery, setSearchQuery] = useState('');
   const [aiResult, setAiResult] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
-  const [formData, setFormData] = useState({ title: '', type: '功能需求', priority: 'medium', description: '', parent_id: null });
+  const [formData, setFormData] = useState({ title: '', type: 'functional', priority: 'medium', description: '', parent_id: null });
 
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await requirementsApi.list(null, true);
+        const projectId = localStorage.getItem('selectedProjectId');
+        if (!projectId) return;
+        const res = await requirementsApi.list(projectId, true);
         if (res.data?.length) setRequirements(res.data);
       } catch {}
     };
@@ -157,7 +165,7 @@ export default function Requirements() {
   const handleCreate = () => {
     setSelectedReq(null);
     setPanelMode('create');
-    setFormData({ title: '', type: '功能需求', priority: 'medium', description: '', parent_id: null });
+    setFormData({ title: '', type: 'functional', priority: 'medium', description: '', parent_id: null });
     setShowPanel(true);
     setAiResult(null);
   };
@@ -165,13 +173,18 @@ export default function Requirements() {
   const handleSave = async () => {
     try {
       if (panelMode === 'create') {
-        await requirementsApi.create(formData);
+        const projectId = localStorage.getItem('selectedProjectId');
+        if (!projectId) {
+          setShowPanel(false);
+          return;
+        }
+        await requirementsApi.create({ ...formData, project_id: projectId });
       } else {
         await requirementsApi.update(selectedReq.id, formData);
       }
     } catch {
       if (panelMode === 'create') {
-        const newReq = { ...formData, id: Date.now(), children: [], status: '草稿' };
+        const newReq = { ...formData, id: Date.now(), children: [], status: 'draft' };
         setRequirements([...requirements, newReq]);
       }
     }
@@ -187,9 +200,16 @@ export default function Requirements() {
 
     const actionLabels = { clarify: 'AI澄清', split: 'AI拆分', brainstorm: 'AI头脑风暴' };
     try {
+      const requirementText = `${req.title}\n${req.description || ''}`.trim();
       const apiCall = action === 'clarify' ? aiApi.clarify : action === 'split' ? aiApi.split : aiApi.brainstorm;
-      const res = await apiCall({ requirement_id: req.id, title: req.title, description: req.description });
-      setAiResult({ type: action, label: actionLabels[action], content: res.data });
+      const payload = action === 'clarify'
+        ? { requirement_text: requirementText }
+        : action === 'split'
+          ? { requirement_text: requirementText, requirement_type: req.type || 'functional' }
+          : { requirement_text: requirementText, context: req.description || '' };
+      const res = await apiCall(payload);
+      const content = res.data?.content || res.data?.suggestions || res.data;
+      setAiResult({ type: action, label: actionLabels[action], content: typeof content === 'string' ? content : JSON.stringify(content, null, 2) });
     } catch {
       const mockResults = {
         clarify: `**需求澄清分析 - ${req.title}**\n\n1. **目标用户**: 需要明确主要使用角色\n2. **边界条件**: 建议补充异常处理流程\n3. **验收标准**: 建议增加可量化的验收指标\n4. **依赖关系**: 需确认与其他模块的接口约定`,
@@ -237,7 +257,7 @@ export default function Requirements() {
         {/* Type Legend */}
         <div className="flex items-center gap-3 mb-4 flex-wrap">
           {Object.entries(typeConfig).map(([type, cls]) => (
-            <span key={type} className={`text-xs px-2 py-0.5 rounded-full ${cls}`}>{type}</span>
+            <span key={type} className={`text-xs px-2 py-0.5 rounded-full ${cls}`}>{typeLabels[type] || type}</span>
           ))}
         </div>
 
@@ -273,8 +293,8 @@ export default function Requirements() {
                 <div>
                   <h4 className="text-lg font-semibold text-gray-800">{selectedReq.title}</h4>
                   <div className="flex items-center gap-2 mt-2">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[selectedReq.type]}`}>{selectedReq.type}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[selectedReq.status]}`}>{selectedReq.status}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[selectedReq.type]}`}>{typeLabels[selectedReq.type] || selectedReq.type}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[selectedReq.status]}`}>{statusLabels[selectedReq.status] || selectedReq.status}</span>
                     <span className={`text-xs font-medium ${priorityConfig[selectedReq.priority]?.color}`}>
                       优先级: {priorityConfig[selectedReq.priority]?.label}
                     </span>
@@ -286,7 +306,7 @@ export default function Requirements() {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => { setPanelMode('edit'); setFormData({ title: selectedReq.title, type: selectedReq.type, priority: selectedReq.priority, description: selectedReq.description }); }}
+                    onClick={() => { setPanelMode('edit'); setFormData({ title: selectedReq.title, type: selectedReq.type, priority: selectedReq.priority, description: selectedReq.description, parent_id: selectedReq.parent_id || null }); }}
                     className="flex-1 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
                   >
                     编辑
@@ -342,7 +362,7 @@ export default function Requirements() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">类型</label>
                   <select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm">
-                    {Object.keys(typeConfig).map((t) => <option key={t} value={t}>{t}</option>)}
+                    {requirementTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </div>
                 <div>

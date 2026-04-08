@@ -6,13 +6,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.activity.router import router as activities_router
 from app.ai.router import router as ai_router
 from app.auth.router import router as auth_router
+from app.comments.router import router as comments_router
 from app.core.config import get_settings
+from app.git.router import router as git_router
 from app.projects.router import router as projects_router
 from app.requirements.router import router as requirements_router
 from app.sprints.router import router as sprints_router
+from app.teams.router import router as teams_router
 from app.testing.router import router as testing_router
+from app.wiki.router import router as wiki_router
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -20,6 +25,10 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import app.models  # noqa: F401 — register all models
+    from app.core.database import init_db
+
+    await init_db()
     logger.info("RDTools API started")
     yield
     logger.info("RDTools API shutting down")
@@ -48,6 +57,11 @@ app.include_router(requirements_router, prefix=API_PREFIX)
 app.include_router(testing_router, prefix=API_PREFIX)
 app.include_router(sprints_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)
+app.include_router(comments_router, prefix=API_PREFIX)
+app.include_router(activities_router, prefix=API_PREFIX)
+app.include_router(teams_router, prefix=API_PREFIX)
+app.include_router(git_router, prefix=API_PREFIX)
+app.include_router(wiki_router, prefix=API_PREFIX)
 
 
 @app.get("/health")

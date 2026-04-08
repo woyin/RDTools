@@ -1,0 +1,18 @@
+{
+  "exclude": [
+    "**/.venv",
+    "**/.venv/**",
+    "**/__pycache__",
+    "frontend/node_modules",
+    "frontend/dist"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "backend",
+      "extraPaths": ["backend"],
+      "venvPath": "backend",
+      "venv": ".venv",
+      "pythonVersion": "3.14"
+    }
+  ]
+}

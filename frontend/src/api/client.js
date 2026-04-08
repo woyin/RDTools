@@ -76,3 +76,52 @@ export const authApi = {
   register: (data) => api.post('/auth/register', data),
   me: () => api.get('/auth/me'),
 };
+
+export const wikiApi = {
+  listSpaces: (projectId) => api.get('/wiki/spaces', { params: { project_id: projectId } }),
+  createSpace: (data) => api.post('/wiki/spaces', data),
+  getSpace: (id) => api.get(`/wiki/spaces/${id}`),
+  updateSpace: (id, data) => api.put(`/wiki/spaces/${id}`, data),
+  deleteSpace: (id) => api.delete(`/wiki/spaces/${id}`),
+  listPages: (spaceId) => api.get('/wiki/pages', { params: { space_id: spaceId } }),
+  getPageTree: (spaceId) => api.get('/wiki/pages/tree', { params: { space_id: spaceId } }),
+  createPage: (data) => api.post('/wiki/pages', data),
+  getPage: (id) => api.get(`/wiki/pages/${id}`),
+  updatePage: (id, data) => api.put(`/wiki/pages/${id}`, data),
+  deletePage: (id) => api.delete(`/wiki/pages/${id}`),
+  getVersions: (pageId) => api.get(`/wiki/pages/${pageId}/versions`),
+  getVersion: (pageId, versionId) => api.get(`/wiki/pages/${pageId}/versions/${versionId}`),
+  getComments: (pageId) => api.get(`/wiki/pages/${pageId}/comments`),
+  addComment: (pageId, data) => api.post(`/wiki/pages/${pageId}/comments`, data),
+  deleteComment: (commentId) => api.delete(`/wiki/comments/${commentId}`),
+  search: (q, projectId) => api.get('/wiki/search', { params: { q, project_id: projectId } }),
+};
+
+export const commentsApi = {
+  list: (entityType, entityId) => api.get('/comments', { params: { entity_type: entityType, entity_id: entityId } }),
+  create: (entityType, entityId, data) => api.post('/comments', data, { params: { entity_type: entityType, entity_id: entityId } }),
+  delete: (id) => api.delete(`/comments/${id}`),
+};
+
+export const activitiesApi = {
+  list: (projectId, limit = 20) => api.get('/activities', { params: { project_id: projectId, limit } }),
+};
+
+export const teamsApi = {
+  listMembers: (projectId) => api.get(`/teams/projects/${projectId}/members`),
+  addMember: (projectId, data) => api.post(`/teams/projects/${projectId}/members`, data),
+  updateMember: (projectId, userId, data) => api.put(`/teams/projects/${projectId}/members/${userId}`, data),
+  removeMember: (projectId, userId) => api.delete(`/teams/projects/${projectId}/members/${userId}`),
+  listUsers: () => api.get('/teams/users'),
+};
+
+export const reposApi = {
+  list: (projectId) => api.get('/repos', { params: { project_id: projectId } }),
+  create: (data) => api.post('/repos', data),
+  get: (id) => api.get(`/repos/${id}`),
+  update: (id, data) => api.put(`/repos/${id}`, data),
+  delete: (id) => api.delete(`/repos/${id}`),
+  getCommits: (id, ref, path, limit = 20) => api.get(`/repos/${id}/commits`, { params: { ref, path, limit } }),
+  getTree: (id, ref, path) => api.get(`/repos/${id}/tree`, { params: { ref, path } }),
+  getBlob: (id, ref, path) => api.get(`/repos/${id}/blob`, { params: { ref, path } }),
+};

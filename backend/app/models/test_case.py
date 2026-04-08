@@ -1,14 +1,22 @@
 """TestCase model."""
 
+from __future__ import annotations
+
 import enum
 import uuid
 
-from sqlalchemy import Boolean, Enum, ForeignKey, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.types import GUID
 from app.models.base import BaseModelMixin
+
+if TYPE_CHECKING:
+    from app.models.requirement import Requirement
+    from app.models.user import User
 
 
 class TestCasePriority(str, enum.Enum):
@@ -40,31 +48,31 @@ class TestCase(BaseModelMixin, Base):
     __tablename__ = "test_cases"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False
     )
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("requirements.id"), nullable=True
+        GUID(), ForeignKey("requirements.id"), nullable=True
     )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     preconditions: Mapped[str | None] = mapped_column(Text, nullable=True)
     steps: Mapped[str | None] = mapped_column(Text, nullable=True)
     expected_result: Mapped[str | None] = mapped_column(Text, nullable=True)
-    priority: Mapped[TestCasePriority] = mapped_column(
-        Enum(TestCasePriority), default=TestCasePriority.medium
+    priority: Mapped[str] = mapped_column(
+        String(50), default=TestCasePriority.medium.value
     )
-    status: Mapped[TestCaseStatus] = mapped_column(
-        Enum(TestCaseStatus), default=TestCaseStatus.draft
+    status: Mapped[str] = mapped_column(
+        String(50), default=TestCaseStatus.draft.value
     )
-    type: Mapped[TestCaseType] = mapped_column(
-        Enum(TestCaseType), default=TestCaseType.functional
+    type: Mapped[str] = mapped_column(
+        String(50), default=TestCaseType.functional.value
     )
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True
     )
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    requirement: Mapped["Requirement | None"] = relationship(  # noqa: F821
+    requirement: Mapped["Requirement | None"] = relationship(
         back_populates="test_cases", lazy="selectin"
     )
-    assignee: Mapped["User | None"] = relationship(lazy="selectin")  # noqa: F821
+    assignee: Mapped["User | None"] = relationship(lazy="selectin")

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FolderKanban, FileText, TestTube2, Zap, ArrowRight, Clock } from 'lucide-react';
-import { projectsApi, requirementsApi } from '../api/client';
+import { FolderKanban, FileText, TestTube2, Zap, ArrowRight, Clock, Activity, Users, BookOpen, GitBranch, Plus } from 'lucide-react';
+import { projectsApi, requirementsApi, activitiesApi } from '../api/client';
 
 const mockProjects = [
   { id: 1, name: '智能客服系统', key: 'ICS', status: '进行中', updated_at: '2024-01-15' },
@@ -16,6 +16,15 @@ const mockRequirements = [
   { id: 4, title: '支持多租户架构', type: '约束', status: '草稿', priority: 'low', project_name: '移动办公APP' },
 ];
 
+const mockActivities = [
+  { id: 1, action: 'created', entity_type: 'requirement', entity_title: '用户登录功能优化', user_name: '张三', created_at: '2024-01-15T10:30:00' },
+  { id: 2, action: 'updated', entity_type: 'sprint', entity_title: 'Sprint 5', user_name: '李四', created_at: '2024-01-15T09:15:00' },
+  { id: 3, action: 'commented', entity_type: 'requirement', entity_title: '数据导出支持Excel格式', user_name: '王五', created_at: '2024-01-14T16:45:00' },
+  { id: 4, action: 'status_changed', entity_type: 'test_case', entity_title: '登录接口压力测试', user_name: '赵六', created_at: '2024-01-14T14:20:00' },
+  { id: 5, action: 'created', entity_type: 'wiki_page', entity_title: 'API接口文档', user_name: '张三', created_at: '2024-01-14T11:00:00' },
+  { id: 6, action: 'updated', entity_type: 'requirement', entity_title: '系统响应时间小于2秒', user_name: '李四', created_at: '2024-01-13T17:30:00' },
+];
+
 const statusColors = {
   '进行中': 'bg-blue-100 text-blue-700',
   '规划中': 'bg-yellow-100 text-yellow-700',
@@ -28,10 +37,28 @@ const statusColors = {
 const priorityLabels = { high: '高', medium: '中', low: '低' };
 const priorityColors = { high: 'text-red-500', medium: 'text-yellow-500', low: 'text-green-500' };
 
+const actionLabels = {
+  created: '创建了',
+  updated: '更新了',
+  deleted: '删除了',
+  commented: '评论了',
+  status_changed: '变更了状态',
+};
+
+const entityLabels = {
+  requirement: '需求',
+  sprint: '迭代',
+  test_case: '测试用例',
+  wiki_page: '文档',
+  project: '项目',
+  sprint_item: '任务',
+};
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState(mockProjects);
   const [requirements, setRequirements] = useState(mockRequirements);
+  const [activities, setActivities] = useState(mockActivities);
   const [stats, setStats] = useState({ projects: 12, requirements: 48, testCases: 156, sprints: 3 });
 
   useEffect(() => {
@@ -44,6 +71,10 @@ export default function Dashboard() {
         const reqRes = await requirementsApi.list();
         if (reqRes.data?.length) setRequirements(reqRes.data.slice(0, 5));
       } catch {}
+      try {
+        const actRes = await activitiesApi.list(null, 10);
+        if (actRes.data?.length) setActivities(actRes.data.slice(0, 8));
+      } catch {}
     };
     loadData();
   }, []);
@@ -54,6 +85,24 @@ export default function Dashboard() {
     { label: '待测用例', value: stats.testCases, icon: TestTube2, color: 'bg-orange-500', bgColor: 'bg-orange-50' },
     { label: '进行中迭代', value: stats.sprints, icon: Zap, color: 'bg-green-500', bgColor: 'bg-green-50' },
   ];
+
+  const quickActions = [
+    { label: '新建需求', icon: FileText, onClick: () => navigate('/requirements'), color: 'text-purple-600 bg-purple-50 hover:bg-purple-100' },
+    { label: '写文档', icon: BookOpen, onClick: () => navigate('/wiki'), color: 'text-blue-600 bg-blue-50 hover:bg-blue-100' },
+    { label: '管理迭代', icon: Zap, onClick: () => navigate('/sprints'), color: 'text-green-600 bg-green-50 hover:bg-green-100' },
+    { label: '代码仓库', icon: GitBranch, onClick: () => navigate('/repos'), color: 'text-orange-600 bg-orange-50 hover:bg-orange-100' },
+  ];
+
+  const formatTime = (dateStr) => {
+    const d = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now - d;
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 60) return `${diffMin}分钟前`;
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour}小时前`;
+    return d.toLocaleDateString('zh-CN');
+  };
 
   return (
     <div className="space-y-6">
@@ -74,7 +123,24 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Quick Actions */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h3 className="font-semibold text-gray-800 mb-3">快捷操作</h3>
+        <div className="flex gap-3 flex-wrap">
+          {quickActions.map((action) => (
+            <button
+              key={action.label}
+              onClick={action.onClick}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${action.color}`}
+            >
+              <action.icon className="w-4 h-4" />
+              {action.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent Projects */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100">
           <div className="flex items-center justify-between p-5 border-b border-gray-100">
@@ -139,6 +205,39 @@ export default function Dashboard() {
                 <span className={`text-xs px-2 py-1 rounded-full ${statusColors[req.status] || 'bg-gray-100 text-gray-600'}`}>
                   {req.status}
                 </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Activity Timeline */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+          <div className="flex items-center justify-between p-5 border-b border-gray-100">
+            <h3 className="font-semibold text-gray-800 flex items-center gap-2">
+              <Activity className="w-4 h-4 text-indigo-500" />
+              动态
+            </h3>
+          </div>
+          <div className="divide-y divide-gray-50 max-h-80 overflow-auto">
+            {activities.map((act) => (
+              <div key={act.id} className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-xs font-bold text-indigo-600">
+                      {(act.user_name || '?')[0]}
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-700">
+                      <span className="font-medium">{act.user_name}</span>
+                      {' '}{actionLabels[act.action] || act.action}{' '}
+                      <span className="text-gray-400">{entityLabels[act.entity_type] || act.entity_type}</span>
+                      {' '}
+                      <span className="font-medium text-indigo-600 truncate">{act.entity_title}</span>
+                    </p>
+                    <p className="text-xs text-gray-400 mt-0.5">{formatTime(act.created_at)}</p>
+                  </div>
+                </div>
               </div>
             ))}
           </div>

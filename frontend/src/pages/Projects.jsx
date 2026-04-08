@@ -12,18 +12,25 @@ const mockProjects = [
   { id: 6, name: 'IoT监控系统', key: 'IOT', status: '已归档', description: '物联网设备监控和管理平台', created_at: '2023-06-01', updated_at: '2023-12-20' },
 ];
 
+const projectStatusOptions = [
+  { value: 'active', label: '进行中' },
+  { value: 'completed', label: '已完成' },
+  { value: 'archived', label: '已归档' },
+];
+
 const statusColors = {
-  '规划中': 'bg-yellow-100 text-yellow-700',
-  '进行中': 'bg-blue-100 text-blue-700',
-  '已完成': 'bg-green-100 text-green-700',
-  '已归档': 'bg-gray-100 text-gray-500',
+  active: 'bg-blue-100 text-blue-700',
+  completed: 'bg-green-100 text-green-700',
+  archived: 'bg-gray-100 text-gray-500',
 };
+
+const statusLabels = Object.fromEntries(projectStatusOptions.map((option) => [option.value, option.label]));
 
 export default function Projects() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState(mockProjects);
   const [showModal, setShowModal] = useState(false);
-  const [newProject, setNewProject] = useState({ name: '', key: '', description: '', status: '规划中' });
+  const [newProject, setNewProject] = useState({ name: '', key: '', description: '', status: 'active' });
 
   useEffect(() => {
     const load = async () => {
@@ -45,7 +52,7 @@ export default function Projects() {
       setProjects([mock, ...projects]);
     }
     setShowModal(false);
-    setNewProject({ name: '', key: '', description: '', status: '规划中' });
+    setNewProject({ name: '', key: '', description: '', status: 'active' });
   };
 
   return (
@@ -82,7 +89,7 @@ export default function Projects() {
                 </div>
               </div>
               <span className={`text-xs px-2 py-1 rounded-full font-medium ${statusColors[project.status] || 'bg-gray-100 text-gray-600'}`}>
-                {project.status}
+                {statusLabels[project.status] || project.status}
               </span>
             </div>
             <p className="text-sm text-gray-500 mb-4 line-clamp-2">{project.description}</p>
@@ -144,10 +151,9 @@ export default function Projects() {
                   onChange={(e) => setNewProject({ ...newProject, status: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                 >
-                  <option value="规划中">规划中</option>
-                  <option value="进行中">进行中</option>
-                  <option value="已完成">已完成</option>
-                  <option value="已归档">已归档</option>
+                  {projectStatusOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
                 </select>
               </div>
               <div className="flex justify-end gap-3 pt-2">

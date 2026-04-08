@@ -20,20 +20,28 @@ const mockRequirements = [
   { id: 5, title: '报表导出' },
 ];
 
-const statusConfig = {
-  '通过': 'bg-green-100 text-green-700',
-  '失败': 'bg-red-100 text-red-700',
-  '未执行': 'bg-gray-100 text-gray-600',
-  '阻塞': 'bg-orange-100 text-orange-700',
-  '进行中': 'bg-blue-100 text-blue-700',
-};
+const testCaseStatusOptions = [
+  { value: 'passed', label: '通过', className: 'bg-green-100 text-green-700' },
+  { value: 'failed', label: '失败', className: 'bg-red-100 text-red-700' },
+  { value: 'draft', label: '草稿', className: 'bg-gray-100 text-gray-600' },
+  { value: 'ready', label: '就绪', className: 'bg-blue-100 text-blue-700' },
+  { value: 'blocked', label: '阻塞', className: 'bg-orange-100 text-orange-700' },
+  { value: 'skipped', label: '跳过', className: 'bg-slate-100 text-slate-700' },
+];
 
-const typeConfig = {
-  '功能测试': 'bg-blue-100 text-blue-700',
-  '性能测试': 'bg-purple-100 text-purple-700',
-  '安全测试': 'bg-red-100 text-red-700',
-  '集成测试': 'bg-teal-100 text-teal-700',
-};
+const testCaseTypeOptions = [
+  { value: 'functional', label: '功能测试', className: 'bg-blue-100 text-blue-700' },
+  { value: 'performance', label: '性能测试', className: 'bg-purple-100 text-purple-700' },
+  { value: 'security', label: '安全测试', className: 'bg-red-100 text-red-700' },
+  { value: 'integration', label: '集成测试', className: 'bg-teal-100 text-teal-700' },
+  { value: 'api', label: 'API测试', className: 'bg-cyan-100 text-cyan-700' },
+  { value: 'usability', label: '可用性测试', className: 'bg-amber-100 text-amber-700' },
+];
+
+const statusConfig = Object.fromEntries(testCaseStatusOptions.map((option) => [option.value, option.className]));
+const statusLabels = Object.fromEntries(testCaseStatusOptions.map((option) => [option.value, option.label]));
+const typeConfig = Object.fromEntries(testCaseTypeOptions.map((option) => [option.value, option.className]));
+const typeLabels = Object.fromEntries(testCaseTypeOptions.map((option) => [option.value, option.label]));
 
 export default function TestCases() {
   const [testCases, setTestCases] = useState(mockTestCases);
@@ -45,10 +53,10 @@ export default function TestCases() {
   const [showDetail, setShowDetail] = useState(null);
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [aiGenReqId, setAiGenReqId] = useState('');
-  const [aiGenType, setAiGenType] = useState('功能测试');
+  const [aiGenType, setAiGenType] = useState('functional');
   const [aiGenerated, setAiGenerated] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
-  const [formData, setFormData] = useState({ title: '', type: '功能测试', priority: 'medium', requirement_title: '', steps: '', expected: '' });
+  const [formData, setFormData] = useState({ title: '', type: 'functional', priority: 'medium', requirement_id: '', steps: '', expected_result: '' });
 
   useEffect(() => {
     const load = async () => {
@@ -67,34 +75,61 @@ export default function TestCases() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    const projectId = localStorage.getItem('selectedProjectId');
+    if (!projectId) {
+      setShowCreateForm(false);
+      return;
+    }
+
+    const payload = {
+      project_id: projectId,
+      requirement_id: formData.requirement_id || null,
+      title: formData.title,
+      type: formData.type,
+      priority: formData.priority,
+      steps: formData.steps || null,
+      expected_result: formData.expected_result || null,
+    };
+
     try {
-      const res = await testCasesApi.create(formData);
+      const res = await testCasesApi.create(payload);
       setTestCases([res.data, ...testCases]);
     } catch {
-      setTestCases([{ ...formData, id: Date.now(), status: '未执行' }, ...testCases]);
+      setTestCases([{ ...payload, id: Date.now(), status: 'draft' }, ...testCases]);
     }
     setShowCreateForm(false);
-    setFormData({ title: '', type: '功能测试', priority: 'medium', requirement_title: '', steps: '', expected: '' });
+    setFormData({ title: '', type: 'functional', priority: 'medium', requirement_id: '', steps: '', expected_result: '' });
   };
 
   const handleAiGenerate = async () => {
     setAiLoading(true);
     try {
-      const res = await aiApi.generateTestCases({ requirement_id: aiGenReqId, test_type: aiGenType });
-      setAiGenerated(res.data);
+      const req = requirements.find((r) => String(r.id) === String(aiGenReqId));
+      const requirementText = `${req?.title || ''}\n${req?.description || ''}`.trim();
+      const res = await aiApi.generateTestCases({ requirement_text: requirementText, test_type: aiGenType });
+      const generatedCases = res.data?.generated_cases || res.data?.content || res.data || [];
+      setAiGenerated(Array.isArray(generatedCases) ? generatedCases : []);
     } catch {
       const req = requirements.find((r) => String(r.id) === String(aiGenReqId));
       setAiGenerated([
-        { title: `${req?.title || '需求'}-正常流程验证`, type: aiGenType, steps: '1. 准备测试数据\n2. 执行正常操作\n3. 验证结果正确', expected: '操作成功，数据正确' },
-        { title: `${req?.title || '需求'}-边界值测试`, type: aiGenType, steps: '1. 输入边界值\n2. 执行操作\n3. 验证处理正确', expected: '边界情况处理正确' },
-        { title: `${req?.title || '需求'}-异常处理测试`, type: aiGenType, steps: '1. 输入异常数据\n2. 执行操作\n3. 验证错误提示', expected: '显示友好的错误提示' },
+        { title: `${req?.title || '需求'}-正常流程验证`, type: aiGenType, steps: '1. 准备测试数据\n2. 执行正常操作\n3. 验证结果正确', expected_result: '操作成功，数据正确' },
+        { title: `${req?.title || '需求'}-边界值测试`, type: aiGenType, steps: '1. 输入边界值\n2. 执行操作\n3. 验证处理正确', expected_result: '边界情况处理正确' },
+        { title: `${req?.title || '需求'}-异常处理测试`, type: aiGenType, steps: '1. 输入异常数据\n2. 执行操作\n3. 验证错误提示', expected_result: '显示友好的错误提示' },
       ]);
     }
     setAiLoading(false);
   };
 
   const handleSaveGenerated = () => {
-    const newCases = aiGenerated.map((tc, i) => ({ ...tc, id: Date.now() + i, status: '未执行', priority: 'medium', requirement_title: requirements.find((r) => String(r.id) === String(aiGenReqId))?.title || '' }));
+    const newCases = aiGenerated.map((tc, i) => ({
+      ...tc,
+      id: Date.now() + i,
+      status: 'draft',
+      priority: tc.priority || 'medium',
+      requirement_id: aiGenReqId || null,
+      requirement_title: requirements.find((r) => String(r.id) === String(aiGenReqId))?.title || '',
+      expected_result: tc.expected_result || tc.expected || '',
+    }));
     setTestCases([...newCases, ...testCases]);
     setShowAiDialog(false);
     setAiGenerated([]);
@@ -152,10 +187,11 @@ export default function TestCases() {
             {filtered.map((tc) => (
               <tr key={tc.id} className="hover:bg-gray-50 transition-colors">
                 <td className="p-4 text-sm font-medium text-gray-800">{tc.title}</td>
-                <td className="p-4"><span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type] || 'bg-gray-100 text-gray-600'}`}>{tc.type}</span></td>
-                <td className="p-4"><span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[tc.status] || 'bg-gray-100 text-gray-600'}`}>{tc.status}</span></td>
+                <td className="p-4"><span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type] || 'bg-gray-100 text-gray-600'}`}>{typeLabels[tc.type] || tc.type}</span></td>
+                <td className="p-4"><span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[tc.status] || 'bg-gray-100 text-gray-600'}`}>{statusLabels[tc.status] || tc.status}</span></td>
                 <td className="p-4"><span className={`text-xs font-medium ${tc.priority === 'high' ? 'text-red-500' : tc.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>{tc.priority === 'high' ? '高' : tc.priority === 'medium' ? '中' : '低'}</span></td>
-                <td className="p-4 text-sm text-gray-500">{tc.requirement_title}</td>
+                 <td className="p-4 text-sm text-gray-500">{tc.requirement_title || requirements.find((r) => String(r.id) === String(tc.requirement_id))?.title || '-'}</td>
+
                 <td className="p-4">
                   <button onClick={() => setShowDetail(tc)} className="p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors">
                     <Eye className="w-4 h-4" />
@@ -182,13 +218,13 @@ export default function TestCases() {
               <div>
                 <h4 className="text-base font-medium text-gray-800">{showDetail.title}</h4>
                 <div className="flex gap-2 mt-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[showDetail.type]}`}>{showDetail.type}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[showDetail.status]}`}>{showDetail.status}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[showDetail.type]}`}>{typeLabels[showDetail.type] || showDetail.type}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[showDetail.status]}`}>{statusLabels[showDetail.status] || showDetail.status}</span>
                 </div>
               </div>
-              <div><label className="block text-xs font-medium text-gray-500 mb-1">关联需求</label><p className="text-sm text-gray-700">{showDetail.requirement_title}</p></div>
+              <div><label className="block text-xs font-medium text-gray-500 mb-1">关联需求</label><p className="text-sm text-gray-700">{showDetail.requirement_title || requirements.find((r) => String(r.id) === String(showDetail.requirement_id))?.title || '-'}</p></div>
               <div><label className="block text-xs font-medium text-gray-500 mb-1">测试步骤</label><pre className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3 whitespace-pre-wrap">{showDetail.steps}</pre></div>
-              <div><label className="block text-xs font-medium text-gray-500 mb-1">预期结果</label><p className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3">{showDetail.expected}</p></div>
+              <div><label className="block text-xs font-medium text-gray-500 mb-1">预期结果</label><p className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3">{showDetail.expected_result || showDetail.expected}</p></div>
             </div>
           </div>
         </div>
@@ -205,12 +241,14 @@ export default function TestCases() {
             <form onSubmit={handleCreate} className="space-y-4">
               <div><label className="block text-sm font-medium text-gray-700 mb-1">用例名称</label><input type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm" required /></div>
               <div className="grid grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">类型</label><select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">{Object.keys(typeConfig).map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">类型</label><select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">{testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">优先级</label><select value={formData.priority} onChange={(e) => setFormData({ ...formData, priority: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></div>
               </div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">关联需求</label><input type="text" value={formData.requirement_title} onChange={(e) => setFormData({ ...formData, requirement_title: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" /></div>
+               <div><label className="block text-sm font-medium text-gray-700 mb-1">关联需求</label><select value={formData.requirement_id} onChange={(e) => setFormData({ ...formData, requirement_id: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"><option value="">未关联</option>{requirements.map((req) => <option key={req.id} value={req.id}>{req.title}</option>)}</select></div>
+
               <div><label className="block text-sm font-medium text-gray-700 mb-1">测试步骤</label><textarea value={formData.steps} onChange={(e) => setFormData({ ...formData, steps: e.target.value })} rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" placeholder="1. 步骤一&#10;2. 步骤二" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">预期结果</label><textarea value={formData.expected} onChange={(e) => setFormData({ ...formData, expected: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" /></div>
+               <div><label className="block text-sm font-medium text-gray-700 mb-1">预期结果</label><textarea value={formData.expected_result} onChange={(e) => setFormData({ ...formData, expected_result: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" /></div>
+
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={() => setShowCreateForm(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
                 <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
@@ -240,7 +278,7 @@ export default function TestCases() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">测试类型</label>
                 <select value={aiGenType} onChange={(e) => setAiGenType(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
-                  {Object.keys(typeConfig).map((t) => <option key={t} value={t}>{t}</option>)}
+                  {testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </div>
             </div>
@@ -264,12 +302,13 @@ export default function TestCases() {
                   <div key={i} className="border border-gray-200 rounded-lg p-4">
                     <div className="flex items-center justify-between mb-2">
                       <h5 className="text-sm font-medium text-gray-800">{tc.title}</h5>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type]}`}>{tc.type}</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type]}`}>{typeLabels[tc.type] || tc.type}</span>
                     </div>
                     <div className="text-xs text-gray-500 mb-1">步骤:</div>
                     <pre className="text-xs text-gray-600 bg-gray-50 rounded p-2 mb-2 whitespace-pre-wrap">{tc.steps}</pre>
-                    <div className="text-xs text-gray-500 mb-1">预期结果:</div>
-                    <p className="text-xs text-gray-600 bg-gray-50 rounded p-2">{tc.expected}</p>
+                     <div className="text-xs text-gray-500 mb-1">预期结果:</div>
+                     <p className="text-xs text-gray-600 bg-gray-50 rounded p-2">{tc.expected_result || tc.expected}</p>
+
                   </div>
                 ))}
                 <button onClick={handleSaveGenerated} className="w-full py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">

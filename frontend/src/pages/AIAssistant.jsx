@@ -114,23 +114,24 @@ export default function AIAssistant() {
 
     try {
       let res;
-      const contextData = {
-        message: content,
-        project_id: selectedProject || undefined,
-        requirement_id: selectedRequirement || undefined,
-      };
+      const selectedRequirementRecord = mockRequirements.find((r) => String(r.id) === String(selectedRequirement));
+      const requirementText = actionType && actionType !== 'chat'
+        ? `${selectedRequirementRecord?.title || content}\n${selectedRequirementRecord?.description || ''}`.trim()
+        : content;
 
       if (actionType === 'clarify') {
-        res = await aiApi.clarify(contextData);
+        res = await aiApi.clarify({ requirement_text: requirementText });
       } else if (actionType === 'split') {
-        res = await aiApi.split(contextData);
+        res = await aiApi.split({ requirement_text: requirementText, requirement_type: 'functional' });
       } else if (actionType === 'test') {
-        res = await aiApi.generateTestCases(contextData);
+        res = await aiApi.generateTestCases({ requirement_text: requirementText, test_type: 'functional' });
       } else {
-        res = await aiApi.chat(contextData);
+        const nextMessages = [...messages, userMsg].map(({ role, content: messageContent }) => ({ role, content: messageContent }));
+        res = await aiApi.chat({ messages: nextMessages });
       }
 
-      setMessages((prev) => [...prev, { role: 'assistant', content: res.data?.content || res.data, timestamp: new Date().toLocaleTimeString() }]);
+      const responseContent = res.data?.content || res.data?.suggestions || res.data?.generated_cases || res.data;
+      setMessages((prev) => [...prev, { role: 'assistant', content: typeof responseContent === 'string' ? responseContent : JSON.stringify(responseContent, null, 2), timestamp: new Date().toLocaleTimeString() }]);
     } catch {
       const fallback = actionType && mockResponses[actionType] ? mockResponses[actionType] : mockResponses.chat;
       setMessages((prev) => [...prev, { role: 'assistant', content: fallback, timestamp: new Date().toLocaleTimeString() }]);

@@ -8,7 +8,10 @@ app:
     - "http://localhost:5173"
 
 database:
-  url: "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
+  # SQLite (default, zero-config):
+  url: "sqlite+aiosqlite:///./rdtools.db"
+  # PostgreSQL (for production):
+  # url: "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
   echo: false
   pool_size: 10
 

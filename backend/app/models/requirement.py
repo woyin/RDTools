@@ -1,14 +1,23 @@
 """Requirement model with tree hierarchy."""
 
+from __future__ import annotations
+
 import enum
 import uuid
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from typing import TYPE_CHECKING
+
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.types import GUID
 from app.models.base import BaseModelMixin
+
+if TYPE_CHECKING:
+    from app.models.project import Project
+    from app.models.test_case import TestCase
+    from app.models.user import User
 
 
 class RequirementType(str, enum.Enum):
@@ -40,45 +49,47 @@ class Requirement(BaseModelMixin, Base):
     __tablename__ = "requirements"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False
     )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("requirements.id"), nullable=True
+        GUID(), ForeignKey("requirements.id"), nullable=True
     )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    type: Mapped[RequirementType] = mapped_column(
-        Enum(RequirementType), default=RequirementType.functional
+    type: Mapped[str] = mapped_column(
+        String(50), default=RequirementType.functional.value
     )
-    priority: Mapped[RequirementPriority] = mapped_column(
-        Enum(RequirementPriority), default=RequirementPriority.medium
+    priority: Mapped[str] = mapped_column(
+        String(50), default=RequirementPriority.medium.value
     )
-    status: Mapped[RequirementStatus] = mapped_column(
-        Enum(RequirementStatus), default=RequirementStatus.draft
+    status: Mapped[str] = mapped_column(
+        String(50), default=RequirementStatus.draft.value
     )
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True
     )
     reporter_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False
     )
     acceptance_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
-    project: Mapped["Project"] = relationship(back_populates="requirements", lazy="selectin")  # noqa: F821
+    project: Mapped["Project"] = relationship(
+        back_populates="requirements", lazy="selectin"
+    )
     parent: Mapped["Requirement | None"] = relationship(
         back_populates="children", remote_side="Requirement.id", lazy="selectin"
     )
     children: Mapped[list["Requirement"]] = relationship(
         back_populates="parent", lazy="selectin"
     )
-    assignee: Mapped["User | None"] = relationship(  # noqa: F821
+    assignee: Mapped["User | None"] = relationship(
         foreign_keys=[assignee_id], lazy="selectin"
     )
-    reporter: Mapped["User"] = relationship(  # noqa: F821
+    reporter: Mapped["User"] = relationship(
         foreign_keys=[reporter_id], lazy="selectin"
     )
-    test_cases: Mapped[list["TestCase"]] = relationship(  # noqa: F821
+    test_cases: Mapped[list["TestCase"]] = relationship(
         back_populates="requirement", lazy="selectin"
     )

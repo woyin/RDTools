@@ -1,14 +1,21 @@
 """User model."""
 
+from __future__ import annotations
+
 import enum
 import uuid
 
-from sqlalchemy import Boolean, Enum, String
-from sqlalchemy.dialects.postgresql import UUID
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.types import GUID
 from app.models.base import BaseModelMixin
+
+if TYPE_CHECKING:
+    from app.models.project import Project
 
 
 class UserRole(str, enum.Enum):
@@ -26,13 +33,11 @@ class User(BaseModelMixin, Base):
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    role: Mapped[UserRole] = mapped_column(
-        Enum(UserRole), default=UserRole.developer
-    )
+    role: Mapped[str] = mapped_column(String(50), default=UserRole.developer.value)
     external_id: Mapped[str | None] = mapped_column(
         String(255), nullable=True, unique=True
     )
 
-    owned_projects: Mapped[list["Project"]] = relationship(  # noqa: F821
+    owned_projects: Mapped[list["Project"]] = relationship(
         back_populates="owner", lazy="selectin"
     )

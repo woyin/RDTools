@@ -25,7 +25,7 @@ class AuthConfig(BaseModel):
 
 
 class DatabaseConfig(BaseModel):
-    url: str = "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
+    url: str = "sqlite+aiosqlite:///./rdtools.db"
     echo: bool = False
     pool_size: int = 10
 

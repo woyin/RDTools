@@ -8,6 +8,9 @@ import Requirements from './pages/Requirements';
 import TestCases from './pages/TestCases';
 import Sprints from './pages/Sprints';
 import AIAssistant from './pages/AIAssistant';
+import Wiki from './pages/Wiki';
+import Repositories from './pages/Repositories';
+import TeamManagement from './pages/TeamManagement';
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('token');
@@ -33,6 +36,9 @@ export default function App() {
         <Route path="requirements" element={<Requirements />} />
         <Route path="test-cases" element={<TestCases />} />
         <Route path="sprints" element={<Sprints />} />
+        <Route path="wiki" element={<Wiki />} />
+        <Route path="repos" element={<Repositories />} />
+        <Route path="team" element={<TeamManagement />} />
         <Route path="ai" element={<AIAssistant />} />
       </Route>
     </Routes>

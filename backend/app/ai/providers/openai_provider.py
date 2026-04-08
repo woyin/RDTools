@@ -1,8 +1,10 @@
 """OpenAI-compatible AI provider."""
 
 from collections.abc import AsyncGenerator
+from typing import cast
 
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 from app.ai.providers.base import AIProvider
 from app.core.config import get_settings
@@ -18,12 +20,11 @@ class OpenAIProvider(AIProvider):
         )
         self.model = provider_cfg.model
 
-    async def chat_completion(
-        self, messages: list[dict[str, str]], **kwargs
-    ) -> str:
+    async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
+        typed_messages = cast(list[ChatCompletionMessageParam], messages)
         response = await self.client.chat.completions.create(
             model=kwargs.get("model", self.model),
-            messages=messages,
+            messages=typed_messages,
             temperature=kwargs.get("temperature", 0.7),
             max_tokens=kwargs.get("max_tokens", 4096),
         )
@@ -32,9 +33,10 @@ class OpenAIProvider(AIProvider):
     async def stream_completion(
         self, messages: list[dict[str, str]], **kwargs
     ) -> AsyncGenerator[str, None]:
+        typed_messages = cast(list[ChatCompletionMessageParam], messages)
         stream = await self.client.chat.completions.create(
             model=kwargs.get("model", self.model),
-            messages=messages,
+            messages=typed_messages,
             temperature=kwargs.get("temperature", 0.7),
             max_tokens=kwargs.get("max_tokens", 4096),
             stream=True,
