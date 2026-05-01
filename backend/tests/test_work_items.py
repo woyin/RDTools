@@ -23,3 +23,15 @@ def test_product_spine_models_import() -> None:
     assert WorkItemType.requirement.value == "requirement"
     assert WorkItemStatus.needs_triage.value == "needs_triage"
     assert IntakeSourceType.pasted_text.value == "pasted_text"
+
+
+def test_portfolio_api_objects_import() -> None:
+    from app.portfolios.router import router as portfolios_router
+    from app.portfolios.schemas import PortfolioCreate, PortfolioResponse, PortfolioUpdate
+
+    payload = PortfolioCreate(name="Core Platform", key="CORE")
+    assert payload.name == "Core Platform"
+    assert payload.key == "CORE"
+    assert PortfolioUpdate(status="archived").status == "archived"
+    assert PortfolioResponse.model_fields["id"]
+    assert portfolios_router.prefix == "/portfolios"

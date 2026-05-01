@@ -12,6 +12,7 @@ from app.auth.router import router as auth_router
 from app.comments.router import router as comments_router
 from app.core.config import get_settings
 from app.git.router import router as git_router
+from app.portfolios.router import router as portfolios_router
 from app.projects.router import router as projects_router
 from app.requirements.router import router as requirements_router
 from app.sprints.router import router as sprints_router
@@ -52,6 +53,7 @@ app.add_middleware(
 API_PREFIX = "/api/v1"
 
 app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(portfolios_router, prefix=API_PREFIX)
 app.include_router(projects_router, prefix=API_PREFIX)
 app.include_router(requirements_router, prefix=API_PREFIX)
 app.include_router(testing_router, prefix=API_PREFIX)
