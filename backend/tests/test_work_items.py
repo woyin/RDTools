@@ -9,6 +9,7 @@ from app.models.work_item import (
     WorkItemStatus,
     WorkItemType,
 )
+import pytest
 
 
 def test_product_spine_models_import() -> None:
@@ -35,3 +36,26 @@ def test_portfolio_api_objects_import() -> None:
     assert PortfolioUpdate(status="archived").status == "archived"
     assert PortfolioResponse.model_fields["id"]
     assert portfolios_router.prefix == "/portfolios"
+
+
+def test_work_item_transition_allows_forward_flow() -> None:
+    from app.work_items.service import ensure_status_transition
+
+    ensure_status_transition(
+        WorkItemStatus.needs_triage.value,
+        WorkItemStatus.needs_review.value,
+    )
+    ensure_status_transition(
+        WorkItemStatus.needs_validation.value,
+        WorkItemStatus.done.value,
+    )
+
+
+def test_work_item_transition_rejects_done_to_in_progress() -> None:
+    from app.work_items.service import ensure_status_transition
+
+    with pytest.raises(ValueError, match="不允许从 done 流转到 in_progress"):
+        ensure_status_transition(
+            WorkItemStatus.done.value,
+            WorkItemStatus.in_progress.value,
+        )

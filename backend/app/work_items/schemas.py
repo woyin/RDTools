@@ -1,0 +1,94 @@
+"""Work item API schemas."""
+
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel
+
+from app.models.work_item import (
+    IntakeSourceType,
+    WorkItemPriority,
+    WorkItemStatus,
+    WorkItemType,
+)
+
+
+class IntakeCreate(BaseModel):
+    raw_text: str
+    source_type: IntakeSourceType = IntakeSourceType.pasted_text
+    source_url: str | None = None
+    source_reference: str | None = None
+    portfolio_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+
+
+class WorkItemCreate(BaseModel):
+    title: str
+    description: str | None = None
+    type: WorkItemType = WorkItemType.requirement
+    status: WorkItemStatus = WorkItemStatus.needs_triage
+    priority: WorkItemPriority = WorkItemPriority.medium
+    portfolio_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    parent_id: uuid.UUID | None = None
+    owner_id: uuid.UUID | None = None
+    acceptance_criteria: str | None = None
+    risk: str | None = None
+    tags: str | None = None
+    due_date: date | None = None
+    source_summary: str | None = None
+
+
+class WorkItemUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    type: WorkItemType | None = None
+    status: WorkItemStatus | None = None
+    priority: WorkItemPriority | None = None
+    portfolio_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    parent_id: uuid.UUID | None = None
+    owner_id: uuid.UUID | None = None
+    acceptance_criteria: str | None = None
+    risk: str | None = None
+    tags: str | None = None
+    due_date: date | None = None
+    source_summary: str | None = None
+
+
+class WorkItemStatusUpdate(BaseModel):
+    status: WorkItemStatus
+
+
+class WorkItemResponse(BaseModel):
+    id: uuid.UUID
+    title: str
+    description: str | None = None
+    type: WorkItemType
+    status: WorkItemStatus
+    priority: WorkItemPriority
+    portfolio_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    parent_id: uuid.UUID | None = None
+    owner_id: uuid.UUID | None = None
+    reporter_id: uuid.UUID | None = None
+    acceptance_criteria: str | None = None
+    risk: str | None = None
+    tags: str | None = None
+    due_date: date | None = None
+    source_summary: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class IntakeResponse(BaseModel):
+    intake_id: uuid.UUID
+    work_item: WorkItemResponse
+    ai_suggestion: dict | str
+    degraded: bool = False

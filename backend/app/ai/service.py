@@ -135,6 +135,26 @@ class AIService:
         except json.JSONDecodeError:
             return {"raw_response": response}
 
+    async def clarify_work_item(self, raw_text: str) -> dict:
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "你是 RDTools 的研发事项整理助手。请把原始输入整理成一个结构化研发事项。"
+                    "只返回 JSON，字段包括 title, description, type, priority, "
+                    "acceptance_criteria, risk, split_suggestions, routing_suggestions。"
+                    "type 只能是 requirement, bug, change, task, idea, decision_follow_up, technical_debt。"
+                    "priority 只能是 critical, high, medium, low。"
+                ),
+            },
+            {"role": "user", "content": raw_text},
+        ]
+        response = await self.provider.chat_completion(messages)
+        try:
+            return json.loads(response)
+        except json.JSONDecodeError:
+            return {"raw_response": response}
+
     async def chat(self, messages: list[dict[str, str]]) -> str:
         system_message = {
             "role": "system",

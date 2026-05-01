@@ -19,6 +19,7 @@ from app.sprints.router import router as sprints_router
 from app.teams.router import router as teams_router
 from app.testing.router import router as testing_router
 from app.wiki.router import router as wiki_router
+from app.work_items.router import router as work_items_router
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -64,6 +65,7 @@ app.include_router(activities_router, prefix=API_PREFIX)
 app.include_router(teams_router, prefix=API_PREFIX)
 app.include_router(git_router, prefix=API_PREFIX)
 app.include_router(wiki_router, prefix=API_PREFIX)
+app.include_router(work_items_router, prefix=API_PREFIX)
 
 
 @app.get("/health")
