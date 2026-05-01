@@ -8,16 +8,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models.team import ProjectMember
+from app.models.team import ProjectMember, Team, TeamMember
 from app.models.user import User
 from app.teams.schemas import (
     MemberAdd,
     MemberResponse,
     MemberUpdate,
+    TeamCreate,
+    TeamMemberAdd,
+    TeamMemberResponse,
+    TeamMemberUpdate,
+    TeamResponse,
+    TeamUpdate,
     UserListResponse,
 )
 
-router = APIRouter(tags=["teams"])
+router = APIRouter(prefix="/teams", tags=["teams"])
 
 
 def _to_member_response(member: ProjectMember) -> MemberResponse:
@@ -30,6 +36,48 @@ def _to_member_response(member: ProjectMember) -> MemberResponse:
         username=member.user.username if member.user else None,
         full_name=member.user.full_name if member.user else None,
     )
+
+
+def _to_team_member_response(member: TeamMember) -> TeamMemberResponse:
+    return TeamMemberResponse(
+        id=member.id,
+        team_id=member.team_id,
+        user_id=member.user_id,
+        role=member.role,
+        created_at=member.created_at,
+        username=member.user.username if member.user else None,
+        full_name=member.user.full_name if member.user else None,
+    )
+
+
+@router.get("/", response_model=list[TeamResponse])
+async def list_teams(
+    portfolio_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = select(Team)
+    if portfolio_id:
+        query = query.where(Team.portfolio_id == portfolio_id)
+    result = await db.execute(query.order_by(Team.created_at.desc()))
+    return result.scalars().all()
+
+
+@router.post("/", response_model=TeamResponse, status_code=status.HTTP_201_CREATED)
+async def create_team(
+    data: TeamCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    existing = await db.execute(select(Team).where(Team.key == data.key))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="团队标识已存在")
+
+    team = Team(**data.model_dump())
+    db.add(team)
+    await db.flush()
+    await db.refresh(team)
+    return team
 
 
 @router.get(
@@ -134,3 +182,109 @@ async def list_users(
 ):
     result = await db.execute(select(User).where(User.is_active.is_(True)))
     return result.scalars().all()
+
+
+@router.get("/{team_id}", response_model=TeamResponse)
+async def get_team(
+    team_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Team).where(Team.id == team_id))
+    team = result.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="团队不存在")
+    return team
+
+
+@router.put("/{team_id}", response_model=TeamResponse)
+async def update_team(
+    team_id: uuid.UUID,
+    data: TeamUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Team).where(Team.id == team_id))
+    team = result.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="团队不存在")
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(team, field, getattr(value, "value", value))
+    await db.flush()
+    await db.refresh(team)
+    return team
+
+
+@router.get("/{team_id}/members", response_model=list[TeamMemberResponse])
+async def list_team_members(
+    team_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(TeamMember).where(TeamMember.team_id == team_id))
+    return [_to_team_member_response(member) for member in result.scalars().all()]
+
+
+@router.post("/{team_id}/members", response_model=TeamMemberResponse, status_code=status.HTTP_201_CREATED)
+async def add_team_member(
+    team_id: uuid.UUID,
+    data: TeamMemberAdd,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    existing = await db.execute(
+        select(TeamMember).where(
+            TeamMember.team_id == team_id,
+            TeamMember.user_id == data.user_id,
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="该用户已是团队成员")
+    member = TeamMember(team_id=team_id, user_id=data.user_id, role=data.role.value)
+    db.add(member)
+    await db.flush()
+    await db.refresh(member)
+    return _to_team_member_response(member)
+
+
+@router.put("/{team_id}/members/{user_id}", response_model=TeamMemberResponse)
+async def update_team_member(
+    team_id: uuid.UUID,
+    user_id: uuid.UUID,
+    data: TeamMemberUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(TeamMember).where(
+            TeamMember.team_id == team_id,
+            TeamMember.user_id == user_id,
+        )
+    )
+    member = result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=404, detail="团队成员不存在")
+    member.role = data.role.value
+    await db.flush()
+    await db.refresh(member)
+    return _to_team_member_response(member)
+
+
+@router.delete("/{team_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_team_member(
+    team_id: uuid.UUID,
+    user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(TeamMember).where(
+            TeamMember.team_id == team_id,
+            TeamMember.user_id == user_id,
+        )
+    )
+    member = result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=404, detail="团队成员不存在")
+    await db.delete(member)
+    await db.flush()

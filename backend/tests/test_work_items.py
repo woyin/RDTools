@@ -38,6 +38,27 @@ def test_portfolio_api_objects_import() -> None:
     assert portfolios_router.prefix == "/portfolios"
 
 
+def test_project_schema_exposes_portfolio_ownership() -> None:
+    from app.projects.schemas import ProjectCreate, ProjectResponse, ProjectUpdate
+
+    assert ProjectCreate.model_fields["portfolio_id"]
+    assert ProjectUpdate.model_fields["portfolio_id"]
+    assert ProjectResponse.model_fields["portfolio_id"]
+
+
+def test_team_api_objects_import() -> None:
+    from app.teams.router import router as teams_router
+    from app.teams.schemas import TeamCreate, TeamMemberAdd, TeamResponse, TeamUpdate
+
+    payload = TeamCreate(name="Platform Team", key="PLAT")
+    assert payload.name == "Platform Team"
+    assert payload.key == "PLAT"
+    assert TeamUpdate(status="archived").status == "archived"
+    assert TeamMemberAdd.model_fields["user_id"]
+    assert TeamResponse.model_fields["id"]
+    assert teams_router.prefix == "/teams"
+
+
 def test_work_item_transition_allows_forward_flow() -> None:
     from app.work_items.service import ensure_status_transition
 

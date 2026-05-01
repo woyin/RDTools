@@ -17,12 +17,16 @@ router = APIRouter(prefix="/projects", tags=["项目管理"])
 
 @router.get("/", response_model=list[ProjectResponse])
 async def list_projects(
+    portfolio_id: uuid.UUID | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Project).offset(skip).limit(limit))
+    query = select(Project)
+    if portfolio_id:
+        query = query.where(Project.portfolio_id == portfolio_id)
+    result = await db.execute(query.offset(skip).limit(limit))
     return result.scalars().all()
 
 
@@ -71,7 +75,7 @@ async def update_project(
 
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
-        setattr(project, field, value)
+        setattr(project, field, getattr(value, "value", value))
 
     await db.flush()
     await db.refresh(project)

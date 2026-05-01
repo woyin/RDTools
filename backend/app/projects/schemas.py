@@ -13,12 +13,14 @@ class ProjectCreate(BaseModel):
     key: str
     description: str | None = None
     status: ProjectStatus = ProjectStatus.active
+    portfolio_id: uuid.UUID | None = None
 
 
 class ProjectUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
     status: ProjectStatus | None = None
+    portfolio_id: uuid.UUID | None = None
 
 
 class ProjectResponse(BaseModel):
@@ -28,6 +30,7 @@ class ProjectResponse(BaseModel):
     description: str | None = None
     status: ProjectStatus
     owner_id: uuid.UUID
+    portfolio_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
 
