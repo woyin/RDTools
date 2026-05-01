@@ -134,6 +134,18 @@ def test_insights_api_objects_import() -> None:
     assert insights_router.prefix == "/insights"
 
 
+def test_context_permission_defaults() -> None:
+    from app.core.permissions import ContextAction, context_role_allows
+    from app.models.team import TeamRole
+
+    assert context_role_allows(TeamRole.owner.value, ContextAction.administer)
+    assert context_role_allows(TeamRole.admin.value, ContextAction.edit)
+    assert context_role_allows(TeamRole.member.value, ContextAction.create)
+    assert not context_role_allows(TeamRole.member.value, ContextAction.administer)
+    assert context_role_allows(TeamRole.viewer.value, ContextAction.view)
+    assert not context_role_allows(TeamRole.viewer.value, ContextAction.edit)
+
+
 def test_work_item_transition_allows_forward_flow() -> None:
     from app.work_items.service import ensure_status_transition
 
