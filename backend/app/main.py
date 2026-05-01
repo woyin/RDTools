@@ -18,6 +18,7 @@ from app.requirements.router import router as requirements_router
 from app.releases.router import router as releases_router
 from app.sprints.router import router as sprints_router
 from app.teams.router import router as teams_router
+from app.test_runs.router import router as test_runs_router
 from app.testing.router import router as testing_router
 from app.wiki.router import router as wiki_router
 from app.work_items.router import router as work_items_router
@@ -60,6 +61,7 @@ app.include_router(projects_router, prefix=API_PREFIX)
 app.include_router(requirements_router, prefix=API_PREFIX)
 app.include_router(releases_router, prefix=API_PREFIX)
 app.include_router(testing_router, prefix=API_PREFIX)
+app.include_router(test_runs_router, prefix=API_PREFIX)
 app.include_router(sprints_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)
 app.include_router(comments_router, prefix=API_PREFIX)

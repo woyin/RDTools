@@ -22,6 +22,7 @@ from app.models.wiki import WikiComment, WikiPage, WikiPageVersion, WikiSpace
 from app.models.comment import Comment
 from app.models.activity import ActivityLog
 from app.models.team import MemberRole, ProjectMember, ProjectTeam, Team, TeamMember, TeamRole, TeamStatus
+from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus, TestRunStatus
 from app.models.work_item import (
     IntakeSource,
     IntakeSourceType,
@@ -66,6 +67,10 @@ __all__ = [
     "TestCasePriority",
     "TestCaseStatus",
     "TestCaseType",
+    "TestRun",
+    "TestRunResult",
+    "TestRunResultStatus",
+    "TestRunStatus",
     "Team",
     "TeamMember",
     "TeamRole",

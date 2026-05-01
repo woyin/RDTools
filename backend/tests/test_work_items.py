@@ -93,6 +93,21 @@ def test_release_api_objects_import() -> None:
     assert releases_router.prefix == "/releases"
 
 
+def test_test_run_api_objects_import() -> None:
+    from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus, TestRunStatus
+    from app.test_runs.router import router as test_runs_router
+    from app.test_runs.schemas import TestRunCreate, TestRunResultCreate, TestRunResponse
+
+    assert TestRun.__tablename__ == "test_runs"
+    assert TestRunResult.__tablename__ == "test_run_results"
+    assert TestRunStatus.planned.value == "planned"
+    assert TestRunResultStatus.failed.value == "failed"
+    assert TestRunCreate.model_fields["work_item_id"]
+    assert TestRunResultCreate.model_fields["create_bug_on_failure"]
+    assert TestRunResponse.model_fields["id"]
+    assert test_runs_router.prefix == "/test-runs"
+
+
 def test_work_item_transition_allows_forward_flow() -> None:
     from app.work_items.service import ensure_status_transition
 
