@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Bot, CheckCircle2, ClipboardList, Filter, Send, X } from 'lucide-react';
+import { workItemsApi } from '../api/client';
+
+const statuses = [
+  ['needs_triage', '待整理'],
+  ['needs_review', '待评审'],
+  ['ready_for_planning', '待排期'],
+  ['in_progress', '进行中'],
+  ['needs_validation', '待验证'],
+  ['done', '已完成'],
+];
+
+const typeLabels = {
+  requirement: '需求',
+  bug: 'Bug',
+  change: '变更',
+  task: '任务',
+  idea: '想法',
+  decision_follow_up: '决策跟进',
+  technical_debt: '技术债',
+};
+
+const priorityLabels = {
+  critical: 'P0',
+  high: 'P1',
+  medium: 'P2',
+  low: 'P3',
+};
+
+const demoItems = [
+  { id: 'demo-1', title: '客户要求导出发布报告', type: 'requirement', status: 'needs_triage', priority: 'high', description: '来自客户会议，需要整理验收标准。' },
+  { id: 'demo-2', title: '测试执行结果无法回填', type: 'bug', status: 'in_progress', priority: 'critical', description: '发布前阻塞，需要优先处理。' },
+];
+
+export default function WorkItems() {
+  const [items, setItems] = useState(demoItems);
+  const [rawText, setRawText] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [view, setView] = useState('board');
+
+  const load = async () => {
+    try {
+      const res = await workItemsApi.list({ limit: 100 });
+      setItems(res.data || []);
+      setSelected((current) => current || res.data?.[0] || null);
+    } catch {
+      setItems(demoItems);
+      setSelected((current) => current || demoItems[0]);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const grouped = useMemo(() => {
+    return statuses.reduce((acc, [status]) => {
+      acc[status] = items.filter((item) => item.status === status);
+      return acc;
+    }, {});
+  }, [items]);
+
+  const handleIntake = async (event) => {
+    event.preventDefault();
+    if (!rawText.trim()) return;
+    setLoading(true);
+    try {
+      const res = await workItemsApi.intake({
+        raw_text: rawText,
+        source_type: 'pasted_text',
+        source_reference: '手动粘贴',
+      });
+      const created = res.data.work_item;
+      setItems((current) => [created, ...current]);
+      setSelected(created);
+      setRawText('');
+    } catch {
+      const created = {
+        id: `local-${Date.now()}`,
+        title: rawText.trim().split('\n')[0].slice(0, 120),
+        description: rawText,
+        type: 'task',
+        status: 'needs_triage',
+        priority: 'medium',
+      };
+      setItems((current) => [created, ...current]);
+      setSelected(created);
+      setRawText('');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const moveItem = async (item, status) => {
+    try {
+      const res = await workItemsApi.updateStatus(item.id, status);
+      setItems((current) => current.map((candidate) => candidate.id === item.id ? res.data : candidate));
+      setSelected(res.data);
+    } catch {
+      setItems((current) => current.map((candidate) => candidate.id === item.id ? { ...candidate, status } : candidate));
+      setSelected((current) => current?.id === item.id ? { ...current, status } : current);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-gray-800">事项池</h1>
+          <p className="mt-1 text-sm text-gray-500">统一收集、整理、分流和推进研发工作</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setView('list')} className={`rounded-lg px-3 py-2 text-sm ${view === 'list' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>列表</button>
+          <button onClick={() => setView('board')} className={`rounded-lg px-3 py-2 text-sm ${view === 'board' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>看板</button>
+        </div>
+      </div>
+
+      <form onSubmit={handleIntake} className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+          <Bot className="h-4 w-4 text-indigo-500" />
+          多入口粘贴整理
+        </div>
+        <div className="mt-3 grid grid-cols-[1fr_auto] gap-3">
+          <textarea
+            value={rawText}
+            onChange={(event) => setRawText(event.target.value)}
+            rows={3}
+            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            placeholder="粘贴需求、Bug、会议结论、客户反馈或临时任务..."
+          />
+          <button disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
+            <Send className="h-4 w-4" />
+            {loading ? '整理中' : '进入事项池'}
+          </button>
+        </div>
+      </form>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
+        {view === 'board' ? (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+            {statuses.map(([status, label]) => (
+              <div key={status} className="rounded-lg bg-gray-50 p-3">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-gray-700">{label}</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-xs text-gray-500">{grouped[status]?.length || 0}</span>
+                </div>
+                <div className="space-y-2">
+                  {(grouped[status] || []).map((item) => (
+                    <button key={item.id} onClick={() => setSelected(item)} className="w-full rounded-lg border border-gray-100 bg-white p-3 text-left shadow-sm hover:border-indigo-200">
+                      <div className="flex items-center justify-between">
+                        <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{typeLabels[item.type] || item.type}</span>
+                        <span className="text-xs font-medium text-gray-500">{priorityLabels[item.priority] || item.priority}</span>
+                      </div>
+                      <p className="mt-2 text-sm font-medium text-gray-800">{item.title}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-gray-100 bg-white shadow-sm">
+            <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 text-sm font-semibold text-gray-700">
+              <Filter className="h-4 w-4" />
+              全部事项
+            </div>
+            <div className="divide-y divide-gray-100">
+              {items.map((item) => (
+                <button key={item.id} onClick={() => setSelected(item)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-gray-50">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800">{item.title}</p>
+                    <p className="mt-1 text-xs text-gray-500">{typeLabels[item.type] || item.type} · {item.status}</p>
+                  </div>
+                  <span className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-600">{priorityLabels[item.priority] || item.priority}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <aside className="rounded-lg border border-gray-100 bg-white shadow-sm">
+          {selected ? (
+            <>
+              <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                  <ClipboardList className="h-4 w-4 text-indigo-500" />
+                  事项详情
+                </div>
+                <button onClick={() => setSelected(null)} className="rounded p-1 hover:bg-gray-100">
+                  <X className="h-4 w-4 text-gray-400" />
+                </button>
+              </div>
+              <div className="space-y-4 p-4">
+                <div>
+                  <h2 className="font-semibold text-gray-800">{selected.title}</h2>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">{selected.description || '暂无描述'}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <div className="text-gray-400">类型</div>
+                    <div className="mt-1 font-medium text-gray-700">{typeLabels[selected.type] || selected.type}</div>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <div className="text-gray-400">优先级</div>
+                    <div className="mt-1 font-medium text-gray-700">{priorityLabels[selected.priority] || selected.priority}</div>
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-2 text-sm font-medium text-gray-700">推进状态</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {statuses.map(([status, label]) => (
+                      <button key={status} onClick={() => moveItem(selected, status)} className={`rounded-lg border px-3 py-2 text-sm ${selected.status === status ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
+                  <div className="flex items-center gap-2 text-sm font-medium text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4" />
+                    验收标准
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-emerald-800">{selected.acceptance_criteria || '待 AI 或负责人补充'}</p>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="p-8 text-center text-sm text-gray-500">选择一个事项查看详情</div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

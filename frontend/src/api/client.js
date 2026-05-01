@@ -77,6 +77,22 @@ export const authApi = {
   me: () => api.get('/auth/me'),
 };
 
+export const portfoliosApi = {
+  list: () => api.get('/portfolios'),
+  create: (data) => api.post('/portfolios', data),
+  get: (id) => api.get(`/portfolios/${id}`),
+  update: (id, data) => api.put(`/portfolios/${id}`, data),
+};
+
+export const workItemsApi = {
+  list: (params = {}) => api.get('/work-items', { params }),
+  intake: (data) => api.post('/work-items/intake', data),
+  create: (data) => api.post('/work-items', data),
+  get: (id) => api.get(`/work-items/${id}`),
+  update: (id, data) => api.put(`/work-items/${id}`, data),
+  updateStatus: (id, status) => api.patch(`/work-items/${id}/status`, { status }),
+};
+
 export const wikiApi = {
   listSpaces: (projectId) => api.get('/wiki/spaces', { params: { project_id: projectId } }),
   createSpace: (data) => api.post('/wiki/spaces', data),

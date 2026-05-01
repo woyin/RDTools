@@ -2,19 +2,21 @@ import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { LayoutDashboard, FolderKanban, FileText, TestTube2, Zap, Bot, BookOpen, GitBranch, Users, Settings, LogOut, User } from 'lucide-react';
 
 const navigation = [
-  { name: '仪表盘', href: '/', icon: LayoutDashboard },
-  { name: '项目管理', href: '/projects', icon: FolderKanban },
-  { name: '需求管理', href: '/requirements', icon: FileText },
-  { name: '测试管理', href: '/test-cases', icon: TestTube2 },
-  { name: '迭代管理', href: '/sprints', icon: Zap },
-  { name: '知识库', href: '/wiki', icon: BookOpen },
-  { name: '代码仓库', href: '/repos', icon: GitBranch },
-  { name: '团队管理', href: '/team', icon: Users },
+  { name: '工作台', href: '/', icon: LayoutDashboard },
+  { name: '事项池', href: '/work-items', icon: FileText },
+  { name: '计划', href: '/sprints', icon: Zap },
+  { name: '验证', href: '/test-cases', icon: TestTube2 },
+  { name: '知识', href: '/wiki', icon: BookOpen },
+  { name: '项目', href: '/projects', icon: FolderKanban },
+  { name: '代码', href: '/repos', icon: GitBranch },
+  { name: '组织', href: '/team', icon: Users },
   { name: 'AI助手', href: '/ai', icon: Bot },
 ];
 
 const pageTitles = {
-  '/': '仪表盘',
+  '/': '工作台',
+  '/dashboard': '仪表盘',
+  '/work-items': '事项池',
   '/projects': '项目管理',
   '/requirements': '需求管理',
   '/test-cases': '测试管理',

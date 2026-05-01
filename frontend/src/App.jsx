@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
+import Workspace from './pages/Workspace';
+import WorkItems from './pages/WorkItems';
 import Projects from './pages/Projects';
 import ProjectDetail from './pages/ProjectDetail';
 import Requirements from './pages/Requirements';
@@ -30,7 +32,9 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route index element={<Workspace />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="work-items" element={<WorkItems />} />
         <Route path="projects" element={<Projects />} />
         <Route path="projects/:id" element={<ProjectDetail />} />
         <Route path="requirements" element={<Requirements />} />
