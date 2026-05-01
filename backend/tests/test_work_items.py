@@ -10,6 +10,7 @@ from app.models.work_item import (
     WorkItemType,
 )
 import pytest
+from pathlib import Path
 
 
 def test_product_spine_models_import() -> None:
@@ -144,6 +145,22 @@ def test_context_permission_defaults() -> None:
     assert not context_role_allows(TeamRole.member.value, ContextAction.administer)
     assert context_role_allows(TeamRole.viewer.value, ContextAction.view)
     assert not context_role_allows(TeamRole.viewer.value, ContextAction.edit)
+
+
+def test_productization_migration_covers_core_tables() -> None:
+    migration = Path("alembic/versions/20260502_0002_productization_spine.py")
+    content = migration.read_text(encoding="utf-8")
+    for table_name in [
+        "portfolios",
+        "teams",
+        "work_items",
+        "intake_sources",
+        "releases",
+        "test_runs",
+    ]:
+        assert table_name in content
+    for column_name in ["portfolio_id", "work_item_id"]:
+        assert column_name in content
 
 
 def test_work_item_transition_allows_forward_flow() -> None:
