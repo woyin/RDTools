@@ -40,3 +40,6 @@ repo_cache/
 
 # Superpowers local brainstorming artifacts
 .superpowers/
+
+# Git worktrees
+.worktrees/
