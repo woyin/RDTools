@@ -82,13 +82,19 @@ def test_requirement_schema_exposes_work_item_compatibility() -> None:
 def test_release_api_objects_import() -> None:
     from app.models.release import Release, ReleaseItem, ReleaseStatus
     from app.releases.router import router as releases_router
-    from app.releases.schemas import ReleaseCreate, ReleaseItemCreate, ReleaseResponse
+    from app.releases.schemas import (
+        ReleaseCreate,
+        ReleaseItemCreate,
+        ReleaseNotesDraftRequest,
+        ReleaseResponse,
+    )
 
     assert Release.__tablename__ == "releases"
     assert ReleaseItem.__tablename__ == "release_items"
     assert ReleaseStatus.planning.value == "planning"
     assert ReleaseCreate.model_fields["project_id"]
     assert ReleaseItemCreate.model_fields["work_item_id"]
+    assert ReleaseNotesDraftRequest.model_fields["include_risks"]
     assert ReleaseResponse.model_fields["id"]
     assert releases_router.prefix == "/releases"
 

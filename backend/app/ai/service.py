@@ -155,6 +155,19 @@ class AIService:
         except json.JSONDecodeError:
             return {"raw_response": response}
 
+    async def draft_release_notes(self, release_context: str) -> str:
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "你是 RDTools 的发布经理助手。请基于发布上下文生成中文发布说明，"
+                    "包含发布摘要、已完成事项、验证状态、已知风险和回滚/跟进建议。"
+                ),
+            },
+            {"role": "user", "content": release_context},
+        ]
+        return await self.provider.chat_completion(messages)
+
     async def chat(self, messages: list[dict[str, str]]) -> str:
         system_message = {
             "role": "system",

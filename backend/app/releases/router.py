@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.release import Release, ReleaseItem
@@ -16,6 +17,8 @@ from app.releases.schemas import (
     ReleaseItemCreate,
     ReleaseItemResponse,
     ReleaseItemUpdate,
+    ReleaseNotesDraftRequest,
+    ReleaseNotesDraftResponse,
     ReleaseResponse,
     ReleaseUpdate,
 )
@@ -137,3 +140,58 @@ async def update_release_item(
     await db.flush()
     await db.refresh(item)
     return item
+
+
+@router.post("/{release_id}/notes/draft", response_model=ReleaseNotesDraftResponse)
+async def draft_release_notes(
+    release_id: uuid.UUID,
+    data: ReleaseNotesDraftRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    release_result = await db.execute(select(Release).where(Release.id == release_id))
+    release = release_result.scalar_one_or_none()
+    if not release:
+        raise HTTPException(status_code=404, detail="发布记录不存在")
+    item_result = await db.execute(
+        select(ReleaseItem).where(ReleaseItem.release_id == release_id)
+    )
+    items = list(item_result.scalars().all())
+    context_lines = [
+        f"发布名称：{release.name}",
+        f"版本：{release.version}",
+        f"状态：{release.status}",
+        f"现有发布说明：{release.release_notes or '无'}",
+    ]
+    if data.include_risks:
+        context_lines.append(f"风险摘要：{release.risk_summary or '无'}")
+    if data.include_test_status:
+        context_lines.append("验证状态：请根据发布项状态推断，并标注需要人工补充的地方。")
+    context_lines.append("发布项：")
+    for item in items:
+        context_lines.append(
+            f"- {item.title} | 状态：{item.status} | 风险：{item.risk or '无'} | 备注：{item.notes or '无'}"
+        )
+    if data.extra_notes:
+        context_lines.append(f"补充说明：{data.extra_notes}")
+    try:
+        notes = await ai_service.draft_release_notes("\n".join(context_lines))
+    except Exception as exc:
+        notes = "\n".join(
+            [
+                f"# {release.name} {release.version}",
+                "",
+                "## 发布摘要",
+                release.description or "待补充发布摘要。",
+                "",
+                "## 发布项",
+                *(f"- {item.title}（{item.status}）" for item in items),
+                "",
+                "## 已知风险",
+                release.risk_summary or f"AI 发布说明生成失败：{exc}",
+            ]
+        )
+    release.release_notes = notes
+    await db.flush()
+    return ReleaseNotesDraftResponse(release_id=release_id, notes=notes)

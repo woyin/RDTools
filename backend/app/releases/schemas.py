@@ -64,6 +64,17 @@ class ReleaseItemResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ReleaseNotesDraftRequest(BaseModel):
+    include_risks: bool = True
+    include_test_status: bool = True
+    extra_notes: str | None = None
+
+
+class ReleaseNotesDraftResponse(BaseModel):
+    release_id: uuid.UUID
+    notes: str
+
+
 class ReleaseResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
