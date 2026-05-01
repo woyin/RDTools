@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from app.models.project import Project
     from app.models.test_case import TestCase
     from app.models.user import User
+    from app.models.work_item import WorkItem
 
 
 class RequirementType(str, enum.Enum):
@@ -53,6 +54,9 @@ class Requirement(BaseModelMixin, Base):
     )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("requirements.id"), nullable=True
+    )
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id"), nullable=True, index=True
     )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -90,6 +94,7 @@ class Requirement(BaseModelMixin, Base):
     reporter: Mapped["User"] = relationship(
         foreign_keys=[reporter_id], lazy="selectin"
     )
+    work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     test_cases: Mapped[list["TestCase"]] = relationship(
         back_populates="requirement", lazy="selectin"
     )

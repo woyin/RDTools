@@ -15,6 +15,7 @@ from app.models.requirement import (
 class RequirementCreate(BaseModel):
     project_id: uuid.UUID
     parent_id: uuid.UUID | None = None
+    work_item_id: uuid.UUID | None = None
     title: str
     description: str | None = None
     type: RequirementType = RequirementType.functional
@@ -26,6 +27,7 @@ class RequirementCreate(BaseModel):
 
 
 class RequirementUpdate(BaseModel):
+    work_item_id: uuid.UUID | None = None
     title: str | None = None
     description: str | None = None
     type: RequirementType | None = None
@@ -44,6 +46,7 @@ class RequirementResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
     parent_id: uuid.UUID | None = None
+    work_item_id: uuid.UUID | None = None
     title: str
     description: str | None = None
     type: RequirementType

@@ -71,6 +71,14 @@ def test_delivery_schemas_expose_work_item_links() -> None:
     assert SprintItemResponse.model_fields["work_item_id"]
 
 
+def test_requirement_schema_exposes_work_item_compatibility() -> None:
+    from app.requirements.schemas import RequirementCreate, RequirementResponse, RequirementUpdate
+
+    assert RequirementCreate.model_fields["work_item_id"]
+    assert RequirementUpdate.model_fields["work_item_id"]
+    assert RequirementResponse.model_fields["work_item_id"]
+
+
 def test_release_api_objects_import() -> None:
     from app.models.release import Release, ReleaseItem, ReleaseStatus
     from app.releases.router import router as releases_router

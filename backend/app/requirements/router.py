@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.requirement import Requirement
 from app.models.user import User
+from app.models.work_item import WorkItem
 from app.requirements.schemas import (
     RequirementCreate,
     RequirementResponse,
@@ -80,8 +81,25 @@ async def create_requirement(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    payload = data.model_dump()
+    if not payload.get("work_item_id"):
+        work_item = WorkItem(
+            project_id=data.project_id,
+            title=data.title,
+            description=data.description,
+            type="requirement",
+            status="needs_triage",
+            priority=data.priority.value,
+            owner_id=data.assignee_id,
+            reporter_id=current_user.id,
+            acceptance_criteria=data.acceptance_criteria,
+            source_summary="requirement_compatibility",
+        )
+        db.add(work_item)
+        await db.flush()
+        payload["work_item_id"] = work_item.id
     requirement = Requirement(
-        **data.model_dump(),
+        **payload,
         reporter_id=current_user.id,
     )
     db.add(requirement)
