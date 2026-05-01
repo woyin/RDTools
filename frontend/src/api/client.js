@@ -124,6 +124,14 @@ export const activitiesApi = {
 };
 
 export const teamsApi = {
+  list: (params = {}) => api.get('/teams', { params }),
+  create: (data) => api.post('/teams', data),
+  get: (id) => api.get(`/teams/${id}`),
+  update: (id, data) => api.put(`/teams/${id}`, data),
+  listTeamMembers: (teamId) => api.get(`/teams/${teamId}/members`),
+  addTeamMember: (teamId, data) => api.post(`/teams/${teamId}/members`, data),
+  updateTeamMember: (teamId, userId, data) => api.put(`/teams/${teamId}/members/${userId}`, data),
+  removeTeamMember: (teamId, userId) => api.delete(`/teams/${teamId}/members/${userId}`),
   listMembers: (projectId) => api.get(`/teams/projects/${projectId}/members`),
   addMember: (projectId, data) => api.post(`/teams/projects/${projectId}/members`, data),
   updateMember: (projectId, userId, data) => api.put(`/teams/projects/${projectId}/members/${userId}`, data),
