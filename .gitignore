@@ -37,3 +37,6 @@ repo_cache/
 
 # Pytest
 .pytest_cache/
+
+# Superpowers local brainstorming artifacts
+.superpowers/
