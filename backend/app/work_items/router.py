@@ -13,6 +13,8 @@ from app.models.user import User
 from app.models.work_item import IntakeSource, WorkItem
 from app.work_items.schemas import (
     IntakeCreate,
+    IntakeImportRequest,
+    IntakeImportResponse,
     IntakePreviewResponse,
     IntakeResponse,
     WorkItemCreate,
@@ -129,6 +131,51 @@ async def preview_work_item_intake(
 ):
     suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
     return IntakePreviewResponse(ai_suggestion=suggestion, degraded=degraded)
+
+
+@router.post("/import", response_model=IntakeImportResponse)
+async def import_work_items(
+    data: IntakeImportRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    created: list[WorkItem] = []
+    failed = []
+    for index, item in enumerate(data.items):
+        raw = item.raw_text.strip()
+        if not raw:
+            failed.append({"index": index, "raw_text": item.raw_text, "reason": "内容为空"})
+            continue
+        if len(raw) > 5000:
+            failed.append({"index": index, "raw_text": item.raw_text[:120], "reason": "内容超过 5000 字"})
+            continue
+        work_item = WorkItem(
+            title=raw.splitlines()[0][:120],
+            description=raw,
+            type="task",
+            status="needs_triage",
+            priority="medium",
+            portfolio_id=data.portfolio_id,
+            team_id=data.team_id,
+            project_id=data.project_id,
+            source_summary=item.source_reference,
+            reporter_id=current_user.id,
+        )
+        db.add(work_item)
+        await db.flush()
+        intake = IntakeSource(
+            work_item_id=work_item.id,
+            source_type=data.source_type.value,
+            raw_text=raw,
+            source_reference=item.source_reference,
+            created_by_id=current_user.id,
+        )
+        db.add(intake)
+        created.append(work_item)
+    await db.flush()
+    for work_item in created:
+        await db.refresh(work_item)
+    return IntakeImportResponse(created=created, failed=failed)
 
 
 @router.get("/{work_item_id}", response_model=WorkItemResponse)

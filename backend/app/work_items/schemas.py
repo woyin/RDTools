@@ -97,3 +97,27 @@ class IntakeResponse(BaseModel):
 class IntakePreviewResponse(BaseModel):
     ai_suggestion: dict | str
     degraded: bool = False
+
+
+class IntakeImportItem(BaseModel):
+    raw_text: str
+    source_reference: str | None = None
+
+
+class IntakeImportFailure(BaseModel):
+    index: int
+    raw_text: str
+    reason: str
+
+
+class IntakeImportRequest(BaseModel):
+    items: list[IntakeImportItem]
+    source_type: IntakeSourceType = IntakeSourceType.pasted_text
+    portfolio_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+
+
+class IntakeImportResponse(BaseModel):
+    created: list[WorkItemResponse]
+    failed: list[IntakeImportFailure]

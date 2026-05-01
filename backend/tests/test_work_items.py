@@ -115,10 +115,13 @@ def test_test_run_api_objects_import() -> None:
 
 
 def test_work_item_intake_preview_schema_import() -> None:
-    from app.work_items.schemas import IntakePreviewResponse
+    from app.work_items.schemas import IntakeImportRequest, IntakeImportResponse, IntakePreviewResponse
 
     assert IntakePreviewResponse.model_fields["ai_suggestion"]
     assert IntakePreviewResponse.model_fields["degraded"]
+    assert IntakeImportRequest.model_fields["items"]
+    assert IntakeImportResponse.model_fields["created"]
+    assert IntakeImportResponse.model_fields["failed"]
 
 
 def test_insights_api_objects_import() -> None:
