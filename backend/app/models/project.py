@@ -15,9 +15,12 @@ from app.core.types import GUID
 from app.models.base import BaseModelMixin
 
 if TYPE_CHECKING:
+    from app.models.portfolio import Portfolio
     from app.models.requirement import Requirement
     from app.models.sprint import Sprint
+    from app.models.team import ProjectTeam
     from app.models.user import User
+    from app.models.work_item import WorkItem
 
 
 class ProjectStatus(str, enum.Enum):
@@ -40,9 +43,21 @@ class Project(BaseModelMixin, Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False
     )
+    portfolio_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("portfolios.id"), nullable=True, index=True
+    )
 
     owner: Mapped["User"] = relationship(
         back_populates="owned_projects", lazy="selectin"
+    )
+    portfolio: Mapped["Portfolio | None"] = relationship(
+        back_populates="projects", lazy="selectin"
+    )
+    team_links: Mapped[list["ProjectTeam"]] = relationship(
+        back_populates="project", lazy="selectin", cascade="all, delete-orphan"
+    )
+    work_items: Mapped[list["WorkItem"]] = relationship(
+        back_populates="project", lazy="selectin"
     )
     requirements: Mapped[list["Requirement"]] = relationship(
         back_populates="project", lazy="selectin"
