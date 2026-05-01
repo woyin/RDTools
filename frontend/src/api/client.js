@@ -96,6 +96,7 @@ export const portfoliosApi = {
 
 export const workItemsApi = {
   list: (params = {}) => api.get('/work-items', { params }),
+  previewIntake: (data) => api.post('/work-items/intake/preview', data),
   intake: (data) => api.post('/work-items/intake', data),
   create: (data) => api.post('/work-items', data),
   get: (id) => api.get(`/work-items/${id}`),

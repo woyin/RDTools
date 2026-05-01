@@ -39,6 +39,7 @@ export default function WorkItems() {
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState('board');
+  const [preview, setPreview] = useState(null);
 
   const load = async () => {
     try {
@@ -67,6 +68,31 @@ export default function WorkItems() {
     if (!rawText.trim()) return;
     setLoading(true);
     try {
+      const res = await workItemsApi.previewIntake({
+        raw_text: rawText,
+        source_type: 'pasted_text',
+        source_reference: '手动粘贴',
+      });
+      setPreview(res.data);
+    } catch {
+      setPreview({
+        degraded: true,
+        ai_suggestion: {
+          title: rawText.trim().split('\n')[0].slice(0, 120),
+          description: rawText,
+          type: 'task',
+          priority: 'medium',
+        },
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const confirmIntake = async () => {
+    if (!rawText.trim()) return;
+    setLoading(true);
+    try {
       const res = await workItemsApi.intake({
         raw_text: rawText,
         source_type: 'pasted_text',
@@ -75,20 +101,22 @@ export default function WorkItems() {
       const created = res.data.work_item;
       setItems((current) => [created, ...current]);
       setSelected(created);
-      setRawText('');
     } catch {
+      const suggestion = preview?.ai_suggestion || {};
       const created = {
         id: `local-${Date.now()}`,
-        title: rawText.trim().split('\n')[0].slice(0, 120),
-        description: rawText,
-        type: 'task',
+        title: suggestion.title || rawText.trim().split('\n')[0].slice(0, 120),
+        description: suggestion.description || rawText,
+        type: suggestion.type || 'task',
         status: 'needs_triage',
-        priority: 'medium',
+        priority: suggestion.priority || 'medium',
+        acceptance_criteria: suggestion.acceptance_criteria || '',
       };
       setItems((current) => [created, ...current]);
       setSelected(created);
-      setRawText('');
     } finally {
+      setRawText('');
+      setPreview(null);
       setLoading(false);
     }
   };
@@ -132,9 +160,41 @@ export default function WorkItems() {
           />
           <button disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
             <Send className="h-4 w-4" />
-            {loading ? '整理中' : '进入事项池'}
+            {loading ? '整理中' : 'AI 整理预览'}
           </button>
         </div>
+        {preview && (
+          <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-sm font-semibold text-indigo-900">AI 整理预览</div>
+              {preview.degraded && <span className="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700">降级结果</span>}
+            </div>
+            <div className="mt-3 grid gap-3 text-sm lg:grid-cols-2">
+              <div>
+                <div className="text-indigo-700">标题</div>
+                <div className="mt-1 font-medium text-gray-800">{preview.ai_suggestion?.title || '未识别'}</div>
+              </div>
+              <div>
+                <div className="text-indigo-700">类型 / 优先级</div>
+                <div className="mt-1 font-medium text-gray-800">
+                  {typeLabels[preview.ai_suggestion?.type] || preview.ai_suggestion?.type || '任务'} · {priorityLabels[preview.ai_suggestion?.priority] || preview.ai_suggestion?.priority || 'P2'}
+                </div>
+              </div>
+              <div className="lg:col-span-2">
+                <div className="text-indigo-700">验收标准</div>
+                <div className="mt-1 whitespace-pre-wrap text-gray-700">{preview.ai_suggestion?.acceptance_criteria || '待补充'}</div>
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setPreview(null)} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm text-indigo-700 hover:bg-white">
+                重新整理
+              </button>
+              <button type="button" onClick={confirmIntake} disabled={loading} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
+                确认入池
+              </button>
+            </div>
+          </div>
+        )}
       </form>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">

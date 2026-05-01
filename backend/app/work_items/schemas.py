@@ -92,3 +92,8 @@ class IntakeResponse(BaseModel):
     work_item: WorkItemResponse
     ai_suggestion: dict | str
     degraded: bool = False
+
+
+class IntakePreviewResponse(BaseModel):
+    ai_suggestion: dict | str
+    degraded: bool = False

@@ -13,6 +13,7 @@ from app.models.user import User
 from app.models.work_item import IntakeSource, WorkItem
 from app.work_items.schemas import (
     IntakeCreate,
+    IntakePreviewResponse,
     IntakeResponse,
     WorkItemCreate,
     WorkItemResponse,
@@ -118,6 +119,16 @@ async def intake_work_item(
         ai_suggestion=suggestion,
         degraded=degraded,
     )
+
+
+@router.post("/intake/preview", response_model=IntakePreviewResponse)
+async def preview_work_item_intake(
+    data: IntakeCreate,
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
+    return IntakePreviewResponse(ai_suggestion=suggestion, degraded=degraded)
 
 
 @router.get("/{work_item_id}", response_model=WorkItemResponse)

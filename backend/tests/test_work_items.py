@@ -114,6 +114,13 @@ def test_test_run_api_objects_import() -> None:
     assert test_runs_router.prefix == "/test-runs"
 
 
+def test_work_item_intake_preview_schema_import() -> None:
+    from app.work_items.schemas import IntakePreviewResponse
+
+    assert IntakePreviewResponse.model_fields["ai_suggestion"]
+    assert IntakePreviewResponse.model_fields["degraded"]
+
+
 def test_insights_api_objects_import() -> None:
     from app.insights.router import router as insights_router
     from app.insights.schemas import DeliveryInsightsResponse
