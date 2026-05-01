@@ -15,6 +15,7 @@ from app.git.router import router as git_router
 from app.portfolios.router import router as portfolios_router
 from app.projects.router import router as projects_router
 from app.requirements.router import router as requirements_router
+from app.releases.router import router as releases_router
 from app.sprints.router import router as sprints_router
 from app.teams.router import router as teams_router
 from app.testing.router import router as testing_router
@@ -57,6 +58,7 @@ app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(portfolios_router, prefix=API_PREFIX)
 app.include_router(projects_router, prefix=API_PREFIX)
 app.include_router(requirements_router, prefix=API_PREFIX)
+app.include_router(releases_router, prefix=API_PREFIX)
 app.include_router(testing_router, prefix=API_PREFIX)
 app.include_router(sprints_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)

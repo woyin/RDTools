@@ -33,6 +33,7 @@ from app.models.work_item import (
     WorkItemType,
 )
 from app.models.repository import Repository
+from app.models.release import Release, ReleaseItem, ReleaseItemStatus, ReleaseStatus
 
 __all__ = [
     "ActivityLog",
@@ -48,6 +49,10 @@ __all__ = [
     "ProjectTeam",
     "ProjectStatus",
     "Repository",
+    "Release",
+    "ReleaseItem",
+    "ReleaseItemStatus",
+    "ReleaseStatus",
     "Requirement",
     "RequirementPriority",
     "RequirementStatus",

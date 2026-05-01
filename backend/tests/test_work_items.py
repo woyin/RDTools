@@ -71,6 +71,20 @@ def test_delivery_schemas_expose_work_item_links() -> None:
     assert SprintItemResponse.model_fields["work_item_id"]
 
 
+def test_release_api_objects_import() -> None:
+    from app.models.release import Release, ReleaseItem, ReleaseStatus
+    from app.releases.router import router as releases_router
+    from app.releases.schemas import ReleaseCreate, ReleaseItemCreate, ReleaseResponse
+
+    assert Release.__tablename__ == "releases"
+    assert ReleaseItem.__tablename__ == "release_items"
+    assert ReleaseStatus.planning.value == "planning"
+    assert ReleaseCreate.model_fields["project_id"]
+    assert ReleaseItemCreate.model_fields["work_item_id"]
+    assert ReleaseResponse.model_fields["id"]
+    assert releases_router.prefix == "/releases"
+
+
 def test_work_item_transition_allows_forward_flow() -> None:
     from app.work_items.service import ensure_status_transition
 

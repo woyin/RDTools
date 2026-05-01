@@ -1,11 +1,12 @@
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FolderKanban, FileText, TestTube2, Zap, Bot, BookOpen, GitBranch, Users, Settings, LogOut, User } from 'lucide-react';
+import { LayoutDashboard, FolderKanban, FileText, TestTube2, Zap, Bot, BookOpen, GitBranch, Users, Settings, LogOut, User, Rocket } from 'lucide-react';
 
 const navigation = [
   { name: '工作台', href: '/', icon: LayoutDashboard },
   { name: '事项池', href: '/work-items', icon: FileText },
   { name: '计划', href: '/sprints', icon: Zap },
   { name: '验证', href: '/test-cases', icon: TestTube2 },
+  { name: '发布', href: '/releases', icon: Rocket },
   { name: '知识', href: '/wiki', icon: BookOpen },
   { name: '项目', href: '/projects', icon: FolderKanban },
   { name: '代码', href: '/repos', icon: GitBranch },
@@ -21,6 +22,7 @@ const pageTitles = {
   '/requirements': '需求管理',
   '/test-cases': '测试管理',
   '/sprints': '迭代管理',
+  '/releases': '发布',
   '/wiki': '知识库',
   '/repos': '代码仓库',
   '/team': '团队管理',

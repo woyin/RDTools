@@ -63,6 +63,16 @@ export const sprintsApi = {
   updateItem: (sprintId, itemId, data) => api.put(`/sprints/${sprintId}/items/${itemId}`, data),
 };
 
+export const releasesApi = {
+  list: (projectId) => api.get('/releases', { params: { project_id: projectId } }),
+  create: (data) => api.post('/releases', data),
+  get: (id) => api.get(`/releases/${id}`),
+  update: (id, data) => api.put(`/releases/${id}`, data),
+  listItems: (id) => api.get(`/releases/${id}/items`),
+  createItem: (id, data) => api.post(`/releases/${id}/items`, data),
+  updateItem: (releaseId, itemId, data) => api.put(`/releases/${releaseId}/items/${itemId}`, data),
+};
+
 export const aiApi = {
   clarify: (data) => api.post('/ai/clarify', data),
   split: (data) => api.post('/ai/split', data),
