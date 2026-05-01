@@ -12,6 +12,7 @@ from app.auth.router import router as auth_router
 from app.comments.router import router as comments_router
 from app.core.config import get_settings
 from app.git.router import router as git_router
+from app.insights.router import router as insights_router
 from app.portfolios.router import router as portfolios_router
 from app.projects.router import router as projects_router
 from app.requirements.router import router as requirements_router
@@ -68,6 +69,7 @@ app.include_router(comments_router, prefix=API_PREFIX)
 app.include_router(activities_router, prefix=API_PREFIX)
 app.include_router(teams_router, prefix=API_PREFIX)
 app.include_router(git_router, prefix=API_PREFIX)
+app.include_router(insights_router, prefix=API_PREFIX)
 app.include_router(wiki_router, prefix=API_PREFIX)
 app.include_router(work_items_router, prefix=API_PREFIX)
 

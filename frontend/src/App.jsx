@@ -10,6 +10,7 @@ import Requirements from './pages/Requirements';
 import TestCases from './pages/TestCases';
 import Sprints from './pages/Sprints';
 import Releases from './pages/Releases';
+import Insights from './pages/Insights';
 import AIAssistant from './pages/AIAssistant';
 import Wiki from './pages/Wiki';
 import Repositories from './pages/Repositories';
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="test-cases" element={<TestCases />} />
         <Route path="sprints" element={<Sprints />} />
         <Route path="releases" element={<Releases />} />
+        <Route path="insights" element={<Insights />} />
         <Route path="wiki" element={<Wiki />} />
         <Route path="repos" element={<Repositories />} />
         <Route path="team" element={<TeamManagement />} />

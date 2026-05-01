@@ -114,6 +114,16 @@ def test_test_run_api_objects_import() -> None:
     assert test_runs_router.prefix == "/test-runs"
 
 
+def test_insights_api_objects_import() -> None:
+    from app.insights.router import router as insights_router
+    from app.insights.schemas import DeliveryInsightsResponse
+
+    assert DeliveryInsightsResponse.model_fields["backlog_count"]
+    assert DeliveryInsightsResponse.model_fields["validation_failure_count"]
+    assert DeliveryInsightsResponse.model_fields["release_risk_count"]
+    assert insights_router.prefix == "/insights"
+
+
 def test_work_item_transition_allows_forward_flow() -> None:
     from app.work_items.service import ensure_status_transition
 

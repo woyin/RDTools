@@ -103,6 +103,10 @@ export const workItemsApi = {
   updateStatus: (id, status) => api.patch(`/work-items/${id}/status`, { status }),
 };
 
+export const insightsApi = {
+  delivery: (params = {}) => api.get('/insights/delivery', { params }),
+};
+
 export const wikiApi = {
   listSpaces: (projectId) => api.get('/wiki/spaces', { params: { project_id: projectId } }),
   createSpace: (data) => api.post('/wiki/spaces', data),
