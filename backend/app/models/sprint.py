@@ -18,6 +18,7 @@ from app.models.base import BaseModelMixin
 if TYPE_CHECKING:
     from app.models.project import Project
     from app.models.user import User
+    from app.models.work_item import WorkItem
 
 
 class SprintStatus(str, enum.Enum):
@@ -69,6 +70,9 @@ class SprintItem(BaseModelMixin, Base):
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("requirements.id"), nullable=True
     )
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id"), nullable=True, index=True
+    )
     item_type: Mapped[str] = mapped_column(
         String(50), default=SprintItemType.task.value
     )
@@ -83,4 +87,5 @@ class SprintItem(BaseModelMixin, Base):
     story_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     sprint: Mapped["Sprint"] = relationship(back_populates="items", lazy="selectin")
+    work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     assignee: Mapped["User | None"] = relationship(lazy="selectin")

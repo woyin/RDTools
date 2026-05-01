@@ -17,6 +17,7 @@ from app.models.base import BaseModelMixin
 if TYPE_CHECKING:
     from app.models.requirement import Requirement
     from app.models.user import User
+    from app.models.work_item import WorkItem
 
 
 class TestCasePriority(str, enum.Enum):
@@ -53,6 +54,9 @@ class TestCase(BaseModelMixin, Base):
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("requirements.id"), nullable=True
     )
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     preconditions: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -75,4 +79,5 @@ class TestCase(BaseModelMixin, Base):
     requirement: Mapped["Requirement | None"] = relationship(
         back_populates="test_cases", lazy="selectin"
     )
+    work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     assignee: Mapped["User | None"] = relationship(lazy="selectin")

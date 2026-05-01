@@ -59,6 +59,18 @@ def test_team_api_objects_import() -> None:
     assert teams_router.prefix == "/teams"
 
 
+def test_delivery_schemas_expose_work_item_links() -> None:
+    from app.sprints.schemas import SprintItemCreate, SprintItemResponse, SprintItemUpdate
+    from app.testing.schemas import TestCaseCreate, TestCaseGenerateRequest, TestCaseResponse
+
+    assert TestCaseCreate.model_fields["work_item_id"]
+    assert TestCaseResponse.model_fields["work_item_id"]
+    assert TestCaseGenerateRequest.model_fields["work_item_id"]
+    assert SprintItemCreate.model_fields["work_item_id"]
+    assert SprintItemUpdate.model_fields["work_item_id"]
+    assert SprintItemResponse.model_fields["work_item_id"]
+
+
 def test_work_item_transition_allows_forward_flow() -> None:
     from app.work_items.service import ensure_status_transition
 

@@ -12,6 +12,7 @@ from app.core.deps import get_current_user
 from app.models.requirement import Requirement
 from app.models.test_case import TestCase
 from app.models.user import User
+from app.models.work_item import WorkItem
 from app.testing.schemas import (
     TestCaseCreate,
     TestCaseGenerateRequest,
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/test-cases", tags=["测试管理"])
 @router.get("/", response_model=list[TestCaseResponse])
 async def list_test_cases(
     project_id: uuid.UUID | None = None,
+    work_item_id: uuid.UUID | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -33,6 +35,8 @@ async def list_test_cases(
     query = select(TestCase)
     if project_id:
         query = query.where(TestCase.project_id == project_id)
+    if work_item_id:
+        query = query.where(TestCase.work_item_id == work_item_id)
     query = query.offset(skip).limit(limit)
     result = await db.execute(query)
     return result.scalars().all()
@@ -46,6 +50,18 @@ async def get_test_cases_by_requirement(
 ):
     result = await db.execute(
         select(TestCase).where(TestCase.requirement_id == requirement_id)
+    )
+    return result.scalars().all()
+
+
+@router.get("/by-work-item/{work_item_id}", response_model=list[TestCaseResponse])
+async def get_test_cases_by_work_item(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(TestCase).where(TestCase.work_item_id == work_item_id)
     )
     return result.scalars().all()
 
@@ -119,19 +135,38 @@ async def generate_test_cases(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
-    result = await db.execute(
-        select(Requirement).where(Requirement.id == request.requirement_id)
-    )
-    requirement = result.scalar_one_or_none()
-    if not requirement:
-        raise HTTPException(status_code=404, detail="需求不存在")
+    source_id = request.requirement_id or request.work_item_id
+    if not source_id:
+        raise HTTPException(status_code=422, detail="必须提供 requirement_id 或 work_item_id")
+
+    source_title: str
+    source_description: str
+    if request.work_item_id:
+        result = await db.execute(
+            select(WorkItem).where(WorkItem.id == request.work_item_id)
+        )
+        work_item = result.scalar_one_or_none()
+        if not work_item:
+            raise HTTPException(status_code=404, detail="事项不存在")
+        source_title = work_item.title
+        source_description = work_item.description or work_item.acceptance_criteria or ""
+    else:
+        result = await db.execute(
+            select(Requirement).where(Requirement.id == request.requirement_id)
+        )
+        requirement = result.scalar_one_or_none()
+        if not requirement:
+            raise HTTPException(status_code=404, detail="需求不存在")
+        source_title = requirement.title
+        source_description = requirement.description or requirement.acceptance_criteria or ""
 
     suggestions = await ai_service.generate_test_cases(
-        requirement_text=f"{requirement.title}\n{requirement.description or ''}",
+        requirement_text=f"{source_title}\n{source_description}",
         test_type=request.test_type.value,
     )
     return {
         "requirement_id": request.requirement_id,
+        "work_item_id": request.work_item_id,
         "test_type": request.test_type,
         "generated_cases": suggestions,
     }

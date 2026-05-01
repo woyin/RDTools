@@ -40,6 +40,7 @@ class SprintResponse(BaseModel):
 
 class SprintItemCreate(BaseModel):
     requirement_id: uuid.UUID | None = None
+    work_item_id: uuid.UUID | None = None
     item_type: SprintItemType = SprintItemType.task
     title: str
     description: str | None = None
@@ -53,12 +54,14 @@ class SprintItemUpdate(BaseModel):
     status: SprintItemStatus | None = None
     assignee_id: uuid.UUID | None = None
     story_points: int | None = None
+    work_item_id: uuid.UUID | None = None
 
 
 class SprintItemResponse(BaseModel):
     id: uuid.UUID
     sprint_id: uuid.UUID
     requirement_id: uuid.UUID | None = None
+    work_item_id: uuid.UUID | None = None
     item_type: SprintItemType
     title: str
     description: str | None = None
