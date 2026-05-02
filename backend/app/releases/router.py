@@ -7,11 +7,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
+from app.automations.service import trigger_automations
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.core.workflows import ensure_workflow_transition
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.release import Release, ReleaseItem
 from app.models.user import User
 from app.models.work_item import WorkItem
+from app.models.workflow import WorkflowEntityType
 from app.releases.schemas import (
     ReleaseCreate,
     ReleaseItemCreate,
@@ -29,13 +34,23 @@ router = APIRouter(prefix="/releases", tags=["发布管理"])
 @router.get("/", response_model=list[ReleaseResponse])
 async def list_releases(
     project_id: uuid.UUID | None = None,
+    skip: int = 0,
+    limit: int = 50,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if project_id:
+        await ensure_project_permission(
+            db,
+            current_user,
+            project_id,
+            PermissionResource.releases,
+            PermissionAction.view,
+        )
     query = select(Release)
     if project_id:
         query = query.where(Release.project_id == project_id)
-    result = await db.execute(query.order_by(Release.created_at.desc()))
+    result = await db.execute(query.order_by(Release.created_at.desc()).offset(skip).limit(limit))
     return result.scalars().all()
 
 
@@ -45,6 +60,13 @@ async def create_release(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db,
+        current_user,
+        data.project_id,
+        PermissionResource.releases,
+        PermissionAction.create,
+    )
     release = Release(**data.model_dump())
     db.add(release)
     await db.flush()
@@ -62,6 +84,13 @@ async def get_release(
     release = result.scalar_one_or_none()
     if not release:
         raise HTTPException(status_code=404, detail="发布记录不存在")
+    await ensure_project_permission(
+        db,
+        current_user,
+        release.project_id,
+        PermissionResource.releases,
+        PermissionAction.view,
+    )
     return release
 
 
@@ -76,11 +105,67 @@ async def update_release(
     release = result.scalar_one_or_none()
     if not release:
         raise HTTPException(status_code=404, detail="发布记录不存在")
-    for field, value in data.model_dump(exclude_unset=True).items():
+
+    await ensure_project_permission(
+        db,
+        current_user,
+        release.project_id,
+        PermissionResource.releases,
+        PermissionAction.edit,
+    )
+    update_data = data.model_dump(exclude_unset=True)
+    if "status" in update_data:
+        next_status = getattr(update_data["status"], "value", update_data["status"])
+        await ensure_workflow_transition(
+            db,
+            current_user,
+            release.project_id,
+            WorkflowEntityType.release,
+            release.status,
+            next_status,
+        )
+        await trigger_automations(
+            db,
+            release.project_id,
+            "status_changed",
+            f"release:{release.id}:{release.status}->{next_status}",
+            current_user.id,
+        )
+        if next_status == "ready":
+            await trigger_automations(
+                db,
+                release.project_id,
+                "release_ready",
+                f"release:{release.id}:ready",
+                current_user.id,
+            )
+    for field, value in update_data.items():
         setattr(release, field, getattr(value, "value", value))
     await db.flush()
     await db.refresh(release)
     return release
+
+
+@router.delete("/{release_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_release(
+    release_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Release).where(Release.id == release_id))
+    release = result.scalar_one_or_none()
+    if not release:
+        raise HTTPException(status_code=404, detail="发布记录不存在")
+
+    await ensure_project_permission(
+        db,
+        current_user,
+        release.project_id,
+        PermissionResource.releases,
+        PermissionAction.delete,
+    )
+    await db.delete(release)
+    await db.flush()
 
 
 @router.get("/{release_id}/items", response_model=list[ReleaseItemResponse])
@@ -89,19 +174,46 @@ async def list_release_items(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    release_result = await db.execute(select(Release).where(Release.id == release_id))
+    release = release_result.scalar_one_or_none()
+    if not release:
+        raise HTTPException(status_code=404, detail="发布记录不存在")
+    await ensure_project_permission(
+        db,
+        current_user,
+        release.project_id,
+        PermissionResource.releases,
+        PermissionAction.view,
+    )
     result = await db.execute(
         select(ReleaseItem).where(ReleaseItem.release_id == release_id)
     )
     return result.scalars().all()
 
 
-@router.post("/{release_id}/items", response_model=ReleaseItemResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{release_id}/items",
+    response_model=ReleaseItemResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_release_item(
     release_id: uuid.UUID,
     data: ReleaseItemCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    release_result = await db.execute(select(Release).where(Release.id == release_id))
+    release = release_result.scalar_one_or_none()
+    if not release:
+        raise HTTPException(status_code=404, detail="发布记录不存在")
+
+    await ensure_project_permission(
+        db,
+        current_user,
+        release.project_id,
+        PermissionResource.releases,
+        PermissionAction.edit,
+    )
     title = data.title
     if data.work_item_id:
         work_item_result = await db.execute(
@@ -111,7 +223,11 @@ async def create_release_item(
         if not work_item:
             raise HTTPException(status_code=404, detail="事项不存在")
         title = title or work_item.title
-    item = ReleaseItem(release_id=release_id, **data.model_dump(exclude={"title"}), title=title)
+    item = ReleaseItem(
+        release_id=release_id,
+        **data.model_dump(exclude={"title"}),
+        title=title,
+    )
     db.add(item)
     await db.flush()
     await db.refresh(item)
@@ -135,11 +251,51 @@ async def update_release_item(
     item = result.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="发布项不存在")
+
+    release = await db.get(Release, release_id)
+    if release:
+        await ensure_project_permission(
+            db,
+            current_user,
+            release.project_id,
+            PermissionResource.releases,
+            PermissionAction.edit,
+        )
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(item, field, getattr(value, "value", value))
     await db.flush()
     await db.refresh(item)
     return item
+
+
+@router.delete("/{release_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_release_item(
+    release_id: uuid.UUID,
+    item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(ReleaseItem).where(
+            ReleaseItem.release_id == release_id,
+            ReleaseItem.id == item_id,
+        )
+    )
+    item = result.scalar_one_or_none()
+    if not item:
+        raise HTTPException(status_code=404, detail="发布项不存在")
+
+    release = await db.get(Release, release_id)
+    if release:
+        await ensure_project_permission(
+            db,
+            current_user,
+            release.project_id,
+            PermissionResource.releases,
+            PermissionAction.delete,
+        )
+    await db.delete(item)
+    await db.flush()
 
 
 @router.post("/{release_id}/notes/draft", response_model=ReleaseNotesDraftResponse)
@@ -154,11 +310,19 @@ async def draft_release_notes(
     release = release_result.scalar_one_or_none()
     if not release:
         raise HTTPException(status_code=404, detail="发布记录不存在")
+    await ensure_project_permission(
+        db,
+        current_user,
+        release.project_id,
+        PermissionResource.releases,
+        PermissionAction.view,
+    )
     item_result = await db.execute(
         select(ReleaseItem).where(ReleaseItem.release_id == release_id)
     )
     items = list(item_result.scalars().all())
     context_lines = [
+        f"受众：{data.audience}",
         f"发布名称：{release.name}",
         f"版本：{release.version}",
         f"状态：{release.status}",
@@ -194,4 +358,4 @@ async def draft_release_notes(
         )
     release.release_notes = notes
     await db.flush()
-    return ReleaseNotesDraftResponse(release_id=release_id, notes=notes)
+    return ReleaseNotesDraftResponse(release_id=release_id, notes=notes, draft=notes)

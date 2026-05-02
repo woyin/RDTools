@@ -65,6 +65,7 @@ class ReleaseItemResponse(BaseModel):
 
 
 class ReleaseNotesDraftRequest(BaseModel):
+    audience: str = "内部研发团队和业务干系人"
     include_risks: bool = True
     include_test_status: bool = True
     extra_notes: str | None = None
@@ -73,6 +74,7 @@ class ReleaseNotesDraftRequest(BaseModel):
 class ReleaseNotesDraftResponse(BaseModel):
     release_id: uuid.UUID
     notes: str
+    draft: str
 
 
 class ReleaseResponse(BaseModel):

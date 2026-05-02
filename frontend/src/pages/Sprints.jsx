@@ -68,7 +68,7 @@ export default function Sprints() {
       try {
         const res = await sprintsApi.list();
         if (res.data?.length) setSprints(res.data);
-      } catch {}
+      } catch { /* keep mock sprints */ }
     };
     load();
   }, []);

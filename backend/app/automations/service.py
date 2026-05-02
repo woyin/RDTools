@@ -1,0 +1,199 @@
+"""Automation trigger service."""
+
+import json
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import func
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.approval import ApprovalRequest
+from app.models.automation import AutomationAction, AutomationRun, AutomationRunStatus, AutomationRule
+from app.models.issue import Issue
+from app.models.project import Project
+from app.models.release import Release
+from app.models.requirement import Requirement
+from app.models.test_run import TestRun
+from app.notifications.service import create_notification
+
+
+STATUS_TARGETS: dict[str, tuple[type[Any], set[str]]] = {
+    "approval": (ApprovalRequest, {"pending", "approved", "rejected", "cancelled"}),
+    "issue": (
+        Issue,
+        {"open", "triaged", "in_progress", "in_review", "resolved", "closed", "reopened"},
+    ),
+    "release": (Release, {"planning", "in_progress", "ready", "released", "cancelled"}),
+    "requirement": (
+        Requirement,
+        {
+            "draft",
+            "under_review",
+            "approved",
+            "in_progress",
+            "implemented",
+            "verified",
+            "rejected",
+        },
+    ),
+    "test_run": (TestRun, {"planned", "in_progress", "completed", "blocked", "cancelled"}),
+}
+
+
+async def trigger_automations(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    trigger: str,
+    event_payload: str,
+    actor_id: uuid.UUID | None = None,
+) -> list[AutomationRun]:
+    result = await db.execute(
+        select(AutomationRule).where(
+            AutomationRule.project_id == project_id,
+            AutomationRule.trigger == trigger,
+            AutomationRule.is_active.is_(True),
+        )
+    )
+    runs = []
+    for rule in result.scalars().all():
+        action_result = await _execute_action(db, rule, event_payload, actor_id)
+        run = AutomationRun(
+            rule_id=rule.id,
+            status=AutomationRunStatus.success.value if action_result else AutomationRunStatus.skipped.value,
+            event_payload=event_payload,
+            result=action_result or f"已跳过：{rule.name}",
+            executed_at=datetime.now(UTC),
+        )
+        db.add(run)
+        runs.append(run)
+    if runs:
+        await db.flush()
+    return runs
+
+
+async def _execute_action(
+    db: AsyncSession,
+    rule: AutomationRule,
+    event_payload: str,
+    actor_id: uuid.UUID | None,
+) -> str | None:
+    if rule.action == AutomationAction.create_issue.value:
+        if not actor_id:
+            return None
+        issue_key = await _next_issue_key(db, rule.project_id)
+        issue = Issue(
+            project_id=rule.project_id,
+            issue_key=issue_key,
+            issue_type="bug",
+            summary=f"[自动化] {rule.name}",
+            description=f"由自动化规则触发。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
+            priority="high",
+            reporter_id=actor_id,
+            ai_triage=f"自动化规则 {rule.name} 根据触发器 {rule.trigger} 创建。",
+        )
+        db.add(issue)
+        return f"已创建 Issue：{issue_key}"
+
+    if rule.action == AutomationAction.create_approval.value:
+        if not actor_id:
+            return None
+        approval = ApprovalRequest(
+            project_id=rule.project_id,
+            entity_type="custom",
+            title=f"[自动化] {rule.name}",
+            description=f"由自动化规则触发。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
+            requester_id=actor_id,
+        )
+        db.add(approval)
+        return "已创建审批请求"
+
+    if rule.action == AutomationAction.notify_owner.value:
+        await create_notification(
+            db,
+            rule.project_id,
+            f"[自动化] {rule.name}",
+            f"自动化规则触发通知。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
+            actor_id,
+        )
+        return "已创建通知记录"
+    if rule.action == AutomationAction.generate_ai_summary.value:
+        return await _generate_summary(db, rule, event_payload)
+    if rule.action == AutomationAction.update_status.value:
+        return await _update_status(db, rule)
+    return None
+
+
+async def _next_issue_key(db: AsyncSession, project_id: uuid.UUID) -> str:
+    project = await db.get(Project, project_id)
+    project_key = project.key if project else "AUTO"
+    count = await db.scalar(
+        select(func.count(Issue.id)).where(Issue.project_id == project_id)
+    )
+    return f"{project_key}-{int(count or 0) + 1}"
+
+
+def _action_config(rule: AutomationRule) -> dict[str, Any] | None:
+    if not rule.action_config:
+        return None
+    try:
+        data = json.loads(rule.action_config)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
+    config = _action_config(rule)
+    if not config:
+        return None
+
+    entity_type = str(config.get("entity_type") or "")
+    target = STATUS_TARGETS.get(entity_type)
+    if not target:
+        return None
+
+    model, allowed_statuses = target
+    try:
+        entity_id = uuid.UUID(str(config.get("entity_id")))
+    except ValueError:
+        return None
+
+    status = str(config.get("status") or config.get("to_status") or "")
+    if status not in allowed_statuses:
+        return None
+
+    entity = await db.get(model, entity_id)
+    if not entity or entity.project_id != rule.project_id:
+        return None
+
+    old_status = entity.status
+    entity.status = status
+    return f"已更新 {entity_type} 状态：{old_status}->{status}"
+
+
+async def _generate_summary(
+    db: AsyncSession,
+    rule: AutomationRule,
+    event_payload: str,
+) -> str | None:
+    config = _action_config(rule) or {}
+    if config.get("entity_type") == "test_run" and config.get("entity_id"):
+        try:
+            test_run_id = uuid.UUID(str(config["entity_id"]))
+        except ValueError:
+            return None
+        test_run = await db.get(TestRun, test_run_id)
+        if not test_run or test_run.project_id != rule.project_id:
+            return None
+        test_run.ai_summary = f"自动化摘要：{rule.name}\n事件：{event_payload}"
+        return "已写入测试运行摘要"
+
+    await create_notification(
+        db,
+        rule.project_id,
+        f"[自动化摘要] {rule.name}",
+        f"事件摘要：{event_payload}\n配置：{rule.action_config or '无'}",
+    )
+    return "已创建摘要通知"

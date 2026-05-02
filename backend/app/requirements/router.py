@@ -8,9 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.service import AIService, get_ai_service
+from app.automations.service import trigger_automations
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.core.workflows import ensure_workflow_transition
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.requirement import Requirement
+from app.models.workflow import WorkflowEntityType
 from app.models.user import User
 from app.models.work_item import WorkItem
 from app.requirements.schemas import (
@@ -46,6 +51,13 @@ async def list_requirements(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db,
+        current_user,
+        project_id,
+        PermissionResource.requirements,
+        PermissionAction.view,
+    )
     result = await db.execute(
         select(Requirement)
         .where(Requirement.project_id == project_id)
@@ -70,6 +82,13 @@ async def get_requirement(
     requirement = result.scalar_one_or_none()
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
+    await ensure_project_permission(
+        db,
+        current_user,
+        requirement.project_id,
+        PermissionResource.requirements,
+        PermissionAction.view,
+    )
     return requirement
 
 
@@ -81,6 +100,13 @@ async def create_requirement(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db,
+        current_user,
+        data.project_id,
+        PermissionResource.requirements,
+        PermissionAction.create,
+    )
     payload = data.model_dump()
     if not payload.get("work_item_id"):
         work_item = WorkItem(
@@ -122,7 +148,31 @@ async def update_requirement(
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
 
+    await ensure_project_permission(
+        db,
+        current_user,
+        requirement.project_id,
+        PermissionResource.requirements,
+        PermissionAction.edit,
+    )
     update_data = data.model_dump(exclude_unset=True)
+    if "status" in update_data:
+        next_status = getattr(update_data["status"], "value", update_data["status"])
+        await ensure_workflow_transition(
+            db,
+            current_user,
+            requirement.project_id,
+            WorkflowEntityType.requirement,
+            requirement.status,
+            next_status,
+        )
+        await trigger_automations(
+            db,
+            requirement.project_id,
+            "status_changed",
+            f"requirement:{requirement.id}:{requirement.status}->{next_status}",
+            current_user.id,
+        )
     for field, value in update_data.items():
         setattr(requirement, field, value)
 
@@ -144,6 +194,13 @@ async def delete_requirement(
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
 
+    await ensure_project_permission(
+        db,
+        current_user,
+        requirement.project_id,
+        PermissionResource.requirements,
+        PermissionAction.delete,
+    )
     await db.delete(requirement)
     await db.flush()
 
@@ -162,6 +219,28 @@ async def update_requirement_status(
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
 
+    await ensure_project_permission(
+        db,
+        current_user,
+        requirement.project_id,
+        PermissionResource.requirements,
+        PermissionAction.edit,
+    )
+    await ensure_workflow_transition(
+        db,
+        current_user,
+        requirement.project_id,
+        WorkflowEntityType.requirement,
+        requirement.status,
+        data.status.value,
+    )
+    await trigger_automations(
+        db,
+        requirement.project_id,
+        "status_changed",
+        f"requirement:{requirement.id}:{requirement.status}->{data.status.value}",
+        current_user.id,
+    )
     requirement.status = data.status
     await db.flush()
     await db.refresh(requirement)
@@ -174,6 +253,19 @@ async def get_children(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    parent_result = await db.execute(
+        select(Requirement).where(Requirement.id == requirement_id)
+    )
+    parent = parent_result.scalar_one_or_none()
+    if not parent:
+        raise HTTPException(status_code=404, detail="需求不存在")
+    await ensure_project_permission(
+        db,
+        current_user,
+        parent.project_id,
+        PermissionResource.requirements,
+        PermissionAction.view,
+    )
     result = await db.execute(
         select(Requirement)
         .where(Requirement.parent_id == requirement_id)
@@ -196,9 +288,16 @@ async def split_requirement(
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
 
+    await ensure_project_permission(
+        db,
+        current_user,
+        requirement.project_id,
+        PermissionResource.requirements,
+        PermissionAction.edit,
+    )
     suggestions = await ai_service.split_requirement(
         requirement_text=f"{requirement.title}\n{requirement.description or ''}",
-        requirement_type=requirement.type.value,
+        requirement_type=requirement.type,
     )
     return {"requirement_id": requirement_id, "suggestions": suggestions}
 
@@ -217,6 +316,13 @@ async def clarify_requirement(
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
 
+    await ensure_project_permission(
+        db,
+        current_user,
+        requirement.project_id,
+        PermissionResource.requirements,
+        PermissionAction.edit,
+    )
     suggestions = await ai_service.clarify_requirement(
         requirement_text=f"{requirement.title}\n{requirement.description or ''}",
     )

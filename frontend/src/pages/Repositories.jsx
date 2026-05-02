@@ -66,11 +66,11 @@ export default function Repositories() {
       try {
         const res = await projectsApi.list();
         if (res.data?.length) setProjects(res.data);
-      } catch {}
+      } catch { /* keep mock projects */ }
       try {
         const res = await reposApi.list();
         if (res.data?.length) setRepos(res.data);
-      } catch {}
+      } catch { /* keep mock repositories */ }
     };
     load();
   }, []);
@@ -197,9 +197,9 @@ export default function Repositories() {
         {/* Tab Bar */}
         <div className="flex border-b border-gray-200 mb-4">
           {[
-            { key: 'files', label: '文件', icon: File },
-            { key: 'commits', label: '提交', icon: GitCommit },
-          ].map(({ key, label, icon: Icon }) => (
+            { key: 'files', label: '文件' },
+            { key: 'commits', label: '提交' },
+          ].map(({ key, label }) => (
             <button
               key={key}
               onClick={() => { setActiveTab(key); if (key === 'files') setBlobContent(null); }}
@@ -209,7 +209,7 @@ export default function Repositories() {
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              {key === 'files' ? <File className="w-4 h-4" /> : <GitCommit className="w-4 h-4" />}
               {label}
             </button>
           ))}

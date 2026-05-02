@@ -150,7 +150,7 @@ export default function Requirements() {
         if (!projectId) return;
         const res = await requirementsApi.list(projectId, true);
         if (res.data?.length) setRequirements(res.data);
-      } catch {}
+      } catch { /* keep mock requirements */ }
     };
     load();
   }, []);

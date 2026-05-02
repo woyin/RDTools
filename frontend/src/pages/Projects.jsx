@@ -37,7 +37,7 @@ export default function Projects() {
       try {
         const res = await projectsApi.list();
         if (res.data?.length) setProjects(res.data);
-      } catch {}
+      } catch { /* keep mock projects */ }
     };
     load();
   }, []);

@@ -106,7 +106,11 @@ async def delete_sprint(
 # --- Sprint Items ---
 
 
-@router.post("/{sprint_id}/items", response_model=SprintItemResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{sprint_id}/items",
+    response_model=SprintItemResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def add_sprint_item(
     sprint_id: uuid.UUID,
     data: SprintItemCreate,
@@ -196,6 +200,6 @@ async def get_board(
 
     board: dict[str, list] = {s.value: [] for s in SprintItemStatus}
     for item in items:
-        board[item.status.value].append(SprintItemResponse.model_validate(item))
+        board[item.status].append(SprintItemResponse.model_validate(item))
 
     return {"sprint_id": sprint_id, "board": board}

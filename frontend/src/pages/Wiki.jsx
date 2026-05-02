@@ -8,12 +8,12 @@ import { wikiApi, projectsApi } from '../api/client';
 // ─── Simple Markdown → HTML converter ────────────────────────────────────────
 function mdToHtml(md) {
   if (!md) return '';
-  let html = md;
+  // Escape all raw HTML first to prevent stored XSS
+  let html = md.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   // Code blocks (``` ... ```)
   html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
-    const escaped = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<pre class="bg-gray-100 rounded-lg p-4 overflow-x-auto text-sm my-3 border"><code>${escaped}</code></pre>`;
+    return `<pre class="bg-gray-100 rounded-lg p-4 overflow-x-auto text-sm my-3 border"><code>${code}</code></pre>`;
   });
 
   // Inline code
@@ -170,7 +170,7 @@ function PageTreeNode({ page, pages, level, activePageId, onSelect }) {
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function Wiki() {
   const [projects, setProjects] = useState(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState(1);
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
   const [spaces, setSpaces] = useState([]);
   const [pages, setPages] = useState([]);
   const [activePage, setActivePage] = useState(null);
@@ -193,7 +193,10 @@ export default function Wiki() {
     const load = async () => {
       try {
         const res = await projectsApi.list();
-        if (res.data?.length) setProjects(res.data);
+        if (res.data?.length) {
+          setProjects(res.data);
+          setSelectedProjectId((current) => current || res.data[0].id);
+        }
       } catch { /* use mock */ }
     };
     load();
@@ -201,6 +204,7 @@ export default function Wiki() {
 
   // Load spaces when project changes
   useEffect(() => {
+    if (!selectedProjectId) return;
     const load = async () => {
       try {
         const res = await wikiApi.listSpaces(selectedProjectId);
@@ -231,12 +235,14 @@ export default function Wiki() {
     // expand all spaces by default
     const exp = {};
     spaces.forEach((s) => { exp[s.id] = true; });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setExpandedSpaces(exp);
   }, [spaces]);
 
   // Select first page on load
   useEffect(() => {
     if (pages.length && !activePage) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActivePage(pages[0]);
     }
   }, [pages, activePage]);
@@ -252,6 +258,7 @@ export default function Wiki() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (activePage) loadComments(activePage.id);
   }, [activePage, loadComments]);
 
@@ -331,7 +338,7 @@ export default function Wiki() {
 
   const handleCreatePage = async (e) => {
     e.preventDefault();
-    const data = { title: pageForm.title, space_id: Number(pageForm.space_id), parent_id: pageForm.parent_id ? Number(pageForm.parent_id) : null, content: '' };
+    const data = { title: pageForm.title, space_id: pageForm.space_id, parent_id: pageForm.parent_id || null, content: '' };
     try {
       const res = await wikiApi.createPage(data);
       const newPage = res.data || { ...data, id: Date.now(), updated_at: new Date().toISOString().slice(0, 10) };
@@ -376,7 +383,7 @@ export default function Wiki() {
         <div className="p-3 border-b border-gray-200">
           <select
             value={selectedProjectId}
-            onChange={(e) => { setSelectedProjectId(Number(e.target.value)); setActivePage(null); }}
+            onChange={(e) => { setSelectedProjectId(e.target.value); setActivePage(null); }}
             className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
           >
             {projects.map((p) => (

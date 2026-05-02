@@ -1,9 +1,11 @@
 """Test run API schemas."""
 
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.test_run import TestRunResultStatus, TestRunStatus
 
@@ -20,6 +22,7 @@ class TestRunCreate(BaseModel):
     started_at: datetime | None = None
     completed_at: datetime | None = None
     summary: str | None = None
+    results: list["TestRunResultCreate"] = Field(default_factory=list)
 
 
 class TestRunUpdate(BaseModel):
@@ -83,3 +86,12 @@ class TestRunResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class TestRunDetailResponse(TestRunResponse):
+    results: list[TestRunResultResponse] = Field(default_factory=list)
+
+
+class TestRunSummaryRequest(BaseModel):
+    include_risks: bool = True
+    include_recommendations: bool = True

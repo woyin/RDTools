@@ -32,6 +32,57 @@ export const projectsApi = {
   delete: (id) => api.delete(`/projects/${id}`),
 };
 
+export const analyticsApi = {
+  overview: (projectId) => api.get(`/analytics/projects/${projectId}/overview`),
+  aiInsights: (projectId) => api.post(`/analytics/projects/${projectId}/ai-insights`),
+};
+
+export const traceabilityApi = {
+  requirements: (projectId) => api.get(`/traceability/projects/${projectId}/requirements`),
+  aiGapAnalysis: (projectId) => api.post(`/traceability/projects/${projectId}/ai-gap-analysis`),
+};
+
+export const permissionsApi = {
+  matrix: (projectId) => api.get('/permissions/matrix', { params: { project_id: projectId } }),
+  upsert: (data) => api.post('/permissions', data),
+  update: (id, data) => api.put(`/permissions/${id}`, data),
+};
+
+export const workflowsApi = {
+  list: (params = {}) => api.get('/workflows', { params }),
+  create: (data) => api.post('/workflows', data),
+  createFromTemplate: (data) => api.post('/workflows/from-template', data),
+  update: (id, data) => api.put(`/workflows/${id}`, data),
+  delete: (id) => api.delete(`/workflows/${id}`),
+};
+
+export const automationsApi = {
+  list: (projectId) => api.get('/automations', { params: { project_id: projectId } }),
+  create: (data) => api.post('/automations', data),
+  update: (id, data) => api.put(`/automations/${id}`, data),
+  delete: (id) => api.delete(`/automations/${id}`),
+  listRuns: (id) => api.get(`/automations/${id}/runs`),
+  simulate: (id, data) => api.post(`/automations/${id}/simulate`, data),
+};
+
+export const notificationsApi = {
+  listChannels: (projectId) => api.get('/notifications/channels', { params: { project_id: projectId } }),
+  createChannel: (data) => api.post('/notifications/channels', data),
+  updateChannel: (id, data) => api.put(`/notifications/channels/${id}`, data),
+  list: (projectId) => api.get('/notifications', { params: { project_id: projectId } }),
+  send: (data) => api.post('/notifications', data),
+};
+
+export const approvalsApi = {
+  list: (params = {}) => api.get('/approvals', { params }),
+  get: (id) => api.get(`/approvals/${id}`),
+  create: (data) => api.post('/approvals', data),
+  update: (id, data) => api.put(`/approvals/${id}`, data),
+  decide: (id, data) => api.post(`/approvals/${id}/decision`, data),
+  delete: (id) => api.delete(`/approvals/${id}`),
+  aiReview: (id, data) => api.post(`/approvals/${id}/ai-review`, data),
+};
+
 export const requirementsApi = {
   list: (projectId, tree = false) => api.get('/requirements', { params: { project_id: projectId, tree } }),
   get: (id) => api.get(`/requirements/${id}`),
@@ -42,6 +93,28 @@ export const requirementsApi = {
   getChildren: (id) => api.get(`/requirements/${id}/children`),
 };
 
+export const processesApi = {
+  list: (projectId) => api.get('/processes', { params: { project_id: projectId } }),
+  get: (id) => api.get(`/processes/${id}`),
+  create: (data) => api.post('/processes', data),
+  createFromTemplate: (data) => api.post('/processes/from-template', data),
+  update: (id, data) => api.put(`/processes/${id}`, data),
+  delete: (id) => api.delete(`/processes/${id}`),
+  createStage: (id, data) => api.post(`/processes/${id}/stages`, data),
+  updateStage: (processId, stageId, data) => api.put(`/processes/${processId}/stages/${stageId}`, data),
+  deleteStage: (processId, stageId) => api.delete(`/processes/${processId}/stages/${stageId}`),
+};
+
+export const issuesApi = {
+  list: (params = {}) => api.get('/issues', { params }),
+  get: (id) => api.get(`/issues/${id}`),
+  create: (data) => api.post('/issues', data),
+  update: (id, data) => api.put(`/issues/${id}`, data),
+  updateStatus: (id, status) => api.patch(`/issues/${id}/status`, { status }),
+  delete: (id) => api.delete(`/issues/${id}`),
+  triage: (id, data) => api.post(`/issues/${id}/triage`, data),
+};
+
 export const testCasesApi = {
   list: (projectId) => api.get('/test-cases', { params: { project_id: projectId } }),
   get: (id) => api.get(`/test-cases/${id}`),
@@ -50,6 +123,17 @@ export const testCasesApi = {
   delete: (id) => api.delete(`/test-cases/${id}`),
   byRequirement: (reqId) => api.get(`/test-cases/by-requirement/${reqId}`),
   generate: (data) => api.post('/test-cases/generate', data),
+};
+
+export const testRunsApi = {
+  list: (params = {}) => api.get('/test-runs', { params }),
+  get: (id) => api.get(`/test-runs/${id}`),
+  create: (data) => api.post('/test-runs', data),
+  update: (id, data) => api.put(`/test-runs/${id}`, data),
+  delete: (id) => api.delete(`/test-runs/${id}`),
+  createResult: (id, data) => api.post(`/test-runs/${id}/results`, data),
+  updateResult: (runId, resultId, data) => api.put(`/test-runs/${runId}/results/${resultId}`, data),
+  summarize: (id, data) => api.post(`/test-runs/${id}/summary`, data),
 };
 
 export const sprintsApi = {
@@ -65,12 +149,15 @@ export const sprintsApi = {
 
 export const releasesApi = {
   list: (projectId) => api.get('/releases', { params: { project_id: projectId } }),
-  create: (data) => api.post('/releases', data),
   get: (id) => api.get(`/releases/${id}`),
+  create: (data) => api.post('/releases', data),
   update: (id, data) => api.put(`/releases/${id}`, data),
+  delete: (id) => api.delete(`/releases/${id}`),
   listItems: (id) => api.get(`/releases/${id}/items`),
   createItem: (id, data) => api.post(`/releases/${id}/items`, data),
   updateItem: (releaseId, itemId, data) => api.put(`/releases/${releaseId}/items/${itemId}`, data),
+  deleteItem: (releaseId, itemId) => api.delete(`/releases/${releaseId}/items/${itemId}`),
+  draftNotes: (id, data) => api.post(`/releases/${id}/notes/draft`, data),
 };
 
 export const aiApi = {

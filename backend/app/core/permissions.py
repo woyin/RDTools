@@ -9,7 +9,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.team import ProjectMember, TeamMember, TeamRole
+from app.models.permission import PermissionAction, PermissionResource, RolePermission
+from app.models.project import Project
+from app.models.team import MemberRole, ProjectMember, TeamMember, TeamRole
 from app.models.user import User, UserRole
 
 
@@ -81,3 +83,77 @@ async def ensure_context_permission(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="当前角色没有执行该操作的权限",
     )
+
+
+def _default_allowed(role: str, resource: str, action: str) -> bool:
+    if role == MemberRole.owner.value:
+        return True
+    if role == MemberRole.admin.value:
+        return action != PermissionAction.administer.value or resource != PermissionResource.settings.value
+    if role == MemberRole.member.value:
+        return action in {
+            PermissionAction.view.value,
+            PermissionAction.create.value,
+            PermissionAction.edit.value,
+        } and resource not in {PermissionResource.settings.value, PermissionResource.approvals.value}
+    return action == PermissionAction.view.value and resource != PermissionResource.settings.value
+
+
+async def get_project_role(
+    db: AsyncSession,
+    user: User,
+    project_id: uuid.UUID | None,
+) -> str:
+    if user.role == UserRole.admin.value:
+        return MemberRole.owner.value
+    if not project_id:
+        return MemberRole.viewer.value
+
+    owner_result = await db.execute(
+        select(Project).where(Project.id == project_id, Project.owner_id == user.id)
+    )
+    if owner_result.scalar_one_or_none():
+        return MemberRole.owner.value
+
+    member_result = await db.execute(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == user.id,
+        )
+    )
+    member = member_result.scalar_one_or_none()
+    if member:
+        return member.role
+    return MemberRole.viewer.value
+
+
+async def ensure_project_permission(
+    db: AsyncSession,
+    user: User,
+    project_id: uuid.UUID | None,
+    resource: PermissionResource,
+    action: PermissionAction,
+) -> None:
+    role = await get_project_role(db, user, project_id)
+    if role == MemberRole.owner.value:
+        return
+
+    permission_result = await db.execute(
+        select(RolePermission).where(
+            RolePermission.project_id == project_id,
+            RolePermission.role == role,
+            RolePermission.resource == resource.value,
+            RolePermission.action == action.value,
+        )
+    )
+    permission = permission_result.scalar_one_or_none()
+    allowed = (
+        permission.allowed
+        if permission
+        else _default_allowed(role, resource.value, action.value)
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="当前角色没有执行该操作的权限",
+        )

@@ -59,22 +59,22 @@ export default function Dashboard() {
   const [projects, setProjects] = useState(mockProjects);
   const [requirements, setRequirements] = useState(mockRequirements);
   const [activities, setActivities] = useState(mockActivities);
-  const [stats, setStats] = useState({ projects: 12, requirements: 48, testCases: 156, sprints: 3 });
+  const [stats] = useState({ projects: 12, requirements: 48, testCases: 156, sprints: 3 });
 
   useEffect(() => {
     const loadData = async () => {
       try {
         const projRes = await projectsApi.list();
         if (projRes.data?.length) setProjects(projRes.data.slice(0, 5));
-      } catch {}
+      } catch { /* keep mock projects */ }
       try {
         const reqRes = await requirementsApi.list();
         if (reqRes.data?.length) setRequirements(reqRes.data.slice(0, 5));
-      } catch {}
+      } catch { /* keep mock requirements */ }
       try {
         const actRes = await activitiesApi.list(null, 10);
         if (actRes.data?.length) setActivities(actRes.data.slice(0, 8));
-      } catch {}
+      } catch { /* keep mock activities */ }
     };
     loadData();
   }, []);

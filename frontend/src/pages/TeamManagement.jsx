@@ -48,7 +48,7 @@ export default function TeamManagement() {
           setProjects(res.data);
           setSelectedProjectId(res.data[0].id);
         }
-      } catch {}
+      } catch { /* keep mock projects */ }
     };
     load();
   }, []);
@@ -58,15 +58,27 @@ export default function TeamManagement() {
     const load = async () => {
       try {
         const res = await teamsApi.listMembers(selectedProjectId);
-        if (res.data?.length) setMembers(res.data);
-        else setMembers(mockMembers);
+        if (res.data?.length) {
+          const normalized = res.data.map((m) => ({
+            ...m,
+            name: m.full_name || m.username || m.name || '',
+            email: m.email || '',
+            joined_at: m.joined_at || m.created_at || '',
+          }));
+          setMembers(normalized);
+        } else setMembers(mockMembers);
       } catch {
         setMembers(mockMembers);
       }
       try {
         const res = await teamsApi.listUsers();
-        if (res.data?.length) setAvailableUsers(res.data);
-        else setAvailableUsers(mockUsers);
+        if (res.data?.length) {
+          const normalized = res.data.map((u) => ({
+            ...u,
+            name: u.full_name || u.username || u.name || '',
+          }));
+          setAvailableUsers(normalized);
+        } else setAvailableUsers(mockUsers);
       } catch {
         setAvailableUsers(mockUsers);
       }
@@ -96,7 +108,7 @@ export default function TeamManagement() {
   const handleChangeRole = async (member, newRole) => {
     try {
       await teamsApi.updateMember(selectedProjectId, member.user_id, { role: newRole });
-    } catch {}
+    } catch { /* continue with local role update */ }
     setMembers(members.map((m) => (m.id === member.id ? { ...m, role: newRole } : m)));
     setShowRoleModal(null);
   };
@@ -105,7 +117,7 @@ export default function TeamManagement() {
     if (!confirm(`确定要移除成员 ${member.name} 吗？`)) return;
     try {
       await teamsApi.removeMember(selectedProjectId, member.user_id);
-    } catch {}
+    } catch { /* continue with local removal */ }
     setMembers(members.filter((m) => m.id !== member.id));
   };
 

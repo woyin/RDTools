@@ -60,8 +60,8 @@ export default function TestCases() {
 
   useEffect(() => {
     const load = async () => {
-      try { const res = await testCasesApi.list(); if (res.data?.length) setTestCases(res.data); } catch {}
-      try { const res = await requirementsApi.list(); if (res.data?.length) setRequirements(res.data); } catch {}
+      try { const res = await testCasesApi.list(); if (res.data?.length) setTestCases(res.data); } catch { /* keep mock test cases */ }
+      try { const res = await requirementsApi.list(); if (res.data?.length) setRequirements(res.data); } catch { /* keep mock requirements */ }
     };
     load();
   }, []);

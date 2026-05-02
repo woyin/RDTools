@@ -1,17 +1,51 @@
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FolderKanban, FileText, TestTube2, Zap, Bot, BookOpen, GitBranch, Users, Settings, LogOut, User, Rocket, BarChart3 } from 'lucide-react';
+import {
+  BarChart3,
+  Bell,
+  BookOpen,
+  Bot,
+  Bug,
+  CheckCircle2,
+  FileText,
+  FolderKanban,
+  GitBranch,
+  GitPullRequestArrow,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Network,
+  Rocket,
+  Settings,
+  ShieldCheck,
+  TestTube2,
+  User,
+  Users,
+  WandSparkles,
+  Workflow,
+  Zap,
+} from 'lucide-react';
 
 const navigation = [
   { name: '工作台', href: '/', icon: LayoutDashboard },
+  { name: '仪表盘', href: '/dashboard', icon: BarChart3 },
   { name: '事项池', href: '/work-items', icon: FileText },
   { name: '计划', href: '/sprints', icon: Zap },
   { name: '验证', href: '/test-cases', icon: TestTube2 },
+  { name: '测试执行', href: '/test-runs', icon: CheckCircle2 },
   { name: '发布', href: '/releases', icon: Rocket },
   { name: '洞察', href: '/insights', icon: BarChart3 },
   { name: '知识', href: '/wiki', icon: BookOpen },
   { name: '项目', href: '/projects', icon: FolderKanban },
   { name: '代码', href: '/repos', icon: GitBranch },
   { name: '组织', href: '/team', icon: Users },
+  { name: '审批中心', href: '/approvals', icon: ShieldCheck },
+  { name: '追踪矩阵', href: '/traceability', icon: Network },
+  { name: '权限矩阵', href: '/permissions', icon: KeyRound },
+  { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow },
+  { name: '自动化规则', href: '/automations', icon: WandSparkles },
+  { name: '通知集成', href: '/notifications', icon: Bell },
+  { name: '流程管理', href: '/processes', icon: Workflow },
+  { name: 'Issue管理', href: '/issues', icon: Bug },
   { name: 'AI助手', href: '/ai', icon: Bot },
 ];
 
@@ -20,8 +54,17 @@ const pageTitles = {
   '/dashboard': '仪表盘',
   '/work-items': '事项池',
   '/projects': '项目管理',
+  '/approvals': '审批中心',
+  '/traceability': '追踪矩阵',
+  '/permissions': '权限矩阵',
+  '/workflows': '工作流规则',
+  '/automations': '自动化规则',
+  '/notifications': '通知集成',
   '/requirements': '需求管理',
-  '/test-cases': '测试管理',
+  '/processes': '流程管理',
+  '/issues': 'Issue管理',
+  '/test-cases': '测试用例',
+  '/test-runs': '测试执行',
   '/sprints': '迭代管理',
   '/releases': '发布',
   '/insights': '洞察',
@@ -33,13 +76,11 @@ const pageTitles = {
 
 export default function MainLayout() {
   const location = useLocation();
-  const currentTitle = pageTitles[location.pathname] || '仪表盘';
+  const currentTitle = pageTitles[location.pathname] || '工作台';
 
   return (
     <div className="flex h-screen bg-gray-50">
-      {/* Sidebar */}
       <aside className="w-64 bg-slate-800 text-white flex flex-col">
-        {/* Logo */}
         <div className="h-16 flex items-center px-6 border-b border-slate-700">
           <div>
             <h1 className="text-xl font-bold text-white">RDTools</h1>
@@ -47,8 +88,7 @@ export default function MainLayout() {
           </div>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {navigation.map((item) => (
             <NavLink
               key={item.href}
@@ -62,13 +102,12 @@ export default function MainLayout() {
                 }`
               }
             >
-              <item.icon className="w-5 h-5" />
-              {item.name}
+              <item.icon className="w-5 h-5 shrink-0" />
+              <span className="truncate">{item.name}</span>
             </NavLink>
           ))}
         </nav>
 
-        {/* User section */}
         <div className="border-t border-slate-700 p-4">
           <div className="flex items-center gap-3 mb-3">
             <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center">
@@ -98,9 +137,7 @@ export default function MainLayout() {
         </div>
       </aside>
 
-      {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
         <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shadow-sm">
           <h2 className="text-lg font-semibold text-gray-800">{currentTitle}</h2>
           <div className="flex items-center gap-4">
@@ -110,7 +147,6 @@ export default function MainLayout() {
           </div>
         </header>
 
-        {/* Page content */}
         <main className="flex-1 overflow-auto p-6">
           <Outlet />
         </main>

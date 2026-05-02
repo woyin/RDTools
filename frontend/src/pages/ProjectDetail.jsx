@@ -63,10 +63,10 @@ export default function ProjectDetail() {
 
   useEffect(() => {
     const load = async () => {
-      try { const res = await projectsApi.get(id); if (res.data) setProject(res.data); } catch {}
-      try { const res = await requirementsApi.list(id); if (res.data?.length) setRequirements(res.data); } catch {}
-      try { const res = await testCasesApi.list(id); if (res.data?.length) setTestCases(res.data); } catch {}
-      try { const res = await sprintsApi.list(id); if (res.data?.length) setSprints(res.data); } catch {}
+      try { const res = await projectsApi.get(id); if (res.data) setProject(res.data); } catch { /* keep mock project */ }
+      try { const res = await requirementsApi.list(id); if (res.data?.length) setRequirements(res.data); } catch { /* keep mock requirements */ }
+      try { const res = await testCasesApi.list(id); if (res.data?.length) setTestCases(res.data); } catch { /* keep mock test cases */ }
+      try { const res = await sprintsApi.list(id); if (res.data?.length) setSprints(res.data); } catch { /* keep mock sprints */ }
     };
     load();
   }, [id]);

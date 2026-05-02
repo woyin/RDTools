@@ -29,7 +29,7 @@ class GitService:
         else:
             REPO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
             await GitService._run_git(
-                ["clone", "--bare", repo_url, str(repo_dir)], str(REPO_CACHE_DIR)
+                ["clone", "--bare", repo_url, str(repo_dir)], cwd="."
             )
         return repo_dir
 
@@ -75,10 +75,10 @@ class GitService:
                 {
                     "name": name,
                     "path": f"{path}/{name}".lstrip("/") if path else name,
-                    "type": "dir" if obj_type == "tree" else "file",
+                    "type": obj_type,
                 }
             )
-        return sorted(items, key=lambda x: (x["type"] != "dir", x["name"]))
+        return sorted(items, key=lambda x: (x["type"] != "tree", x["name"]))
 
     @staticmethod
     async def get_file_content(repo_dir: Path, ref: str, path: str) -> str:
