@@ -1,0 +1,80 @@
+"""Test runs API tests: CRUD, results."""
+
+import uuid
+
+import httpx
+import pytest
+
+from app.main import app
+
+
+async def _client(app_instance):
+    transport = httpx.ASGITransport(app=app_instance)
+    return httpx.AsyncClient(transport=transport, base_url="http://testserver")
+
+
+@pytest.mark.asyncio
+async def test_test_run_create_and_list(db_session, app_client, seed_project):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/test-runs/", json={
+            "project_id": pid,
+            "name": "Regression Run",
+            "results": [
+                {"status": "passed", "work_item_id": str(uuid.uuid4())},
+                {"status": "failed", "work_item_id": str(uuid.uuid4())},
+            ],
+        })
+        assert r.status_code == 201
+        rid = r.json()["id"]
+        assert len(r.json()["results"]) == 2
+
+        r = await c.get(f"/api/v1/test-runs/?project_id={pid}")
+        assert r.status_code == 200
+        assert any(t["id"] == rid for t in r.json())
+
+
+@pytest.mark.asyncio
+async def test_test_run_get_detail(db_session, app_client, seed_project):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/test-runs/", json={
+            "project_id": pid,
+            "name": "Detail Run",
+        })
+        rid = r.json()["id"]
+
+        r = await c.get(f"/api/v1/test-runs/{rid}")
+        assert r.status_code == 200
+        assert r.json()["name"] == "Detail Run"
+
+
+@pytest.mark.asyncio
+async def test_test_run_update(db_session, app_client, seed_project):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/test-runs/", json={
+            "project_id": pid,
+            "name": "Update Run",
+        })
+        rid = r.json()["id"]
+
+        r = await c.put(f"/api/v1/test-runs/{rid}", json={
+            "description": "Updated desc",
+        })
+        assert r.status_code == 200
+        assert r.json()["description"] == "Updated desc"
+
+
+@pytest.mark.asyncio
+async def test_test_run_delete(db_session, app_client, seed_project):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/test-runs/", json={
+            "project_id": pid,
+            "name": "Delete Run",
+        })
+        rid = r.json()["id"]
+
+        r = await c.delete(f"/api/v1/test-runs/{rid}")
+        assert r.status_code == 204
