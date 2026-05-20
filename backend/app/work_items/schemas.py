@@ -39,6 +39,10 @@ class WorkItemCreate(BaseModel):
     tags: str | None = None
     due_date: date | None = None
     source_summary: str | None = None
+    start_date: date | None = None
+    original_estimate: float | None = None
+    remaining_estimate: float | None = None
+    completion_percentage: float = 0.0
 
 
 class WorkItemUpdate(BaseModel):
@@ -57,6 +61,10 @@ class WorkItemUpdate(BaseModel):
     tags: str | None = None
     due_date: date | None = None
     source_summary: str | None = None
+    start_date: date | None = None
+    original_estimate: float | None = None
+    remaining_estimate: float | None = None
+    completion_percentage: float | None = None
 
 
 class WorkItemStatusUpdate(BaseModel):
@@ -81,6 +89,10 @@ class WorkItemResponse(BaseModel):
     tags: str | None = None
     due_date: date | None = None
     source_summary: str | None = None
+    start_date: date | None = None
+    original_estimate: float | None = None
+    remaining_estimate: float | None = None
+    completion_percentage: float = 0.0
     created_at: datetime
     updated_at: datetime
 
@@ -121,3 +133,57 @@ class IntakeImportRequest(BaseModel):
 class IntakeImportResponse(BaseModel):
     created: list[WorkItemResponse]
     failed: list[IntakeImportFailure]
+
+
+# --- Bulk operation schemas ---
+
+
+class BulkCreateItem(BaseModel):
+    title: str
+    description: str | None = None
+    type: WorkItemType = WorkItemType.task
+    priority: WorkItemPriority = WorkItemPriority.medium
+    owner_id: uuid.UUID | None = None
+    parent_id: uuid.UUID | None = None
+    tags: str | None = None
+
+
+class BulkUpdateItem(BaseModel):
+    id: uuid.UUID
+    title: str | None = None
+    description: str | None = None
+    type: WorkItemType | None = None
+    status: WorkItemStatus | None = None
+    priority: WorkItemPriority | None = None
+    owner_id: uuid.UUID | None = None
+    tags: str | None = None
+    due_date: date | None = None
+    start_date: date | None = None
+    original_estimate: float | None = None
+    remaining_estimate: float | None = None
+    completion_percentage: float | None = None
+
+
+class BulkDeleteItem(BaseModel):
+    id: uuid.UUID
+
+
+class BulkOperationRequest(BaseModel):
+    project_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    portfolio_id: uuid.UUID | None = None
+    create: list[BulkCreateItem] | None = None
+    update: list[BulkUpdateItem] | None = None
+    delete: list[BulkDeleteItem] | None = None
+
+
+class BulkStatusUpdateRequest(BaseModel):
+    ids: list[uuid.UUID]
+    status: WorkItemStatus
+
+
+class BulkOperationResponse(BaseModel):
+    created: list[WorkItemResponse] = []
+    updated: list[WorkItemResponse] = []
+    deleted: list[uuid.UUID] = []
+    errors: list[dict] = []

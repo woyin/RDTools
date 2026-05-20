@@ -12,6 +12,9 @@ from app.core.deps import get_current_user
 from app.models.user import User
 from app.models.work_item import IntakeSource, WorkItem
 from app.work_items.schemas import (
+    BulkOperationRequest,
+    BulkOperationResponse,
+    BulkStatusUpdateRequest,
     IntakeCreate,
     IntakeImportRequest,
     IntakeImportResponse,
@@ -234,3 +237,141 @@ async def update_work_item_status(
     await db.flush()
     await db.refresh(work_item)
     return work_item
+
+
+# --- Bulk operations ---
+
+
+@router.post("/bulk", response_model=BulkOperationResponse)
+async def bulk_operations(
+    data: BulkOperationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = BulkOperationResponse()
+    errors = []
+
+    # Bulk create
+    if data.create:
+        for item in data.create:
+            work_item = WorkItem(
+                **item.model_dump(),
+                portfolio_id=data.portfolio_id,
+                team_id=data.team_id,
+                project_id=data.project_id,
+                reporter_id=current_user.id,
+            )
+            db.add(work_item)
+            await db.flush()
+            await db.refresh(work_item)
+            result.created.append(work_item)
+
+    # Bulk update
+    if data.update:
+        for item in data.update:
+            update_result = await db.execute(
+                select(WorkItem).where(WorkItem.id == item.id)
+            )
+            work_item = update_result.scalar_one_or_none()
+            if not work_item:
+                errors.append({"id": str(item.id), "error": "事项不存在"})
+                continue
+            update_data = item.model_dump(exclude_unset=True, exclude={"id"})
+            for field, value in update_data.items():
+                setattr(work_item, field, getattr(value, "value", value) if hasattr(value, "value") else value)
+            await db.flush()
+            await db.refresh(work_item)
+            result.updated.append(work_item)
+
+    # Bulk delete
+    if data.delete:
+        for item in data.delete:
+            delete_result = await db.execute(
+                select(WorkItem).where(WorkItem.id == item.id)
+            )
+            work_item = delete_result.scalar_one_or_none()
+            if not work_item:
+                errors.append({"id": str(item.id), "error": "事项不存在"})
+                continue
+            await db.delete(work_item)
+            await db.flush()
+            result.deleted.append(item.id)
+
+    result.errors = errors
+    return result
+
+
+@router.put("/bulk/status", response_model=list[WorkItemResponse])
+async def bulk_status_update(
+    data: BulkStatusUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    updated = []
+    for item_id in data.ids:
+        result = await db.execute(select(WorkItem).where(WorkItem.id == item_id))
+        work_item = result.scalar_one_or_none()
+        if not work_item:
+            continue
+        try:
+            ensure_status_transition(work_item.status, data.status.value)
+        except ValueError:
+            continue
+        work_item.status = data.status.value
+        await db.flush()
+        await db.refresh(work_item)
+        updated.append(work_item)
+    return updated
+
+
+# --- Sub-task / tree endpoints ---
+
+
+@router.get("/{work_item_id}/children", response_model=list[WorkItemResponse])
+async def get_child_work_items(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(WorkItem)
+        .where(WorkItem.parent_id == work_item_id)
+        .order_by(WorkItem.created_at.asc())
+    )
+    return result.scalars().all()
+
+
+@router.get("/{work_item_id}/tree", response_model=list[WorkItemResponse])
+async def get_work_item_tree(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get the full subtree rooted at the given work item (BFS)."""
+    all_items: list[WorkItem] = []
+
+    # Get root item
+    root_result = await db.execute(
+        select(WorkItem).where(WorkItem.id == work_item_id)
+    )
+    root = root_result.scalar_one_or_none()
+    if not root:
+        raise HTTPException(status_code=404, detail="事项不存在")
+    all_items.append(root)
+
+    # BFS through children
+    queue = [work_item_id]
+    visited = {work_item_id}
+    while queue:
+        parent_id = queue.pop(0)
+        child_result = await db.execute(
+            select(WorkItem).where(WorkItem.parent_id == parent_id)
+        )
+        children = child_result.scalars().all()
+        for child in children:
+            if child.id not in visited:
+                visited.add(child.id)
+                all_items.append(child)
+                queue.append(child.id)
+
+    return all_items
