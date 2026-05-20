@@ -1,10 +1,22 @@
-"""Auth router: login, register, current user, Microsoft OAuth placeholders."""
+"""Auth router: login, register, current user, OAuth callbacks."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.schemas import LoginRequest, TokenResponse, UserCreate, UserResponse
+from app.auth.oauth_helpers import (
+    exchange_code_for_token,
+    fetch_user_profile,
+    generate_jwt_for_user,
+    match_or_create_user,
+)
+from app.auth.schemas import (
+    LoginRequest,
+    OAuthCallbackResponse,
+    TokenResponse,
+    UserCreate,
+    UserResponse,
+)
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -87,10 +99,128 @@ async def microsoft_login():
     return {"auth_url": auth_url, "message": "请访问 auth_url 进行 Microsoft 登录"}
 
 
-@router.get("/microsoft/callback")
-async def microsoft_callback(code: str = ""):
-    """Placeholder: handle Microsoft OAuth callback."""
-    return {
-        "message": "Microsoft OAuth 回调处理尚未实现",
-        "code": code,
-    }
+@router.get("/microsoft/callback", response_model=OAuthCallbackResponse)
+async def microsoft_callback(code: str, db: AsyncSession = Depends(get_db)):
+    """Handle Microsoft OAuth callback: exchange code, fetch profile, return JWT."""
+    ms = settings.auth.microsoft
+    try:
+        token = await exchange_code_for_token(
+            code=code,
+            redirect_uri=ms.redirect_uri,
+            token_url=(
+                f"https://login.microsoftonline.com/{ms.tenant_id}"
+                "/oauth2/v2.0/token"
+            ),
+            client_id=ms.client_id,
+            client_secret=ms.client_secret,
+        )
+        profile = await fetch_user_profile(
+            token,
+            "https://graph.microsoft.com/v1.0/me",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Microsoft OAuth 失败: {exc}",
+        )
+
+    email = profile.get("mail") or profile.get("userPrincipalName", "")
+    username = profile.get("displayName", email.split("@")[0])
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="无法获取 Microsoft 账户邮箱",
+        )
+
+    user = await match_or_create_user(db, email=email, username=username, provider="microsoft")
+    jwt_token = generate_jwt_for_user(user)
+    return OAuthCallbackResponse(
+        access_token=jwt_token,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.get("/oauth/github/callback", response_model=OAuthCallbackResponse)
+async def github_callback(code: str, db: AsyncSession = Depends(get_db)):
+    """Handle GitHub OAuth callback."""
+    github_client_id = getattr(settings.auth, "github_client_id", "")
+    github_client_secret = getattr(settings.auth, "github_client_secret", "")
+    if not github_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="GitHub OAuth 未配置",
+        )
+    try:
+        token = await exchange_code_for_token(
+            code=code,
+            redirect_uri="",
+            token_url="https://github.com/login/oauth/access_token",
+            client_id=github_client_id,
+            client_secret=github_client_secret,
+        )
+        profile = await fetch_user_profile(
+            token,
+            "https://api.github.com/user",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"GitHub OAuth 失败: {exc}",
+        )
+
+    email = profile.get("email") or f"{profile.get('login', 'user')}@github.oauth"
+    username = profile.get("login", "github_user")
+
+    user = await match_or_create_user(db, email=email, username=username, provider="github")
+    jwt_token = generate_jwt_for_user(user)
+    return OAuthCallbackResponse(
+        access_token=jwt_token,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/oauth/oidc/callback", response_model=OAuthCallbackResponse)
+async def oidc_callback(
+    code: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Handle generic OIDC callback."""
+    oidc_client_id = getattr(settings.auth, "oidc_client_id", "")
+    oidc_client_secret = getattr(settings.auth, "oidc_client_secret", "")
+    oidc_token_url = getattr(settings.auth, "oidc_token_url", "")
+    oidc_profile_url = getattr(settings.auth, "oidc_profile_url", "")
+
+    if not oidc_client_id or not oidc_token_url:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="OIDC 未配置",
+        )
+    try:
+        token = await exchange_code_for_token(
+            code=code,
+            redirect_uri="",
+            token_url=oidc_token_url,
+            client_id=oidc_client_id,
+            client_secret=oidc_client_secret,
+        )
+        profile = await fetch_user_profile(token, oidc_profile_url)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"OIDC 认证失败: {exc}",
+        )
+
+    email = profile.get("email", "")
+    username = profile.get("name") or profile.get("preferred_username", email.split("@")[0])
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="无法获取 OIDC 账户邮箱",
+        )
+
+    user = await match_or_create_user(db, email=email, username=username, provider="oidc")
+    jwt_token = generate_jwt_for_user(user)
+    return OAuthCallbackResponse(
+        access_token=jwt_token,
+        user=UserResponse.model_validate(user),
+    )

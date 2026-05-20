@@ -38,3 +38,9 @@ class UserResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class OAuthCallbackResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
