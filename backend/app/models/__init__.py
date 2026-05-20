@@ -1,6 +1,9 @@
 """Models package - import all models for Alembic discovery."""
 
 from app.models.activity import ActivityLog
+from app.models.ai_schedule import AIScheduleSuggestion
+from app.models.attachment import Attachment
+from app.models.audit_log import AuditLog
 from app.models.approval import ApprovalEntityType, ApprovalRequest, ApprovalStatus
 from app.models.automation import (
     AutomationAction,
@@ -11,6 +14,8 @@ from app.models.automation import (
 )
 from app.models.base import BaseModelMixin
 from app.models.comment import Comment
+from app.models.custom_field import CustomField, CustomFieldType, CustomFieldValue
+from app.models.dashboard import Dashboard, DashboardWidget, WidgetType
 from app.models.issue import (
     Issue,
     IssuePriority,
@@ -18,12 +23,20 @@ from app.models.issue import (
     IssueStatus,
     IssueType,
 )
+from app.models.integration import (
+    Integration,
+    IntegrationEvent,
+    IntegrationEventType,
+    IntegrationType,
+)
 from app.models.notification import (
     Notification,
     NotificationChannel,
     NotificationChannelType,
     NotificationStatus,
 )
+from app.models.notification_preference import NotificationPreference
+from app.models.outbound_webhook import OutboundWebhook, WebhookDeliveryLog
 from app.models.permission import PermissionAction, PermissionResource, RolePermission
 from app.models.portfolio import Portfolio, PortfolioStatus
 from app.models.process import (
@@ -42,6 +55,8 @@ from app.models.requirement import (
     RequirementStatus,
     RequirementType,
 )
+from app.models.risk_alert import RiskAlert, RiskAlertStatus, RiskSeverity, RiskType
+from app.models.saved_filter import SavedFilter
 from app.models.sprint import (
     Sprint,
     SprintItem,
@@ -49,6 +64,7 @@ from app.models.sprint import (
     SprintItemType,
     SprintStatus,
 )
+from app.models.sprint_snapshot import SprintSnapshot
 from app.models.team import (
     MemberRole,
     ProjectMember,
@@ -65,6 +81,7 @@ from app.models.test_run import (
     TestRunResultStatus,
     TestRunStatus,
 )
+from app.models.time_log import ActivityType, TimeLog
 from app.models.user import User, UserRole
 from app.models.wiki import WikiComment, WikiPage, WikiPageVersion, WikiSpace
 from app.models.work_item import (
@@ -81,6 +98,9 @@ from app.models.workflow import WorkflowEntityType, WorkflowTransition
 
 __all__ = [
     "ActivityLog",
+    "AIScheduleSuggestion",
+    "Attachment",
+    "AuditLog",
     "ApprovalEntityType",
     "ApprovalRequest",
     "ApprovalStatus",
@@ -91,9 +111,19 @@ __all__ = [
     "AutomationTrigger",
     "BaseModelMixin",
     "Comment",
+    "CustomField",
+    "CustomFieldType",
+    "CustomFieldValue",
+    "Dashboard",
+    "DashboardWidget",
+    "WidgetType",
     "DevelopmentProcess",
     "IntakeSource",
     "IntakeSourceType",
+    "Integration",
+    "IntegrationEvent",
+    "IntegrationEventType",
+    "IntegrationType",
     "Issue",
     "IssuePriority",
     "IssueSeverity",
@@ -103,7 +133,10 @@ __all__ = [
     "Notification",
     "NotificationChannel",
     "NotificationChannelType",
+    "NotificationPreference",
     "NotificationStatus",
+    "OutboundWebhook",
+    "WebhookDeliveryLog",
     "PermissionAction",
     "PermissionResource",
     "Portfolio",
@@ -125,12 +158,18 @@ __all__ = [
     "RequirementPriority",
     "RequirementStatus",
     "RequirementType",
+    "RiskAlert",
+    "RiskAlertStatus",
+    "RiskSeverity",
+    "RiskType",
     "RolePermission",
+    "SavedFilter",
     "Sprint",
     "SprintItem",
     "SprintItemStatus",
     "SprintItemType",
     "SprintStatus",
+    "SprintSnapshot",
     "Team",
     "TeamMember",
     "TeamRole",
@@ -143,6 +182,8 @@ __all__ = [
     "TestRunResult",
     "TestRunResultStatus",
     "TestRunStatus",
+    "TimeLog",
+    "ActivityType",
     "User",
     "UserRole",
     "WikiComment",

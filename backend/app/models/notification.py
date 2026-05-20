@@ -78,3 +78,6 @@ class Notification(BaseModelMixin, Base):
     )
     provider_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    mention_context: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    related_entity_type: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
+    related_entity_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)

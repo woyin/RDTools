@@ -7,7 +7,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, ForeignKey, String, Text
+from sqlalchemy import Date, Float, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -91,6 +91,10 @@ class WorkItem(BaseModelMixin, Base):
     risk: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags: Mapped[str | None] = mapped_column(Text, nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    original_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    remaining_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    completion_percentage: Mapped[float] = mapped_column(Float, default=0.0)
     source_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     portfolio: Mapped["Portfolio | None"] = relationship(back_populates="work_items", lazy="selectin")
