@@ -251,3 +251,107 @@ export const reposApi = {
   getTree: (id, ref, path) => api.get(`/repos/${id}/tree`, { params: { ref, path } }),
   getBlob: (id, ref, path) => api.get(`/repos/${id}/blob`, { params: { ref, path } }),
 };
+
+// SP1
+export const customFieldsApi = {
+  list: (projectId) => api.get('/custom-fields', { params: { project_id: projectId } }),
+  create: (data) => api.post('/custom-fields', data),
+  update: (id, data) => api.put(`/custom-fields/${id}`, data),
+  delete: (id) => api.delete(`/custom-fields/${id}`),
+  getValues: (workItemId) => api.get(`/work-items/${workItemId}/custom-field-values`),
+  setValues: (workItemId, data) => api.post(`/work-items/${workItemId}/custom-field-values`, data),
+};
+
+export const filtersApi = {
+  search: (data) => api.post('/filters/search', data),
+  save: (data) => api.post('/filters', data),
+  list: (projectId) => api.get('/filters', { params: { project_id: projectId } }),
+  delete: (id) => api.delete(`/filters/${id}`),
+};
+
+export const timeLogsApi = {
+  create: (data) => api.post('/time-logs', data),
+  list: (workItemId) => api.get('/time-logs', { params: { work_item_id: workItemId } }),
+  update: (id, data) => api.put(`/time-logs/${id}`, data),
+  delete: (id) => api.delete(`/time-logs/${id}`),
+  summary: (workItemId) => api.get('/time-logs/summary', { params: { work_item_id: workItemId } }),
+};
+
+export const workItemsBulkApi = {
+  bulkCreate: (data) => api.post('/work-items/bulk', data),
+  bulkStatus: (data) => api.put('/work-items/bulk/status', data),
+};
+
+// SP3
+export const sprintReportsApi = {
+  burndown: (sprintId) => api.get(`/sprints/${sprintId}/burndown`),
+  burnup: (sprintId) => api.get(`/sprints/${sprintId}/burnup`),
+  velocity: (projectId, limit = 10) => api.get(`/sprints/projects/${projectId}/velocity`, { params: { limit } }),
+  cumulativeFlow: (sprintId) => api.get(`/sprints/${sprintId}/cumulative-flow`),
+};
+
+export const defectAnalysisApi = {
+  metrics: (projectId) => api.get(`/defect-analysis/projects/${projectId}/defect-metrics`),
+  trend: (projectId, days = 30) => api.get(`/defect-analysis/projects/${projectId}/defect-trend`, { params: { days } }),
+  distribution: (projectId) => api.get(`/defect-analysis/projects/${projectId}/defect-distribution`),
+};
+
+export const dashboardsApi = {
+  list: (projectId) => api.get('/dashboards', { params: { project_id: projectId } }),
+  get: (id) => api.get(`/dashboards/${id}`),
+  create: (data) => api.post('/dashboards', data),
+  update: (id, data) => api.put(`/dashboards/${id}`, data),
+  delete: (id) => api.delete(`/dashboards/${id}`),
+  addWidget: (dashboardId, data) => api.post(`/dashboards/${dashboardId}/widgets`, data),
+  listWidgets: (dashboardId) => api.get(`/dashboards/${dashboardId}/widgets`),
+  updateWidget: (dashboardId, widgetId, data) => api.put(`/dashboards/${dashboardId}/widgets/${widgetId}`, data),
+  deleteWidget: (dashboardId, widgetId) => api.delete(`/dashboards/${dashboardId}/widgets/${widgetId}`),
+  getWidgetData: (dashboardId, widgetId) => api.get(`/dashboards/${dashboardId}/widgets/${widgetId}/data`),
+};
+
+export const reportsApi = {
+  exportPdf: (data) => api.post('/reports/export/pdf', data, { responseType: 'blob' }),
+  exportExcel: (data) => api.post('/reports/export/excel', data, { responseType: 'blob' }),
+};
+
+// SP4
+export const integrationsApi = {
+  list: (projectId) => api.get('/integrations', { params: { project_id: projectId } }),
+  create: (data) => api.post('/integrations', data),
+  get: (id) => api.get(`/integrations/${id}`),
+  update: (id, data) => api.put(`/integrations/${id}`, data),
+  delete: (id) => api.delete(`/integrations/${id}`),
+  testConnection: (data) => api.post('/integrations/test-connection', data),
+  sync: (id) => api.post(`/integrations/${id}/sync`),
+  listEvents: (id, limit = 50) => api.get(`/integrations/${id}/events`, { params: { limit } }),
+};
+
+export const outboundWebhooksApi = {
+  list: (projectId) => api.get('/outbound-webhooks', { params: { project_id: projectId } }),
+  create: (data) => api.post('/outbound-webhooks', data),
+  update: (id, data) => api.put(`/outbound-webhooks/${id}`, data),
+  delete: (id) => api.delete(`/outbound-webhooks/${id}`),
+  listLogs: (id, limit = 50) => api.get(`/outbound-webhooks/${id}/logs`, { params: { limit } }),
+  test: (data) => api.post('/outbound-webhooks/test', data),
+};
+
+// SP5
+export const attachmentsApi = {
+  upload: (formData) => api.post('/attachments/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  download: (id) => api.get(`/attachments/${id}/download`, { responseType: 'blob' }),
+  list: (entityType, entityId) => api.get('/attachments', { params: { entity_type: entityType, entity_id: entityId } }),
+  delete: (id) => api.delete(`/attachments/${id}`),
+};
+
+export const notificationPreferencesApi = {
+  list: (userId) => api.get('/notification-preferences', { params: { user_id: userId } }),
+  create: (data) => api.post('/notification-preferences', data),
+  update: (id, data) => api.put(`/notification-preferences/${id}`, data),
+  delete: (id) => api.delete(`/notification-preferences/${id}`),
+  eventTypes: () => api.get('/notification-preferences/events'),
+};
+
+export const auditLogsApi = {
+  list: (params) => api.get('/audit-logs', { params }),
+  get: (id) => api.get(`/audit-logs/${id}`),
+};

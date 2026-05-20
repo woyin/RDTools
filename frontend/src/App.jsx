@@ -26,6 +26,10 @@ const AIAssistant = lazy(() => import('./pages/AIAssistant'));
 const Wiki = lazy(() => import('./pages/Wiki'));
 const Repositories = lazy(() => import('./pages/Repositories'));
 const TeamManagement = lazy(() => import('./pages/TeamManagement'));
+const SprintReports = lazy(() => import('./pages/SprintReports'));
+const DefectAnalysis = lazy(() => import('./pages/DefectAnalysis'));
+const CustomDashboard = lazy(() => import('./pages/CustomDashboard'));
+const IntegrationsPage = lazy(() => import('./pages/Integrations'));
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('token');
@@ -69,6 +73,10 @@ export default function App() {
           <Route path="repos" element={<Repositories />} />
           <Route path="team" element={<TeamManagement />} />
           <Route path="ai" element={<AIAssistant />} />
+          <Route path="sprint-reports" element={<SprintReports />} />
+          <Route path="defect-analysis" element={<DefectAnalysis />} />
+          <Route path="custom-dashboard" element={<CustomDashboard />} />
+          <Route path="integrations" element={<IntegrationsPage />} />
         </Route>
       </Routes>
     </Suspense>
