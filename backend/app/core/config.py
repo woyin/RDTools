@@ -16,9 +16,29 @@ class MicrosoftAuthConfig(BaseModel):
     redirect_uri: str = "http://localhost:8000/api/v1/auth/microsoft/callback"
 
 
+class GitHubAuthConfig(BaseModel):
+    client_id: str = ""
+    client_secret: str = ""
+
+
+class OIDCAuthConfig(BaseModel):
+    issuer: str = ""
+    client_id: str = ""
+    client_secret: str = ""
+    token_url: str = ""
+    profile_url: str = ""
+
+
 class AuthConfig(BaseModel):
     provider: str = "microsoft"
     microsoft: MicrosoftAuthConfig = MicrosoftAuthConfig()
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_token_url: str = ""
+    oidc_profile_url: str = ""
     jwt_secret: str = "change-this-to-a-secure-jwt-secret"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
@@ -41,9 +61,23 @@ class GoogleProviderConfig(BaseModel):
     model: str = "gemini-2.5-pro"
 
 
+class AnthropicProviderConfig(BaseModel):
+    api_key: str = ""
+    api_base: str = ""
+    model: str = "claude-sonnet-4-20250514"
+
+
+class LocalProviderConfig(BaseModel):
+    api_base: str = "http://localhost:11434/v1"
+    api_key: str = ""
+    model: str = "llama3"
+
+
 class AIProvidersConfig(BaseModel):
     openai: OpenAIProviderConfig = OpenAIProviderConfig()
     google: GoogleProviderConfig = GoogleProviderConfig()
+    anthropic: AnthropicProviderConfig = AnthropicProviderConfig()
+    local: LocalProviderConfig = LocalProviderConfig()
 
 
 class AIConfig(BaseModel):
