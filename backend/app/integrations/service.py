@@ -1,0 +1,161 @@
+"""Integration management service."""
+
+from __future__ import annotations
+
+import json
+import logging
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.integration import Integration, IntegrationEvent, IntegrationType
+
+logger = logging.getLogger(__name__)
+
+
+class IntegrationService:
+    @staticmethod
+    async def test_connection(
+        integration_type: IntegrationType, config: dict
+    ) -> dict:
+        """Test connectivity to a third-party service without saving."""
+        try:
+            if integration_type in (IntegrationType.github, IntegrationType.gitlab):
+                return await IntegrationService._test_git_connection(
+                    integration_type, config
+                )
+            elif integration_type in (IntegrationType.jenkins, IntegrationType.github_actions):
+                return await IntegrationService._test_ci_connection(
+                    integration_type, config
+                )
+            elif integration_type in (IntegrationType.feishu, IntegrationType.dingtalk, IntegrationType.slack):
+                return await IntegrationService._test_im_connection(
+                    integration_type, config
+                )
+            elif integration_type == IntegrationType.generic_webhook:
+                return {"success": True, "message": "Generic webhook 无需连接测试"}
+            else:
+                return {"success": False, "message": f"不支持的集成类型: {integration_type.value}"}
+        except Exception as exc:
+            logger.warning("Integration test_connection failed: %s", exc)
+            return {"success": False, "message": str(exc)}
+
+    @staticmethod
+    async def _test_git_connection(
+        integration_type: IntegrationType, config: dict
+    ) -> dict:
+        token = config.get("token", "")
+        repo_url = config.get("repo_url", "")
+        if not repo_url:
+            return {"success": False, "message": "缺少 repo_url 配置"}
+        if not token:
+            return {"success": False, "message": "缺少 token 配置"}
+
+        if integration_type == IntegrationType.github:
+            headers = {
+                "Authorization": f"token {token}",
+                "Accept": "application/vnd.github.v3+json",
+            }
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.get(
+                    "https://api.github.com/user", headers=headers
+                )
+                if resp.status_code == 200:
+                    return {"success": True, "message": "GitHub 连接成功"}
+                return {
+                    "success": False,
+                    "message": f"GitHub 认证失败: HTTP {resp.status_code}",
+                }
+        elif integration_type == IntegrationType.gitlab:
+            headers = {"PRIVATE-TOKEN": token}
+            base_url = config.get("base_url", "https://gitlab.com")
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.get(
+                    f"{base_url.rstrip('/')}/api/v4/user", headers=headers
+                )
+                if resp.status_code == 200:
+                    return {"success": True, "message": "GitLab 连接成功"}
+                return {
+                    "success": False,
+                    "message": f"GitLab 认证失败: HTTP {resp.status_code}",
+                }
+        return {"success": False, "message": "未知 Git 集成类型"}
+
+    @staticmethod
+    async def _test_ci_connection(
+        integration_type: IntegrationType, config: dict
+    ) -> dict:
+        if integration_type == IntegrationType.jenkins:
+            url = config.get("url", "")
+            username = config.get("username", "")
+            token = config.get("token", "")
+            if not url:
+                return {"success": False, "message": "缺少 Jenkins URL"}
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.get(
+                    f"{url.rstrip('/')}/api/json",
+                    auth=(username, token),
+                )
+                if resp.status_code == 200:
+                    return {"success": True, "message": "Jenkins 连接成功"}
+                return {
+                    "success": False,
+                    "message": f"Jenkins 认证失败: HTTP {resp.status_code}",
+                }
+        elif integration_type == IntegrationType.github_actions:
+            token = config.get("token", "")
+            if not token:
+                return {"success": False, "message": "缺少 GitHub token"}
+            headers = {
+                "Authorization": f"token {token}",
+                "Accept": "application/vnd.github.v3+json",
+            }
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.get(
+                    "https://api.github.com/user", headers=headers
+                )
+                if resp.status_code == 200:
+                    return {"success": True, "message": "GitHub Actions 连接成功"}
+                return {
+                    "success": False,
+                    "message": f"GitHub 认证失败: HTTP {resp.status_code}",
+                }
+        return {"success": False, "message": "未知 CI/CD 集成类型"}
+
+    @staticmethod
+    async def _test_im_connection(
+        integration_type: IntegrationType, config: dict
+    ) -> dict:
+        webhook_url = config.get("webhook_url", "")
+        if not webhook_url:
+            return {"success": False, "message": "缺少 webhook_url 配置"}
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(webhook_url)
+            if resp.status_code < 400:
+                return {"success": True, "message": f"{integration_type.value} 连接成功"}
+            return {
+                "success": False,
+                "message": f"{integration_type.value} 连接失败: HTTP {resp.status_code}",
+            }
+
+    @staticmethod
+    async def record_event(
+        db: AsyncSession,
+        integration_id,
+        event_type: str,
+        external_id: str | None = None,
+        payload: dict | None = None,
+    ) -> IntegrationEvent:
+        """Record an integration event in the database."""
+        event = IntegrationEvent(
+            integration_id=integration_id,
+            event_type=event_type,
+            external_id=external_id,
+            payload=json.dumps(payload) if payload else None,
+            processed=False,
+        )
+        db.add(event)
+        await db.flush()
+        await db.refresh(event)
+        return event

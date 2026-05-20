@@ -1,0 +1,87 @@
+"""Integration Pydantic schemas."""
+
+import json
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, field_validator
+
+from app.models.integration import IntegrationType
+
+
+class IntegrationCreate(BaseModel):
+    project_id: uuid.UUID
+    integration_type: IntegrationType
+    name: str
+    config: dict[str, Any] | None = None
+
+    @field_validator("config", mode="before")
+    @classmethod
+    def serialize_config(cls, v: Any) -> dict[str, Any] | None:
+        if isinstance(v, str):
+            return json.loads(v)
+        return v
+
+
+class IntegrationUpdate(BaseModel):
+    name: str | None = None
+    config: dict[str, Any] | None = None
+    enabled: bool | None = None
+
+    @field_validator("config", mode="before")
+    @classmethod
+    def serialize_config(cls, v: Any) -> dict[str, Any] | None:
+        if isinstance(v, str):
+            return json.loads(v)
+        return v
+
+
+class IntegrationResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    integration_type: str
+    name: str
+    enabled: bool
+    webhook_token: str
+    last_sync_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    config: dict[str, Any] | None = None
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("config", mode="before")
+    @classmethod
+    def parse_config(cls, v: Any) -> dict[str, Any] | None:
+        if isinstance(v, str):
+            return json.loads(v)
+        return v
+
+
+class IntegrationEventResponse(BaseModel):
+    id: uuid.UUID
+    integration_id: uuid.UUID
+    event_type: str
+    external_id: str | None = None
+    payload: dict[str, Any] | str | None = None
+    processed: bool
+    result: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("payload", mode="before")
+    @classmethod
+    def parse_payload(cls, v: Any) -> dict[str, Any] | str | None:
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except (json.JSONDecodeError, ValueError):
+                return v
+        return v
+
+
+class IntegrationTestRequest(BaseModel):
+    integration_type: IntegrationType
+    config: dict[str, Any]
