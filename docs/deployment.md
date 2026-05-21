@@ -1,0 +1,295 @@
+# RDTools 部署与配置指南
+
+本文档面向运维管理员，涵盖生产环境部署、配置详解及常见问题排查。
+
+---
+
+## 1. 生产环境部署方案
+
+### 数据库配置
+
+生产环境建议使用 PostgreSQL，修改 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/config.yaml`：
+
+```yaml
+database:
+  url: "postgresql+asyncpg://用户名:密码@主机:端口/数据库名"
+  echo: false
+  pool_size: 20
+```
+
+示例：
+```yaml
+url: "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
+```
+
+确保 PostgreSQL 用户已创建，且数据库存在。随后执行迁移：
+
+```bash
+cd /Users/woyin/Documents/DevelopmentRepository/RDTools/backend
+alembic upgrade head
+```
+
+---
+
+## 2. 配置详解
+
+以下所有配置项均定义于 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/config.yaml`，其数据结构对应 `backend/app/core/config.py`。
+
+### 2.1 AppConfig（应用基础配置）
+
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `app.name` | string | `RDTools` | 应用名称 |
+| `app.version` | string | `0.1.0` | 版本号 |
+| `app.debug` | boolean | `true` | 调试模式，生产环境请设为 `false` |
+| `app.secret_key` | string | `change-this-to-a-secure-random-string` | 应用安全密钥，用于会话签名 |
+| `app.cors_origins` | list | `["http://localhost:3000", "http://localhost:5173"]` | 允许的 CORS 来源域名 |
+
+### 2.2 DatabaseConfig（数据库配置）
+
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `database.url` | string | `sqlite+aiosqlite:///./rdtools.db` | 数据库连接 URL |
+| `database.echo` | boolean | `false` | 是否打印 SQL 语句，调试时可开启 |
+| `database.pool_size` | integer | `10` | 连接池大小 |
+
+### 2.3 AuthConfig（认证配置）
+
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `auth.provider` | string | `microsoft` | 默认 OAuth 提供商：`microsoft`、`github`、`oidc` |
+| `auth.microsoft.client_id` | string | `your-microsoft-client-id` | Microsoft Entra ID 客户端 ID |
+| `auth.microsoft.client_secret` | string | `your-microsoft-client-secret` | Microsoft Entra ID 客户端密钥 |
+| `auth.microsoft.tenant_id` | string | `your-microsoft-tenant-id` | Microsoft Entra ID 租户 ID |
+| `auth.microsoft.redirect_uri` | string | `http://localhost:8000/api/v1/auth/microsoft/callback` | Microsoft 回调地址 |
+| `auth.github_client_id` | string | `""` | GitHub App Client ID |
+| `auth.github_client_secret` | string | `""` | GitHub App Client Secret |
+| `auth.oidc_issuer` | string | `""` | OIDC Issuer URL |
+| `auth.oidc_client_id` | string | `""` | OIDC 客户端 ID |
+| `auth.oidc_client_secret` | string | `""` | OIDC 客户端密钥 |
+| `auth.jwt_secret` | string | `change-this-to-a-secure-jwt-secret` | JWT 签名密钥，应与 `app.secret_key` 保持一致 |
+| `auth.jwt_expire_minutes` | integer | `1440` | JWT 令牌有效期（分钟） |
+
+### 2.4 AIConfig（AI 服务配置）
+
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `ai.default_provider` | string | `openai` | 默认 AI 提供商：`openai`、`google`、`anthropic`、`local` |
+| `ai.providers.openai.api_base` | string | `https://gateway.example.invalid/v1` | OpenAI API 地址 |
+| `ai.providers.openai.api_key` | string | `""` | OpenAI API 密钥 |
+| `ai.providers.openai.model` | string | `gpt-5.4` | OpenAI 模型名称 |
+| `ai.providers.google.api_key` | string | `""` | Google API 密钥 |
+| `ai.providers.google.model` | string | `gemini-2.5-pro` | Google 模型名称 |
+| `ai.providers.anthropic.api_key` | string | `""` | Anthropic API 密钥 |
+| `ai.providers.anthropic.api_base` | string | `""` | Anthropic API 地址 |
+| `ai.providers.anthropic.model` | string | `claude-sonnet-4-20250514` | Anthropic 模型名称 |
+| `ai.providers.local.api_base` | string | `http://localhost:11434/v1` | 本地模型 API 地址（如 Ollama） |
+| `ai.providers.local.api_key` | string | `""` | 本地模型 API 密钥 |
+| `ai.providers.local.model` | string | `llama3` | 本地模型名称 |
+
+### 2.5 StorageConfig（文件存储配置）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `storage.backend` | string | 存储后端：`local` 或 `s3` |
+| `storage.local_path` | string | 本地存储路径 |
+| `storage.s3_bucket` | string | S3 Bucket 名称 |
+| `storage.s3_region` | string | S3 区域 |
+| `storage.s3_endpoint_url` | string | S3 端点地址（MinIO 等兼容服务） |
+| `storage.max_file_size_mb` | integer | 最大允许上传文件大小（MB） |
+| `storage.allowed_types` | list | 允许上传的文件 MIME 类型列表 |
+
+---
+
+## 3. OAuth 配置
+
+### 3.1 Microsoft Entra ID
+
+1. 登录 [Azure Portal](https://portal.azure.com)
+2. 进入 "Microsoft Entra ID" > "应用注册" > "新注册"
+3. 填写应用名称，选择支持的账户类型
+4. 添加平台：Web，重定向 URI 填写 `https://<your-domain>/api/v1/auth/microsoft/callback`
+5. 注册完成后，记录 "应用程序(客户端) ID" 作为 `client_id`
+6. 进入 "证书和机密" > "新客户端机密"，记录生成的 `client_secret`
+7. 进入 "概述" 页面，记录 "目录(租户) ID" 作为 `tenant_id`
+
+### 3.2 GitHub App
+
+1. 登录 GitHub，进入 Settings > Developer settings > OAuth Apps > New OAuth App
+2. 填写 Application name 和 Homepage URL
+3. Authorization callback URL 填写 `https://<your-domain>/api/v1/auth/github/callback`
+4. 创建后记录 Client ID 和 Client Secret
+
+---
+
+## 4. AI Provider 配置
+
+### 4.1 OpenAI API Key
+
+在 `config.yaml` 中配置：
+
+```yaml
+ai:
+  default_provider: openai
+  providers:
+    openai:
+      api_base: "https://api.openai.com/v1"
+      api_key: "sk-xxxxxxxxxxxxxxxxxxxxxxxx"
+      model: "gpt-5.4"
+```
+
+### 4.2 Anthropic API Key
+
+```yaml
+ai:
+  default_provider: anthropic
+  providers:
+    anthropic:
+      api_key: "sk-ant-xxxxxxxxxxxxxxxxxxxxxxxx"
+      api_base: "https://api.anthropic.com"
+      model: "claude-sonnet-4-20250514"
+```
+
+### 4.3 本地 Ollama
+
+确保 Ollama 已安装并运行，默认监听 `http://localhost:11434`：
+
+```yaml
+ai:
+  default_provider: local
+  providers:
+    local:
+      api_base: "http://localhost:11434/v1"
+      api_key: ""
+      model: "llama3"
+```
+
+---
+
+## 5. 文件存储
+
+### 5.1 本地存储
+
+```yaml
+storage:
+  backend: local
+  local_path: "/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/uploads"
+  max_file_size_mb: 50
+  allowed_types:
+    - "image/png"
+    - "image/jpeg"
+    - "application/pdf"
+```
+
+### 5.2 S3 配置（含兼容服务如 MinIO）
+
+```yaml
+storage:
+  backend: s3
+  s3_bucket: "rdtools-uploads"
+  s3_region: "us-east-1"
+  s3_endpoint_url: "https://s3.amazonaws.com"
+  max_file_size_mb: 100
+  allowed_types:
+    - "image/*"
+    - "application/pdf"
+    - "application/zip"
+```
+
+---
+
+## 6. 环境变量覆盖
+
+RDTools 支持通过环境变量覆盖 YAML 配置。规则为：
+
+```
+RDTOOLS__section__key=value
+```
+
+使用双下划线 `__` 作为嵌套分隔符。
+
+### 示例
+
+| 环境变量 | 说明 |
+|----------|------|
+| `RDTOOLS__app__debug=false` | 关闭调试模式 |
+| `RDTOOLS__database__url=postgresql+asyncpg://user:pass@host/db` | 设置数据库连接 |
+| `RDTOOLS__auth__jwt_secret=my-secret-key` | 设置 JWT 密钥 |
+| `RDTOOLS__ai__default_provider=anthropic` | 切换默认 AI 提供商 |
+| `RDTOOLS__ai__providers__openai__api_key=sk-xxx` | 设置 OpenAI API 密钥 |
+
+环境变量优先级高于 `config.yaml` 中的配置值。
+
+---
+
+## 7. Alembic 操作
+
+所有 Alembic 命令均在 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend` 目录下执行。
+
+| 命令 | 作用 |
+|------|------|
+| `alembic upgrade head` | 升级到最新版本 |
+| `alembic downgrade -1` | 回退一个版本 |
+| `alembic history` | 查看迁移历史 |
+| `alembic revision --autogenerate -m "描述"` | 自动生成新迁移脚本 |
+| `alembic current` | 显示当前版本 |
+
+---
+
+## 8. CORS 配置
+
+生产环境中，必须将前端域名加入 `cors_origins`：
+
+```yaml
+app:
+  cors_origins:
+    - "https://rdtools.yourcompany.com"
+    - "https://admin.rdtools.yourcompany.com"
+```
+
+**注意**：
+- 不要包含通配符 `*`
+- 每个来源需完整包含协议和域名
+- 如需支持子域名，请逐一列出或使用反向代理统一入口
+
+---
+
+## 9. 常见问题
+
+### 9.1 ModuleNotFoundError
+
+**现象**：启动时报错 `ModuleNotFoundError: No module named 'xxx'`
+
+**解决**：确认虚拟环境已激活：
+```bash
+source /Users/woyin/Documents/DevelopmentRepository/RDTools/backend/.venv/bin/activate
+```
+
+### 9.2 数据库连接失败
+
+**现象**：后端启动时报数据库连接错误
+
+**解决**：
+- 检查 `database.url` 是否正确
+- 确认 PostgreSQL 服务已启动
+- 确认用户名、密码、数据库名无误
+- 使用环境变量测试连接：`RDTOOLS__database__url=...`
+
+### 9.3 JWT 认证失败
+
+**现象**：登录后 API 返回 401 Unauthorized
+
+**解决**：
+- 检查 `auth.jwt_secret` 和 `app.secret_key` 是否为相同值
+- 确认 `jwt_expire_minutes` 未过期
+- 确认前端请求携带了正确的 Authorization Header
+
+### 9.4 AI 调用失败
+
+**现象**：AI 功能无响应或报错
+
+**解决**：
+- 检查 `ai.default_provider` 是否与已配置的提供商一致
+- 确认对应提供商的 `api_key` 已正确填写且未过期
+- 检查 `api_base` 是否可达（网络连通性）
+- 查看后端日志获取详细错误信息
