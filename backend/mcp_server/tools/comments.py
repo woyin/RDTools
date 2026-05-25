@@ -1,0 +1,115 @@
+"""评论（Comment）MCP 工具。
+
+提供通用评论的查询、创建、更新和删除能力。
+"""
+
+import json
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+
+from mcp_server.server import mcp
+from mcp_server.session import get_db_session, get_current_user
+from mcp_server.tools._helpers import (
+    create_and_respond,
+    delete_and_respond,
+    format_item,
+    get_entity_or_error,
+    list_with_filters,
+    update_and_respond,
+)
+
+from app.models.comment import Comment
+from app.comments.schemas import CommentCreate, CommentResponse
+
+
+@mcp.tool()
+async def list_comments(
+    entity_type: str,
+    entity_id: str,
+) -> str:
+    """列出指定实体的评论。
+
+    Args:
+        entity_type: 实体类型（如 requirement、issue、work_item 等）
+        entity_id: 实体 UUID
+    """
+    async with get_db_session() as db:
+        stmt = (
+            select(Comment)
+            .where(
+                Comment.entity_type == entity_type,
+                Comment.entity_id == uuid.UUID(entity_id),
+            )
+            .order_by(Comment.created_at)
+        )
+        result = await db.execute(stmt)
+        items = result.scalars().all()
+        data = [CommentResponse.model_validate(item).model_dump() for item in items]
+        return json.dumps(
+            {"items": data, "total": len(data)},
+            ensure_ascii=False,
+            default=str,
+        )
+
+
+@mcp.tool()
+async def create_comment(
+    entity_type: str,
+    entity_id: str,
+    content: str,
+    parent_id: str | None = None,
+) -> str:
+    """为指定实体创建评论。
+
+    Args:
+        entity_type: 实体类型（必填）
+        entity_id: 实体 UUID（必填）
+        content: 评论内容（必填）
+        parent_id: 父评论 UUID（可选，用于回复）
+    """
+    data: dict[str, Any] = {
+        "entity_type": entity_type,
+        "entity_id": uuid.UUID(entity_id),
+        "content": content,
+    }
+    if parent_id is not None:
+        data["parent_id"] = uuid.UUID(parent_id)
+
+    user = get_current_user()
+    if user:
+        data["author_id"] = user.id
+
+    async with get_db_session() as db:
+        return await create_and_respond(
+            db, Comment, CommentResponse, data, identifier_field="content"
+        )
+
+
+@mcp.tool()
+async def update_comment(
+    comment_id: str,
+    content: str,
+) -> str:
+    """更新评论内容。
+
+    Args:
+        comment_id: 评论 UUID（必填）
+        content: 新评论内容（必填）
+    """
+    async with get_db_session() as db:
+        return await update_and_respond(
+            db, Comment, CommentResponse, uuid.UUID(comment_id), {"content": content}
+        )
+
+
+@mcp.tool()
+async def delete_comment(comment_id: str) -> str:
+    """删除指定评论。
+
+    Args:
+        comment_id: 评论 UUID
+    """
+    async with get_db_session() as db:
+        return await delete_and_respond(db, Comment, uuid.UUID(comment_id))

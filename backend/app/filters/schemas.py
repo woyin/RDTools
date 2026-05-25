@@ -1,9 +1,25 @@
 """Filter API schemas."""
 
+import json
 import uuid
 from datetime import datetime
+from typing import Annotated, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator
+
+
+def _deserialize_json(v: Any) -> Any:
+    """Automatically deserialize JSON strings to Python objects."""
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except (json.JSONDecodeError, ValueError):
+            return v
+    return v
+
+
+JsonList = Annotated[list, BeforeValidator(_deserialize_json)]
+JsonDict = Annotated[dict | None, BeforeValidator(_deserialize_json)]
 
 
 class FilterCondition(BaseModel):
@@ -33,8 +49,8 @@ class SavedFilterResponse(BaseModel):
     owner_id: uuid.UUID
     project_id: uuid.UUID | None = None
     is_shared: bool
-    conditions: list[dict]
-    sort: dict | None = None
+    conditions: JsonList
+    sort: JsonDict = None
     created_at: datetime
     updated_at: datetime
 

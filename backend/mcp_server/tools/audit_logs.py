@@ -1,0 +1,60 @@
+"""审计日志（AuditLog）MCP 工具。
+
+提供审计日志的查询能力。
+"""
+
+import json
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+
+from mcp_server.server import mcp
+from mcp_server.session import get_db_session
+
+from app.models.audit_log import AuditLog
+from app.audit_logs.schemas import AuditLogResponse
+
+
+@mcp.tool()
+async def list_audit_logs(
+    action: str | None = None,
+    entity_type: str | None = None,
+    user_id: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> str:
+    """查询审计日志。支持按操作、实体类型、用户和日期范围筛选。
+
+    Args:
+        action: 操作类型（可选）
+        entity_type: 实体类型（可选）
+        user_id: 用户 UUID（可选）
+        date_from: 起始日期（可选，格式 YYYY-MM-DD）
+        date_to: 结束日期（可选，格式 YYYY-MM-DD）
+        page: 页码，默认 1
+        page_size: 每页数量，默认 20
+    """
+    async with get_db_session() as db:
+        stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
+        if action is not None:
+            stmt = stmt.where(AuditLog.action == action)
+        if entity_type is not None:
+            stmt = stmt.where(AuditLog.entity_type == entity_type)
+        if user_id is not None:
+            stmt = stmt.where(AuditLog.user_id == uuid.UUID(user_id))
+        if date_from is not None:
+            stmt = stmt.where(AuditLog.created_at >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(AuditLog.created_at <= date_to + " 23:59:59")
+        stmt = stmt.offset((page - 1) * page_size).limit(page_size)
+        result = await db.execute(stmt)
+        items = result.scalars().all()
+        data = [AuditLogResponse.model_validate(item).model_dump() for item in items]
+        return json.dumps(
+            {"items": data, "page": page, "page_size": len(data), "total": len(data)},
+            ensure_ascii=False,
+            default=str,
+        )

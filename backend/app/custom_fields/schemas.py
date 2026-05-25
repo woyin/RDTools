@@ -1,11 +1,26 @@
 """Custom field API schemas."""
 
+import json
 import uuid
 from datetime import date, datetime
+from typing import Annotated, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator
 
 from app.models.custom_field import CustomFieldType
+
+
+def _deserialize_json(v: Any) -> Any:
+    """Automatically deserialize JSON strings to Python objects."""
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except (json.JSONDecodeError, ValueError):
+            return v
+    return v
+
+
+JsonDict = Annotated[dict | None, BeforeValidator(_deserialize_json)]
 
 
 class CustomFieldCreate(BaseModel):
@@ -13,7 +28,7 @@ class CustomFieldCreate(BaseModel):
     name: str
     field_key: str
     field_type: CustomFieldType = CustomFieldType.text
-    options: dict | None = None
+    options: JsonDict = None
     required: bool = False
     default_value: str | None = None
     description: str | None = None
@@ -23,7 +38,7 @@ class CustomFieldCreate(BaseModel):
 class CustomFieldUpdate(BaseModel):
     name: str | None = None
     field_type: CustomFieldType | None = None
-    options: dict | None = None
+    options: JsonDict = None
     required: bool | None = None
     default_value: str | None = None
     description: str | None = None
@@ -36,7 +51,7 @@ class CustomFieldResponse(BaseModel):
     name: str
     field_key: str
     field_type: str
-    options: dict | None = None
+    options: JsonDict = None
     required: bool
     default_value: str | None = None
     description: str | None = None
