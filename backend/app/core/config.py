@@ -107,7 +107,17 @@ class Settings(BaseSettings):
     auth: AuthConfig = AuthConfig()
     ai: AIConfig = AIConfig()
 
-    model_config = {"env_prefix": "RDTOOLS_", "env_nested_delimiter": "__"}
+    model_config = {
+        "env_prefix": "RDTOOLS_",
+        "env_nested_delimiter": "__",
+        "extra": "allow",
+    }
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._extra = {
+            k: v for k, v in kwargs.items() if k not in type(self).model_fields
+        }
 
     @classmethod
     def from_yaml(cls) -> "Settings":
