@@ -1,6 +1,7 @@
 """Models package - import all models for Alembic discovery."""
 
 from app.models.activity import ActivityLog
+from app.models.api_key import ApiKey
 from app.models.ai_schedule import AIScheduleSuggestion
 from app.models.attachment import Attachment
 from app.models.audit_log import AuditLog
@@ -98,6 +99,7 @@ from app.models.workflow import WorkflowEntityType, WorkflowTransition
 
 __all__ = [
     "ActivityLog",
+    "ApiKey",
     "AIScheduleSuggestion",
     "Attachment",
     "AuditLog",
