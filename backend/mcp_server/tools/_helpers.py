@@ -21,6 +21,7 @@ def format_list(items: list[dict], page: int, total: int) -> str:
     return json.dumps(
         {"items": items, "page": page, "page_size": len(items), "total": total},
         ensure_ascii=False,
+        default=str,
     )
 
 
