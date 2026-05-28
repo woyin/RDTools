@@ -42,18 +42,20 @@ async def _auth_api_key(
     db: AsyncSession, token: str
 ) -> tuple[User | None, dict | None]:
     key_hash = hash_api_key(token)
-    stmt = select(ApiKey).where(ApiKey.key_hash == key_hash, ApiKey.is_active.is_(True))
+    stmt = (
+        select(User, ApiKey)
+        .join(ApiKey, ApiKey.user_id == User.id)
+        .where(ApiKey.key_hash == key_hash, ApiKey.is_active.is_(True), User.is_active.is_(True))
+    )
     result = await db.execute(stmt)
-    api_key = result.scalar_one_or_none()
-    if api_key is None:
+    row = result.one_or_none()
+    if row is None:
         return None, None
+    user, api_key = row
     if api_key.expires_at and api_key.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
         return None, None
     api_key.last_used_at = datetime.now(UTC)
     await db.flush()
-    user_stmt = select(User).where(User.id == api_key.user_id, User.is_active.is_(True))
-    user_result = await db.execute(user_stmt)
-    user = user_result.scalar_one_or_none()
     scopes = {
         "projects": json.loads(api_key.scope_projects) if api_key.scope_projects else [],
         "entities": json.loads(api_key.scope_entities) if api_key.scope_entities else [],

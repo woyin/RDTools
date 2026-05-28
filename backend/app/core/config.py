@@ -48,6 +48,7 @@ class DatabaseConfig(BaseModel):
     url: str = "sqlite+aiosqlite:///./rdtools.db"
     echo: bool = False
     pool_size: int = 10
+    max_overflow: int = 20
 
 
 class OpenAIProviderConfig(BaseModel):

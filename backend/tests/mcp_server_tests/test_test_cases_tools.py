@@ -97,3 +97,53 @@ async def test_delete_test_case(db_session, seed_project):
 
     result = await delete_test_case(test_case_id=tc_id)
     assert "已删除" in result
+
+
+@pytest.mark.asyncio
+async def test_get_test_case_not_found(db_session, seed_project):
+    """get_test_case 对不存在的 ID 应返回错误。"""
+    from mcp_server.tools.test_cases import get_test_case
+    import uuid as _uuid
+
+    result = await get_test_case(str(_uuid.uuid4()))
+    assert "错误" in result
+    assert "未找到" in result
+
+
+@pytest.mark.asyncio
+async def test_create_test_case_with_optional_fields(db_session, seed_project):
+    """create_test_case 带 preconditions/steps/expected_result 应成功。"""
+    from mcp_server.tools.test_cases import create_test_case
+
+    result = await create_test_case(
+        title="完整测试用例",
+        project_id=str(seed_project.id),
+        description="完整描述",
+        priority="high",
+        type="functional",
+        preconditions="用户已登录",
+        steps="1. 点击按钮\n2. 查看结果",
+        expected_result="操作成功",
+    )
+    assert "已创建" in result
+
+
+@pytest.mark.asyncio
+async def test_update_test_case_optional_fields(db_session, seed_project):
+    """update_test_case 应能更新 description/status/priority/type。"""
+    from mcp_server.tools.test_cases import create_test_case, update_test_case
+
+    created = await create_test_case(
+        title="待更新全部字段",
+        project_id=str(seed_project.id),
+    )
+    tc_id = json.loads(created.strip().split("\n")[1])["id"]
+
+    result = await update_test_case(
+        test_case_id=tc_id,
+        description="新描述",
+        status="passed",
+        priority="critical",
+        type="functional",
+    )
+    assert "已更新" in result

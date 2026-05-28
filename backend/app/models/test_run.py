@@ -64,7 +64,7 @@ class TestRun(BaseModelMixin, Base):
     release: Mapped["Release | None"] = relationship(lazy="selectin")
     owner: Mapped["User | None"] = relationship(lazy="selectin")
     results: Mapped[list["TestRunResult"]] = relationship(
-        back_populates="run", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="run", lazy="select", cascade="all, delete-orphan"
     )
 
 

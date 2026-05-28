@@ -39,5 +39,5 @@ class User(BaseModelMixin, Base):
     )
 
     owned_projects: Mapped[list["Project"]] = relationship(
-        back_populates="owner", lazy="selectin"
+        back_populates="owner", lazy="select"
     )

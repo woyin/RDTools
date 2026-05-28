@@ -101,3 +101,52 @@ async def test_delete_requirement(db_session, seed_user, seed_project):
 
     result = await delete_requirement(requirement_id=req_id)
     assert "已删除" in result
+
+
+@pytest.mark.asyncio
+async def test_get_requirement_not_found(db_session, seed_user, seed_project):
+    """get_requirement 对不存在的 ID 应返回错误。"""
+    from mcp_server.tools.requirements import get_requirement
+    import uuid as _uuid
+
+    result = await get_requirement(str(_uuid.uuid4()))
+    assert "错误" in result
+    assert "未找到" in result
+
+
+@pytest.mark.asyncio
+async def test_create_requirement_with_optional_fields(db_session, seed_user, seed_project):
+    """create_requirement 带 description 和 acceptance_criteria 应成功。"""
+    from mcp_server.tools.requirements import create_requirement
+
+    set_current_user(seed_user)
+    result = await create_requirement(
+        title="带选项的需求",
+        project_id=str(seed_project.id),
+        requirement_type="non_functional",
+        priority="high",
+        description="详细描述",
+        acceptance_criteria="满足条件即通过",
+    )
+    assert "已创建" in result
+
+
+@pytest.mark.asyncio
+async def test_update_requirement_optional_fields(db_session, seed_user, seed_project):
+    """update_requirement 应能更新 description/status/priority。"""
+    from mcp_server.tools.requirements import create_requirement, update_requirement
+
+    set_current_user(seed_user)
+    created = await create_requirement(
+        title="待更新全部字段",
+        project_id=str(seed_project.id),
+    )
+    req_id = json.loads(created.strip().split("\n")[1])["id"]
+
+    result = await update_requirement(
+        requirement_id=req_id,
+        description="新描述",
+        status="approved",
+        priority="critical",
+    )
+    assert "已更新" in result

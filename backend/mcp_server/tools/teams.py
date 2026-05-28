@@ -62,7 +62,7 @@ async def get_team(team_id: str) -> str:
         team_id: 团队 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Team, uuid.UUID(team_id))
+        item, error = await get_entity_or_error(db, Team, uuid.UUID(team_id), readonly=True)
         if error:
             return error
         resp = TeamResponse.model_validate(item).model_dump()
@@ -153,7 +153,7 @@ async def add_team_member(
         role: 团队角色，默认 member（可选）
     """
     async with get_db_session() as db:
-        team, error = await get_entity_or_error(db, Team, uuid.UUID(team_id))
+        team, error = await get_entity_or_error(db, Team, uuid.UUID(team_id), readonly=True)
         if error:
             return error
 

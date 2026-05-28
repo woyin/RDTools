@@ -34,7 +34,7 @@ class ApprovalRequest(BaseModelMixin, Base):
     __tablename__ = "approval_requests"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     entity_type: Mapped[str] = mapped_column(
         String(50), default=ApprovalEntityType.custom.value
@@ -46,10 +46,10 @@ class ApprovalRequest(BaseModelMixin, Base):
         String(50), default=ApprovalStatus.pending.value
     )
     requester_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     approver_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
     decision_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

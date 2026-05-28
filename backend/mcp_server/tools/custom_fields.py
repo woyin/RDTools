@@ -51,7 +51,7 @@ async def get_custom_field(field_id: str) -> str:
         field_id: 自定义字段 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, CustomField, uuid.UUID(field_id))
+        item, error = await get_entity_or_error(db, CustomField, uuid.UUID(field_id), readonly=True)
         if error:
             return error
         resp = CustomFieldResponse.model_validate(item).model_dump()

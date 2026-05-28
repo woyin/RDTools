@@ -7,7 +7,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
@@ -77,28 +77,37 @@ async def export_defect_report(
         date_from: 起始日期（可选，格式 YYYY-MM-DD）
         date_to: 结束日期（可选，格式 YYYY-MM-DD）
     """
+    from sqlalchemy import case, literal_column
+
     async with get_db_session() as db:
-        stmt = select(Issue).where(Issue.project_id == uuid.UUID(project_id))
+        base_filter = [Issue.project_id == uuid.UUID(project_id)]
         if date_from is not None:
-            stmt = stmt.where(Issue.created_at >= date_from)
+            base_filter.append(Issue.created_at >= date_from)
         if date_to is not None:
-            stmt = stmt.where(Issue.created_at <= date_to + " 23:59:59")
+            base_filter.append(Issue.created_at <= date_to + " 23:59:59")
 
-        result = await db.execute(stmt)
-        issues = result.scalars().all()
+        severity_stmt = (
+            select(Issue.severity, func.count().label("cnt"))
+            .where(*base_filter)
+            .group_by(Issue.severity)
+        )
+        sev_result = (await db.execute(severity_stmt)).all()
+        severity_counts = {row.severity or "unknown": row.cnt for row in sev_result}
 
-        severity_counts: dict[str, int] = {}
-        status_counts: dict[str, int] = {}
-        for issue in issues:
-            sev = issue.severity or "unknown"
-            severity_counts[sev] = severity_counts.get(sev, 0) + 1
-            st = issue.status or "unknown"
-            status_counts[st] = status_counts.get(st, 0) + 1
+        status_stmt = (
+            select(Issue.status, func.count().label("cnt"))
+            .where(*base_filter)
+            .group_by(Issue.status)
+        )
+        status_result = (await db.execute(status_stmt)).all()
+        status_counts = {row.status or "unknown": row.cnt for row in status_result}
+
+        total = sum(severity_counts.values())
 
         return json.dumps(
             {
                 "project_id": project_id,
-                "total_defects": len(issues),
+                "total_defects": total,
                 "severity_distribution": severity_counts,
                 "status_distribution": status_counts,
                 "date_from": date_from,

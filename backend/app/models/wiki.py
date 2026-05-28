@@ -31,7 +31,7 @@ class WikiSpace(BaseModelMixin, Base):
 
     project: Mapped["Project"] = relationship(lazy="selectin")
     pages: Mapped[list["WikiPage"]] = relationship(
-        back_populates="space", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="space", lazy="select", cascade="all, delete-orphan"
     )
 
 
@@ -57,7 +57,7 @@ class WikiPage(BaseModelMixin, Base):
         back_populates="children", remote_side="WikiPage.id", lazy="selectin"
     )
     children: Mapped[list["WikiPage"]] = relationship(
-        back_populates="parent", lazy="selectin"
+        back_populates="parent", lazy="select"
     )
     author: Mapped["User"] = relationship(lazy="selectin")
     versions: Mapped[list["WikiPageVersion"]] = relationship(

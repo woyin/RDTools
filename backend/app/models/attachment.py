@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import BigInteger, ForeignKey, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -14,6 +14,9 @@ from app.models.base import BaseModelMixin
 
 class Attachment(BaseModelMixin, Base):
     __tablename__ = "attachments"
+    __table_args__ = (
+        Index("ix_attachments_entity", "entity_type", "entity_id"),
+    )
 
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     entity_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)

@@ -55,7 +55,7 @@ async def get_test_run(test_run_id: str) -> str:
         test_run_id: 测试执行 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, TestRun, uuid.UUID(test_run_id))
+        item, error = await get_entity_or_error(db, TestRun, uuid.UUID(test_run_id), readonly=True)
         if error:
             return error
         resp = TestRunResponse.model_validate(item).model_dump()

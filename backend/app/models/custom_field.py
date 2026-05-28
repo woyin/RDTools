@@ -40,7 +40,7 @@ class CustomField(BaseModelMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     values: Mapped[list["CustomFieldValue"]] = relationship(
-        back_populates="field", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="field", lazy="select", cascade="all, delete-orphan"
     )
 
     __table_args__ = (

@@ -50,10 +50,10 @@ class Requirement(BaseModelMixin, Base):
     __tablename__ = "requirements"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True
+        GUID(), ForeignKey("requirements.id"), nullable=True, index=True
     )
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
@@ -67,10 +67,10 @@ class Requirement(BaseModelMixin, Base):
         String(50), default=RequirementPriority.medium.value
     )
     status: Mapped[str] = mapped_column(
-        String(50), default=RequirementStatus.draft.value
+        String(50), default=RequirementStatus.draft.value, index=True
     )
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
     reporter_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False
@@ -86,7 +86,7 @@ class Requirement(BaseModelMixin, Base):
         back_populates="children", remote_side="Requirement.id", lazy="selectin"
     )
     children: Mapped[list["Requirement"]] = relationship(
-        back_populates="parent", lazy="selectin"
+        back_populates="parent", lazy="select"
     )
     assignee: Mapped["User | None"] = relationship(
         foreign_keys=[assignee_id], lazy="selectin"
@@ -96,5 +96,5 @@ class Requirement(BaseModelMixin, Base):
     )
     work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     test_cases: Mapped[list["TestCase"]] = relationship(
-        back_populates="requirement", lazy="selectin"
+        back_populates="requirement", lazy="select"
     )

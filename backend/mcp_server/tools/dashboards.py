@@ -52,7 +52,7 @@ async def get_dashboard(dashboard_id: str) -> str:
         dashboard_id: 仪表盘 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Dashboard, uuid.UUID(dashboard_id))
+        item, error = await get_entity_or_error(db, Dashboard, uuid.UUID(dashboard_id), readonly=True)
         if error:
             return error
         resp = DashboardResponse.model_validate(item).model_dump()

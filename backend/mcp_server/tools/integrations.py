@@ -52,7 +52,7 @@ async def get_integration(integration_id: str) -> str:
         integration_id: 集成 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Integration, uuid.UUID(integration_id))
+        item, error = await get_entity_or_error(db, Integration, uuid.UUID(integration_id), readonly=True)
         if error:
             return error
         resp = IntegrationResponse.model_validate(item).model_dump()

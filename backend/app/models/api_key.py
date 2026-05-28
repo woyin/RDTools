@@ -20,7 +20,7 @@ class ApiKey(BaseModelMixin, Base):
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     key_prefix: Mapped[str] = mapped_column(String(30), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     scope_projects: Mapped[str] = mapped_column(
         Text, default="[]", server_default="[]"

@@ -7,7 +7,8 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import noload
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session, get_current_user
@@ -28,27 +29,36 @@ from app.comments.schemas import CommentCreate, CommentResponse
 async def list_comments(
     entity_type: str,
     entity_id: str,
+    page: int = 1,
+    page_size: int = 20,
 ) -> str:
     """列出指定实体的评论。
 
     Args:
         entity_type: 实体类型（如 requirement、issue、work_item 等）
         entity_id: 实体 UUID
+        page: 页码，默认 1
+        page_size: 每页数量，默认 20
     """
     async with get_db_session() as db:
+        eid = uuid.UUID(entity_id)
+        where = (Comment.entity_type == entity_type, Comment.entity_id == eid)
+        total = (await db.execute(
+            select(func.count()).select_from(Comment).where(*where)
+        )).scalar() or 0
+
         stmt = (
-            select(Comment)
-            .where(
-                Comment.entity_type == entity_type,
-                Comment.entity_id == uuid.UUID(entity_id),
-            )
+            select(Comment).options(noload("*"))
+            .where(*where)
             .order_by(Comment.created_at)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
         result = await db.execute(stmt)
         items = result.scalars().all()
         data = [CommentResponse.model_validate(item).model_dump() for item in items]
         return json.dumps(
-            {"items": data, "total": len(data)},
+            {"items": data, "page": page, "page_size": len(data), "total": total},
             ensure_ascii=False,
             default=str,
         )

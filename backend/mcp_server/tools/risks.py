@@ -7,7 +7,8 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import noload
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
@@ -34,19 +35,24 @@ async def list_risks(
         page_size: 每页数量，默认 20
     """
     async with get_db_session() as db:
-        stmt = select(RiskAlert).order_by(RiskAlert.created_at.desc())
+        stmt = select(RiskAlert).options(noload("*")).order_by(RiskAlert.created_at.desc())
+        count_stmt = select(func.count()).select_from(RiskAlert)
         if project_id is not None:
             stmt = stmt.where(RiskAlert.project_id == uuid.UUID(project_id))
+            count_stmt = count_stmt.where(RiskAlert.project_id == uuid.UUID(project_id))
         if severity is not None:
             stmt = stmt.where(RiskAlert.severity == severity)
+            count_stmt = count_stmt.where(RiskAlert.severity == severity)
         if status is not None:
             stmt = stmt.where(RiskAlert.status == status)
+            count_stmt = count_stmt.where(RiskAlert.status == status)
+        total = (await db.execute(count_stmt)).scalar() or 0
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
         result = await db.execute(stmt)
         items = result.scalars().all()
         data = [RiskAlertResponse.model_validate(item).model_dump() for item in items]
         return json.dumps(
-            {"items": data, "page": page, "page_size": len(data), "total": len(data)},
+            {"items": data, "page": page, "page_size": len(data), "total": total},
             ensure_ascii=False,
             default=str,
         )

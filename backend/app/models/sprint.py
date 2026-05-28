@@ -45,19 +45,19 @@ class Sprint(BaseModelMixin, Base):
     __tablename__ = "sprints"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     goal: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
-        String(50), default=SprintStatus.planning.value
+        String(50), default=SprintStatus.planning.value, index=True
     )
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     project: Mapped["Project"] = relationship(back_populates="sprints", lazy="selectin")
     items: Mapped[list["SprintItem"]] = relationship(
-        back_populates="sprint", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="sprint", lazy="select", cascade="all, delete-orphan"
     )
 
 
@@ -65,10 +65,10 @@ class SprintItem(BaseModelMixin, Base):
     __tablename__ = "sprint_items"
 
     sprint_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("sprints.id"), nullable=False
+        GUID(), ForeignKey("sprints.id"), nullable=False, index=True
     )
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True
+        GUID(), ForeignKey("requirements.id"), nullable=True, index=True
     )
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
@@ -82,7 +82,7 @@ class SprintItem(BaseModelMixin, Base):
         String(50), default=SprintItemStatus.todo.value
     )
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
     story_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

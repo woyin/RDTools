@@ -52,7 +52,7 @@ async def get_portfolio(portfolio_id: str) -> str:
         portfolio_id: 投资组合 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Portfolio, uuid.UUID(portfolio_id))
+        item, error = await get_entity_or_error(db, Portfolio, uuid.UUID(portfolio_id), readonly=True)
         if error:
             return error
         resp = PortfolioResponse.model_validate(item).model_dump()

@@ -33,3 +33,11 @@ def test_clear_current_user():
 async def test_get_db_session():
     async with get_db_session() as db:
         assert db is not None
+
+
+@pytest.mark.asyncio
+async def test_get_db_session_rollback_on_exception():
+    """get_db_session 在异常时应执行 rollback 并重新抛出。"""
+    with pytest.raises(ValueError, match="test error"):
+        async with get_db_session() as db:
+            raise ValueError("test error")

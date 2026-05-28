@@ -58,7 +58,7 @@ async def get_sprint(sprint_id: str) -> str:
         sprint_id: 迭代 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Sprint, uuid.UUID(sprint_id))
+        item, error = await get_entity_or_error(db, Sprint, uuid.UUID(sprint_id), readonly=True)
         if error:
             return error
         resp = SprintResponse.model_validate(item).model_dump()
@@ -89,9 +89,11 @@ async def create_sprint(
     if goal is not None:
         data["goal"] = goal
     if start_date is not None:
-        data["start_date"] = start_date
+        from datetime import date as _date
+        data["start_date"] = _date.fromisoformat(start_date)
     if end_date is not None:
-        data["end_date"] = end_date
+        from datetime import date as _date
+        data["end_date"] = _date.fromisoformat(end_date)
 
     async with get_db_session() as db:
         return await create_and_respond(
@@ -126,9 +128,11 @@ async def update_sprint(
     if status is not None:
         data["status"] = status
     if start_date is not None:
-        data["start_date"] = start_date
+        from datetime import date as _date
+        data["start_date"] = _date.fromisoformat(start_date)
     if end_date is not None:
-        data["end_date"] = end_date
+        from datetime import date as _date
+        data["end_date"] = _date.fromisoformat(end_date)
 
     async with get_db_session() as db:
         return await update_and_respond(

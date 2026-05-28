@@ -62,7 +62,7 @@ async def get_issue(issue_id: str) -> str:
         issue_id: 问题 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Issue, uuid.UUID(issue_id))
+        item, error = await get_entity_or_error(db, Issue, uuid.UUID(issue_id), readonly=True)
         if error:
             return error
         resp = IssueResponse.model_validate(item).model_dump()

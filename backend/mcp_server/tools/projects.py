@@ -55,7 +55,7 @@ async def get_project(project_id: str) -> str:
         project_id: 项目 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Project, uuid.UUID(project_id))
+        item, error = await get_entity_or_error(db, Project, uuid.UUID(project_id), readonly=True)
         if error:
             return error
         resp = ProjectResponse.model_validate(item).model_dump()

@@ -100,8 +100,12 @@ async def create_process(
         process.stages.append(ProcessStage(**stage_data.model_dump()))
     db.add(process)
     await db.flush()
-    await db.refresh(process)
-    return process
+    result = await db.execute(
+        select(DevelopmentProcess)
+        .options(selectinload(DevelopmentProcess.stages))
+        .where(DevelopmentProcess.id == process.id)
+    )
+    return result.scalar_one()
 
 
 @router.post("/from-template", response_model=ProcessDetailResponse, status_code=status.HTTP_201_CREATED)
@@ -121,8 +125,12 @@ async def create_process_from_template(
     process.stages = [ProcessStage(**stage_data) for stage_data in stages]
     db.add(process)
     await db.flush()
-    await db.refresh(process)
-    return process
+    result = await db.execute(
+        select(DevelopmentProcess)
+        .options(selectinload(DevelopmentProcess.stages))
+        .where(DevelopmentProcess.id == process.id)
+    )
+    return result.scalar_one()
 
 
 @router.put("/{process_id}", response_model=ProcessResponse)

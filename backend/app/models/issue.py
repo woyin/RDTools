@@ -51,13 +51,13 @@ class Issue(BaseModelMixin, Base):
     __tablename__ = "issues"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     issue_key: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     issue_type: Mapped[str] = mapped_column(String(50), default=IssueType.task.value)
     summary: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(50), default=IssueStatus.open.value)
+    status: Mapped[str] = mapped_column(String(50), default=IssueStatus.open.value, index=True)
     priority: Mapped[str] = mapped_column(
         String(50), default=IssuePriority.medium.value
     )

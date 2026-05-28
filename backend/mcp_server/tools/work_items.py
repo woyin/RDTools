@@ -19,11 +19,14 @@ from mcp_server.tools._helpers import (
     delete_and_respond,
     format_confirmation,
     format_error,
+    format_item,
     get_entity_or_error,
     list_with_filters,
     parse_filters,
     update_and_respond,
 )
+from mcp_server.session import get_current_user
+from sqlalchemy.orm import noload
 
 
 @mcp.tool()
@@ -67,11 +70,10 @@ async def get_work_item(item_id: str) -> str:
         item_id: 工作项 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, WorkItem, uuid.UUID(item_id))
+        item, error = await get_entity_or_error(db, WorkItem, uuid.UUID(item_id), readonly=True)
         if error:
             return error
         resp = WorkItemResponse.model_validate(item).model_dump()
-        from mcp_server.tools._helpers import format_item
         return format_item("WorkItem", resp)
 
 
@@ -98,8 +100,6 @@ async def create_work_item(
         parent_id: 父工作项 UUID（可选）
         sprint_id: 迭代 UUID（可选，暂未使用）
     """
-    from mcp_server.session import get_current_user
-
     data: dict[str, Any] = {
         "title": title,
         "project_id": uuid.UUID(project_id),
@@ -250,20 +250,23 @@ async def bulk_update_work_items(
     errors: list[str] = []
 
     async with get_db_session() as db:
-        for raw_id in item_ids:
-            uid = uuid.UUID(raw_id)
-            stmt = select(WorkItem).where(WorkItem.id == uid)
-            result = await db.execute(stmt)
-            item = result.scalar_one_or_none()
+        ids = [uuid.UUID(raw_id) for raw_id in item_ids]
+        stmt = select(WorkItem).options(noload("*")).where(WorkItem.id.in_(ids))
+        result = await db.execute(stmt)
+        items = {item.id: item for item in result.scalars().all()}
+
+        for uid in ids:
+            item = items.get(uid)
             if item is None:
                 errors.append(str(uid))
                 continue
             for key, value in updates.items():
                 setattr(item, key, value)
-            await db.flush()
-            await db.refresh(item)
             resp = WorkItemResponse.model_validate(item).model_dump()
             results.append(resp)
+
+        if results:
+            await db.flush()
 
     return json.dumps(
         {"updated": results, "errors": errors},

@@ -103,11 +103,11 @@ class WorkItem(BaseModelMixin, Base):
     parent: Mapped["WorkItem | None"] = relationship(
         back_populates="children", remote_side="WorkItem.id", lazy="selectin"
     )
-    children: Mapped[list["WorkItem"]] = relationship(back_populates="parent", lazy="selectin")
+    children: Mapped[list["WorkItem"]] = relationship(back_populates="parent", lazy="select")
     owner: Mapped["User | None"] = relationship(foreign_keys=[owner_id], lazy="selectin")
     reporter: Mapped["User | None"] = relationship(foreign_keys=[reporter_id], lazy="selectin")
     intake_sources: Mapped[list["IntakeSource"]] = relationship(
-        back_populates="work_item", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="work_item", lazy="select", cascade="all, delete-orphan"
     )
 
 

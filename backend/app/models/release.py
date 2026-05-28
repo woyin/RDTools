@@ -55,7 +55,7 @@ class Release(BaseModelMixin, Base):
     project: Mapped["Project"] = relationship(lazy="selectin")
     owner: Mapped["User | None"] = relationship(lazy="selectin")
     items: Mapped[list["ReleaseItem"]] = relationship(
-        back_populates="release", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="release", lazy="select", cascade="all, delete-orphan"
     )
 
 

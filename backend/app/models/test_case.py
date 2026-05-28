@@ -49,7 +49,7 @@ class TestCase(BaseModelMixin, Base):
     __tablename__ = "test_cases"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("requirements.id"), nullable=True

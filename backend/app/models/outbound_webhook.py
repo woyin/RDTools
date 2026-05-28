@@ -30,7 +30,7 @@ class OutboundWebhook(BaseModelMixin, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
     delivery_logs: Mapped[list["WebhookDeliveryLog"]] = relationship(
-        back_populates="webhook", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="webhook", lazy="select", cascade="all, delete-orphan"
     )
 
 

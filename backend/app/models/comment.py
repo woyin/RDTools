@@ -6,7 +6,7 @@ import uuid
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -21,6 +21,9 @@ class Comment(BaseModelMixin, Base):
     """Polymorphic comment: works with requirements, sprint_items, etc."""
 
     __tablename__ = "comments"
+    __table_args__ = (
+        Index("ix_comments_entity", "entity_type", "entity_id"),
+    )
 
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     entity_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)

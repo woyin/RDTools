@@ -45,7 +45,7 @@ class Dashboard(BaseModelMixin, Base):
     owner: Mapped["User"] = relationship(lazy="selectin")
     project: Mapped["Project | None"] = relationship(lazy="selectin")
     widgets: Mapped[list["DashboardWidget"]] = relationship(
-        back_populates="dashboard", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="dashboard", lazy="select", cascade="all, delete-orphan"
     )
 
 

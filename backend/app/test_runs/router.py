@@ -82,8 +82,10 @@ async def create_test_run(
         run.results.append(TestRunResult(**result_data.model_dump(exclude={"create_bug_on_failure"})))
     db.add(run)
     await db.flush()
-    await db.refresh(run)
-    return run
+    result = await db.execute(
+        select(TestRun).options(selectinload(TestRun.results)).where(TestRun.id == run.id)
+    )
+    return result.scalar_one()
 
 
 @router.get("/{run_id}", response_model=TestRunDetailResponse)

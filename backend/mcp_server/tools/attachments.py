@@ -8,7 +8,8 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import noload
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session, get_current_user
@@ -25,23 +26,36 @@ from app.attachments.schemas import AttachmentResponse
 async def list_attachments(
     entity_type: str,
     entity_id: str,
+    page: int = 1,
+    page_size: int = 20,
 ) -> str:
     """列出指定实体的附件。
 
     Args:
         entity_type: 实体类型（如 requirement、issue、work_item 等）
         entity_id: 实体 UUID
+        page: 页码，默认 1
+        page_size: 每页数量，默认 20
     """
     async with get_db_session() as db:
-        stmt = select(Attachment).where(
-            Attachment.entity_type == entity_type,
-            Attachment.entity_id == uuid.UUID(entity_id),
-        ).order_by(Attachment.created_at.desc())
+        eid = uuid.UUID(entity_id)
+        where = (Attachment.entity_type == entity_type, Attachment.entity_id == eid)
+        total = (await db.execute(
+            select(func.count()).select_from(Attachment).where(*where)
+        )).scalar() or 0
+
+        stmt = (
+            select(Attachment).options(noload("*"))
+            .where(*where)
+            .order_by(Attachment.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
         result = await db.execute(stmt)
         items = result.scalars().all()
         data = [AttachmentResponse.model_validate(item).model_dump() for item in items]
         return json.dumps(
-            {"items": data, "total": len(data)},
+            {"items": data, "page": page, "page_size": len(data), "total": total},
             ensure_ascii=False,
             default=str,
         )

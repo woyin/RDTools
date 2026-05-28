@@ -41,7 +41,7 @@ class DevelopmentProcess(BaseModelMixin, Base):
     __tablename__ = "development_processes"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     methodology: Mapped[str] = mapped_column(
@@ -52,7 +52,7 @@ class DevelopmentProcess(BaseModelMixin, Base):
     policy: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     stages: Mapped[list["ProcessStage"]] = relationship(
-        back_populates="process", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="process", lazy="select", cascade="all, delete-orphan"
     )
 
 
@@ -60,7 +60,7 @@ class ProcessStage(BaseModelMixin, Base):
     __tablename__ = "process_stages"
 
     process_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("development_processes.id"), nullable=False
+        GUID(), ForeignKey("development_processes.id"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     stage_type: Mapped[str] = mapped_column(

@@ -64,7 +64,7 @@ class AutomationRule(BaseModelMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     runs: Mapped[list["AutomationRun"]] = relationship(
-        back_populates="rule", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="rule", lazy="select", cascade="all, delete-orphan"
     )
 
 

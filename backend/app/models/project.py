@@ -54,14 +54,14 @@ class Project(BaseModelMixin, Base):
         back_populates="projects", lazy="selectin"
     )
     team_links: Mapped[list["ProjectTeam"]] = relationship(
-        back_populates="project", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="project", lazy="select", cascade="all, delete-orphan"
     )
     work_items: Mapped[list["WorkItem"]] = relationship(
-        back_populates="project", lazy="selectin"
+        back_populates="project", lazy="select"
     )
     requirements: Mapped[list["Requirement"]] = relationship(
-        back_populates="project", lazy="selectin"
+        back_populates="project", lazy="select"
     )
     sprints: Mapped[list["Sprint"]] = relationship(
-        back_populates="project", lazy="selectin"
+        back_populates="project", lazy="select"
     )

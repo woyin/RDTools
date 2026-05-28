@@ -30,6 +30,6 @@ class Portfolio(BaseModelMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default=PortfolioStatus.active.value)
 
-    projects: Mapped[list["Project"]] = relationship(back_populates="portfolio", lazy="selectin")
-    teams: Mapped[list["Team"]] = relationship(back_populates="portfolio", lazy="selectin")
-    work_items: Mapped[list["WorkItem"]] = relationship(back_populates="portfolio", lazy="selectin")
+    projects: Mapped[list["Project"]] = relationship(back_populates="portfolio", lazy="select")
+    teams: Mapped[list["Team"]] = relationship(back_populates="portfolio", lazy="select")
+    work_items: Mapped[list["WorkItem"]] = relationship(back_populates="portfolio", lazy="select")

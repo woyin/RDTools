@@ -52,10 +52,10 @@ class Team(BaseModelMixin, Base):
 
     portfolio: Mapped["Portfolio | None"] = relationship(back_populates="teams", lazy="selectin")
     members: Mapped[list["TeamMember"]] = relationship(
-        back_populates="team", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="team", lazy="select", cascade="all, delete-orphan"
     )
     project_links: Mapped[list["ProjectTeam"]] = relationship(
-        back_populates="team", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="team", lazy="select", cascade="all, delete-orphan"
     )
 
 

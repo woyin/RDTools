@@ -7,7 +7,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
@@ -38,14 +38,17 @@ async def list_notifications(
     """
     async with get_db_session() as db:
         stmt = select(Notification).order_by(Notification.created_at.desc())
+        count_stmt = select(func.count()).select_from(Notification)
         if user_id is not None:
             stmt = stmt.where(Notification.recipient_id == uuid.UUID(user_id))
+            count_stmt = count_stmt.where(Notification.recipient_id == uuid.UUID(user_id))
+        total = (await db.execute(count_stmt)).scalar() or 0
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
         result = await db.execute(stmt)
         items = result.scalars().all()
         data = [NotificationResponse.model_validate(item).model_dump() for item in items]
         return json.dumps(
-            {"items": data, "page": page, "page_size": len(data), "total": len(data)},
+            {"items": data, "page": page, "page_size": len(data), "total": total},
             ensure_ascii=False,
             default=str,
         )

@@ -59,7 +59,7 @@ class Integration(BaseModelMixin, Base):
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     events: Mapped[list["IntegrationEvent"]] = relationship(
-        back_populates="integration", lazy="selectin", cascade="all, delete-orphan"
+        back_populates="integration", lazy="select", cascade="all, delete-orphan"
     )
 
 

@@ -58,7 +58,7 @@ async def get_test_case(test_case_id: str) -> str:
         test_case_id: 测试用例 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, TestCase, uuid.UUID(test_case_id))
+        item, error = await get_entity_or_error(db, TestCase, uuid.UUID(test_case_id), readonly=True)
         if error:
             return error
         resp = TestCaseResponse.model_validate(item).model_dump()

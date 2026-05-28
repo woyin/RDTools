@@ -9,12 +9,24 @@ import uuid
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import noload, selectinload
 
 from app.core.database import Base
 
 T = TypeVar("T", bound=Base)
+
+
+def _collection_options(model: type[T]) -> list:
+    """Build selectinload options for all collection relationships on a model."""
+    from sqlalchemy.orm import RelationshipProperty
+    mapper = model.__mapper__
+    return [
+        selectinload(getattr(model, rel.key))
+        for rel in mapper.relationships
+        if rel.direction.name == "ONETOMANY"
+    ]
 
 
 def format_list(items: list[dict], page: int, total: int) -> str:
@@ -47,10 +59,20 @@ def parse_filters(filters: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in filters.items() if v is not None}
 
 
+_NOLOAD = [noload("*")]
+
+
 async def get_entity_or_error(
-    db: AsyncSession, model: type[T], entity_id: uuid.UUID
+    db: AsyncSession,
+    model: type[T],
+    entity_id: uuid.UUID,
+    *,
+    readonly: bool = False,
 ) -> tuple[T | None, str | None]:
-    stmt = select(model).where(model.id == entity_id)
+    stmt = select(model)
+    if readonly:
+        stmt = stmt.options(*_NOLOAD)
+    stmt = stmt.where(model.id == entity_id)
     result = await db.execute(stmt)
     item = result.scalar_one_or_none()
     if item is None:
@@ -66,15 +88,25 @@ async def list_with_filters(
     page: int = 1,
     page_size: int = 20,
 ) -> str:
-    stmt = select(model)
-    for key, value in filters.items():
-        if value is not None and hasattr(model, key):
-            stmt = stmt.where(getattr(model, key) == value)
-    stmt = stmt.offset((page - 1) * page_size).limit(page_size)
-    result = await db.execute(stmt)
+    where_clauses = [
+        getattr(model, key) == value
+        for key, value in filters.items()
+        if value is not None and hasattr(model, key)
+    ]
+
+    count_stmt = select(func.count()).select_from(model)
+    for clause in where_clauses:
+        count_stmt = count_stmt.where(clause)
+    total = (await db.execute(count_stmt)).scalar() or 0
+
+    data_stmt = select(model).options(noload("*"))
+    for clause in where_clauses:
+        data_stmt = data_stmt.where(clause)
+    data_stmt = data_stmt.offset((page - 1) * page_size).limit(page_size)
+    result = await db.execute(data_stmt)
     items = result.scalars().all()
     data = [response_schema.model_validate(item).model_dump() for item in items]
-    return format_list(data, page=page, total=len(data))
+    return format_list(data, page=page, total=total)
 
 
 async def create_and_respond(
@@ -87,7 +119,12 @@ async def create_and_respond(
     instance = model(**data)
     db.add(instance)
     await db.flush()
-    await db.refresh(instance)
+    entity_id = instance.id
+    opts = _collection_options(model)
+    result = await db.execute(
+        select(model).options(*opts).where(model.id == entity_id)
+    )
+    instance = result.scalar_one()
     resp = response_schema.model_validate(instance).model_dump()
     identifier = str(getattr(instance, identifier_field, instance.id))
     return (
@@ -111,7 +148,11 @@ async def update_and_respond(
         if value is not None:
             setattr(item, key, value)
     await db.flush()
-    await db.refresh(item)
+    opts = _collection_options(model)
+    result = await db.execute(
+        select(model).options(*opts).where(model.id == entity_id)
+    )
+    item = result.scalar_one()
     resp = response_schema.model_validate(item).model_dump()
     return (
         format_confirmation(model.__name__, str(entity_id), "更新")

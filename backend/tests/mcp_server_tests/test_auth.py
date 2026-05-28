@@ -61,3 +61,64 @@ async def test_authenticate_with_jwt_token(db_session, seed_user):
     assert user is not None
     assert user.id == seed_user.id
     assert scopes is None
+
+
+@pytest.mark.asyncio
+async def test_authenticate_with_expired_api_key(db_session, seed_user):
+    """过期的 API Key 应返回 None。"""
+    from datetime import UTC, datetime, timedelta
+
+    raw, hashed, prefix = generate_api_key()
+    key = ApiKey(
+        name="Expired Key",
+        key_hash=hashed,
+        key_prefix=prefix,
+        user_id=seed_user.id,
+        scope_projects="[]",
+        scope_entities="[]",
+        expires_at=datetime.now(UTC) - timedelta(days=1),
+    )
+    db_session.add(key)
+    await db_session.flush()
+    user, scopes = await authenticate_request(db_session, raw)
+    assert user is None
+
+
+@pytest.mark.asyncio
+async def test_authenticate_with_invalid_jwt_token(db_session):
+    """无效的 JWT token 应返回 None。"""
+    user, scopes = await authenticate_request(db_session, "not.a.valid.jwt.token")
+    assert user is None
+    assert scopes is None
+
+
+@pytest.mark.asyncio
+async def test_authenticate_jwt_no_sub_claim(db_session):
+    """JWT token 缺少 sub claim 时应返回 None。"""
+    from datetime import UTC, datetime, timedelta
+    from jose import jwt
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    # 构造一个没有 sub 的 token
+    payload = {"exp": datetime.now(UTC) + timedelta(minutes=30)}
+    token = jwt.encode(payload, settings.auth.jwt_secret, algorithm=settings.auth.jwt_algorithm)
+    user, scopes = await authenticate_request(db_session, token)
+    assert user is None
+
+
+@pytest.mark.asyncio
+async def test_authenticate_jwt_invalid_sub_uuid(db_session):
+    """JWT token 的 sub 不是有效 UUID 时应返回 None。"""
+    from datetime import UTC, datetime, timedelta
+    from jose import jwt
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    payload = {
+        "sub": "not-a-uuid",
+        "exp": datetime.now(UTC) + timedelta(minutes=30),
+    }
+    token = jwt.encode(payload, settings.auth.jwt_secret, algorithm=settings.auth.jwt_algorithm)
+    user, scopes = await authenticate_request(db_session, token)
+    assert user is None

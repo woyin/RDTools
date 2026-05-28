@@ -58,7 +58,7 @@ async def get_release(release_id: str) -> str:
         release_id: 发布 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Release, uuid.UUID(release_id))
+        item, error = await get_entity_or_error(db, Release, uuid.UUID(release_id), readonly=True)
         if error:
             return error
         resp = ReleaseResponse.model_validate(item).model_dump()
@@ -90,7 +90,8 @@ async def create_release(
     if description is not None:
         data["description"] = description
     if target_date is not None:
-        data["target_date"] = target_date
+        from datetime import date as _date
+        data["target_date"] = _date.fromisoformat(target_date)
 
     async with get_db_session() as db:
         return await create_and_respond(
@@ -174,9 +175,17 @@ async def generate_release_notes(release_id: str) -> str:
         release_id: 发布 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, Release, uuid.UUID(release_id))
-        if error:
-            return error
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
+        stmt = (
+            select(Release)
+            .options(selectinload(Release.items))
+            .where(Release.id == uuid.UUID(release_id))
+        )
+        result = await db.execute(stmt)
+        item = result.scalar_one_or_none()
+        if item is None:
+            return format_error(f"未找到 Release", "id", release_id)
 
         # 构建发布上下文
         context_parts = [
@@ -189,7 +198,7 @@ async def generate_release_notes(release_id: str) -> str:
             context_parts.append(f"状态: {item.status}")
 
         # 收集发布条目信息
-        if hasattr(item, "items") and item.items:
+        if item.items:
             context_parts.append("\n发布条目:")
             for ri in item.items:
                 context_parts.append(f"  - [{ri.status}] {ri.title}")

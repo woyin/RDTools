@@ -7,7 +7,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session, get_current_user
@@ -35,9 +35,14 @@ async def list_time_logs(
         page_size: 每页数量，默认 20
     """
     async with get_db_session() as db:
+        wid = uuid.UUID(work_item_id)
+        total = (await db.execute(
+            select(func.count()).select_from(TimeLog).where(TimeLog.work_item_id == wid)
+        )).scalar() or 0
+
         stmt = (
             select(TimeLog)
-            .where(TimeLog.work_item_id == uuid.UUID(work_item_id))
+            .where(TimeLog.work_item_id == wid)
             .order_by(TimeLog.logged_date.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
@@ -46,7 +51,7 @@ async def list_time_logs(
         items = result.scalars().all()
         data = [TimeLogResponse.model_validate(item).model_dump() for item in items]
         return json.dumps(
-            {"items": data, "page": page, "page_size": len(data), "total": len(data)},
+            {"items": data, "page": page, "page_size": len(data), "total": total},
             ensure_ascii=False,
             default=str,
         )

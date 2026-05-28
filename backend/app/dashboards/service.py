@@ -5,6 +5,7 @@ import uuid
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.dashboard import Dashboard, DashboardWidget
 from app.dashboards.schemas import (
@@ -30,15 +31,19 @@ class DashboardService:
         )
         self.db.add(dashboard)
         await self.db.flush()
-        await self.db.refresh(dashboard)
-        return dashboard
+        result = await self.db.execute(
+            select(Dashboard)
+            .options(selectinload(Dashboard.widgets))
+            .where(Dashboard.id == dashboard.id)
+        )
+        return result.scalar_one()
 
     async def list_dashboards(
         self,
         user_id: uuid.UUID,
         project_id: uuid.UUID | None = None,
     ) -> list[Dashboard]:
-        query = select(Dashboard).where(Dashboard.owner_id == user_id)
+        query = select(Dashboard).options(selectinload(Dashboard.widgets)).where(Dashboard.owner_id == user_id)
         if project_id:
             query = query.where(Dashboard.project_id == project_id)
         result = await self.db.execute(query)
@@ -48,7 +53,7 @@ class DashboardService:
         self, dashboard_id: uuid.UUID, user_id: uuid.UUID
     ) -> Dashboard | None:
         result = await self.db.execute(
-            select(Dashboard).where(
+            select(Dashboard).options(selectinload(Dashboard.widgets)).where(
                 Dashboard.id == dashboard_id,
                 Dashboard.owner_id == user_id,
             )
@@ -68,8 +73,12 @@ class DashboardService:
         for field, value in update_data.items():
             setattr(dashboard, field, value)
         await self.db.flush()
-        await self.db.refresh(dashboard)
-        return dashboard
+        result = await self.db.execute(
+            select(Dashboard)
+            .options(selectinload(Dashboard.widgets))
+            .where(Dashboard.id == dashboard_id)
+        )
+        return result.scalar_one()
 
     async def delete_dashboard(
         self, dashboard_id: uuid.UUID, user_id: uuid.UUID

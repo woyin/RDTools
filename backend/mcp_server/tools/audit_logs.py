@@ -7,7 +7,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
@@ -39,22 +39,29 @@ async def list_audit_logs(
     """
     async with get_db_session() as db:
         stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
+        count_stmt = select(func.count()).select_from(AuditLog)
         if action is not None:
             stmt = stmt.where(AuditLog.action == action)
+            count_stmt = count_stmt.where(AuditLog.action == action)
         if entity_type is not None:
             stmt = stmt.where(AuditLog.entity_type == entity_type)
+            count_stmt = count_stmt.where(AuditLog.entity_type == entity_type)
         if user_id is not None:
             stmt = stmt.where(AuditLog.user_id == uuid.UUID(user_id))
+            count_stmt = count_stmt.where(AuditLog.user_id == uuid.UUID(user_id))
         if date_from is not None:
             stmt = stmt.where(AuditLog.created_at >= date_from)
+            count_stmt = count_stmt.where(AuditLog.created_at >= date_from)
         if date_to is not None:
             stmt = stmt.where(AuditLog.created_at <= date_to + " 23:59:59")
+            count_stmt = count_stmt.where(AuditLog.created_at <= date_to + " 23:59:59")
+        total = (await db.execute(count_stmt)).scalar() or 0
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
         result = await db.execute(stmt)
         items = result.scalars().all()
         data = [AuditLogResponse.model_validate(item).model_dump() for item in items]
         return json.dumps(
-            {"items": data, "page": page, "page_size": len(data), "total": len(data)},
+            {"items": data, "page": page, "page_size": len(data), "total": total},
             ensure_ascii=False,
             default=str,
         )

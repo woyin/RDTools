@@ -52,7 +52,7 @@ async def get_saved_filter(filter_id: str) -> str:
         filter_id: 筛选器 UUID
     """
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, SavedFilter, uuid.UUID(filter_id))
+        item, error = await get_entity_or_error(db, SavedFilter, uuid.UUID(filter_id), readonly=True)
         if error:
             return error
         resp = SavedFilterResponse.model_validate(item).model_dump()
