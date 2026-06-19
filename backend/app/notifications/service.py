@@ -6,6 +6,10 @@ from typing import Any
 
 import httpx
 
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.notifications.service")
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -128,9 +132,29 @@ def _mark_sent(notification: Notification, provider_response: str) -> None:
     notification.status = NotificationStatus.sent.value
     notification.sent_at = datetime.now(UTC)
     notification.provider_response = provider_response
+    logger.info(
+        "Notification %s sent: %s",
+        notification.id,
+        provider_response,
+        extra={
+            "notification_id": str(notification.id),
+            "project_id": str(notification.project_id),
+            "delivery_result": "sent",
+        },
+    )
 
 
 def _mark_failed(notification: Notification, provider_response: str) -> None:
     notification.status = NotificationStatus.failed.value
     notification.sent_at = None
     notification.provider_response = provider_response
+    logger.warning(
+        "Notification %s failed: %s",
+        notification.id,
+        provider_response,
+        extra={
+            "notification_id": str(notification.id),
+            "project_id": str(notification.project_id),
+            "delivery_result": "failed",
+        },
+    )

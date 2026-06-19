@@ -1,0 +1,50 @@
+"""Request/response schemas for the Agent API."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class AgentRunRequest(BaseModel):
+    goal: str = Field(..., description="Agent 要完成的目标，例如：分析并拆解这条需求")
+    project_id: uuid.UUID | None = Field(
+        None, description="关联项目（可选，用于上下文与审计归属）"
+    )
+    context: str | None = Field(None, description="额外背景上下文（可选）")
+    max_steps: int = Field(8, ge=1, le=20)
+
+
+class AgentStepOut(BaseModel):
+    index: int
+    thought: str | None = None
+    tool: str | None = None
+    arguments: dict | None = None
+    observation: str | None = None
+    error: str | None = None
+    created_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class AgentRunResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID | None = None
+    goal: str
+    status: str
+    answer: str | None = None
+    step_count: int = 0
+    approval_request_id: uuid.UUID | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    created_at: datetime
+    steps: list[AgentStepOut] = []
+
+    model_config = {"from_attributes": True}
+
+
+class AgentRunListResponse(BaseModel):
+    items: list[AgentRunResponse]
+    total: int

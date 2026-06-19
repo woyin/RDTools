@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 
 import httpx
 from sqlalchemy import select
@@ -11,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.integration import Integration, IntegrationEvent, IntegrationType
 
-logger = logging.getLogger(__name__)
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.integrations")
 
 
 class IntegrationService:

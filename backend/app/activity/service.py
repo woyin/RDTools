@@ -5,6 +5,9 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.activity import ActivityLog
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.activity.service")
 
 
 async def log_activity(
@@ -27,4 +30,5 @@ async def log_activity(
         details=details,
     )
     db.add(activity)
+    logger.debug("Activity logged: action=%s entity_type=%s entity_id=%s", action, entity_type, entity_id)
     return activity

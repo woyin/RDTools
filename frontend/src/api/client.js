@@ -168,6 +168,12 @@ export const aiApi = {
   chat: (data) => api.post('/ai/chat', data),
 };
 
+export const agentApi = {
+  run: (data) => api.post('/ai/agents/run', data),
+  list: (params) => api.get('/ai/agents/runs', { params }),
+  get: (id) => api.get(`/ai/agents/runs/${id}`),
+};
+
 export const authApi = {
   login: (data) => api.post('/auth/login', data),
   register: (data) => api.post('/auth/register', data),

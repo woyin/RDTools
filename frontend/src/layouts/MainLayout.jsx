@@ -53,6 +53,7 @@ const navigation = [
   { name: '自定义看板', href: '/custom-dashboard', icon: LayoutDashboard },
   { name: '集成管理', href: '/integrations', icon: Link2 },
   { name: 'AI助手', href: '/ai', icon: Bot },
+  { name: 'AI Agent', href: '/ai-agent', icon: Bot },
 ];
 
 const pageTitles = {
@@ -82,6 +83,7 @@ const pageTitles = {
   '/repos': '代码仓库',
   '/team': '团队管理',
   '/ai': 'AI助手',
+  '/ai-agent': 'AI Agent',
 };
 
 export default function MainLayout() {

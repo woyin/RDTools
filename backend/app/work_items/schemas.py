@@ -96,7 +96,7 @@ class WorkItemResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    model_config = {"from_attributes": True}
+    model_config = {"from_attributes": True, "use_enum_values": True}
 
 
 class IntakeResponse(BaseModel):

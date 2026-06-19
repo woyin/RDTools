@@ -1,0 +1,297 @@
+"""Agent Runtime — a provider-agnostic ReAct loop.
+
+Design goals
+------------
+* Turn the existing "single-shot" AI helpers into an autonomous multi-step
+  agent without modifying any provider.
+* Work on *every* configured provider (OpenAI / Anthropic / Google / local
+  Ollama). Because not all of them expose native function-calling, we use a
+  **text-based ReAct protocol**: the model emits one JSON action per turn and
+  we parse it.
+* Persist every run + step to the database (``agent_runs`` / ``agent_run_steps``)
+  and write audit-log entries for full traceability.
+* Support human-in-the-loop: tools flagged ``requires_approval`` pause the run
+  by raising :class:`ApprovalRequired`, which the caller surfaces as a pending
+  ``ApprovalRequest``.
+
+Protocol (model -> runtime), one JSON object per turn::
+
+    {"thought": "...", "action": {"tool": "clarify_requirement",
+                                  "arguments": {"requirement_text": "..."}},
+     "final": false}
+
+    # or, when done:
+    {"thought": "已完成", "action": null, "final": true, "answer": "...总结..."}
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai.agents.tools import (
+    AGENT_TOOLS,
+    AgentTool,
+    call_tool,
+    get_tool,
+)
+from app.ai.providers.base import AIProvider
+from app.ai.service import AIService
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.ai.agents.runtime")
+
+MAX_STEPS_DEFAULT = 8
+
+
+class AgentRunStatus(str, Enum):
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+    awaiting_approval = "awaiting_approval"
+    cancelled = "cancelled"
+
+
+@dataclass
+class AgentStep:
+    """One step in the agent transcript (also the persisted shape)."""
+
+    index: int
+    thought: str
+    tool: str | None = None
+    arguments: dict[str, Any] = field(default_factory=dict)
+    observation: str | None = None
+    error: str | None = None
+    timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+
+class ApprovalRequired(Exception):
+    """Raised when a tool needs human approval before it can run."""
+
+    def __init__(self, tool: AgentTool, arguments: dict[str, Any], step: AgentStep):
+        self.tool = tool
+        self.arguments = arguments
+        self.step = step
+        super().__init__(f"Tool '{tool.name}' requires approval")
+
+
+class AgentRuntime:
+    """Runs a ReAct loop over the registered tools.
+
+    The runtime is intentionally provider-agnostic: it only needs an
+    :class:`AIProvider` that implements ``chat_completion``.
+    """
+
+    SYSTEM_PROMPT = (
+        "你是 RDTools 的自主研发助理 Agent。你可以通过调用工具来完成多步任务。\n"
+        "每一轮你必须严格输出 **一个 JSON 对象**（不要输出 markdown 代码块，"
+        "不要输出多余文字），格式如下：\n"
+        '{"thought": "你的推理（简短）", '
+        '"action": {"tool": "工具名", "arguments": {...}}, "final": false}\n'
+        "当你已经得到足够信息可以回答用户时，输出：\n"
+        '{"thought": "已完成", "action": null, "final": true, '
+        '"answer": "给用户的最终总结（中文）"}\n'
+        "规则：\n"
+        "1. 每轮只调用一个工具。\n"
+        "2. 必须基于工具返回的 observation 继续推理。\n"
+        "3. 不要编造工具名或参数；参数必须符合 schema。\n"
+        "4. 一般 3-6 步内完成；完成后立即设置 final=true 并给出 answer。\n"
+    )
+
+    def __init__(
+        self,
+        provider: AIProvider,
+        service: AIService | None = None,
+        *,
+        max_steps: int = MAX_STEPS_DEFAULT,
+    ) -> None:
+        self.provider = provider
+        self.service = service or AIService(provider=provider)
+        self.max_steps = max_steps
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    async def run(
+        self,
+        goal: str,
+        *,
+        context: str | None = None,
+        on_step: Callable[..., Any] | None = None,
+    ) -> AgentRunResult:
+        """Execute the agent loop to completion (or until approval needed).
+
+        ``on_step`` is an optional async/sync callback invoked with each
+        finalized :class:`AgentStep`; the router uses it to persist steps.
+        """
+        messages: list[dict[str, str]] = self._seed_messages(goal, context)
+        steps: list[AgentStep] = []
+
+        for index in range(self.max_steps):
+            raw = await self.provider.chat_completion(
+                messages, temperature=0.2, max_tokens=1024
+            )
+            parsed = self._parse_action(raw)
+
+            step = AgentStep(
+                index=index,
+                thought=parsed.get("thought", ""),
+                tool=parsed.get("action", {}).get("tool") if parsed.get("action") else None,
+                arguments=(
+                    parsed.get("action", {}).get("arguments", {}) or {}
+                    if parsed.get("action")
+                    else {}
+                ),
+            )
+
+            # Final answer?
+            if parsed.get("final"):
+                step.observation = parsed.get("answer", "")
+                steps.append(step)
+                if on_step:
+                    await _maybe_await(on_step, step)
+                return AgentRunResult(
+                    status=AgentRunStatus.completed,
+                    steps=steps,
+                    answer=parsed.get("answer", ""),
+                )
+
+            # No tool chosen but not final -> nudge the model to conclude.
+            if not step.tool:
+                messages.append({"role": "assistant", "content": raw})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "你既没有调用工具也没有给出 final 答案。"
+                            "请基于已有信息直接给出 final=true 的最终答案。"
+                        ),
+                    }
+                )
+                steps.append(step)
+                if on_step:
+                    await _maybe_await(on_step, step)
+                continue
+
+            tool = get_tool(step.tool)
+            if tool is None:
+                step.error = f"未知工具: {step.tool}"
+                steps.append(step)
+                if on_step:
+                    await _maybe_await(on_step, step)
+                messages.append({"role": "assistant", "content": raw})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"工具 '{step.tool}' 不存在。"
+                        f"请从可用工具中选择：{[t.name for t in AGENT_TOOLS]}",
+                    }
+                )
+                continue
+
+            # Human-in-the-loop gate for mutating/approval tools.
+            if tool.requires_approval:
+                step.error = "awaiting_approval"
+                steps.append(step)
+                if on_step:
+                    await _maybe_await(on_step, step)
+                raise ApprovalRequired(tool, step.arguments, step)
+
+            # Execute tool.
+            try:
+                observation = await call_tool(tool, self.service, step.arguments)
+                step.observation = observation
+            except Exception as exc:  # noqa: BLE001
+                step.error = str(exc)
+                logger.warning("agent tool %s failed: %s", step.tool, exc)
+
+            steps.append(step)
+            if on_step:
+                await _maybe_await(on_step, step)
+
+            # Feed the observation back into the transcript.
+            messages.append({"role": "assistant", "content": raw})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "工具调用结果 (observation):\n" + (step.observation or step.error or "")
+                    ),
+                }
+            )
+
+        # Exhausted step budget.
+        return AgentRunResult(
+            status=AgentRunStatus.failed,
+            steps=steps,
+            answer="达到最大步数仍未完成。",
+        )
+
+    # ------------------------------------------------------------------
+    # Internals
+    # ------------------------------------------------------------------
+
+    def _seed_messages(
+        self, goal: str, context: str | None
+    ) -> list[dict[str, str]]:
+        tool_docs = "\n".join(
+            f"- {t.name}: {t.description} | 参数schema: {json.dumps(t.parameters, ensure_ascii=False)}"
+            for t in AGENT_TOOLS
+        )
+        system = (
+            f"{self.SYSTEM_PROMPT}\n\n可用工具列表：\n{tool_docs}\n\n"
+            f"额外约束：{tools_as_openai_functions()[:0] if False else ''}"
+        ).strip()
+        user = f"目标：{goal}"
+        if context:
+            user += f"\n\n背景上下文：\n{context}"
+        return [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+
+    @staticmethod
+    def _parse_action(raw: str) -> dict[str, Any]:
+        """Robustly extract the JSON action object from the model output."""
+        if not raw:
+            return {}
+        # Strip markdown fences if present.
+        cleaned = raw.strip()
+        cleaned = re.sub(r"^```(?:json)?", "", cleaned).strip()
+        cleaned = re.sub(r"```$", "", cleaned).strip()
+        try:
+            return json.loads(cleaned)
+        except json.JSONDecodeError:
+            pass
+        # Fall back: grab the first {...} block.
+        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if match:
+            try:
+                return json.loads(match.group(0))
+            except json.JSONDecodeError:
+                logger.debug("could not parse agent action: %s", raw[:200])
+        return {}
+
+
+@dataclass
+class AgentRunResult:
+    status: AgentRunStatus
+    steps: list[AgentStep]
+    answer: str = ""
+
+
+
+async def _maybe_await(callback: Callable[..., Any], step: AgentStep) -> None:
+    """Invoke a step callback that may be sync or async."""
+    result = callback(step)
+    if hasattr(result, "__await__"):
+        await result  # type: ignore[func-returns-value]

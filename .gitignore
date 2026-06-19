@@ -43,3 +43,4 @@ repo_cache/
 
 # Git worktrees
 .worktrees/
+.wrangler/

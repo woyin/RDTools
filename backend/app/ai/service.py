@@ -5,16 +5,31 @@ import json
 from app.ai.providers.base import AIProvider
 from app.ai.providers.google_provider import GoogleAIProvider
 from app.ai.providers.openai_provider import OpenAIProvider
+from app.core.observability.logging import get_logger
+from app.core.observability.metrics import metrics_collector
+
+logger = get_logger("app.ai.service")
 from app.core.config import get_settings
 
 
 def _get_provider() -> AIProvider:
+    """Resolve the configured AI provider.
+
+    Supports: openai, anthropic, google, local.
+    The provider instance is reused across requests.
+    """
     settings = get_settings()
     provider_name = settings.ai.default_provider
     if provider_name == "openai":
         return OpenAIProvider()
+    elif provider_name == "anthropic":
+        from app.ai.providers.anthropic_provider import AnthropicProvider
+        return AnthropicProvider()
     elif provider_name == "google":
         return GoogleAIProvider()
+    elif provider_name == "local":
+        from app.ai.providers.local_provider import LocalProvider
+        return LocalProvider()
     else:
         raise ValueError(f"Unknown AI provider: {provider_name}")
 
@@ -33,6 +48,7 @@ class AIService:
         try:
             return json.loads(response)
         except (json.JSONDecodeError, TypeError):
+            logger.debug("AI response was not valid JSON, wrapping as raw_response")
             return {"raw_response": response}
 
     # ------------------------------------------------------------------

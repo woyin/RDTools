@@ -6,6 +6,10 @@ from datetime import date, timedelta
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.sprint_reports.service")
+
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.sprint_snapshot import SprintSnapshot
 from app.sprint_reports.schemas import (

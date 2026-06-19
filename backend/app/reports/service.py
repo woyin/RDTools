@@ -3,22 +3,44 @@
 import csv
 import io
 import json
-from datetime import UTC, datetime
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.reports.schemas import ReportExportRequest
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.reports.service")
 
 
-def _build_report_data(req: ReportExportRequest) -> list[dict]:
-    """Build a simple data structure from the request for export.
-
-    This is a placeholder that generates sample data based on report_type.
-    In production, this would call the appropriate service methods.
+async def _build_report_data(req: ReportExportRequest, db: AsyncSession) -> list[dict]:
+    """Build report data by querying the database based on report_type.
+    
+    Fetches real data from work items, sprints, and other entities based on
+    the report type and filters provided.
     """
+    from sqlalchemy import select, func, and_
+    from app.models.work_item import WorkItem
+    from app.models.sprint import Sprint
+    
     now = datetime.now(UTC).isoformat()
+    
+    # Build base filters
+    filters = []
+    if req.project_id:
+        filters.append(WorkItem.project_id == req.project_id)
+    if req.sprint_id:
+        filters.append(WorkItem.sprint_id == req.sprint_id)
+    if req.filters:
+        # Apply additional filters from request
+        if "status" in req.filters:
+            filters.append(WorkItem.status.in_(req.filters["status"]))
+        if "type" in req.filters:
+            filters.append(WorkItem.type.in_(req.filters["type"]))
+        if "priority" in req.filters:
+            filters.append(WorkItem.priority.in_(req.filters["priority"]))
+    
     rows = [
         {"field": "report_type", "value": req.report_type},
         {"field": "title", "value": req.title},
@@ -26,8 +48,112 @@ def _build_report_data(req: ReportExportRequest) -> list[dict]:
         {"field": "sprint_id", "value": str(req.sprint_id or "")},
         {"field": "generated_at", "value": now},
     ]
-    if req.filters:
-        rows.append({"field": "filters", "value": json.dumps(req.filters)})
+    
+    try:
+        if req.report_type == "work_item_summary":
+            # Count work items by status
+            query = select(
+                WorkItem.status,
+                func.count(WorkItem.id).label("count")
+            ).group_by(WorkItem.status)
+            if filters:
+                query = query.where(and_(*filters))
+            
+            result = await db.execute(query)
+            status_counts = result.all()
+            
+            for status, count in status_counts:
+                rows.append({"field": f"status_{status}", "value": count})
+        
+        elif req.report_type == "work_item_by_type":
+            # Count work items by type
+            query = select(
+                WorkItem.type,
+                func.count(WorkItem.id).label("count")
+            ).group_by(WorkItem.type)
+            if filters:
+                query = query.where(and_(*filters))
+            
+            result = await db.execute(query)
+            type_counts = result.all()
+            
+            for item_type, count in type_counts:
+                rows.append({"field": f"type_{item_type}", "value": count})
+        
+        elif req.report_type == "work_item_by_priority":
+            # Count work items by priority
+            query = select(
+                WorkItem.priority,
+                func.count(WorkItem.id).label("count")
+            ).group_by(WorkItem.priority)
+            if filters:
+                query = query.where(and_(*filters))
+            
+            result = await db.execute(query)
+            priority_counts = result.all()
+            
+            for priority, count in priority_counts:
+                rows.append({"field": f"priority_{priority}", "value": count})
+        
+        elif req.report_type == "work_item_completion":
+            # Calculate completion metrics
+            total_query = select(func.count(WorkItem.id))
+            done_query = select(func.count(WorkItem.id)).where(
+                WorkItem.status.in_(["done", "closed"])
+            )
+            
+            if filters:
+                total_query = total_query.where(and_(*filters))
+                done_query = done_query.where(and_(*filters))
+            
+            total = (await db.execute(total_query)).scalar() or 0
+            done = (await db.execute(done_query)).scalar() or 0
+            
+            rows.extend([
+                {"field": "total_items", "value": total},
+                {"field": "completed_items", "value": done},
+                {"field": "remaining_items", "value": total - done},
+                {"field": "completion_rate", "value": f"{(done/total*100):.1f}%" if total > 0 else "0%"},
+            ])
+        
+        elif req.report_type == "sprint_progress":
+            # Sprint progress metrics
+            if req.sprint_id:
+                sprint_query = select(Sprint).where(Sprint.id == req.sprint_id)
+                sprint_result = await db.execute(sprint_query)
+                sprint = sprint_result.scalar_one_or_none()
+                
+                if sprint:
+                    rows.append({"field": "sprint_name", "value": sprint.name})
+                    rows.append({"field": "sprint_status", "value": sprint.status})
+            
+            # Count items in sprint
+            total_query = select(func.count(WorkItem.id))
+            done_query = select(func.count(WorkItem.id)).where(
+                WorkItem.status.in_(["done", "closed"])
+            )
+            
+            if filters:
+                total_query = total_query.where(and_(*filters))
+                done_query = done_query.where(and_(*filters))
+            
+            total = (await db.execute(total_query)).scalar() or 0
+            done = (await db.execute(done_query)).scalar() or 0
+            
+            rows.extend([
+                {"field": "total_items", "value": total},
+                {"field": "completed_items", "value": done},
+                {"field": "progress", "value": f"{(done/total*100):.1f}%" if total > 0 else "0%"},
+            ])
+        
+        else:
+            # Default: just return metadata
+            logger.warning(f"Unknown report_type: {req.report_type}, returning metadata only")
+    
+    except Exception as e:
+        logger.error(f"Error fetching report data: {e}", exc_info=True)
+        rows.append({"field": "error", "value": str(e)})
+    
     return rows
 
 
@@ -39,7 +165,7 @@ class ReportService:
 
     async def generate_pdf(self, req: ReportExportRequest) -> bytes:
         """Generate a PDF report. Falls back to HTML if weasyprint is unavailable."""
-        rows = _build_report_data(req)
+        rows = await _build_report_data(req, self.db)
         now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
 
         html = f"""<!DOCTYPE html>
@@ -75,14 +201,15 @@ tr:nth-child(even) {{ background-color: #f9f9f9; }}
             from weasyprint import HTML as WeasyHTML
 
             pdf_bytes = WeasyHTML(string=html).write_pdf()
+            logger.info("Generated PDF report: %s (%d bytes)", req.title, len(pdf_bytes))
             return pdf_bytes
         except ImportError:
-            # Return HTML as bytes with a note in the content
+            logger.warning("weasyprint unavailable, falling back to HTML for report: %s", req.title)
             return html.encode("utf-8")
 
     async def generate_excel(self, req: ReportExportRequest) -> bytes:
         """Generate an Excel/CSV report. Falls back to CSV if openpyxl is unavailable."""
-        rows = _build_report_data(req)
+        rows = await _build_report_data(req, self.db)
         now = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
 
         try:
@@ -97,9 +224,11 @@ tr:nth-child(even) {{ background-color: #f9f9f9; }}
 
             buf = io.BytesIO()
             wb.save(buf)
+            logger.info("Generated Excel report: %s (%d bytes)", req.title, len(buf.getvalue()))
             return buf.getvalue()
 
         except ImportError:
+            logger.warning("openpyxl unavailable, falling back to CSV for report: %s", req.title)
             # Fallback to CSV
             buf = io.StringIO()
             writer = csv.DictWriter(buf, fieldnames=["field", "value"])

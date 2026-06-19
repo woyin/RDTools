@@ -10,6 +10,9 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit_log import AuditLog
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.audit_logs.service")
 
 
 class AuditService:

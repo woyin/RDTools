@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import re
 
 import httpx
@@ -11,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.im_integration.schemas import IMCommand, IMNotification
 from app.models.integration import IntegrationType
 
-logger = logging.getLogger(__name__)
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.im_integration")
 
 _COMMAND_PATTERN = re.compile(r"^/(\w+)(?:\s+(.+))?$")
 

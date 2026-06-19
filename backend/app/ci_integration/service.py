@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import uuid
 from datetime import datetime
 
@@ -14,7 +13,9 @@ from app.ci_integration.schemas import BuildStatusEvent
 from app.models.integration import IntegrationEvent
 from app.models.issue import Issue, IssuePriority, IssueSeverity, IssueStatus, IssueType
 
-logger = logging.getLogger(__name__)
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.ci_integration")
 
 
 class CIIntegrationService:

@@ -86,6 +86,24 @@ class AIConfig(BaseModel):
     providers: AIProvidersConfig = AIProvidersConfig()
 
 
+
+class ObservabilityConfig(BaseModel):
+    """Configuration for observability features."""
+    # Logging
+    log_level: str = "INFO"
+    json_logs: bool = True
+
+    # Slow query detection
+    slow_query_threshold_seconds: float = 1.0
+    log_all_queries: bool = False
+
+    # Metrics endpoint
+    metrics_enabled: bool = True
+
+    # Health check
+    health_check_db: bool = True
+
+
 class AppConfig(BaseModel):
     name: str = "RDTools"
     version: str = "0.1.0"
@@ -107,6 +125,7 @@ class Settings(BaseSettings):
     database: DatabaseConfig = DatabaseConfig()
     auth: AuthConfig = AuthConfig()
     ai: AIConfig = AIConfig()
+    observability: ObservabilityConfig = ObservabilityConfig()
 
     model_config = {
         "env_prefix": "RDTOOLS_",

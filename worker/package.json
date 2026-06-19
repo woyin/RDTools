@@ -1,0 +1,31 @@
+{
+  "name": "rdtools-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RDTools \u2014 Cloudflare Workers port (D1 + KV + R2 + Queues)",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "wrangler d1 migrations create rdtools",
+    "db:migrate:local": "wrangler d1 migrations apply rdtools --local",
+    "db:migrate:remote": "wrangler d1 migrations apply rdtools --remote",
+    "db:query:local": "wrangler d1 execute rdtools --local --command",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.6.14",
+    "@hono/zod-validator": "^0.4.2",
+    "zod": "^3.24.1",
+    "jose": "^5.9.6"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^3.99.0",
+    "vitest": "^2.1.8"
+  }
+}

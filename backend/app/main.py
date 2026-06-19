@@ -1,14 +1,16 @@
 """RDTools API - Main application entry point."""
 
 import logging
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.activity.router import router as activities_router
 from app.attachments.router import router as attachments_router
 from app.audit_logs.router import router as audit_logs_router
+from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
 from app.analytics.router import router as analytics_router
 from app.approvals.router import router as approvals_router
@@ -17,6 +19,15 @@ from app.auth.router import router as auth_router
 from app.ci_integration.router import router as ci_integration_router
 from app.comments.router import router as comments_router
 from app.core.config import get_settings
+from app.core.observability import (
+    ExceptionTrackingMiddleware,
+    RequestIDMiddleware,
+    RequestTimingMiddleware,
+    setup_logging,
+)
+from app.core.observability.db_instrumentation import install_db_instrumentation
+from app.core.observability.health import check_health
+from app.core.observability.metrics import metrics_collector
 from app.custom_fields.router import router as custom_fields_router
 from app.filters.router import router as filters_router
 from app.git.router import router as git_router
@@ -56,9 +67,25 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     import app.models  # noqa: F401 - register all models
-    from app.core.database import init_db
+    from app.core.database import init_db, engine
 
+    # Set up structured logging
+    setup_logging(
+        level=settings.observability.log_level,
+        json_logs=settings.observability.json_logs,
+        service_name=settings.app.name.lower(),
+    )
+
+    # Initialize database
     await init_db()
+
+    # Install database instrumentation for slow query logging
+    install_db_instrumentation(
+        engine,
+        slow_query_threshold=settings.observability.slow_query_threshold_seconds,
+        log_all_queries=settings.observability.log_all_queries,
+    )
+
     logger.info("RDTools API started")
     yield
     logger.info("RDTools API shutting down")
@@ -71,6 +98,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# --- Observability middleware (order matters: outermost first) ---
+# Exception tracking wraps everything to catch all errors
+app.add_middleware(ExceptionTrackingMiddleware)
+
+# Request timing measures duration and records metrics
+app.add_middleware(RequestTimingMiddleware)
+
+# Request ID middleware assigns correlation IDs
+app.add_middleware(RequestIDMiddleware)
+
+# CORS middleware (existing)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.app.cors_origins,
@@ -98,6 +136,7 @@ app.include_router(traceability_router, prefix=API_PREFIX)
 app.include_router(sprints_router, prefix=API_PREFIX)
 app.include_router(releases_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)
+app.include_router(ai_agents_router, prefix=API_PREFIX)
 app.include_router(comments_router, prefix=API_PREFIX)
 app.include_router(activities_router, prefix=API_PREFIX)
 app.include_router(teams_router, prefix=API_PREFIX)
@@ -126,4 +165,60 @@ app.include_router(audit_logs_router, prefix=API_PREFIX)
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "version": settings.app.version}
+    """Enhanced health check with database connectivity verification."""
+    if settings.observability.health_check_db:
+        from app.core.database import get_db
+
+        # Create a session for the health check
+        from app.core.database import async_session
+        async with async_session() as session:
+            health_data = await check_health(session)
+    else:
+        health_data = await check_health(None)
+
+    # Add version info
+    health_data["version"] = settings.app.version
+
+    return health_data
+
+
+@app.get("/health/liveness")
+async def liveness_check():
+    """Simple liveness probe for Kubernetes/orchestration."""
+    return {"status": "ok"}
+
+
+@app.get("/health/readiness")
+async def readiness_check():
+    """Readiness probe that verifies database connectivity."""
+    from app.core.database import async_session
+    async with async_session() as session:
+        health_data = await check_health(session)
+
+    status_code = 200 if health_data["status"] == "ok" else 503
+    return Response(
+        content=str(health_data),
+        status_code=status_code,
+        media_type="application/json",
+    )
+
+
+@app.get("/metrics")
+async def metrics_endpoint():
+    """Prometheus metrics endpoint.
+
+    Exports all collected metrics in Prometheus text exposition format.
+    Can be scraped by Prometheus or viewed directly for debugging.
+    """
+    if not settings.observability.metrics_enabled:
+        return Response(
+            content="Metrics collection is disabled",
+            status_code=404,
+            media_type="text/plain",
+        )
+
+    metrics_text = metrics_collector.export_prometheus()
+    return Response(
+        content=metrics_text,
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )

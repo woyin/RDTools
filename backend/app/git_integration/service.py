@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 from typing import Any
 
@@ -13,7 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.integration import IntegrationEvent
 from app.models.work_item import WorkItem
 
-logger = logging.getLogger(__name__)
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.git_integration")
 
 _RD_PATTERN = re.compile(r"RD-(\d+)", re.IGNORECASE)
 

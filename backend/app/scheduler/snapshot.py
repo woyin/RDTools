@@ -6,6 +6,9 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import async_session
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.scheduler.snapshot")
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.sprint_snapshot import SprintSnapshot
 
@@ -16,6 +19,7 @@ async def take_daily_snapshots() -> int:
     Returns the number of snapshots created.
     """
     created = 0
+    logger.info("Starting daily sprint snapshot job")
     async with async_session() as db:
         # Find all active sprints
         result = await db.execute(
@@ -70,4 +74,5 @@ async def take_daily_snapshots() -> int:
 
         await db.commit()
 
+    logger.info("Daily sprint snapshots completed: %d created", created)
     return created

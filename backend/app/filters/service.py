@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.filters.schemas import FilterCondition
 from app.models.work_item import WorkItem
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.filters.service")
 
 
 class SearchService:

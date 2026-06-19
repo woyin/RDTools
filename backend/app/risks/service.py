@@ -9,6 +9,10 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.risks.service")
+
 from app.ai.context import ai_context_manager
 from app.ai.service import AIService
 from app.models.risk_alert import RiskAlert, RiskAlertStatus

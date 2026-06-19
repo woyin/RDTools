@@ -1,0 +1,226 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Bot, Play, Loader2, Clock, CheckCircle2, XCircle, AlertCircle, ListChecks, ChevronRight, Sparkles } from 'lucide-react';
+import { agentApi, projectsApi } from '../api/client';
+
+const STATUS_META = {
+  running: { label: '运行中', icon: Loader2, color: 'text-blue-600 bg-blue-50', spin: true },
+  completed: { label: '已完成', icon: CheckCircle2, color: 'text-green-600 bg-green-50', spin: false },
+  failed: { label: '失败', icon: XCircle, color: 'text-red-600 bg-red-50', spin: false },
+  awaiting_approval: { label: '待审批', icon: AlertCircle, color: 'text-amber-600 bg-amber-50', spin: false },
+  cancelled: { label: '已取消', icon: XCircle, color: 'text-gray-600 bg-gray-50', spin: false },
+};
+
+const PRESET_GOALS = [
+  { label: '需求澄清 + 拆解', text: '请对以下需求进行澄清分析，然后拆解为可执行的子工作项：用户登录功能需要支持邮箱和手机号' },
+  { label: '需求 → 测试用例', text: '分析这条需求并生成对应的功能测试用例：购物车结算支持优惠券抵扣' },
+  { label: '风险识别', text: '识别以下项目上下文中的潜在风险：迭代剩余3天，2个核心模块未联调，1名后端请假' },
+];
+
+export default function AIAgent() {
+  const [goal, setGoal] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [projects, setProjects] = useState([]);
+  const [running, setRunning] = useState(false);
+  const [runs, setRuns] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState('');
+
+  const loadProjects = useCallback(async () => {
+    try {
+      const res = await projectsApi.list();
+      setProjects(res.data?.items || res.data || []);
+    } catch { /* ignore */ }
+  }, []);
+
+  const loadRuns = useCallback(async () => {
+    try {
+      const res = await agentApi.list({ limit: 20 });
+      setRuns(res.data?.items || []);
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => { loadProjects(); loadRuns(); }, [loadProjects, loadRuns]);
+
+  const handleRun = async () => {
+    if (!goal.trim()) { setError('请输入 Agent 目标'); return; }
+    setRunning(true); setError(''); setSelected(null);
+    try {
+      const payload = { goal };
+      if (projectId) payload.project_id = projectId;
+      const res = await agentApi.run(payload);
+      setSelected(res.data);
+      await loadRuns();
+    } catch (e) {
+      setError(e.response?.data?.detail || e.message || 'Agent 运行失败');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const openRun = async (id) => {
+    try {
+      const res = await agentApi.get(id);
+      setSelected(res.data);
+    } catch (e) { setError(e.message); }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="p-2.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl text-white">
+          <Bot size={24} />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">AI Agent</h1>
+          <p className="text-sm text-gray-500">自主多步任务执行：需求澄清 → 拆解 → 测试用例生成，全程可观测、可审计</p>
+        </div>
+      </div>
+
+      {/* Composer */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">Agent 目标</label>
+          <textarea
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+            rows={3}
+            placeholder="描述你希望 Agent 自主完成的目标，例如：分析并拆解这条需求，然后生成测试用例"
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+          >
+            <option value="">不关联项目</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button
+            onClick={handleRun}
+            disabled={running}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-medium text-sm"
+          >
+            {running ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+            {running ? '执行中…' : '启动 Agent'}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {PRESET_GOALS.map((g) => (
+            <button
+              key={g.label}
+              onClick={() => setGoal(g.text)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-gray-50 text-gray-700 rounded-md hover:bg-gray-100 border border-gray-200"
+            >
+              <Sparkles size={12} /> {g.label}
+            </button>
+          ))}
+        </div>
+        {error && <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{error}</div>}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Run detail */}
+        <div className="bg-white rounded-xl border border-gray-200 p-5">
+          <h2 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+            <ListChecks size={16} /> 执行详情
+          </h2>
+          {!selected ? (
+            <div className="text-sm text-gray-400 py-8 text-center">启动或选择一个运行以查看步骤</div>
+          ) : <RunDetail run={selected} />}
+        </div>
+
+        {/* Run history */}
+        <div className="bg-white rounded-xl border border-gray-200 p-5">
+          <h2 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+            <Clock size={16} /> 历史运行
+          </h2>
+          {runs.length === 0 ? (
+            <div className="text-sm text-gray-400 py-8 text-center">暂无运行记录</div>
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {runs.map((r) => {
+                const meta = STATUS_META[r.status] || STATUS_META.running;
+                const Icon = meta.icon;
+                return (
+                  <li key={r.id}>
+                    <button
+                      onClick={() => openRun(r.id)}
+                      className={`w-full text-left py-2.5 px-2 rounded-lg hover:bg-gray-50 flex items-start gap-2 ${selected?.id === r.id ? 'bg-indigo-50' : ''}`}
+                    >
+                      <span className={`mt-0.5 inline-flex items-center justify-center w-6 h-6 rounded-full ${meta.color}`}>
+                        <Icon size={13} className={meta.spin ? 'animate-spin' : ''} />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm text-gray-800 truncate">{r.goal}</span>
+                        <span className="block text-xs text-gray-400">{meta.label} · {r.step_count} 步 · {new Date(r.created_at).toLocaleString()}</span>
+                      </span>
+                      <ChevronRight size={14} className="text-gray-300 mt-1" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RunDetail({ run }) {
+  const meta = STATUS_META[run.status] || STATUS_META.running;
+  const Icon = meta.icon;
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${meta.color}`}>
+          <Icon size={12} className={meta.spin ? 'animate-spin' : ''} /> {meta.label}
+        </span>
+        <span className="text-xs text-gray-400">{run.step_count} 步</span>
+      </div>
+      <div>
+        <div className="text-xs text-gray-400 mb-1">目标</div>
+        <div className="text-sm text-gray-800 bg-gray-50 rounded-lg p-2.5">{run.goal}</div>
+      </div>
+      {run.steps && run.steps.length > 0 && (
+        <div>
+          <div className="text-xs text-gray-400 mb-2">执行步骤</div>
+          <ol className="space-y-2">
+            {run.steps.map((s, i) => (
+              <li key={i} className="border border-gray-100 rounded-lg p-2.5">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center">{s.index}</span>
+                  {s.tool ? (
+                    <code className="text-xs px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded">{s.tool}</code>
+                  ) : (
+                    <span className="text-xs text-gray-400">最终回答</span>
+                  )}
+                  {s.error && <span className="text-xs text-red-500">⚠ {s.error}</span>}
+                </div>
+                {s.thought && <div className="text-xs text-gray-500 ml-7">💭 {s.thought}</div>}
+                {s.observation && (
+                  <pre className="mt-1.5 ml-7 text-xs text-gray-600 bg-gray-50 rounded p-2 overflow-x-auto max-h-40 whitespace-pre-wrap break-words">
+                    {s.observation}
+                  </pre>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {run.answer && (
+        <div>
+          <div className="text-xs text-gray-400 mb-1">最终结果</div>
+          <div className="text-sm text-gray-800 bg-green-50 border border-green-100 rounded-lg p-3 whitespace-pre-wrap">{run.answer}</div>
+        </div>
+      )}
+      {run.approval_request_id && (
+        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2.5">
+          ⏸ 该运行已暂停并创建审批请求（{run.approval_request_id}），请在「审批」页面处理。
+        </div>
+      )}
+    </div>
+  );
+}

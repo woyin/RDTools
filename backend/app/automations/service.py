@@ -17,6 +17,9 @@ from app.models.release import Release
 from app.models.requirement import Requirement
 from app.models.test_run import TestRun
 from app.notifications.service import create_notification
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.automations.service")
 
 
 STATUS_TARGETS: dict[str, tuple[type[Any], set[str]]] = {
@@ -56,8 +59,20 @@ async def trigger_automations(
             AutomationRule.is_active.is_(True),
         )
     )
+    rules = result.scalars().all()
     runs = []
-    for rule in result.scalars().all():
+    logger.info(
+        "Triggering automations: project=%s trigger=%s rules=%d",
+        project_id,
+        trigger,
+        len(rules),
+        extra={
+            "project_id": str(project_id),
+            "trigger": trigger,
+            "rule_count": len(rules),
+        },
+    )
+    for rule in rules:
         action_result = await _execute_action(db, rule, event_payload, actor_id)
         run = AutomationRun(
             rule_id=rule.id,

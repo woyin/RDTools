@@ -7,6 +7,9 @@ from pathlib import Path
 from fastapi import UploadFile
 
 from app.models.attachment import Attachment
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.attachments.service")
 
 # Upload base directory
 UPLOAD_DIR = Path("./uploads")

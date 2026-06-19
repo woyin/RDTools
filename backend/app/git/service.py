@@ -3,6 +3,10 @@
 import asyncio
 from pathlib import Path
 
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.git.service")
+
 REPO_CACHE_DIR = Path("./repo_cache")
 
 
@@ -18,13 +22,16 @@ class GitService:
         )
         stdout, stderr = await proc.communicate()
         if proc.returncode != 0:
-            raise RuntimeError(stderr.decode())
+            error_msg = stderr.decode()
+            logger.warning("Git command failed: git %s — %s", " ".join(args), error_msg)
+            raise RuntimeError(error_msg)
         return stdout.decode()
 
     @staticmethod
     async def ensure_cloned(repo_url: str, repo_id: str) -> Path:
         repo_dir = REPO_CACHE_DIR / repo_id
         if repo_dir.exists():
+            logger.debug("Fetching updates for cached repo %s", repo_id)
             await GitService._run_git(["fetch", "--all"], str(repo_dir))
         else:
             REPO_CACHE_DIR.mkdir(parents=True, exist_ok=True)

@@ -4,6 +4,7 @@ from app.models.activity import ActivityLog
 from app.models.api_key import ApiKey
 from app.models.ai_schedule import AIScheduleSuggestion
 from app.models.attachment import Attachment
+from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus
 from app.models.audit_log import AuditLog
 from app.models.approval import ApprovalEntityType, ApprovalRequest, ApprovalStatus
 from app.models.automation import (
@@ -102,6 +103,9 @@ __all__ = [
     "ApiKey",
     "AIScheduleSuggestion",
     "Attachment",
+    "AgentRun",
+    "AgentRunStep",
+    "AgentRunStatus",
     "AuditLog",
     "ApprovalEntityType",
     "ApprovalRequest",

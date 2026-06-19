@@ -258,8 +258,8 @@ Audit log endpoints (`GET /audit-logs`, `GET /audit-logs/{id}`) are **admin-only
 
 ### Test Count
 
-- **247 tests total**
-- All tests passing
+- **491 tests total**
+- All tests passing (428 original + 47 observability + 16 AI provider)
 
 ---
 
@@ -271,3 +271,73 @@ The app uses FastAPI's `lifespan` context manager:
 2. On shutdown: logs shutdown message.
 
 CORS middleware is configured from `settings.app.cors_origins`, allowing cross-origin requests in development.
+
+---
+
+## 10. Observability
+
+### Overview
+
+The system includes a comprehensive, dependency-free observability stack under
+`app/core/observability/`:
+
+| Component | Purpose |
+|-----------|---------|
+| **Structured JSON Logging** | One-line JSON log records with request correlation IDs, user context, and source location |
+| **Metrics Collection** | Self-contained Prometheus-compatible metrics (Counter, Gauge, Histogram) with `/metrics` endpoint |
+| **Request Tracing Middleware** | X-Request-ID generation/propagation, timing measurement, structured error responses |
+| **Database Instrumentation** | SQLAlchemy event hooks for query timing and slow query detection |
+| **Health Checks** | `/health`, `/health/liveness`, `/health/readiness` endpoints with DB connectivity |
+
+### Structured Logging
+
+All log records are emitted as single-line JSON with the following fields:
+
+```json
+{
+  "timestamp": "2026-06-14T06:09:35.390Z",
+  "level": "INFO",
+  "logger": "app.main",
+  "message": "RDTools API started",
+  "service": "rdtools",
+  "request_id": "3520b90f...",
+  "module": "main",
+  "line": 88
+}
+```
+
+Request-scoped context (request_id, correlation_id, user_id) is propagated
+via `contextvars` and automatically injected into every log record within
+that request's scope.
+
+### Metrics
+
+The `/metrics` endpoint exposes Prometheus-format metrics including:
+
+- `http_requests_total{method, endpoint, status}` — Request count
+- `http_request_duration_seconds{method, endpoint}` — Latency histogram
+- `http_errors_total{method, endpoint, status}` — Error count (4xx/5xx)
+- `unhandled_exceptions_total{exception_type}` — Unhandled exception count
+- `db_query_duration_seconds{operation}` — Database query latency
+- `db_slow_queries_total{threshold_seconds}` — Slow query count
+- `ai_requests_total{provider, operation, status}` — AI provider request count
+- `ai_request_duration_seconds{provider, operation}` — AI provider latency
+- `ai_tokens_total{provider, type}` — Token consumption
+- `active_connections` — Current active connections gauge
+- `process_uptime_seconds` — Process uptime
+
+### Configuration
+
+Observability is configured via `settings.observability`:
+
+```python
+class ObservabilityConfig(BaseModel):
+    log_level: str = "INFO"
+    json_logs: bool = True
+    slow_query_threshold_seconds: float = 1.0
+    log_all_queries: bool = False
+    metrics_enabled: bool = True
+    health_check_db: bool = True
+```
+
+Can be overridden via environment variables with `RDTOOLS_OBSERVABILITY__` prefix.

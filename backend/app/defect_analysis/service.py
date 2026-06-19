@@ -6,7 +6,10 @@ from datetime import date, timedelta
 from sqlalchemy import select, func, case, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.observability.logging import get_logger
 from app.models.issue import Issue, IssueStatus
+
+logger = get_logger("app.defect_analysis.service")
 from app.defect_analysis.schemas import (
     DefectDistribution,
     DefectMetrics,
@@ -23,6 +26,7 @@ class DefectAnalysisService:
 
     async def get_metrics(self, project_id: uuid.UUID) -> DefectMetrics:
         """Calculate defect metrics for a project."""
+        logger.debug("Computing defect metrics for project %s", project_id)
         # Total bugs
         total_result = await self.db.execute(
             select(func.count(Issue.id)).where(

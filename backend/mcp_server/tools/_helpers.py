@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload, selectinload
 
 from app.core.database import Base
+from app.core.observability.logging import get_logger
+
+logger = get_logger("mcp_server.tools")
 
 T = TypeVar("T", bound=Base)
 
@@ -120,6 +123,7 @@ async def create_and_respond(
     db.add(instance)
     await db.flush()
     entity_id = instance.id
+    logger.info("MCP tool created %s: %s", model.__name__, entity_id)
     opts = _collection_options(model)
     result = await db.execute(
         select(model).options(*opts).where(model.id == entity_id)
@@ -144,6 +148,8 @@ async def update_and_respond(
     item, error = await get_entity_or_error(db, model, entity_id)
     if error:
         return error
+    updated_fields = [k for k, v in data.items() if v is not None]
+    logger.info("MCP tool updating %s %s: fields=%s", model.__name__, entity_id, updated_fields)
     for key, value in data.items():
         if value is not None:
             setattr(item, key, value)
@@ -171,4 +177,5 @@ async def delete_and_respond(
         return error
     await db.delete(item)
     await db.flush()
+    logger.info("MCP tool deleted %s: %s", model.__name__, entity_id)
     return format_confirmation(model.__name__, str(entity_id), "删除")

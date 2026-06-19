@@ -175,7 +175,20 @@ class DashboardService:
         widget_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> dict | None:
-        """Return data for a widget based on its type and config."""
+        """Return live data for a widget based on its type and config.
+
+        Supports all WidgetType values: chart_number, chart_line, chart_bar,
+        chart_pie, chart_area, list_recent, chart_burndown, custom_query.
+        """
+        from datetime import datetime, timedelta
+
+        from sqlalchemy import func, and_
+
+        from app.core.observability.logging import get_logger
+        from app.models.work_item import WorkItem
+
+        logger = get_logger("app.dashboards.widget_data")
+
         dashboard = await self.get_dashboard(dashboard_id, user_id)
         if not dashboard:
             return None
@@ -196,10 +209,135 @@ class DashboardService:
             except (json.JSONDecodeError, TypeError):
                 config = {}
 
-        # Return widget metadata with placeholder data
+        widget_type = widget.widget_type
+        project_id = config.get("project_id")
+
+        # Build base query filters
+        filters = []
+        if project_id:
+            try:
+                filters.append(WorkItem.project_id == uuid.UUID(project_id))
+            except (ValueError, TypeError):
+                pass
+
+        data: dict = {}
+
+        try:
+            if widget_type == "chart_number":
+                status_filter = config.get("status")
+                query = select(func.count(WorkItem.id))
+                if filters:
+                    query = query.where(and_(*filters))
+                if status_filter:
+                    query = query.where(WorkItem.status == status_filter)
+                count = (await self.db.execute(query)).scalar() or 0
+                data = {"value": count, "label": config.get("label", "Total")}
+
+            elif widget_type in ("chart_line", "chart_area"):
+                days = config.get("days", 30)
+                start_date = datetime.now() - timedelta(days=days)
+                query = select(
+                    func.date(WorkItem.created_at).label("date"),
+                    func.count(WorkItem.id).label("count"),
+                ).where(
+                    and_(WorkItem.created_at >= start_date, *filters)
+                ).group_by(
+                    func.date(WorkItem.created_at)
+                ).order_by(
+                    func.date(WorkItem.created_at)
+                )
+                rows = (await self.db.execute(query)).all()
+                data = {"series": [{"date": str(r.date), "value": r.count} for r in rows]}
+
+            elif widget_type == "chart_bar":
+                group_by = config.get("group_by", "status")
+                col = WorkItem.type if group_by == "type" else WorkItem.status
+                query = select(
+                    col, func.count(WorkItem.id).label("count"),
+                ).where(
+                    and_(*filters) if filters else True
+                ).group_by(col)
+                rows = (await self.db.execute(query)).all()
+                data = {"categories": [{"name": str(r[0]), "value": r.count} for r in rows]}
+
+            elif widget_type == "chart_pie":
+                group_by = config.get("group_by", "status")
+                col = WorkItem.priority if group_by == "priority" else WorkItem.status
+                query = select(
+                    col, func.count(WorkItem.id).label("count"),
+                ).where(
+                    and_(*filters) if filters else True
+                ).group_by(col)
+                rows = (await self.db.execute(query)).all()
+                data = {"slices": [{"label": str(r[0]), "value": r.count} for r in rows]}
+
+            elif widget_type == "list_recent":
+                limit = config.get("limit", 10)
+                query = select(WorkItem).where(
+                    and_(*filters) if filters else True
+                ).order_by(
+                    WorkItem.updated_at.desc()
+                ).limit(limit)
+                items = (await self.db.execute(query)).scalars().all()
+                data = {
+                    "items": [
+                        {
+                            "id": str(item.id),
+                            "title": item.title,
+                            "status": item.status,
+                            "type": item.type,
+                            "priority": item.priority,
+                            "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+                        }
+                        for item in items
+                    ]
+                }
+
+            elif widget_type == "chart_burndown":
+                # Compute completion progress from work items
+                total_q = select(func.count(WorkItem.id))
+                done_q = select(func.count(WorkItem.id)).where(
+                    WorkItem.status.in_(["done", "closed"])
+                )
+                if filters:
+                    total_q = total_q.where(and_(*filters))
+                    done_q = done_q.where(and_(*filters))
+                total = (await self.db.execute(total_q)).scalar() or 0
+                done = (await self.db.execute(done_q)).scalar() or 0
+                data = {
+                    "total_items": total,
+                    "completed_items": done,
+                    "remaining_items": total - done,
+                    "completion_percentage": round(done / total * 100, 1) if total else 0,
+                }
+
+            elif widget_type == "custom_query":
+                template = config.get("template")
+                if template == "items_by_priority":
+                    query = select(
+                        WorkItem.priority, func.count(WorkItem.id).label("count"),
+                    ).where(
+                        and_(*filters) if filters else True
+                    ).group_by(WorkItem.priority)
+                    rows = (await self.db.execute(query)).all()
+                    data = {"results": [{"priority": str(r[0]), "count": r.count} for r in rows]}
+                else:
+                    data = {"error": f"Unknown template: {template}"}
+
+            else:
+                data = config.get("data", {})
+
+        except Exception as exc:
+            logger.error(
+                "Widget data query failed: %s",
+                exc,
+                extra={"widget_id": str(widget_id), "widget_type": widget_type},
+            )
+            data = {"error": f"Failed to fetch widget data: {exc}"}
+
         return {
             "widget_id": str(widget.id),
             "widget_type": widget.widget_type,
             "title": widget.title,
-            "data": config.get("data", {}),
+            "data": data,
         }

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import logging
 from datetime import UTC, datetime
 
 import httpx
@@ -14,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outbound_webhook import OutboundWebhook, WebhookDeliveryLog
 
-logger = logging.getLogger(__name__)
+from app.core.observability.logging import get_logger
+
+logger = get_logger("app.outbound_webhooks")
 
 _MAX_ATTEMPTS = 3
 _RETRY_DELAY_SECONDS = 1
