@@ -73,7 +73,9 @@ class AgentService:
             changes={"goal": goal, "project_id": str(project_id) if project_id else None},
         )
 
-        runtime = AgentRuntime(_get_provider(), max_steps=max_steps)
+        provider = _get_provider()
+        service = AIService(provider=provider, db=self.db, current_user=user)
+        runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
 
         async def _persist(step: AgentStep) -> None:
             self.db.add(

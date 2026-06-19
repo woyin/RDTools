@@ -4,6 +4,7 @@ import json
 import uuid
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -414,6 +415,207 @@ async def estimate_effort(
     context_text = json.dumps(request.context, ensure_ascii=False) if request.context else None
     result = await ai_service.estimate_effort(work_item_text, context_text)
     return result
+
+
+
+
+# ==================================================================
+# New AI Enhancement Endpoints
+# ==================================================================
+
+
+class DuplicateDetectionRequest(BaseModel):
+    text: str
+    project_id: str
+
+
+class ReleaseReadinessRequest(BaseModel):
+    project_context: str
+
+
+class SmartAssignmentRequest(BaseModel):
+    work_item_description: str
+    team_members: list[dict]
+
+
+class TestFailureAnalysisRequest(BaseModel):
+    test_output: str
+    test_name: str = ""
+
+
+class CodeReviewRequest(BaseModel):
+    diff: str
+    context: str = ""
+
+
+@router.post("/detect-duplicates")
+async def detect_duplicates(
+    data: DuplicateDetectionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Detect potential duplicate work items using AI semantic comparison."""
+    service = AIService(db=db, current_user=current_user)
+    result = await service.detect_duplicates(data.text, data.project_id)
+    return {"status": "success", "data": result}
+
+
+@router.post("/assess-release-readiness")
+async def assess_release_readiness(
+    data: ReleaseReadinessRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI assessment of release readiness based on project context."""
+    service = AIService()
+    result = await service.assess_release_readiness(data.project_context)
+    return {"status": "success", "data": result}
+
+
+@router.post("/suggest-assignment")
+async def suggest_assignment(
+    data: SmartAssignmentRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI-powered smart assignment suggestion based on team skills and workload."""
+    import json
+    service = AIService()
+    result = await service.suggest_assignment(
+        data.work_item_description,
+        json.dumps(data.team_members, ensure_ascii=False),
+    )
+    return {"status": "success", "data": result}
+
+
+@router.post("/analyze-test-failure")
+async def analyze_test_failure(
+    data: TestFailureAnalysisRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI root cause analysis for test failures."""
+    service = AIService()
+    result = await service.analyze_test_failure(data.test_output, data.test_name)
+    return {"status": "success", "data": result}
+
+
+@router.post("/review-code")
+async def review_code(
+    data: CodeReviewRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI code review for a diff."""
+    service = AIService()
+    result = await service.review_code_change(data.diff, data.context)
+    return {"status": "success", "data": result}
+
+
+
+
+# ==================================================================
+# Advanced AI Enhancement Endpoints (Phase 2)
+# ==================================================================
+
+
+class MeetingIntelligenceRequest(BaseModel):
+    meeting_notes: str
+    project_id: str | None = None
+    auto_create: bool = False
+
+
+class SprintPlanningRequest(BaseModel):
+    project_context: str
+    sprint_goal: str = ""
+    capacity_hours: float = 0
+
+
+class AutomationSuggestionRequest(BaseModel):
+    project_context: str
+    existing_rules: str = "[]"
+
+
+class CodeTraceabilityRequest(BaseModel):
+    diff: str
+    commit_message: str = ""
+    requirements: str = "[]"
+
+
+class SemanticSearchRequest(BaseModel):
+    query: str
+    candidates: list[dict] = []
+
+
+@router.post("/meeting-intelligence")
+async def meeting_intelligence(
+    data: MeetingIntelligenceRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Extract action items from meeting notes using AI.
+    Optionally auto-creates work items for each action item."""
+    service = AIService(db=db if data.auto_create else None, current_user=current_user)
+    result = await service.extract_meeting_actions(
+        data.meeting_notes,
+        project_id=data.project_id,
+    )
+    return {"status": "success", "data": result}
+
+
+@router.post("/plan-sprint")
+async def plan_sprint(
+    data: SprintPlanningRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI-driven sprint planning: select items, estimate hours, suggest assignments."""
+    service = AIService()
+    result = await service.plan_sprint(
+        data.project_context,
+        sprint_goal=data.sprint_goal,
+        capacity_hours=data.capacity_hours,
+    )
+    return {"status": "success", "data": result}
+
+
+@router.post("/suggest-automations")
+async def suggest_automations(
+    data: AutomationSuggestionRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI analysis of project patterns to suggest new automation rules."""
+    service = AIService()
+    result = await service.suggest_automation_rules(
+        data.project_context,
+        existing_rules_json=data.existing_rules,
+    )
+    return {"status": "success", "data": result}
+
+
+@router.post("/link-code-to-requirements")
+async def link_code_to_requirements(
+    data: CodeTraceabilityRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI-powered code traceability: analyze diffs and link to requirements."""
+    service = AIService()
+    result = await service.link_code_to_requirements(
+        data.diff,
+        commit_message=data.commit_message,
+        requirements_json=data.requirements,
+    )
+    return {"status": "success", "data": result}
+
+
+@router.post("/semantic-search")
+async def semantic_search(
+    data: SemanticSearchRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """AI-powered semantic search over candidate entities.
+    Uses LLM to rank by relevance (lightweight, no vector DB required)."""
+    service = AIService()
+    result = await service.semantic_search(
+        data.query,
+        data.candidates,
+    )
+    return {"status": "success", "data": result}
 
 
 @router.post("/stream")

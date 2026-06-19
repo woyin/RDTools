@@ -476,3 +476,21 @@ export const projectTemplatesApi = {
   update: (id, data) => api.put(`/project-templates/${id}`, data),
   delete: (id) => api.delete(`/project-templates/${id}`),
 };
+
+// New AI Enhancement APIs
+export const aiEnhancementApi = {
+  detectDuplicates: (data) => api.post('/ai/detect-duplicates', data),
+  assessReleaseReadiness: (data) => api.post('/ai/assess-release-readiness', data),
+  suggestAssignment: (data) => api.post('/ai/suggest-assignment', data),
+  analyzeTestFailure: (data) => api.post('/ai/analyze-test-failure', data),
+  reviewCode: (data) => api.post('/ai/review-code', data),
+};
+
+// Phase 2 AI Enhancement APIs
+export const aiPhase2Api = {
+  meetingIntelligence: (data) => api.post('/ai/meeting-intelligence', data),
+  planSprint: (data) => api.post('/ai/plan-sprint', data),
+  suggestAutomations: (data) => api.post('/ai/suggest-automations', data),
+  linkCodeToRequirements: (data) => api.post('/ai/link-code-to-requirements', data),
+  semanticSearch: (data) => api.post('/ai/semantic-search', data),
+};

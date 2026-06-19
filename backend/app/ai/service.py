@@ -1,8 +1,16 @@
 """AI service: requirement clarification, splitting, brainstorming, test generation."""
 
+from __future__ import annotations
+
 import json
+from typing import TYPE_CHECKING
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.providers.base import AIProvider
+
+if TYPE_CHECKING:
+    from app.models.user import User
 from app.ai.providers.google_provider import GoogleAIProvider
 from app.ai.providers.openai_provider import OpenAIProvider
 from app.core.observability.logging import get_logger
@@ -35,9 +43,17 @@ def _get_provider() -> AIProvider:
 
 
 class AIService:
-    def __init__(self, provider: AIProvider | None = None, feature: str | None = None) -> None:
+    def __init__(
+        self,
+        provider: AIProvider | None = None,
+        feature: str | None = None,
+        db: "AsyncSession | None" = None,
+        current_user: "User | None" = None,
+    ) -> None:
         self.provider = provider or _get_provider()
         self.feature = feature
+        self.db = db
+        self.current_user = current_user
 
     # ------------------------------------------------------------------
     # Helper
@@ -659,6 +675,506 @@ class AIService:
         ]
         response = await self.provider.chat_completion(messages)
         return self._parse_json(response)
+
+
+
+    # ==================================================================
+    # Mutating capabilities (require db session)
+    # ==================================================================
+
+    async def create_work_item(
+        self,
+        title: str,
+        project_id: str,
+        description: str = "",
+        item_type: str = "task",
+        priority: str = "medium",
+    ) -> dict:
+        """Create a work item in the database (mutating, requires approval)."""
+        if not self.db:
+            return {"error": "No database session available"}
+
+        import uuid as _uuid
+        from app.models.work_item import WorkItem
+
+        wi = WorkItem(
+            id=_uuid.uuid4(),
+            project_id=_uuid.UUID(project_id),
+            title=title,
+            description=description or None,
+            type=item_type,
+            priority=priority,
+            status="needs_triage",
+            reporter_id=self.current_user.id if self.current_user else None,
+        )
+        self.db.add(wi)
+        await self.db.flush()
+        return {
+            "id": str(wi.id),
+            "title": wi.title,
+            "type": wi.type,
+            "priority": wi.priority,
+            "status": wi.status,
+            "created": True,
+        }
+
+    async def assign_work_item(
+        self,
+        work_item_id: str,
+        assignee_id: str,
+    ) -> dict:
+        """Assign a work item to a user (mutating, requires approval)."""
+        if not self.db:
+            return {"error": "No database session available"}
+
+        import uuid as _uuid
+        from sqlalchemy import select, update
+        from app.models.work_item import WorkItem
+
+        result = await self.db.execute(
+            update(WorkItem)
+            .where(WorkItem.id == _uuid.UUID(work_item_id))
+            .values(owner_id=_uuid.UUID(assignee_id))
+        )
+        await self.db.flush()
+        if result.rowcount == 0:
+            return {"error": "Work item not found"}
+        return {
+            "work_item_id": work_item_id,
+            "assignee_id": assignee_id,
+            "assigned": True,
+        }
+
+    async def update_work_item_status(
+        self,
+        work_item_id: str,
+        new_status: str,
+    ) -> dict:
+        """Update a work item's status (mutating, requires approval)."""
+        if not self.db:
+            return {"error": "No database session available"}
+
+        import uuid as _uuid
+        from sqlalchemy import update
+        from app.models.work_item import WorkItem, WorkItemStatus
+
+        valid_statuses = {s.value for s in WorkItemStatus}
+        if new_status not in valid_statuses:
+            return {"error": f"Invalid status '{new_status}'. Valid: {sorted(valid_statuses)}"}
+
+        result = await self.db.execute(
+            update(WorkItem)
+            .where(WorkItem.id == _uuid.UUID(work_item_id))
+            .values(status=new_status)
+        )
+        await self.db.flush()
+        if result.rowcount == 0:
+            return {"error": "Work item not found"}
+        return {
+            "work_item_id": work_item_id,
+            "new_status": new_status,
+            "updated": True,
+        }
+
+    async def create_test_case(
+        self,
+        project_id: str,
+        title: str,
+        requirement_id: str | None = None,
+        description: str = "",
+        steps: str = "",
+        expected_result: str = "",
+    ) -> dict:
+        """Create a test case in the database (mutating, requires approval)."""
+        if not self.db:
+            return {"error": "No database session available"}
+
+        import uuid as _uuid
+        from app.models.test_case import TestCase
+
+        tc = TestCase(
+            id=_uuid.uuid4(),
+            project_id=_uuid.UUID(project_id),
+            title=title,
+            description=description or None,
+            steps=steps or None,
+            expected_result=expected_result or None,
+            requirement_id=_uuid.UUID(requirement_id) if requirement_id else None,
+        )
+        self.db.add(tc)
+        await self.db.flush()
+        return {
+            "id": str(tc.id),
+            "title": tc.title,
+            "created": True,
+        }
+
+    # ==================================================================
+    # Smart analysis capabilities
+    # ==================================================================
+
+    async def detect_duplicates(
+        self,
+        text: str,
+        project_id: str,
+    ) -> dict:
+        """Detect potential duplicate work items by semantic comparison."""
+        if not self.db:
+            return {"error": "No database session available"}
+
+        import uuid as _uuid
+        from sqlalchemy import select
+        from app.models.work_item import WorkItem
+
+        result = await self.db.execute(
+            select(WorkItem).where(WorkItem.project_id == _uuid.UUID(project_id))
+        )
+        existing_items = result.scalars().all()
+
+        if not existing_items:
+            return {"duplicates": [], "total_checked": 0}
+
+        # Build comparison prompt for AI
+        items_summary = "\n".join(
+            f"- [{wi.id}] {wi.title} ({wi.type}, {wi.status})"
+            for wi in existing_items[:100]  # limit to 100
+        )
+
+        prompt = (
+            f"你是一个重复检测专家。以下是项目中已有的工作项：\n"
+            f"{items_summary}\n\n"
+            f"新的输入内容：\n{text}\n\n"
+            f"请判断新输入是否与已有工作项重复。输出 JSON 格式：\n"
+            f'{{"duplicates": [{{"id": "uuid", "title": "标题", "similarity": 0.95, "reason": "原因"}}]}}\n'
+            f"只报告相似度 > 0.7 的项。如果没有重复，返回空数组。"
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_tokens=512,
+        )
+        parsed = self._parse_json(response)
+        return {
+            "duplicates": parsed.get("duplicates", []),
+            "total_checked": len(existing_items),
+        }
+
+    async def assess_release_readiness(
+        self,
+        project_context_json: str,
+    ) -> dict:
+        """Assess whether a release is ready based on project context."""
+        prompt = (
+            "你是一个发布就绪评估专家。根据以下项目上下文，评估发布就绪程度。\n\n"
+            f"项目上下文：\n{project_context_json}\n\n"
+            "请从以下维度评估并输出 JSON：\n"
+            '{"ready": true/false, "score": 85, "dimensions": ['
+            '{"name": "功能完成度", "score": 90, "detail": "..."},'
+            '{"name": "缺陷状态", "score": 70, "detail": "..."},'
+            '{"name": "测试覆盖", "score": 80, "detail": "..."},'
+            '{"name": "风险水平", "score": 85, "detail": "..."}'
+            '], "risks": ["风险1", "风险2"], "recommendation": "建议文本"}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=1024,
+        )
+        return self._parse_json(response)
+
+    async def suggest_assignment(
+        self,
+        work_item_description: str,
+        team_members_json: str,
+    ) -> dict:
+        """Suggest the best assignee for a work item based on skills and load."""
+        prompt = (
+            "你是一个智能分配专家。根据工作项描述和团队成员信息，推荐最佳负责人。\n\n"
+            f"工作项描述：\n{work_item_description}\n\n"
+            f"团队成员：\n{team_members_json}\n\n"
+            "输出 JSON 格式：\n"
+            '{"recommendations": ['
+            '{"user_id": "uuid", "name": "姓名", "score": 95, "reason": "匹配原因"},'
+            '{"user_id": "uuid", "name": "姓名", "score": 80, "reason": "匹配原因"}'
+            '], "best_match": "uuid"}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=512,
+        )
+        return self._parse_json(response)
+
+    async def analyze_test_failure(
+        self,
+        test_output: str,
+        test_name: str = "",
+    ) -> dict:
+        """Analyze a test failure and suggest root cause."""
+        prompt = (
+            "你是一个测试失败分析专家。分析以下测试输出并定位根因。\n\n"
+            f"测试名称：{test_name}\n"
+            f"测试输出：\n{test_output}\n\n"
+            "输出 JSON 格式：\n"
+            '{"root_cause": "根因描述", "category": "code_bug|env_issue|flaky|config", '
+            '"confidence": 0.85, "suggested_fix": "修复建议", '
+            '"related_areas": ["可能影响的模块"]}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=1024,
+        )
+        return self._parse_json(response)
+
+    async def review_code_change(
+        self,
+        diff: str,
+        context: str = "",
+    ) -> dict:
+        """Review a code diff and provide feedback."""
+        prompt = (
+            "你是一个资深代码审查专家。审查以下代码变更。\n\n"
+            f"上下文：{context}\n\n"
+            f"代码 Diff：\n```\n{diff}\n```\n\n"
+            "输出 JSON 格式：\n"
+            '{"summary": "变更概述", "issues": ['
+            '{"severity": "critical|warning|info", "line": 42, "message": "问题描述", "suggestion": "修改建议"}'
+            '], "positive_aspects": ["做得好的方面"], '
+            '"overall_score": 8, "approved": true/false}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=2048,
+        )
+        return self._parse_json(response)
+
+
+
+    # ==================================================================
+    # Meeting Intelligence
+    # ==================================================================
+
+    async def extract_meeting_actions(
+        self,
+        meeting_notes: str,
+        project_id: str | None = None,
+    ) -> dict:
+        """Extract action items from meeting notes and optionally create work items.
+
+        Returns structured action items with assignee suggestions and priority.
+        If db is available and project_id is provided, can auto-create work items.
+        """
+        prompt = (
+            "你是一个会议记录分析专家。从以下会议纪要中提取所有行动项。\n\n"
+            f"会议纪要：\n{meeting_notes}\n\n"
+            "请提取每个行动项并输出 JSON：\n"
+            '{"action_items": ['
+            '{"title": "行动项标题", "description": "详细描述", '
+            '"assignee_hint": "建议负责人（如有）", '
+            '"priority": "high/medium/low", '
+            '"type": "task/bug/requirement", '
+            '"deadline_hint": "截止日期提示（如有）", '
+            '"confidence": 0.9},'
+            '], "decisions": ["决策1", "决策2"], "risks": ["风险1"]}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=2048,
+        )
+        result = self._parse_json(response)
+
+        # If db available and auto_create requested, create work items
+        if self.db and project_id:
+            created_items = []
+            for item in result.get("action_items", []):
+                try:
+                    wi_result = await self.create_work_item(
+                        title=item.get("title", "会议行动项"),
+                        project_id=project_id,
+                        description=item.get("description", ""),
+                        item_type=item.get("type", "task"),
+                        priority=item.get("priority", "medium"),
+                    )
+                    if wi_result.get("created"):
+                        created_items.append(wi_result)
+                except Exception:
+                    pass
+            result["created_work_items"] = created_items
+
+        return result
+
+    # ==================================================================
+    # Sprint Planning Agent
+    # ==================================================================
+
+    async def plan_sprint(
+        self,
+        project_context_json: str,
+        sprint_goal: str = "",
+        capacity_hours: float = 0,
+    ) -> dict:
+        """AI-driven sprint planning: select items, estimate, suggest assignments.
+
+        Analyzes backlog items and team capacity to recommend a sprint plan.
+        """
+        prompt = (
+            "你是一个 Sprint Planning 专家。根据项目上下文和团队容量，规划下一个 Sprint。\n\n"
+            f"项目上下文：\n{project_context_json}\n\n"
+            f"Sprint 目标：{sprint_goal or '由你建议'}\n"
+            f"团队可用工时：{capacity_hours or '由你估算'}小时\n\n"
+            "请输出 JSON 格式的 Sprint 规划：\n"
+            '{"sprint_goal": "建议的 Sprint 目标", '
+            '"selected_items": ['
+            '{"id": "工作项ID", "title": "标题", "estimated_hours": 8, '
+            '"reason": "选择原因", "suggested_assignee": "建议负责人（如有）"},'
+            '], '
+            '"total_estimated_hours": 120, '
+            '"risks": ["风险1", "风险2"], '
+            '"notes": "规划备注"}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.3,
+            max_tokens=2048,
+        )
+        return self._parse_json(response)
+
+    # ==================================================================
+    # AI-driven Automation Suggestions
+    # ==================================================================
+
+    async def suggest_automation_rules(
+        self,
+        project_context_json: str,
+        existing_rules_json: str = "[]",
+    ) -> dict:
+        """Analyze project patterns and suggest new automation rules.
+
+        Looks at workflows, frequent manual actions, and bottlenecks
+        to recommend automation opportunities.
+        """
+        prompt = (
+            "你是一个研发流程自动化专家。分析项目上下文和现有自动化规则，"
+            "建议新的自动化规则以提升效率。\n\n"
+            f"项目上下文：\n{project_context_json}\n\n"
+            f"现有自动化规则：\n{existing_rules_json}\n\n"
+            "请输出 JSON 格式的自动化规则建议：\n"
+            '{"suggestions": ['
+            '{"name": "规则名称", '
+            '"description": "规则描述", '
+            '"trigger": {"event": "work_item.status_changed", "conditions": {}}, '
+            '"action": {"type": "update_status/assign/notify/create_item", "config": {}}, '
+            '"impact": "预期影响", '
+            '"confidence": 0.85},'
+            '], "summary": "总体分析和建议"}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.3,
+            max_tokens=2048,
+        )
+        return self._parse_json(response)
+
+    # ==================================================================
+    # Code Traceability AI
+    # ==================================================================
+
+    async def link_code_to_requirements(
+        self,
+        diff: str,
+        commit_message: str = "",
+        requirements_json: str = "[]",
+    ) -> dict:
+        """Analyze a code diff and suggest which requirements it relates to.
+
+        Even without explicit commit message references (e.g., RD-123),
+        AI can infer the relationship from code semantics.
+        """
+        prompt = (
+            "你是一个代码可追溯性专家。分析代码变更并推断它关联哪些需求。\n\n"
+            f"Commit Message：{commit_message}\n"
+            f"代码 Diff：\n```\n{diff}\n```\n\n"
+            f"项目需求列表：\n{requirements_json}\n\n"
+            "请输出 JSON 格式的关联建议：\n"
+            '{"linked_requirements": ['
+            '{"requirement_id": "uuid", "title": "需求标题", '
+            '"confidence": 0.9, "reason": "关联原因"},'
+            '], '
+            '"impact_analysis": {"affected_modules": ["模块1"], '
+            '"risk_level": "low/medium/high", '
+            '"suggested_tests": ["建议的测试"]}, '
+            '"summary": "变更概述"}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=2048,
+        )
+        return self._parse_json(response)
+
+    # ==================================================================
+    # Semantic Search (lightweight - without vector DB)
+    # ==================================================================
+
+    async def semantic_search(
+        self,
+        query: str,
+        candidates: list[dict],
+    ) -> dict:
+        """AI-powered semantic search over a list of candidate entities.
+
+        Uses LLM to rank candidates by relevance to the query.
+        For production use, this should be replaced with vector DB + embeddings.
+        """
+        if not candidates:
+            return {"results": [], "total": 0}
+
+        # Limit candidates to avoid token overflow
+        limited = candidates[:50]
+        items_text = "\n".join(
+            f"[{i}] {c.get('title', c.get('name', ''))}: {c.get('description', c.get('content', ''))[:200]}"
+            for i, c in enumerate(limited)
+        )
+
+        prompt = (
+            "你是一个搜索引擎专家。根据用户查询，对以下条目按相关性排序。\n\n"
+            f"用户查询：{query}\n\n"
+            f"候选条目：\n{items_text}\n\n"
+            "请输出 JSON，按相关性从高到低排列（最多返回 10 个）：\n"
+            '{"results": [{"index": 0, "score": 0.95, "reason": "匹配原因"},...]}'
+        )
+
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_tokens=1024,
+        )
+        parsed = self._parse_json(response)
+
+        # Enrich results with original data
+        results = []
+        for r in parsed.get("results", []):
+            idx = r.get("index", 0)
+            if 0 <= idx < len(limited):
+                results.append({
+                    **limited[idx],
+                    "relevance_score": r.get("score", 0),
+                    "match_reason": r.get("reason", ""),
+                })
+
+        return {"results": results, "total": len(results)}
 
 
 def get_ai_service() -> AIService:

@@ -199,6 +199,205 @@ _detect_risks = AgentTool(
 )
 
 
+
+# ---------------------------------------------------------------------------
+# Mutating tools (require approval)
+# ---------------------------------------------------------------------------
+
+_create_work_item = AgentTool(
+    name="create_work_item",
+    description=(
+        "在项目中创建一个新的工作项。此操作会修改数据库，需要人工审批。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "工作项标题"},
+            "project_id": {"type": "string", "description": "项目 UUID"},
+            "description": {"type": "string", "description": "工作项描述"},
+            "item_type": {
+                "type": "string",
+                "enum": ["requirement", "bug", "task", "change", "idea", "decision_follow_up", "technical_debt"],
+                "description": "工作项类型",
+            },
+            "priority": {
+                "type": "string",
+                "enum": ["critical", "high", "medium", "low"],
+                "description": "优先级",
+            },
+        },
+        "required": ["title", "project_id"],
+    },
+    run=lambda svc, args: svc.create_work_item(
+        title=args["title"],
+        project_id=args["project_id"],
+        description=args.get("description", ""),
+        item_type=args.get("item_type", "task"),
+        priority=args.get("priority", "medium"),
+    ),
+    mutating=True,
+    requires_approval=True,
+)
+
+_assign_work_item = AgentTool(
+    name="assign_work_item",
+    description=(
+        "将工作项分配给指定用户。此操作会修改数据库，需要人工审批。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "work_item_id": {"type": "string", "description": "工作项 UUID"},
+            "assignee_id": {"type": "string", "description": "负责人用户 UUID"},
+        },
+        "required": ["work_item_id", "assignee_id"],
+    },
+    run=lambda svc, args: svc.assign_work_item(
+        work_item_id=args["work_item_id"],
+        assignee_id=args["assignee_id"],
+    ),
+    mutating=True,
+    requires_approval=True,
+)
+
+_update_status = AgentTool(
+    name="update_work_item_status",
+    description=(
+        "更新工作项的状态。此操作会修改数据库，需要人工审批。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "work_item_id": {"type": "string", "description": "工作项 UUID"},
+            "new_status": {
+                "type": "string",
+                "enum": ["needs_triage", "needs_review", "ready_for_planning", "in_progress", "needs_validation", "done", "closed"],
+                "description": "目标状态",
+            },
+        },
+        "required": ["work_item_id", "new_status"],
+    },
+    run=lambda svc, args: svc.update_work_item_status(
+        work_item_id=args["work_item_id"],
+        new_status=args["new_status"],
+    ),
+    mutating=True,
+    requires_approval=True,
+)
+
+_create_test_case = AgentTool(
+    name="create_test_case",
+    description=(
+        "在项目中创建测试用例。此操作会修改数据库，需要人工审批。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "project_id": {"type": "string", "description": "项目 UUID"},
+            "title": {"type": "string", "description": "测试用例标题"},
+            "requirement_id": {"type": "string", "description": "关联需求 UUID（可选）"},
+            "description": {"type": "string", "description": "描述"},
+            "steps": {"type": "string", "description": "测试步骤"},
+            "expected_result": {"type": "string", "description": "预期结果"},
+        },
+        "required": ["project_id", "title"],
+    },
+    run=lambda svc, args: svc.create_test_case(
+        project_id=args["project_id"],
+        title=args["title"],
+        requirement_id=args.get("requirement_id"),
+        description=args.get("description", ""),
+        steps=args.get("steps", ""),
+        expected_result=args.get("expected_result", ""),
+    ),
+    mutating=True,
+    requires_approval=True,
+)
+
+
+# ---------------------------------------------------------------------------
+# Advanced analysis tools (read-only)
+# ---------------------------------------------------------------------------
+
+_plan_sprint = AgentTool(
+    name="plan_sprint",
+    description=(
+        "AI 驱动的 Sprint 规划：分析 Backlog 和团队容量，推荐 Sprint 计划。"
+        "只读分析，输出推荐的 Sprint 内容。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "project_context": {"type": "string", "description": "项目上下文 JSON"},
+            "sprint_goal": {"type": "string", "description": "Sprint 目标（可选）"},
+            "capacity_hours": {"type": "number", "description": "团队可用工时（小时）"},
+        },
+        "required": ["project_context"],
+    },
+    run=lambda svc, args: svc.plan_sprint(
+        project_context_json=args["project_context"],
+        sprint_goal=args.get("sprint_goal", ""),
+        capacity_hours=args.get("capacity_hours", 0),
+    ),
+)
+
+_extract_meeting_actions = AgentTool(
+    name="extract_meeting_actions",
+    description=(
+        "从会议纪要中提取行动项。只读分析，返回行动项列表。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "meeting_notes": {"type": "string", "description": "会议纪要文本"},
+        },
+        "required": ["meeting_notes"],
+    },
+    run=lambda svc, args: svc.extract_meeting_actions(
+        meeting_notes=args["meeting_notes"],
+    ),
+)
+
+_suggest_automations = AgentTool(
+    name="suggest_automation_rules",
+    description=(
+        "分析项目模式并建议新的自动化规则。只读分析。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "project_context": {"type": "string", "description": "项目上下文 JSON"},
+            "existing_rules": {"type": "string", "description": "现有规则 JSON（可选）"},
+        },
+        "required": ["project_context"],
+    },
+    run=lambda svc, args: svc.suggest_automation_rules(
+        project_context_json=args["project_context"],
+        existing_rules_json=args.get("existing_rules", "[]"),
+    ),
+)
+
+_link_code = AgentTool(
+    name="link_code_to_requirements",
+    description=(
+        "分析代码 diff 并推断关联的需求。只读分析。"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "diff": {"type": "string", "description": "代码 Diff"},
+            "commit_message": {"type": "string", "description": "Commit Message（可选）"},
+            "requirements": {"type": "string", "description": "需求列表 JSON（可选）"},
+        },
+        "required": ["diff"],
+    },
+    run=lambda svc, args: svc.link_code_to_requirements(
+        diff=args["diff"],
+        commit_message=args.get("commit_message", ""),
+        requirements_json=args.get("requirements", "[]"),
+    ),
+)
+
 AGENT_TOOLS: list[AgentTool] = [
     _clarify,
     _split,
@@ -209,6 +408,14 @@ AGENT_TOOLS: list[AgentTool] = [
     _acceptance_checklist,
     _estimate_effort,
     _detect_risks,
+    _create_work_item,
+    _assign_work_item,
+    _update_status,
+    _create_test_case,
+    _plan_sprint,
+    _extract_meeting_actions,
+    _suggest_automations,
+    _link_code,
 ]
 
 _TOOL_MAP: dict[str, AgentTool] = {t.name: t for t in AGENT_TOOLS}
