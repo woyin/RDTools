@@ -13,6 +13,8 @@ from app.audit_logs.router import router as audit_logs_router
 from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
 from app.analytics.router import router as analytics_router
+from app.events.router import router as events_router
+from app.metrics.router import router as metrics_router
 from app.approvals.router import router as approvals_router
 from app.automations.router import router as automations_router
 from app.auth.router import router as auth_router
@@ -142,6 +144,8 @@ app.include_router(activities_router, prefix=API_PREFIX)
 app.include_router(teams_router, prefix=API_PREFIX)
 app.include_router(git_router, prefix=API_PREFIX)
 app.include_router(insights_router, prefix=API_PREFIX)
+app.include_router(metrics_router, prefix=API_PREFIX)
+app.include_router(events_router, prefix=API_PREFIX)
 app.include_router(wiki_router, prefix=API_PREFIX)
 app.include_router(work_items_router, prefix=API_PREFIX)
 app.include_router(workflows_router, prefix=API_PREFIX)

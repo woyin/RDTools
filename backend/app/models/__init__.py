@@ -17,6 +17,7 @@ from app.models.automation import (
 from app.models.base import BaseModelMixin
 from app.models.comment import Comment
 from app.models.custom_field import CustomField, CustomFieldType, CustomFieldValue
+from app.models.dev_metric import DevEvent, MetricDaily, WorkItemMetric
 from app.models.dashboard import Dashboard, DashboardWidget, WidgetType
 from app.models.issue import (
     Issue,
@@ -120,6 +121,7 @@ __all__ = [
     "CustomField",
     "CustomFieldType",
     "CustomFieldValue",
+    "DevEvent",
     "Dashboard",
     "DashboardWidget",
     "WidgetType",
@@ -192,11 +194,13 @@ __all__ = [
     "ActivityType",
     "User",
     "UserRole",
+    "MetricDaily",
     "WikiComment",
     "WikiPage",
     "WikiPageVersion",
     "WikiSpace",
     "WorkItem",
+    "WorkItemMetric",
     "WorkItemLink",
     "WorkItemLinkType",
     "WorkItemPriority",

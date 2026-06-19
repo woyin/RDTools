@@ -54,6 +54,7 @@ const navigation = [
   { name: '集成管理', href: '/integrations', icon: Link2 },
   { name: 'AI助手', href: '/ai', icon: Bot },
   { name: 'AI Agent', href: '/ai-agent', icon: Bot },
+  { name: '开发指标', href: '/metrics', icon: BarChart3 },
 ];
 
 const pageTitles = {
@@ -84,6 +85,7 @@ const pageTitles = {
   '/team': '团队管理',
   '/ai': 'AI助手',
   '/ai-agent': 'AI Agent',
+  '/metrics': '开发指标',
 };
 
 export default function MainLayout() {

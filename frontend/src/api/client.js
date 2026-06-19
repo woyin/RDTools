@@ -174,6 +174,33 @@ export const agentApi = {
   get: (id) => api.get(`/ai/agents/runs/${id}`),
 };
 
+export const metricsApi = {
+  // Phase 1: Process efficiency
+  cycleTime: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/cycle-time`, { params: { days } }),
+  leadTime: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/lead-time`, { params: { days } }),
+  throughput: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/throughput`, { params: { days } }),
+  wip: (projectId) => api.get(`/metrics/projects/${projectId}/wip`),
+  bottlenecks: (projectId) => api.get(`/metrics/projects/${projectId}/bottlenecks`),
+  // Phase 2: Business insights
+  dora: (projectId, days = 90) => api.get(`/metrics/projects/${projectId}/dora`, { params: { days } }),
+  velocityTrend: (projectId, sprints = 6) => api.get(`/metrics/projects/${projectId}/velocity-trend`, { params: { sprints } }),
+  sprintVelocity: (sprintId) => api.get(`/metrics/sprints/${sprintId}/velocity`),
+  burndown: (sprintId) => api.get(`/metrics/sprints/${sprintId}/burndown`),
+  teamHealth: (teamId) => api.get(`/metrics/teams/${teamId}/health`),
+  qualityTrends: (projectId, days = 90) => api.get(`/metrics/projects/${projectId}/quality-trends`, { params: { days } }),
+  // Phase 3: AI
+  anomalies: (projectId) => api.get(`/metrics/projects/${projectId}/anomalies`),
+  sprintPrediction: (sprintId) => api.get(`/metrics/sprints/${sprintId}/prediction`),
+  deliveryPrediction: (projectId) => api.get(`/metrics/projects/${projectId}/delivery-prediction`),
+  // Phase 4: Dashboard & alerts
+  dashboard: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/dashboard`, { params: { days } }),
+  checkAlerts: (projectId) => api.post(`/metrics/projects/${projectId}/check-alerts`),
+};
+
+export const eventsApi = {
+  recent: (projectId, limit = 50) => api.get(`/events/projects/${projectId}/recent`, { params: { limit } }),
+};
+
 export const authApi = {
   login: (data) => api.post('/auth/login', data),
   register: (data) => api.post('/auth/register', data),

@@ -1,0 +1,144 @@
+"""AI-powered anomaly detection for development metrics (Phase 3)."""
+
+from __future__ import annotations
+
+import json
+import uuid
+import statistics
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai.service import AIService
+from app.metrics.cycle_time import CycleTimeCalculator
+from app.metrics.throughput import ThroughputCalculator
+from app.metrics.wip import WIPCalculator
+from app.metrics.quality_trends import QualityTrendsCalculator
+
+
+class AnomalyDetector:
+    """Detect anomalies in development metrics using statistical + AI methods."""
+
+    def __init__(self, db: AsyncSession, ai_service: AIService | None = None):
+        self.db = db
+        self.ai_service = ai_service
+
+    async def detect(self, project_id: uuid.UUID) -> dict[str, Any]:
+        """Run all anomaly checks and return findings."""
+        cycle_time = await CycleTimeCalculator(self.db).calculate_for_project(
+            project_id, days=30
+        )
+        throughput = await ThroughputCalculator(self.db).calculate_for_project(
+            project_id, days=30
+        )
+        wip = await WIPCalculator(self.db).get_wip_status(project_id)
+        bottlenecks = await WIPCalculator(self.db).detect_bottlenecks(project_id)
+        quality = await QualityTrendsCalculator(self.db).calculate(project_id, days=30)
+
+        anomalies: list[dict] = []
+
+        # 1. Statistical anomaly detection on cycle time daily values
+        ct_daily = [d.get("p50") for d in cycle_time.get("daily", []) if d.get("p50")]
+        if len(ct_daily) >= 5:
+            mean_ct = statistics.mean(ct_daily)
+            stdev_ct = statistics.stdev(ct_daily) if len(ct_daily) > 1 else 0
+            latest_ct = ct_daily[-1]
+            if stdev_ct > 0 and abs(latest_ct - mean_ct) > 2 * stdev_ct:
+                anomalies.append(
+                    {
+                        "type": "cycle_time_spike",
+                        "severity": "high" if latest_ct > mean_ct else "info",
+                        "message": f"Cycle time 异常: 最新 {latest_ct:.1f}h, 均值 {mean_ct:.1f}h (±{stdev_ct:.1f})",
+                        "metric_value": latest_ct,
+                        "expected_range": [mean_ct - 2 * stdev_ct, mean_ct + 2 * stdev_ct],
+                    }
+                )
+
+        # 2. Throughput drop
+        if throughput.get("trend_pct", 0) < -30:
+            anomalies.append(
+                {
+                    "type": "throughput_drop",
+                    "severity": "medium",
+                    "message": f"吞吐量下降 {abs(throughput['trend_pct'])}%: 本期 {throughput['current_count']} vs 上期 {throughput['previous_count']}",
+                    "metric_value": throughput["current_count"],
+                }
+            )
+
+        # 3. WIP overload
+        over_limit_statuses = [
+            {"status": s, **info}
+            for s, info in wip.get("statuses", {}).items()
+            if info.get("over_limit")
+        ]
+        if over_limit_statuses:
+            anomalies.append(
+                {
+                    "type": "wip_overload",
+                    "severity": "medium",
+                    "message": f"WIP 超限: {len(over_limit_statuses)} 个状态超限",
+                    "details": over_limit_statuses,
+                }
+            )
+
+        # 4. Bottlenecks
+        if bottlenecks.get("total_stuck", 0) > 5:
+            anomalies.append(
+                {
+                    "type": "bottleneck_buildup",
+                    "severity": "high",
+                    "message": f"瓶颈堆积: {bottlenecks['total_stuck']} 个工作项停滞超过 7 天",
+                    "details": bottlenecks["bottlenecks"][:3],
+                }
+            )
+
+        # 5. Defect density spike
+        dd = quality.get("defect_density", {})
+        if dd.get("trend_pct", 0) > 50:
+            anomalies.append(
+                {
+                    "type": "defect_spike",
+                    "severity": "high",
+                    "message": f"缺陷密度激增 {dd['trend_pct']}%: 本期 {dd['current_count']} vs 上期 {dd['previous_count']}",
+                    "metric_value": dd["current_count"],
+                }
+            )
+
+        # AI enhancement: ask LLM for deeper analysis
+        ai_analysis = None
+        if self.ai_service and anomalies:
+            ai_analysis = await self._ai_analyze(project_id, anomalies)
+
+        return {
+            "project_id": str(project_id),
+            "anomalies": anomalies,
+            "anomaly_count": len(anomalies),
+            "ai_analysis": ai_analysis,
+            "checked_at": datetime.utcnow().isoformat(),
+        }
+
+    async def _ai_analyze(
+        self, project_id: uuid.UUID, anomalies: list[dict]
+    ) -> dict[str, Any]:
+        """Use LLM to analyze anomalies and provide recommendations."""
+        prompt = f"""分析以下开发指标异常，给出根因分析和建议行动：
+
+{json.dumps(anomalies, ensure_ascii=False, indent=2)}
+
+请以 JSON 格式返回：
+{{
+  "root_causes": ["原因1", "原因2"],
+  "recommendations": ["建议1", "建议2"],
+  "priority_actions": ["最紧急的行动"]
+}}"""
+
+        try:
+            result = await self.ai_service.chat(
+                [{"role": "user", "content": prompt}]
+            )
+            if isinstance(result, str):
+                return json.loads(result)
+            return result
+        except Exception:
+            return None
