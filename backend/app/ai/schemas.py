@@ -120,3 +120,58 @@ class EstimateEffortRequest(BaseModel):
 class StreamRequest(BaseModel):
     messages: list[dict[str, str]]
     model: str | None = None
+
+# ==================================================================
+# Phase 1 & 2 Enhancement Request Models (moved from router.py)
+# ==================================================================
+
+class DuplicateDetectionRequest(BaseModel):
+    text: str
+    project_id: str
+
+
+class ReleaseReadinessRequest(BaseModel):
+    project_context: str
+
+
+class SmartAssignmentRequest(BaseModel):
+    work_item_description: str
+    team_members: list[dict]
+
+
+class TestFailureAnalysisRequest(BaseModel):
+    test_output: str
+    test_name: str = ""
+
+
+class CodeReviewRequest(BaseModel):
+    diff: str
+    context: str = ""
+
+
+class MeetingIntelligenceRequest(BaseModel):
+    meeting_notes: str
+    project_id: str | None = None
+    auto_create: bool = False
+
+
+class SprintPlanningRequest(BaseModel):
+    project_context: str
+    sprint_goal: str = ""
+    capacity_hours: float = 0
+
+
+class AutomationSuggestionRequest(BaseModel):
+    project_context: str
+    existing_rules: str = "[]"
+
+
+class CodeTraceabilityRequest(BaseModel):
+    diff: str
+    commit_message: str = ""
+    requirements: str = "[]"
+
+
+class SemanticSearchRequest(BaseModel):
+    query: str
+    candidates: list[dict] = []

@@ -24,6 +24,16 @@ from app.ai.schemas import (
     DecomposeRequest,
     DetectRisksRequest,
     EstimateEffortRequest,
+    DuplicateDetectionRequest,
+    ReleaseReadinessRequest,
+    SmartAssignmentRequest,
+    TestFailureAnalysisRequest,
+    CodeReviewRequest,
+    MeetingIntelligenceRequest,
+    SprintPlanningRequest,
+    AutomationSuggestionRequest,
+    CodeTraceabilityRequest,
+    SemanticSearchRequest,
     GenerateStoriesRequest,
     GenerateTestPlanRequest,
     GenerateTestCaseRequest,
@@ -419,34 +429,6 @@ async def estimate_effort(
 
 
 
-# ==================================================================
-# New AI Enhancement Endpoints
-# ==================================================================
-
-
-class DuplicateDetectionRequest(BaseModel):
-    text: str
-    project_id: str
-
-
-class ReleaseReadinessRequest(BaseModel):
-    project_context: str
-
-
-class SmartAssignmentRequest(BaseModel):
-    work_item_description: str
-    team_members: list[dict]
-
-
-class TestFailureAnalysisRequest(BaseModel):
-    test_output: str
-    test_name: str = ""
-
-
-class CodeReviewRequest(BaseModel):
-    diff: str
-    context: str = ""
-
 
 @router.post("/detect-duplicates")
 async def detect_duplicates(
@@ -509,38 +491,6 @@ async def review_code(
 
 
 
-
-# ==================================================================
-# Advanced AI Enhancement Endpoints (Phase 2)
-# ==================================================================
-
-
-class MeetingIntelligenceRequest(BaseModel):
-    meeting_notes: str
-    project_id: str | None = None
-    auto_create: bool = False
-
-
-class SprintPlanningRequest(BaseModel):
-    project_context: str
-    sprint_goal: str = ""
-    capacity_hours: float = 0
-
-
-class AutomationSuggestionRequest(BaseModel):
-    project_context: str
-    existing_rules: str = "[]"
-
-
-class CodeTraceabilityRequest(BaseModel):
-    diff: str
-    commit_message: str = ""
-    requirements: str = "[]"
-
-
-class SemanticSearchRequest(BaseModel):
-    query: str
-    candidates: list[dict] = []
 
 
 @router.post("/meeting-intelligence")

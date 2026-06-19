@@ -1,0 +1,70 @@
+"""Base AI service with shared provider, db, and user context."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+from app.ai.providers.base import AIProvider
+from app.core.config import get_settings
+from app.core.observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.models.user import User
+
+logger = get_logger("app.ai.services.base")
+
+
+def get_provider() -> AIProvider:
+    """Resolve the configured AI provider."""
+    settings = get_settings()
+    provider_name = settings.ai.default_provider
+    if provider_name == "openai":
+        from app.ai.providers.openai_provider import OpenAIProvider
+        return OpenAIProvider()
+    elif provider_name == "anthropic":
+        from app.ai.providers.anthropic_provider import AnthropicProvider
+        return AnthropicProvider()
+    elif provider_name == "google":
+        from app.ai.providers.google_provider import GoogleAIProvider
+        return GoogleAIProvider()
+    elif provider_name == "local":
+        from app.ai.providers.local_provider import LocalProvider
+        return LocalProvider()
+    raise ValueError(f"Unknown AI provider: {provider_name}")
+
+
+class BaseAIService:
+    """Shared foundation for all AI domain services."""
+
+    def __init__(
+        self,
+        provider: AIProvider | None = None,
+        *,
+        db: AsyncSession | None = None,
+        current_user: User | None = None,
+        feature: str | None = None,
+    ) -> None:
+        self.provider = provider or get_provider()
+        self.db = db
+        self.current_user = current_user
+        self.feature = feature
+
+    def _parse_json(self, response: str) -> dict[str, Any]:
+        """Try to parse JSON; fall back to raw_response wrapper."""
+        try:
+            return json.loads(response)
+        except (json.JSONDecodeError, TypeError):
+            return {"raw_response": response}
+
+    def _ensure_db(self) -> AsyncSession:
+        """Return db session or raise if not available."""
+        if not self.db:
+            raise ValueError("Database session not available for this operation")
+        return self.db
+
+    def _has_db(self) -> bool:
+        """Check if db session is available."""
+        return self.db is not None
