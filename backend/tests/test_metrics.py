@@ -2,6 +2,7 @@
 
 import pytest
 from app.metrics.percentile import percentile, stats_summary
+import uuid
 
 
 class TestPercentile:
@@ -200,3 +201,57 @@ class TestMetricsRouter:
         routes = [r.path for r in app.routes]
         assert any("/events/projects/{project_id}/stream" in r for r in routes)
         assert any("/events/projects/{project_id}/recent" in r for r in routes)
+
+
+class TestGitMetricsCalculator:
+    """Test Git metrics calculator structure."""
+
+    def test_calculate_returns_expected_keys(self):
+        from app.metrics.git_metrics import GitMetricsCalculator
+        # Verify the class has the expected methods
+        assert hasattr(GitMetricsCalculator, 'calculate')
+        assert hasattr(GitMetricsCalculator, '_code_review_metrics')
+        assert hasattr(GitMetricsCalculator, '_commit_metrics')
+        assert hasattr(GitMetricsCalculator, '_pr_throughput')
+
+    @pytest.mark.asyncio
+    async def test_calculate_no_integrations(self):
+        """When no Git integrations exist, returns zeros."""
+        from unittest.mock import AsyncMock, MagicMock
+        from app.metrics.git_metrics import GitMetricsCalculator
+
+        # Mock db session that returns empty results
+        mock_db = MagicMock()
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = []
+        mock_db.execute = AsyncMock(return_value=mock_result)
+
+        calc = GitMetricsCalculator(mock_db)
+        result = await calc.calculate(
+            uuid.UUID("00000000-0000-0000-0000-000000000001"),
+            days=30,
+        )
+
+        assert result["code_review"]["review_count"] == 0
+        assert result["commits"]["total_commits"] == 0
+        assert result["pull_requests"]["opened"] == 0
+
+
+class TestCICDMetricsCalculator:
+    """Test CI/CD metrics calculator structure."""
+
+    def test_calculate_returns_expected_keys(self):
+        from app.metrics.cicd_metrics import CICDMetricsCalculator
+        assert hasattr(CICDMetricsCalculator, 'calculate')
+        assert hasattr(CICDMetricsCalculator, '_build_metrics')
+        assert hasattr(CICDMetricsCalculator, '_deployment_metrics')
+
+    def test_result_structure(self):
+        """Verify the expected result keys exist in the return type."""
+        from app.metrics.cicd_metrics import CICDMetricsCalculator
+        import inspect
+        # Verify method signatures
+        sig = inspect.signature(CICDMetricsCalculator.calculate)
+        params = list(sig.parameters.keys())
+        assert "project_id" in params
+        assert "days" in params

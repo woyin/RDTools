@@ -195,6 +195,9 @@ export const metricsApi = {
   // Phase 4: Dashboard & alerts
   dashboard: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/dashboard`, { params: { days } }),
   checkAlerts: (projectId) => api.post(`/metrics/projects/${projectId}/check-alerts`),
+  // Phase 4: Git and CI/CD integration
+  gitMetrics: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/git-metrics`, { params: { days } }),
+  cicdMetrics: (projectId, days = 30) => api.get(`/metrics/projects/${projectId}/cicd-metrics`, { params: { days } }),
 };
 
 export const eventsApi = {

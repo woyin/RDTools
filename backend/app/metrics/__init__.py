@@ -12,6 +12,8 @@ from app.metrics.anomaly_detection import AnomalyDetector
 from app.metrics.prediction import PredictionEngine
 from app.metrics.alerts import AlertEngine
 from app.metrics.cache import MetricsCache
+from app.metrics.git_metrics import GitMetricsCalculator
+from app.metrics.cicd_metrics import CICDMetricsCalculator
 
 __all__ = [
     "CycleTimeCalculator",
@@ -26,4 +28,6 @@ __all__ = [
     "PredictionEngine",
     "AlertEngine",
     "MetricsCache",
+    "GitMetricsCalculator",
+    "CICDMetricsCalculator",
 ]

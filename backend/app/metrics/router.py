@@ -298,3 +298,34 @@ async def get_project_dashboard(
         "wip": wip,
         "bottlenecks": bottlenecks,
     }
+
+# ---------------------------------------------------------------------------
+# Phase 4: Git code review metrics + CI/CD build metrics
+# ---------------------------------------------------------------------------
+
+from app.metrics.git_metrics import GitMetricsCalculator  # noqa: E402
+from app.metrics.cicd_metrics import CICDMetricsCalculator  # noqa: E402
+
+
+@router.get("/projects/{project_id}/git-metrics")
+async def get_git_metrics(
+    project_id: uuid.UUID,
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """Get Git code review and commit metrics for a project."""
+    calc = GitMetricsCalculator(db)
+    return await calc.calculate(project_id, days=days)
+
+
+@router.get("/projects/{project_id}/cicd-metrics")
+async def get_cicd_metrics(
+    project_id: uuid.UUID,
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """Get CI/CD build and deployment metrics for a project."""
+    calc = CICDMetricsCalculator(db)
+    return await calc.calculate(project_id, days=days)
