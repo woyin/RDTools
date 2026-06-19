@@ -17,6 +17,7 @@ import {
   Network,
   PieChart,
   Rocket,
+  Search,
   Settings,
   ShieldCheck,
   TestTube2,
@@ -25,7 +26,11 @@ import {
   WandSparkles,
   Workflow,
   Zap,
+  Keyboard,
 } from 'lucide-react';
+import CommandPalette from '../components/CommandPalette';
+import ShortcutsHelp from '../components/ShortcutsHelp';
+import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 
 const navigation = [
   { name: '工作台', href: '/', icon: LayoutDashboard },
@@ -91,6 +96,7 @@ const pageTitles = {
 export default function MainLayout() {
   const location = useLocation();
   const currentTitle = pageTitles[location.pathname] || '工作台';
+  const { showHelp, setShowHelp } = useKeyboardShortcuts();
 
   return (
     <div className="flex h-screen bg-gray-50">
@@ -154,7 +160,28 @@ export default function MainLayout() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shadow-sm">
           <h2 className="text-lg font-semibold text-gray-800">{currentTitle}</h2>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            {/* Search button (opens command palette) */}
+            <button
+              onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))}
+              className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 hover:text-gray-700 transition-colors"
+            >
+              <Search className="w-4 h-4" />
+              <span className="hidden sm:inline">搜索...</span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium text-gray-400 bg-white border border-gray-200 rounded">
+                ⌘K
+              </kbd>
+            </button>
+
+            {/* Keyboard shortcuts help */}
+            <button
+              onClick={() => setShowHelp(true)}
+              className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+              title="键盘快捷键 (?)"
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
+
             <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center">
               <User className="w-4 h-4 text-indigo-600" />
             </div>
@@ -165,6 +192,10 @@ export default function MainLayout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Global overlays */}
+      <CommandPalette />
+      <ShortcutsHelp isOpen={showHelp} onClose={() => setShowHelp(false)} />
     </div>
   );
 }

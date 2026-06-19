@@ -391,3 +391,88 @@ export const auditLogsApi = {
   list: (params) => api.get('/audit-logs', { params }),
   get: (id) => api.get(`/audit-logs/${id}`),
 };
+
+// New features: Watch/Vote
+export const watchesApi = {
+  listMy: (entityType) => api.get('/watches/my', { params: { entity_type: entityType } }),
+  check: (entityType, entityId) => api.get('/watches/check', { params: { entity_type: entityType, entity_id: entityId } }),
+  count: (entityType, entityId) => api.get('/watches/count', { params: { entity_type: entityType, entity_id: entityId } }),
+  listWatchers: (entityType, entityId) => api.get(`/watches/${entityType}/${entityId}`),
+  add: (data) => api.post('/watches', data),
+  remove: (entityType, entityId) => api.delete(`/watches/${entityType}/${entityId}`),
+};
+
+export const votesApi = {
+  summary: (entityType, entityId) => api.get('/votes/summary', { params: { entity_type: entityType, entity_id: entityId } }),
+  listVoters: (entityType, entityId) => api.get(`/votes/${entityType}/${entityId}`),
+  add: (data) => api.post('/votes', data),
+  remove: (entityType, entityId) => api.delete(`/votes/${entityType}/${entityId}`),
+};
+
+// New features: Components
+export const componentsApi = {
+  list: (projectId) => api.get(`/components/projects/${projectId}`),
+  get: (id) => api.get(`/components/${id}`),
+  create: (projectId, data) => api.post(`/components/projects/${projectId}`, data),
+  update: (id, data) => api.put(`/components/${id}`, data),
+  delete: (id) => api.delete(`/components/${id}`),
+  listWorkItemComponents: (workItemId) => api.get(`/components/work-items/${workItemId}`),
+  addWorkItemComponent: (workItemId, data) => api.post(`/components/work-items/${workItemId}`, data),
+  removeWorkItemComponent: (workItemId, componentId) => api.delete(`/components/work-items/${workItemId}/${componentId}`),
+};
+
+// New features: Global Search
+export const searchApi = {
+  search: (params) => api.get('/search', { params }),
+  quick: (q, limit = 10) => api.get('/search/quick', { params: { q, limit } }),
+};
+
+// New features: Import/Export
+export const importExportApi = {
+  csvPreview: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/import-export/csv/preview', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+  csvImport: (file, data) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('request', JSON.stringify(data));
+    return api.post('/import-export/csv/import', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+  csvExport: (projectId) => api.get('/import-export/csv/export', { params: { project_id: projectId }, responseType: 'blob' }),
+  csvTemplate: (projectId) => api.get('/import-export/csv/template', { params: { project_id: projectId }, responseType: 'blob' }),
+};
+
+// New features: Versions
+export const versionsApi = {
+  list: (projectId, statusFilter) => api.get(`/versions/projects/${projectId}`, { params: { status_filter: statusFilter } }),
+  get: (id) => api.get(`/versions/${id}`),
+  create: (projectId, data) => api.post(`/versions/projects/${projectId}`, data),
+  update: (id, data) => api.put(`/versions/${id}`, data),
+  release: (id, data) => api.post(`/versions/${id}/release`, data),
+  delete: (id) => api.delete(`/versions/${id}`),
+  listWorkItemVersions: (workItemId) => api.get(`/versions/work-items/${workItemId}`),
+  addWorkItemVersion: (workItemId, data) => api.post(`/versions/work-items/${workItemId}`, data),
+  removeWorkItemVersion: (workItemId, linkId) => api.delete(`/versions/work-items/${workItemId}/${linkId}`),
+  report: (projectId) => api.get(`/versions/projects/${projectId}/report`),
+};
+
+// New features: Security Levels
+export const securityLevelsApi = {
+  list: (projectId) => api.get(`/security-levels/projects/${projectId}`),
+  create: (projectId, data) => api.post(`/security-levels/projects/${projectId}`, data),
+  update: (id, data) => api.put(`/security-levels/${id}`, data),
+  delete: (id) => api.delete(`/security-levels/${id}`),
+  getWorkItemSecurity: (workItemId) => api.get(`/security-levels/work-items/${workItemId}`),
+  setWorkItemSecurity: (workItemId, data) => api.put(`/security-levels/work-items/${workItemId}`, data),
+};
+
+// New features: Project Templates
+export const projectTemplatesApi = {
+  list: (activeOnly = true) => api.get('/project-templates', { params: { active_only: activeOnly } }),
+  get: (id) => api.get(`/project-templates/${id}`),
+  create: (data) => api.post('/project-templates', data),
+  update: (id, data) => api.put(`/project-templates/${id}`, data),
+  delete: (id) => api.delete(`/project-templates/${id}`),
+};

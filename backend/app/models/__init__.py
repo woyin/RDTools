@@ -1,5 +1,9 @@
 """Models package - import all models for Alembic discovery."""
 
+from app.models.component import Component, WorkItemComponent
+from app.models.version import ProjectVersion, VersionStatus, WorkItemVersion
+from app.models.security_level import SecurityLevel, WorkItemSecurityLevel
+from app.models.project_template import ProjectTemplate, TemplateType
 from app.models.activity import ActivityLog
 from app.models.api_key import ApiKey
 from app.models.ai_schedule import AIScheduleSuggestion
@@ -87,6 +91,7 @@ from app.models.test_run import (
 from app.models.time_log import ActivityType, TimeLog
 from app.models.user import User, UserRole
 from app.models.wiki import WikiComment, WikiPage, WikiPageVersion, WikiSpace
+from app.models.watch import Vote, Watch
 from app.models.work_item import (
     IntakeSource,
     IntakeSourceType,
@@ -100,6 +105,15 @@ from app.models.work_item import (
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
 
 __all__ = [
+    "Component",
+    "WorkItemComponent",
+    "ProjectVersion",
+    "VersionStatus",
+    "WorkItemVersion",
+    "SecurityLevel",
+    "WorkItemSecurityLevel",
+    "ProjectTemplate",
+    "TemplateType",
     "ActivityLog",
     "ApiKey",
     "AIScheduleSuggestion",
@@ -199,6 +213,8 @@ __all__ = [
     "WikiPage",
     "WikiPageVersion",
     "WikiSpace",
+    "Vote",
+    "Watch",
     "WorkItem",
     "WorkItemMetric",
     "WorkItemLink",

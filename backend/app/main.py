@@ -20,6 +20,13 @@ from app.automations.router import router as automations_router
 from app.auth.router import router as auth_router
 from app.ci_integration.router import router as ci_integration_router
 from app.comments.router import router as comments_router
+from app.components.router import router as components_router
+from app.import_export.router import router as import_export_router
+from app.versions.router import router as versions_router
+from app.security_levels.router import router as security_levels_router
+from app.project_templates.router import router as project_templates_router
+from app.search.router import router as search_router
+from app.watches.router import router as watches_router
 from app.core.config import get_settings
 from app.core.observability import (
     ExceptionTrackingMiddleware,
@@ -165,6 +172,13 @@ app.include_router(outbound_webhooks_router, prefix=API_PREFIX)
 app.include_router(attachments_router, prefix=API_PREFIX)
 app.include_router(notification_preferences_router, prefix=API_PREFIX)
 app.include_router(audit_logs_router, prefix=API_PREFIX)
+app.include_router(components_router, prefix=API_PREFIX)
+app.include_router(search_router, prefix=API_PREFIX)
+app.include_router(watches_router, prefix=API_PREFIX)
+app.include_router(import_export_router, prefix=API_PREFIX)
+app.include_router(versions_router, prefix=API_PREFIX)
+app.include_router(security_levels_router, prefix=API_PREFIX)
+app.include_router(project_templates_router, prefix=API_PREFIX)
 
 
 @app.get("/health")

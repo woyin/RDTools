@@ -32,6 +32,9 @@ const SprintReports = lazy(() => import('./pages/SprintReports'));
 const DefectAnalysis = lazy(() => import('./pages/DefectAnalysis'));
 const CustomDashboard = lazy(() => import('./pages/CustomDashboard'));
 const IntegrationsPage = lazy(() => import('./pages/Integrations'));
+const ComponentManagement = lazy(() => import('./pages/ComponentManagement'));
+const CSVImport = lazy(() => import('./pages/CSVImport'));
+const VersionManagement = lazy(() => import('./pages/VersionManagement'));
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('token');
@@ -81,6 +84,10 @@ export default function App() {
           <Route path="defect-analysis" element={<DefectAnalysis />} />
           <Route path="custom-dashboard" element={<CustomDashboard />} />
           <Route path="integrations" element={<IntegrationsPage />} />
+          <Route path="components" element={<ComponentManagement />} />
+          <Route path="components/:projectId" element={<ComponentManagement />} />
+          <Route path="csv-import" element={<CSVImport />} />
+          <Route path="versions" element={<VersionManagement />} />
         </Route>
       </Routes>
     </Suspense>
