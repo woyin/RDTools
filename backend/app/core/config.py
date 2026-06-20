@@ -110,6 +110,7 @@ class AppConfig(BaseModel):
     debug: bool = True
     secret_key: str = "change-this-to-a-secure-random-string"
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+    rate_limiting_enabled: bool = True
 
 
 def _load_yaml_config() -> dict[str, Any]:

@@ -27,7 +27,7 @@ async def test_register_creates_user(
             json={
                 "username": "newuser",
                 "email": "new@example.test",
-                "password": "secret123",
+                "password": "Secret123!",
                 "full_name": "New User",
             },
         )
@@ -49,7 +49,7 @@ async def test_register_rejects_duplicate_username(
             json={
                 "username": seed_user.username,
                 "email": "other@example.test",
-                "password": "secret123",
+                "password": "Secret123!",
             },
         )
     assert resp.status_code == 409

@@ -27,10 +27,16 @@ import {
   Workflow,
   Zap,
   Keyboard,
+  Moon,
+  Sun,
+  Menu,
+  X,
 } from 'lucide-react';
+import { useState, useEffect } from 'react';
 import CommandPalette from '../components/CommandPalette';
 import ShortcutsHelp from '../components/ShortcutsHelp';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
+import useAuth from '../hooks/useAuth';
 
 const navigation = [
   { name: '工作台', href: '/', icon: LayoutDashboard },
@@ -97,15 +103,57 @@ export default function MainLayout() {
   const location = useLocation();
   const currentTitle = pageTitles[location.pathname] || '工作台';
   const { showHelp, setShowHelp } = useKeyboardShortcuts();
+  const { user, roleLabel, logout } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('theme') === 'dark' ||
+        (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+    }
+  }, [darkMode]);
+
+  const displayName = user?.full_name || user?.username || '用户';
+  const displayRole = roleLabel || '成员';
+  const userInitial = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      <aside className="w-64 bg-slate-800 text-white flex flex-col">
-        <div className="h-16 flex items-center px-6 border-b border-slate-700">
+    <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Mobile sidebar overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-800 text-white flex flex-col transform transition-transform duration-200 ease-in-out lg:relative lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="h-16 flex items-center justify-between px-6 border-b border-slate-700">
           <div>
             <h1 className="text-xl font-bold text-white">RDTools</h1>
             <p className="text-xs text-slate-400">R&D全流程管控</p>
           </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-1 text-slate-400 hover:text-white"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
@@ -114,6 +162,7 @@ export default function MainLayout() {
               key={item.href}
               to={item.href}
               end={item.href === '/'}
+              onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   isActive
@@ -130,24 +179,28 @@ export default function MainLayout() {
 
         <div className="border-t border-slate-700 p-4">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center">
-              <User className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-white font-medium text-sm">
+              {userInitial}
             </div>
-            <div>
-              <p className="text-sm font-medium">张三</p>
-              <p className="text-xs text-slate-400">项目经理</p>
+            <div className="min-w-0">
+              <p className="text-sm font-medium truncate">{displayName}</p>
+              <p className="text-xs text-slate-400 truncate">{displayRole}</p>
             </div>
           </div>
           <div className="flex gap-2">
+            <button
+              onClick={() => setDarkMode(!darkMode)}
+              className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors"
+              title={darkMode ? '切换到亮色模式' : '切换到深色模式'}
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <button className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors">
               <Settings className="w-4 h-4" />
               设置
             </button>
             <button
-              onClick={() => {
-                localStorage.removeItem('token');
-                window.location.href = '/login';
-              }}
+              onClick={logout}
               className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors ml-auto"
             >
               <LogOut className="w-4 h-4" />
@@ -158,17 +211,26 @@ export default function MainLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-gray-800">{currentTitle}</h2>
+        <header className="h-16 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
+          <div className="flex items-center gap-3">
+            {/* Mobile menu button */}
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{currentTitle}</h2>
+          </div>
           <div className="flex items-center gap-3">
             {/* Search button (opens command palette) */}
             <button
               onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 hover:text-gray-700 transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
             >
               <Search className="w-4 h-4" />
               <span className="hidden sm:inline">搜索...</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium text-gray-400 bg-white border border-gray-200 rounded">
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium text-gray-400 dark:text-gray-500 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded">
                 ⌘K
               </kbd>
             </button>
@@ -176,19 +238,28 @@ export default function MainLayout() {
             {/* Keyboard shortcuts help */}
             <button
               onClick={() => setShowHelp(true)}
-              className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+              className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               title="键盘快捷键 (?)"
             >
               <Keyboard className="w-4 h-4" />
             </button>
 
-            <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center">
-              <User className="w-4 h-4 text-indigo-600" />
+            {/* Dark mode toggle */}
+            <button
+              onClick={() => setDarkMode(!darkMode)}
+              className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              title={darkMode ? '亮色模式' : '深色模式'}
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center">
+              <span className="text-sm font-medium text-indigo-600 dark:text-indigo-300">{userInitial}</span>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto p-4 sm:p-6">
           <Outlet />
         </main>
       </div>

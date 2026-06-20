@@ -35,6 +35,7 @@ from app.core.observability import (
     setup_logging,
 )
 from app.core.observability.db_instrumentation import install_db_instrumentation
+from app.core.rate_limit_middleware import RateLimitMiddleware
 from app.core.observability.health import check_health
 from app.core.observability.metrics import metrics_collector
 from app.custom_fields.router import router as custom_fields_router
@@ -125,6 +126,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Rate limiting middleware
+app.add_middleware(RateLimitMiddleware)
 
 API_PREFIX = "/api/v1"
 

@@ -14,7 +14,6 @@ from app.main import app
 from app.models.project import Project
 from app.models.user import User
 
-
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -24,7 +23,6 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
     async with Session() as session:
         yield session
     await engine.dispose()
-
 
 @pytest_asyncio.fixture
 async def seed_user(db_session: AsyncSession) -> User:
@@ -36,7 +34,6 @@ async def seed_user(db_session: AsyncSession) -> User:
     await db_session.flush()
     await db_session.refresh(user)
     return user
-
 
 @pytest_asyncio.fixture
 async def seed_project(db_session: AsyncSession, seed_user: User) -> Project:
@@ -50,10 +47,9 @@ async def seed_project(db_session: AsyncSession, seed_user: User) -> Project:
     await db_session.refresh(project)
     return project
 
-
 @pytest_asyncio.fixture
 def app_client(db_session: AsyncSession, seed_user: User):
-    """Return app with DB and auth overrides applied; caller manages httpx client."""
+    """Return app with DB and auth overrides; caller manages httpx client."""
     async def override_db():
         yield db_session
 

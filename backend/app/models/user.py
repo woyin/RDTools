@@ -17,13 +17,11 @@ from app.models.base import BaseModelMixin
 if TYPE_CHECKING:
     from app.models.project import Project
 
-
 class UserRole(str, enum.Enum):
     admin = "admin"
     manager = "manager"
     developer = "developer"
     tester = "tester"
-
 
 class User(BaseModelMixin, Base):
     __tablename__ = "users"
@@ -37,6 +35,13 @@ class User(BaseModelMixin, Base):
     external_id: Mapped[str | None] = mapped_column(
         String(255), nullable=True, unique=True
     )
+
+    # MFA fields
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    mfa_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    # Password history (last 5 hashes to prevent reuse)
+    password_history: Mapped[str | None] = mapped_column(String(1500), nullable=True)
 
     owned_projects: Mapped[list["Project"]] = relationship(
         back_populates="owner", lazy="select"

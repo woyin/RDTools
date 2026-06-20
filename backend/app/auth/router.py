@@ -1,6 +1,8 @@
-"""Auth router: login, register, current user, OAuth callbacks."""
+"""Auth router: login, register, current user, OAuth callbacks, MFA management."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +14,11 @@ from app.auth.oauth_helpers import (
 )
 from app.auth.schemas import (
     LoginRequest,
+    LoginResponse,
+    MFASetupResponse,
+    MFAStatusResponse,
+    MFAVerifyRequest,
+    MFAVerifyResponse,
     OAuthCallbackResponse,
     TokenResponse,
     UserCreate,
@@ -20,14 +27,23 @@ from app.auth.schemas import (
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.security import create_access_token, get_password_hash, verify_password
+from app.core.mfa import (
+    create_pending_token,
+    generate_mfa_secret,
+    generate_qr_code_data_uri,
+    get_totp_uri,
+    is_mfa_available,
+    verify_pending_token,
+    verify_totp,
+)
+from app.core.password_policy import validate_password
+from app.core.security import create_access_token, get_password_hash, pwd_context, verify_password
 from app.models.user import User
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 settings = get_settings()
 
-
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.username == request.username))
     user = result.scalar_one_or_none()
@@ -45,9 +61,54 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN, detail="用户已被禁用"
         )
 
-    access_token = create_access_token(data={"sub": str(user.id)})
-    return TokenResponse(access_token=access_token)
+    # Check if MFA is enabled for this user
+    if user.mfa_enabled and user.mfa_secret:
+        # Return a pending token instead of a full access token
+        pending_token = create_pending_token(str(user.id))
+        return LoginResponse(
+            mfa_required=True,
+            pending_token=pending_token,
+        )
 
+    access_token = create_access_token(data={"sub": str(user.id)})
+    return LoginResponse(access_token=access_token)
+
+@router.post("/mfa/verify", response_model=MFAVerifyResponse)
+async def mfa_verify(data: MFAVerifyRequest, db: AsyncSession = Depends(get_db)):
+    """Verify MFA code during login flow."""
+    if not data.pending_token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="缺少 pending_token",
+        )
+
+    user_id = verify_pending_token(data.pending_token)
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="MFA 验证令牌已过期，请重新登录",
+        )
+
+    import uuid
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="无效的用户 ID")
+
+    result = await db.execute(select(User).where(User.id == uid))
+    user = result.scalar_one_or_none()
+    if not user or not user.mfa_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="用户未启用 MFA"
+        )
+
+    if not verify_totp(user.mfa_secret, data.code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="MFA 验证码错误"
+        )
+
+    access_token = create_access_token(data={"sub": str(user.id)})
+    return MFAVerifyResponse(access_token=access_token)
 
 @router.post(
     "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
@@ -65,23 +126,192 @@ async def register(request: UserCreate, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_409_CONFLICT, detail="用户名或邮箱已存在"
         )
 
+    # Enforce password policy
+    is_valid, errors = validate_password(request.password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="；".join(errors),
+        )
+
+    hashed = get_password_hash(request.password)
     user = User(
         username=request.username,
         email=request.email,
-        hashed_password=get_password_hash(request.password),
+        hashed_password=hashed,
         full_name=request.full_name,
         role=User.role.default.arg,
+        password_history=json.dumps([hashed]),
     )
     db.add(user)
     await db.flush()
     await db.refresh(user)
     return user
 
-
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: User = Depends(get_current_user)):
     return current_user
 
+# --- MFA Management Endpoints ---
+
+@router.get("/mfa/status", response_model=MFAStatusResponse)
+async def mfa_status(current_user: User = Depends(get_current_user)):
+    """Get MFA status for the current user."""
+    return MFAStatusResponse(
+        mfa_enabled=current_user.mfa_enabled,
+        mfa_available=is_mfa_available(),
+    )
+
+@router.post("/mfa/setup", response_model=MFASetupResponse)
+async def mfa_setup(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generate a new MFA secret and QR code for setup.
+
+    Does NOT enable MFA yet — the user must verify a code first via /mfa/enable.
+    """
+    if not is_mfa_available():
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="MFA 依赖未安装 (pyotp)",
+        )
+
+    if current_user.mfa_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="MFA 已经启用，如需重新配置请先禁用",
+        )
+
+    secret = generate_mfa_secret()
+    uri = get_totp_uri(secret, current_user.username)
+    qr_code = generate_qr_code_data_uri(uri)
+
+    return MFASetupResponse(
+        secret=secret,
+        uri=uri,
+        qr_code_data_uri=qr_code,
+    )
+
+@router.post("/mfa/enable", response_model=MFAVerifyResponse)
+async def mfa_enable(
+    data: MFAVerifyRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Enable MFA after verifying a code from the setup secret."""
+    if not data.secret:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="缺少 MFA secret，请先调用 /mfa/setup",
+        )
+
+    if current_user.mfa_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="MFA 已经启用",
+        )
+
+    if not verify_totp(data.secret, data.code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="MFA 验证码错误，请确认认证器应用已正确配置",
+        )
+
+    # Enable MFA
+    current_user.mfa_enabled = True
+    current_user.mfa_secret = data.secret
+    await db.flush()
+
+    access_token = create_access_token(data={"sub": str(current_user.id)})
+    return MFAVerifyResponse(access_token=access_token)
+
+@router.post("/mfa/disable", response_model=TokenResponse)
+async def mfa_disable(
+    data: MFAVerifyRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Disable MFA. Requires current MFA code for verification."""
+    if not current_user.mfa_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="MFA 未启用",
+        )
+
+    if not verify_totp(current_user.mfa_secret or "", data.code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="MFA 验证码错误",
+        )
+
+    # Disable MFA
+    current_user.mfa_enabled = False
+    current_user.mfa_secret = None
+    await db.flush()
+
+    access_token = create_access_token(data={"sub": str(current_user.id)})
+    return TokenResponse(access_token=access_token)
+
+@router.put("/password", response_model=TokenResponse)
+async def change_password(
+    current_password: str,
+    new_password: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Change user password with policy enforcement and history check."""
+    if not current_user.hashed_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="当前用户未设置密码（通过 OAuth 登录）",
+        )
+
+    if not verify_password(current_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="当前密码错误",
+        )
+
+    # Enforce password policy
+    is_valid, errors = validate_password(new_password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="；".join(errors),
+        )
+
+    # Check password history
+    if current_user.password_history:
+        try:
+            history = json.loads(current_user.password_history)
+            for old_hash in history:
+                if pwd_context.verify(new_password, old_hash):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="新密码不能与最近使用过的密码相同",
+                    )
+        except json.JSONDecodeError:
+            pass
+
+    # Update password
+    new_hash = get_password_hash(new_password)
+    current_user.hashed_password = new_hash
+
+    # Maintain history (keep last 5)
+    try:
+        history = json.loads(current_user.password_history or "[]")
+    except json.JSONDecodeError:
+        history = []
+    history.append(new_hash)
+    current_user.password_history = json.dumps(history[-5:])
+
+    await db.flush()
+
+    access_token = create_access_token(data={"sub": str(current_user.id)})
+    return TokenResponse(access_token=access_token)
+
+# --- OAuth Endpoints (unchanged) ---
 
 @router.get("/microsoft/login")
 async def microsoft_login():
@@ -97,7 +327,6 @@ async def microsoft_login():
         f"&scope=openid+profile+email"
     )
     return {"auth_url": auth_url, "message": "请访问 auth_url 进行 Microsoft 登录"}
-
 
 @router.get("/microsoft/callback", response_model=OAuthCallbackResponse)
 async def microsoft_callback(code: str, db: AsyncSession = Depends(get_db)):
@@ -139,7 +368,6 @@ async def microsoft_callback(code: str, db: AsyncSession = Depends(get_db)):
         user=UserResponse.model_validate(user),
     )
 
-
 @router.get("/oauth/github/callback", response_model=OAuthCallbackResponse)
 async def github_callback(code: str, db: AsyncSession = Depends(get_db)):
     """Handle GitHub OAuth callback."""
@@ -177,7 +405,6 @@ async def github_callback(code: str, db: AsyncSession = Depends(get_db)):
         access_token=jwt_token,
         user=UserResponse.model_validate(user),
     )
-
 
 @router.post("/oauth/oidc/callback", response_model=OAuthCallbackResponse)
 async def oidc_callback(

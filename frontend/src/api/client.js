@@ -205,6 +205,12 @@ export const eventsApi = {
 };
 
 export const authApi = {
+  mfaStatus: () => api.get("/auth/mfa/status"),
+  mfaSetup: () => api.post("/auth/mfa/setup"),
+  mfaEnable: (data) => api.post("/auth/mfa/enable", data),
+  mfaDisable: (data) => api.post("/auth/mfa/disable", data),
+  mfaVerify: (data) => api.post("/auth/mfa/verify", data),
+  changePassword: (params) => api.put("/auth/password", null, { params }),
   login: (data) => api.post('/auth/login', data),
   register: (data) => api.post('/auth/register', data),
   me: () => api.get('/auth/me'),
