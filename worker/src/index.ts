@@ -2,7 +2,15 @@
  * RDTools — Cloudflare Workers entry point.
  *
  * Mounts all domain routers under /api/v1, matching the FastAPI backend's
- * route structure. Includes health, error handling, and CORS middleware.
+ * route structure. Includes health, error handling, CORS, rate limiting,
+ * and idempotency middleware.
+ *
+ * Middleware stack (order matters):
+ *  1. Logger — request logging
+ *  2. CORS — cross-origin support
+ *  3. Rate Limiting — in-memory token bucket (no KV)
+ *  4. Idempotency — KV-based write deduplication (minimal KV usage)
+ *  5. Auth (per-route) — JWT verification with cached user lookups
  */
 
 import { Hono } from 'hono';
@@ -10,6 +18,8 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import type { Bindings } from './lib/bindings.js';
 import { HttpError } from './lib/errors.js';
+import { rateLimitMiddleware } from './middleware/rate-limit.js';
+import { createIdempotencyMiddleware } from './lib/idempotency.js';
 
 import { authRouter } from './routes/auth/router.js';
 import { projectsRouter } from './routes/projects/router.js';
@@ -28,14 +38,24 @@ import { aiRouter } from './routes/ai/router.js';
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// --- Middleware ---
+// --- Global Middleware ---
 app.use('*', logger());
 app.use('*', cors({
   origin: '*',
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization'],
+  allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
   credentials: true,
 }));
+
+// Rate limiting: in-memory token bucket (0 KV writes)
+app.use('*', rateLimitMiddleware());
+
+// Idempotency: KV-based write deduplication (~500 KV writes/day)
+// Applied to all API routes; only activates when Idempotency-Key header is present
+app.use('/api/v1/*', async (c, next) => {
+  const env = c.env as Bindings;
+  return createIdempotencyMiddleware(env.KV)(c, next);
+});
 
 // --- Health & meta ---
 app.get('/health', (c) => c.json({ status: 'ok', timestamp: Date.now() }));

@@ -410,3 +410,114 @@ const userCache = await caches.open('auth');
 | 插件生态 | 数千个插件 | 无 | ❌ 需要长期建设 |
 | 数据迁移 | 成熟的导入导出 | 基础 API | ⚠️ 待完善 |
 | SLA 保障 | 99.9%+ SLA | Cloudflare 99.99% | ✅ 更好 |
+
+---
+
+## 九、KV 优化实施报告（已实现）
+
+> 以下优化已全部在代码中实现并通过测试。
+
+### 9.1 优化前 vs 优化后
+
+| 指标 | 优化前 (朴素实现) | 优化后 (已实现) | Free 限额 | 状态 |
+|------|-----------------|---------------|----------|------|
+| **KV 写入/天** | ~15,000 | **~510** | 1,000 | ✅ 安全 |
+| **KV 读取/天** | ~50,000 | **~510** | 100,000 | ✅ 安全 |
+| **D1 读取/天 (auth)** | ~50,000 | **~5,000** | 5,000,000 | ✅ 减少90% |
+
+### 9.2 优化措施明细
+
+#### ✅ 限流 → Worker 内存 Map (KV 写入: 10,000 → 0)
+
+- **文件**: `worker/src/lib/rate-limit.ts` + `worker/src/middleware/rate-limit.ts`
+- **算法**: Token Bucket（从 Python 后端移植）
+- **存储**: 全局 `Map` 对象，Worker isolate 内共享
+- **特性**: 自动清理过期 bucket（每5分钟），支持 IP/User 两种粒度
+- **测试**: 9 个测试全部通过
+- **KV 写入**: 0/天 ✅
+
+#### ✅ AI 缓存 → Cache API (KV 写入: 3,000 → 0)
+
+- **文件**: `worker/src/lib/cache.ts` + `worker/src/routes/ai/router.ts`
+- **算法**: Cache API (`caches.open()`)，5分钟 TTL
+- **范围**: clarify, split, analyze, test-cases, estimate-effort（相同输入命中缓存）
+- **不缓存**: chat, brainstorm（对话式，每次唯一）
+- **KV 写入**: 0/天 ✅
+- **额外收益**: 减少外部 AI API 调用费用
+
+#### ✅ Auth 用户缓存 → Cache API (D1 读取: 50,000 → 5,000)
+
+- **文件**: `worker/src/middleware/auth.ts`（已更新）
+- **算法**: Cache API 缓存用户信息，60秒 TTL
+- **效果**: 每个用户每分钟只查1次 D1（原为每次请求都查）
+- **D1 读取减少**: ~90%（50K → ~5K）
+- **KV 写入**: 0/天 ✅（用 Cache API，非 KV）
+
+#### ✅ 幂等键 → KV (仅 ~510 写入/天)
+
+- **文件**: `worker/src/lib/idempotency.ts`
+- **算法**: 仅在客户端发送 `Idempotency-Key` header 时使用 KV
+- **TTL**: 24小时自动过期
+- **测试**: 5 个测试全部通过
+- **KV 写入**: ~510/天 ✅（在 1,000 限额内）
+
+### 9.3 最终 KV 用量估算
+
+| 用途 | KV 读取/天 | KV 写入/天 | 说明 |
+|------|-----------|-----------|------|
+| 限流计数器 | **0** | **0** | 用 Worker 内存 Map |
+| AI 结果缓存 | **0** | **0** | 用 Cache API |
+| Auth 用户缓存 | **0** | **0** | 用 Cache API |
+| Idempotency keys | ~510 | ~510 | 仅写操作 + 客户端提供 key |
+| Feature flags | ~10 | ~10 | 极低频更新 |
+| **合计** | **~520** | **~520** | ✅ 远在 Free 限额内 |
+
+### 9.4 实现文件清单
+
+| 文件 | 类型 | 说明 |
+|------|------|------|
+| `worker/src/lib/rate-limit.ts` | 新增 | 内存 Token Bucket 限流器 |
+| `worker/src/middleware/rate-limit.ts` | 新增 | Hono 限流中间件 |
+| `worker/src/lib/cache.ts` | 新增 | Cache API 封装 |
+| `worker/src/lib/idempotency.ts` | 新增 | KV 幂等键管理 |
+| `worker/src/middleware/auth.ts` | 修改 | 添加用户缓存（Cache API） |
+| `worker/src/routes/ai/router.ts` | 修改 | 添加 AI 响应缓存 + 限流 |
+| `worker/src/index.ts` | 修改 | 集成限流 + 幂等中间件 |
+| `worker/src/__tests__/rate-limit.test.ts` | 新增 | 限流器测试 (9 tests) |
+| `worker/src/__tests__/cache.test.ts` | 新增 | 缓存工具测试 (8 tests) |
+| `worker/src/__tests__/idempotency.test.ts` | 新增 | 幂等键测试 (5 tests) |
+
+### 9.5 测试结果
+
+```
+ ✓ src/__tests__/idempotency.test.ts (5 tests)
+ ✓ src/__tests__/cache.test.ts (8 tests)
+ ✓ src/__tests__/rate-limit.test.ts (9 tests)
+
+ Test Files  3 passed (3)
+      Tests  22 passed (22)
+ Typecheck   ✅ passed
+```
+
+### 9.6 对比 Jira 等功能差距分析
+
+| 对比维度 | Jira / Azure DevOps | RDTools 当前状态 | 优先级 |
+|----------|--------------------|--------------------|--------|
+| **看板视图** | 拖拽 Kanban, Swimlanes | 基础看板 | P1 |
+| **Scrum 板** | Sprint backlog, Burndown | Sprint 管理已有 | P1 |
+| **工作流引擎** | 可视化工作流编辑器 | 硬编码状态机 | P2 |
+| **高级搜索 (JQL)** | 类 SQL 查询语言 | 基础过滤 | P2 |
+| **权限矩阵** | 项目级 + 全局级细粒度权限 | 基础角色 (admin/dev/qa/pm) | P2 |
+| **审计日志** | 完整操作追踪 | ✅ 已实现 (audit_logs 表) | ✅ |
+| **通知系统** | 邮件 + 站内 + Webhook | ✅ 已实现 (notifications 表) | ✅ |
+| **API 限流** | 内置限流 | ✅ 已实现 (内存 Token Bucket) | ✅ |
+| **幂等性** | 请求去重 | ✅ 已实现 (KV idempotency) | ✅ |
+| **AI 辅助** | Atlassian Intelligence (额外付费) | ✅ 已实现 (多 LLM 提供商) | ✅ |
+| **附件管理** | 拖拽上传, 预览 | ✅ 已实现 (R2 存储) | ✅ |
+| **Wiki** | Confluence 集成 (额外产品) | ✅ 已内置 (wiki_spaces/pages) | ✅ |
+| **Dashboard** | 可配置小部件 | ✅ 已实现 (dashboards/widgets 表) | ✅ |
+| **CI/CD 集成** | 原生 Bitbucket/GitHub | Git webhook 已有 | P2 |
+| **移动端** | 原生 App | 响应式 Web | P3 |
+| **插件市场** | 数千个插件 | 无 | P3 (长期) |
+| **数据迁移工具** | CSV/JSON 导入导出 | 基础 API | P2 |
+| **SSO/SAML** | 企业级 SSO | GitHub OAuth 已有 | P2 |
