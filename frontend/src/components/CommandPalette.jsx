@@ -3,7 +3,7 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search as SearchIcon, ClipboardList, FileText, BookOpen, Bug, Plus, LayoutDashboard, Settings, Zap } from 'lucide-react';
+import { Search as SearchIcon, ClipboardList, FileText, BookOpen, Bug, Plus, LayoutDashboard, Settings, Zap, Map } from 'lucide-react';
 import { searchApi } from '../api/client';
 
 const entityIcons = {
@@ -25,7 +25,9 @@ const entityLabels = {
 const quickActions = [
   { id: 'create-wi', label: '创建工作项', icon: Plus, action: '/work-items?create=1' },
   { id: 'go-dashboard', label: '前往仪表盘', icon: LayoutDashboard, action: '/dashboard' },
+  { id: 'go-value-map', label: '价值地图', icon: Map, action: '/value-map' },
   { id: 'go-ai', label: 'AI 助手', icon: Zap, action: '/ai' },
+  { id: 'go-ai-sdlc', label: 'AI SDLC', icon: Zap, action: '/ai-sdlc' },
   { id: 'go-wiki', label: '知识库', icon: BookOpen, action: '/wiki' },
   { id: 'go-integrations', label: '集成管理', icon: Settings, action: '/integrations' },
 ];

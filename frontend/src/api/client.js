@@ -42,6 +42,10 @@ export const traceabilityApi = {
   aiGapAnalysis: (projectId) => api.post(`/traceability/projects/${projectId}/ai-gap-analysis`),
 };
 
+export const valueMapApi = {
+  getProjectMap: (projectId, params = {}) => api.get(`/value-map/projects/${projectId}`, { params }),
+};
+
 export const permissionsApi = {
   matrix: (projectId) => api.get('/permissions/matrix', { params: { project_id: projectId } }),
   upsert: (data) => api.post('/permissions', data),
@@ -166,6 +170,12 @@ export const aiApi = {
   brainstorm: (data) => api.post('/ai/brainstorm', data),
   generateTestCases: (data) => api.post('/ai/generate-test-cases', data),
   chat: (data) => api.post('/ai/chat', data),
+};
+
+
+export const aiSdlcApi = {
+  preview: (data) => api.post('/ai-sdlc/preview', data),
+  apply: (data) => api.post('/ai-sdlc/apply', data),
 };
 
 export const agentApi = {

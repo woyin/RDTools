@@ -12,6 +12,7 @@ import {
   GitPullRequestArrow,
   KeyRound,
   LayoutDashboard,
+  Map,
   Link2,
   LogOut,
   Network,
@@ -53,6 +54,7 @@ const navigation = [
   { name: '组织', href: '/team', icon: Users },
   { name: '审批中心', href: '/approvals', icon: ShieldCheck },
   { name: '追踪矩阵', href: '/traceability', icon: Network },
+  { name: '价值地图', href: '/value-map', icon: Map },
   { name: '权限矩阵', href: '/permissions', icon: KeyRound },
   { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow },
   { name: '自动化规则', href: '/automations', icon: WandSparkles },
@@ -65,6 +67,7 @@ const navigation = [
   { name: '集成管理', href: '/integrations', icon: Link2 },
   { name: 'AI助手', href: '/ai', icon: Bot },
   { name: 'AI Agent', href: '/ai-agent', icon: Bot },
+  { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles },
   { name: '开发指标', href: '/metrics', icon: BarChart3 },
 ];
 
@@ -75,6 +78,7 @@ const pageTitles = {
   '/projects': '项目管理',
   '/approvals': '审批中心',
   '/traceability': '追踪矩阵',
+  '/value-map': '价值实现地图',
   '/permissions': '权限矩阵',
   '/workflows': '工作流规则',
   '/automations': '自动化规则',
@@ -96,6 +100,7 @@ const pageTitles = {
   '/team': '团队管理',
   '/ai': 'AI助手',
   '/ai-agent': 'AI Agent',
+  '/ai-sdlc': 'AI SDLC 编排',
   '/metrics': '开发指标',
 };
 

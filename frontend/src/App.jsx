@@ -11,6 +11,7 @@ const Projects = lazy(() => import('./pages/Projects'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
 const Approvals = lazy(() => import('./pages/Approvals'));
 const Traceability = lazy(() => import('./pages/Traceability'));
+const ValueMap = lazy(() => import('./pages/ValueMap'));
 const Permissions = lazy(() => import('./pages/Permissions'));
 const Workflows = lazy(() => import('./pages/Workflows'));
 const Automations = lazy(() => import('./pages/Automations'));
@@ -24,6 +25,7 @@ const Sprints = lazy(() => import('./pages/Sprints'));
 const Releases = lazy(() => import('./pages/Releases'));
 const AIAssistant = lazy(() => import('./pages/AIAssistant'));
 const AIAgent = lazy(() => import('./pages/AIAgent'));
+const AISDLC = lazy(() => import('./pages/AISDLC'));
 const MetricsDashboard = lazy(() => import('./pages/MetricsDashboard'));
 const Wiki = lazy(() => import('./pages/Wiki'));
 const Repositories = lazy(() => import('./pages/Repositories'));
@@ -63,6 +65,7 @@ export default function App() {
           <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="approvals" element={<Approvals />} />
           <Route path="traceability" element={<Traceability />} />
+          <Route path="value-map" element={<ValueMap />} />
           <Route path="permissions" element={<Permissions />} />
           <Route path="workflows" element={<Workflows />} />
           <Route path="automations" element={<Automations />} />
@@ -79,6 +82,7 @@ export default function App() {
           <Route path="team" element={<TeamManagement />} />
           <Route path="ai" element={<AIAssistant />} />
           <Route path="ai-agent" element={<AIAgent />} />
+          <Route path="ai-sdlc" element={<AISDLC />} />
           <Route path="metrics" element={<MetricsDashboard />} />
           <Route path="sprint-reports" element={<SprintReports />} />
           <Route path="defect-analysis" element={<DefectAnalysis />} />
