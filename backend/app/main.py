@@ -12,6 +12,7 @@ from app.attachments.router import router as attachments_router
 from app.audit_logs.router import router as audit_logs_router
 from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
+from app.ai_sdlc.router import router as ai_sdlc_router
 from app.analytics.router import router as analytics_router
 from app.events.router import router as events_router
 from app.metrics.router import router as metrics_router
@@ -61,6 +62,7 @@ from app.test_runs.router import router as test_runs_router
 from app.testing.router import router as testing_router
 from app.time_logs.router import router as time_logs_router
 from app.traceability.router import router as traceability_router
+from app.value_maps.router import router as value_maps_router
 from app.wiki.router import router as wiki_router
 from app.work_items.router import router as work_items_router
 from app.dashboards.router import router as dashboards_router
@@ -146,9 +148,11 @@ app.include_router(notifications_router, prefix=API_PREFIX)
 app.include_router(testing_router, prefix=API_PREFIX)
 app.include_router(test_runs_router, prefix=API_PREFIX)
 app.include_router(traceability_router, prefix=API_PREFIX)
+app.include_router(value_maps_router, prefix=API_PREFIX)
 app.include_router(sprints_router, prefix=API_PREFIX)
 app.include_router(releases_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)
+app.include_router(ai_sdlc_router, prefix=API_PREFIX)
 app.include_router(ai_agents_router, prefix=API_PREFIX)
 app.include_router(comments_router, prefix=API_PREFIX)
 app.include_router(activities_router, prefix=API_PREFIX)
