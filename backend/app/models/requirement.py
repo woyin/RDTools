@@ -24,8 +24,11 @@ if TYPE_CHECKING:
 class RequirementType(str, enum.Enum):
     business = "business"
     stakeholder = "stakeholder"
-    functional = "functional"
-    non_functional = "non_functional"
+    functional = "functional"  # legacy alias for solution_functional
+    non_functional = "non_functional"  # legacy alias for solution_non_functional
+    solution_functional = "solution_functional"
+    solution_non_functional = "solution_non_functional"
+    transition = "transition"
     constraint = "constraint"
 
 
@@ -77,6 +80,10 @@ class Requirement(BaseModelMixin, Base):
     )
     acceptance_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    business_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    value_outcome: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    value_metric: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    stakeholder: Mapped[str | None] = mapped_column(String(255), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     project: Mapped["Project"] = relationship(

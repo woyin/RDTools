@@ -29,6 +29,39 @@ from app.requirements.schemas import (
 router = APIRouter(prefix="/requirements", tags=["需求管理"])
 
 
+def _split_tags(tags: str | None) -> list[str]:
+    if not tags:
+        return []
+    parts: list[str] = []
+    for chunk in tags.replace("，", ",").replace("；", ",").replace(";", ",").split(","):
+        value = chunk.strip()
+        if value:
+            parts.append(value)
+    return parts
+
+
+def _sync_requirement_value_tags(work_item: WorkItem, requirement: Requirement | None = None, payload: dict | None = None) -> None:
+    payload = payload or {}
+    req_type = payload.get("type") if "type" in payload else getattr(requirement, "type", None)
+    value_outcome = payload.get("value_outcome") if "value_outcome" in payload else getattr(requirement, "value_outcome", None)
+    value_metric = payload.get("value_metric") if "value_metric" in payload else getattr(requirement, "value_metric", None)
+    stakeholder = payload.get("stakeholder") if "stakeholder" in payload else getattr(requirement, "stakeholder", None)
+    req_type = getattr(req_type, "value", req_type)
+
+    managed_prefixes = ("value:", "outcome:", "goal:", "metric:", "persona:", "requirement_type:")
+    retained = [tag for tag in _split_tags(work_item.tags) if not tag.lower().startswith(managed_prefixes)]
+    generated = []
+    if value_outcome:
+        generated.append(f"value:{value_outcome}")
+    if value_metric:
+        generated.append(f"metric:{value_metric}")
+    if stakeholder:
+        generated.append(f"persona:{stakeholder}")
+    if req_type:
+        generated.append(f"requirement_type:{req_type}")
+    work_item.tags = ", ".join(retained + generated) or None
+
+
 def _build_tree(
     requirements: list[Requirement], parent_id: uuid.UUID | None = None
 ) -> list[RequirementTreeResponse]:
@@ -128,6 +161,11 @@ async def create_requirement(
         **payload,
         reporter_id=current_user.id,
     )
+    if payload.get("work_item_id"):
+        work_item_result = await db.execute(select(WorkItem).where(WorkItem.id == payload["work_item_id"]))
+        linked_work_item = work_item_result.scalar_one_or_none()
+        if linked_work_item:
+            _sync_requirement_value_tags(linked_work_item, requirement=requirement)
     db.add(requirement)
     await db.flush()
     await db.refresh(requirement)
@@ -175,6 +213,12 @@ async def update_requirement(
         )
     for field, value in update_data.items():
         setattr(requirement, field, value)
+
+    if requirement.work_item_id:
+        work_item_result = await db.execute(select(WorkItem).where(WorkItem.id == requirement.work_item_id))
+        linked_work_item = work_item_result.scalar_one_or_none()
+        if linked_work_item:
+            _sync_requirement_value_tags(linked_work_item, requirement=requirement)
 
     await db.flush()
     await db.refresh(requirement)

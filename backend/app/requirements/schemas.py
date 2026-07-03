@@ -23,6 +23,10 @@ class RequirementCreate(BaseModel):
     assignee_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
     notes: str | None = None
+    business_value: str | None = None
+    value_outcome: str | None = None
+    value_metric: str | None = None
+    stakeholder: str | None = None
     sort_order: int = 0
 
 
@@ -35,6 +39,10 @@ class RequirementUpdate(BaseModel):
     assignee_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
     notes: str | None = None
+    business_value: str | None = None
+    value_outcome: str | None = None
+    value_metric: str | None = None
+    stakeholder: str | None = None
     sort_order: int | None = None
 
 
@@ -56,6 +64,10 @@ class RequirementResponse(BaseModel):
     reporter_id: uuid.UUID
     acceptance_criteria: str | None = None
     notes: str | None = None
+    business_value: str | None = None
+    value_outcome: str | None = None
+    value_metric: str | None = None
+    stakeholder: str | None = None
     sort_order: int
     created_at: datetime
     updated_at: datetime
