@@ -1,0 +1,264 @@
+"""Integration tests for the coding-agent (ACP) feature.
+
+Verifies the three requirements end-to-end with a mock ACP agent:
+  1. project code config (GitHub URL clone path + local directory path)
+  2. ACP invocation + agent selection
+  3. long-run handling (timeout + cancellation)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+import app.models  # noqa: F401
+from app.code_agent.service import CodeAgentService, _LIVE_RUNS
+from app.core.config import ACPAgentConfig, CodeAgentConfig, get_settings
+from app.core.database import Base
+from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunStatus
+from app.models.project import Project
+from app.models.repository import Repository
+from app.models.user import User
+
+
+def _make_git_repo() -> Path:
+    d = tempfile.mkdtemp()
+    repo = Path(d) / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "t@t"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+    (repo / "README.md").write_text("hello\n")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "init"], cwd=repo, check=True)
+    return repo
+
+
+def _mock_cfg(mode: str = "ok") -> ACPAgentConfig:
+    env = {**os.environ, "RDTOOLS_MOCK_MODE": mode, "PYTHONUNBUFFERED": "1"}
+    return ACPAgentConfig(
+        name=f"mock-{mode}",
+        transport="stdio",
+        command=sys.executable,
+        args=["-m", "app.code_agent._mock_agent"],
+        env=env,
+        enabled=True,
+    )
+
+
+@pytest_asyncio.fixture
+async def engine(tmp_path):
+    # A file-based DB so the request session and the background task session
+    # share the same data (in-memory SQLite is per-connection).
+    db_file = tmp_path / "code_agent_test.db"
+    eng = create_async_engine(f"sqlite+aiosqlite:///{db_file}")
+    async with eng.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield eng
+    await eng.dispose()
+
+
+@pytest_asyncio.fixture
+async def db(engine):
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as session:
+        yield session
+
+
+@pytest_asyncio.fixture
+async def user(db: AsyncSession) -> User:
+    u = User(username=f"u-{uuid.uuid4().hex[:6]}", email=f"{uuid.uuid4().hex[:6]}@x.test")
+    db.add(u)
+    await db.flush()
+    await db.refresh(u)
+    return u
+
+
+@pytest_asyncio.fixture
+async def project(db: AsyncSession, user: User) -> Project:
+    p = Project(name="P", key=f"K{uuid.uuid4().hex[:4].upper()}", owner_id=user.id)
+    db.add(p)
+    await db.flush()
+    await db.refresh(p)
+    return p
+
+
+@pytest_asyncio.fixture
+async def local_repo(db: AsyncSession, project: Project) -> Repository:
+    repo = _make_git_repo()
+    r = Repository(
+        project_id=project.id, name="local", url="", local_path=str(repo), default_branch="main"
+    )
+    db.add(r)
+    await db.flush()
+    await db.refresh(r)
+    yield r
+    # cleanup temp handled by OS; repo path under tempfile.mkdtemp
+
+
+@pytest_asyncio.fixture(autouse=True)
+def enable_code_agent(monkeypatch, engine):
+    cfg = CodeAgentConfig(
+        enabled=True,
+        default_agent="mock",
+        default_timeout_seconds=60,
+        agents={"mock": _mock_cfg("ok"), "mock-hang": _mock_cfg("hang"), "mock-slow": _mock_cfg("slow")},
+    )
+    settings = get_settings()
+    monkeypatch.setattr(settings, "code_agent", cfg)
+    # Inject the file-based session factory so background tasks see the same data.
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(CodeAgentService, "_session_factory", factory)
+    yield
+    _LIVE_RUNS.clear()
+
+
+async def _wait_terminal(engine, run_id, timeout=30):
+    """Poll in fresh sessions until the run reaches a terminal status."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    for _ in range(timeout * 2):
+        async with factory() as s:
+            run = await s.get(CodingAgentRun, run_id)
+            if run and run.status not in {
+                CodingAgentRunStatus.pending.value,
+                CodingAgentRunStatus.running.value,
+            }:
+                return run
+        await asyncio.sleep(0.5)
+    raise AssertionError(f"run {run_id} never terminated")
+
+
+@pytest.mark.asyncio
+async def test_list_agents(db):
+    svc = CodeAgentService(db)
+    names = [a.name for a in svc.list_agents()]
+    assert "mock" in names and "mock-hang" in names
+
+
+@pytest.mark.asyncio
+async def test_disabled_rejects(db, user, local_repo, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "code_agent", CodeAgentConfig(enabled=False))
+    svc = CodeAgentService(db)
+    with pytest.raises(Exception):
+        await svc.start_run(user=user, repository_id=local_repo.id, prompt="x")
+
+
+@pytest.mark.asyncio
+async def test_local_dir_run_completes_with_diff(engine, db, user, local_repo):
+    """Req 1+2: local directory config + ACP round-trip, diff captured."""
+    svc = CodeAgentService(db)
+    run = await svc.start_run(user=user, repository_id=local_repo.id, prompt="add a file")
+    assert run.status == CodingAgentRunStatus.pending.value
+    await db.commit()  # background task needs the row committed
+    run = await _wait_terminal(engine, run.id)
+    assert run.status == CodingAgentRunStatus.completed.value, (run.status, run.error)
+    assert run.summary, run.summary
+    assert run.diff and "README.md" in run.diff, run.diff
+    assert '"new_file.py"' in (run.changed_files or ""), run.changed_files
+    # events persisted
+    evts = run.events or []
+    kinds = [e.kind for e in evts]
+    assert "done" in kinds, kinds
+
+
+@pytest.mark.asyncio
+async def test_timeout_handling(engine, db, user, local_repo, monkeypatch):
+    """Req 3: long-running agent that hangs is stopped by the timeout."""
+    svc = CodeAgentService(db)
+    run = await svc.start_run(
+        user=user, repository_id=local_repo.id, prompt="x", agent_name="mock-hang",
+        timeout_seconds=3,
+    )
+    await db.commit()
+    run = await _wait_terminal(engine, run.id, timeout=15)
+    assert run.status == CodingAgentRunStatus.timed_out.value, (run.status, run.error)
+
+
+@pytest.mark.asyncio
+async def test_cancellation(db, user, local_repo, monkeypatch):
+    """Req 3: explicit cancel stops a slow run and frees the live handle."""
+    svc = CodeAgentService(db)
+    run = await svc.start_run(
+        user=user, repository_id=local_repo.id, prompt="x", agent_name="mock-slow",
+        timeout_seconds=60,
+    )
+    await db.commit()  # background task needs the row committed
+    # let it start
+    await asyncio.sleep(0.6)
+    cancelled = await svc.cancel_run(run.id, user)
+    assert cancelled.status == CodingAgentRunStatus.cancelled.value
+    # live handle cleaned up
+    await asyncio.sleep(2)
+    assert run.id not in _LIVE_RUNS
+
+
+@pytest.mark.asyncio
+async def test_capture_changes_does_not_pollute_git_index(tmp_path):
+    """Regression: _capture_changes must NOT stage intent-to-add (git add -N)
+    on the repository — that would dirty the user's real index for a
+    local-path repo. It must be read-only."""
+    import asyncio
+    import subprocess as _sp
+    from app.code_agent.service import CodeAgentService
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _sp.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    _sp.run(["git", "config", "user.email", "t@t"], cwd=repo, check=True)
+    _sp.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+    (repo / "README.md").write_text("hi\n")
+    _sp.run(["git", "add", "."], cwd=repo, check=True)
+    _sp.run(["git", "commit", "-qm", "init"], cwd=repo, check=True)
+
+    svc = CodeAgentService(db=None)
+    # Create an untracked file + modify a tracked one.
+    (repo / "new_file.py").write_text("print('hi')\n")
+    (repo / "README.md").write_text("hi world\n")
+
+    diff, changed = await svc._capture_changes(repo, None)
+    assert "README.md" in changed and "new_file.py" in changed
+
+    # The index must NOT have staged the untracked file (no intent-to-add).
+    status = _sp.run(
+        ["git", "status", "--porcelain"],
+        cwd=repo, capture_output=True, text=True, check=True,
+    ).stdout
+    # untracked shows as "?? new_file.py" (not "A  new_file.py"); modified as " M README.md".
+    assert not any(line.startswith("A ") for line in status.splitlines()), status
+
+@pytest.mark.asyncio
+async def test_remote_clone_rejects_non_https_url(db, user, project):
+    repo = Repository(
+        project_id=project.id,
+        name="unsafe",
+        url="file:///etc",
+        local_path=None,
+        default_branch="main",
+    )
+    db.add(repo)
+    await db.flush()
+    svc = CodeAgentService(db)
+    with pytest.raises(Exception, match="HTTPS URL"):
+        await svc.start_run(user=user, repository_id=repo.id, prompt="x")
+
+@pytest.mark.asyncio
+async def test_sse_agent_rejects_private_endpoint():
+    from app.code_agent.acp_client import _SSEACP
+
+    client = _SSEACP("http://127.0.0.1:9999", {})
+    try:
+        with pytest.raises(ValueError, match="私有网络"):
+            await client.start()
+    finally:
+        await client.close()

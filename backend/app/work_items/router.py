@@ -3,13 +3,16 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models.user import User
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
+from app.models.team import ProjectMember
+from app.models.user import User, UserRole
 from app.models.work_item import IntakeSource, WorkItem
 from app.work_items.schemas import (
     BulkOperationRequest,
@@ -27,7 +30,7 @@ from app.work_items.schemas import (
 )
 from app.work_items.service import (
     clarify_raw_intake,
-    ensure_status_transition,
+    ensure_configured_status_transition,
     suggestion_to_json_text,
 )
 
@@ -42,11 +45,27 @@ async def list_work_items(
     status_filter: str | None = Query(None, alias="status"),
     type_filter: str | None = Query(None, alias="type"),
     owner_id: uuid.UUID | None = None,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if project_id:
+        await ensure_project_permission(
+            db, current_user, project_id,
+            PermissionResource.work_items, PermissionAction.view,
+        )
     query = select(WorkItem)
+    if current_user.role != UserRole.admin.value:
+        visible_projects = select(ProjectMember.project_id).where(
+            ProjectMember.user_id == current_user.id
+        )
+        from app.models.project import Project
+        owned_projects = select(Project.id).where(Project.owner_id == current_user.id)
+        query = query.where(or_(
+            WorkItem.reporter_id == current_user.id,
+            WorkItem.project_id.in_(visible_projects),
+            WorkItem.project_id.in_(owned_projects),
+        ))
     if portfolio_id:
         query = query.where(WorkItem.portfolio_id == portfolio_id)
     if team_id:
@@ -69,6 +88,11 @@ async def create_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.work_items, PermissionAction.create,
+        )
     work_item = WorkItem(**data.model_dump(), reporter_id=current_user.id)
     db.add(work_item)
     await db.flush()
@@ -83,6 +107,11 @@ async def intake_work_item(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.work_items, PermissionAction.create,
+        )
     suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
     title = suggestion.get("title") if isinstance(suggestion, dict) else None
     description = suggestion.get("description") if isinstance(suggestion, dict) else data.raw_text
@@ -142,6 +171,11 @@ async def import_work_items(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.work_items, PermissionAction.create,
+        )
     created: list[WorkItem] = []
     failed = []
     for index, item in enumerate(data.items):
@@ -191,6 +225,9 @@ async def get_work_item(
     work_item = result.scalar_one_or_none()
     if not work_item:
         raise HTTPException(status_code=404, detail="事项不存在")
+    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
+    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
+    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.view)
     return work_item
 
 
@@ -205,12 +242,17 @@ async def update_work_item(
     work_item = result.scalar_one_or_none()
     if not work_item:
         raise HTTPException(status_code=404, detail="事项不存在")
+    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
     update_data = data.model_dump(exclude_unset=True)
     if "status" in update_data:
-        ensure_status_transition(
-            work_item.status,
-            getattr(update_data["status"], "value", update_data["status"]),
-        )
+        try:
+            await ensure_configured_status_transition(
+                db, work_item.project_id, work_item.team_id,
+                work_item.status,
+                getattr(update_data["status"], "value", update_data["status"]),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     for field, value in update_data.items():
         setattr(work_item, field, getattr(value, "value", value))
     await db.flush()
@@ -229,8 +271,12 @@ async def update_work_item_status(
     work_item = result.scalar_one_or_none()
     if not work_item:
         raise HTTPException(status_code=404, detail="事项不存在")
+    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
     try:
-        ensure_status_transition(work_item.status, data.status.value)
+        await ensure_configured_status_transition(
+            db, work_item.project_id, work_item.team_id,
+            work_item.status, data.status.value,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     work_item.status = data.status.value
@@ -252,6 +298,11 @@ async def bulk_operations(
     errors = []
 
     # Bulk create
+    if data.create and data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.work_items, PermissionAction.create,
+        )
     if data.create:
         for item in data.create:
             work_item = WorkItem(
@@ -276,6 +327,7 @@ async def bulk_operations(
             if not work_item:
                 errors.append({"id": str(item.id), "error": "事项不存在"})
                 continue
+            await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
             update_data = item.model_dump(exclude_unset=True, exclude={"id"})
             for field, value in update_data.items():
                 setattr(work_item, field, getattr(value, "value", value) if hasattr(value, "value") else value)
@@ -293,6 +345,7 @@ async def bulk_operations(
             if not work_item:
                 errors.append({"id": str(item.id), "error": "事项不存在"})
                 continue
+            await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.delete)
             await db.delete(work_item)
             await db.flush()
             result.deleted.append(item.id)
@@ -313,8 +366,12 @@ async def bulk_status_update(
         work_item = result.scalar_one_or_none()
         if not work_item:
             continue
+        await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
         try:
-            ensure_status_transition(work_item.status, data.status.value)
+            await ensure_configured_status_transition(
+                db, work_item.project_id, work_item.team_id,
+                work_item.status, data.status.value,
+            )
         except ValueError:
             continue
         work_item.status = data.status.value
@@ -333,6 +390,10 @@ async def get_child_work_items(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    parent = await db.get(WorkItem, work_item_id)
+    if not parent:
+        raise HTTPException(status_code=404, detail="事项不存在")
+    await _ensure_work_item_permission(db, current_user, parent, PermissionAction.view)
     result = await db.execute(
         select(WorkItem)
         .where(WorkItem.parent_id == work_item_id)
@@ -357,6 +418,7 @@ async def get_work_item_tree(
     root = root_result.scalar_one_or_none()
     if not root:
         raise HTTPException(status_code=404, detail="事项不存在")
+    await _ensure_work_item_permission(db, current_user, root, PermissionAction.view)
     all_items.append(root)
 
     # BFS through children
@@ -375,3 +437,14 @@ async def get_work_item_tree(
                 queue.append(child.id)
 
     return all_items
+
+
+async def _ensure_work_item_permission(
+    db: AsyncSession, user: User, work_item: WorkItem, action: PermissionAction
+) -> None:
+    if work_item.project_id:
+        await ensure_project_permission(
+            db, user, work_item.project_id, PermissionResource.work_items, action
+        )
+    elif user.role != UserRole.admin.value and work_item.reporter_id != user.id:
+        raise HTTPException(status_code=403, detail="无权访问该事项")

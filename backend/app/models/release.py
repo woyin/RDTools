@@ -48,7 +48,7 @@ class Release(BaseModelMixin, Base):
     status: Mapped[str] = mapped_column(String(50), default=ReleaseStatus.planning.value)
     target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     released_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     release_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     risk_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -70,7 +70,7 @@ class ReleaseItem(BaseModelMixin, Base):
     )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     status: Mapped[str] = mapped_column(String(50), default=ReleaseItemStatus.planned.value)
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     risk: Mapped[str | None] = mapped_column(Text, nullable=True)
 

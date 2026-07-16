@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
 from app.core.observability.logging import get_logger
 
@@ -15,19 +16,7 @@ class IntelligenceAIService(BaseAIService):
         self, meeting_notes: str, project_id: str | None = None
     ) -> dict:
         """Extract action items from meeting notes and optionally create work items."""
-        prompt = (
-            "你是一个会议记录分析专家。从以下会议纪要中提取所有行动项。\n\n"
-            f"会议纪要：\n{meeting_notes}\n\n"
-            "请提取每个行动项并输出 JSON：\n"
-            '{"action_items": ['
-            '{"title": "行动项标题", "description": "详细描述", '
-            '"assignee_hint": "建议负责人（如有）", '
-            '"priority": "high/medium/low", '
-            '"type": "task/bug/requirement", '
-            '"deadline_hint": "截止日期提示（如有）", '
-            '"confidence": 0.9},'
-            '], "decisions": ["决策1", "决策2"], "risks": ["风险1"]}'
-        )
+        prompt = prompts.get("intelligence", "extract_meeting_actions", meeting_notes=meeting_notes)
         response = await self.provider.chat_completion(
             [{"role": "user", "content": prompt}],
             temperature=0.2,
@@ -70,13 +59,7 @@ class IntelligenceAIService(BaseAIService):
             f"[{i}] {c.get('title', c.get('name', ''))}: {c.get('description', c.get('content', ''))[:200]}"
             for i, c in enumerate(limited)
         )
-        prompt = (
-            "你是一个搜索引擎专家。根据用户查询，对以下条目按相关性排序。\n\n"
-            f"用户查询：{query}\n\n"
-            f"候选条目：\n{items_text}\n\n"
-            "请输出 JSON，按相关性从高到低排列（最多返回 10 个）：\n"
-            '{"results": [{"index": 0, "score": 0.95, "reason": "匹配原因"}]}'
-        )
+        prompt = prompts.get("intelligence", "semantic_search", query=query, candidates=items_text)
         response = await self.provider.chat_completion(
             [{"role": "user", "content": prompt}],
             temperature=0.1,
@@ -104,12 +87,9 @@ class IntelligenceAIService(BaseAIService):
 
     async def draft_release_notes(self, release_context: str) -> str:
         """Draft release notes from context."""
-        prompt = (
-            "你是一个发布说明撰写专家。根据以下发布信息撰写 Release Notes。\n"
-            "使用 Markdown 格式，包含：新功能、改进、修复、已知问题。\n"
-        )
+        prompt = prompts.get("intelligence", "draft_release_notes", release_context=release_context)
         response = await self.provider.chat_completion(
-            [{"role": "user", "content": f"{prompt}\n\n发布信息：{release_context}"}],
+            [{"role": "user", "content": prompt}],
             temperature=0.3,
             max_tokens=2048,
         )

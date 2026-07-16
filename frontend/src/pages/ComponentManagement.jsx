@@ -18,18 +18,16 @@ export default function ComponentManagement() {
   const [form, setForm] = useState({ name: '', description: '', lead_id: '' });
 
   useEffect(() => {
-    Promise.all([
-      projectsApi.list().then(r => setProjects(r.data)),
-      teamsApi.listUsers().then(r => setUsers(r.data)).catch(() => {}),
-    ]).finally(() => setLoading(false));
+    projectsApi.list().then(r => setProjects(r.data)).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     if (!selectedProject) return;
     setLoading(true);
-    componentsApi.list(selectedProject)
-      .then(r => setComponents(r.data))
-      .finally(() => setLoading(false));
+    Promise.all([
+      componentsApi.list(selectedProject).then(r => setComponents(r.data)),
+      teamsApi.listUsers(selectedProject).then(r => setUsers(r.data)).catch(() => {}),
+    ]).finally(() => setLoading(false));
   }, [selectedProject]);
 
   const handleSave = async () => {

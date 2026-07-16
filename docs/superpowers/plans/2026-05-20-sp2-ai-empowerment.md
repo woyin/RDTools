@@ -113,7 +113,7 @@ ai:
   providers:
     openai:
       api_base: "https://gateway.example.invalid/v1"
-      api_key: "5d855ac1-af55-49fc-8f1e-8278d0dd10cf"
+      api_key: "${OPENAI_API_KEY}"
       model: "gpt-5.4"
     google:
       api_key: "your-google-api-key"

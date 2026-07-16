@@ -99,7 +99,7 @@ export default function CSVImport() {
       const a = document.createElement('a');
       a.href = url; a.download = 'import_template.csv'; a.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
+    } catch {
       alert('下载模板失败');
     }
   };

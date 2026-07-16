@@ -11,6 +11,12 @@ from app.core.deps import get_current_user
 from app.main import app
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def entity_scope(monkeypatch, seed_project):
+    async def resolve(*args, **kwargs):
+        return seed_project.id
+    monkeypatch.setattr("app.watches.router.resolve_entity_project_id", resolve)
+
 @pytest_asyncio.fixture
 async def client(app_client):
     transport = ASGITransport(app=app_client)

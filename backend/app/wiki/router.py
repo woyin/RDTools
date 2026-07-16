@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.wiki import WikiSpace, WikiPage, WikiPageVersion, WikiComment
 from app.wiki.schemas import (
@@ -66,6 +68,24 @@ def _build_page_tree(
     return sorted(tree, key=lambda x: x.sort_order)
 
 
+async def _space_project_id(db: AsyncSession, space_id: uuid.UUID) -> uuid.UUID:
+    result = await db.execute(select(WikiSpace.project_id).where(WikiSpace.id == space_id))
+    pid = result.scalar_one_or_none()
+    if pid is None:
+        raise HTTPException(status_code=404, detail="Wiki空间不存在")
+    return pid
+
+async def _page_project_id(db: AsyncSession, page_id: uuid.UUID) -> uuid.UUID:
+    result = await db.execute(
+        select(WikiSpace.project_id)
+        .join(WikiPage, WikiPage.space_id == WikiSpace.id)
+        .where(WikiPage.id == page_id)
+    )
+    pid = result.scalar_one_or_none()
+    if pid is None:
+        raise HTTPException(status_code=404, detail="Wiki页面不存在")
+    return pid
+
 # ===========================================================================
 # Spaces
 # ===========================================================================
@@ -76,6 +96,9 @@ async def list_spaces(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WikiSpace).where(WikiSpace.project_id == project_id)
     )
@@ -90,6 +113,9 @@ async def create_space(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, data.project_id, PermissionResource.projects, PermissionAction.edit
+    )
     space = WikiSpace(**data.model_dump())
     db.add(space)
     await db.flush()
@@ -107,6 +133,9 @@ async def get_space(
     space = result.scalar_one_or_none()
     if not space:
         raise HTTPException(status_code=404, detail="Wiki空间不存在")
+    await ensure_project_permission(
+        db, current_user, space.project_id, PermissionResource.projects, PermissionAction.view
+    )
     return space
 
 
@@ -121,6 +150,9 @@ async def update_space(
     space = result.scalar_one_or_none()
     if not space:
         raise HTTPException(status_code=404, detail="Wiki空间不存在")
+    await ensure_project_permission(
+        db, current_user, space.project_id, PermissionResource.projects, PermissionAction.edit
+    )
 
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(space, field, value)
@@ -140,6 +172,9 @@ async def delete_space(
     space = result.scalar_one_or_none()
     if not space:
         raise HTTPException(status_code=404, detail="Wiki空间不存在")
+    await ensure_project_permission(
+        db, current_user, space.project_id, PermissionResource.projects, PermissionAction.delete
+    )
 
     await db.delete(space)
     await db.flush()
@@ -155,6 +190,10 @@ async def list_pages(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _space_project_id(db, space_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WikiPage).where(
             WikiPage.space_id == space_id, WikiPage.is_archived == False  # noqa: E712
@@ -169,6 +208,10 @@ async def get_page_tree(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _space_project_id(db, space_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WikiPage).where(
             WikiPage.space_id == space_id, WikiPage.is_archived == False  # noqa: E712
@@ -186,6 +229,10 @@ async def create_page(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _space_project_id(db, data.space_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.edit
+    )
     page = WikiPage(
         **data.model_dump(),
         author_id=current_user.id,
@@ -218,6 +265,10 @@ async def get_page(
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Wiki页面不存在")
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     return _page_response(page)
 
 
@@ -232,6 +283,10 @@ async def update_page(
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Wiki页面不存在")
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.edit
+    )
 
     edit_summary = data.edit_summary
     update_data = data.model_dump(exclude_unset=True, exclude={"edit_summary"})
@@ -276,6 +331,10 @@ async def delete_page(
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Wiki页面不存在")
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.delete
+    )
 
     page.is_archived = True
     await db.flush()
@@ -293,6 +352,10 @@ async def list_page_versions(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WikiPageVersion)
         .where(WikiPageVersion.page_id == page_id)
@@ -311,6 +374,10 @@ async def get_page_version(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WikiPageVersion).where(
             WikiPageVersion.id == version_id,
@@ -335,6 +402,10 @@ async def list_comments(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WikiComment)
         .where(WikiComment.page_id == page_id)
@@ -354,6 +425,10 @@ async def create_comment(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _page_project_id(db, page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     # Verify page exists
     page_result = await db.execute(select(WikiPage).where(WikiPage.id == page_id))
     if not page_result.scalar_one_or_none():
@@ -382,6 +457,10 @@ async def delete_comment(
     comment = result.scalar_one_or_none()
     if not comment:
         raise HTTPException(status_code=404, detail="评论不存在")
+    pid = await _page_project_id(db, comment.page_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.view
+    )
     if comment.author_id != current_user.id:
         raise HTTPException(status_code=403, detail="只能删除自己的评论")
 
@@ -400,6 +479,9 @@ async def search_pages(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     pattern = f"%{q}%"
     result = await db.execute(
         select(

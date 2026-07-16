@@ -11,6 +11,7 @@ from app.im_integration.schemas import IMCommand, IMNotification
 from app.models.integration import IntegrationType
 
 from app.core.observability.logging import get_logger
+from app.core.outbound_http import validate_outbound_url
 
 logger = get_logger("app.im_integration")
 
@@ -54,6 +55,7 @@ class IMIntegrationService:
             return False
 
         try:
+            await validate_outbound_url(webhook_url)
             if integration_type == IntegrationType.feishu.value:
                 return await IMIntegrationService._send_feishu(
                     webhook_url, notification
@@ -110,7 +112,7 @@ class IMIntegrationService:
                 {"tag": "markdown", "content": mention_text}
             )
 
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
             resp = await client.post(webhook_url, json=payload)
             return resp.status_code == 200
 
@@ -144,7 +146,7 @@ class IMIntegrationService:
             sign = urllib.parse.quote_plus(hmac_code)
             webhook_url = f"{webhook_url}&timestamp={timestamp}&sign={sign}"
 
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
             resp = await client.post(webhook_url, json=payload)
             return resp.status_code == 200
 
@@ -183,7 +185,7 @@ class IMIntegrationService:
                 }
             )
 
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
             resp = await client.post(webhook_url, json=payload)
             return resp.status_code == 200
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, KanbanSquare, Layers3, Plus, Route, Workflow, X } from 'lucide-react';
 import { processesApi, projectsApi } from '../api/client';
+import { normalizeProcess } from '../utils/normalize';
 
 const mockProjects = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
 
@@ -35,13 +36,6 @@ const mockProcesses = [
     ],
   },
 ];
-
-function normalizeProcess(process) {
-  return {
-    ...process,
-    stages: [...(process.stages || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
-  };
-}
 
 export default function Processes() {
   const [projects, setProjects] = useState(mockProjects);

@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from app.models.sprint import Sprint
     from app.models.team import ProjectTeam
     from app.models.user import User
+    from app.models.milestone import Milestone
     from app.models.work_item import WorkItem
 
 
@@ -41,7 +42,7 @@ class Project(BaseModelMixin, Base):
         String(50), default=ProjectStatus.active.value
     )
     owner_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     portfolio_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("portfolios.id"), nullable=True, index=True
@@ -64,4 +65,7 @@ class Project(BaseModelMixin, Base):
     )
     sprints: Mapped[list["Sprint"]] = relationship(
         back_populates="project", lazy="select"
+    )
+    milestones: Mapped[list["Milestone"]] = relationship(
+        back_populates="project", lazy="select", cascade="all, delete-orphan"
     )

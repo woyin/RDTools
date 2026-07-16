@@ -2,13 +2,16 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.comments.schemas import CommentCreate, CommentResponse
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.entity_scope import resolve_entity_project_id
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.comment import Comment
 from app.models.user import User
 
@@ -37,6 +40,11 @@ async def list_comments(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.comments, PermissionAction.view,
+    )
     result = await db.execute(
         select(Comment)
         .where(Comment.entity_type == entity_type, Comment.entity_id == entity_id)
@@ -53,6 +61,15 @@ async def create_comment(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.comments, PermissionAction.create,
+    )
+    if data.parent_id:
+        parent = await db.get(Comment, data.parent_id)
+        if not parent or parent.entity_type != entity_type or parent.entity_id != entity_id:
+            raise HTTPException(status_code=400, detail="父评论不属于当前实体")
     comment = Comment(
         entity_type=entity_type,
         entity_id=entity_id,
@@ -76,7 +93,14 @@ async def delete_comment(
     comment = result.scalar_one_or_none()
     if not comment:
         raise HTTPException(status_code=404, detail="评论不存在")
-    if comment.author_id != current_user.id:
+    project_id = await resolve_entity_project_id(
+        db, comment.entity_type, comment.entity_id
+    )
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.comments, PermissionAction.edit,
+    )
+    if comment.author_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="只能删除自己的评论")
     await db.delete(comment)
     await db.flush()

@@ -3,14 +3,17 @@
 import uuid
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.models.time_log import TimeLog
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
+from app.models.work_item import WorkItem
 from app.time_logs.schemas import (
     TimeLogCreate,
     TimeLogResponse,
@@ -20,6 +23,13 @@ from app.time_logs.schemas import (
 
 router = APIRouter(prefix="/time-logs", tags=["工时记录"])
 
+async def _work_item_project_id(db: AsyncSession, work_item_id: uuid.UUID) -> uuid.UUID:
+    result = await db.execute(select(WorkItem.project_id).where(WorkItem.id == work_item_id))
+    pid = result.scalar_one_or_none()
+    if pid is None:
+        raise HTTPException(status_code=404, detail="工作项不存在")
+    return pid
+
 
 @router.post("/", response_model=TimeLogResponse, status_code=status.HTTP_201_CREATED)
 async def create_time_log(
@@ -27,6 +37,10 @@ async def create_time_log(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    pid = await _work_item_project_id(db, data.work_item_id)
+    await ensure_project_permission(
+        db, current_user, pid, PermissionResource.projects, PermissionAction.edit
+    )
     log = TimeLog(
         work_item_id=data.work_item_id,
         user_id=current_user.id,
@@ -90,6 +104,8 @@ async def update_time_log(
     log = result.scalar_one_or_none()
     if not log:
         raise HTTPException(status_code=404, detail="工时记录不存在")
+    if log.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="只能修改自己的工时记录")
     update_data = data.model_dump(exclude_unset=True)
     if "activity_type" in update_data and update_data["activity_type"] is not None:
         update_data["activity_type"] = update_data["activity_type"].value
@@ -110,6 +126,8 @@ async def delete_time_log(
     log = result.scalar_one_or_none()
     if not log:
         raise HTTPException(status_code=404, detail="工时记录不存在")
+    if log.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="只能删除自己的工时记录")
     await db.delete(log)
     await db.flush()
     return None

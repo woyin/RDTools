@@ -92,6 +92,9 @@ async def test_webhook_notification_posts_payload_and_marks_sent(
             return FakeResponse()
 
     monkeypatch.setattr(notification_service.httpx, "AsyncClient", FakeAsyncClient)
+    async def allow_test_url(url):
+        return None
+    monkeypatch.setattr(notification_service, "validate_outbound_url", allow_test_url)
 
     user_id, project_id = await _seed_project(db_session)
     channel = NotificationChannel(

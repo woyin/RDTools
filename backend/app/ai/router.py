@@ -3,7 +3,7 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -49,11 +49,21 @@ from app.ai.schemas import (
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.requirement import Requirement
 from app.models.user import User
 from app.models.work_item import WorkItem
 
 router = APIRouter(prefix="/ai", tags=["AI 助手"])
+
+
+async def _check_project(db: AsyncSession, user: User, project_id: str | uuid.UUID | None) -> None:
+    if project_id:
+        pid = project_id if isinstance(project_id, uuid.UUID) else uuid.UUID(str(project_id))
+        await ensure_project_permission(
+            db, user, pid, PermissionResource.projects, PermissionAction.view
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -174,8 +184,10 @@ async def _fetch_requirement_text(db: AsyncSession, req_id: str) -> str:
 async def parse_requirements(
     request: ParseRequirementsRequest,
     current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
     ai_service: AIService = Depends(get_ai_service),
 ):
+    await _check_project(db, current_user, request.project_id)
     result = await ai_service.parse_requirements(
         request.raw_text, request.project_id, request.source
     )
@@ -305,6 +317,7 @@ async def suggest_schedule(
     work_items_data = "[]"
 
     if request.project_id:
+        await _check_project(db, current_user, request.project_id)
         ctx = await ai_context_manager.get_project_context(
             db, uuid.UUID(request.project_id)
         )
@@ -328,6 +341,7 @@ async def detect_risks(
 ):
     project_context = "{}"
     if request.project_id:
+        await _check_project(db, current_user, request.project_id)
         ctx = await ai_context_manager.get_project_context(
             db, uuid.UUID(request.project_id)
         )
@@ -404,6 +418,7 @@ async def analyze_dependencies(
 ):
     items_data = "[]"
     if request.project_id:
+        await _check_project(db, current_user, request.project_id)
         ctx = await ai_context_manager.get_project_context(
             db, uuid.UUID(request.project_id)
         )
@@ -437,6 +452,7 @@ async def detect_duplicates(
     current_user: User = Depends(get_current_user),
 ):
     """Detect potential duplicate work items using AI semantic comparison."""
+    await _check_project(db, current_user, data.project_id)
     service = AIService(db=db, current_user=current_user)
     result = await service.detect_duplicates(data.text, data.project_id)
     return {"status": "success", "data": result}
@@ -501,6 +517,7 @@ async def meeting_intelligence(
 ):
     """Extract action items from meeting notes using AI.
     Optionally auto-creates work items for each action item."""
+    await _check_project(db, current_user, data.project_id)
     service = AIService(db=db if data.auto_create else None, current_user=current_user)
     result = await service.extract_meeting_actions(
         data.meeting_notes,

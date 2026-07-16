@@ -3,15 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
-from app.automations.service import trigger_automations
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
-from app.core.workflows import ensure_workflow_transition
 from app.issues.schemas import (
     IssueCreate,
     IssueResponse,
@@ -19,26 +16,12 @@ from app.issues.schemas import (
     IssueTriageRequest,
     IssueUpdate,
 )
-from app.models.issue import Issue, IssuePriority, IssueStatus, IssueType
+from app.issues.service import IssueService
+from app.models.issue import IssuePriority, IssueStatus, IssueType
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.project import Project
 from app.models.user import User
-from app.models.workflow import WorkflowEntityType
 
 router = APIRouter(prefix="/issues", tags=["Issue 管理"])
-
-
-async def _generate_issue_key(db: AsyncSession, project_id: uuid.UUID) -> str:
-    result = await db.execute(select(Project).where(Project.id == project_id))
-    project = result.scalar_one_or_none()
-    if not project:
-        raise HTTPException(status_code=404, detail="项目不存在")
-
-    count_result = await db.execute(
-        select(func.count(Issue.id)).where(Issue.project_id == project_id)
-    )
-    next_number = int(count_result.scalar_one() or 0) + 1
-    return f"{project.key}-{next_number}"
 
 
 @router.get("/", response_model=list[IssueResponse])
@@ -48,11 +31,13 @@ async def list_issues(
     status_filter: IssueStatus | None = Query(None, alias="status"),
     priority: IssuePriority | None = None,
     assignee_id: uuid.UUID | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if project_id is None:
+        raise HTTPException(status_code=400, detail="project_id 必填")
     if project_id:
         await ensure_project_permission(
             db,
@@ -61,22 +46,16 @@ async def list_issues(
             PermissionResource.issues,
             PermissionAction.view,
         )
-    query = select(Issue)
-    if project_id:
-        query = query.where(Issue.project_id == project_id)
-    if issue_type:
-        query = query.where(Issue.issue_type == issue_type.value)
-    if status_filter:
-        query = query.where(Issue.status == status_filter.value)
-    if priority:
-        query = query.where(Issue.priority == priority.value)
-    if assignee_id:
-        query = query.where(Issue.assignee_id == assignee_id)
-
-    result = await db.execute(
-        query.order_by(Issue.created_at.desc()).offset(skip).limit(limit)
+    service = IssueService(db)
+    return await service.list_issues(
+        project_id=project_id,
+        issue_type=issue_type.value if issue_type else None,
+        status_filter=status_filter.value if status_filter else None,
+        priority=priority.value if priority else None,
+        assignee_id=assignee_id,
+        skip=skip,
+        limit=limit,
     )
-    return result.scalars().all()
 
 
 @router.get("/{issue_id}", response_model=IssueResponse)
@@ -85,10 +64,8 @@ async def get_issue(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Issue).where(Issue.id == issue_id))
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue 不存在")
+    service = IssueService(db)
+    issue = await service.get_issue(issue_id)
     await ensure_project_permission(
         db,
         current_user,
@@ -112,16 +89,8 @@ async def create_issue(
         PermissionResource.issues,
         PermissionAction.create,
     )
-    issue_key = await _generate_issue_key(db, data.project_id)
-    issue = Issue(
-        **data.model_dump(),
-        issue_key=issue_key,
-        reporter_id=current_user.id,
-    )
-    db.add(issue)
-    await db.flush()
-    await db.refresh(issue)
-    return issue
+    service = IssueService(db)
+    return await service.create_issue(data, reporter_id=current_user.id)
 
 
 @router.put("/{issue_id}", response_model=IssueResponse)
@@ -131,10 +100,8 @@ async def update_issue(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Issue).where(Issue.id == issue_id))
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue 不存在")
+    service = IssueService(db)
+    issue = await service.get_issue(issue_id)
 
     await ensure_project_permission(
         db,
@@ -143,30 +110,7 @@ async def update_issue(
         PermissionResource.issues,
         PermissionAction.edit,
     )
-    update_data = data.model_dump(exclude_unset=True)
-    if "status" in update_data:
-        next_status = getattr(update_data["status"], "value", update_data["status"])
-        await ensure_workflow_transition(
-            db,
-            current_user,
-            issue.project_id,
-            WorkflowEntityType.issue,
-            issue.status,
-            next_status,
-        )
-        await trigger_automations(
-            db,
-            issue.project_id,
-            "status_changed",
-            f"issue:{issue.id}:{issue.status}->{next_status}",
-            current_user.id,
-        )
-    for field, value in update_data.items():
-        setattr(issue, field, value)
-
-    await db.flush()
-    await db.refresh(issue)
-    return issue
+    return await service.update_issue(issue_id, data, current_user)
 
 
 @router.patch("/{issue_id}/status", response_model=IssueResponse)
@@ -176,10 +120,8 @@ async def update_issue_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Issue).where(Issue.id == issue_id))
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue 不存在")
+    service = IssueService(db)
+    issue = await service.get_issue(issue_id)
 
     await ensure_project_permission(
         db,
@@ -188,25 +130,7 @@ async def update_issue_status(
         PermissionResource.issues,
         PermissionAction.edit,
     )
-    await ensure_workflow_transition(
-        db,
-        current_user,
-        issue.project_id,
-        WorkflowEntityType.issue,
-        issue.status,
-        data.status.value,
-    )
-    await trigger_automations(
-        db,
-        issue.project_id,
-        "status_changed",
-        f"issue:{issue.id}:{issue.status}->{data.status.value}",
-        current_user.id,
-    )
-    issue.status = data.status.value
-    await db.flush()
-    await db.refresh(issue)
-    return issue
+    return await service.update_status(issue_id, data, current_user)
 
 
 @router.delete("/{issue_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -215,10 +139,8 @@ async def delete_issue(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Issue).where(Issue.id == issue_id))
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue 不存在")
+    service = IssueService(db)
+    issue = await service.get_issue(issue_id)
 
     await ensure_project_permission(
         db,
@@ -227,8 +149,7 @@ async def delete_issue(
         PermissionResource.issues,
         PermissionAction.delete,
     )
-    await db.delete(issue)
-    await db.flush()
+    await service.delete_issue(issue_id)
 
 
 @router.post("/{issue_id}/triage")
@@ -239,10 +160,8 @@ async def triage_issue(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
-    result = await db.execute(select(Issue).where(Issue.id == issue_id))
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue 不存在")
+    service = IssueService(db)
+    issue = await service.get_issue(issue_id)
 
     await ensure_project_permission(
         db,
@@ -251,40 +170,5 @@ async def triage_issue(
         PermissionResource.issues,
         PermissionAction.edit,
     )
-    prompt = (
-        "请对以下研发 Issue 进行中文 AI 分诊，输出优先级判断、可能根因、处理建议、"
-        "负责人协作建议和风险。"
-        f"\n是否包含修复计划：{request.include_fix_plan}"
-        f"\n是否包含测试计划：{request.include_test_plan}"
-        f"\n编号：{issue.issue_key}"
-        f"\n类型：{issue.issue_type}"
-        f"\n摘要：{issue.summary}"
-        f"\n描述：{issue.description or '无'}"
-        f"\n优先级：{issue.priority}"
-        f"\n严重级别：{issue.severity or '未指定'}"
-        f"\n环境：{issue.environment or '未指定'}"
-        f"\n复现步骤：{issue.reproduction_steps or '未提供'}"
-        f"\n验收标准：{issue.acceptance_criteria or '未提供'}"
-    )
-    triage = await ai_service.chat([{"role": "user", "content": prompt}])
-    issue.ai_triage = triage
-    if issue.status == IssueStatus.open.value:
-        await ensure_workflow_transition(
-            db,
-            current_user,
-            issue.project_id,
-            WorkflowEntityType.issue,
-            issue.status,
-            IssueStatus.triaged.value,
-        )
-        await trigger_automations(
-            db,
-            issue.project_id,
-            "status_changed",
-            f"issue:{issue.id}:{issue.status}->{IssueStatus.triaged.value}",
-            current_user.id,
-        )
-        issue.status = IssueStatus.triaged.value
-    await db.flush()
-    await db.refresh(issue)
-    return {"issue_id": issue_id, "triage": triage, "issue": issue}
+    triage, updated_issue = await service.triage_issue(issue_id, request, current_user, ai_service)
+    return {"issue_id": issue_id, "triage": triage, "issue": updated_issue}

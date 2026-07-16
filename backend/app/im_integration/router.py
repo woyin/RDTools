@@ -3,12 +3,14 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.im_integration.schemas import IMNotification
 from app.im_integration.service import IMIntegrationService
 from app.models.integration import Integration
@@ -30,6 +32,10 @@ async def send_im_notification(
     integration = result.scalar_one_or_none()
     if not integration:
         raise HTTPException(status_code=404, detail="集成不存在")
+    await ensure_project_permission(
+        db, current_user, integration.project_id,
+        PermissionResource.integrations, PermissionAction.edit,
+    )
 
     config = {}
     if integration.config:

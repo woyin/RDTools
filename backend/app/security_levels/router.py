@@ -2,14 +2,16 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.core.permissions import get_project_role
 from app.models.security_level import SecurityLevel, WorkItemSecurityLevel
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.security_levels.schemas import (
     SecurityLevelCreate,
@@ -28,6 +30,9 @@ async def list_security_levels(
     current_user: User = Depends(get_current_user),
 ):
     """List all security levels for a project."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(SecurityLevel)
         .where(SecurityLevel.project_id == project_id)

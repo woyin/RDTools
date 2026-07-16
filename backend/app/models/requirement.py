@@ -76,7 +76,7 @@ class Requirement(BaseModelMixin, Base):
         GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
     reporter_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     acceptance_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

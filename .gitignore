@@ -37,6 +37,8 @@ repo_cache/
 
 # Pytest
 .pytest_cache/
+.coverage
+htmlcov/
 
 # Superpowers local brainstorming artifacts
 .superpowers/

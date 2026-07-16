@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, select
@@ -49,7 +49,7 @@ class GitMetricsCalculator:
         Uses ``pull_request`` and ``pull_request_merge`` events. The review
         duration is computed from the event payloads' timestamps.
         """
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         # Get all integrations for this project that are Git-type
         integ_stmt = select(Integration.id).where(
@@ -123,7 +123,7 @@ class GitMetricsCalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Measure commit frequency and contributor distribution."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         integ_stmt = select(Integration.id).where(
             and_(
@@ -187,7 +187,7 @@ class GitMetricsCalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Count PRs opened, merged, and still open."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         integ_stmt = select(Integration.id).where(
             and_(

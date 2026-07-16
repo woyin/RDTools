@@ -43,7 +43,9 @@ def test_hmac_with_bytes_payload(hmac_service):
 
 
 @pytest.mark.asyncio
-async def test_outbound_webhook_crud(db_session, app_client, seed_project):
+async def test_outbound_webhook_crud(db_session, app_client, seed_project, monkeypatch):
+    async def allow_public_test_url(url): pass
+    monkeypatch.setattr("app.outbound_webhooks.router.validate_webhook_url", allow_public_test_url)
     pid = str(seed_project.id)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app_client),
@@ -63,7 +65,8 @@ async def test_outbound_webhook_crud(db_session, app_client, seed_project):
         data = r.json()
         assert data["name"] == "Test Webhook"
         assert data["url"] == "https://example.com/webhook"
-        assert data["secret"] == "my-secret"
+        assert "secret" not in data
+        assert data["secret_configured"] is True
         assert data["events"] == ["push", "pull_request"]
         assert data["headers"] == {"X-Custom": "value"}
         wh_id = data["id"]
@@ -99,7 +102,9 @@ async def test_outbound_webhook_crud(db_session, app_client, seed_project):
 
 
 @pytest.mark.asyncio
-async def test_deliver_webhook_records_log(db_session, seed_project):
+async def test_deliver_webhook_records_log(db_session, seed_project, monkeypatch):
+    async def allow_public_test_url(url): pass
+    monkeypatch.setattr("app.outbound_webhooks.service.validate_webhook_url", allow_public_test_url)
     from app.models.outbound_webhook import OutboundWebhook
 
     webhook = OutboundWebhook(
@@ -149,3 +154,62 @@ async def test_deliver_to_project_webhooks_filters_by_event(
     )
     # The webhook subscribes to push only, so no delivery
     assert len(logs) == 0
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1/hook",
+    "http://localhost/hook",
+    "http://169.254.169.254/latest/meta-data",
+    "file:///etc/passwd",
+    "https://user:pass@example.com/hook",
+])
+async def test_webhook_url_rejects_unsafe_targets(url):
+    from app.outbound_webhooks.security import validate_webhook_url
+
+    with pytest.raises(ValueError):
+        await validate_webhook_url(url)
+
+
+@pytest.mark.asyncio
+async def test_webhook_response_does_not_expose_secret(db_session, app_client, seed_project, monkeypatch):
+    async def allow_public_test_url(url): pass
+    monkeypatch.setattr("app.outbound_webhooks.router.validate_webhook_url", allow_public_test_url)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client),
+        base_url="http://testserver",
+    ) as c:
+        r = await c.post("/api/v1/outbound-webhooks/", json={
+            "project_id": str(seed_project.id),
+            "name": "Secret Webhook",
+            "url": "https://example.com/webhook",
+            "secret": "never-return-this",
+        })
+    assert r.status_code == 201, r.text
+    assert "secret" not in r.json()
+    assert r.json()["secret_configured"] is True
+
+@pytest.mark.asyncio
+async def test_non_member_cannot_list_project_webhooks(db_session, app_client, seed_project):
+    from app.core.deps import get_current_user
+    from app.models.user import User
+
+    outsider = User(username=f"outsider-{uuid.uuid4().hex[:8]}", email=f"{uuid.uuid4().hex[:8]}@test.invalid")
+    db_session.add(outsider)
+    await db_session.flush()
+    app_client.dependency_overrides[get_current_user] = lambda: outsider
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://testserver"
+    ) as c:
+        r = await c.get(
+            "/api/v1/outbound-webhooks/", params={"project_id": str(seed_project.id)}
+        )
+    assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_webhook_list_requires_project_scope(db_session, app_client):
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://testserver"
+    ) as c:
+        r = await c.get("/api/v1/outbound-webhooks/")
+    assert r.status_code == 400

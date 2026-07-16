@@ -73,6 +73,7 @@ class IntegrationEvent(BaseModelMixin, Base):
         ),
         Index("ix_integration_events_integration_processed", "integration_id", "processed"),
         Index("ix_integration_events_external_id", "external_id"),
+        Index("ix_integration_events_integration_created", "integration_id", "created_at"),
     )
 
     integration_id: Mapped[uuid.UUID] = mapped_column(

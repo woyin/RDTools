@@ -27,11 +27,15 @@ import {
   WandSparkles,
   Workflow,
   Zap,
+  Award,
   Keyboard,
   Moon,
   Sun,
   Menu,
   X,
+  Calendar,
+  LayoutGrid,
+  HelpCircle,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import CommandPalette from '../components/CommandPalette';
@@ -69,6 +73,10 @@ const navigation = [
   { name: 'AI Agent', href: '/ai-agent', icon: Bot },
   { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles },
   { name: '开发指标', href: '/metrics', icon: BarChart3 },
+  { name: 'PM考核', href: '/pm-assessment', icon: Award },
+  { name: '甘特图', href: '/gantt', icon: Calendar },
+  { name: '精益看板', href: '/lean-kanban', icon: LayoutGrid },
+  { name: '五问法', href: '/five-whys', icon: HelpCircle },
 ];
 
 const pageTitles = {
@@ -102,6 +110,10 @@ const pageTitles = {
   '/ai-agent': 'AI Agent',
   '/ai-sdlc': 'AI SDLC 编排',
   '/metrics': '开发指标',
+  '/pm-assessment': '项目经理考核',
+  '/gantt': '甘特图',
+  '/lean-kanban': '精益看板',
+  '/five-whys': '五问法',
 };
 
 export default function MainLayout() {

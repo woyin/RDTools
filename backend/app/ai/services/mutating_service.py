@@ -6,6 +6,7 @@ import uuid as _uuid
 
 from sqlalchemy import select, update
 
+from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
 from app.core.observability.logging import get_logger
 
@@ -122,13 +123,7 @@ class MutatingAIService(BaseAIService):
             f"- [{wi.id}] {wi.title} ({wi.type}, {wi.status})"
             for wi in existing_items[:100]
         )
-        prompt = (
-            f"你是一个重复检测专家。以下是项目中已有的工作项：\n{items_summary}\n\n"
-            f"新的输入内容：\n{text}\n\n"
-            '请判断新输入是否与已有工作项重复。输出 JSON：\n'
-            '{"duplicates": [{"id": "uuid", "title": "标题", "similarity": 0.95, "reason": "原因"}]}\n'
-            "只报告相似度 > 0.7 的项。"
-        )
+        prompt = prompts.get("mutating", "detect_duplicates", items=items_summary, text=text)
         response = await self.provider.chat_completion(
             [{"role": "user", "content": prompt}], temperature=0.1, max_tokens=512,
         )

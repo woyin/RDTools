@@ -58,7 +58,7 @@ async def test_list_preferences(db_session, app_client, seed_user):
                 },
             )
 
-        r = await c.get(f"/api/v1/notification-preferences/?user_id={uid}")
+        r = await c.get("/api/v1/notification-preferences/")
         assert r.status_code == 200
         assert len(r.json()) == 2
 
@@ -105,6 +105,6 @@ async def test_delete_preference(db_session, app_client, seed_user):
         r = await c.delete(f"/api/v1/notification-preferences/{pref_id}")
         assert r.status_code == 204
 
-        # Verify it's gone
-        r = await c.get(f"/api/v1/notification-preferences/?user_id={uid}")
+    # Verify it's gone
+        r = await c.get("/api/v1/notification-preferences/")
         assert not any(p["id"] == pref_id for p in r.json())

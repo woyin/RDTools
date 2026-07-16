@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,13 +29,12 @@ async def list_event_types(
 
 @router.get("/", response_model=list[NotificationPreferenceResponse])
 async def list_preferences(
-    user_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
         select(NotificationPreference)
-        .where(NotificationPreference.user_id == user_id)
+        .where(NotificationPreference.user_id == current_user.id)
         .order_by(NotificationPreference.created_at.desc())
     )
     return result.scalars().all()
@@ -51,6 +50,8 @@ async def create_preference(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if data.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="不能为其他用户创建通知偏好")
     preference = NotificationPreference(**data.model_dump())
     db.add(preference)
     await db.flush()
@@ -68,6 +69,8 @@ async def update_preference(
     preference = await db.get(NotificationPreference, preference_id)
     if not preference:
         raise HTTPException(status_code=404, detail="通知偏好不存在")
+    if preference.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="无权修改此通知偏好")
 
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(preference, field, value)
@@ -85,5 +88,7 @@ async def delete_preference(
     preference = await db.get(NotificationPreference, preference_id)
     if not preference:
         raise HTTPException(status_code=404, detail="通知偏好不存在")
+    if preference.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="无权删除此通知偏好")
     await db.delete(preference)
     await db.flush()

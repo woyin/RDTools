@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.integration import Integration, IntegrationEvent, IntegrationType
 
 from app.core.observability.logging import get_logger
+from app.core.outbound_http import validate_outbound_url
 
 logger = get_logger("app.integrations")
 
@@ -58,7 +59,7 @@ class IntegrationService:
                 "Authorization": f"token {token}",
                 "Accept": "application/vnd.github.v3+json",
             }
-            async with httpx.AsyncClient(timeout=10) as client:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                 resp = await client.get(
                     "https://api.github.com/user", headers=headers
                 )
@@ -71,7 +72,8 @@ class IntegrationService:
         elif integration_type == IntegrationType.gitlab:
             headers = {"PRIVATE-TOKEN": token}
             base_url = config.get("base_url", "https://gitlab.com")
-            async with httpx.AsyncClient(timeout=10) as client:
+            await validate_outbound_url(base_url)
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                 resp = await client.get(
                     f"{base_url.rstrip('/')}/api/v4/user", headers=headers
                 )
@@ -93,7 +95,8 @@ class IntegrationService:
             token = config.get("token", "")
             if not url:
                 return {"success": False, "message": "缺少 Jenkins URL"}
-            async with httpx.AsyncClient(timeout=10) as client:
+            await validate_outbound_url(url)
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                 resp = await client.get(
                     f"{url.rstrip('/')}/api/json",
                     auth=(username, token),
@@ -112,7 +115,7 @@ class IntegrationService:
                 "Authorization": f"token {token}",
                 "Accept": "application/vnd.github.v3+json",
             }
-            async with httpx.AsyncClient(timeout=10) as client:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                 resp = await client.get(
                     "https://api.github.com/user", headers=headers
                 )
@@ -131,7 +134,8 @@ class IntegrationService:
         webhook_url = config.get("webhook_url", "")
         if not webhook_url:
             return {"success": False, "message": "缺少 webhook_url 配置"}
-        async with httpx.AsyncClient(timeout=10) as client:
+        await validate_outbound_url(webhook_url)
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
             resp = await client.get(webhook_url)
             if resp.status_code < 400:
                 return {"success": True, "message": f"{integration_type.value} 连接成功"}

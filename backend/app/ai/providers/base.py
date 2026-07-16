@@ -17,3 +17,11 @@ class AIProvider(ABC):
         """Stream the assistant's response text chunk by chunk."""
         if False:
             yield ""
+
+    async def embedding(self, text: str, **kwargs) -> list[float]:
+        """Generate embedding vector for the given text.
+
+        Returns a list of floats representing the embedding vector.
+        Raises NotImplementedError if the provider does not support embeddings.
+        """
+        raise NotImplementedError(f"{type(self).__name__} does not support embeddings")

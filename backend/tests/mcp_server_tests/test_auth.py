@@ -56,7 +56,7 @@ async def test_authenticate_with_invalid_key(db_session):
 async def test_authenticate_with_jwt_token(db_session, seed_user):
     from app.core.security import create_access_token
 
-    token = create_access_token(data={"sub": str(seed_user.id)})
+    token = create_access_token(data={"sub": str(seed_user.id), "ver": seed_user.auth_epoch})
     user, scopes = await authenticate_request(db_session, token)
     assert user is not None
     assert user.id == seed_user.id

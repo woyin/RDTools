@@ -42,6 +42,9 @@ async def test_create_and_list_integration(db_session, app_client, seed_project)
         assert r.status_code == 200
         items = r.json()
         assert any(i["id"] == int_id for i in items)
+        listed = next(i for i in items if i["id"] == int_id)
+        assert "webhook_token" not in listed
+        assert listed["config"]["token"] == "***"
 
         # Get
         r = await c.get(f"/api/v1/integrations/{int_id}")
@@ -85,7 +88,7 @@ async def test_webhook_receiver_validates_token(db_session, app_client, seed_pro
     ) as c:
         # Create integration
         r = await c.post("/api/v1/integrations/", json={
-            "project_id": pid,
+            "project_id": str(seed_project.id),
             "integration_type": "generic_webhook",
             "name": "WH Test",
             "config": {},
@@ -125,6 +128,7 @@ async def test_test_connection_endpoint(db_session, app_client, seed_project):
         base_url="http://testserver",
     ) as c:
         r = await c.post("/api/v1/integrations/test-connection", json={
+            "project_id": str(seed_project.id),
             "integration_type": "generic_webhook",
             "config": {},
         })

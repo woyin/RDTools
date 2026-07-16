@@ -6,16 +6,87 @@
 
 ## 目录
 
-1. [工作项管理](#一工作项管理)
-2. [高级搜索与工时记录](#二高级搜索与工时记录)
-3. [AI 辅助功能](#三ai-辅助功能)
-4. [数据分析与报表](#四数据分析与报表)
-5. [第三方集成](#五第三方集成)
-6. [协作与治理](#六协作与治理)
+1. [项目管理](#一项目管理)
+2. [工作项管理](#二工作项管理)
+3. [高级搜索与工时记录](#三高级搜索与工时记录)
+4. [AI 辅助功能](#四ai-辅助功能)
+5. [数据分析与报表](#五数据分析与报表)
+6. [第三方集成](#六第三方集成)
+7. [协作与治理](#七协作与治理)
 
 ---
 
-## 一、工作项管理
+## 一、项目管理
+
+RDTools 的项目管理把项目作为研发协同的中心，统一聚合工作项、需求、冲刺、仓库、里程碑、团队与审批，并提供跨域概览与编码代理融合。
+
+### 1.1 项目 CRUD
+
+- `GET /api/v1/projects` 列出项目（可按 `portfolio_id`、`status` 过滤）
+- `POST /api/v1/projects` 创建项目（`name` + 唯一 `key`，创建者自动成为 owner）
+- `GET/PUT/DELETE /api/v1/projects/{id}` 读取 / 更新 / 删除
+
+### 1.2 状态流转
+
+项目状态遵循受控流转：`active` 可转 `archived`/`completed`；`archived` 仅可转回 `active`；`completed` 可重新转回 `active`。非法流转返回 400。
+
+### 1.3 成员管理
+
+成员管理在 [团队模块](#六协作与治理) 提供：`/api/v1/projects/{id}/members` 增删改查项目成员及其角色（owner/admin/member/viewer）。
+
+### 1.4 里程碑
+
+`/api/v1/projects/{id}/milestones`：项目级交付里程碑，含 `due_date`、`status`（open/in_progress/completed/overdue）。标记 `completed` 时自动写入 `completed_at`。
+
+### 1.5 团队关联
+
+`/api/v1/projects/{id}/teams`：把已有 Team 关联到项目并指定协作角色；支持 `POST`（关联）、`GET`（列表，返回团队名）、`DELETE`（解除关联）。重复关联返回 409。
+
+### 1.6 项目概览（融合聚合）
+
+`GET /api/v1/projects/{id}/overview` 一次性返回跨域聚合：
+- 工作项按状态计数
+- 需求数、冲刺数、开放里程碑数、成员数、仓库数、待审批数
+- 当前活跃冲刺及其进度（总条目数 / 已完成数）
+
+### 1.7 项目子资源（统一入口）
+
+从项目上下文一站式获取关联资源：
+- `GET /api/v1/projects/{id}/repositories` 仓库列表
+- `GET /api/v1/projects/{id}/coding-agent-runs` coding agent 运行历史
+- `GET /api/v1/projects/{id}/approvals` 项目相关审批
+- 冲刺通过 `GET /api/v1/sprints?project_id=...` 查询
+
+### 1.8 在项目中启动 coding agent（融合）
+
+`POST /api/v1/projects/{id}/coding-agent-runs`：自动选取项目第一个仓库作为编码目标，启动后台 coding agent 任务。请求体：
+```json
+{"prompt": "为登录页加入记住密码功能", "agent_name": "claude-code", "timeout_seconds": 1800}
+```
+项目未配置仓库时返回 400。运行详情见 [6.2 Coding Agent](#62-coding-agentacp-编码代理)。
+
+### 1.9 工作流设计与可视化
+
+不同团队可以自定义各自的工作流（状态流转规则），并用图形化方式查看和编辑。
+
+**核心能力**
+- **团队级工作流**：每个团队可配置独立的 `work_item`（以及其他实体类型）状态流转，互不影响。项目级工作流作为团队未自定义时的默认。
+- **可视化图形**：`GET /api/v1/workflows/graph?project_id=...&team_id=...&entity_type=work_item` 返回节点（状态）+ 边（流转），前端 `WorkflowGraph` 组件以有向图渲染，含入口/终态标识。
+- **历史固定工作流迁移**：工作项状态流转原先硬编码在代码中；现已支持配置化——团队配置的流转优先，未配置时回退到内置默认流转（向后兼容）。
+
+**使用流程**
+1. 选择项目（和团队）+ 实体类型（如 `work_item`）。
+2. 点击 **使用模板** 从内置模板生成一套流转规则（`POST /workflows/from-template`）。
+3. 在图形化界面查看节点（入口/终态/普通状态）与有向边。
+4. 增删改流转：`POST/PUT/DELETE /api/v1/workflows`（含可视化字段：`node_color`、`node_position_x/y`、`is_terminal`）。
+5. 编辑权限：项目/团队的管理员（`processes` 资源的 `administer` 权限）。
+
+**工作项状态流转生效**
+- 工作项状态变更（`PATCH /work-items/{id}/status` 等）会按 **团队配置 → 项目配置 → 内置默认** 顺序校验，未配置自定义工作流时行为与历史完全一致。
+
+---
+
+## 二、工作项管理
 
 工作项是 RDTools 的核心对象，用于统一管理需求、Bug、任务、变更等各类研发工作。
 
@@ -105,7 +176,7 @@
 
 ---
 
-## 二、高级搜索与工时记录
+## 三、高级搜索与工时记录
 
 ### 2.1 高级搜索
 
@@ -138,7 +209,7 @@ RDTools 提供灵活的筛选器功能，帮助快速定位工作项。
 
 ---
 
-## 三、AI 辅助功能
+## 四、AI 辅助功能
 
 RDTools 内置 AI 助手，贯穿需求到交付的全流程，帮助团队提升效率。
 
@@ -260,7 +331,7 @@ AI 生成的所有内容均采用 SSE（Server-Sent Events）流式传输，内�
 
 ---
 
-## 四、数据分析与报表
+## 五、数据分析与报表
 
 ### 4.1 冲刺报表
 
@@ -345,9 +416,9 @@ AI 生成的所有内容均采用 SSE（Server-Sent Events）流式传输，内�
 
 ---
 
-## 五、第三方集成
+## 六、第三方集成
 
-### 5.1 集成管理
+### 6.1 集成管理
 
 访问 `/#/integrations` 查看和管理所有第三方集成。
 
@@ -374,7 +445,49 @@ AI 生成的所有内容均采用 SSE（Server-Sent Events）流式传输，内�
 [截图: 集成管理页面 — 显示已配置的集成列表]
 ```
 
-### 5.2 出站 Webhook
+### 6.2 Coding Agent（ACP 编码代理）
+
+RDTools 支持通过 **Agent Client Protocol (ACP)** 直接调用外部编码代理（如 Claude Code、Codex CLI）在项目仓库中编写代码，实现"描述需求 → 自动改代码 → 审查 diff"的闭环。
+
+**适用场景**
+- 将一条需求/工作项交给编码代理自动实现
+- 让代理在隔离工作区中完成修改，再人工 review 后合入
+
+**前置配置**
+
+1. 在 `backend/config.yaml` 的 `code_agent` 段启用功能并配置可用的 agent：
+   ```yaml
+   code_agent:
+     enabled: true
+     default_agent: "claude-code"
+     agents:
+       claude-code:
+         transport: "stdio"
+         command: "claude"        # 或 agent 可执行文件路径
+         args: ["--acp"]
+         enabled: true
+   ```
+2. 为项目仓库配置代码来源之一：
+   - **本地目录**：在仓库设置中填写 `local_path`，代理直接在该目录工作（适合本地开发）。
+   - **远程仓库**：填写 GitHub/GitLab `url` + `default_branch`，系统会为每次运行自动做浅克隆到隔离工作区。
+
+**使用流程**
+1. `GET /api/v1/code-agent/agents` 确认可用代理。
+2. `POST /api/v1/code-agent/runs`，传 `repository_id` + `prompt`（编码任务描述）。接口立即返回 `run`，任务在后台执行。
+3. `GET /api/v1/code-agent/runs/{id}` 轮询运行状态与事件流（`progress` / `tool` / `message` / `diff` / `done`）。
+4. 完成后 `run.diff` 与 `run.changed_files` 给出相对基线修订的完整改动，供人工 review/合入。
+5. 长时间运行的任务可随时 `POST /api/v1/code-agent/runs/{id}/cancel` 终止。
+
+**长任务与安全**
+- 每次运行有独立超时（`timeout_seconds`，默认 1800s），超时自动转为 `timed_out`。
+- 运行在隔离工作区执行；完成后基于 `git diff` 捕获改动，**不自动提交/推送**，需人工合入。
+- 全部运行与事件落库审计（`coding_agent_runs` / `coding_agent_run_events`）。
+
+```
+[截图: Coding Agent 运行详情页 — 显示 prompt、事件流、最终 diff]
+```
+
+### 6.3 出站 Webhook
 
 1. 在集成页面点击 **出站 Webhook** 标签。
 2. 点击 **创建 Webhook**，填写目标 URL、请求方法和 Header。
@@ -390,7 +503,7 @@ AI 生成的所有内容均采用 SSE（Server-Sent Events）流式传输，内�
 [截图: 出站 Webhook 投递日志]
 ```
 
-### 5.3 IM 指令
+### 6.4 IM 指令
 
 在已集成的 IM 工具中，可通过以下快捷指令操作：
 
@@ -405,9 +518,9 @@ IM 机器人会返回操作结果和工作项链接，点击即可跳转到 RDTo
 
 ---
 
-## 六、协作与治理
+## 七、协作与治理
 
-### 6.1 文件附件
+### 7.1 文件附件
 
 1. 在工作项详情页、需求详情页或测试用例详情页，找到附件区域。
 2. 支持两种上传方式：
@@ -421,7 +534,7 @@ IM 机器人会返回操作结果和工作项链接，点击即可跳转到 RDTo
 [截图: 工作项附件区域 — 显示已上传的图片和文档卡片]
 ```
 
-### 6.2 通知偏好
+### 7.2 通知偏好
 
 1. 点击右上角头像，进入 **个人设置** → **通知偏好**。
 2. 勾选希望接收通知的事件类型：
@@ -439,7 +552,7 @@ IM 机器人会返回操作结果和工作项链接，点击即可跳转到 RDTo
 [截图: 通知偏好设置页面]
 ```
 
-### 6.3 审计日志（管理员）
+### 7.3 审计日志（管理员）
 
 > **注意**：审计日志功能仅限管理员角色访问。
 

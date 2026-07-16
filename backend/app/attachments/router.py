@@ -2,15 +2,18 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status, Query
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.attachments.schemas import AttachmentResponse
+from app.attachments.permissions import resolve_attachment_project_id
 from app.attachments.service import StorageService
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.attachment import Attachment
 from app.models.user import User
 
@@ -25,6 +28,11 @@ async def upload_attachment(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    project_id = await resolve_attachment_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.attachments, PermissionAction.create,
+    )
     if not file.filename:
         raise HTTPException(status_code=400, detail="文件名不能为空")
 
@@ -37,7 +45,7 @@ async def upload_attachment(
         entity_type=entity_type,
         entity_id=entity_id,
         uploaded_by=current_user.id,
-        filename=file.filename,
+        filename=__import__("pathlib").Path(file.filename).name,
         content_type=file.content_type or "application/octet-stream",
         file_size=file_size,
         storage_path=storage_path,
@@ -57,6 +65,13 @@ async def download_attachment(
     attachment = await db.get(Attachment, attachment_id)
     if not attachment:
         raise HTTPException(status_code=404, detail="附件不存在")
+    project_id = await resolve_attachment_project_id(
+        db, attachment.entity_type, attachment.entity_id
+    )
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.attachments, PermissionAction.view,
+    )
 
     from pathlib import Path
 
@@ -68,6 +83,7 @@ async def download_attachment(
         path=str(path),
         filename=attachment.filename,
         media_type=attachment.content_type,
+        content_disposition_type="attachment",
     )
 
 
@@ -78,6 +94,11 @@ async def list_attachments(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    project_id = await resolve_attachment_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.attachments, PermissionAction.view,
+    )
     result = await db.execute(
         select(Attachment)
         .where(Attachment.entity_type == entity_type, Attachment.entity_id == entity_id)
@@ -96,6 +117,13 @@ async def delete_attachment(
     if not attachment:
         raise HTTPException(status_code=404, detail="附件不存在")
 
+    project_id = await resolve_attachment_project_id(
+        db, attachment.entity_type, attachment.entity_id
+    )
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.attachments, PermissionAction.delete,
+    )
     if attachment.uploaded_by != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="只能删除自己上传的附件")
 

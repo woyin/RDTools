@@ -1,18 +1,23 @@
 """RDTools API - Main application entry point."""
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.activity.router import router as activities_router
+from app.admin_users.router import router as admin_users_router
 from app.attachments.router import router as attachments_router
 from app.audit_logs.router import router as audit_logs_router
 from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
 from app.ai_sdlc.router import router as ai_sdlc_router
+from app.code_agent.router import router as code_agent_router
 from app.analytics.router import router as analytics_router
 from app.events.router import router as events_router
 from app.metrics.router import router as metrics_router
@@ -71,6 +76,10 @@ from app.reports.router import router as reports_router
 from app.sprint_reports.router import router as sprint_reports_router
 from app.workflows.router import router as workflows_router
 from app.risks.router import router as risks_router
+from app.pm_assessment.router import router as pm_assessment_router
+from app.gantt_chart.router import router as gantt_chart_router
+from app.lean_kanban.router import router as lean_kanban_router
+from app.five_whys.router import router as five_whys_router
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -99,8 +108,38 @@ async def lifespan(app: FastAPI):
     )
 
     logger.info("RDTools API started")
+
+    # Start background scheduler for daily jobs
+    scheduler_task = asyncio.create_task(_run_scheduler_loop())
+
     yield
+
+    scheduler_task.cancel()
+    try:
+        await scheduler_task
+    except asyncio.CancelledError:
+        pass
+
     logger.info("RDTools API shutting down")
+    await engine.dispose()
+
+
+async def _run_scheduler_loop() -> None:
+    """Run daily scheduler jobs. Executes every 24h, handles errors internally."""
+    from app.scheduler.ai_health import run_daily_health_analysis
+    from app.scheduler.snapshot import take_daily_snapshots
+
+    # Run once shortly after startup, then every 24h
+    while True:
+        try:
+            await asyncio.sleep(60)  # grace period after startup
+            await take_daily_snapshots()
+            await run_daily_health_analysis()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Scheduler job failed")
+        await asyncio.sleep(86400)  # 24h
 
 
 app = FastAPI(
@@ -125,9 +164,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.app.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
+
+# GZip compression for API responses (minimum size threshold)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Rate limiting middleware
 app.add_middleware(RateLimitMiddleware)
@@ -135,6 +177,7 @@ app.add_middleware(RateLimitMiddleware)
 API_PREFIX = "/api/v1"
 
 app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(admin_users_router, prefix=API_PREFIX)
 app.include_router(analytics_router, prefix=API_PREFIX)
 app.include_router(approvals_router, prefix=API_PREFIX)
 app.include_router(automations_router, prefix=API_PREFIX)
@@ -154,6 +197,7 @@ app.include_router(releases_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)
 app.include_router(ai_sdlc_router, prefix=API_PREFIX)
 app.include_router(ai_agents_router, prefix=API_PREFIX)
+app.include_router(code_agent_router, prefix=API_PREFIX)
 app.include_router(comments_router, prefix=API_PREFIX)
 app.include_router(activities_router, prefix=API_PREFIX)
 app.include_router(teams_router, prefix=API_PREFIX)
@@ -172,6 +216,10 @@ app.include_router(defect_analysis_router, prefix=API_PREFIX)
 app.include_router(dashboards_router, prefix=API_PREFIX)
 app.include_router(reports_router, prefix=API_PREFIX)
 app.include_router(risks_router, prefix=API_PREFIX)
+app.include_router(pm_assessment_router, prefix=API_PREFIX)
+app.include_router(gantt_chart_router, prefix=API_PREFIX)
+app.include_router(lean_kanban_router, prefix=API_PREFIX)
+app.include_router(five_whys_router, prefix=API_PREFIX)
 app.include_router(integrations_router, prefix=API_PREFIX)
 app.include_router(git_integration_router, prefix=API_PREFIX)
 app.include_router(ci_integration_router, prefix=API_PREFIX)
@@ -222,11 +270,7 @@ async def readiness_check():
         health_data = await check_health(session)
 
     status_code = 200 if health_data["status"] == "ok" else 503
-    return Response(
-        content=str(health_data),
-        status_code=status_code,
-        media_type="application/json",
-    )
+    return JSONResponse(content=health_data, status_code=status_code)
 
 
 @app.get("/metrics")

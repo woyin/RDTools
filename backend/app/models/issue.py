@@ -71,22 +71,22 @@ class Issue(BaseModelMixin, Base):
     ai_triage: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True
+        GUID(), ForeignKey("requirements.id"), nullable=True, index=True
     )
     sprint_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("sprints.id"), nullable=True
+        GUID(), ForeignKey("sprints.id"), nullable=True, index=True
     )
     test_case_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("test_cases.id"), nullable=True
+        GUID(), ForeignKey("test_cases.id"), nullable=True, index=True
     )
     release_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("releases.id"), nullable=True
+        GUID(), ForeignKey("releases.id"), nullable=True, index=True
     )
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
     reporter_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
 
     assignee = relationship("User", foreign_keys=[assignee_id], lazy="selectin")

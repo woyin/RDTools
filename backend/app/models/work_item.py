@@ -86,7 +86,8 @@ class WorkItem(BaseModelMixin, Base):
     status: Mapped[str] = mapped_column(String(50), default=WorkItemStatus.needs_triage.value, index=True)
     priority: Mapped[str] = mapped_column(String(50), default=WorkItemPriority.medium.value, index=True)
     owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
-    reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True)
+    reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
+    reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     acceptance_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     risk: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -121,7 +122,7 @@ class IntakeSource(BaseModelMixin, Base):
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
     source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    created_by_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     ai_suggestion: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     work_item: Mapped["WorkItem | None"] = relationship(back_populates="intake_sources", lazy="selectin")

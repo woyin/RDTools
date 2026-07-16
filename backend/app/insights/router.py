@@ -2,12 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.insights.schemas import DeliveryInsightsResponse
 from app.models.release import Release, ReleaseItem
 from app.models.test_run import TestRunResult, TestRunResultStatus
@@ -45,6 +47,10 @@ async def delivery_insights(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if project_id:
+        await ensure_project_permission(
+            db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+        )
     base = _scoped_work_item_query(portfolio_id, team_id, project_id)
     backlog_count = await _count(
         db,

@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outbound_webhook import OutboundWebhook, WebhookDeliveryLog
+from app.outbound_webhooks.security import validate_webhook_url
 
 from app.core.observability.logging import get_logger
 
@@ -48,6 +49,7 @@ class OutboundWebhookService:
         payload: dict,
     ) -> WebhookDeliveryLog:
         """Deliver a webhook with retry logic (max 3 attempts)."""
+        await validate_webhook_url(webhook.url)
         payload_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
         headers = {"Content-Type": "application/json"}
@@ -69,7 +71,7 @@ class OutboundWebhookService:
         success = False
         attempts = 0
 
-        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS, follow_redirects=False) as client:
             for attempt in range(1, _MAX_ATTEMPTS + 1):
                 attempts = attempt
                 try:

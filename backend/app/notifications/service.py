@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from app.core.observability.logging import get_logger
+from app.core.outbound_http import validate_outbound_url
 
 logger = get_logger("app.notifications.service")
 
@@ -95,10 +96,13 @@ async def _deliver_http_notification(
 
     payload = _build_http_payload(notification, channel)
     try:
-        async with httpx.AsyncClient(timeout=HTTP_DELIVERY_TIMEOUT_SECONDS) as client:
+        await validate_outbound_url(channel.target)
+        async with httpx.AsyncClient(
+            timeout=HTTP_DELIVERY_TIMEOUT_SECONDS, follow_redirects=False
+        ) as client:
             response = await client.post(channel.target, json=payload)
             response.raise_for_status()
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, ValueError) as exc:
         _mark_failed(notification, f"{channel.channel_type} delivery failed: {exc}")
         return
 

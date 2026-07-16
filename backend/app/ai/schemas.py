@@ -1,5 +1,6 @@
 """AI Pydantic schemas."""
 
+import enum
 from typing import Any
 
 from pydantic import BaseModel
@@ -140,6 +141,7 @@ class SmartAssignmentRequest(BaseModel):
 
 
 class TestFailureAnalysisRequest(BaseModel):
+    __test__ = False
     test_output: str
     test_name: str = ""
 
@@ -175,3 +177,113 @@ class CodeTraceabilityRequest(BaseModel):
 class SemanticSearchRequest(BaseModel):
     query: str
     candidates: list[dict] = []
+
+
+class SummarizeRequest(BaseModel):
+    text: str
+    max_length: str = "medium"  # short, medium, detailed
+
+
+class SummarizeResponse(BaseModel):
+    summary: str
+    key_points: list[str]
+
+
+class AssistAction(str, enum.Enum):
+    improve = "improve"
+    simplify = "simplify"
+    translate_en = "translate_en"
+    translate_zh = "translate_zh"
+    generate = "generate"
+    fix_grammar = "fix_grammar"
+    make_formal = "make_formal"
+    make_friendly = "make_friendly"
+
+
+class AssistRequest(BaseModel):
+    text: str
+    action: AssistAction
+    context: str | None = None
+
+
+class AssistResponse(BaseModel):
+    result: str
+
+
+# ==================================================================
+# Phase 3: Evolution - Insight, Sprint Intelligence, NL Query, Release Intelligence
+# ==================================================================
+
+
+class CrossDomainInsightRequest(BaseModel):
+    project_id: str
+
+
+class ProactiveRiskScanRequest(BaseModel):
+    project_id: str
+
+
+class ProjectHealthScoreRequest(BaseModel):
+    project_id: str
+
+
+class TrendAnalysisRequest(BaseModel):
+    project_id: str
+
+
+class PredictSprintCompletionRequest(BaseModel):
+    sprint_id: str
+
+
+class RecommendSprintItemsRequest(BaseModel):
+    project_id: str
+    sprint_goal: str = ""
+    capacity_points: float = 0
+
+
+class SprintRetrospectiveRequest(BaseModel):
+    sprint_id: str
+
+
+class VelocityAnalysisRequest(BaseModel):
+    project_id: str
+    sprint_count: int = 6
+
+
+class SprintBurndownPredictionRequest(BaseModel):
+    sprint_id: str
+
+
+class NLQueryRequest(BaseModel):
+    query: str
+    project_id: str | None = None
+
+
+class SuggestFiltersRequest(BaseModel):
+    query_context: str
+
+
+class ExplainResultsRequest(BaseModel):
+    query: str
+    results: list[dict] = []
+
+
+class ReleaseReadinessScoreRequest(BaseModel):
+    release_id: str
+
+
+class ReleaseBlockersRequest(BaseModel):
+    release_id: str
+
+
+class ReleaseRiskAssessmentRequest(BaseModel):
+    release_id: str
+
+
+class WorkflowBottleneckRequest(BaseModel):
+    project_id: str
+
+
+class WorkflowAutomationRequest(BaseModel):
+    project_id: str
+    existing_rules: str = "[]"

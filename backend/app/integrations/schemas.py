@@ -9,6 +9,19 @@ from pydantic import BaseModel, field_validator
 
 from app.models.integration import IntegrationType
 
+_SENSITIVE_CONFIG_KEYS = {"token", "secret", "password", "api_key", "client_secret", "private_key"}
+
+
+def _redact_config(value: Any, key: str = "") -> Any:
+    if key.lower() in _SENSITIVE_CONFIG_KEYS and value:
+        return "***"
+    if isinstance(value, dict):
+        return {k: _redact_config(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_config(item) for item in value]
+    return value
+
+
 
 class IntegrationCreate(BaseModel):
     project_id: uuid.UUID
@@ -43,7 +56,6 @@ class IntegrationResponse(BaseModel):
     integration_type: str
     name: str
     enabled: bool
-    webhook_token: str
     last_sync_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
@@ -55,9 +67,14 @@ class IntegrationResponse(BaseModel):
     @classmethod
     def parse_config(cls, v: Any) -> dict[str, Any] | None:
         if isinstance(v, str):
-            return json.loads(v)
-        return v
+            v = json.loads(v)
+        if not isinstance(v, dict):
+            return v
+        return _redact_config(v)
 
+
+class IntegrationCreateResponse(IntegrationResponse):
+    webhook_token: str
 
 class IntegrationEventResponse(BaseModel):
     id: uuid.UUID
@@ -83,5 +100,6 @@ class IntegrationEventResponse(BaseModel):
 
 
 class IntegrationTestRequest(BaseModel):
+    project_id: uuid.UUID
     integration_type: IntegrationType
     config: dict[str, Any]

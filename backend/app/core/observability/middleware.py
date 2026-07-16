@@ -23,6 +23,7 @@ from app.core.observability.logging import (
     get_request_id,
     set_user_id,
 )
+from app.core.config import get_settings
 from app.core.observability.metrics import metrics_collector
 
 
@@ -187,16 +188,16 @@ class ExceptionTrackingMiddleware(BaseHTTPMiddleware):
                 },
             )
 
-            # Return structured error response
-            return JSONResponse(
-                status_code=500,
-                content={
-                    "error": "Internal server error",
-                    "message": str(exc) if str(exc) else "An unexpected error occurred",
-                    "type": exception_type,
-                    "request_id": get_request_id(),
-                },
-            )
+            # Return structured error response — hide details in production
+            is_prod = get_settings().app.is_production
+            body = {
+                "error": "Internal server error",
+                "message": "An unexpected error occurred" if is_prod else (str(exc) or "An unexpected error occurred"),
+                "request_id": get_request_id(),
+            }
+            if not is_prod:
+                body["type"] = exception_type
+            return JSONResponse(status_code=500, content=body)
 
 
 class UserContextMiddleware(BaseHTTPMiddleware):

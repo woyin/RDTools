@@ -2,12 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.user import User
 from app.sprints.schemas import (
@@ -28,11 +30,17 @@ router = APIRouter(prefix="/sprints", tags=["迭代管理"])
 @router.get("/", response_model=list[SprintResponse])
 async def list_sprints(
     project_id: uuid.UUID | None = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if project_id is None:
+        raise HTTPException(status_code=400, detail="project_id 必填")
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.sprints, PermissionAction.view,
+    )
     query = select(Sprint)
     if project_id:
         query = query.where(Sprint.project_id == project_id)
@@ -51,6 +59,18 @@ async def get_sprint(
     sprint = result.scalar_one_or_none()
     if not sprint:
         raise HTTPException(status_code=404, detail="迭代不存在")
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.delete,
+    )
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.edit,
+    )
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.view,
+    )
     return sprint
 
 
@@ -60,6 +80,10 @@ async def create_sprint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, data.project_id,
+        PermissionResource.sprints, PermissionAction.create,
+    )
     sprint = Sprint(**data.model_dump())
     db.add(sprint)
     await db.flush()
@@ -117,10 +141,11 @@ async def add_sprint_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Sprint).where(Sprint.id == sprint_id))
-    if not result.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="迭代不存在")
-
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.edit,
+    )
     item = SprintItem(sprint_id=sprint_id, **data.model_dump())
     db.add(item)
     await db.flush()
@@ -134,6 +159,11 @@ async def list_sprint_items(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.view,
+    )
     result = await db.execute(
         select(SprintItem).where(SprintItem.sprint_id == sprint_id)
     )
@@ -148,6 +178,11 @@ async def update_sprint_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.edit,
+    )
     result = await db.execute(
         select(SprintItem).where(
             SprintItem.id == item_id, SprintItem.sprint_id == sprint_id
@@ -173,6 +208,11 @@ async def remove_sprint_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.delete,
+    )
     result = await db.execute(
         select(SprintItem).where(
             SprintItem.id == item_id, SprintItem.sprint_id == sprint_id
@@ -193,6 +233,11 @@ async def get_board(
     current_user: User = Depends(get_current_user),
 ):
     """Kanban board view: items grouped by status."""
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.view,
+    )
     result = await db.execute(
         select(SprintItem).where(SprintItem.sprint_id == sprint_id)
     )
@@ -203,3 +248,10 @@ async def get_board(
         board[item.status].append(SprintItemResponse.model_validate(item))
 
     return {"sprint_id": sprint_id, "board": board}
+
+
+async def _load_sprint(db: AsyncSession, sprint_id: uuid.UUID) -> Sprint:
+    sprint = await db.get(Sprint, sprint_id)
+    if not sprint:
+        raise HTTPException(status_code=404, detail="迭代不存在")
+    return sprint

@@ -3,13 +3,15 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.models.custom_field import CustomField, CustomFieldValue
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.custom_fields.schemas import (
     CustomFieldCreate,
@@ -73,6 +75,9 @@ async def list_custom_fields(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(CustomField)
         .where(CustomField.project_id == project_id)
@@ -87,6 +92,9 @@ async def create_custom_field(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, data.project_id, PermissionResource.projects, PermissionAction.administer
+    )
     # Check for duplicate field_key within project
     existing = await db.execute(
         select(CustomField).where(
@@ -124,6 +132,9 @@ async def update_custom_field(
     field = result.scalar_one_or_none()
     if not field:
         raise HTTPException(status_code=404, detail="自定义字段不存在")
+    await ensure_project_permission(
+        db, current_user, field.project_id, PermissionResource.projects, PermissionAction.administer
+    )
     update_data = data.model_dump(exclude_unset=True)
     if "field_type" in update_data and update_data["field_type"] is not None:
         update_data["field_type"] = update_data["field_type"].value
@@ -146,6 +157,9 @@ async def delete_custom_field(
     field = result.scalar_one_or_none()
     if not field:
         raise HTTPException(status_code=404, detail="自定义字段不存在")
+    await ensure_project_permission(
+        db, current_user, field.project_id, PermissionResource.projects, PermissionAction.administer
+    )
     await db.delete(field)
     await db.flush()
     return None

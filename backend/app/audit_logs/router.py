@@ -1,6 +1,7 @@
 """Audit log router — read-only, admin access required."""
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -29,14 +30,16 @@ async def list_audit_logs(
     entity_type: str | None = Query(None),
     entity_id: str | None = Query(None),
     user_id: uuid.UUID | None = Query(None),
-    date_from: str | None = Query(None),
-    date_to: str | None = Query(None),
+    date_from: datetime | None = Query(None),
+    date_to: datetime | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     _ensure_admin(current_user)
 
-    stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
+    stmt = select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
 
     if action:
         stmt = stmt.where(AuditLog.action == action)
@@ -47,14 +50,11 @@ async def list_audit_logs(
     if user_id:
         stmt = stmt.where(AuditLog.user_id == user_id)
     if date_from:
-        from datetime import datetime
-
-        stmt = stmt.where(AuditLog.created_at >= datetime.fromisoformat(date_from))
+        stmt = stmt.where(AuditLog.created_at >= date_from)
     if date_to:
-        from datetime import datetime
+        stmt = stmt.where(AuditLog.created_at <= date_to)
 
-        stmt = stmt.where(AuditLog.created_at <= datetime.fromisoformat(date_to))
-
+    stmt = stmt.offset(offset).limit(limit)
     result = await db.execute(stmt)
     return result.scalars().all()
 

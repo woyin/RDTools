@@ -98,3 +98,47 @@ class TestWorkItemService:
 
     def test_same_status_transition_is_allowed(self):
         ensure_status_transition("needs_triage", "needs_triage")
+
+def test_production_settings_reject_insecure_defaults():
+    with pytest.raises(ValueError, match="Unsafe production configuration"):
+        Settings(app={"environment": "production"})
+
+
+def test_production_settings_accept_explicit_safe_values():
+    settings = Settings(
+        app={
+            "environment": "production",
+            "debug": False,
+            "secret_key": "a" * 32,
+            "cors_origins": ["https://rdtools.example.com"],
+        },
+        auth={"jwt_secret": "b" * 32, "allow_registration": False},
+        database={"url": "postgresql+asyncpg://user:pass@db/rdtools"},
+    )
+    assert settings.app.is_production
+
+
+def test_environment_overrides_yaml(monkeypatch):
+    monkeypatch.setenv("RDTOOLS_APP__NAME", "RDTools From Environment")
+    monkeypatch.setenv("RDTOOLS_DATABASE__URL", "sqlite+aiosqlite:///env-override.db")
+    settings = Settings.from_yaml()
+    assert settings.app.name == "RDTools From Environment"
+    assert settings.database.url.endswith("env-override.db")
+
+
+def test_password_hash_supports_long_unicode_passwords():
+    from app.core.security import get_password_hash, verify_password
+
+    password = "VeryLongPassword!123" + "研发" * 50
+    hashed = get_password_hash(password)
+    assert hashed.startswith("$rdtools$")
+    assert verify_password(password, hashed)
+    assert not verify_password(password + "x", hashed)
+
+
+def test_password_verification_accepts_legacy_bcrypt_hash():
+    import bcrypt
+    from app.core.security import verify_password
+
+    legacy = bcrypt.hashpw(b"LegacyPassword!123", bcrypt.gensalt()).decode("ascii")
+    assert verify_password("LegacyPassword!123", legacy)

@@ -14,6 +14,7 @@ from app.models.base import BaseModelMixin
 
 
 class PermissionResource(str, enum.Enum):
+    projects = "projects"
     requirements = "requirements"
     processes = "processes"
     issues = "issues"
@@ -22,6 +23,15 @@ class PermissionResource(str, enum.Enum):
     approvals = "approvals"
     analytics = "analytics"
     settings = "settings"
+    attachments = "attachments"
+    integrations = "integrations"
+    work_items = "work_items"
+    sprints = "sprints"
+    comments = "comments"
+    interactions = "interactions"
+    dashboards = "dashboards"
+    repositories = "repositories"
+    code_agent = "code_agent"
 
 
 class PermissionAction(str, enum.Enum):

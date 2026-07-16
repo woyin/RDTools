@@ -8,11 +8,11 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from app.ai.providers.base import AIProvider
+from app.core.config import get_settings
 from app.core.observability.logging import get_logger
 from app.core.observability.metrics import metrics_collector
 
 logger = get_logger("app.ai.providers.openai")
-from app.core.config import get_settings
 
 
 class OpenAIProvider(AIProvider):
@@ -22,6 +22,7 @@ class OpenAIProvider(AIProvider):
         self.client = AsyncOpenAI(
             api_key=provider_cfg.api_key,
             base_url=provider_cfg.api_base,
+            timeout=120.0,
         )
         self.model = provider_cfg.model
 
@@ -89,4 +90,28 @@ class OpenAIProvider(AIProvider):
             duration = time.perf_counter() - t0
             metrics_collector.ai_request_duration_seconds.observe(
                 duration, provider="openai", operation="stream_completion",
+            )
+
+    async def embedding(self, text: str, **kwargs) -> list[float]:
+        t0 = time.perf_counter()
+        try:
+            response = await self.client.embeddings.create(
+                model=kwargs.get("model", "text-embedding-3-small"),
+                input=text,
+            )
+            vec = response.data[0].embedding
+            metrics_collector.ai_requests_total.inc(
+                provider="openai", operation="embedding", status="success",
+            )
+            return vec
+        except Exception as exc:
+            metrics_collector.ai_requests_total.inc(
+                provider="openai", operation="embedding", status="error",
+            )
+            logger.error("OpenAI embedding failed: %s", exc)
+            raise
+        finally:
+            duration = time.perf_counter() - t0
+            metrics_collector.ai_request_duration_seconds.observe(
+                duration, provider="openai", operation="embedding",
             )

@@ -6,7 +6,7 @@ import uuid
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -19,6 +19,9 @@ if TYPE_CHECKING:
 
 class ActivityLog(BaseModelMixin, Base):
     __tablename__ = "activity_logs"
+    __table_args__ = (
+        Index("ix_activity_logs_project_created", "project_id", "created_at"),
+    )
 
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=True, index=True

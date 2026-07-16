@@ -20,6 +20,8 @@ if _is_sqlite:
 else:
     _engine_kwargs["pool_size"] = settings.database.pool_size
     _engine_kwargs["max_overflow"] = settings.database.max_overflow
+    _engine_kwargs["pool_pre_ping"] = settings.database.pool_pre_ping
+    _engine_kwargs["pool_recycle"] = settings.database.pool_recycle
 
 engine = create_async_engine(settings.database.url, **_engine_kwargs)
 
@@ -45,7 +47,9 @@ class Base(DeclarativeBase):
 
 
 async def init_db() -> None:
-    """Create all tables (used for SQLite dev/testing)."""
+    """Create tables only for SQLite development; production uses Alembic."""
+    if not _is_sqlite:
+        return
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

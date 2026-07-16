@@ -103,11 +103,11 @@ async def get_project_role(
     db: AsyncSession,
     user: User,
     project_id: uuid.UUID | None,
-) -> str:
+) -> str | None:
     if user.role == UserRole.admin.value:
         return MemberRole.owner.value
     if not project_id:
-        return MemberRole.viewer.value
+        return None
 
     owner_result = await db.execute(
         select(Project).where(Project.id == project_id, Project.owner_id == user.id)
@@ -124,7 +124,7 @@ async def get_project_role(
     member = member_result.scalar_one_or_none()
     if member:
         return member.role
-    return MemberRole.viewer.value
+    return None
 
 
 async def ensure_project_permission(
@@ -137,6 +137,11 @@ async def ensure_project_permission(
     role = await get_project_role(db, user, project_id)
     if role == MemberRole.owner.value:
         return
+    if role is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="当前用户不是项目成员",
+        )
 
     permission_result = await db.execute(
         select(RolePermission).where(

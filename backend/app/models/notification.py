@@ -66,10 +66,10 @@ class Notification(BaseModelMixin, Base):
         GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     channel_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("notification_channels.id"), nullable=True
+        GUID(), ForeignKey("notification_channels.id"), nullable=True, index=True
     )
     recipient_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)

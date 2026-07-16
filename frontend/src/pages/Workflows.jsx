@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GitPullRequestArrow, Plus, ShieldCheck, ToggleLeft, ToggleRight } from 'lucide-react';
 import { projectsApi, workflowsApi } from '../api/client';
+import WorkflowGraph from '../components/WorkflowGraph';
 
 const mockProjects = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
 
 const entityLabels = {
   requirement: '需求',
   issue: 'Issue',
+  work_item: '工作项',
   test_run: '测试运行',
   release: '发布',
   approval: '审批',
@@ -42,6 +44,7 @@ export default function Workflows() {
   const [selectedProjectId, setSelectedProjectId] = useState(mockProjects[0].id);
   const [entityType, setEntityType] = useState('issue');
   const [transitions, setTransitions] = useState(mockTransitions);
+  const [graph, setGraph] = useState(null);
   const [loadingTemplate, setLoadingTemplate] = useState(false);
 
   useEffect(() => {
@@ -72,6 +75,22 @@ export default function Workflows() {
     };
     loadTransitions();
   }, [selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) return;
+    const loadGraph = async () => {
+      try {
+        const res = await workflowsApi.graph({
+          project_id: selectedProjectId,
+          entity_type: entityType,
+        });
+        setGraph(res.data);
+      } catch {
+        setGraph(null);
+      }
+    };
+    loadGraph();
+  }, [selectedProjectId, entityType, transitions]);
 
   const filtered = useMemo(
     () => transitions.filter((transition) => transition.entity_type === entityType),
@@ -172,6 +191,8 @@ export default function Workflows() {
           </button>
         ))}
       </div>
+
+      <WorkflowGraph graph={graph} />
 
       <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
         <div className="p-4 border-b border-gray-100">

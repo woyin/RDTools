@@ -4,9 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import yaml
-from pydantic import BaseModel
-from pydantic_settings import BaseSettings
+from pydantic import BaseModel, model_validator
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    YamlConfigSettingsSource,
+)
 
 
 class MicrosoftAuthConfig(BaseModel):
@@ -42,6 +45,7 @@ class AuthConfig(BaseModel):
     jwt_secret: str = "change-this-to-a-secure-jwt-secret"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
+    allow_registration: bool = True
 
 
 class DatabaseConfig(BaseModel):
@@ -49,6 +53,8 @@ class DatabaseConfig(BaseModel):
     echo: bool = False
     pool_size: int = 10
     max_overflow: int = 20
+    pool_pre_ping: bool = True
+    pool_recycle: int = 3600
 
 
 class OpenAIProviderConfig(BaseModel):
@@ -86,6 +92,35 @@ class AIConfig(BaseModel):
     providers: AIProvidersConfig = AIProvidersConfig()
 
 
+class ACPAgentConfig(BaseModel):
+    """One reachable coding agent reachable via the Agent Client Protocol."""
+    name: str = "claude-code"
+    transport: str = "stdio"  # "stdio" | "sse"
+    # stdio transport: command + args to launch the agent process.
+    command: str = "claude"
+    args: list[str] = []
+    env: dict[str, str] = {}
+    # sse transport: base URL of an already-running agent server.
+    url: str = ""
+    # Cap hint (tokens) forwarded to the agent; 0 = let agent decide.
+    max_tokens: int = 0
+    enabled: bool = False
+
+
+class CodeAgentConfig(BaseModel):
+    """Configuration for invoking external coding agents (ACP)."""
+    enabled: bool = False
+    # Where cloned repositories / working copies live on the server.
+    workspace_root: str = "./code_agent_workspaces"
+    # Hard ceiling for a single coding-agent run (seconds).
+    default_timeout_seconds: int = 1800
+    # Named agents available for invocation.
+    agents: dict[str, ACPAgentConfig] = {
+        "claude-code": ACPAgentConfig()
+    }
+    default_agent: str = "claude-code"
+
+
 
 class ObservabilityConfig(BaseModel):
     """Configuration for observability features."""
@@ -105,6 +140,7 @@ class ObservabilityConfig(BaseModel):
 
 
 class AppConfig(BaseModel):
+    environment: str = "development"
     name: str = "RDTools"
     version: str = "0.1.0"
     debug: bool = True
@@ -112,27 +148,45 @@ class AppConfig(BaseModel):
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
     rate_limiting_enabled: bool = True
 
+    @property
+    def is_production(self) -> bool:
+        return self.environment.lower() == "production"
 
-def _load_yaml_config() -> dict[str, Any]:
-    config_path = Path(__file__).parent.parent.parent / "config.yaml"
-    if config_path.exists():
-        with open(config_path, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
-    return {}
 
+CONFIG_PATH = Path(__file__).parent.parent.parent / "config.yaml"
 
 class Settings(BaseSettings):
     app: AppConfig = AppConfig()
     database: DatabaseConfig = DatabaseConfig()
     auth: AuthConfig = AuthConfig()
     ai: AIConfig = AIConfig()
+    code_agent: CodeAgentConfig = CodeAgentConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
 
     model_config = {
         "env_prefix": "RDTOOLS_",
         "env_nested_delimiter": "__",
         "extra": "allow",
+        "yaml_file": CONFIG_PATH,
+        "yaml_file_encoding": "utf-8",
     }
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            YamlConfigSettingsSource(settings_cls),
+            file_secret_settings,
+        )
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -140,10 +194,30 @@ class Settings(BaseSettings):
             k: v for k, v in kwargs.items() if k not in type(self).model_fields
         }
 
+    @model_validator(mode="after")
+    def validate_production_safety(self) -> "Settings":
+        if not self.app.is_production:
+            return self
+        errors = []
+        if self.app.debug:
+            errors.append("app.debug must be false")
+        if self.app.secret_key == "change-this-to-a-secure-random-string" or len(self.app.secret_key) < 32:
+            errors.append("app.secret_key must be changed and contain at least 32 characters")
+        if self.auth.jwt_secret == "change-this-to-a-secure-jwt-secret" or len(self.auth.jwt_secret) < 32:
+            errors.append("auth.jwt_secret must be changed and contain at least 32 characters")
+        if self.database.url.startswith("sqlite"):
+            errors.append("database.url must use PostgreSQL")
+        if self.auth.allow_registration:
+            errors.append("auth.allow_registration must be false")
+        if not self.app.cors_origins or any(origin == "*" or "localhost" in origin for origin in self.app.cors_origins):
+            errors.append("app.cors_origins must contain explicit production origins")
+        if errors:
+            raise ValueError("Unsafe production configuration: " + "; ".join(errors))
+        return self
+
     @classmethod
     def from_yaml(cls) -> "Settings":
-        yaml_data = _load_yaml_config()
-        return cls(**yaml_data)
+        return cls()
 
 
 @lru_cache

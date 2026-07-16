@@ -12,6 +12,7 @@ class SearchRequest(BaseModel):
     project_id: uuid.UUID | None = None
     limit: int = 50
     offset: int = 0
+    search_type: str = "keyword"  # keyword, semantic, hybrid
 
 
 class SearchResultItem(BaseModel):

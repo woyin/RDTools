@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { LayoutDashboard, Plus, Trash2, Settings, X } from 'lucide-react';
-import { dashboardsApi, sprintReportsApi, defectAnalysisApi, insightsApi } from '../api/client';
+import { dashboardsApi } from '../api/client';
 import ChartWidget from '../components/charts/ChartWidget';
 import BurndownChart from '../components/charts/BurndownChart';
 import BurnupChart from '../components/charts/BurnupChart';

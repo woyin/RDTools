@@ -18,6 +18,7 @@ class LoginResponse(BaseModel):
     access_token: str | None = None
     token_type: str = "bearer"
     mfa_required: bool = False
+    must_change_password: bool = False
     pending_token: str | None = None
 
 
@@ -28,7 +29,7 @@ class TokenResponse(BaseModel):
 
 class UserCreate(BaseModel):
     username: str
-    email: str
+    email: EmailStr
     password: str
     full_name: str | None = None
     role: UserRole = UserRole.developer
@@ -52,6 +53,7 @@ class UserResponse(BaseModel):
     role: UserRole
     external_id: str | None = None
     mfa_enabled: bool = False
+    must_change_password: bool = False
     created_at: datetime
     updated_at: datetime
 

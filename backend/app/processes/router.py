@@ -2,14 +2,16 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.models.process import DevelopmentProcess, ProcessMethodology, ProcessStage
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.processes.schemas import (
     ProcessCreate,
@@ -63,6 +65,10 @@ async def list_processes(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if project_id:
+        await ensure_project_permission(
+            db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+        )
     query = select(DevelopmentProcess)
     if project_id:
         query = query.where(DevelopmentProcess.project_id == project_id)
@@ -114,6 +120,10 @@ async def create_process_from_template(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, data.project_id,
+        PermissionResource.processes, PermissionAction.edit,
+    )
     stages = PROCESS_TEMPLATES[data.methodology]
     process = DevelopmentProcess(
         project_id=data.project_id,

@@ -28,11 +28,11 @@ class Comment(BaseModelMixin, Base):
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     entity_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
     author_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("comments.id"), nullable=True
+        GUID(), ForeignKey("comments.id"), nullable=True, index=True
     )
 
     author: Mapped["User"] = relationship(lazy="selectin")

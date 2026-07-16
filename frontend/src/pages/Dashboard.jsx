@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FolderKanban, FileText, TestTube2, Zap, ArrowRight, Clock, Activity, Users, BookOpen, GitBranch, Plus } from 'lucide-react';
 import { projectsApi, requirementsApi, activitiesApi } from '../api/client';
+import { formatTime } from '../utils/format';
 
 const mockProjects = [
   { id: 1, name: '智能客服系统', key: 'ICS', status: '进行中', updated_at: '2024-01-15' },
@@ -92,17 +93,6 @@ export default function Dashboard() {
     { label: '管理迭代', icon: Zap, onClick: () => navigate('/sprints'), color: 'text-green-600 bg-green-50 hover:bg-green-100' },
     { label: '代码仓库', icon: GitBranch, onClick: () => navigate('/repos'), color: 'text-orange-600 bg-orange-50 hover:bg-orange-100' },
   ];
-
-  const formatTime = (dateStr) => {
-    const d = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now - d;
-    const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 60) return `${diffMin}分钟前`;
-    const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour}小时前`;
-    return d.toLocaleDateString('zh-CN');
-  };
 
   return (
     <div className="space-y-6">

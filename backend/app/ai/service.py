@@ -23,6 +23,10 @@ from app.ai.services.project_service import ProjectAIService
 from app.ai.services.mutating_service import MutatingAIService
 from app.ai.services.analysis_service import AnalysisAIService
 from app.ai.services.intelligence_service import IntelligenceAIService
+from app.ai.services.insight_service import InsightAIService
+from app.ai.services.sprint_intelligence_service import SprintIntelligenceService
+from app.ai.services.nl_query_service import NLQueryService
+from app.ai.services.release_intelligence_service import ReleaseIntelligenceService
 from app.core.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -76,7 +80,11 @@ class AIService(BaseAIService):
         self._mutating = MutatingAIService(provider=self.provider, db=db, current_user=current_user)
         self._analysis = AnalysisAIService(provider=self.provider, db=db, current_user=current_user)
         self._intelligence = IntelligenceAIService(provider=self.provider, db=db, current_user=current_user)
-        self._sub_services = [self._requirement, self._testing, self._project, self._mutating, self._analysis, self._intelligence]
+        self._insight = InsightAIService(provider=self.provider, db=db, current_user=current_user)
+        self._sprint_intel = SprintIntelligenceService(provider=self.provider, db=db, current_user=current_user)
+        self._nl_query = NLQueryService(provider=self.provider, db=db, current_user=current_user)
+        self._release_intel = ReleaseIntelligenceService(provider=self.provider, db=db, current_user=current_user)
+        self._sub_services = [self._requirement, self._testing, self._project, self._mutating, self._analysis, self._intelligence, self._insight, self._sprint_intel, self._nl_query, self._release_intel]
 
     @property
     def provider(self) -> AIProvider:
@@ -152,6 +160,39 @@ class AIService(BaseAIService):
     async def semantic_search(self, query: str, candidates: list[dict]): return await self._intelligence.semantic_search(query, candidates)
     async def chat(self, messages: list[dict[str, str]]): return await self._intelligence.chat(messages)
     async def draft_release_notes(self, context: str): return await self._intelligence.draft_release_notes(context)
+
+    # ==================================================================
+    # Cross-domain insight domain
+    # ==================================================================
+    async def cross_domain_insight(self, ctx_json: str): return await self._insight.cross_domain_insight(ctx_json)
+    async def proactive_risk_scan(self, metrics_json: str): return await self._insight.proactive_risk_scan(metrics_json)
+    async def project_health_score(self, ctx_json: str): return await self._insight.project_health_score(ctx_json)
+    async def trend_analysis(self, data_json: str): return await self._insight.trend_analysis(data_json)
+
+    # ==================================================================
+    # Sprint intelligence domain
+    # ==================================================================
+    async def predict_sprint_completion(self, ctx_json: str): return await self._sprint_intel.predict_sprint_completion(ctx_json)
+    async def recommend_sprint_items(self, backlog_json: str, capacity_json: str = "", sprint_goal: str = ""): return await self._sprint_intel.recommend_sprint_items(backlog_json, capacity_json, sprint_goal)
+    async def generate_sprint_retrospective(self, data_json: str): return await self._sprint_intel.generate_retrospective(data_json)
+    async def velocity_analysis(self, sprints_json: str): return await self._sprint_intel.velocity_analysis(sprints_json)
+    async def sprint_burndown_prediction(self, progress_json: str, total_points: int = 0): return await self._sprint_intel.sprint_burndown_prediction(progress_json, total_points)
+
+    # ==================================================================
+    # Natural language query domain
+    # ==================================================================
+    async def parse_nl_query(self, query: str, entities: str = ""): return await self._nl_query.parse_natural_language_query(query, entities)
+    async def suggest_filters(self, ctx: str): return await self._nl_query.suggest_filters(ctx)
+    async def explain_search_results(self, query: str, results_json: str): return await self._nl_query.explain_results(query, results_json)
+
+    # ==================================================================
+    # Release intelligence domain
+    # ==================================================================
+    async def release_readiness_score(self, ctx_json: str): return await self._release_intel.release_readiness_score(ctx_json)
+    async def identify_release_blockers(self, ctx_json: str): return await self._release_intel.identify_release_blockers(ctx_json)
+    async def release_risk_assessment(self, ctx_json: str): return await self._release_intel.release_risk_assessment(ctx_json)
+    async def workflow_bottleneck_analysis(self, metrics_json: str): return await self._release_intel.workflow_bottleneck_analysis(metrics_json)
+    async def suggest_workflow_automation(self, patterns_json: str, rules_json: str = "[]"): return await self._release_intel.suggest_automation_rules(patterns_json, rules_json)
 
 
     # ==================================================================

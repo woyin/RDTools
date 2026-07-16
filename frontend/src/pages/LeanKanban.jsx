@@ -1,0 +1,320 @@
+import { useEffect, useState, useCallback } from 'react';
+import {
+  AlertTriangle, BarChart3, Clock, Columns, Filter,
+  GripVertical, LayoutGrid, LineChart, Plus, RefreshCw,
+  Settings, X, AlertCircle, CheckCircle2, ArrowRight,
+  TrendingUp, Zap,
+} from 'lucide-react';
+import { projectsApi } from '../api/client';
+import api from '../api/client';
+
+const PRIORITY_BADGE = { critical: 'bg-red-100 text-red-700', high: 'bg-orange-100 text-orange-700', medium: 'bg-blue-100 text-blue-700', low: 'bg-gray-100 text-gray-600' };
+const PRIORITY_LABEL = { critical: 'P0', high: 'P1', medium: 'P2', low: 'P3' };
+
+export default function LeanKanban() {
+  const [projects, setProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [boards, setBoards] = useState([]);
+  const [activeBoard, setActiveBoard] = useState(null);
+  const [boardData, setBoardData] = useState(null);
+  const [metrics, setMetrics] = useState(null);
+  const [, setLoading] = useState(false);
+  const [showCreateBoard, setShowCreateBoard] = useState(false);
+  const [newBoardName, setNewBoardName] = useState('');
+  const [activeTab, setActiveTab] = useState('board');
+  const [moveMenuId, setMoveMenuId] = useState(null);
+
+  const loadProjects = useCallback(async () => {
+    try {
+      const res = await projectsApi.list();
+      setProjects(res.data || []);
+      if (res.data?.length) setSelectedProjectId((current) => current || res.data[0].id);
+    } catch { /* empty */ }
+  }, []);
+
+  const loadBoards = useCallback(async () => {
+    if (!selectedProjectId) return;
+    try {
+      const res = await api.get('/kanban/boards', { params: { project_id: selectedProjectId } });
+      const bds = res.data || [];
+      setBoards(bds);
+      if (bds.length) setActiveBoard((current) => current || bds[0].id);
+    } catch { setBoards([]); }
+  }, [selectedProjectId]);
+
+  const loadBoardData = useCallback(async () => {
+    if (!activeBoard) return;
+    setLoading(true);
+    try {
+      const res = await api.get(`/kanban/boards/${activeBoard}`);
+      setBoardData(res.data);
+    } catch { setBoardData(null); }
+    setLoading(false);
+  }, [activeBoard]);
+
+  const loadMetrics = useCallback(async () => {
+    if (!activeBoard) return;
+    try {
+      const res = await api.get(`/kanban/boards/${activeBoard}/metrics`);
+      setMetrics(res.data);
+    } catch { setMetrics(null); }
+  }, [activeBoard]);
+
+  useEffect(() => { loadProjects(); }, [loadProjects]);
+  useEffect(() => { if (selectedProjectId) loadBoards(); }, [selectedProjectId, loadBoards]);
+  useEffect(() => { if (activeBoard) { loadBoardData(); loadMetrics(); } }, [activeBoard, loadBoardData, loadMetrics]);
+
+  const handleCreateBoard = async () => {
+    if (!newBoardName) return;
+    try {
+      await api.post('/kanban/boards', { name: newBoardName, project_id: selectedProjectId });
+      setShowCreateBoard(false);
+      setNewBoardName('');
+      loadBoards();
+    } catch (err) { alert('创建失败: ' + err.message); }
+  };
+
+  const handleMoveCard = async (workItemId, toColumn) => {
+    if (!activeBoard) return;
+    try {
+      await api.post(`/kanban/boards/${activeBoard}/move`, { work_item_id: workItemId, to_column: toColumn });
+      loadBoardData();
+      loadMetrics();
+    } catch (err) { alert('移动失败: ' + (err.response?.data?.detail || err.message)); }
+    setMoveMenuId(null);
+  };
+
+  const columns = boardData?.columns || [];
+  const swimlanes = boardData?.swimlanes || [];
+  const items = boardData?.items || [];
+
+  const getItemsForColumn = (col, swimlane) => {
+    let filtered = items.filter(it => it.status === col.status_key);
+    if (swimlane) {
+      if (swimlane.filter_priority) filtered = filtered.filter(it => it.priority === swimlane.filter_priority);
+      if (swimlane.filter_type) filtered = filtered.filter(it => it.type === swimlane.filter_type);
+    }
+    return filtered;
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <LayoutGrid className="w-6 h-6 text-indigo-600" />
+          <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">精益看板</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <select value={selectedProjectId} onChange={e => setSelectedProjectId(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
+            <option value="">选择项目</option>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <select value={activeBoard || ''} onChange={e => setActiveBoard(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
+            <option value="">选择看板</option>
+            {boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+          <button onClick={() => setShowCreateBoard(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+            <Plus className="w-4 h-4" /> 新建看板
+          </button>
+          <button onClick={() => { loadBoardData(); loadMetrics(); }} className="p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"><RefreshCw className="w-4 h-4" /></button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1">
+        {[
+          { key: 'board', label: '看板', icon: Columns },
+          { key: 'metrics', label: '精益指标', icon: LineChart },
+        ].map(tab => (
+          <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === tab.key ? 'bg-white dark:bg-gray-700 text-indigo-600 shadow-sm' : 'text-gray-600 dark:text-gray-400'}`}>
+            <tab.icon className="w-4 h-4" />{tab.label}
+          </button>
+        ))}
+      </div>
+
+      {!boardData ? (
+        <div className="text-center py-12 text-gray-500">
+          <LayoutGrid className="w-12 h-12 mx-auto mb-3 opacity-40" />
+          <p>{selectedProjectId ? '请选择或创建看板' : '请选择项目'}</p>
+        </div>
+      ) : activeTab === 'board' ? (
+        /* Kanban Board View */
+        <div className={swimlanes.length > 0 ? 'space-y-4' : ''}>
+          {swimlanes.length > 0 ? (
+            swimlanes.map(sl => (
+              <div key={sl.id} className="space-y-2">
+                <div className="flex items-center gap-2 px-2">
+                  <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: sl.color || '#6366f1' }} />
+                  <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">{sl.name}</h3>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {columns.map(col => (
+                    <KanbanColumn
+                      key={col.id}
+                      column={col}
+                      items={getItemsForColumn(col, sl)}
+                      onMoveCard={handleMoveCard}
+                      moveMenuId={moveMenuId}
+                      setMoveMenuId={setMoveMenuId}
+                      columns={columns}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {columns.map(col => (
+                <KanbanColumn
+                  key={col.id}
+                  column={col}
+                  items={getItemsForColumn(col, null)}
+                  onMoveCard={handleMoveCard}
+                  moveMenuId={moveMenuId}
+                  setMoveMenuId={setMoveMenuId}
+                  columns={columns}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Lean Metrics View */
+        <div className="space-y-6">
+          {/* Key metrics cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { label: '平均周期时间', value: metrics?.avg_cycle_time_days ? `${metrics.avg_cycle_time_days}天` : '-', icon: Clock, color: 'text-blue-600 bg-blue-50' },
+              { label: '平均前置时间', value: metrics?.avg_lead_time_days ? `${metrics.avg_lead_time_days}天` : '-', icon: TrendingUp, color: 'text-emerald-600 bg-emerald-50' },
+              { label: '吞吐量(完成)', value: metrics?.throughput_items ?? '-', icon: Zap, color: 'text-amber-600 bg-amber-50' },
+              { label: '总移动次数', value: metrics?.total_moves ?? '-', icon: BarChart3, color: 'text-purple-600 bg-purple-50' },
+            ].map(m => (
+              <div key={m.label} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+                <div className={`inline-flex p-2 rounded-lg ${m.color} mb-2`}><m.icon className="w-5 h-5" /></div>
+                <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">{m.value}</div>
+                <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{m.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Cycle time distribution */}
+          {metrics?.cycle_time_distribution?.length > 0 && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">周期时间分布</h3>
+              <div className="flex items-end gap-1 h-32">
+                {metrics.cycle_time_distribution.map((ct, i) => {
+                  const max = Math.max(...metrics.cycle_time_distribution);
+                  const height = max > 0 ? (ct / max) * 100 : 0;
+                  return <div key={i} className="flex-1 bg-indigo-400 rounded-t-sm" style={{ height: `${height}%` }} title={`${ct}天`} />;
+                })}
+              </div>
+              <div className="flex justify-between mt-1">
+                <span className="text-xs text-gray-400">快</span>
+                <span className="text-xs text-gray-400">慢</span>
+              </div>
+            </div>
+          )}
+
+          {/* CFD data */}
+          {metrics?.cfd_data && Object.keys(metrics.cfd_data).length > 0 && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">累积流量图数据</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr>
+                      <th className="text-left py-1 px-2 text-gray-500">日期</th>
+                      {columns.map(c => <th key={c.id} className="text-right py-1 px-2 text-gray-500">{c.name}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(metrics.cfd_data).sort().slice(-14).map(([date, counts]) => (
+                      <tr key={date} className="border-t border-gray-100 dark:border-gray-700">
+                        <td className="py-1 px-2 text-gray-700 dark:text-gray-300">{date}</td>
+                        {columns.map(c => <td key={c.id} className="text-right py-1 px-2 text-gray-600 dark:text-gray-400">{counts[c.status_key] || 0}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Create Board Modal */}
+      {showCreateBoard && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowCreateBoard(false)}>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-md w-full shadow-xl p-6" onClick={e => e.stopPropagation()}>
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-4">新建精益看板</h2>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">看板名称</label>
+              <input value={newBoardName} onChange={e => setNewBoardName(e.target.value)} placeholder="输入看板名称" className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 dark:text-gray-200" />
+            </div>
+            <div className="flex justify-end gap-3 mt-5">
+              <button onClick={() => setShowCreateBoard(false)} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">取消</button>
+              <button onClick={handleCreateBoard} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KanbanColumn({ column, items, onMoveCard, moveMenuId, setMoveMenuId, columns }) {
+  const wipExceeded = column.wip_exceeded;
+  return (
+    <div className={`rounded-xl p-3 min-h-[300px] ${wipExceeded ? 'ring-2 ring-red-300 bg-red-50 dark:bg-red-900/10' : 'bg-gray-50 dark:bg-gray-900'}`}>
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: column.color || '#6366f1' }} />
+          <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-200">{column.name}</h4>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className={`text-xs px-1.5 py-0.5 rounded-full ${wipExceeded ? 'bg-red-100 text-red-700 font-bold' : 'bg-white dark:bg-gray-800 text-gray-500'}`}>
+            {column.current_wip}{column.wip_limit ? `/${column.wip_limit}` : ''}
+          </span>
+          {column.is_done_column && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
+          {column.is_blocked_column && <AlertCircle className="w-3.5 h-3.5 text-red-500" />}
+        </div>
+      </div>
+      {wipExceeded && (
+        <div className="flex items-center gap-1 px-2 py-1 mb-2 text-xs text-red-700 bg-red-100 rounded">
+          <AlertTriangle className="w-3 h-3" /> WIP超限！
+        </div>
+      )}
+      <div className="space-y-2">
+        {items.map(item => (
+          <div key={item.id} className="relative rounded-lg bg-white dark:bg-gray-800 p-3 shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md cursor-pointer transition-shadow">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-200 line-clamp-2 flex-1">{item.title}</p>
+              <div className="relative">
+                <button onClick={e => { e.stopPropagation(); setMoveMenuId(moveMenuId === item.id ? null : item.id); }} className="rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
+                  <GripVertical className="w-3.5 h-3.5" />
+                </button>
+                {moveMenuId === item.id && (
+                  <div className="absolute right-0 top-6 z-10 w-32 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-lg py-1">
+                    {columns.filter(c => c.status_key !== item.status).map(c => (
+                      <button key={c.id} onClick={e => { e.stopPropagation(); onMoveCard(item.id, c.status_key); }} className="w-full px-3 py-1.5 text-left text-xs text-gray-600 dark:text-gray-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 hover:text-indigo-600">
+                        移至 {c.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="mt-2 flex items-center justify-between">
+              <span className={`text-xs px-1.5 py-0.5 rounded ${PRIORITY_BADGE[item.priority] || 'bg-gray-100 text-gray-600'}`}>
+                {PRIORITY_LABEL[item.priority] || item.priority || ''}
+              </span>
+            </div>
+          </div>
+        ))}
+        {items.length === 0 && (
+          <div className="rounded-lg border-2 border-dashed border-gray-200 dark:border-gray-700 p-4 text-center text-xs text-gray-400">空</div>
+        )}
+      </div>
+    </div>
+  );
+}

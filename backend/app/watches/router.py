@@ -2,12 +2,15 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.entity_scope import resolve_entity_project_id
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.watch import Vote, Watch
 from app.watches.schemas import (
@@ -54,6 +57,11 @@ async def check_watch(
     current_user: User = Depends(get_current_user),
 ):
     """Check if the current user is watching an entity."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.view,
+    )
     result = await db.execute(
         select(Watch).where(
             Watch.user_id == current_user.id,
@@ -76,6 +84,11 @@ async def watch_count(
     current_user: User = Depends(get_current_user),
 ):
     """Get the number of watchers for an entity."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.view,
+    )
     result = await db.execute(
         select(func.count(Watch.id)).where(
             Watch.entity_type == entity_type,
@@ -97,6 +110,11 @@ async def list_watchers(
     current_user: User = Depends(get_current_user),
 ):
     """List all users watching an entity."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.view,
+    )
     result = await db.execute(
         select(Watch)
         .where(Watch.entity_type == entity_type, Watch.entity_id == entity_id)
@@ -117,6 +135,11 @@ async def add_watch(
 ):
     """Start watching an entity."""
     # Check if already watching
+    project_id = await resolve_entity_project_id(db, data.entity_type, data.entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.edit,
+    )
     existing = await db.execute(
         select(Watch).where(
             Watch.user_id == current_user.id,
@@ -149,6 +172,11 @@ async def remove_watch(
     current_user: User = Depends(get_current_user),
 ):
     """Stop watching an entity."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.edit,
+    )
     result = await db.execute(
         delete(Watch).where(
             Watch.user_id == current_user.id,
@@ -174,6 +202,11 @@ async def vote_summary(
     current_user: User = Depends(get_current_user),
 ):
     """Get vote count and whether current user has voted."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.view,
+    )
     count_result = await db.execute(
         select(func.count(Vote.id)).where(
             Vote.entity_type == entity_type,
@@ -210,6 +243,11 @@ async def list_voters(
     current_user: User = Depends(get_current_user),
 ):
     """List all users who voted on an entity."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.view,
+    )
     result = await db.execute(
         select(Vote)
         .where(Vote.entity_type == entity_type, Vote.entity_id == entity_id)
@@ -229,6 +267,11 @@ async def add_vote(
     current_user: User = Depends(get_current_user),
 ):
     """Vote on an entity."""
+    project_id = await resolve_entity_project_id(db, data.entity_type, data.entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.edit,
+    )
     existing = await db.execute(
         select(Vote).where(
             Vote.user_id == current_user.id,
@@ -261,6 +304,11 @@ async def remove_vote(
     current_user: User = Depends(get_current_user),
 ):
     """Remove vote from an entity."""
+    project_id = await resolve_entity_project_id(db, entity_type, entity_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.interactions, PermissionAction.edit,
+    )
     result = await db.execute(
         delete(Vote).where(
             Vote.user_id == current_user.id,

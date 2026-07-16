@@ -207,13 +207,13 @@ class TestAIServiceMutating:
 
 @pytest.mark.asyncio
 class TestAIEnhancementEndpoints:
-    async def test_detect_duplicates_endpoint(self, client):
+    async def test_detect_duplicates_endpoint(self, client, seed_project):
         """Test the detect-duplicates endpoint exists and accepts requests."""
         with patch.object(AIService, 'detect_duplicates', new_callable=AsyncMock) as mock:
             mock.return_value = {"duplicates": [], "total_checked": 5}
             res = await client.post("/api/v1/ai/detect-duplicates", json={
                 "text": "Fix login bug",
-                "project_id": str(uuid.uuid4()),
+                "project_id": str(seed_project.id),
             })
             assert res.status_code == 200
             assert res.json()["status"] == "success"

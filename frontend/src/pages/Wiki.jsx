@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import DOMPurify from 'dompurify';
 import {
   BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, FolderOpen, FolderClosed,
   Edit3, Save, X, Trash2, Clock, MessageSquare, CornerDownRight, Send,
@@ -187,6 +188,8 @@ export default function Wiki() {
   const [newComment, setNewComment] = useState('');
   const [spaceForm, setSpaceForm] = useState({ name: '', description: '' });
   const [pageForm, setPageForm] = useState({ title: '', space_id: '', parent_id: '' });
+  const initExpandedRef = useRef(false);
+  const initPageRef = useRef(false);
 
   // Load projects
   useEffect(() => {
@@ -216,6 +219,11 @@ export default function Wiki() {
     load();
   }, [selectedProjectId]);
 
+  useEffect(() => {
+    initExpandedRef.current = false;
+    initPageRef.current = false;
+  }, [spaces]);
+
   // Load all pages for current spaces
   useEffect(() => {
     if (!spaces.length) return;
@@ -232,35 +240,40 @@ export default function Wiki() {
       }
     };
     load();
-    // expand all spaces by default
-    const exp = {};
-    spaces.forEach((s) => { exp[s.id] = true; });
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setExpandedSpaces(exp);
+  }, [spaces]);
+
+  // expand all spaces by default
+  useEffect(() => {
+    if (!spaces.length || initExpandedRef.current) return;
+    initExpandedRef.current = true;
+    setExpandedSpaces((prev) => {
+      const exp = { ...prev };
+      spaces.forEach((s) => { if (!(s.id in exp)) exp[s.id] = true; });
+      return exp;
+    });
   }, [spaces]);
 
   // Select first page on load
   useEffect(() => {
-    if (pages.length && !activePage) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActivePage(pages[0]);
-    }
-  }, [pages, activePage]);
+    if (!pages.length || initPageRef.current) return;
+    initPageRef.current = true;
+    setActivePage(pages[0]);
+  }, [pages]);
 
   // Load comments when page changes
-  const loadComments = useCallback(async (pageId) => {
-    try {
-      const res = await wikiApi.getComments(pageId);
-      setComments(res.data?.length ? res.data : mockComments.filter((c) => c.page_id === pageId));
-    } catch {
-      setComments(mockComments.filter((c) => c.page_id === pageId));
-    }
-  }, []);
-
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (activePage) loadComments(activePage.id);
-  }, [activePage, loadComments]);
+    if (!activePage) return;
+    const pageId = activePage.id;
+    const load = async () => {
+      try {
+        const res = await wikiApi.getComments(pageId);
+        setComments(res.data?.length ? res.data : mockComments.filter((c) => c.page_id === pageId));
+      } catch {
+        setComments(mockComments.filter((c) => c.page_id === pageId));
+      }
+    };
+    load();
+  }, [activePage]);
 
   const handleSelectPage = (page) => {
     setActivePage(page);
@@ -530,7 +543,7 @@ export default function Wiki() {
                       {/* Preview */}
                       <div className="flex-1 overflow-y-auto px-8 py-5">
                         <h1 className="text-2xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">{editTitle || '无标题'}</h1>
-                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: mdToHtml(editContent) }} />
+                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(mdToHtml(editContent)) }} />
                       </div>
                     </div>
                   ) : (
@@ -539,7 +552,7 @@ export default function Wiki() {
                       <div className="max-w-4xl">
                         <h1 className="text-2xl font-bold text-gray-900 mb-1">{activePage.title}</h1>
                         <p className="text-xs text-gray-400 mb-6">最后更新: {activePage.updated_at}</p>
-                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: mdToHtml(activePage.content) }} />
+                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(mdToHtml(activePage.content)) }} />
 
                         {/* Comments section */}
                         <div className="mt-12 pt-6 border-t border-gray-200">

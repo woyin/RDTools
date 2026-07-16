@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.models.user import User
+from app.models.permission import PermissionAction, PermissionResource
 
 from app.events.service import event_service
 
@@ -54,9 +56,12 @@ async def stream_events(
 @router.get("/projects/{project_id}/recent")
 async def get_recent_events(
     project_id: uuid.UUID,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> list[dict]:
     """Get recent activity events for a project."""
+    await ensure_project_permission(
+        db, _user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     return await event_service.get_recent_events(db, str(project_id), limit=limit)

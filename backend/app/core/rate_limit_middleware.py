@@ -19,6 +19,7 @@ from app.core.rate_limiter import RATE_LIMITS, rate_limiter
 PATH_PATTERNS = [
     (re.compile(r"^/api/v1/auth/login$"), "auth_login"),
     (re.compile(r"^/api/v1/auth/register$"), "auth_register"),
+    (re.compile(r"^/api/v1/auth/password$"), "auth_password_change"),
     (re.compile(r"^/api/v1/ai/"), "ai_requests"),
     (re.compile(r"^/api/v1/search"), "search"),
     (re.compile(r"^/api/v1/integrations/webhooks/"), "webhook"),

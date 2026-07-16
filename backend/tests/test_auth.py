@@ -26,7 +26,7 @@ async def test_register_creates_user(
             "/api/v1/auth/register",
             json={
                 "username": "newuser",
-                "email": "new@example.test",
+                "email": "new@example.com",
                 "password": "Secret123!",
                 "full_name": "New User",
             },
@@ -34,7 +34,7 @@ async def test_register_creates_user(
     assert resp.status_code == 201
     body = resp.json()
     assert body["username"] == "newuser"
-    assert body["email"] == "new@example.test"
+    assert body["email"] == "new@example.com"
     assert "id" in body
 
 
@@ -48,7 +48,7 @@ async def test_register_rejects_duplicate_username(
             "/api/v1/auth/register",
             json={
                 "username": seed_user.username,
-                "email": "other@example.test",
+                "email": "other@example.com",
                 "password": "Secret123!",
             },
         )

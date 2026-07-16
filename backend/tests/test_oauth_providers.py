@@ -71,7 +71,10 @@ async def test_exchange_code_for_token():
     mock_ctx.__aenter__ = _mock_async_context
     mock_ctx.__aexit__ = AsyncMock(return_value=False)
 
-    with patch("app.auth.oauth_helpers.httpx.AsyncClient", return_value=mock_ctx):
+    with (
+        patch("app.auth.oauth_helpers.httpx.AsyncClient", return_value=mock_ctx),
+        patch("app.auth.oauth_helpers.validate_outbound_url", new_callable=AsyncMock),
+    ):
         token = await exchange_code_for_token(
             code="abc",
             redirect_uri="http://localhost/callback",
@@ -98,7 +101,10 @@ async def test_fetch_user_profile():
     mock_ctx.__aenter__ = _mock_async_context
     mock_ctx.__aexit__ = AsyncMock(return_value=False)
 
-    with patch("app.auth.oauth_helpers.httpx.AsyncClient", return_value=mock_ctx):
+    with (
+        patch("app.auth.oauth_helpers.httpx.AsyncClient", return_value=mock_ctx),
+        patch("app.auth.oauth_helpers.validate_outbound_url", new_callable=AsyncMock),
+    ):
         profile = await fetch_user_profile("token", "https://provider/me")
         assert profile["email"] == "user@provider.com"
 
@@ -154,3 +160,14 @@ async def test_microsoft_callback_success(db_session, app_client, seed_user):
             data = r.json()
             assert "access_token" in data
             assert data["user"]["email"] == "newuser@microsoft.com"
+
+
+@pytest.mark.asyncio
+async def test_oauth_helpers_reject_private_endpoints():
+    with pytest.raises(ValueError):
+        await exchange_code_for_token(
+            code="x", redirect_uri="", token_url="http://127.0.0.1/token",
+            client_id="id", client_secret="secret",
+        )
+    with pytest.raises(ValueError):
+        await fetch_user_profile("token", "http://169.254.169.254/latest/meta-data")

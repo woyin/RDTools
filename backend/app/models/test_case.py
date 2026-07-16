@@ -46,13 +46,14 @@ class TestCaseType(str, enum.Enum):
 
 
 class TestCase(BaseModelMixin, Base):
+    __test__ = False
     __tablename__ = "test_cases"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True
+        GUID(), ForeignKey("requirements.id"), index=True, nullable=True
     )
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
@@ -72,7 +73,7 @@ class TestCase(BaseModelMixin, Base):
         String(50), default=TestCaseType.functional.value
     )
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=True
+        GUID(), ForeignKey("users.id"), index=True, nullable=True
     )
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
 

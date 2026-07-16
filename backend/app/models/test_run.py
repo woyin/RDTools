@@ -51,9 +51,9 @@ class TestRun(BaseModelMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default=TestRunStatus.planned.value)
-    sprint_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("sprints.id"), nullable=True)
-    release_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("releases.id"), nullable=True)
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True)
+    sprint_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("sprints.id"), nullable=True, index=True)
+    release_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("releases.id"), nullable=True, index=True)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -86,7 +86,7 @@ class TestRunResult(BaseModelMixin, Base):
     bug_work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
     )
-    executed_by_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True)
+    executed_by_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     run: Mapped["TestRun"] = relationship(back_populates="results", lazy="selectin")

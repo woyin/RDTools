@@ -35,7 +35,7 @@ export default function NotificationPreferences({ userId }) {
     const load = async () => {
       try {
         const [prefsRes, eventsRes] = await Promise.all([
-          notificationPreferencesApi.list(userId),
+          notificationPreferencesApi.list(),
           notificationPreferencesApi.eventTypes(),
         ]);
         if (prefsRes.data?.length) setPreferences(prefsRes.data);

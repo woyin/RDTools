@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
+from app.core.outbound_http import validate_outbound_url
 from app.models.user import User
 
 
@@ -20,7 +21,8 @@ async def exchange_code_for_token(
     client_secret: str,
 ) -> str:
     """Exchange an OAuth authorization code for an access token."""
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    await validate_outbound_url(token_url)
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
         response = await client.post(
             token_url,
             data={
@@ -39,7 +41,8 @@ async def exchange_code_for_token(
 
 async def fetch_user_profile(token: str, profile_url: str) -> dict:
     """Fetch user profile from the OAuth provider using the access token."""
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    await validate_outbound_url(profile_url)
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
         response = await client.get(
             profile_url,
             headers={"Authorization": f"Bearer {token}"},
@@ -84,4 +87,4 @@ async def match_or_create_user(
 
 def generate_jwt_for_user(user: User) -> str:
     """Create a JWT access token for the given user."""
-    return create_access_token(data={"sub": str(user.id)})
+    return create_access_token(data={"sub": str(user.id), "ver": user.auth_epoch})

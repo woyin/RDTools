@@ -2,13 +2,15 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.issue import Issue
 from app.models.project import Project
 from app.models.requirement import Requirement
@@ -106,6 +108,9 @@ async def requirement_traceability(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     matrix = await _build_requirement_matrix(db, project_id)
     return {"project_id": project_id, "requirements": matrix}
 
@@ -117,6 +122,9 @@ async def ai_gap_analysis(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     matrix = await _build_requirement_matrix(db, project_id)
     prompt = (
         "请基于以下需求追踪矩阵生成中文缺口分析，指出未覆盖需求、存在失败/阻塞测试的需求、"

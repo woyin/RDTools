@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Plus, ChevronRight, ChevronDown, Sparkles, Split, Lightbulb, X, Search, Filter, Target, Link2, BarChart3 } from 'lucide-react';
 import { requirementsApi, aiApi } from '../api/client';
+import { flattenRequirements, getTypeGroup } from '../utils/normalize';
 
 const mockRequirements = [
   {
@@ -80,10 +81,6 @@ const baFilterOptions = [
   { value: 'solution', label: '解决方案需求' },
   { value: 'transition', label: '过渡需求' },
 ];
-
-const getTypeGroup = (type) => requirementTypeOptions.find((option) => option.value === type)?.group || type;
-
-const flattenRequirements = (items = []) => items.flatMap((item) => [item, ...flattenRequirements(item.children || [])]);
 
 const createEmptyForm = () => ({
   title: '',

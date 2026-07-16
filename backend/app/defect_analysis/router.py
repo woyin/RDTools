@@ -2,11 +2,13 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.defect_analysis.schemas import DefectMetrics, DefectTrend, DefectDistribution
 from app.defect_analysis.service import DefectAnalysisService
@@ -21,6 +23,9 @@ async def get_defect_metrics(
     current_user: User = Depends(get_current_user),
 ):
     """Get defect metrics for a project."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     svc = DefectAnalysisService(db)
     return await svc.get_metrics(project_id)
 
@@ -33,6 +38,9 @@ async def get_defect_trend(
     current_user: User = Depends(get_current_user),
 ):
     """Get defect trend over the last N days."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     svc = DefectAnalysisService(db)
     return await svc.get_trend(project_id, days)
 
@@ -44,5 +52,8 @@ async def get_defect_distribution(
     current_user: User = Depends(get_current_user),
 ):
     """Get defect distribution by severity, status, and assignee."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     svc = DefectAnalysisService(db)
     return await svc.get_distribution(project_id)

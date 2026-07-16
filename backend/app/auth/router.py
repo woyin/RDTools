@@ -2,7 +2,7 @@
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,8 +70,8 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
             pending_token=pending_token,
         )
 
-    access_token = create_access_token(data={"sub": str(user.id)})
-    return LoginResponse(access_token=access_token)
+    access_token = create_access_token(data={"sub": str(user.id), "ver": user.auth_epoch})
+    return LoginResponse(access_token=access_token, must_change_password=user.must_change_password)
 
 @router.post("/mfa/verify", response_model=MFAVerifyResponse)
 async def mfa_verify(data: MFAVerifyRequest, db: AsyncSession = Depends(get_db)):
@@ -107,13 +107,18 @@ async def mfa_verify(data: MFAVerifyRequest, db: AsyncSession = Depends(get_db))
             status_code=status.HTTP_401_UNAUTHORIZED, detail="MFA 验证码错误"
         )
 
-    access_token = create_access_token(data={"sub": str(user.id)})
+    access_token = create_access_token(data={"sub": str(user.id), "ver": user.auth_epoch})
     return MFAVerifyResponse(access_token=access_token)
 
 @router.post(
     "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
 )
 async def register(request: UserCreate, db: AsyncSession = Depends(get_db)):
+    if not settings.auth.allow_registration:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="公开注册已关闭，请联系管理员创建账户",
+        )
     # Check if username already exists
     result = await db.execute(
         select(User).where(
@@ -223,7 +228,7 @@ async def mfa_enable(
     current_user.mfa_secret = data.secret
     await db.flush()
 
-    access_token = create_access_token(data={"sub": str(current_user.id)})
+    access_token = create_access_token(data={"sub": str(current_user.id), "ver": current_user.auth_epoch})
     return MFAVerifyResponse(access_token=access_token)
 
 @router.post("/mfa/disable", response_model=TokenResponse)
@@ -250,7 +255,7 @@ async def mfa_disable(
     current_user.mfa_secret = None
     await db.flush()
 
-    access_token = create_access_token(data={"sub": str(current_user.id)})
+    access_token = create_access_token(data={"sub": str(current_user.id), "ver": current_user.auth_epoch})
     return TokenResponse(access_token=access_token)
 
 @router.put("/password", response_model=TokenResponse)
@@ -305,10 +310,12 @@ async def change_password(
         history = []
     history.append(new_hash)
     current_user.password_history = json.dumps(history[-5:])
+    current_user.must_change_password = False
+    current_user.auth_epoch += 1
 
     await db.flush()
 
-    access_token = create_access_token(data={"sub": str(current_user.id)})
+    access_token = create_access_token(data={"sub": str(current_user.id), "ver": current_user.auth_epoch})
     return TokenResponse(access_token=access_token)
 
 # --- OAuth Endpoints (unchanged) ---

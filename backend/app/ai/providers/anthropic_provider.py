@@ -1,29 +1,47 @@
-"""Anthropic AI provider using the Anthropic SDK."""
+"""Anthropic AI provider using the Messages REST API.
 
+Uses httpx (already a dependency) to call Anthropic's REST API directly,
+avoiding the need for an additional SDK dependency.
+
+API reference: https://docs.anthropic.com/en/api/messages
+"""
+
+import json
 import time
 from collections.abc import AsyncGenerator
 
-from anthropic import AsyncAnthropic
+import httpx
 
 from app.ai.providers.base import AIProvider
+from app.core.config import get_settings
 from app.core.observability.logging import get_logger
 from app.core.observability.metrics import metrics_collector
 
 logger = get_logger("app.ai.providers.anthropic")
-from app.core.config import get_settings
 
 
 class AnthropicProvider(AIProvider):
+    """Anthropic Claude provider via REST API.
+
+    Requires ``settings.ai.providers.anthropic.api_key`` to be set.
+    """
+
     def __init__(self) -> None:
         settings = get_settings()
         provider_cfg = settings.ai.providers.anthropic
-        self.client = AsyncAnthropic(
-            api_key=provider_cfg.api_key,
-            base_url=provider_cfg.api_base or None,
-        )
+        self._api_key = provider_cfg.api_key
+        self._base_url = provider_cfg.api_base or "https://api.anthropic.com"
         self.model = provider_cfg.model
 
+    def _headers(self) -> dict[str, str]:
+        return {
+            "x-api-key": self._api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        }
+
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
+        """Send messages and return the assistant's response text."""
         system_content = ""
         chat_messages = []
         for msg in messages:
@@ -32,31 +50,44 @@ class AnthropicProvider(AIProvider):
             else:
                 chat_messages.append(msg)
 
+        model = kwargs.get("model", self.model)
+        body: dict = {
+            "model": model,
+            "max_tokens": kwargs.get("max_tokens", 4096),
+            "messages": chat_messages,
+            "temperature": kwargs.get("temperature", 0.7),
+        }
+        if system_content.strip():
+            body["system"] = system_content.strip()
+
         t0 = time.perf_counter()
         try:
-            response = await self.client.messages.create(
-                model=kwargs.get("model", self.model),
-                max_tokens=kwargs.get("max_tokens", 4096),
-                system=system_content.strip() if system_content else None,
-                messages=chat_messages,
-                temperature=kwargs.get("temperature", 0.7),
-            )
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                resp = await client.post(
+                    f"{self._base_url}/v1/messages",
+                    json=body,
+                    headers=self._headers(),
+                )
+                resp.raise_for_status()
+            data = resp.json()
             metrics_collector.ai_requests_total.inc(
                 provider="anthropic", operation="chat_completion", status="success",
             )
-            if hasattr(response, "usage") and response.usage:
+            usage = data.get("usage", {})
+            if usage:
                 metrics_collector.ai_tokens_total.inc(
-                    response.usage.input_tokens, provider="anthropic", type="prompt",
+                    usage.get("input_tokens", 0), provider="anthropic", type="prompt",
                 )
                 metrics_collector.ai_tokens_total.inc(
-                    response.usage.output_tokens, provider="anthropic", type="completion",
+                    usage.get("output_tokens", 0), provider="anthropic", type="completion",
                 )
-            return response.content[0].text if response.content else ""
+            content = data.get("content", [])
+            return content[0].get("text", "") if content else ""
         except Exception as exc:
             metrics_collector.ai_requests_total.inc(
                 provider="anthropic", operation="chat_completion", status="error",
             )
-            logger.error("Anthropic chat_completion failed: %s", exc)
+            logger.error("Anthropic chat_completion failed: %s", exc, exc_info=True)
             raise
         finally:
             duration = time.perf_counter() - t0
@@ -67,6 +98,7 @@ class AnthropicProvider(AIProvider):
     async def stream_completion(
         self, messages: list[dict[str, str]], **kwargs
     ) -> AsyncGenerator[str, None]:
+        """Stream the assistant's response text chunk by chunk via SSE."""
         system_content = ""
         chat_messages = []
         for msg in messages:
@@ -75,17 +107,42 @@ class AnthropicProvider(AIProvider):
             else:
                 chat_messages.append(msg)
 
+        model = kwargs.get("model", self.model)
+        body: dict = {
+            "model": model,
+            "max_tokens": kwargs.get("max_tokens", 4096),
+            "messages": chat_messages,
+            "temperature": kwargs.get("temperature", 0.7),
+            "stream": True,
+        }
+        if system_content.strip():
+            body["system"] = system_content.strip()
+
         t0 = time.perf_counter()
         try:
-            async with self.client.messages.stream(
-                model=kwargs.get("model", self.model),
-                max_tokens=kwargs.get("max_tokens", 4096),
-                system=system_content.strip() if system_content else None,
-                messages=chat_messages,
-                temperature=kwargs.get("temperature", 0.7),
-            ) as stream:
-                async for text in stream.text_stream:
-                    yield text
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                async with client.stream(
+                    "POST",
+                    f"{self._base_url}/v1/messages",
+                    json=body,
+                    headers=self._headers(),
+                ) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data: "):
+                            continue
+                        payload = line[6:]
+                        if not payload or payload == "[DONE]":
+                            continue
+                        try:
+                            chunk = json.loads(payload)
+                        except (json.JSONDecodeError, ValueError):
+                            continue
+                        # content_block_delta events carry text in delta.text
+                        if chunk.get("type") == "content_block_delta":
+                            text = chunk.get("delta", {}).get("text", "")
+                            if text:
+                                yield text
             metrics_collector.ai_requests_total.inc(
                 provider="anthropic", operation="stream_completion", status="success",
             )
@@ -93,7 +150,7 @@ class AnthropicProvider(AIProvider):
             metrics_collector.ai_requests_total.inc(
                 provider="anthropic", operation="stream_completion", status="error",
             )
-            logger.error("Anthropic stream_completion failed: %s", exc)
+            logger.error("Anthropic stream_completion failed: %s", exc, exc_info=True)
             raise
         finally:
             duration = time.perf_counter() - t0

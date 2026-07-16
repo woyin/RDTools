@@ -4,10 +4,12 @@ import asyncio
 from pathlib import Path
 
 from app.core.observability.logging import get_logger
+from app.core.outbound_http import validate_outbound_url
 
 logger = get_logger("app.git.service")
 
 REPO_CACHE_DIR = Path("./repo_cache")
+MAX_BLOB_SIZE = 1024 * 1024
 
 
 class GitService:
@@ -29,6 +31,7 @@ class GitService:
 
     @staticmethod
     async def ensure_cloned(repo_url: str, repo_id: str) -> Path:
+        await validate_outbound_url(repo_url)
         repo_dir = REPO_CACHE_DIR / repo_id
         if repo_dir.exists():
             logger.debug("Fetching updates for cached repo %s", repo_id)
@@ -47,6 +50,7 @@ class GitService:
         limit: int = 20,
         path: str | None = None,
     ) -> list[dict]:
+        GitService._validate_ref(ref)
         args = ["log", f"--max-count={limit}", "--format=%H|%s|%an|%aI", ref]
         if path:
             args += ["--", path]
@@ -70,6 +74,7 @@ class GitService:
     async def list_tree(
         repo_dir: Path, ref: str = "HEAD", path: str = ""
     ) -> list[dict]:
+        GitService._validate_ref(ref)
         tree_ref = f"{ref}:{path}" if path else ref
         output = await GitService._run_git(["ls-tree", tree_ref], str(repo_dir))
         items: list[dict] = []
@@ -89,4 +94,20 @@ class GitService:
 
     @staticmethod
     async def get_file_content(repo_dir: Path, ref: str, path: str) -> str:
-        return await GitService._run_git(["show", f"{ref}:{path}"], str(repo_dir))
+        GitService._validate_ref(ref)
+        if not path or len(path) > 2000 or "\x00" in path:
+            raise RuntimeError("无效的文件路径")
+        object_ref = f"{ref}:{path}"
+        size_raw = await GitService._run_git(["cat-file", "-s", object_ref], str(repo_dir))
+        try:
+            size = int(size_raw.strip())
+        except ValueError as exc:
+            raise RuntimeError("无法确定文件大小") from exc
+        if size > MAX_BLOB_SIZE:
+            raise RuntimeError(f"文件超过在线查看限制 ({MAX_BLOB_SIZE // 1024}KB)")
+        return await GitService._run_git(["show", object_ref], str(repo_dir))
+
+    @staticmethod
+    def _validate_ref(ref: str) -> None:
+        if not ref or len(ref) > 255 or ref.startswith("-") or "\x00" in ref:
+            raise RuntimeError("无效的 Git ref")

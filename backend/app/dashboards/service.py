@@ -210,15 +210,17 @@ class DashboardService:
                 config = {}
 
         widget_type = widget.widget_type
-        project_id = config.get("project_id")
+        project_id = dashboard.project_id
+        if not project_id:
+            return {
+                "widget_id": str(widget.id),
+                "widget_type": widget.widget_type,
+                "title": widget.title,
+                "data": {"error": "Project scope is required for live widget data"},
+            }
 
-        # Build base query filters
-        filters = []
-        if project_id:
-            try:
-                filters.append(WorkItem.project_id == uuid.UUID(project_id))
-            except (ValueError, TypeError):
-                pass
+        # Dashboard project is authoritative; widget config cannot widen scope.
+        filters = [WorkItem.project_id == project_id]
 
         data: dict = {}
 

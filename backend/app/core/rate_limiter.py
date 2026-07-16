@@ -112,6 +112,7 @@ rate_limiter = RateLimiter()
 RATE_LIMITS = {
     "auth_login": {"max_requests": 10, "window_seconds": 300, "scope": "ip"},
     "auth_register": {"max_requests": 5, "window_seconds": 3600, "scope": "ip"},
+    "auth_password_change": {"max_requests": 10, "window_seconds": 300, "scope": "user"},
     "ai_requests": {"max_requests": 30, "window_seconds": 60, "scope": "user"},
     "api_default": {"max_requests": 120, "window_seconds": 60, "scope": "ip"},
     "search": {"max_requests": 30, "window_seconds": 60, "scope": "user"},

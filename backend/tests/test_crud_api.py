@@ -24,6 +24,8 @@ async def _client(app_instance):
 
 @pytest.mark.asyncio
 async def test_portfolio_crud(db_session, app_client, seed_user):
+    seed_user.role = "admin"
+    await db_session.flush()
     async with await _client(app_client) as c:
         r = await c.post("/api/v1/portfolios/", json={"name": "Core", "key": "CORE"})
         assert r.status_code == 201
@@ -70,6 +72,8 @@ async def test_project_crud(db_session, app_client, seed_user):
 
 @pytest.mark.asyncio
 async def test_team_crud(db_session, app_client, seed_user):
+    seed_user.role = "admin"
+    await db_session.flush()
     async with await _client(app_client) as c:
         r = await c.post("/api/v1/teams/", json={"name": "Platform", "key": "PLAT"})
         assert r.status_code == 201
@@ -242,11 +246,12 @@ async def test_activity_list(db_session, app_client, seed_user, seed_project):
     from app.activity.service import log_activity
 
     await log_activity(
-        db_session, seed_user.id, "create", "project", seed_project.id, "Test"
+        db_session, seed_user.id, "create", "project", seed_project.id, "Test",
+        project_id=seed_project.id,
     )
     await db_session.flush()
 
     async with await _client(app_client) as c:
-        r = await c.get("/api/v1/activities/")
+        r = await c.get("/api/v1/activities/", params={"project_id": str(seed_project.id)})
         assert r.status_code == 200
         assert len(r.json()) >= 1

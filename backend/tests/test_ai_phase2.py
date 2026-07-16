@@ -137,13 +137,13 @@ class TestMeetingIntelligence:
             assert res.status_code == 200
             assert "action_items" in res.json()["data"]
 
-    async def test_meeting_with_auto_create(self, client):
+    async def test_meeting_with_auto_create(self, client, seed_project):
         """Test meeting intelligence with auto_create=false (no DB writes)."""
         with patch.object(AIService, 'extract_meeting_actions', new_callable=AsyncMock) as mock:
             mock.return_value = {"action_items": [], "decisions": [], "risks": []}
             res = await client.post("/api/v1/ai/meeting-intelligence", json={
                 "meeting_notes": "简单会议",
-                "project_id": str(uuid.uuid4()),
+                "project_id": str(seed_project.id),
                 "auto_create": False,
             })
             assert res.status_code == 200

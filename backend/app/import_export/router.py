@@ -5,13 +5,14 @@ import io
 import uuid
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.import_export.schemas import (
     CSVImportPreview,
     CSVImportRequest,
@@ -19,10 +20,14 @@ from app.import_export.schemas import (
     ExportRequest,
 )
 from app.models.custom_field import CustomField, CustomFieldValue
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.work_item import WorkItem, WorkItemPriority, WorkItemStatus, WorkItemType
 
 router = APIRouter(prefix="/import-export", tags=["import-export"])
+
+# Max CSV file size: 10 MB
+MAX_CSV_SIZE = 10 * 1024 * 1024
 
 # Valid field mappings for CSV import
 VALID_FIELDS = {
@@ -60,6 +65,8 @@ async def csv_import_preview(
         raise HTTPException(status_code=400, detail="仅支持 CSV/TSV 文件")
 
     content = await file.read()
+    if len(content) > MAX_CSV_SIZE:
+        raise HTTPException(status_code=400, detail=f"文件过大 (最大 {MAX_CSV_SIZE // (1024 * 1024)}MB)")
     headers, rows = _parse_csv(content)
 
     if not headers:
@@ -110,7 +117,12 @@ async def csv_import(
     current_user: User = Depends(get_current_user),
 ):
     """Import work items from CSV file."""
+    await ensure_project_permission(
+        db, current_user, request.project_id, PermissionResource.projects, PermissionAction.edit
+    )
     content = await file.read()
+    if len(content) > MAX_CSV_SIZE:
+        raise HTTPException(status_code=400, detail=f"文件过大 (最大 {MAX_CSV_SIZE // (1024 * 1024)}MB)")
     headers, rows = _parse_csv(content)
 
     if not request.column_mapping:
@@ -202,6 +214,9 @@ async def csv_export(
     current_user: User = Depends(get_current_user),
 ):
     """Export work items as CSV."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     if entity_type == "work_item":
         result = await db.execute(
             select(WorkItem)
@@ -289,6 +304,9 @@ async def csv_template(
     current_user: User = Depends(get_current_user),
 ):
     """Download a CSV template with project's custom fields."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     headers = [
         "title", "type", "status", "priority", "description",
         "acceptance_criteria", "start_date", "due_date",

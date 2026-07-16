@@ -1,17 +1,27 @@
 """Reports export router: PDF and Excel generation."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.reports.schemas import ReportExportRequest
 from app.reports.service import ReportService
 
 router = APIRouter(prefix="/reports", tags=["报告导出"])
 
+
+async def _check_report_permission(
+    db: AsyncSession, user: User, req: ReportExportRequest
+) -> None:
+    if req.project_id:
+        await ensure_project_permission(
+            db, user, req.project_id, PermissionResource.projects, PermissionAction.view
+        )
 
 @router.post("/export/pdf")
 async def export_pdf(
@@ -20,6 +30,7 @@ async def export_pdf(
     current_user: User = Depends(get_current_user),
 ):
     """Export a report as PDF (or HTML fallback)."""
+    await _check_report_permission(db, current_user, req)
     svc = ReportService(db)
     data = await svc.generate_pdf(req)
 
@@ -41,6 +52,7 @@ async def export_excel(
     current_user: User = Depends(get_current_user),
 ):
     """Export a report as Excel (or CSV fallback)."""
+    await _check_report_permission(db, current_user, req)
     svc = ReportService(db)
     data = await svc.generate_excel(req)
 

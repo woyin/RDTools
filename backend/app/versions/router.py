@@ -3,13 +3,14 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.permissions import get_project_role
+from app.core.permissions import ensure_project_permission, get_project_role
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.version import ProjectVersion, VersionStatus, WorkItemVersion
 from app.models.work_item import WorkItem, WorkItemStatus
@@ -70,6 +71,9 @@ async def list_versions(
     current_user: User = Depends(get_current_user),
 ):
     """List all versions for a project."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     q = select(ProjectVersion).where(ProjectVersion.project_id == project_id)
     if status_filter:
         q = q.where(ProjectVersion.status == status_filter)
@@ -126,6 +130,9 @@ async def get_version(
     version = result.scalar_one_or_none()
     if not version:
         raise HTTPException(status_code=404, detail="版本不存在")
+    await ensure_project_permission(
+        db, current_user, version.project_id, PermissionResource.projects, PermissionAction.view
+    )
 
     counts = await _get_counts(db, [version_id])
     return _to_response(version, *counts.get(version_id, (0, 0)))

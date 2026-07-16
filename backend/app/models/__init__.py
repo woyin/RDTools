@@ -1,6 +1,7 @@
 """Models package - import all models for Alembic discovery."""
 
 from app.models.component import Component, WorkItemComponent
+from app.models.milestone import Milestone, MilestoneStatus
 from app.models.version import ProjectVersion, VersionStatus, WorkItemVersion
 from app.models.security_level import SecurityLevel, WorkItemSecurityLevel
 from app.models.project_template import ProjectTemplate, TemplateType
@@ -9,6 +10,7 @@ from app.models.api_key import ApiKey
 from app.models.ai_schedule import AIScheduleSuggestion
 from app.models.attachment import Attachment
 from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus
+from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunEvent, CodingAgentRunStatus
 from app.models.audit_log import AuditLog
 from app.models.approval import ApprovalEntityType, ApprovalRequest, ApprovalStatus
 from app.models.automation import (
@@ -45,6 +47,36 @@ from app.models.notification import (
 from app.models.notification_preference import NotificationPreference
 from app.models.outbound_webhook import OutboundWebhook, WebhookDeliveryLog
 from app.models.permission import PermissionAction, PermissionResource, RolePermission
+from app.models.pm_assessment import (
+    AssessmentDimension,
+    AssessmentRecord,
+    AssessmentStatus,
+    AssessmentTemplate,
+    DimensionCategory,
+    DimensionScore,
+)
+from app.models.gantt_chart import (
+    DependencyType,
+    GanttDependency,
+    GanttTask,
+    GanttTaskStatus,
+    GanttTaskType,
+)
+from app.models.lean_kanban import (
+    BoardType,
+    KanbanBoard,
+    KanbanCardMove,
+    KanbanColumn,
+    KanbanSwimlane,
+)
+from app.models.five_whys import (
+    AnalysisParticipant,
+    AnalysisStatus,
+    CorrectiveAction,
+    FiveWhysAnalysis,
+    RootCauseCategory,
+    WhyStep,
+)
 from app.models.portfolio import Portfolio, PortfolioStatus
 from app.models.process import (
     DevelopmentProcess,
@@ -121,6 +153,10 @@ __all__ = [
     "AgentRun",
     "AgentRunStep",
     "AgentRunStatus",
+    "AssessmentDimension",
+    "AssessmentRecord",
+    "AssessmentStatus",
+    "AssessmentTemplate",
     "AuditLog",
     "ApprovalEntityType",
     "ApprovalRequest",
@@ -140,6 +176,24 @@ __all__ = [
     "DashboardWidget",
     "WidgetType",
     "DevelopmentProcess",
+    "DimensionCategory",
+    "DimensionScore",
+    "DependencyType",
+    "GanttDependency",
+    "GanttTask",
+    "GanttTaskStatus",
+    "GanttTaskType",
+    "BoardType",
+    "KanbanBoard",
+    "KanbanCardMove",
+    "KanbanColumn",
+    "KanbanSwimlane",
+    "AnalysisParticipant",
+    "AnalysisStatus",
+    "CorrectiveAction",
+    "FiveWhysAnalysis",
+    "RootCauseCategory",
+    "WhyStep",
     "IntakeSource",
     "IntakeSourceType",
     "Integration",

@@ -49,8 +49,8 @@ export default function Integrations() {
   const [tab, setTab] = useState('integrations');
   const [integrations, setIntegrations] = useState(mockIntegrations);
   const [webhooks, setWebhooks] = useState(mockWebhooks);
-  const [events, setEvents] = useState(mockEvents);
-  const [logs, setLogs] = useState(mockLogs);
+  const [events] = useState(mockEvents);
+  const [logs] = useState(mockLogs);
   const [showCreateIntegration, setShowCreateIntegration] = useState(false);
   const [showCreateWebhook, setShowCreateWebhook] = useState(false);
   const [newIntegration, setNewIntegration] = useState({ name: '', type: 'github', config: {} });

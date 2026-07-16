@@ -8,11 +8,10 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from app.ai.providers.base import AIProvider
+from app.core.config import get_settings
 from app.core.observability.logging import get_logger
 from app.core.observability.metrics import metrics_collector
-
 logger = get_logger("app.ai.providers.local")
-from app.core.config import get_settings
 
 
 class LocalProvider(AIProvider):
@@ -24,6 +23,7 @@ class LocalProvider(AIProvider):
         self.client = AsyncOpenAI(
             api_key=provider_cfg.api_key or "not-needed",
             base_url=provider_cfg.api_base,
+            timeout=120.0,
         )
         self.model = provider_cfg.model
 

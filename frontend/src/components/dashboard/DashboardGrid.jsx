@@ -15,7 +15,7 @@ const LAYOUTS = {
   },
 };
 
-export default function DashboardGrid({ widgets = [], children, onRemoveWidget }) {
+export default function DashboardGrid({ widgets = [], children }) {
   const [layout, setLayout] = useState('mixed');
 
   const getWidgetSpan = useCallback((size) => {

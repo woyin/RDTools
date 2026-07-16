@@ -71,7 +71,7 @@ export default function TeamManagement() {
         setMembers(mockMembers);
       }
       try {
-        const res = await teamsApi.listUsers();
+        const res = await teamsApi.listUsers(selectedProjectId);
         if (res.data?.length) {
           const normalized = res.data.map((u) => ({
             ...u,

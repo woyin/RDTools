@@ -1,12 +1,10 @@
 """File storage service for attachments."""
 
-import json
 import uuid
 from pathlib import Path
 
 from fastapi import UploadFile
 
-from app.models.attachment import Attachment
 from app.core.observability.logging import get_logger
 
 logger = get_logger("app.attachments.service")
@@ -53,6 +51,8 @@ class StorageService:
 
     @staticmethod
     def _entity_dir(entity_type: str, entity_id: uuid.UUID) -> Path:
+        if not entity_type or not entity_type.replace("_", "").isalnum():
+            raise ValueError("无效的实体类型")
         return UPLOAD_DIR / entity_type / str(entity_id)
 
     @staticmethod
@@ -72,20 +72,22 @@ class StorageService:
         entity_id: uuid.UUID,
     ) -> tuple[str, int]:
         """Save uploaded file to disk. Returns (storage_path, file_size)."""
-        content = await file.read()
-        file_size = len(content)
-
         StorageService.validate_content_type(file.content_type or "application/octet-stream")
-        StorageService.validate_file_size(file_size)
-
         entity_dir = StorageService._entity_dir(entity_type, entity_id)
         entity_dir.mkdir(parents=True, exist_ok=True)
 
-        file_uuid = uuid.uuid4().hex[:8]
-        safe_filename = f"{file_uuid}_{file.filename}"
-        storage_path = entity_dir / safe_filename
-
-        storage_path.write_bytes(content)
+        original_name = Path(file.filename or "upload").name
+        storage_path = entity_dir / f"{uuid.uuid4().hex}_{original_name}"
+        file_size = 0
+        try:
+            with storage_path.open("xb") as output:
+                while chunk := await file.read(1024 * 1024):
+                    file_size += len(chunk)
+                    StorageService.validate_file_size(file_size)
+                    output.write(chunk)
+        except Exception:
+            storage_path.unlink(missing_ok=True)
+            raise
         return str(storage_path), file_size
 
     @staticmethod

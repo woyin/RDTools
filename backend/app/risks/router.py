@@ -2,12 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.risks.schemas import (
     RiskAlertResponse,
@@ -46,6 +48,9 @@ async def list_risks(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     svc = RiskService(db)
     risks = await svc.list_risks(project_id)
     return [_serialize_risk(r) for r in risks]
@@ -58,6 +63,9 @@ async def risk_dashboard(
     db: AsyncSession = Depends(get_db),
     ai_service: AIService = Depends(get_ai_service),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     svc = RiskService(db, ai_service=ai_service)
     # Run AI-based detection first
     await svc.detect_risks_from_sprints(project_id)
@@ -88,6 +96,10 @@ async def acknowledge_risk(
 ):
     svc = RiskService(db)
     risk = await svc.acknowledge_risk(risk_id, current_user.id)
+    if risk:
+        await ensure_project_permission(
+            db, current_user, risk.project_id, PermissionResource.projects, PermissionAction.edit
+        )
     if not risk:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Risk alert not found"
@@ -107,4 +119,7 @@ async def dismiss_risk(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Risk alert not found"
         )
+    await ensure_project_permission(
+        db, current_user, risk.project_id, PermissionResource.projects, PermissionAction.edit
+    )
     return _serialize_risk(risk)

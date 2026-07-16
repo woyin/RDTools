@@ -1,4 +1,5 @@
 app:
+  environment: "development"
   name: "RDTools"
   version: "0.1.0"
   debug: true
@@ -31,7 +32,7 @@ ai:
   providers:
     openai:
       api_base: "https://gateway.example.invalid/v1"
-      api_key: "5d855ac1-af55-49fc-8f1e-8278d0dd10cf"
+      api_key: ""
       model: "gpt-5.4"
     google:
       api_key: "your-google-api-key"
@@ -45,3 +46,26 @@ mcp:
     require_auth: true
     allow_api_key: true
     allow_jwt: true
+
+code_agent:
+  enabled: false
+  workspace_root: "./code_agent_workspaces"
+  default_timeout_seconds: 1800
+  default_agent: "claude-code"
+  agents:
+    claude-code:
+      name: "claude-code"
+      transport: "stdio"
+      command: "claude"
+      args: ["--acp"]
+      env: {}
+      max_tokens: 0
+      enabled: false
+    codex:
+      name: "codex"
+      transport: "stdio"
+      command: "codex"
+      args: ["--acp"]
+      env: {}
+      max_tokens: 0
+      enabled: false

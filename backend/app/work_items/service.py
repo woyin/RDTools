@@ -1,6 +1,10 @@
 """Work item service helpers."""
 
 import json
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService
 from app.core.observability.logging import get_logger
@@ -60,6 +64,62 @@ def ensure_status_transition(current: str, next_status: str) -> None:
         next_status,
         extra={"from_status": current, "to_status": next_status},
     )
+
+
+async def ensure_configured_status_transition(
+    db: "AsyncSession",
+    project_id,
+    team_id,
+    current: str,
+    next_status: str,
+) -> None:
+    """Validate a transition against the configurable workflow.
+
+    Resolution order:
+      1. Team-scoped workflow transitions (team_id set, same entity_type).
+      2. Project-scoped workflow transitions (team_id null, same entity_type).
+      3. Fall back to the hardcoded :data:`ALLOWED_TRANSITIONS` table.
+
+    This lets a team customize its own work-item workflow; when no custom
+    workflow is configured the historical fixed workflow still applies.
+    """
+    if current == next_status:
+        return
+    # No project/team context: there is no configured workflow to consult,
+    # so fall straight back to the fixed workflow (avoids matching another
+    # project's project-scoped transitions when this work item has none).
+    if project_id is None and team_id is None:
+        ensure_status_transition(current, next_status)
+        return
+
+    from sqlalchemy import select
+    from app.models.workflow import WorkflowEntityType, WorkflowTransition
+
+    async def _lookup(tid):
+        stmt = select(WorkflowTransition).where(
+            WorkflowTransition.entity_type == WorkflowEntityType.work_item.value,
+            WorkflowTransition.from_status == current,
+            WorkflowTransition.to_status == next_status,
+            WorkflowTransition.is_active.is_(True),
+        )
+        if tid is not None:
+            stmt = stmt.where(WorkflowTransition.team_id == tid)
+        else:
+            stmt = stmt.where(WorkflowTransition.team_id.is_(None))
+        if project_id is not None:
+            stmt = stmt.where(WorkflowTransition.project_id == project_id)
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none() is not None
+
+    if team_id is not None and await _lookup(team_id):
+        logger.info("Configured (team) transition: %s -> %s", current, next_status)
+        return
+    if await _lookup(None):
+        logger.info("Configured (project) transition: %s -> %s", current, next_status)
+        return
+    # Fallback to the fixed workflow.
+    ensure_status_transition(current, next_status)
+
 
 
 async def clarify_raw_intake(

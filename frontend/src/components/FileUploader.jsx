@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { Upload, File, X, Download, Trash2, FileText, Image, FileArchive, AlertCircle } from 'lucide-react';
 import { attachmentsApi } from '../api/client';
+import { formatSize } from '../utils/format';
 
 const FILE_ICONS = {
   'image/': Image,
@@ -15,18 +16,6 @@ function getFileIcon(mimeType) {
     if (mimeType.startsWith(key)) return Icon;
   }
   return File;
-}
-
-function formatSize(bytes) {
-  if (!bytes) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let i = 0;
-  let size = bytes;
-  while (size >= 1024 && i < units.length - 1) {
-    size /= 1024;
-    i++;
-  }
-  return `${size.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
 export default function FileUploader({ entityType, entityId, files = [], onUpload, onDelete }) {

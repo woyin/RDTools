@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { parseDate, daysBetween } from '../utils/format';
 
 const STATUS_COLORS = {
   needs_triage: '#9ca3af',
@@ -7,15 +8,6 @@ const STATUS_COLORS = {
   done: '#10b981',
   closed: '#8b5cf6',
 };
-
-function parseDate(str) {
-  if (!str) return null;
-  return new Date(str);
-}
-
-function daysBetween(a, b) {
-  return Math.ceil((b - a) / (1000 * 60 * 60 * 24));
-}
 
 export default function GanttChart({ items = [] }) {
   const chartData = useMemo(() => {

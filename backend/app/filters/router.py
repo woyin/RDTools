@@ -3,12 +3,14 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.filters.schemas import (
     SavedFilterCreate,
     SavedFilterResponse,
@@ -57,6 +59,11 @@ async def search_work_items(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.projects, PermissionAction.view,
+        )
     svc = SearchService(db)
     items = await svc.search(
         conditions=data.conditions,
@@ -85,6 +92,11 @@ async def save_filter(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.projects, PermissionAction.view,
+        )
     conditions_json = json.dumps(
         [c.model_dump() for c in data.conditions], ensure_ascii=False
     )

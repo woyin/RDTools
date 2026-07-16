@@ -488,6 +488,8 @@ class TestObservabilityEndpoints:
         with TestClient(app) as client:
             response = client.get("/health/readiness")
         assert response.status_code in (200, 503)
+        assert response.headers["content-type"].startswith("application/json")
+        assert response.json()["status"] in {"ok", "degraded"}
 
     def test_metrics_endpoint_returns_prometheus_format(self):
         from app.main import app

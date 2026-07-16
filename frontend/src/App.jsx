@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useRouteError } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 
 const Login = lazy(() => import('./pages/Login'));
@@ -37,11 +37,31 @@ const IntegrationsPage = lazy(() => import('./pages/Integrations'));
 const ComponentManagement = lazy(() => import('./pages/ComponentManagement'));
 const CSVImport = lazy(() => import('./pages/CSVImport'));
 const VersionManagement = lazy(() => import('./pages/VersionManagement'));
+const PMAssessment = lazy(() => import('./pages/PMAssessment'));
+const GanttChartPage = lazy(() => import('./pages/GanttChartPage'));
+const LeanKanban = lazy(() => import('./pages/LeanKanban'));
+const FiveWhys = lazy(() => import('./pages/FiveWhys'));
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('token');
   if (!token) return <Navigate to="/login" replace />;
   return children;
+}
+
+function RouteError() {
+  const error = useRouteError();
+  console.error('Route error:', error);
+  return (
+    <div className="p-6 text-center">
+      <p className="text-red-500 mb-2">页面加载失败</p>
+      <button
+        onClick={() => window.location.reload()}
+        className="text-sm text-blue-500 hover:underline"
+      >
+        重新加载
+      </button>
+    </div>
+  );
 }
 
 export default function App() {
@@ -56,6 +76,7 @@ export default function App() {
               <MainLayout />
             </ProtectedRoute>
           }
+          errorElement={<RouteError />}
         >
           <Route index element={<Workspace />} />
           <Route path="dashboard" element={<Dashboard />} />
@@ -92,6 +113,11 @@ export default function App() {
           <Route path="components/:projectId" element={<ComponentManagement />} />
           <Route path="csv-import" element={<CSVImport />} />
           <Route path="versions" element={<VersionManagement />} />
+          <Route path="pm-assessment" element={<PMAssessment />} />
+          <Route path="gantt" element={<GanttChartPage />} />
+          <Route path="lean-kanban" element={<LeanKanban />} />
+          <Route path="five-whys" element={<FiveWhys />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </Suspense>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Circle, Clock3, FlaskConical, Plus, X } from 'lucide-react';
 import { projectsApi, testCasesApi, testRunsApi } from '../api/client';
+import { normalizeRun } from '../utils/normalize';
 
 const mockProjects = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
 
@@ -41,10 +42,6 @@ const resultMeta = {
   blocked: { label: '阻塞', icon: AlertTriangle, className: 'bg-orange-100 text-orange-700' },
   skipped: { label: '跳过', icon: Clock3, className: 'bg-gray-100 text-gray-500' },
 };
-
-function normalizeRun(run) {
-  return { ...run, results: run.results || [] };
-}
 
 export default function TestRuns() {
   const [projects, setProjects] = useState(mockProjects);

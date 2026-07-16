@@ -2,13 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.models.approval import ApprovalRequest
 from app.models.issue import Issue
 from app.models.project import Project
@@ -16,6 +17,7 @@ from app.models.release import Release
 from app.models.requirement import Requirement
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun, TestRunResult
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 
 router = APIRouter(prefix="/analytics", tags=["研发度量"])
@@ -44,6 +46,9 @@ async def project_overview(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     project = await _ensure_project(db, project_id)
 
     requirement_total = await db.scalar(

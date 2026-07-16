@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,8 +15,10 @@ from app.components.schemas import (
 )
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.permissions import get_project_role
+from app.core.permissions import ensure_project_permission, get_project_role
 from app.models.component import Component, WorkItemComponent
+from app.models.work_item import WorkItem
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 
 router = APIRouter(prefix="/components", tags=["components"])
@@ -43,6 +45,9 @@ async def list_components(
     current_user: User = Depends(get_current_user),
 ):
     """List all components for a project."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(Component).where(Component.project_id == project_id).order_by(Component.name)
     )
@@ -98,6 +103,9 @@ async def get_component(
     component = result.scalar_one_or_none()
     if not component:
         raise HTTPException(status_code=404, detail="组件不存在")
+    await ensure_project_permission(
+        db, current_user, component.project_id, PermissionResource.projects, PermissionAction.view
+    )
 
     count_result = await db.execute(
         select(func.count(WorkItemComponent.id)).where(
@@ -180,6 +188,12 @@ async def list_work_item_components(
     current_user: User = Depends(get_current_user),
 ):
     """List components linked to a work item."""
+    wi = await db.get(WorkItem, work_item_id)
+    if not wi:
+        raise HTTPException(status_code=404, detail="工作项不存在")
+    await ensure_project_permission(
+        db, current_user, wi.project_id, PermissionResource.projects, PermissionAction.view
+    )
     result = await db.execute(
         select(WorkItemComponent).where(WorkItemComponent.work_item_id == work_item_id)
     )
@@ -207,13 +221,16 @@ async def add_work_item_component(
     current_user: User = Depends(get_current_user),
 ):
     """Link a component to a work item."""
-    # Check component exists
+    # Check component exists and user has permission on its project
     comp_result = await db.execute(
         select(Component).where(Component.id == data.component_id)
     )
     component = comp_result.scalar_one_or_none()
     if not component:
         raise HTTPException(status_code=404, detail="组件不存在")
+    await ensure_project_permission(
+        db, current_user, component.project_id, PermissionResource.projects, PermissionAction.edit
+    )
 
     # Check not already linked
     existing = await db.execute(
@@ -248,6 +265,12 @@ async def remove_work_item_component(
     current_user: User = Depends(get_current_user),
 ):
     """Unlink a component from a work item."""
+    wi = await db.get(WorkItem, work_item_id)
+    if not wi:
+        raise HTTPException(status_code=404, detail="工作项不存在")
+    await ensure_project_permission(
+        db, current_user, wi.project_id, PermissionResource.projects, PermissionAction.edit
+    )
     result = await db.execute(
         delete(WorkItemComponent).where(
             WorkItemComponent.work_item_id == work_item_id,

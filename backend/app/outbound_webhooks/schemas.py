@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, computed_field, field_validator
 
 
 class OutboundWebhookCreate(BaseModel):
@@ -60,7 +60,7 @@ class OutboundWebhookResponse(BaseModel):
     project_id: uuid.UUID
     name: str
     url: str
-    secret: str | None = None
+    secret: str | None = Field(default=None, exclude=True)
     events: list[str] | None = None
     headers: dict[str, str] | None = None
     enabled: bool
@@ -68,6 +68,11 @@ class OutboundWebhookResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @computed_field
+    @property
+    def secret_configured(self) -> bool:
+        return bool(self.secret)
 
     @field_validator("events", mode="before")
     @classmethod

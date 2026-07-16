@@ -12,10 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ci_integration.service import CIIntegrationService
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
 from app.git_integration.service import GitIntegrationService
 from app.im_integration.service import IMIntegrationService
 from app.integrations.schemas import (
     IntegrationCreate,
+    IntegrationCreateResponse,
     IntegrationEventResponse,
     IntegrationResponse,
     IntegrationTestRequest,
@@ -30,10 +33,14 @@ router = APIRouter(prefix="/integrations", tags=["集成管理"])
 
 @router.get("/", response_model=list[IntegrationResponse])
 async def list_integrations(
-    project_id: uuid.UUID | None = None,
+    project_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.integrations, PermissionAction.view,
+    )
     query = select(Integration)
     if project_id:
         query = query.where(Integration.project_id == project_id)
@@ -44,7 +51,7 @@ async def list_integrations(
 
 @router.post(
     "/",
-    response_model=IntegrationResponse,
+    response_model=IntegrationCreateResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def create_integration(
@@ -52,6 +59,10 @@ async def create_integration(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, data.project_id,
+        PermissionResource.integrations, PermissionAction.create,
+    )
     config_str = json.dumps(data.config) if data.config else None
     integration = Integration(
         project_id=data.project_id,
@@ -78,6 +89,22 @@ async def get_integration(
     integration = result.scalar_one_or_none()
     if not integration:
         raise HTTPException(status_code=404, detail="集成不存在")
+    await ensure_project_permission(
+        db, current_user, integration.project_id,
+        PermissionResource.integrations, PermissionAction.edit,
+    )
+    await ensure_project_permission(
+        db, current_user, integration.project_id,
+        PermissionResource.integrations, PermissionAction.delete,
+    )
+    await ensure_project_permission(
+        db, current_user, integration.project_id,
+        PermissionResource.integrations, PermissionAction.edit,
+    )
+    await ensure_project_permission(
+        db, current_user, integration.project_id,
+        PermissionResource.integrations, PermissionAction.view,
+    )
     return integration
 
 
@@ -125,8 +152,13 @@ async def delete_integration(
 @router.post("/test-connection")
 async def test_connection(
     data: IntegrationTestRequest,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await ensure_project_permission(
+        db, current_user, data.project_id,
+        PermissionResource.integrations, PermissionAction.administer,
+    )
     return await IntegrationService.test_connection(
         data.integration_type, data.config
     )
@@ -154,15 +186,24 @@ async def sync_integration(
 async def list_integration_events(
     integration_id: uuid.UUID,
     limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     from app.models.integration import IntegrationEvent
+    integration = await db.get(Integration, integration_id)
+    if not integration:
+        raise HTTPException(status_code=404, detail="集成不存在")
+    await ensure_project_permission(
+        db, current_user, integration.project_id,
+        PermissionResource.integrations, PermissionAction.view,
+    )
 
     result = await db.execute(
         select(IntegrationEvent)
         .where(IntegrationEvent.integration_id == integration_id)
-        .order_by(IntegrationEvent.created_at.desc())
+        .order_by(IntegrationEvent.created_at.desc(), IntegrationEvent.id.desc())
+        .offset(offset)
         .limit(limit)
     )
     return result.scalars().all()

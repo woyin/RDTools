@@ -11,9 +11,9 @@ from app.models.work_item import WorkItem
 
 
 @pytest_asyncio.fixture
-async def client(app_client):
+async def client(app_client, seed_project):
     transport = ASGITransport(app=app_client)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with AsyncClient(transport=transport, base_url="http://test", params={"project_id": str(seed_project.id)}) as c:
         yield c
 
 

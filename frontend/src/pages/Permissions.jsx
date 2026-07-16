@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, KeyRound, Shield, X } from 'lucide-react';
 import { permissionsApi, projectsApi } from '../api/client';
+import { permissionKey } from '../utils/permission';
 
 const mockProjects = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
 
@@ -49,10 +50,6 @@ const mockMatrix = {
     ))
   )),
 };
-
-function permissionKey(role, resource, action) {
-  return `${role}:${resource}:${action}`;
-}
 
 export default function Permissions() {
   const [projects, setProjects] = useState(mockProjects);

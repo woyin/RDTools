@@ -79,4 +79,6 @@ async def _auth_jwt(
     stmt = select(User).where(User.id == user_id, User.is_active.is_(True))
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
+    if user is not None and token_data.ver != user.auth_epoch:
+        return None, None
     return user, None
