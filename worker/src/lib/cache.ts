@@ -81,18 +81,11 @@ export async function invalidateCache(key: string): Promise<void> {
 /**
  * Generate a stable cache key for AI responses.
  *
- * Uses a hash of the input to create a deterministic key,
+ * Uses {@link simpleHash} of the input to create a deterministic key,
  * so the same question always hits the same cache entry.
  */
 export function aiCacheKey(endpoint: string, input: string): string {
-  // Simple hash for cache key (not cryptographic, just for distribution)
-  let hash = 0;
-  for (let i = 0; i < input.length; i++) {
-    const char = input.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0; // Convert to 32-bit integer
-  }
-  return `ai:${endpoint}:${(hash >>> 0).toString(36)}`;
+  return `ai:${endpoint}:${simpleHash(input)}`;
 }
 
 /**
@@ -126,7 +119,7 @@ export function simpleHash(input: string): string {
   for (let i = 0; i < input.length; i++) {
     const char = input.charCodeAt(i);
     hash = ((hash << 5) - hash) + char;
-    hash |= 0;
+    hash |= 0; // Force 32-bit signed integer (bitwise OR coerces).
   }
   return (hash >>> 0).toString(36);
 }

@@ -44,7 +44,6 @@ app.use('*', cors({
   origin: '*',
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
-  credentials: true,
 }));
 
 // Rate limiting: in-memory token bucket (0 KV writes)
