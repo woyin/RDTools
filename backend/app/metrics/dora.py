@@ -127,22 +127,26 @@ class DORACalculator:
         if total_releases == 0:
             return {"rate_pct": 0, "failed_count": 0, "total_releases": 0}
 
-        # Issues created after each release within 7 days
+        # Batch: fetch candidate failure issues once, then match per release in memory.
+        release_times = [r.released_at for r in releases if r.released_at]
+        earliest = min(release_times)
+        latest = max(release_times) + timedelta(days=7)
+        issue_stmt = select(Issue.created_at).where(
+            and_(
+                Issue.project_id == project_id,
+                Issue.created_at >= earliest,
+                Issue.created_at <= latest,
+                Issue.issue_type.in_(["bug", "incident"]),
+            )
+        )
+        issue_times = [row[0] for row in (await self.db.execute(issue_stmt)).all()]
+
         failed = 0
         for rel in releases:
             if not rel.released_at:
                 continue
             window_end = rel.released_at + timedelta(days=7)
-            issue_stmt = select(Issue).where(
-                and_(
-                    Issue.project_id == project_id,
-                    Issue.created_at >= rel.released_at,
-                    Issue.created_at <= window_end,
-                    Issue.issue_type.in_(["bug", "incident"]),
-                )
-            )
-            issue_result = await self.db.execute(issue_stmt)
-            if issue_result.scalars().first():
+            if any(rel.released_at <= it <= window_end for it in issue_times):
                 failed += 1
 
         rate = (failed / total_releases * 100) if total_releases > 0 else 0

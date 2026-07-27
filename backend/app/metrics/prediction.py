@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timedelta
+from collections import defaultdict
 from typing import Any
 
 from sqlalchemy import and_, select
@@ -72,16 +73,16 @@ class PredictionEngine:
         # Avg items completed per sprint
         avg_velocity = 0
         if past_sprints:
-            velocities = []
-            for ps in past_sprints:
-                ps_items_stmt = select(SprintItem).where(SprintItem.sprint_id == ps.id)
-                ps_items_result = await self.db.execute(ps_items_stmt)
-                ps_items = ps_items_result.scalars().all()
-                done_count = sum(
-                    1 for i in ps_items
-                    if i.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value)
-                )
-                velocities.append(done_count)
+            ps_ids = [ps.id for ps in past_sprints]
+            all_items = (
+                await self.db.execute(select(SprintItem).where(SprintItem.sprint_id.in_(ps_ids)))
+            ).scalars().all()
+            done_by_sprint: dict = defaultdict(int)
+            done_states = (SprintItemStatus.done.value, SprintItemStatus.closed.value)
+            for it in all_items:
+                if it.status in done_states:
+                    done_by_sprint[it.sprint_id] += 1
+            velocities = [done_by_sprint.get(ps.id, 0) for ps in past_sprints]
             avg_velocity = sum(velocities) / len(velocities) if velocities else 0
 
         # Simple prediction

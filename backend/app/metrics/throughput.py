@@ -51,7 +51,8 @@ class ThroughputCalculator:
 
         # Previous period items
         stmt_prev = (
-            select(WorkItem)
+            select(func.count())
+            .select_from(WorkItem)
             .where(
                 and_(
                     WorkItem.project_id == project_id,
@@ -62,10 +63,9 @@ class ThroughputCalculator:
             )
         )
         result_prev = await self.db.execute(stmt_prev)
-        prev_items = result_prev.scalars().all()
+        prev_count = result_prev.scalar() or 0
 
         current_count = len(current_items)
-        prev_count = len(prev_items)
         trend_pct = (
             ((current_count - prev_count) / prev_count * 100)
             if prev_count > 0

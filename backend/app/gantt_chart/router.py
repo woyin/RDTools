@@ -246,10 +246,19 @@ async def reorder_tasks(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    for item in data.items:
-        task = await db.get(GanttTask, item.id)
-        if task:
-            task.sort_order = item.sort_order
+    """Batch-update sort_order for many tasks in a single query round-trip.
+
+    Loads all referenced tasks with one ``SELECT ... WHERE id IN (...)`` instead
+    of issuing one ``get`` per item (avoids an N+1 on bulk reorder).
+    """
+    item_ids = [item.id for item in data.items]
+    if item_ids:
+        result = await db.execute(select(GanttTask).where(GanttTask.id.in_(item_ids)))
+        tasks_by_id = {t.id: t for t in result.scalars().all()}
+        for item in data.items:
+            task = tasks_by_id.get(item.id)
+            if task:
+                task.sort_order = item.sort_order
     await db.flush()
     return {"updated": len(data.items)}
 

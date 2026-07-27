@@ -6,7 +6,7 @@ import uuid
 from typing import Generic, TypeVar
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 ModelT = TypeVar("ModelT")
@@ -112,9 +112,15 @@ class BaseCRUDService(Generic[ModelT, CreateSchemaT, UpdateSchemaT]):
         await self.db.flush()
 
     async def exists(self, id: uuid.UUID) -> bool:
-        """Check existence by ID without raising 404."""
+        """Check existence by ID without loading the row or raising 404.
+
+        Uses ``SELECT 1 ... LIMIT 1`` so the database can short-circuit and we
+        avoid hydrating the full entity.
+        """
         result = await self.db.execute(
-            select(self.model).where(self.model.id == id)  # type: ignore[attr-defined]
+            select(literal(1))
+            .where(self.model.id == id)  # type: ignore[attr-defined]
+            .limit(1)
         )
         return result.scalar_one_or_none() is not None
 

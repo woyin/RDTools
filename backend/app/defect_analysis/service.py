@@ -27,42 +27,30 @@ class DefectAnalysisService:
     async def get_metrics(self, project_id: uuid.UUID) -> DefectMetrics:
         """Calculate defect metrics for a project."""
         logger.debug("Computing defect metrics for project %s", project_id)
-        # Total bugs
-        total_result = await self.db.execute(
-            select(func.count(Issue.id)).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
+        # Single GROUP BY query replaces four separate COUNT queries.
+        _OPEN_STATUSES = {"open", "triaged", "in_progress", "in_review", "reopened"}
+        rows = (
+            await self.db.execute(
+                select(Issue.status, func.count(Issue.id))
+                .where(
+                    Issue.project_id == project_id,
+                    Issue.issue_type == "bug",
+                )
+                .group_by(Issue.status)
             )
-        )
-        total = total_result.scalar() or 0
-
-        # Count by status
-        open_result = await self.db.execute(
-            select(func.count(Issue.id)).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
-                Issue.status.in_(["open", "triaged", "in_progress", "in_review", "reopened"]),
-            )
-        )
-        open_count = open_result.scalar() or 0
-
-        resolved_result = await self.db.execute(
-            select(func.count(Issue.id)).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
-                Issue.status == "resolved",
-            )
-        )
-        resolved_count = resolved_result.scalar() or 0
-
-        closed_result = await self.db.execute(
-            select(func.count(Issue.id)).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
-                Issue.status == "closed",
-            )
-        )
-        closed_count = closed_result.scalar() or 0
+        ).all()
+        total = 0
+        open_count = 0
+        resolved_count = 0
+        closed_count = 0
+        for status, cnt in rows:
+            total += cnt
+            if status == "resolved":
+                resolved_count = cnt
+            elif status == "closed":
+                closed_count = cnt
+            elif status in _OPEN_STATUSES:
+                open_count += cnt
 
         # Average resolution days (resolved/closed bugs)
         avg_result = await self.db.execute(
@@ -93,11 +81,12 @@ class DefectAnalysisService:
         """Get daily defect open/resolved trend for the last N days."""
         start_date = date.today() - timedelta(days=days)
 
-        # Get all bugs created or updated in the window
+        # Get bugs created or updated in the window (bounded by start_date).
         bugs_result = await self.db.execute(
             select(Issue).where(
                 Issue.project_id == project_id,
                 Issue.issue_type == "bug",
+                Issue.updated_at >= start_date,
             )
         )
         bugs = bugs_result.scalars().all()

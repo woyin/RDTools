@@ -58,7 +58,8 @@ class QualityTrendsCalculator:
         current_issues = result.scalars().all()
 
         stmt_prev = (
-            select(Issue)
+            select(func.count())
+            .select_from(Issue)
             .where(
                 and_(
                     Issue.project_id == project_id,
@@ -69,7 +70,7 @@ class QualityTrendsCalculator:
             )
         )
         prev_result = await self.db.execute(stmt_prev)
-        prev_issues = prev_result.scalars().all()
+        prev_count = prev_result.scalar() or 0
 
         weekly: dict[str, int] = defaultdict(int)
         for issue in current_issues:
@@ -80,7 +81,6 @@ class QualityTrendsCalculator:
                 weekly[week_start.strftime("%Y-%m-%d")] += 1
 
         current_count = len(current_issues)
-        prev_count = len(prev_issues)
         trend_pct = (
             ((current_count - prev_count) / prev_count * 100)
             if prev_count > 0

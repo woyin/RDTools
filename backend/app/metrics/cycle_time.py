@@ -6,6 +6,7 @@ Cycle time = time from first in_progress to done/closed.
 from __future__ import annotations
 
 import uuid
+import json
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
@@ -24,7 +25,9 @@ class CycleTimeCalculator:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def calculate_for_work_item(self, work_item_id: uuid.UUID) -> float | None:
+    async def calculate_for_work_item(
+        self, work_item_id: uuid.UUID
+    ) -> float | None:
         """Return cycle time in hours for a single work item.
 
         Scans audit log for the first transition to in_progress and the
@@ -43,7 +46,15 @@ class CycleTimeCalculator:
         )
         result = await self.db.execute(stmt)
         logs = result.scalars().all()
+        return self._cycle_from_logs(logs)
 
+    @staticmethod
+    def _cycle_from_logs(logs: list[AuditLog]) -> float | None:
+        """Compute cycle time (hours) from a work item's status-change logs.
+
+        Pure function: takes pre-fetched logs so callers can batch-load audit
+        entries and avoid an N+1 when computing cycle time for many items.
+        """
         started: datetime | None = None
         completed: datetime | None = None
 
@@ -51,12 +62,15 @@ class CycleTimeCalculator:
             if not log.changes:
                 continue
             try:
-                import json
-                changes = json.loads(log.changes) if isinstance(log.changes, str) else log.changes
+                changes = (
+                    json.loads(log.changes)
+                    if isinstance(log.changes, str)
+                    else log.changes
+                )
             except (json.JSONDecodeError, TypeError):
                 continue
 
-            old_val = changes.get("old_value") or changes.get("old")
+            # Status transitions are stored as {old, new} or {old_value, new_value}.
             new_val = changes.get("new_value") or changes.get("new")
 
             if new_val in ("in_progress",) and started is None:
@@ -94,11 +108,30 @@ class CycleTimeCalculator:
         result = await self.db.execute(stmt)
         items = result.scalars().all()
 
+        # Batch-load all relevant audit logs in one query to avoid an N+1:
+        # previously we ran one SELECT per work item inside the loop below.
+        item_ids = [item.id for item in items]
+        logs_by_entity: dict[str, list[AuditLog]] = defaultdict(list)
+        if item_ids:
+            logs_stmt = (
+                select(AuditLog)
+                .where(
+                    and_(
+                        AuditLog.entity_type == "work_item",
+                        AuditLog.action == "status_changed",
+                        AuditLog.entity_id.in_([str(i) for i in item_ids]),
+                    )
+                )
+                .order_by(AuditLog.created_at.asc())
+            )
+            for log in (await self.db.execute(logs_stmt)).scalars().all():
+                logs_by_entity[log.entity_id].append(log)
+
         cycle_times: list[float] = []
         daily: dict[str, list[float]] = defaultdict(list)
 
         for item in items:
-            ct = await self.calculate_for_work_item(item.id)
+            ct = self._cycle_from_logs(logs_by_entity.get(str(item.id), []))
             if ct is not None:
                 cycle_times.append(ct)
                 day_key = item.updated_at.strftime("%Y-%m-%d") if item.updated_at else ""
@@ -126,21 +159,39 @@ class CycleTimeCalculator:
         result = await self.db.execute(stmt)
         items = result.scalars().all()
 
-        count = 0
-        for item in items:
-            # Check if metric already exists
-            existing = await self.db.execute(
-                select(WorkItemMetric).where(
+        # Batch-load existing cycle_time metric keys so we skip already-computed
+        # items without one SELECT per item.
+        existing_stmt = select(WorkItemMetric.work_item_id).where(
+            WorkItemMetric.metric_type == "cycle_time"
+        )
+        existing_ids = {
+            row[0] for row in (await self.db.execute(existing_stmt)).all()
+        }
+
+        # Batch-load audit logs once for all candidate items.
+        item_ids = [item.id for item in items if item.id not in existing_ids]
+        logs_by_entity: dict[str, list[AuditLog]] = defaultdict(list)
+        if item_ids:
+            logs_stmt = (
+                select(AuditLog)
+                .where(
                     and_(
-                        WorkItemMetric.work_item_id == item.id,
-                        WorkItemMetric.metric_type == "cycle_time",
+                        AuditLog.entity_type == "work_item",
+                        AuditLog.action == "status_changed",
+                        AuditLog.entity_id.in_([str(i) for i in item_ids]),
                     )
                 )
+                .order_by(AuditLog.created_at.asc())
             )
-            if existing.scalar_one_or_none():
+            for log in (await self.db.execute(logs_stmt)).scalars().all():
+                logs_by_entity[log.entity_id].append(log)
+
+        count = 0
+        for item in items:
+            if item.id in existing_ids:
                 continue
 
-            ct = await self.calculate_for_work_item(item.id)
+            ct = self._cycle_from_logs(logs_by_entity.get(str(item.id), []))
             if ct is not None:
                 metric = WorkItemMetric(
                     work_item_id=item.id,

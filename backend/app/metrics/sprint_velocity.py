@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -37,17 +36,20 @@ class SprintVelocityCalculator:
         # Calculate story points (from linked work items)
         planned_points = 0
         completed_points = 0
+        wi_ids = {item.work_item_id for item in items if item.work_item_id}
+        wi_map: dict = {}
+        if wi_ids:
+            wi_rows = (
+                await self.db.execute(select(WorkItem).where(WorkItem.id.in_(wi_ids)))
+            ).scalars().all()
+            wi_map = {wi.id: wi for wi in wi_rows}
         for item in items:
-            # Try to get story points from work item
-            if item.work_item_id:
-                wi_stmt = select(WorkItem).where(WorkItem.id == item.work_item_id)
-                wi_result = await self.db.execute(wi_stmt)
-                wi = wi_result.scalar_one_or_none()
-                if wi:
-                    points = wi.original_estimate or 1  # default to 1 if not set
-                    planned_points += points
-                    if item.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value):
-                        completed_points += points
+            wi = wi_map.get(item.work_item_id)
+            if wi:
+                points = wi.original_estimate or 1  # default to 1 if not set
+                planned_points += points
+                if item.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value):
+                    completed_points += points
 
         completion_rate = (completed_points / planned_points * 100) if planned_points > 0 else 0
 
@@ -120,13 +122,17 @@ class SprintVelocityCalculator:
 
         # Calculate total planned points
         total_points = 0
+        wi_ids = {item.work_item_id for item in items if item.work_item_id}
+        wi_map: dict = {}
+        if wi_ids:
+            wi_rows = (
+                await self.db.execute(select(WorkItem).where(WorkItem.id.in_(wi_ids)))
+            ).scalars().all()
+            wi_map = {wi.id: wi for wi in wi_rows}
         for item in items:
-            if item.work_item_id:
-                wi_stmt = select(WorkItem).where(WorkItem.id == item.work_item_id)
-                wi_result = await self.db.execute(wi_stmt)
-                wi = wi_result.scalar_one_or_none()
-                if wi:
-                    total_points += wi.original_estimate or 1
+            wi = wi_map.get(item.work_item_id)
+            if wi:
+                total_points += wi.original_estimate or 1
 
         if not sprint.start_date or not sprint.end_date:
             return {"error": "Sprint missing start/end dates"}
@@ -144,18 +150,15 @@ class SprintVelocityCalculator:
             remaining = 0
             for item in items:
                 # Item is "remaining" if not completed by this day
-                if item.work_item_id:
-                    wi_stmt = select(WorkItem).where(WorkItem.id == item.work_item_id)
-                    wi_result = await self.db.execute(wi_stmt)
-                    wi = wi_result.scalar_one_or_none()
-                    if wi:
-                        points = wi.original_estimate or 1
-                        # Check if completed by this day
-                        if item.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value):
-                            if wi.updated_at and wi.updated_at > day_end:
-                                remaining += points
-                        else:
+                wi = wi_map.get(item.work_item_id)
+                if wi:
+                    points = wi.original_estimate or 1
+                    # Check if completed by this day
+                    if item.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value):
+                        if wi.updated_at and wi.updated_at > day_end:
                             remaining += points
+                    else:
+                        remaining += points
 
             ideal_remaining = max(0, total_points - (ideal_step * (day_offset + 1)))
             daily.append(

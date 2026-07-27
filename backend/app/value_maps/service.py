@@ -100,6 +100,14 @@ def build_value_map(
     outcome_filter: str | None = None,
     requirements: list[Requirement] | None = None,
 ) -> ValueMapResponse:
+    """Build a value-realization map grouping work items by business outcome.
+
+    Items are bucketed into outcome groups (from tags/requirements), then mapped
+    onto value-realization stages (discover -> plan -> build -> validate ->
+    realized) based on workflow status. Returns nodes (outcomes + work items)
+    and links connecting each work item to its outcome, plus per-outcome
+    progress, weighted value, and at-risk counts.
+    """
     requirement_by_work_item = {requirement.work_item_id: requirement for requirement in requirements or [] if requirement.work_item_id}
     outcomes_in_order = _unique([_outcome_for(item) for item in items])
     filtered_items = [item for item in items if not outcome_filter or _outcome_for(item) == outcome_filter]

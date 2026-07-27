@@ -319,11 +319,15 @@ async def bulk_operations(
 
     # Bulk update
     if data.update:
+        update_ids = [item.id for item in data.update]
+        existing = {
+            wi.id: wi
+            for wi in (
+                await db.execute(select(WorkItem).where(WorkItem.id.in_(update_ids)))
+            ).scalars().all()
+        }
         for item in data.update:
-            update_result = await db.execute(
-                select(WorkItem).where(WorkItem.id == item.id)
-            )
-            work_item = update_result.scalar_one_or_none()
+            work_item = existing.get(item.id)
             if not work_item:
                 errors.append({"id": str(item.id), "error": "事项不存在"})
                 continue
@@ -337,11 +341,15 @@ async def bulk_operations(
 
     # Bulk delete
     if data.delete:
+        delete_ids = [item.id for item in data.delete]
+        to_delete = {
+            wi.id: wi
+            for wi in (
+                await db.execute(select(WorkItem).where(WorkItem.id.in_(delete_ids)))
+            ).scalars().all()
+        }
         for item in data.delete:
-            delete_result = await db.execute(
-                select(WorkItem).where(WorkItem.id == item.id)
-            )
-            work_item = delete_result.scalar_one_or_none()
+            work_item = to_delete.get(item.id)
             if not work_item:
                 errors.append({"id": str(item.id), "error": "事项不存在"})
                 continue
@@ -361,9 +369,13 @@ async def bulk_status_update(
     current_user: User = Depends(get_current_user),
 ):
     updated = []
+    rows = (
+        await db.execute(select(WorkItem).where(WorkItem.id.in_(data.ids)))
+    ).scalars().all()
+    # Preserve input order.
+    by_id = {wi.id: wi for wi in rows}
     for item_id in data.ids:
-        result = await db.execute(select(WorkItem).where(WorkItem.id == item_id))
-        work_item = result.scalar_one_or_none()
+        work_item = by_id.get(item_id)
         if not work_item:
             continue
         await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)

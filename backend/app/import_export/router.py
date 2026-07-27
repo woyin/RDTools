@@ -249,6 +249,21 @@ async def csv_export(
         writer = csv.writer(output)
         writer.writerow(headers)
 
+        # Batch-load all custom field values for these items in one query to
+        # avoid an N+1 (one SELECT per work item) inside the row loop.
+        cfv_by_item: dict[str, dict] = {}
+        if custom_fields and items:
+            item_ids = [wi.id for wi in items]
+            all_cfv = (
+                await db.execute(
+                    select(CustomFieldValue).where(
+                        CustomFieldValue.work_item_id.in_(item_ids)
+                    )
+                )
+            ).scalars().all()
+            for v in all_cfv:
+                cfv_by_item.setdefault(v.work_item_id, {})[v.field_id] = v
+
         for wi in items:
             row = [
                 str(wi.id),
@@ -270,10 +285,7 @@ async def csv_export(
 
             # Custom field values
             if custom_fields:
-                cfv_result = await db.execute(
-                    select(CustomFieldValue).where(CustomFieldValue.work_item_id == wi.id)
-                )
-                cfv_map = {v.field_id: v for v in cfv_result.scalars().all()}
+                cfv_map = cfv_by_item.get(wi.id, {})
 
                 for cf in custom_fields:
                     cfv = cfv_map.get(cf.id)

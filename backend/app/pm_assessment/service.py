@@ -258,16 +258,19 @@ class PMAssessmentService:
         if len(sprints) < 2:
             return 70.0, "迭代数据不足，默认给70分"
 
-        velocities = []
-        for sp in sprints:
-            item_result = await self.db.execute(
-                select(func.sum(SprintItem.story_points)).where(
-                    SprintItem.sprint_id == sp.id,
+        sprint_ids = [sp.id for sp in sprints]
+        rows = (
+            await self.db.execute(
+                select(SprintItem.sprint_id, func.sum(SprintItem.story_points))
+                .where(
+                    SprintItem.sprint_id.in_(sprint_ids),
                     SprintItem.status == SprintItemStatus.done.value,
                 )
+                .group_by(SprintItem.sprint_id)
             )
-            v = item_result.scalar() or 0
-            velocities.append(v)
+        ).all()
+        velocity_by_sprint = {sid: total or 0 for sid, total in rows}
+        velocities = [velocity_by_sprint.get(sp.id, 0) for sp in sprints]
 
         if not velocities or sum(velocities) == 0:
             return 70.0, "无速率数据"
@@ -424,24 +427,25 @@ class PMAssessmentService:
     # -- Risk dimension calculators --
 
     async def _calc_risk_response(self, project_id: uuid.UUID, days: int) -> tuple[float, str]:
-        """Risk response: based on how quickly risk alerts are resolved."""
-        total_result = await self.db.execute(
-            select(func.count(RiskAlert.id)).where(
-                RiskAlert.project_id == project_id,
+        """Risk response: based on how quickly risk alerts are resolved.
+
+        Fetches total and resolved alert counts in a single grouped query.
+        """
+        rows = (
+            await self.db.execute(
+                select(RiskAlert.status, func.count(RiskAlert.id))
+                .where(RiskAlert.project_id == project_id)
+                .group_by(RiskAlert.status)
             )
+        ).all()
+        total = sum(cnt for _status, cnt in rows)
+        resolved = sum(
+            cnt for status, cnt in rows
+            if status == RiskAlertStatus.resolved.value
         )
-        total = total_result.scalar() or 0
 
         if total == 0:
             return 85.0, "无风险预警记录，默认给85分"
-
-        resolved_result = await self.db.execute(
-            select(func.count(RiskAlert.id)).where(
-                RiskAlert.project_id == project_id,
-                RiskAlert.status == RiskAlertStatus.resolved.value,
-            )
-        )
-        resolved = resolved_result.scalar() or 0
 
         rate = (resolved / total) * 100
         score = min(100, rate)

@@ -11,9 +11,13 @@ def percentile(data: Sequence[float], pct: float) -> float | None:
 
     Uses linear interpolation between closest ranks (same as NumPy's default).
     """
-    if not data:
+    return _percentile_sorted(sorted(data), pct)
+
+
+def _percentile_sorted(s: list[float], pct: float) -> float | None:
+    """Percentile of an already-sorted sequence (no defensive re-sort)."""
+    if not s:
         return None
-    s = sorted(data)
     if len(s) == 1:
         return s[0]
     k = (len(s) - 1) * (pct / 100.0)
@@ -25,12 +29,16 @@ def percentile(data: Sequence[float], pct: float) -> float | None:
 
 
 def stats_summary(data: Sequence[float]) -> dict[str, float | None]:
-    """Return p50/p75/p90/p95/avg/count for a list of values."""
+    """Return p50/p75/p90/p95/avg/count for a list of values.
+
+    Sorts the input exactly once instead of re-sorting for each percentile.
+    """
+    s = sorted(data)
     return {
-        "p50": percentile(data, 50),
-        "p75": percentile(data, 75),
-        "p90": percentile(data, 90),
-        "p95": percentile(data, 95),
+        "p50": _percentile_sorted(s, 50),
+        "p75": _percentile_sorted(s, 75),
+        "p90": _percentile_sorted(s, 90),
+        "p95": _percentile_sorted(s, 95),
         "avg": statistics.mean(data) if data else None,
         "count": len(data),
     }

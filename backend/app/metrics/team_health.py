@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import statistics
 import uuid
 from collections import defaultdict
 from typing import Any
@@ -31,22 +32,28 @@ class TeamHealthCalculator:
 
         # Count open work items per member
         workload: dict[str, int] = defaultdict(int)
-        for member in members:
-            count_stmt = select(func.count(WorkItem.id)).where(
-                and_(
-                    WorkItem.owner_id == member.user_id,
-                    WorkItem.status.notin_(["done", "closed"]),
+        # Batch-load open work item counts per owner in a single grouped query
+        # instead of one SELECT per team member (avoids an N+1 for large teams).
+        owner_ids = [member.user_id for member in members]
+        if owner_ids:
+            counts_stmt = (
+                select(WorkItem.owner_id, func.count(WorkItem.id))
+                .where(
+                    and_(
+                        WorkItem.owner_id.in_(owner_ids),
+                        WorkItem.status.notin_(["done", "closed"]),
+                    )
                 )
+                .group_by(WorkItem.owner_id)
             )
-            result = await self.db.execute(count_stmt)
-            workload[str(member.user_id)] = result.scalar() or 0
+            for owner_id, cnt in (await self.db.execute(counts_stmt)).all():
+                workload[str(owner_id)] = cnt or 0
 
         values = list(workload.values())
         avg_workload = sum(values) / len(values) if values else 0
 
         # Workload balance: coefficient of variation (lower = more balanced)
         if avg_workload > 0:
-            import statistics
             stdev = statistics.stdev(values) if len(values) > 1 else 0
             cv = stdev / avg_workload  # coefficient of variation
             balance_score = max(0, 1 - cv)  # 1 = perfectly balanced

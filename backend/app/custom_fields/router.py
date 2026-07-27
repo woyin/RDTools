@@ -175,16 +175,28 @@ async def set_custom_field_values(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Upsert custom field values for a work item.
+
+    Loads all existing values for the referenced field IDs in one query
+    instead of one SELECT per value (avoids an N+1 on bulk upsert).
+    """
     results = []
+    field_ids = [item.field_id for item in values]
+    existing_by_field: dict = {}
+    if field_ids:
+        for row in (
+            await db.execute(
+                select(CustomFieldValue).where(
+                    CustomFieldValue.work_item_id == work_item_id,
+                    CustomFieldValue.field_id.in_(field_ids),
+                )
+            )
+        ).scalars().all():
+            existing_by_field[row.field_id] = row
+
     for item in values:
         # Check if value already exists
-        existing = await db.execute(
-            select(CustomFieldValue).where(
-                CustomFieldValue.work_item_id == work_item_id,
-                CustomFieldValue.field_id == item.field_id,
-            )
-        )
-        value_row = existing.scalar_one_or_none()
+        value_row = existing_by_field.get(item.field_id)
         if value_row:
             if item.value_text is not None:
                 value_row.value_text = item.value_text

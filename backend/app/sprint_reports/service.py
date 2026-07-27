@@ -126,23 +126,27 @@ class SprintReportService:
         )
         sprints = sprints_result.scalars().all()
 
-        data_points: list[VelocityDataPoint] = []
-        for sp in sprints:
-            # Sum story points of done items
-            pts_result = await self.db.execute(
-                select(func.coalesce(func.sum(SprintItem.story_points), 0)).where(
-                    SprintItem.sprint_id == sp.id,
+        # Batch: sum story points per sprint in a single grouped query.
+        sprint_ids = [sp.id for sp in sprints]
+        pts_rows = (
+            await self.db.execute(
+                select(SprintItem.sprint_id, func.coalesce(func.sum(SprintItem.story_points), 0))
+                .where(
+                    SprintItem.sprint_id.in_(sprint_ids),
                     SprintItem.status == SprintItemStatus.done.value,
                 )
+                .group_by(SprintItem.sprint_id)
             )
-            completed = pts_result.scalar() or 0
-            data_points.append(
-                VelocityDataPoint(
-                    sprint_id=sp.id,
-                    sprint_name=sp.name,
-                    completed_points=int(completed),
-                )
+        ).all()
+        pts_by_sprint = {sid: int(total or 0) for sid, total in pts_rows}
+        data_points: list[VelocityDataPoint] = [
+            VelocityDataPoint(
+                sprint_id=sp.id,
+                sprint_name=sp.name,
+                completed_points=pts_by_sprint.get(sp.id, 0),
             )
+            for sp in sprints
+        ]
 
         avg = (
             sum(d.completed_points for d in data_points) / len(data_points)

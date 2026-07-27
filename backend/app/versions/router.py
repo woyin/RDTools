@@ -360,6 +360,10 @@ async def version_report(
     """
     Version report: for each version, show completion status of linked work items.
     Useful for release planning.
+    Useful for release planning.
+
+    Loads all versions, then computes per-version work-item status breakdown
+    in a single grouped query instead of one query per version (avoids N+1).
     """
     result = await db.execute(
         select(ProjectVersion)
@@ -368,19 +372,31 @@ async def version_report(
     )
     versions = list(result.scalars().all())
 
+    # Single grouped query: (version_id, status) -> count of fix-version items.
+    version_ids = [v.id for v in versions]
+    breakdown_by_version: dict[str, dict[str, int]] = {}
+    if version_ids:
+        grouped = (
+            await db.execute(
+                select(
+                    WorkItemVersion.version_id,
+                    WorkItem.status,
+                    func.count(WorkItem.id),
+                )
+                .join(WorkItemVersion, WorkItemVersion.work_item_id == WorkItem.id)
+                .where(
+                    WorkItemVersion.version_id.in_(version_ids),
+                    WorkItemVersion.version_type == "fix",
+                )
+                .group_by(WorkItemVersion.version_id, WorkItem.status)
+            )
+        ).all()
+        for vid, status, cnt in grouped:
+            breakdown_by_version.setdefault(str(vid), {})[status] = cnt
+
     report = []
     for v in versions:
-        # Get fix-version work items with status breakdown
-        fix_result = await db.execute(
-            select(WorkItem.status, func.count(WorkItem.id))
-            .join(WorkItemVersion, WorkItemVersion.work_item_id == WorkItem.id)
-            .where(
-                WorkItemVersion.version_id == v.id,
-                WorkItemVersion.version_type == "fix",
-            )
-            .group_by(WorkItem.status)
-        )
-        status_breakdown = dict(fix_result.all())
+        status_breakdown = breakdown_by_version.get(str(v.id), {})
 
         total_fix = sum(status_breakdown.values())
         done_fix = status_breakdown.get(WorkItemStatus.done.value, 0) + status_breakdown.get(WorkItemStatus.closed.value, 0)
