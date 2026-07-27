@@ -22,6 +22,12 @@ router = APIRouter(prefix="/traceability", tags=["追踪矩阵"])
 
 
 async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> list[dict]:
+    """Build the requirement traceability matrix for a project.
+
+    Loads requirements, their linked test cases (+ run results), and issues in
+    batched queries (no N+1), then returns one row per requirement with
+    coverage, last-run, and issue-rollup summaries.
+    """
     project_result = await db.execute(select(Project).where(Project.id == project_id))
     if not project_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="项目不存在")

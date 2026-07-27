@@ -44,10 +44,10 @@ async def get_cycle_time_stats(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get cycle time statistics for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get cycle time statistics for a project."""
     calc = CycleTimeCalculator(db)
     return await calc.calculate_for_project(project_id, days=days)
 
@@ -59,10 +59,10 @@ async def get_lead_time_stats(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get lead time statistics for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get lead time statistics for a project."""
     calc = LeadTimeCalculator(db)
     return await calc.calculate_for_project(project_id, days=days)
 
@@ -75,10 +75,10 @@ async def get_throughput_stats(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get throughput statistics for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get throughput statistics for a project."""
     calc = ThroughputCalculator(db)
     return await calc.calculate_for_project(project_id, days=days, period=period)
 
@@ -89,10 +89,10 @@ async def get_wip_status(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get WIP (Work-In-Progress) status for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get WIP (Work-In-Progress) status for a project."""
     calc = WIPCalculator(db)
     return await calc.get_wip_status(project_id)
 
@@ -103,10 +103,10 @@ async def get_bottlenecks(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Detect bottlenecks in the development process."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Detect bottlenecks in the development process."""
     calc = WIPCalculator(db)
     return await calc.detect_bottlenecks(project_id)
 
@@ -125,10 +125,10 @@ async def get_dora_metrics(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get DORA Four Key Metrics for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get DORA Four Key Metrics for a project."""
     calc = DORACalculator(db)
     return await calc.calculate(project_id, days=days)
 
@@ -160,10 +160,10 @@ async def get_velocity_trend(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get velocity trend over the last N sprints."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get velocity trend over the last N sprints."""
     calc = SprintVelocityCalculator(db)
     return await calc.get_velocity_trend(project_id, sprint_count=sprints)
 
@@ -197,10 +197,10 @@ async def get_quality_trends(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get quality trend analysis for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get quality trend analysis for a project."""
     calc = QualityTrendsCalculator(db)
     return await calc.calculate(project_id, days=days)
 
@@ -220,10 +220,10 @@ async def get_anomalies(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Detect anomalies in development metrics (AI-enhanced)."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Detect anomalies in development metrics (AI-enhanced)."""
     try:
         ai_service = get_ai_service()
     except Exception:
@@ -253,10 +253,10 @@ async def get_delivery_prediction(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """AI prediction for overall project delivery timeline."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """AI prediction for overall project delivery timeline."""
     try:
         ai_service = get_ai_service()
     except Exception:
@@ -279,10 +279,10 @@ async def check_alerts(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Check metric thresholds and create notifications for triggered alerts."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Check metric thresholds and create notifications for triggered alerts."""
     engine = AlertEngine(db)
     triggered = await engine.check_and_notify(project_id)
     await db.commit()
@@ -300,10 +300,10 @@ async def get_project_dashboard(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Aggregated dashboard using cached metrics for performance."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Aggregated dashboard using cached metrics for performance."""
     cache = MetricsCache()
 
     cycle = await cache.get_or_compute(
@@ -324,8 +324,10 @@ async def get_project_dashboard(
         project_id,
         days=days,
     )
-    wip = await WIPCalculator(db).get_wip_status(project_id)
-    bottlenecks = await WIPCalculator(db).detect_bottlenecks(project_id)
+    # Reuse a single calculator instance for both WIP queries.
+    wip_calc = WIPCalculator(db)
+    wip = await wip_calc.get_wip_status(project_id)
+    bottlenecks = await wip_calc.detect_bottlenecks(project_id)
 
     return {
         "project_id": str(project_id),
@@ -352,10 +354,10 @@ async def get_git_metrics(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get Git code review and commit metrics for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get Git code review and commit metrics for a project."""
     calc = GitMetricsCalculator(db)
     return await calc.calculate(project_id, days=days)
 
@@ -367,9 +369,9 @@ async def get_cicd_metrics(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
+    """Get CI/CD build and deployment metrics for a project."""
     await ensure_project_permission(
         db, _user, project_id, PermissionResource.projects, PermissionAction.view
     )
-    """Get CI/CD build and deployment metrics for a project."""
     calc = CICDMetricsCalculator(db)
     return await calc.calculate(project_id, days=days)

@@ -53,7 +53,6 @@ def _get_provider() -> AIProvider:
         from app.ai.providers.local_provider import LocalProvider
         return LocalProvider()
     raise ValueError(f"Unknown AI provider: {provider_name}")
-_get_provider_compat = get_provider  # backward compat alias
 
 
 class AIService(BaseAIService):

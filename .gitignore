@@ -28,6 +28,8 @@ uv.lock
 
 # Database
 *.db
+*.db-shm
+*.db-wal
 
 # Git repo cache
 repo_cache/

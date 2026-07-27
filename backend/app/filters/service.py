@@ -34,6 +34,11 @@ class SearchService:
 
     @staticmethod
     def _apply_condition(stmt, cond: FilterCondition):
+        """Translate a single filter condition into a SQLAlchemy WHERE clause.
+
+        Operators: eq, ne, contains (ILIKE), gt/lt/gte/lte, in (list or scalar),
+        is_empty / is_not_empty (NULL or empty-string aware).
+        """
         col = _get_column(cond.field)
         op = cond.operator
         val = cond.value
