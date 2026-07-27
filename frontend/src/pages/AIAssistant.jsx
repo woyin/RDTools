@@ -135,8 +135,9 @@ export default function AIAssistant() {
     } catch {
       const fallback = actionType && mockResponses[actionType] ? mockResponses[actionType] : mockResponses.chat;
       setMessages((prev) => [...prev, { role: 'assistant', content: fallback, timestamp: new Date().toLocaleTimeString() }]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleQuickAction = (action) => {

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { projectsApi } from '../api/client';
 import api from '../api/client';
+import { daysBetween } from '../utils/format';
 
 const TASK_COLORS = {
   not_started: '#9ca3af',
@@ -26,10 +27,6 @@ const STATUS_LABELS = {
 
 const TYPE_LABELS = { task: '任务', milestone: '里程碑', summary: '汇总' };
 const TYPE_ICONS = { task: '📋', milestone: '🏁', summary: '📦' };
-
-function daysBetween(a, b) {
-  return Math.ceil((new Date(b) - new Date(a)) / 86400000);
-}
 
 export default function GanttChartPage() {
   const [projects, setProjects] = useState([]);
@@ -65,8 +62,11 @@ export default function GanttChartPage() {
     try {
       const res = await api.get(`/gantt/projects/${selectedProjectId}/timeline`);
       setTimeline(res.data || { tasks: [], dependencies: [] });
-    } catch { setTimeline({ tasks: [], dependencies: [] }); }
-    setLoading(false);
+    } catch {
+      setTimeline({ tasks: [], dependencies: [] });
+    } finally {
+      setLoading(false);
+    }
   }, [selectedProjectId]);
 
   useEffect(() => { loadProjects(); }, [loadProjects]);

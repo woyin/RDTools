@@ -72,8 +72,11 @@ export default function DefectAnalysis() {
         if (mRes.data) setMetrics({ ...mockMetrics, ...mRes.data });
         if (tRes.data?.length) setTrendData(tRes.data);
         if (dRes.data) setDistributionData({ ...mockDistribution, ...dRes.data });
-      } catch { /* keep mock data */ }
-      setLoading(false);
+      } catch {
+        /* keep mock data on failure */
+      } finally {
+        setLoading(false);
+      }
     };
     load();
   }, []);

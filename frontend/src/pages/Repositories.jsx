@@ -252,7 +252,8 @@ export default function Repositories() {
               </div>
             ) : (
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                {treeData
+               {treeData
+                  .slice()
                   .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'tree' ? -1 : 1))
                   .map((item) => (
                     <div

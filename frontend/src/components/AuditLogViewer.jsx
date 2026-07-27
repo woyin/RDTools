@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Search, Filter, ChevronDown, ChevronUp, User, Clock } from 'lucide-react';
 import { auditLogsApi } from '../api/client';
 
@@ -74,22 +74,31 @@ export default function AuditLogViewer({ projectId }) {
     load();
   }, [projectId]);
 
-  const filtered = logs.filter((log) => {
-    if (search) {
-      const q = search.toLowerCase();
-      if (
-        !log.entity_title?.toLowerCase().includes(q) &&
-        !log.user_name?.toLowerCase().includes(q) &&
-        !log.entity_id?.toLowerCase().includes(q)
-      ) return false;
-    }
-    if (actionFilter && log.action !== actionFilter) return false;
-    if (entityFilter && log.entity_type !== entityFilter) return false;
-    return true;
-  });
-
-  const uniqueActions = [...new Set(logs.map((l) => l.action))];
-  const uniqueEntities = [...new Set(logs.map((l) => l.entity_type))];
+  // Memoize derived data so filter typing and unrelated re-renders don't
+  // re-scan the entire log list or rebuild unique-option sets every time.
+  const uniqueActions = useMemo(
+    () => [...new Set(logs.map((l) => l.action))],
+    [logs],
+  );
+  const uniqueEntities = useMemo(
+    () => [...new Set(logs.map((l) => l.entity_type))],
+    [logs],
+  );
+  const filtered = useMemo(() => {
+    const q = search?.toLowerCase();
+    return logs.filter((log) => {
+      if (q) {
+        if (
+          !log.entity_title?.toLowerCase().includes(q) &&
+          !log.user_name?.toLowerCase().includes(q) &&
+          !log.entity_id?.toLowerCase().includes(q)
+        ) return false;
+      }
+      if (actionFilter && log.action !== actionFilter) return false;
+      if (entityFilter && log.entity_type !== entityFilter) return false;
+      return true;
+    });
+  }, [logs, search, actionFilter, entityFilter]);
 
   return (
     <div className="rounded-lg border border-gray-100 bg-white shadow-sm">

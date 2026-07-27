@@ -200,13 +200,16 @@ export default function Requirements() {
   }, []);
 
   const allRequirements = useMemo(() => flattenRequirements(requirements), [requirements]);
-  const baStats = useMemo(() => ({
-    business: allRequirements.filter((req) => getTypeGroup(req.type) === 'business').length,
-    stakeholder: allRequirements.filter((req) => getTypeGroup(req.type) === 'stakeholder').length,
-    solution: allRequirements.filter((req) => getTypeGroup(req.type) === 'solution').length,
-    transition: allRequirements.filter((req) => getTypeGroup(req.type) === 'transition').length,
-    linkedValue: allRequirements.filter((req) => req.value_outcome).length,
-  }), [allRequirements]);
+  const baStats = useMemo(() => {
+    // Single pass over allRequirements instead of 5 separate filter() calls.
+    const counts = { business: 0, stakeholder: 0, solution: 0, transition: 0, linkedValue: 0 };
+    for (const req of allRequirements) {
+      const group = getTypeGroup(req.type);
+      if (counts[group] !== undefined) counts[group] += 1;
+      if (req.value_outcome) counts.linkedValue += 1;
+    }
+    return counts;
+  }, [allRequirements]);
 
   const filteredRequirements = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();

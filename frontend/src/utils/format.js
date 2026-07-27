@@ -22,7 +22,7 @@ export function formatTime(dateStr) {
 }
 
 export function daysBetween(a, b) {
-  return Math.ceil((b - a) / (1000 * 60 * 60 * 24));
+  return Math.ceil((new Date(b) - new Date(a)) / 86400000);
 }
 
 export function parseDate(str) {

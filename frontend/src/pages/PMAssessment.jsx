@@ -133,8 +133,11 @@ export default function PMAssessment() {
       if (filterPm) params.pm_user_id = filterPm;
       const res = await pmAssessmentApi.listRecords(params);
       setRecords(res.data || []);
-    } catch { setRecords([]); }
-    setLoadingRecords(false);
+    } catch {
+      setRecords([]);
+    } finally {
+      setLoadingRecords(false);
+    }
   }, [filterProject, filterPm]);
 
   const loadTemplates = useCallback(async () => {
@@ -142,8 +145,11 @@ export default function PMAssessment() {
     try {
       const res = await pmAssessmentApi.listTemplates();
       setTemplates(res.data || []);
-    } catch { setTemplates([]); }
-    setLoadingTemplates(false);
+    } catch {
+      setTemplates([]);
+    } finally {
+      setLoadingTemplates(false);
+    }
   }, []);
 
   const loadRanking = useCallback(async () => {
@@ -151,8 +157,11 @@ export default function PMAssessment() {
     try {
       const res = await pmAssessmentApi.getRanking();
       setRanking(res.data?.rankings || []);
-    } catch { setRanking([]); }
-    setLoadingRanking(false);
+    } catch {
+      setRanking([]);
+    } finally {
+      setLoadingRanking(false);
+    }
   }, []);
 
   const loadDashboard = useCallback(async () => {
@@ -411,7 +420,8 @@ export default function PMAssessment() {
               </div>
               {(t.dimensions || []).length > 0 && (
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {t.dimensions
+                {t.dimensions
+                    .slice()
                     .sort((a, b) => a.sort_order - b.sort_order)
                     .map((d) => (
                       <div key={d.id} className={`px-3 py-2 rounded-lg text-xs ${CATEGORY_COLORS[d.category] || 'bg-gray-100 text-gray-600'}`}>

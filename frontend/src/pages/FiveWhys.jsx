@@ -65,8 +65,11 @@ export default function FiveWhys() {
     try {
       const res = await api.get(`/five-whys/projects/${selectedProjectId}/analyses`);
       setAnalyses(res.data || []);
-    } catch { setAnalyses([]); }
-    setLoading(false);
+    } catch {
+      setAnalyses([]);
+    } finally {
+      setLoading(false);
+    }
   }, [selectedProjectId]);
 
   const loadSummary = useCallback(async () => {

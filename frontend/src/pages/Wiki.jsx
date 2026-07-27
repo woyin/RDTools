@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import {
   BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, FolderOpen, FolderClosed,
@@ -191,6 +191,17 @@ export default function Wiki() {
   const initExpandedRef = useRef(false);
   const initPageRef = useRef(false);
 
+  // Memoize the sanitized rendered HTML so we don't re-run the markdown
+  // converter + DOMPurify on every keystroke/render (only when content changes).
+  const editPreviewHtml = useMemo(
+    () => DOMPurify.sanitize(mdToHtml(editContent)),
+    [editContent],
+  );
+  const activePageHtml = useMemo(
+    () => DOMPurify.sanitize(mdToHtml(activePage?.content)),
+    [activePage?.content],
+  );
+
   // Load projects
   useEffect(() => {
     const load = async () => {
@@ -224,23 +235,23 @@ export default function Wiki() {
     initPageRef.current = false;
   }, [spaces]);
 
-  // Load all pages for current spaces
-  useEffect(() => {
-    if (!spaces.length) return;
-    const load = async () => {
-      try {
-        const allPages = [];
-        for (const space of spaces) {
-          const res = await wikiApi.listPages(space.id);
-          if (res.data?.length) allPages.push(...res.data);
-        }
-        setPages(allPages.length ? allPages : mockPages);
-      } catch {
-        setPages(mockPages);
-      }
-    };
-    load();
-  }, [spaces]);
+ // Load all pages for current spaces
+ useEffect(() => {
+   if (!spaces.length) return;
+   const load = async () => {
+     try {
+        // Fetch all spaces' pages in parallel rather than sequentially.
+        const responses = await Promise.all(
+          spaces.map((space) => wikiApi.listPages(space.id).catch(() => null))
+        );
+        const allPages = responses.flatMap((res) => (res?.data?.length ? res.data : []));
+       setPages(allPages.length ? allPages : mockPages);
+     } catch {
+       setPages(mockPages);
+     }
+   };
+   load();
+ }, [spaces]);
 
   // expand all spaces by default
   useEffect(() => {
@@ -543,7 +554,7 @@ export default function Wiki() {
                       {/* Preview */}
                       <div className="flex-1 overflow-y-auto px-8 py-5">
                         <h1 className="text-2xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">{editTitle || '无标题'}</h1>
-                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(mdToHtml(editContent)) }} />
+                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: editPreviewHtml }} />
                       </div>
                     </div>
                   ) : (
@@ -552,7 +563,7 @@ export default function Wiki() {
                       <div className="max-w-4xl">
                         <h1 className="text-2xl font-bold text-gray-900 mb-1">{activePage.title}</h1>
                         <p className="text-xs text-gray-400 mb-6">最后更新: {activePage.updated_at}</p>
-                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(mdToHtml(activePage.content)) }} />
+                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: activePageHtml }} />
 
                         {/* Comments section */}
                         <div className="mt-12 pt-6 border-t border-gray-200">

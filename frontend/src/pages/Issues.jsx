@@ -126,9 +126,15 @@ export default function Issues() {
     return initial;
   }, [issues]);
 
-  const criticalCount = issues.filter((issue) => ['critical', 'high'].includes(issue.priority)).length;
-  const bugCount = issues.filter((issue) => issue.issue_type === 'bug').length;
-  const unresolvedCount = issues.filter((issue) => !['resolved', 'closed'].includes(issue.status)).length;
+  const { criticalCount, bugCount, unresolvedCount } = useMemo(() => {
+    let critical = 0, bug = 0, unresolved = 0;
+    for (const issue of issues) {
+      if (issue.priority === 'critical' || issue.priority === 'high') critical += 1;
+      if (issue.issue_type === 'bug') bug += 1;
+      if (issue.status !== 'resolved' && issue.status !== 'closed') unresolved += 1;
+    }
+    return { criticalCount: critical, bugCount: bug, unresolvedCount: unresolved };
+  }, [issues]);
 
   const handleCreate = async (e) => {
     e.preventDefault();

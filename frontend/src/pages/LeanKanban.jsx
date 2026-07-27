@@ -48,8 +48,11 @@ export default function LeanKanban() {
     try {
       const res = await api.get(`/kanban/boards/${activeBoard}`);
       setBoardData(res.data);
-    } catch { setBoardData(null); }
-    setLoading(false);
+    } catch {
+      setBoardData(null);
+    } finally {
+      setLoading(false);
+    }
   }, [activeBoard]);
 
   const loadMetrics = useCallback(async () => {
