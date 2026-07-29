@@ -753,3 +753,158 @@ def ModelStatus_running():
     from app.models.agent_run import AgentRunStatus as MS
     return MS.running
 
+
+
+
+@pytest.mark.asyncio
+async def test_open_pr_injects_review_findings_into_approval(db_session, seed_user, seed_project, monkeypatch):
+    """ADR-0001 Branch F (Q3a, p2): when open_pr hits the approval gate, the
+    runtime auto-runs review_diff and attaches the Findings to the
+    ApprovalRequired extra_payload. The business agent never schedules review;
+    it is injected by the gate."""
+    from app.ai.agents.runtime import ApprovalRequired
+    from app.ai.agents.findings import Finding
+
+    # Stub run_independent_review so we don't need a real workspace/LLM.
+    injected_findings = [
+        Finding(severity="error", file="bug.py", line=10,
+                description="null deref", action="ask-user"),
+        Finding(severity="info", file="note.py", line=0,
+                description="style nit", action="no-op"),
+    ]
+    import app.ai.agents.runtime as runtime_mod
+    async def _fake_review(svc, *, project_id, title, body):
+        return injected_findings
+    monkeypatch.setattr(
+        "app.ai.agents.review_diff.run_independent_review", _fake_review,
+    )
+
+    script = [
+        _react(tool="open_pr", arguments={
+            "project_id": str(seed_project.id),
+            "title": "feat: x",
+            "body": "b",
+        }),
+    ]
+    provider = ScriptedProvider(script)
+    from app.ai.service import AIService
+    svc = AIService(provider=provider, db=db_session, current_user=seed_user)
+    runtime = AgentRuntime(provider, service=svc, max_steps=4)
+
+    caught_exc = None
+    try:
+        async for _event in runtime.run_events(goal="提 PR"):
+            pass
+    except ApprovalRequired as exc:
+        caught_exc = exc
+
+    assert caught_exc is not None, "open_pr must raise ApprovalRequired"
+    assert caught_exc.tool.name == "open_pr"
+    # The injected findings are on extra_payload.
+    findings = caught_exc.extra_payload.get("findings", [])
+    assert len(findings) == 2, f"expected 2 findings, got {findings}"
+    assert findings[0]["severity"] == "error"
+    assert findings[0]["file"] == "bug.py"
+    # auto_approvable is False because one finding has action != no-op.
+    assert caught_exc.extra_payload["auto_approvable"] is False
+
+
+@pytest.mark.asyncio
+async def test_open_pr_auto_approvable_when_all_noop(db_session, seed_user, seed_project, monkeypatch):
+    """When all findings are action=no-op, auto_approvable is True (advisory
+    signal — human still approves, Q3b decision c1)."""
+    from app.ai.agents.runtime import ApprovalRequired
+    from app.ai.agents.findings import Finding
+
+    injected = [
+        Finding(severity="info", file="x.py", line=0,
+                description="looks fine", action="no-op"),
+    ]
+    async def _fake_review(svc, *, project_id, title, body):
+        return injected
+    monkeypatch.setattr(
+        "app.ai.agents.review_diff.run_independent_review", _fake_review,
+    )
+
+    script = [
+        _react(tool="open_pr", arguments={
+            "project_id": str(seed_project.id),
+            "title": "feat: y",
+        }),
+    ]
+    provider = ScriptedProvider(script)
+    from app.ai.service import AIService
+    svc = AIService(provider=provider, db=db_session, current_user=seed_user)
+    runtime = AgentRuntime(provider, service=svc, max_steps=4)
+
+    caught = None
+    try:
+        async for _event in runtime.run_events(goal="提 PR"):
+            pass
+    except ApprovalRequired as exc:
+        caught = exc
+
+    assert caught is not None
+    assert caught.extra_payload["auto_approvable"] is True
+    assert len(caught.extra_payload["findings"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_service_persists_findings_in_payload_json(db_session, seed_user, seed_project, monkeypatch):
+    """The full _drive_existing_run path: findings from the injected review
+    end up in ApprovalRequest.payload_json, merged with the diff payload."""
+    import app.ai.agents.service as svc_mod
+    from app.ai.agents.findings import Finding
+
+    # Stub run_independent_review.
+    async def _fake_review(svc, *, project_id, title, body):
+        return [Finding(severity="warning", file="w.py", line=5,
+                        description="check this", action="ask-user")]
+    monkeypatch.setattr(
+        "app.ai.agents.review_diff.run_independent_review", _fake_review,
+    )
+
+    # Stub the workspace resolver so we don't clone.
+    import app.ai.agents.code_tools as code_tools_mod
+    import tempfile
+    from pathlib import Path
+    ws = Path(tempfile.mkdtemp(prefix="rdtools-review-test-"))
+    async def _fake_resolve(svc, project_id):
+        return ws
+    monkeypatch.setattr(code_tools_mod, "_resolve_project_workspace", _fake_resolve)
+
+    script = [
+        _react(tool="open_pr", arguments={
+            "project_id": str(seed_project.id),
+            "title": "feat: z",
+            "body": "body",
+        }),
+    ]
+    provider = ScriptedProvider(script)
+    svc_mod._get_provider = lambda: provider
+
+    run = AgentRun(
+        project_id=seed_project.id, user_id=seed_user.id,
+        goal="g", status=ModelStatus_running(),
+    )
+    db_session.add(run)
+    await db_session.flush()
+
+    from app.ai.agents.service import AgentService
+    service = AgentService(db_session)
+    await service._drive_existing_run(
+        run_id=run.id, user=seed_user, goal="g",
+        project_id=seed_project.id, context=None, max_steps=4,
+    )
+    await db_session.commit()
+
+    await db_session.refresh(run)
+    assert run.status == "awaiting_approval"
+    from app.models.approval import ApprovalRequest
+    approval = await db_session.get(ApprovalRequest, run.approval_request_id)
+    assert approval is not None
+    payload = json.loads(approval.payload_json)
+    assert "findings" in payload, f"findings missing from payload: {payload}"
+    assert len(payload["findings"]) == 1
+    assert payload["findings"][0]["file"] == "w.py"
+    assert payload["auto_approvable"] is False

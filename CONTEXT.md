@@ -249,6 +249,142 @@ All four "real gaps" above are closed by the slice. Current verified state:
   (Y) tree-sitter graph 和 (Z) code embedding 留作未来升级路径,
   触发器: 探查成本成为 Agent 实际瓶颈时再考虑。
 
+## Decision: port no-mistakes gate mechanism (Branch F, 2026-07-29)
+
+Source: <https://github.com/kunchenguid/no-mistakes> — a local-first code gate
+that runs a fixed pipeline (intent/rebase/review/test/document/lint/push/pr/ci)
+and only forwards a branch after every check passes. Each step emits structured
+Findings (`severity in {error, warning, info}` x `action in {no-op, auto-fix,
+ask-user}`) that drive the human-vs-machine split.
+
+### What we are NOT porting (and why)
+- **(alpha) the whole 9-step pipeline.** It is Go, it is heavy infrastructure,
+  and no-mistakes is a personal local CLI. RDTools is an internal platform
+  whose business-agent output is not always code. Violates ADR-0001 decision 8
+  ("slice stays thin, no new infrastructure") and the B+C positioning.
+- **(epsilon) just the philosophy.** No verifiable artifact.
+- The CI-monitor and real-GitHub-push steps. ADR-0001 already records those as
+  thicken items on `open_pr`; they are out of scope for this slice.
+
+### What we ARE porting (the β+γ+δ vertical slice)
+- **(beta) Finding data model.** A structured `Finding {severity, action, file,
+  line, description, category}` carried on the approval payload, classifying
+  each review/test/lint result into `auto-fix` (mechanical), `ask-user`
+  (human judgment), or `no-op` (informational).
+- **(gamma) Independent review pass.** A new agent tool (`review_diff`) that
+  runs an AI review of the sandbox diff in the **existing per-run worktree**
+  (the adversarial-isolation premise no-mistakes requires is already met by
+  ADR-0001 decision 4's `git remote remove origin` clone). It emits Findings;
+  it does NOT mutate code in the slice (auto-fix is a thicken item).
+- **(delta) Gate semantics.** `open_pr`'s approval is no longer a bare
+  approve/reject: the approval payload carries the Findings list, and any
+  `error`-severity `ask-user` Finding blocks auto-approval. The reviewer
+  sees the Findings panel and decides per-finding.
+
+### Open grilling questions (resolved inline as Q1..Qn below)
+- Q0 RESOLVED: β+γ+δ combination.
+- Q0 RESOLVED: β+γ+δ combination.
+- Q1 RESOLVED: Finding producer = (II) independent review pass. A new
+  `review_diff` agent tool runs an AI review of the sandbox diff using an
+  **independent LLM invocation** — it does NOT inherit the business agent's
+  ReAct dialogue/thought chain, only receives the diff + review instructions.
+  Rationale: this is the core of no-mistakes' value ("authors are biased
+  toward their own work"). A stronger isolation (separate process / separate
+  model) is over-engineering for the slice; no-mistakes itself only enforces
+  session-level separation, not process-level. `Finding.source` enum in
+  RDTools: `agent` (produced by review_diff) / `user` (added by the approver
+  in the UI). No third role.
+- Q2 RESOLVED: Finding schema = 6 fields, trimmed from no-mistakes' 10.
+  ```python
+  class Finding(BaseModel):
+      severity: Literal["error", "warning", "info"]
+      file: str
+      line: int = 0
+      description: str
+      action: Literal["no-op", "auto-fix", "ask-user"] = "ask-user"
+      source: Literal["agent", "user"] = "agent"
+  ```
+  Dropped: `ID` (no per-finding TUI action in the slice), `UserInstructions`
+  (description already carries it when source=user), `ReviewScope` (serves
+  no-mistakes' multi-step pipeline; RDTools has one review step),
+  `Category` (only meaningful for a combined doc+lint pass). `action` keeps
+  the 3-value enum to stay forward-compatible with future auto-fix, but the
+  current gate reads only the binary condition "any non-`no-op` finding".
+  Findings are NOT a separate table — stored as `payload_json.findings[]`
+  on the ApprovalRequest (same payload that already carries diff/changed_files).
+  Rationale: a Finding's lifecycle = the approval's lifecycle; no
+  cross-approval query need. Matches no-mistakes itself (findings live as a
+  JSON column on the run, not a separate table).
+- Q3 RESOLVED: gate semantics.
+  - Q3a: enforcement point = **(p2) runtime-level hard injection**. When
+    `open_pr` hits the `requires_approval` branch, `AgentRuntime` first
+    auto-invokes `review_diff` to collect Findings and attaches them to the
+    `ApprovalRequired` payload. The business agent never schedules review
+    itself — review is part of the gate, not a tool the agent orchestrates.
+    Aligns with no-mistakes' "the pipeline's shape stays fixed and is not a
+    configuration surface". Rejected (p1) implicit-error (agent-hostile),
+    (p3)/(p4) voluntary (not a gate).
+  - Q3b: release condition = **(c1) any non-`no-op` Finding → human approval
+    required; all `no-op` → human approval still required, but payload is
+    marked `auto_approvable=True` as a recommendation signal**. No automatic
+    release: unlike no-mistakes (which has CI as a backstop), RDTools has no
+    CI monitoring in the slice, so the human remains the last gate and
+    auto-release has asymmetric risk. `auto_approvable` is advisory only.
+- Q4 RESOLVED: review_diff prompt + Finding parsing.
+  - Review prompt: a dedicated system prompt that instructs the LLM to act as
+    an **adversarial reviewer** of the diff (not the author), output strictly
+    structured JSON `{findings: [...]}`. The prompt feeds ONLY the diff + file
+    list + change title — never the business agent's thought/observation chain
+    (this is the Q1 independence guarantee, enforced at prompt construction).
+  - Output parsing: LLM returns JSON; we validate each item against the 6-field
+    Finding schema. Malformed output → a single `info`-severity Finding with
+    description "review 输出无法解析" + `action: ask-user`. Fails open to the
+    human (no silent skip), matching no-mistakes' "unclassifiable finding
+    fails closed to the human".
+  - Severity/action mapping is the LLM's judgment, not a rule engine: the
+    prompt gives the definitions and asks the model to classify each finding.
+- (subsequent decisions to be appended as they are made)
+
+### Implementation Status — Branch F LANDED (2026-07-29)
+
+The β+γ+δ slice is landed and verified:
+
+- **(β) Finding model** — `app/ai/agents/findings.py`. Pydantic `Finding`
+  (6 fields, trimmed from no-mistakes' 10) + `parse_findings_json` parser
+  robust to prose/code-fences/garbage (fails open to a single info finding).
+  `FINDINGS_SCHEMA_INSTRUCTIONS` is the central prompt block shared between
+  the parser and review_diff so the LLM output format and the parser stay
+  in lockstep. NOT a separate table — Findings live as
+  `payload_json.findings[]` on the ApprovalRequest.
+- **(γ) Independent review pass** — `app/ai/agents/review_diff.py`.
+  `run_independent_review(svc, project_id, title, body)` builds messages
+  from scratch feeding ONLY the diff + file list + title (never the
+  business agent's ReAct chain — the Q1 independence guarantee), calls
+  `provider.chat_completion` once, parses findings. NOT registered in
+  AGENT_TOOLS — invoked internally by the gate, not scheduled by the agent.
+- **(δ) Gate semantics** — `runtime.py`: the `open_pr` approval branch
+  auto-runs `run_independent_review` BEFORE raising `ApprovalRequired`,
+  attaching `{findings, auto_approvable}` to `ApprovalRequired.extra_payload`.
+  `service.py` merges `extra_payload` into `payload_json`. Release
+  condition (Q3b, c1): any non-`no-op` finding → human approval required;
+  all `no-op` → `auto_approvable=True` advisory signal but human still
+  approves (no auto-release — RDTools has no CI backstop in the slice).
+- **Frontend** — `Approvals.jsx` `FindingsPanel` renders each finding with
+  severity-colored badge (error/red, warning/amber, info/gray), file:line,
+  action label, and an `auto_approvable` / "N 项需人工判断" badge.
+- **Tests** — `test_findings.py` (10 parser unit tests) +
+  `test_agent_slice_e2e.py` (+3: injection into approval, auto_approvable
+  when all no-op, service persists findings in payload_json). 924 passing.
+
+**Thicken candidates (NOT in this slice):**
+- Auto-fix executor: `action: auto-fix` findings currently behave identically
+  to `ask-user` (both pause for human). A thicken executor would apply
+  mechanical fixes (lint/format) automatically, matching no-mistakes.
+- Per-finding approval (no-mistakes' TUI lets the user act on each finding
+  individually). Current gate is whole-PR approve/reject.
+- Real LLM review quality validation: the slice proves the wiring; prompt
+  tuning needs real-world review runs.
+
 ## Decision: Jira 28-item list filtering (Branch E)
 - 2026-07-28 - 过滤标准: B+C 定位下, "为 SaaS 商业产品存在"的功能砍;
   "内部工具每天用得着"的留; "SOTA 已给出更好答案"的砍。

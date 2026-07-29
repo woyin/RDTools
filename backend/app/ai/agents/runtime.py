@@ -74,12 +74,25 @@ class AgentStep:
 
 
 class ApprovalRequired(Exception):
-    """Raised when a tool needs human approval before it can run."""
+    """Raised when a tool needs human approval before it can run.
 
-    def __init__(self, tool: AgentTool, arguments: dict[str, Any], step: AgentStep):
+    ``extra_payload`` carries structured data the caller should attach to the
+    ApprovalRequest payload — e.g. the Findings list produced by the injected
+    review_diff pass (ADR-0001 Branch F, Q3a decision p2).
+    """
+
+    def __init__(
+        self,
+        tool: AgentTool,
+        arguments: dict[str, Any],
+        step: AgentStep,
+        *,
+        extra_payload: dict[str, Any] | None = None,
+    ):
         self.tool = tool
         self.arguments = arguments
         self.step = step
+        self.extra_payload = extra_payload or {}
         super().__init__(f"Tool '{tool.name}' requires approval")
 
 
@@ -231,6 +244,43 @@ class AgentRuntime:
 
             # Human-in-the-loop gate for mutating/approval tools.
             if tool.requires_approval:
+                # ADR-0001 Branch F (Q3a, p2): for open_pr, the runtime
+                # auto-runs an independent review_diff pass BEFORE raising
+                # ApprovalRequired, so the approval always carries structured
+                # Findings. Review is part of the gate, not a tool the agent
+                # schedules. Findings feed the payload + the release
+                # condition (any non-no-op -> human approval required).
+                extra_payload: dict[str, Any] = {}
+                if tool.name == "open_pr" and self.service is not None:
+                    try:
+                        from app.ai.agents.review_diff import (
+                            run_independent_review,
+                        )
+                        findings = await run_independent_review(
+                            self.service,
+                            project_id=str(step.arguments.get("project_id", "")),
+                            title=str(step.arguments.get("title", "")),
+                            body=str(step.arguments.get("body", "")),
+                        )
+                        extra_payload["findings"] = [
+                            f.model_dump() for f in findings
+                        ]
+                        extra_payload["auto_approvable"] = all(
+                            f.action == "no-op" for f in findings
+                        )
+                    except Exception as review_exc:  # noqa: BLE001
+                        logger.warning(
+                            "review_diff injection failed: %s", review_exc
+                        )
+                        extra_payload["findings"] = [{
+                            "severity": "info",
+                            "file": "",
+                            "line": 0,
+                            "description": "review 步骤失败，请人工复核 diff。",
+                            "action": "ask-user",
+                            "source": "agent",
+                        }]
+                        extra_payload["auto_approvable"] = False
                 step.error = "awaiting_approval"
                 steps.append(step)
                 if on_step:
@@ -240,8 +290,11 @@ class AgentRuntime:
                     "step": step,
                     "tool": tool.name,
                     "arguments": step.arguments,
+                    "findings": extra_payload.get("findings", []),
                 }
-                raise ApprovalRequired(tool, step.arguments, step)
+                raise ApprovalRequired(
+                    tool, step.arguments, step, extra_payload=extra_payload,
+                )
 
             # Execute tool.
             try:

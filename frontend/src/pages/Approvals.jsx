@@ -24,13 +24,54 @@ function DiffBlock({ diff }) {
 // files, the full diff, and the agent's reasoning so the reviewer is not
 // approving blind. Falls back silently when payload is absent (non-agent
 // approvals keep using the plain description path above).
+const FINDING_META = {
+  error:   { label: '错误',   cls: 'text-red-700 bg-red-50 border-red-200' },
+  warning: { label: '警告',   cls: 'text-amber-700 bg-amber-50 border-amber-200' },
+  info:    { label: '提示',   cls: 'text-gray-600 bg-gray-50 border-gray-200' },
+};
+const ACTION_LABEL = { 'no-op': '无需动作', 'auto-fix': '可自动修复', 'ask-user': '需人工判断' };
+
+function FindingsPanel({ findings, autoApprovable }) {
+  if (!Array.isArray(findings) || !findings.length) return null;
+  const blocking = findings.filter((f) => f.action !== 'no-op').length;
+  return (
+    <div className="rounded-md bg-white/70 p-3 border border-indigo-100 space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="text-xs text-indigo-400">审查发现 ({findings.length})</div>
+        {autoApprovable
+          ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">review 建议可自动通过</span>
+          : blocking > 0
+            ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">{blocking} 项需人工判断</span>
+            : null}
+      </div>
+      <ul className="space-y-1.5">
+        {findings.map((f, i) => {
+          const meta = FINDING_META[f.severity] || FINDING_META.info;
+          return (
+            <li key={i} className={`text-xs rounded-md border px-2 py-1.5 ${meta.cls}`}>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold">{meta.label}</span>
+                {f.file && <span className="font-mono opacity-80">{f.file}{f.line > 0 ? `:${f.line}` : ''}</span>}
+                <span className="opacity-60">{ACTION_LABEL[f.action] || f.action}</span>
+              </div>
+              {f.description && <p className="mt-0.5 whitespace-pre-wrap">{f.description}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function AgentPayloadPanel({ payload }) {
   if (!payload || typeof payload !== 'object') return null;
   const changed = Array.isArray(payload.changed_files) ? payload.changed_files : [];
   const diff = typeof payload.diff === 'string' ? payload.diff : null;
   const thought = typeof payload.thought === 'string' && payload.thought ? payload.thought : null;
   const tool = typeof payload.tool === 'string' ? payload.tool : null;
-  if (!changed.length && !diff && !thought && !tool) return null;
+  const findings = Array.isArray(payload.findings) ? payload.findings : [];
+  const autoApprovable = payload.auto_approvable === true;
+  if (!changed.length && !diff && !thought && !tool && !findings.length) return null;
   return (
     <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-4 space-y-3">
       <div className="flex items-center gap-2 text-sm font-medium text-indigo-700">
@@ -43,6 +84,9 @@ function AgentPayloadPanel({ payload }) {
           <div className="text-xs text-indigo-400 mb-1">Agent 推理</div>
           <p className="text-sm text-gray-700 whitespace-pre-wrap">{thought}</p>
         </div>
+      )}
+      {findings.length > 0 && (
+        <FindingsPanel findings={findings} autoApprovable={autoApprovable} />
       )}
       {changed.length > 0 && (
         <div>

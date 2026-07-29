@@ -324,6 +324,11 @@ class AgentService:
                 "arguments": caught.arguments,
                 "thought": caught.step.thought,
             }
+            # ADR-0001 Branch F (Q3a): merge structured findings from the
+            # injected review_diff pass (carried on ApprovalRequired) into
+            # the payload so the Approvals UI can render a Findings panel.
+            if getattr(caught, "extra_payload", None):
+                payload.update(caught.extra_payload)
             if workspace_path:
                 _rc, status_out, _ = await _git(
                     ["status", "--porcelain"], cwd=workspace_path
