@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+import json
 import uuid
 from datetime import datetime
 
@@ -54,6 +55,20 @@ class ApprovalRequest(BaseModelMixin, Base):
     decision_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ai_review: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Structured payload for agent-originated approvals (e.g. open_pr):
+    # carries {tool, arguments, diff, changed_files, summary} as JSON so the
+    # frontend can render a proper diff view instead of flattened text.
+    payload_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    @property
+    def payload(self):
+        """Parsed payload_json (dict/list or None). Read by ApprovalResponse."""
+        if not self.payload_json:
+            return None
+        try:
+            return json.loads(self.payload_json)
+        except (json.JSONDecodeError, TypeError):
+            return None
 
     requester = relationship("User", foreign_keys=[requester_id], lazy="selectin")
     approver = relationship("User", foreign_keys=[approver_id], lazy="selectin")

@@ -49,3 +49,11 @@ htmlcov/
 .worktrees/
 .wrangler/
 backend/uploads/
+
+# Code agent per-run workspace clones
+backend/code_agent_workspaces/
+
+# Local agent skill scaffolding (per-user tooling, not product code)
+.agents/
+.claude/
+skills-lock.json

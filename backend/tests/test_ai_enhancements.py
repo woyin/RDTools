@@ -54,11 +54,25 @@ class TestAgentMutatingTools:
         assert "create_test_case" in tool_names
 
     async def test_mutating_tools_require_approval(self):
-        """All mutating tools must have requires_approval=True."""
+        """Per ADR-0001: open_pr is the single approval gate.
+
+        drive_coding_agent is mutating but runs in an isolated sandbox with
+        origin removed, so it does NOT require approval — open_pr is the only
+        escape path and the only approval gate.
+        """
         mutating = [t for t in AGENT_TOOLS if t.mutating]
-        assert len(mutating) == 4
-        for tool in mutating:
-            assert tool.requires_approval is True, f"{tool.name} should require approval"
+        mutating_names = {t.name for t in mutating}
+        # Original 4 CRUD tools still require approval.
+        for name in ("create_work_item", "assign_work_item",
+                     "update_work_item_status", "create_test_case"):
+            assert name in mutating_names
+            assert get_tool(name).requires_approval is True
+        # drive_coding_agent mutates the sandbox only — no approval.
+        assert "drive_coding_agent" in mutating_names
+        assert get_tool("drive_coding_agent").requires_approval is False
+        # open_pr is the single escape gate — approval required.
+        assert "open_pr" in mutating_names
+        assert get_tool("open_pr").requires_approval is True
 
     async def test_readonly_tools_no_approval(self):
         """Read-only tools should not require approval."""
@@ -67,8 +81,8 @@ class TestAgentMutatingTools:
             assert tool.requires_approval is False, f"{tool.name} should not require approval"
 
     async def test_total_tool_count(self):
-        """Should have 13 total tools (9 read-only + 4 mutating)."""
-        assert len(AGENT_TOOLS) == 17
+        """17 business + 6 read primitives + drive_coding_agent + open_pr = 25."""
+        assert len(AGENT_TOOLS) == 25
 
     async def test_get_tool_by_name(self):
         """Verify tools are accessible by name."""

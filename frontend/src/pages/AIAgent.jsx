@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Bot, Play, Loader2, Clock, CheckCircle2, XCircle, AlertCircle, ListChecks, ChevronRight, Sparkles } from 'lucide-react';
+import { Bot, Play, Loader2, Clock, CheckCircle2, XCircle, AlertCircle, ListChecks, ChevronRight, Sparkles, X } from 'lucide-react';
 import { agentApi, projectsApi } from '../api/client';
 
 const STATUS_META = {
@@ -16,6 +16,8 @@ const PRESET_GOALS = [
   { label: '风险识别', text: '识别以下项目上下文中的潜在风险：迭代剩余3天，2个核心模块未联调，1名后端请假' },
 ];
 
+const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'awaiting_approval']);
+
 export default function AIAgent() {
   const [goal, setGoal] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -23,6 +25,8 @@ export default function AIAgent() {
   const [running, setRunning] = useState(false);
   const [runs, setRuns] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [liveSteps, setLiveSteps] = useState([]);
+  const [activeStream, setActiveStream] = useState(null);
   const [error, setError] = useState('');
 
   const loadProjects = useCallback(async () => {
@@ -41,14 +45,74 @@ export default function AIAgent() {
 
   useEffect(() => { loadProjects(); loadRuns(); }, [loadProjects, loadRuns]);
 
+  // 关闭活跃 SSE 流
+  const closeStream = useCallback(() => {
+    setActiveStream((s) => {
+      if (s) s.close();
+      return null;
+    });
+  }, []);
+
+
+  // 订阅运行事件的 SSE 流，增量更新 liveSteps
+  const subscribeRun = useCallback((run) => {
+    closeStream();
+    const token = localStorage.getItem('token') || '';
+    const url = `/api/v1/ai/agents/runs/${run.id}/stream?token=${encodeURIComponent(token)}`;
+    const es = new EventSource(url);
+    setActiveStream(es);
+    es.onmessage = (ev) => {
+      try {
+        const payload = JSON.parse(ev.data);
+        const evt = payload.event || payload.type;
+        if (evt === 'step' && payload.step) {
+          setLiveSteps((prev) => [...prev, payload.step]);
+        } else if (evt === 'status' || evt === 'run.status') {
+          setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: payload.status } : cur));
+          if (TERMINAL_STATUSES.has(payload.status)) {
+            es.close();
+            setActiveStream(null);
+          }
+        } else if (evt === 'done' || evt === 'terminal') {
+          // done carries the terminal status — sync selected.status so the
+          // badge updates from "running" to "completed"/"awaiting_approval"/...
+          if (payload.status) {
+            setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: payload.status } : cur));
+          }
+          es.close();
+          setActiveStream(null);
+        } else if (evt === 'error') {
+          if (payload.message) {
+            setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: 'failed', answer: payload.message } : cur));
+          }
+          es.close();
+          setActiveStream(null);
+        }
+      } catch { /* ignore */ }
+    };
+    es.onerror = () => {
+      es.close();
+      setActiveStream(null);
+    };
+  }, [closeStream]);
+
+  // 卸载时关闭流
+  useEffect(() => () => closeStream(), [closeStream]);
+
+
   const handleRun = async () => {
     if (!goal.trim()) { setError('请输入 Agent 目标'); return; }
-    setRunning(true); setError(''); setSelected(null);
+    setRunning(true); setError(''); setLiveSteps([]);
+    closeStream();
     try {
       const payload = { goal };
       if (projectId) payload.project_id = projectId;
       const res = await agentApi.run(payload);
       setSelected(res.data);
+      setLiveSteps(res.data?.steps || []);
+      if (res.data && !TERMINAL_STATUSES.has(res.data.status)) {
+        subscribeRun(res.data);
+      }
       await loadRuns();
     } catch (e) {
       setError(e.response?.data?.detail || e.message || 'Agent 运行失败');
@@ -58,9 +122,14 @@ export default function AIAgent() {
   };
 
   const openRun = async (id) => {
+    closeStream();
     try {
       const res = await agentApi.get(id);
       setSelected(res.data);
+      setLiveSteps(res.data?.steps || []);
+      if (res.data && !TERMINAL_STATUSES.has(res.data.status)) {
+        subscribeRun(res.data);
+      }
     } catch (e) { setError(e.message); }
   };
 
@@ -128,7 +197,20 @@ export default function AIAgent() {
           </h2>
           {!selected ? (
             <div className="text-sm text-gray-400 py-8 text-center">启动或选择一个运行以查看步骤</div>
-          ) : <RunDetail run={selected} />}
+          ) : (
+            <div className="relative">
+              {activeStream && (
+                <button
+                  onClick={closeStream}
+                  title="断开实时连接"
+                  className="absolute -top-1 right-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500"
+                >
+                  <X size={12} /> 断开直播
+                </button>
+              )}
+              <RunDetail run={selected} steps={liveSteps} streaming={!!activeStream} />
+            </div>
+          )}
         </div>
 
         {/* Run history */}
@@ -169,7 +251,7 @@ export default function AIAgent() {
   );
 }
 
-function RunDetail({ run }) {
+function RunDetail({ run, steps, streaming }) {
   const meta = STATUS_META[run.status] || STATUS_META.running;
   const Icon = meta.icon;
   return (
@@ -178,20 +260,22 @@ function RunDetail({ run }) {
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${meta.color}`}>
           <Icon size={12} className={meta.spin ? 'animate-spin' : ''} /> {meta.label}
         </span>
-        <span className="text-xs text-gray-400">{run.step_count} 步</span>
+        <span className="text-xs text-gray-400">{(steps && steps.length > 0 ? steps.length : (run.step_count || 0))} 步{streaming ? " · 直播中" : ""}</span>
       </div>
       <div>
         <div className="text-xs text-gray-400 mb-1">目标</div>
         <div className="text-sm text-gray-800 bg-gray-50 rounded-lg p-2.5">{run.goal}</div>
       </div>
-      {run.steps && run.steps.length > 0 && (
+      {((steps && steps.length > 0) || (run.steps && run.steps.length > 0)) && (() => {
+        const shownSteps = (steps && steps.length > 0) ? steps : run.steps;
+        return (
         <div>
           <div className="text-xs text-gray-400 mb-2">执行步骤</div>
           <ol className="space-y-2">
-            {run.steps.map((s, i) => (
+            {shownSteps.map((s, i) => (
               <li key={i} className="border border-gray-100 rounded-lg p-2.5">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center">{s.index}</span>
+                  <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center">{s.index ?? i + 1}</span>
                   {s.tool ? (
                     <code className="text-xs px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded">{s.tool}</code>
                   ) : (
@@ -209,7 +293,8 @@ function RunDetail({ run }) {
             ))}
           </ol>
         </div>
-      )}
+      );
+      })()}
       {run.answer && (
         <div>
           <div className="text-xs text-gray-400 mb-1">最终结果</div>

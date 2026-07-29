@@ -3,8 +3,11 @@
 Responsibilities
 ----------------
 1. **Workspace preparation.** For a configured local directory repository the
-   agent operates in-place. For a GitHub-style URL a shallow clone is created
-   under ``code_agent.workspace_root`` (one working copy per run).
+   agent operates on a per-run clone under ``code_agent.workspace_root``.
+   Both local-path and remote-URL repositories are cloned into an isolated
+   working copy; the agent never operates in-place on a real working tree
+   (sandbox hardening, ADR-0001). After clone the ``origin`` remote is
+   removed so the agent cannot push back to the source.
 2. **Agent invocation.** Resolves the named agent from configuration, opens an
    :class:`ACPClient`, initializes the session and streams the prompt's events.
 3. **Persistence.** Every run and every event is written to the database so
@@ -287,18 +290,21 @@ class CodeAgentService:
     # Workspace + change capture
     # ------------------------------------------------------------------
     async def _prepare_workspace(self, repo: Repository) -> Path:
-        # 1) Configured local directory — operate in place (read-only check).
+        # Both local-path and remote-URL repositories clone into a per-run
+        # isolated working copy under workspace_root. The agent NEVER operates
+        # in place on a real working tree — see ADR-0001 (sandbox hardening).
         if repo.local_path:
-            path = Path(repo.local_path).expanduser()
-            if not path.is_dir():
-                raise CodeAgentError(f"本地工作目录不存在或不是目录: {path}")
-            return path
-        # 2) Remote URL — shallow clone into a per-run working copy.
-        if not repo.url:
+            local = Path(repo.local_path).expanduser()
+            if not local.is_dir():
+                raise CodeAgentError(f"本地工作目录不存在或不是目录: {local}")
+            source = f"file://{local}"
+        elif repo.url:
+            parsed = urlsplit(repo.url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+                raise CodeAgentError("远程仓库必须使用不含凭据的 HTTPS URL")
+            source = repo.url
+        else:
             raise CodeAgentError("仓库既没有 local_path 也没有 url，无法准备工作区")
-        parsed = urlsplit(repo.url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            raise CodeAgentError("远程仓库必须使用不含凭据的 HTTPS URL")
         root = Path(self._settings.workspace_root)
         root.mkdir(parents=True, exist_ok=True)
         workdir = root / f"run-{uuid.uuid4().hex[:12]}"
@@ -309,7 +315,7 @@ class CodeAgentService:
             "--depth",
             "1",
             *branch_args,
-            repo.url,
+            source,
             str(workdir),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -319,6 +325,15 @@ class CodeAgentService:
             raise CodeAgentError(
                 f"克隆仓库失败: {stderr.decode(errors='replace').strip()}"
             )
+        # Harden: remove the origin remote so the agent cannot push back to the
+        # source repository. PRs must go through the open_pr tool only.
+        rem_proc = await asyncio.create_subprocess_exec(
+            "git", "remote", "remove", "origin",
+            cwd=str(workdir),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await rem_proc.communicate()
         return workdir
 
     async def _git_rev(self, workspace: Path) -> str | None:

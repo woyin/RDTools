@@ -1,0 +1,151 @@
+"""ADR-0002 TTL-based workspace sweeper.
+
+Reclaims `workspace_root/run-<uuid>/` directories to keep disk bounded:
+- Runs awaiting approval get `approval_window_hours` (default 24h) for the
+  user to decide. After the window, the pending approval is auto-rejected
+  and the run marked `failed`.
+- Runs in any terminal state (completed/failed/cancelled) get
+  `terminal_observation_window_hours` (default 1h) before their workspace
+  is removed.
+
+Both TTLs are configurable in config.yaml under `code_agent`.
+
+Designed to run on its own shorter interval (not the 24h daily loop) so
+the 1h terminal observation window is actually respected. See
+`app/main.py:_run_scheduler_loop`.
+"""
+from __future__ import annotations
+
+import asyncio
+import shutil
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.observability.logging import get_logger
+from app.models.agent_run import AgentRun, AgentRunStatus
+from app.models.approval import ApprovalRequest, ApprovalStatus
+
+logger = get_logger("app.scheduler.workspace_sweeper")
+
+
+async def sweep_workspaces() -> dict[str, int]:
+    """Reclaim stale workspaces. Returns counts of what was reclaimed."""
+    settings = get_settings().code_agent
+    now = datetime.now(UTC)
+    approval_cutoff = now - timedelta(hours=settings.approval_window_hours)
+    terminal_cutoff = now - timedelta(hours=settings.terminal_observation_window_hours)
+    workspace_root = Path(settings.workspace_root)
+
+    stats = {"auto_rejected": 0, "terminal_swept": 0, "deleted_dirs": 0, "missing_dirs": 0}
+
+    from app.core.database import async_session
+    async with async_session() as db:
+        # 1. Awaiting-approval runs past the approval window: auto-reject +
+        #    fail + delete workspace.
+        stale_pending = (
+            await db.execute(
+                select(AgentRun).where(
+                    AgentRun.status == AgentRunStatus.awaiting_approval.value,
+                    AgentRun.created_at < approval_cutoff,
+                )
+            )
+        ).scalars().all()
+
+        for run in stale_pending:
+            if run.approval_request_id is not None:
+                approval = await db.get(ApprovalRequest, run.approval_request_id)
+                if approval is not None and approval.status == ApprovalStatus.pending.value:
+                    approval.status = ApprovalStatus.rejected.value
+                    approval.decision_notes = (
+                        approval.decision_notes or ""
+                    ) + "\n[自动] 审批窗口超时，系统自动驳回。"
+                    approval.decided_at = now
+                    stats["auto_rejected"] += 1
+            run.status = AgentRunStatus.failed.value
+            run.error_code = "unknown"
+            run.answer = (run.answer or "") + "\n[自动] 审批窗口超时。"
+            run.finished_at = run.finished_at or now
+            stats["terminal_swept"] += 1
+            _r = _delete_workspace(run, workspace_root)
+            for _k, _v in _r.items():
+                stats[_k] = stats.get(_k, 0) + _v
+
+        # 2. Terminal-state runs past the observation window: delete workspace.
+        terminal_states = [
+            AgentRunStatus.completed.value,
+            AgentRunStatus.failed.value,
+            AgentRunStatus.cancelled.value,
+        ]
+        stale_terminal = (
+            await db.execute(
+                select(AgentRun).where(
+                    AgentRun.status.in_(terminal_states),
+                    AgentRun.finished_at < terminal_cutoff,
+                    AgentRun.workspace_path.is_not(None),
+                )
+            )
+        ).scalars().all()
+
+        for run in stale_terminal:
+            stats["terminal_swept"] += 1
+            _r = _delete_workspace(run, workspace_root)
+            for _k, _v in _r.items():
+                stats[_k] = stats.get(_k, 0) + _v
+
+        await db.commit()
+
+    if stats["terminal_swept"] > 0:
+        logger.info(
+            "workspace_sweeper: reclaimed %d runs (%d auto-rejected, %d dirs deleted, %d missing)",
+            stats["terminal_swept"], stats["auto_rejected"],
+            stats["deleted_dirs"], stats["missing_dirs"],
+        )
+    return stats
+
+
+def _delete_workspace(run: AgentRun, workspace_root: Path) -> dict[str, int]:
+    """rmtree the run's workspace dir and clear the persisted path. Idempotent."""
+    if not run.workspace_path:
+        return {"deleted_dirs": 0, "missing_dirs": 0}
+    target = Path(run.workspace_path)
+    # Guard: only delete inside workspace_root to avoid tragic mistakes.
+    try:
+        target.resolve().relative_to(workspace_root.resolve())
+    except ValueError:
+        logger.warning(
+            "workspace_sweeper: run %s path %s is outside workspace_root %s; skipping",
+            run.id, target, workspace_root,
+        )
+        return {"deleted_dirs": 0, "missing_dirs": 0}
+    if target.exists():
+        try:
+            shutil.rmtree(target)
+            run.workspace_path = None
+            return {"deleted_dirs": 1, "missing_dirs": 0}
+        except OSError as exc:
+            logger.warning("workspace_sweeper: rmtree %s failed: %s", target, exc)
+            return {"deleted_dirs": 0, "missing_dirs": 0}
+    run.workspace_path = None
+    return {"deleted_dirs": 0, "missing_dirs": 1}
+
+
+async def run_workspace_sweeper_loop() -> None:
+    """Background loop for the sweeper. Runs every 15 minutes.
+
+    The 1h terminal observation window is finer than the daily scheduler
+    cadence, so the sweeper has its own interval.
+    """
+    interval_seconds = 15 * 60
+    logger.info("workspace sweeper loop started (interval=%ds)", interval_seconds)
+    while True:
+        try:
+            await asyncio.sleep(interval_seconds)
+            await sweep_workspaces()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("workspace sweeper iteration failed")

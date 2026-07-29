@@ -46,6 +46,14 @@ class AgentRun(BaseModelMixin, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     step_count: Mapped[int] = mapped_column(Integer, default=0)
+    # ADR-0002: persisted sandbox clone path so resume bypasses the
+    # in-memory AIService._code_workspace_cache. Set when ApprovalRequired
+    # is caught; cleared by the TTL sweeper after reclamation.
+    workspace_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # ADR-0002: structured failure code from AgentError classification
+    # (sandbox_clone_failed / tool_timeout / provider_auth /
+    # llm_unavailable / unknown). Null on non-failed runs.
+    error_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     steps = relationship(
         "AgentRunStep",

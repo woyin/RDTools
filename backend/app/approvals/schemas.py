@@ -46,6 +46,9 @@ class ApprovalResponse(BaseModel):
     ai_review: str | None = None
     created_at: datetime
     updated_at: datetime
+    # Structured payload for agent approvals (diff, changed_files, tool, ...).
+    # Stored as a JSON string in DB; parsed by the frontend for rendering.
+    payload: dict | list | None = None
 
     model_config = {"from_attributes": True}
 

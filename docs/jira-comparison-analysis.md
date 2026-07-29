@@ -1,6 +1,11 @@
 # RDTools 对比 Jira 优化分析报告
 
 > 生成日期：2026-06-20  
+> ⚠️ **SUPERSEDED for prioritization** by [ADR-0001](adr/0001-agent-native-roadmap.md) (2026-07-28).
+> This doc remains a useful **reference checklist** of Jira feature surface area,
+> but its P0-P3 priorities are NOT the roadmap. Under the B+C positioning
+> (internal-first AI-native), items like TOTP, i18n, plugins, multi-tenant,
+> service desk are explicitly out of scope until they become real internal pain.
 > 基于 RDTools 当前代码库全面审查，与 Jira Software / Jira Service Management / Jira Align 进行功能对标
 
 ---

@@ -112,13 +112,19 @@ async def lifespan(app: FastAPI):
     # Start background scheduler for daily jobs
     scheduler_task = asyncio.create_task(_run_scheduler_loop())
 
+    # ADR-0002: workspace TTL sweeper on its own (finer) interval.
+    from app.scheduler.workspace_sweeper import run_workspace_sweeper_loop
+    sweeper_task = asyncio.create_task(run_workspace_sweeper_loop())
+
     yield
 
     scheduler_task.cancel()
-    try:
-        await scheduler_task
-    except asyncio.CancelledError:
-        pass
+    sweeper_task.cancel()
+    for _t in (scheduler_task, sweeper_task):
+        try:
+            await _t
+        except asyncio.CancelledError:
+            pass
 
     logger.info("RDTools API shutting down")
     await engine.dispose()

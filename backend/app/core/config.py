@@ -120,6 +120,13 @@ class CodeAgentConfig(BaseModel):
     }
     default_agent: str = "claude-code"
 
+    # ADR-0002 TTL sweeper: how long to keep a run's workspace on disk.
+    # approval_window: time to keep a run awaiting approval (so the user
+    #   can still approve and resume with the same workspace).
+    # terminal_observation_window: time to keep a workspace after the run
+    #   reaches a terminal state (completed/failed/cancelled/rejected).
+    approval_window_hours: int = 24
+    terminal_observation_window_hours: int = 1
 
 
 class ObservabilityConfig(BaseModel):

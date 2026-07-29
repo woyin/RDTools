@@ -13,7 +13,7 @@ from app.automations.service import trigger_automations
 from app.approvals.schemas import ApprovalAIReviewRequest, ApprovalCreate, ApprovalDecision, ApprovalUpdate
 from app.core.base_crud import crud_service
 from app.core.workflows import ensure_workflow_transition
-from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.models.approval import ApprovalEntityType, ApprovalRequest, ApprovalStatus
 from app.models.user import User
 from app.models.workflow import WorkflowEntityType
 
@@ -62,18 +62,63 @@ class ApprovalService:
             self.db, current_user, approval.project_id,
             WorkflowEntityType.approval, approval.status, data.status.value,
         )
+
+        # ADR-0002: optimistic-lock the pending -> decided transition.
+        # Only the request that actually flips the row proceeds into
+        # trigger_automations + resume; a concurrent decide returns the
+        # already-decided row as-is. This also deduplicates automation firing.
+        from sqlalchemy import update
+        from app.models.approval import ApprovalRequest as _ApprovalRequest
+        new_status = data.status.value
+        previous_status = approval.status
+        result = await self.db.execute(
+            update(_ApprovalRequest)
+            .where(
+                _ApprovalRequest.id == approval_id,
+                _ApprovalRequest.status == ApprovalStatus.pending.value,
+            )
+            .values(
+                status=new_status,
+                decision_notes=data.decision_notes,
+                approver_id=current_user.id,
+                decided_at=datetime.now(UTC),
+            )
+            .returning(_ApprovalRequest.id)
+        )
+        won = result.scalar_one_or_none() is not None
+        if not won:
+            # Someone else already decided this approval. Refresh and return
+            # the current state without firing automations or resuming.
+            await self.db.refresh(approval)
+            return approval
+
         await trigger_automations(
             self.db, approval.project_id, "approval_decided",
-            f"approval:{approval.id}:{approval.status}->{data.status.value}",
+            f"approval:{approval.id}:{previous_status}->{new_status}",
             current_user.id,
         )
-
-        approval.status = data.status.value
-        approval.decision_notes = data.decision_notes
-        approval.approver_id = current_user.id
-        approval.decided_at = datetime.now(UTC)
-        await self.db.flush()
         await self.db.refresh(approval)
+
+        # ADR-0002: if this approval gated an agent run and was approved,
+        # resume the suspended step in the background. The HTTP caller gets
+        # the decided approval immediately; resume failures land as
+        # run.status=failed with a structured error_code (decision 5).
+        if (
+            new_status == ApprovalStatus.approved.value
+            and approval.entity_type == ApprovalEntityType.custom.value
+            and approval.entity_id is not None
+        ):
+            import asyncio
+            from app.approvals.resume import resume_agent_run
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                resume_agent_run(
+                    run_id=approval.entity_id,
+                    approval_id=approval.id,
+                    user_id=current_user.id,
+                )
+            )
+
         return approval
 
     async def ai_review_approval(

@@ -130,8 +130,40 @@ class AgentRuntime:
     ) -> AgentRunResult:
         """Execute the agent loop to completion (or until approval needed).
 
-        ``on_step`` is an optional async/sync callback invoked with each
-        finalized :class:`AgentStep`; the router uses it to persist steps.
+        Thin consumer over :meth:`run_events`. ``on_step`` is invoked with
+        each finalized :class:`AgentStep`; the router uses it to persist steps.
+        """
+        steps: list[AgentStep] = []
+        final_answer = ""
+        final_status = AgentRunStatus.failed
+        async for event in self.run_events(goal, context=context, on_step=on_step):
+            etype = event.get("type")
+            if etype == "step" and "step" in event:
+                steps.append(event["step"])
+                if event.get("final"):
+                    final_answer = event["step"].observation or ""
+                    final_status = AgentRunStatus.completed
+            elif etype == "step_budget_exhausted":
+                final_status = AgentRunStatus.failed
+                final_answer = "达到最大步数仍未完成。"
+        return AgentRunResult(status=final_status, steps=steps, answer=final_answer)
+
+    async def run_events(
+        self,
+        goal: str,
+        *,
+        context: str | None = None,
+        on_step: Callable[..., Any] | None = None,
+    ):
+        """Async generator yielding per-step events (ADR-0001, Branch B).
+
+        Event types:
+        - ``{"type": "step", "step": AgentStep, "final"?: bool, "error"?: str}``
+        - ``{"type": "approval_required", "step": AgentStep, "tool": str, "arguments": dict}``
+        - ``{"type": "step_budget_exhausted"}``
+
+        Raises :class:`ApprovalRequired` after yielding the approval event so
+        the caller (service layer) can create the ApprovalRequest and pause.
         """
         messages: list[dict[str, str]] = self._seed_messages(goal, context)
         steps: list[AgentStep] = []
@@ -159,11 +191,8 @@ class AgentRuntime:
                 steps.append(step)
                 if on_step:
                     await _maybe_await(on_step, step)
-                return AgentRunResult(
-                    status=AgentRunStatus.completed,
-                    steps=steps,
-                    answer=parsed.get("answer", ""),
-                )
+                yield {"type": "step", "step": step, "final": True}
+                return
 
             # No tool chosen but not final -> nudge the model to conclude.
             if not step.tool:
@@ -180,6 +209,7 @@ class AgentRuntime:
                 steps.append(step)
                 if on_step:
                     await _maybe_await(on_step, step)
+                yield {"type": "step", "step": step}
                 continue
 
             tool = get_tool(step.tool)
@@ -188,6 +218,7 @@ class AgentRuntime:
                 steps.append(step)
                 if on_step:
                     await _maybe_await(on_step, step)
+                yield {"type": "step", "step": step, "error": step.error}
                 messages.append({"role": "assistant", "content": raw})
                 messages.append(
                     {
@@ -204,6 +235,12 @@ class AgentRuntime:
                 steps.append(step)
                 if on_step:
                     await _maybe_await(on_step, step)
+                yield {
+                    "type": "approval_required",
+                    "step": step,
+                    "tool": tool.name,
+                    "arguments": step.arguments,
+                }
                 raise ApprovalRequired(tool, step.arguments, step)
 
             # Execute tool.
@@ -217,6 +254,7 @@ class AgentRuntime:
             steps.append(step)
             if on_step:
                 await _maybe_await(on_step, step)
+            yield {"type": "step", "step": step}
 
             # Feed the observation back into the transcript.
             messages.append({"role": "assistant", "content": raw})
@@ -230,11 +268,7 @@ class AgentRuntime:
             )
 
         # Exhausted step budget.
-        return AgentRunResult(
-            status=AgentRunStatus.failed,
-            steps=steps,
-            answer="达到最大步数仍未完成。",
-        )
+        yield {"type": "step_budget_exhausted"}
 
     # ------------------------------------------------------------------
     # Internals

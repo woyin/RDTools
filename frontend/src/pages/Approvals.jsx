@@ -2,6 +2,66 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bot, CheckCircle2, Clock3, FileCheck2, Plus, ShieldCheck, X, XCircle } from 'lucide-react';
 import { approvalsApi, projectsApi } from '../api/client';
 
+// Render a unified diff with light per-line coloring.
+function DiffBlock({ diff }) {
+  if (!diff) return null;
+  const lines = diff.split('\n');
+  return (
+    <pre className="mt-3 overflow-x-auto rounded-md bg-gray-900 text-xs leading-5 p-3 text-gray-100 font-mono">
+      {lines.map((line, i) => {
+        let cls = 'text-gray-300';
+        if (line.startsWith('+++') || line.startsWith('---')) cls = 'text-yellow-300 font-semibold';
+        else if (line.startsWith('@@')) cls = 'text-blue-300';
+        else if (line.startsWith('+')) cls = 'text-green-300';
+        else if (line.startsWith('-')) cls = 'text-red-300';
+        return <div key={i} className={cls}>{line || ' '}</div>;
+      })}
+    </pre>
+  );
+}
+
+// Structured rendering for agent-originated approvals: shows the changed
+// files, the full diff, and the agent's reasoning so the reviewer is not
+// approving blind. Falls back silently when payload is absent (non-agent
+// approvals keep using the plain description path above).
+function AgentPayloadPanel({ payload }) {
+  if (!payload || typeof payload !== 'object') return null;
+  const changed = Array.isArray(payload.changed_files) ? payload.changed_files : [];
+  const diff = typeof payload.diff === 'string' ? payload.diff : null;
+  const thought = typeof payload.thought === 'string' && payload.thought ? payload.thought : null;
+  const tool = typeof payload.tool === 'string' ? payload.tool : null;
+  if (!changed.length && !diff && !thought && !tool) return null;
+  return (
+    <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-4 space-y-3">
+      <div className="flex items-center gap-2 text-sm font-medium text-indigo-700">
+        <ShieldCheck className="w-4 h-4" />
+        Agent 变更预览
+        {tool && <span className="ml-1 text-xs text-indigo-400">({tool})</span>}
+      </div>
+      {thought && (
+        <div className="rounded-md bg-white/70 p-3 border border-indigo-100">
+          <div className="text-xs text-indigo-400 mb-1">Agent 推理</div>
+          <p className="text-sm text-gray-700 whitespace-pre-wrap">{thought}</p>
+        </div>
+      )}
+      {changed.length > 0 && (
+        <div>
+          <div className="text-xs text-indigo-400 mb-1">变更文件 ({changed.length})</div>
+          <ul className="text-xs text-gray-600 font-mono space-y-0.5">
+            {changed.map((f, i) => <li key={i}>{f}</li>)}
+          </ul>
+        </div>
+      )}
+      {diff && (
+        <div>
+          <div className="text-xs text-indigo-400 mb-1">Diff</div>
+          <DiffBlock diff={diff} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 const mockProjects = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
 
 const mockApprovals = [
@@ -263,6 +323,8 @@ export default function Approvals() {
                     <div className="mt-1 font-medium text-gray-700">{selectedApproval.decision_notes || '暂无'}</div>
                   </div>
                 </div>
+
+                <AgentPayloadPanel payload={selectedApproval.payload} />
 
                 <div className="flex gap-3">
                   <button onClick={() => decideLocal('approved')} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">

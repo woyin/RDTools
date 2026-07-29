@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.schemas import (
@@ -39,13 +40,14 @@ async def start_agent_run(
     db: AsyncSession = Depends(get_db),
 ):
     service = AgentService(db)
-    run = await service.start_run(
+    run = await service.start_run_background(
         user=current_user,
         goal=request.goal,
         project_id=request.project_id,
         context=request.context,
         max_steps=request.max_steps,
     )
+    await db.commit()
     return _to_response(run)
 
 
@@ -86,7 +88,54 @@ async def get_agent_run(
     return _to_response(run)
 
 
+@router.get(
+    "/runs/{run_id}/stream",
+    summary="订阅 Agent 运行的实时步骤事件 (SSE)",
+)
+async def stream_agent_run(
+    run_id: uuid.UUID,
+    request: Request,
+    _current_user: User = Depends(get_current_user),
+):
+    """Server-Sent Events stream of step events for a single agent run.
+
+    Events are broadcast by ``AgentService.start_run_background`` on the
+    run-id channel. Terminal events (``done`` / ``approval_required`` /
+    ``error``) close the stream.
+    """
+    import json
+    from app.events.service import event_service
+
+    channel = str(run_id)
+
+    async def event_generator():
+        async for event in event_service.subscribe(channel):
+            if await request.is_disconnected():
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            if event.get("type") in {"done", "error"}:
+                break
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 def _to_response(run) -> AgentRunResponse:
+    # ``run.steps`` is a lazy relationship. After ``start_run_background``
+    # commits the row, the ORM object may be detached from the session —
+    # accessing ``.steps`` would then raise MissingGreenlet. Use
+    # ``getattr`` with a lazy-load-safe fallback.
+    try:
+        raw_steps = list(run.steps or [])
+    except Exception:
+        raw_steps = []
     steps = [
         AgentStepOut(
             index=s.index,
@@ -97,7 +146,7 @@ def _to_response(run) -> AgentRunResponse:
             error=s.error,
             created_at=s.created_at,
         )
-        for s in (run.steps or [])
+        for s in raw_steps
     ]
     return AgentRunResponse(
         id=run.id,

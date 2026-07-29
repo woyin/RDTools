@@ -398,6 +398,32 @@ _link_code = AgentTool(
     ),
 )
 
+def _load_code_read_tools() -> list[AgentTool]:
+    # Late import: code_tools.py imports AgentTool from this module.
+    from app.ai.agents.code_tools import CODE_READ_TOOLS
+    return CODE_READ_TOOLS
+
+
+_CODE_READ_TOOLS: list[AgentTool] = _load_code_read_tools()
+
+
+def _load_drive_coding_agent() -> AgentTool:
+    # Late import: drive_coding_agent imports from this module indirectly.
+    from app.ai.agents.drive_coding_agent import drive_coding_agent
+    return drive_coding_agent
+
+
+_DRIVE_TOOL: AgentTool = _load_drive_coding_agent()
+
+
+def _load_open_pr() -> AgentTool:
+    from app.ai.agents.open_pr import open_pr
+    return open_pr
+
+
+_OPEN_PR_TOOL: AgentTool = _load_open_pr()
+
+
 AGENT_TOOLS: list[AgentTool] = [
     _clarify,
     _split,
@@ -416,6 +442,13 @@ AGENT_TOOLS: list[AgentTool] = [
     _extract_meeting_actions,
     _suggest_automations,
     _link_code,
+    # Code read primitives (ADR-0001, Branch A) — read-only, run on sandbox.
+    *_CODE_READ_TOOLS,
+    # drive_coding_agent — coarse write/execute tool, delegates to ACP coding
+    # agent inside the sandbox. NOT approval-gated; open_pr is the gate.
+    _DRIVE_TOOL,
+    # open_pr — the single approval gate. Converts sandbox changes into a PR.
+    _OPEN_PR_TOOL,
 ]
 
 _TOOL_MAP: dict[str, AgentTool] = {t.name: t for t in AGENT_TOOLS}

@@ -1,6 +1,11 @@
 # RDTools × AI 时代研发工具：差距分析与改进方案
 
 > 作者：Claude（调研报告）  日期：2026-06-18
+> ⚠️ **SUPERSEDED** by [ADR-0001](../adr/0001-agent-native-roadmap.md) (2026-07-28).
+> Its spirit (AI-native gaps: Agentic / Context / Spec->PR) lives on in ADR-0001,
+> but the "现状" column is stale — code inspection found the business agent
+> runtime, ACP coding agent, HITL wiring, and hybrid search already exist.
+> Read ADR-0001 for the canonical, code-verified roadmap.
 
 ---
 

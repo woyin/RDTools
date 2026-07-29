@@ -27,9 +27,9 @@ class Repository(BaseModelMixin, Base):
     url: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     default_branch: Mapped[str] = mapped_column(String(100), default="main")
-    # Optional local working-copy path. When set, the coding agent operates
-    # on this directory directly instead of cloning `url`. Empty means
-    # "clone from url into the shared workspace on demand".
+    # Optional local source path. When set, the coding agent clones from this
+    # directory into a per-run isolated working copy (never operates in place —
+    # see ADR-0001). Empty means "clone from url into the shared workspace".
     local_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
     project: Mapped["Project"] = relationship(lazy="selectin")

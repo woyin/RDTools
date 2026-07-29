@@ -48,9 +48,9 @@ class TestPhase2AgentTools:
         assert "suggest_automation_rules" in tool_names
         assert "link_code_to_requirements" in tool_names
 
-    async def test_total_tool_count_is_17(self):
-        """Should have 17 total tools."""
-        assert len(AGENT_TOOLS) == 17
+    async def test_total_tool_count(self):
+        """17 business + 6 read primitives + drive_coding_agent + open_pr = 25."""
+        assert len(AGENT_TOOLS) == 25
 
     async def test_phase2_tools_are_readonly(self):
         """All Phase 2 tools should be read-only (no approval needed)."""
