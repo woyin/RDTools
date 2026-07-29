@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Bot, Play, Loader2, Clock, CheckCircle2, XCircle, AlertCircle, ListChecks, ChevronRight, Sparkles, X } from 'lucide-react';
 import { agentApi, projectsApi } from '../api/client';
 
@@ -18,6 +18,14 @@ const PRESET_GOALS = [
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'awaiting_approval']);
 
+const ERROR_CODE_GUIDE = {
+  sandbox_clone_failed: '沙箱克隆失败，请检查仓库 URL 和访问权限（部署密钥 / PAT）。',
+  tool_timeout: '工具执行超时，请检查仓库大小或稍后重试。',
+  provider_auth: 'AI 服务认证失败，请检查 API Key 配置是否过期。',
+  llm_unavailable: 'AI 服务暂时不可用，请稍后重试。',
+  unknown: '未知错误，请查看服务端日志。',
+};
+
 export default function AIAgent() {
   const [goal, setGoal] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -28,6 +36,7 @@ export default function AIAgent() {
   const [liveSteps, setLiveSteps] = useState([]);
   const [activeStream, setActiveStream] = useState(null);
   const [error, setError] = useState('');
+  const pollRef = useRef(null);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -74,17 +83,23 @@ export default function AIAgent() {
             setActiveStream(null);
           }
         } else if (evt === 'done' || evt === 'terminal') {
-          // done carries the terminal status — sync selected.status so the
-          // badge updates from "running" to "completed"/"awaiting_approval"/...
           if (payload.status) {
             setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: payload.status } : cur));
           }
           es.close();
           setActiveStream(null);
-        } else if (evt === 'error') {
-          if (payload.message) {
-            setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: 'failed', answer: payload.message } : cur));
+          // If the run paused for approval, start polling so we catch the
+          // resume outcome after the user approves on the Approvals page.
+          if (payload.status === 'awaiting_approval') {
+            startPolling(run);
           }
+        } else if (evt === 'error') {
+          setSelected((cur) => (cur && cur.id === run.id ? {
+            ...cur,
+            status: 'failed',
+            answer: payload.message || '',
+            error_code: payload.error_code || 'unknown',
+          } : cur));
           es.close();
           setActiveStream(null);
         }
@@ -96,8 +111,35 @@ export default function AIAgent() {
     };
   }, [closeStream]);
 
-  // 卸载时关闭流
-  useEffect(() => () => closeStream(), [closeStream]);
+  // Stop the approval-state poller if one is active.
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+  }, []);
+
+  // When a run pauses at awaiting_approval, the SSE stream closes (the
+  // background task returned). If the user approves the run elsewhere (the
+  // Approvals page), resume events broadcast to an empty channel. This
+  // lightweight poller catches that transition so the AIAgent page reflects
+  // the resumed -> completed/failed outcome without a manual refresh.
+  const startPolling = useCallback((run) => {
+    stopPolling();
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await agentApi.get(run.id);
+        const updated = res.data;
+        if (!updated) return;
+        // Stop once the run leaves awaiting_approval (resumed or terminal).
+        if (updated.status !== 'awaiting_approval') {
+          setSelected(updated);
+          setLiveSteps(updated.steps || []);
+          stopPolling();
+        }
+      } catch { /* ignore transient errors */ }
+    }, 4000);
+  }, [stopPolling]);
+
+  // 卸载时关闭流 + 停止轮询
+  useEffect(() => () => { closeStream(); stopPolling(); }, [closeStream, stopPolling]);
 
 
   const handleRun = async () => {
@@ -129,6 +171,8 @@ export default function AIAgent() {
       setLiveSteps(res.data?.steps || []);
       if (res.data && !TERMINAL_STATUSES.has(res.data.status)) {
         subscribeRun(res.data);
+      } else if (res.data && res.data.status === 'awaiting_approval') {
+        startPolling(res.data);
       }
     } catch (e) { setError(e.message); }
   };
@@ -298,7 +342,13 @@ function RunDetail({ run, steps, streaming }) {
       {run.answer && (
         <div>
           <div className="text-xs text-gray-400 mb-1">最终结果</div>
-          <div className="text-sm text-gray-800 bg-green-50 border border-green-100 rounded-lg p-3 whitespace-pre-wrap">{run.answer}</div>
+          <div className={`text-sm border rounded-lg p-3 whitespace-pre-wrap ${run.status === 'failed' ? 'text-red-800 bg-red-50 border-red-100' : 'text-gray-800 bg-green-50 border-green-100'}`}>{run.answer}</div>
+        </div>
+      )}
+      {run.status === 'failed' && run.error_code && ERROR_CODE_GUIDE[run.error_code] && (
+        <div className="flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+          <span><span className="font-semibold">{run.error_code}：</span>{ERROR_CODE_GUIDE[run.error_code]}</span>
         </div>
       )}
       {run.approval_request_id && (

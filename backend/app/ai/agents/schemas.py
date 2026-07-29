@@ -37,6 +37,7 @@ class AgentRunResponse(BaseModel):
     answer: str | None = None
     step_count: int = 0
     approval_request_id: uuid.UUID | None = None
+    error_code: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
     created_at: datetime

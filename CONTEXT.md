@@ -385,6 +385,21 @@ The β+γ+δ slice is landed and verified:
 - Real LLM review quality validation: the slice proves the wiring; prompt
   tuning needs real-world review runs.
 
+### Thicken items closed (2026-07-29)
+
+- **error_code frontend UX — DONE.** `AgentRunResponse` schema now exposes
+  `error_code`. `AIAgent.jsx` SSE error handler stores it on the run; the
+  answer panel renders a red-tinted block for failed runs plus a
+  differentiated Chinese guidance callout (`ERROR_CODE_GUIDE`) mapping each
+  code (`sandbox_clone_failed` / `tool_timeout` / `provider_auth` /
+  `llm_unavailable` / `unknown`) to a concrete next action.
+- **SSE resume sync — DONE.** When a run pauses at `awaiting_approval`, the
+  SSE stream closes. `AIAgent.jsx` now starts a lightweight 4s poller
+  (`startPolling`) via `GET /runs/{id}`. Once the run leaves
+  `awaiting_approval` (resumed after approval on the Approvals page), the
+  poller syncs `selected` + `liveSteps` and stops. Eliminates the "stuck on
+  awaiting_approval until manual refresh" gap.
+
 ## Decision: Jira 28-item list filtering (Branch E)
 - 2026-07-28 - 过滤标准: B+C 定位下, "为 SaaS 商业产品存在"的功能砍;
   "内部工具每天用得着"的留; "SOTA 已给出更好答案"的砍。

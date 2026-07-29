@@ -908,3 +908,28 @@ async def test_service_persists_findings_in_payload_json(db_session, seed_user, 
     assert len(payload["findings"]) == 1
     assert payload["findings"][0]["file"] == "w.py"
     assert payload["auto_approvable"] is False
+
+
+
+@pytest.mark.asyncio
+async def test_run_response_exposes_error_code(db_session, seed_user, seed_project):
+    """AgentRunResponse schema surfaces error_code so the frontend can show
+    differentiated guidance (ADR-0002 decision 4; error_code frontend UX)."""
+    from app.ai.agents.schemas import AgentRunResponse
+
+    run = AgentRun(
+        project_id=seed_project.id, user_id=seed_user.id,
+        goal="g", status="failed", error_code="provider_auth",
+        answer="AI 服务认证失败",
+    )
+    db_session.add(run)
+    await db_session.commit()
+    # Build the schema from explicit fields (the steps relationship would
+    # need an async load; we only care that error_code flows through).
+    resp = AgentRunResponse(
+        id=run.id, project_id=run.project_id, goal=run.goal,
+        status=run.status, answer=run.answer, error_code=run.error_code,
+        step_count=0, created_at=run.created_at, steps=[],
+    )
+    assert resp.error_code == "provider_auth"
+    assert resp.status == "failed"
