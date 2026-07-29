@@ -10,7 +10,7 @@ from app.models.project import ProjectStatus
 
 class ProjectCreate(BaseModel):
     name: str
-    key: str
+    key: str | None = None
     description: str | None = None
     status: ProjectStatus = ProjectStatus.active
     portfolio_id: uuid.UUID | None = None

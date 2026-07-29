@@ -155,6 +155,50 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# --- Trailing-slash normalization ---
+# Frontend axios calls /projects (no slash) but routes are registered as
+# /projects/ (via APIRouter(prefix=...) + @router.get("/")). FastAPI's default
+# redirect_slashes=True returns a 307 whose redirect the browser follows WITHOUT
+# the Authorization header, causing a spurious 401 that kicks the user to
+# /login. Disable the redirect and instead transparently append a trailing
+# slash to collection paths so requests match routes directly (no redirect,
+# header preserved). Path-parameter routes (e.g. /projects/{id}) are untouched.
+app.router.redirect_slashes = False
+
+from starlette.middleware.base import BaseHTTPMiddleware  # noqa: E402
+from starlette.requests import Request as _StarletteRequest  # noqa: E402
+
+
+class TrailingSlashMiddleware(BaseHTTPMiddleware):
+    """Append a trailing slash to collection paths (no path param after prefix).
+
+    Routes that take a path parameter (e.g. /projects/{id}) already match
+    without a trailing slash, so we only rewrite paths that look like a bare
+    collection: a single segment under /api/v1 with no further nesting beyond
+    an id-free segment. In practice every router uses prefix="/<resource>" and
+    registers the collection at "/", so we simply add a slash to any
+    /api/v1/<resource> path that has none and has at most one segment."""
+
+    async def dispatch(self, request, call_next):
+        scope = request.scope
+        path: str = scope.get("path", "")
+        # Only touch API paths that have no trailing slash and no further
+        # nested id segment beyond the resource (i.e. exactly /api/v1/<res>
+        # or /api/v1/<res>?query). Nested paths like /api/v1/projects/{id}
+        # or /api/v1/projects/{id}/members are left alone.
+        if path.startswith("/api/v1/") and not path.endswith("/"):
+            tail = path[len("/api/v1/"):]  # e.g. "projects" or "projects/123/members"
+            # Collection = the tail is a single segment (no "/").
+            if "/" not in tail:
+                new_path = path + "/"
+                scope["path"] = new_path
+                # raw_path is what Starlette's routing actually matches.
+                scope["raw_path"] = new_path.encode("ascii")
+        return await call_next(request)
+
+
+app.add_middleware(TrailingSlashMiddleware)
+
 # --- Observability middleware (order matters: outermost first) ---
 # Exception tracking wraps everything to catch all errors
 app.add_middleware(ExceptionTrackingMiddleware)

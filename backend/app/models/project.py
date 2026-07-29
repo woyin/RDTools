@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 
 class ProjectStatus(str, enum.Enum):
+    planning = "planning"
     active = "active"
     archived = "archived"
     completed = "completed"

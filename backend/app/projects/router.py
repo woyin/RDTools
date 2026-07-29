@@ -48,20 +48,64 @@ from app.projects.schemas import ProjectCreate, ProjectResponse, ProjectUpdate
 
 router = APIRouter(prefix="/projects", tags=["项目管理"])
 
+
+async def _resolve_project_key(
+    db: AsyncSession, name: str, requested: str | None
+) -> str:
+    """Return a unique project key.
+
+    If the caller supplied a key, validate uniqueness (409 on conflict).
+    Otherwise derive a key from the project name: take the first letter of
+    each token, uppercased (e.g. "Supply Chain Management" -> "SCM"), capped
+    at 4 characters. On collision append an auto-incrementing numeric suffix.
+    """
+    if requested:
+        existing = await db.execute(select(Project).where(Project.key == requested))
+        if existing.scalar_one_or_none():
+            raise HTTPException(status_code=409, detail="项目Key已存在")
+        return requested
+
+    import re
+
+    tokens = [t for t in re.split(r"[\s\-_/]+", name.strip()) if t]
+    base = "".join(t[0] for t in tokens).upper()[:4] if tokens else "PRJ"
+    if not base:
+        base = "PRJ"
+
+    rows = await db.execute(
+        select(Project.key).where(Project.key.like(f"{base}%"))
+    )
+    used = {row[0] for row in rows.all()}
+    if base not in used:
+        return base
+    n = 2
+    while f"{base}{n}" in used:
+        n += 1
+    return f"{base}{n}"
+
+
 # Allowed status transitions for a project.
 _STATUS_TRANSITIONS: dict[str, set[str]] = {
+    ProjectStatus.planning.value: {
+        ProjectStatus.planning.value,
+        ProjectStatus.active.value,
+        ProjectStatus.archived.value,
+    },
     ProjectStatus.active.value: {
         ProjectStatus.archived.value,
         ProjectStatus.completed.value,
         ProjectStatus.active.value,
+        ProjectStatus.planning.value,
     },
     ProjectStatus.archived.value: {
         ProjectStatus.active.value,
         ProjectStatus.archived.value,
+        ProjectStatus.planning.value,
     },
     ProjectStatus.completed.value: {
         ProjectStatus.active.value,
         ProjectStatus.completed.value,
+        ProjectStatus.planning.value,
     },
 }
 
@@ -108,11 +152,15 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    existing = await db.execute(select(Project).where(Project.key == data.key))
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="项目Key已存在")
-
-    project = Project(**data.model_dump(), owner_id=current_user.id)
+    key = await _resolve_project_key(db, data.name, data.key)
+    project = Project(
+        name=data.name,
+        key=key,
+        description=data.description,
+        status=data.status,
+        portfolio_id=data.portfolio_id,
+        owner_id=current_user.id,
+    )
     db.add(project)
     await db.flush()
     await db.refresh(project)

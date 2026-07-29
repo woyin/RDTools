@@ -44,39 +44,40 @@ import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 import useAuth from '../hooks/useAuth';
 
 const navigation = [
-  { name: '工作台', href: '/', icon: LayoutDashboard },
-  { name: '仪表盘', href: '/dashboard', icon: BarChart3 },
-  { name: '事项池', href: '/work-items', icon: FileText },
-  { name: '计划', href: '/sprints', icon: Zap },
-  { name: '验证', href: '/test-cases', icon: TestTube2 },
-  { name: '测试执行', href: '/test-runs', icon: CheckCircle2 },
-  { name: '发布', href: '/releases', icon: Rocket },
-  { name: '洞察', href: '/insights', icon: BarChart3 },
-  { name: '知识', href: '/wiki', icon: BookOpen },
-  { name: '项目', href: '/projects', icon: FolderKanban },
-  { name: '代码', href: '/repos', icon: GitBranch },
-  { name: '组织', href: '/team', icon: Users },
-  { name: '审批中心', href: '/approvals', icon: ShieldCheck },
-  { name: '追踪矩阵', href: '/traceability', icon: Network },
-  { name: '价值地图', href: '/value-map', icon: Map },
-  { name: '权限矩阵', href: '/permissions', icon: KeyRound },
-  { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow },
-  { name: '自动化规则', href: '/automations', icon: WandSparkles },
-  { name: '通知集成', href: '/notifications', icon: Bell },
-  { name: '流程管理', href: '/processes', icon: Workflow },
-  { name: 'Issue管理', href: '/issues', icon: Bug },
-  { name: '迭代报告', href: '/sprint-reports', icon: BarChart3 },
-  { name: '缺陷分析', href: '/defect-analysis', icon: PieChart },
-  { name: '自定义看板', href: '/custom-dashboard', icon: LayoutDashboard },
-  { name: '集成管理', href: '/integrations', icon: Link2 },
-  { name: 'AI助手', href: '/ai', icon: Bot },
-  { name: 'AI Agent', href: '/ai-agent', icon: Bot },
-  { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles },
-  { name: '开发指标', href: '/metrics', icon: BarChart3 },
-  { name: 'PM考核', href: '/pm-assessment', icon: Award },
-  { name: '甘特图', href: '/gantt', icon: Calendar },
-  { name: '精益看板', href: '/lean-kanban', icon: LayoutGrid },
-  { name: '五问法', href: '/five-whys', icon: HelpCircle },
+  { name: '工作台', href: '/', icon: LayoutDashboard, adminOnly: false },
+  { name: '仪表盘', href: '/dashboard', icon: BarChart3, adminOnly: false },
+  { name: '事项池', href: '/work-items', icon: FileText, adminOnly: false },
+  { name: '计划', href: '/sprints', icon: Zap, adminOnly: false },
+  { name: '验证', href: '/test-cases', icon: TestTube2, adminOnly: false },
+  { name: '测试执行', href: '/test-runs', icon: CheckCircle2, adminOnly: false },
+  { name: '发布', href: '/releases', icon: Rocket, adminOnly: false },
+  { name: '洞察', href: '/insights', icon: BarChart3, adminOnly: false },
+  { name: '知识', href: '/wiki', icon: BookOpen, adminOnly: false },
+  { name: '项目', href: '/projects', icon: FolderKanban, adminOnly: false },
+  { name: '代码', href: '/repos', icon: GitBranch, adminOnly: false },
+  { name: '审批中心', href: '/approvals', icon: ShieldCheck, adminOnly: false },
+  { name: '追踪矩阵', href: '/traceability', icon: Network, adminOnly: false },
+  { name: '甘特图', href: '/gantt', icon: Calendar, adminOnly: false },
+  { name: '精益看板', href: '/lean-kanban', icon: LayoutGrid, adminOnly: false },
+  { name: 'AI助手', href: '/ai', icon: Bot, adminOnly: false },
+  { name: 'AI Agent', href: '/ai-agent', icon: Bot, adminOnly: false },
+  { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles, adminOnly: false },
+  // --- 管理员专属 ---
+  { name: '组织', href: '/team', icon: Users, adminOnly: true },
+  { name: '权限矩阵', href: '/permissions', icon: KeyRound, adminOnly: true },
+  { name: '价值地图', href: '/value-map', icon: Map, adminOnly: true },
+  { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow, adminOnly: true },
+  { name: '自动化规则', href: '/automations', icon: WandSparkles, adminOnly: true },
+  { name: '通知集成', href: '/notifications', icon: Bell, adminOnly: true },
+  { name: '流程管理', href: '/processes', icon: Workflow, adminOnly: true },
+  { name: 'Issue管理', href: '/issues', icon: Bug, adminOnly: true },
+  { name: '迭代报告', href: '/sprint-reports', icon: BarChart3, adminOnly: true },
+  { name: '缺陷分析', href: '/defect-analysis', icon: PieChart, adminOnly: true },
+  { name: '自定义看板', href: '/custom-dashboard', icon: LayoutDashboard, adminOnly: true },
+  { name: '集成管理', href: '/integrations', icon: Link2, adminOnly: true },
+  { name: '开发指标', href: '/metrics', icon: BarChart3, adminOnly: true },
+  { name: 'PM考核', href: '/pm-assessment', icon: Award, adminOnly: true },
+  { name: '五问法', href: '/five-whys', icon: HelpCircle, adminOnly: true },
 ];
 
 const pageTitles = {
@@ -143,6 +144,9 @@ export default function MainLayout() {
   const displayName = user?.full_name || user?.username || '用户';
   const displayRole = roleLabel || '成员';
   const userInitial = displayName.charAt(0).toUpperCase();
+  const isAdmin = user?.role === 'admin';
+  const userNav = navigation.filter((item) => !item.adminOnly);
+  const adminNav = navigation.filter((item) => item.adminOnly);
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -174,7 +178,7 @@ export default function MainLayout() {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {navigation.map((item) => (
+          {userNav.map((item) => (
             <NavLink
               key={item.href}
               to={item.href}
@@ -192,6 +196,33 @@ export default function MainLayout() {
               <span className="truncate">{item.name}</span>
             </NavLink>
           ))}
+          {isAdmin && adminNav.length > 0 && (
+            <>
+              <div className="pt-4 pb-1 px-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  管理员
+                </p>
+              </div>
+              {adminNav.map((item) => (
+                <NavLink
+                  key={item.href}
+                  to={item.href}
+                  end={item.href === '/'}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+                    }`
+                  }
+                >
+                  <item.icon className="w-5 h-5 shrink-0" />
+                  <span className="truncate">{item.name}</span>
+                </NavLink>
+              ))}
+            </>
+          )}
         </nav>
 
         <div className="border-t border-slate-700 p-4">

@@ -13,6 +13,7 @@ const mockProjects = [
 ];
 
 const projectStatusOptions = [
+  { value: 'planning', label: '规划中' },
   { value: 'active', label: '进行中' },
   { value: 'completed', label: '已完成' },
   { value: 'archived', label: '已归档' },
@@ -30,30 +31,30 @@ export default function Projects() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState(mockProjects);
   const [showModal, setShowModal] = useState(false);
-  const [newProject, setNewProject] = useState({ name: '', key: '', description: '', status: 'active' });
+ const [newProject, setNewProject] = useState({ name: '', key: '', description: '', status: 'active' });
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await projectsApi.list();
-        if (res.data?.length) setProjects(res.data);
-      } catch { /* keep mock projects */ }
-    };
-    load();
-  }, []);
+ useEffect(() => {
+   const load = async () => {
+     try {
+       const res = await projectsApi.list();
+       if (res.data?.length) setProjects(res.data);
+     } catch { /* keep mock projects */ }
+   };
+   load();
+ }, []);
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await projectsApi.create(newProject);
-      setProjects([res.data, ...projects]);
-    } catch {
-      const mock = { ...newProject, id: Date.now(), created_at: new Date().toISOString().split('T')[0], updated_at: new Date().toISOString().split('T')[0] };
-      setProjects([mock, ...projects]);
-    }
-    setShowModal(false);
-    setNewProject({ name: '', key: '', description: '', status: 'active' });
-  };
+ const handleCreate = async (e) => {
+   e.preventDefault();
+   try {
+     const res = await projectsApi.create(newProject);
+     setProjects([res.data, ...projects]);
+   } catch {
+     const mock = { ...newProject, id: Date.now(), created_at: new Date().toISOString().split('T')[0], updated_at: new Date().toISOString().split('T')[0] };
+     setProjects([mock, ...projects]);
+   }
+   setShowModal(false);
+   setNewProject({ name: '', key: '', description: '', status: 'active' });
+ };
 
   return (
     <div>
@@ -124,14 +125,13 @@ export default function Projects() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">项目标识</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">项目标识 <span className="text-xs font-normal text-gray-400">（留空自动生成）</span></label>
                 <input
                   type="text"
                   value={newProject.key}
                   onChange={(e) => setNewProject({ ...newProject, key: e.target.value.toUpperCase() })}
-                  placeholder="如: PRJ"
+                  placeholder="留空则按名称自动生成"
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-                  required
                 />
               </div>
               <div>
