@@ -44,7 +44,7 @@ class PredictionEngine:
         total_items = len(items)
         completed = sum(
             1 for i in items
-            if i.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value)
+            if i.status == SprintItemStatus.done.value
         )
         remaining = total_items - completed
 
@@ -78,9 +78,8 @@ class PredictionEngine:
                 await self.db.execute(select(SprintItem).where(SprintItem.sprint_id.in_(ps_ids)))
             ).scalars().all()
             done_by_sprint: dict = defaultdict(int)
-            done_states = (SprintItemStatus.done.value, SprintItemStatus.closed.value)
             for it in all_items:
-                if it.status in done_states:
+                if it.status == SprintItemStatus.done.value:
                     done_by_sprint[it.sprint_id] += 1
             velocities = [done_by_sprint.get(ps.id, 0) for ps in past_sprints]
             avg_velocity = sum(velocities) / len(velocities) if velocities else 0

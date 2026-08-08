@@ -48,7 +48,7 @@ class SprintVelocityCalculator:
             if wi:
                 points = wi.original_estimate or 1  # default to 1 if not set
                 planned_points += points
-                if item.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value):
+                if item.status == SprintItemStatus.done.value:
                     completed_points += points
 
         completion_rate = (completed_points / planned_points * 100) if planned_points > 0 else 0
@@ -61,7 +61,7 @@ class SprintVelocityCalculator:
             "completion_rate_pct": round(completion_rate, 1),
             "total_items": len(items),
             "completed_items": sum(
-                1 for i in items if i.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value)
+                1 for i in items if i.status == SprintItemStatus.done.value
             ),
         }
 
@@ -154,7 +154,7 @@ class SprintVelocityCalculator:
                 if wi:
                     points = wi.original_estimate or 1
                     # Check if completed by this day
-                    if item.status in (SprintItemStatus.done.value, SprintItemStatus.closed.value):
+                    if item.status == SprintItemStatus.done.value:
                         if wi.updated_at and wi.updated_at > day_end:
                             remaining += points
                     else:
