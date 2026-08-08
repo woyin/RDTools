@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -30,7 +30,9 @@ class AIScheduleSuggestion(BaseModelMixin, Base):
     suggested_by: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False
     )
-    suggestion: Mapped[dict] = mapped_column(Text, nullable=False)
+    # The concrete suggestion payload is stored as JSON so callers can assign
+    # a dict directly; SQLAlchemy serializes/deserializes it transparently.
+    suggestion: Mapped[dict] = mapped_column(JSON, nullable=False)
     accepted: Mapped[bool | None] = mapped_column(Boolean, default=None)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
 
