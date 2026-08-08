@@ -120,8 +120,10 @@ class AnomalyDetector:
 
     async def _ai_analyze(
         self, project_id: uuid.UUID, anomalies: list[dict]
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | None:
         """Use LLM to analyze anomalies and provide recommendations."""
+        if self.ai_service is None:
+            return None
         prompt = f"""分析以下开发指标异常，给出根因分析和建议行动：
 
 {json.dumps(anomalies, ensure_ascii=False, indent=2)}

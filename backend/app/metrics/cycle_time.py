@@ -9,7 +9,7 @@ import uuid
 import json
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Sequence
 
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,7 +49,7 @@ class CycleTimeCalculator:
         return self._cycle_from_logs(logs)
 
     @staticmethod
-    def _cycle_from_logs(logs: list[AuditLog]) -> float | None:
+    def _cycle_from_logs(logs: Sequence[AuditLog]) -> float | None:
         """Compute cycle time (hours) from a work item's status-change logs.
 
         Pure function: takes pre-fetched logs so callers can batch-load audit
