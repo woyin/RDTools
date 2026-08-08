@@ -86,9 +86,12 @@ class PredictionEngine:
 
         # Simple prediction
         completion_rate = completed / total_items if total_items > 0 else 0
+        # Historical completion rate (items per day), used to estimate the
+        # date and completion probability. Defaults to a conservative rate when
+        # there is no historical velocity.
+        historical_rate = avg_velocity / 14 if avg_velocity > 0 else 0.5
         if remaining > 0 and days_remaining > 0:
             required_rate = remaining / days_remaining  # items per day needed
-            historical_rate = avg_velocity / 14 if avg_velocity > 0 else 0.5  # assume 2-week sprints
             probability = min(1.0, historical_rate / required_rate) if required_rate > 0 else 1.0
         else:
             probability = 1.0 if completed == total_items else 0.0
