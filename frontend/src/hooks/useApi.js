@@ -1,10 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
 
+/**
+ * useApi — generic data-fetching hook for API calls.
+ *
+ * Wraps an async API function and exposes its loading/error/data state plus a
+ * memoized `execute` function. Components can either call `execute(...)` on
+ * demand or set `immediate` to fetch automatically on mount.
+ *
+ * @param {Function} apiFunc - An async function returning a promise that
+ *   resolves to `{ data, ... }` (e.g. an axios call).
+ * @param {boolean} [immediate=false] - When true, fetch once on mount.
+ * @returns {{data: any, loading: boolean, error: Error|null, execute: Function, setData: Function}}
+ */
 export default function useApi(apiFunc, immediate = false) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // Memoized so the effect below only re-runs when the API function identity
+  // changes (e.g. a new callback was created by the parent).
   const execute = useCallback(async (...args) => {
     setLoading(true);
     setError(null);
@@ -14,12 +28,14 @@ export default function useApi(apiFunc, immediate = false) {
       return res.data;
     } catch (err) {
       setError(err);
+      // Re-throw so callers can handle errors with try/catch if they want.
       throw err;
     } finally {
       setLoading(false);
     }
   }, [apiFunc]);
 
+  // Auto-fetch on mount when requested.
   useEffect(() => { if (immediate) execute(); }, [immediate, execute]);
 
   return { data, loading, error, execute, setData };
