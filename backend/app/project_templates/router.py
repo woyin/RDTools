@@ -37,7 +37,7 @@ def _to_response(t: ProjectTemplate) -> ProjectTemplateResponse:
     )
 
 
-@router.get("", response_model=list[ProjectTemplateResponse])
+@router.get("/", response_model=list[ProjectTemplateResponse])
 async def list_templates(
     active_only: bool = True,
     db: AsyncSession = Depends(get_db),
@@ -51,7 +51,7 @@ async def list_templates(
     return [_to_response(t) for t in result.scalars().all()]
 
 
-@router.post("", response_model=ProjectTemplateResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=ProjectTemplateResponse, status_code=status.HTTP_201_CREATED)
 async def create_template(
     data: ProjectTemplateCreate,
     db: AsyncSession = Depends(get_db),

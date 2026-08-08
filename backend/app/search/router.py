@@ -19,7 +19,7 @@ from app.search.service import global_search, quick_search
 router = APIRouter(prefix="/search", tags=["search"])
 
 
-@router.get("", response_model=SearchResponse)
+@router.get("/", response_model=SearchResponse)
 async def search_endpoint(
     q: str = Query(..., min_length=1, description="搜索关键词"),
     entity_types: str | None = Query(None, description="实体类型，逗号分隔"),

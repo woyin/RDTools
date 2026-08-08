@@ -124,7 +124,7 @@ async def list_watchers(
 
 
 @router.post(
-    "/watches",
+    "/watches/",
     response_model=WatchResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -257,7 +257,7 @@ async def list_voters(
 
 
 @router.post(
-    "/votes",
+    "/votes/",
     response_model=VoteResponse,
     status_code=status.HTTP_201_CREATED,
 )
