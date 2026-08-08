@@ -80,8 +80,11 @@ class WIPCalculator:
 
         # Group stuck items by status
         by_status: dict[str, list] = {}
+        # DB datetime columns are naive; use a naive UTC now for the Python-side
+        # subtraction so we don't mix offset-aware and offset-naive datetimes.
+        now_naive = datetime.now(UTC).replace(tzinfo=None)
         for item in stuck_items:
-            days_waiting = (datetime.now(UTC) - item.updated_at).days if item.updated_at else 0
+            days_waiting = (now_naive - item.updated_at).days if item.updated_at else 0
             by_status.setdefault(item.status, []).append(
                 {
                     "id": str(item.id),
