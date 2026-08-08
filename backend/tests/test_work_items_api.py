@@ -53,6 +53,31 @@ async def test_work_item_status_patch(db_session, app_client, seed_project):
 
 
 @pytest.mark.asyncio
+async def test_work_item_status_rejects_stale_revision(db_session, app_client, seed_project):
+    """A stale status change must not overwrite a newer workflow decision."""
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        created = await c.post("/api/v1/work-items/", json={
+            "title": "Concurrent status test", "project_id": pid,
+        })
+        work_item = created.json()
+
+        advanced = await c.patch(
+            f"/api/v1/work-items/{work_item['id']}/status",
+            json={"status": "needs_review", "expected_revision": work_item["revision"]},
+        )
+        assert advanced.status_code == 200
+        assert advanced.json()["revision"] == work_item["revision"] + 1
+
+        stale = await c.patch(
+            f"/api/v1/work-items/{work_item['id']}/status",
+            json={"status": "ready_for_planning", "expected_revision": work_item["revision"]},
+        )
+        assert stale.status_code == 409
+        assert stale.json()["detail"] == "事项已被其他人更新，请刷新后重试"
+
+
+@pytest.mark.asyncio
 async def test_work_item_full_lifecycle(db_session, app_client, seed_project):
     """Test valid status transitions through the full lifecycle."""
     pid = str(seed_project.id)

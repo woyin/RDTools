@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
@@ -149,7 +149,7 @@ async def intake_work_item(
     await db.refresh(work_item)
     return IntakeResponse(
         intake_id=intake.id,
-        work_item=work_item,
+        work_item=WorkItemResponse.model_validate(work_item),
         ai_suggestion=suggestion,
         degraded=degraded,
     )
@@ -212,7 +212,10 @@ async def import_work_items(
     await db.flush()
     for work_item in created:
         await db.refresh(work_item)
-    return IntakeImportResponse(created=created, failed=failed)
+    return IntakeImportResponse(
+        created=[WorkItemResponse.model_validate(work_item) for work_item in created],
+        failed=failed,
+    )
 
 
 @router.get("/{work_item_id}", response_model=WorkItemResponse)
@@ -279,10 +282,24 @@ async def update_work_item_status(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    work_item.status = data.status.value
-    await db.flush()
-    await db.refresh(work_item)
-    return work_item
+    conditions = [WorkItem.id == work_item_id]
+    if data.expected_revision is not None:
+        conditions.append(WorkItem.revision == data.expected_revision)
+    result = await db.execute(
+        update(WorkItem)
+        .where(*conditions)
+        .values(status=data.status.value, revision=WorkItem.revision + 1)
+        .returning(WorkItem)
+    )
+    updated = result.scalar_one_or_none()
+    if updated is None and data.expected_revision is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="事项已被其他人更新，请刷新后重试",
+        )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="事项不存在")
+    return updated
 
 
 # --- Bulk operations ---
@@ -315,7 +332,7 @@ async def bulk_operations(
             db.add(work_item)
             await db.flush()
             await db.refresh(work_item)
-            result.created.append(work_item)
+            result.created.append(WorkItemResponse.model_validate(work_item))
 
     # Bulk update
     if data.update:
@@ -337,7 +354,7 @@ async def bulk_operations(
                 setattr(work_item, field, getattr(value, "value", value) if hasattr(value, "value") else value)
             await db.flush()
             await db.refresh(work_item)
-            result.updated.append(work_item)
+            result.updated.append(WorkItemResponse.model_validate(work_item))
 
     # Bulk delete
     if data.delete:

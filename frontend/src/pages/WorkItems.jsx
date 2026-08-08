@@ -28,27 +28,26 @@ const priorityLabels = {
   low: 'P3',
 };
 
-const demoItems = [
-  { id: 'demo-1', title: '客户要求导出发布报告', type: 'requirement', status: 'needs_triage', priority: 'high', description: '来自客户会议，需要整理验收标准。' },
-  { id: 'demo-2', title: '测试执行结果无法回填', type: 'bug', status: 'in_progress', priority: 'critical', description: '发布前阻塞，需要优先处理。' },
-];
-
 export default function WorkItems() {
-  const [items, setItems] = useState(demoItems);
+  const [items, setItems] = useState([]);
   const [rawText, setRawText] = useState('');
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [statusError, setStatusError] = useState(false);
   const [view, setView] = useState('board');
   const [preview, setPreview] = useState(null);
 
   const load = async () => {
+    setLoadError(false);
     try {
       const res = await workItemsApi.list({ limit: 100 });
       setItems(res.data || []);
       setSelected((current) => current || res.data?.[0] || null);
     } catch {
-      setItems(demoItems);
-      setSelected((current) => current || demoItems[0]);
+      setItems([]);
+      setSelected(null);
+      setLoadError(true);
     }
   };
 
@@ -122,13 +121,13 @@ export default function WorkItems() {
   };
 
   const moveItem = async (item, status) => {
+    setStatusError(false);
     try {
-      const res = await workItemsApi.updateStatus(item.id, status);
+      const res = await workItemsApi.updateStatus(item.id, status, item.revision);
       setItems((current) => current.map((candidate) => candidate.id === item.id ? res.data : candidate));
       setSelected(res.data);
     } catch {
-      setItems((current) => current.map((candidate) => candidate.id === item.id ? { ...candidate, status } : candidate));
-      setSelected((current) => current?.id === item.id ? { ...current, status } : current);
+      setStatusError(true);
     }
   };
 
@@ -144,6 +143,19 @@ export default function WorkItems() {
           <button onClick={() => setView('board')} className={`rounded-lg px-3 py-2 text-sm ${view === 'board' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>看板</button>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span>无法加载事项，请重试。</span>
+          <button type="button" onClick={load} className="rounded border border-red-300 px-3 py-1 hover:bg-red-100">重试</button>
+        </div>
+      )}
+
+      {statusError && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          无法更新事项，请重试。
+        </div>
+      )}
 
       <form onSubmit={handleIntake} className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
         <div className="flex items-center gap-2 text-sm font-semibold text-gray-800">

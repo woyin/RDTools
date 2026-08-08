@@ -12,7 +12,7 @@
 | Frontend | React 19 |
 | Styling | Tailwind CSS 4 |
 | Charts | Recharts |
-| Routing | React Router v6 |
+| Routing | React Router v7 |
 | Database (dev) | SQLite |
 | Database (prod) | PostgreSQL |
 | AI | Multi-provider: OpenAI, Anthropic, Google, Local/Ollama |

@@ -25,6 +25,7 @@ depends_on = None
 
 def upgrade() -> None:
     with op.batch_alter_table("workflow_transitions") as batch:
+        batch.drop_constraint("uq_workflow_transition", type_="unique")
         batch.add_column(sa.Column("team_id", GUID(), nullable=True))
         batch.add_column(sa.Column("node_color", sa.String(length=20), nullable=True))
         batch.add_column(sa.Column("node_position_x", sa.Integer(), nullable=True))

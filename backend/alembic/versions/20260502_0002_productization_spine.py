@@ -9,7 +9,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "20260502_0002"
-down_revision = None
+down_revision = "20260501_0001"
 branch_labels = None
 depends_on = None
 
@@ -32,9 +32,10 @@ def upgrade() -> None:
     )
     op.create_index("ix_portfolios_key", "portfolios", ["key"], unique=True)
 
-    op.add_column("projects", guid_column(True, name="portfolio_id"))
-    op.create_index("ix_projects_portfolio_id", "projects", ["portfolio_id"])
-    op.create_foreign_key("fk_projects_portfolio_id", "projects", "portfolios", ["portfolio_id"], ["id"])
+    with op.batch_alter_table("projects") as batch_op:
+        batch_op.add_column(guid_column(True, name="portfolio_id"))
+        batch_op.create_index("ix_projects_portfolio_id", ["portfolio_id"])
+        batch_op.create_foreign_key("fk_projects_portfolio_id", "portfolios", ["portfolio_id"], ["id"])
 
     op.create_table(
         "teams",
@@ -150,15 +151,18 @@ def upgrade() -> None:
     op.create_index("ix_work_item_links_source_id", "work_item_links", ["source_id"])
     op.create_index("ix_work_item_links_target_id", "work_item_links", ["target_id"])
 
-    op.add_column("requirements", guid_column(True, name="work_item_id"))
-    op.create_index("ix_requirements_work_item_id", "requirements", ["work_item_id"])
-    op.create_foreign_key("fk_requirements_work_item_id", "requirements", "work_items", ["work_item_id"], ["id"])
-    op.add_column("test_cases", guid_column(True, name="work_item_id"))
-    op.create_index("ix_test_cases_work_item_id", "test_cases", ["work_item_id"])
-    op.create_foreign_key("fk_test_cases_work_item_id", "test_cases", "work_items", ["work_item_id"], ["id"])
-    op.add_column("sprint_items", guid_column(True, name="work_item_id"))
-    op.create_index("ix_sprint_items_work_item_id", "sprint_items", ["work_item_id"])
-    op.create_foreign_key("fk_sprint_items_work_item_id", "sprint_items", "work_items", ["work_item_id"], ["id"])
+    with op.batch_alter_table("requirements") as batch_op:
+        batch_op.add_column(guid_column(True, name="work_item_id"))
+        batch_op.create_index("ix_requirements_work_item_id", ["work_item_id"])
+        batch_op.create_foreign_key("fk_requirements_work_item_id", "work_items", ["work_item_id"], ["id"])
+    with op.batch_alter_table("test_cases") as batch_op:
+        batch_op.add_column(guid_column(True, name="work_item_id"))
+        batch_op.create_index("ix_test_cases_work_item_id", ["work_item_id"])
+        batch_op.create_foreign_key("fk_test_cases_work_item_id", "work_items", ["work_item_id"], ["id"])
+    with op.batch_alter_table("sprint_items") as batch_op:
+        batch_op.add_column(guid_column(True, name="work_item_id"))
+        batch_op.create_index("ix_sprint_items_work_item_id", ["work_item_id"])
+        batch_op.create_foreign_key("fk_sprint_items_work_item_id", "work_items", ["work_item_id"], ["id"])
 
     op.create_table(
         "releases",

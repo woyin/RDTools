@@ -62,6 +62,32 @@ export default function AIAgent() {
     });
   }, []);
 
+  // Stop the approval-state poller if one is active.
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+  }, []);
+
+  // When a run pauses at awaiting_approval, the SSE stream closes (the
+  // background task returned). If the user approves the run elsewhere (the
+  // Approvals page), resume events broadcast to an empty channel. This
+  // lightweight poller catches that transition so the AIAgent page reflects
+  // the resumed -> completed/failed outcome without a manual refresh.
+  const startPolling = useCallback((run) => {
+    stopPolling();
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await agentApi.get(run.id);
+        const updated = res.data;
+        if (!updated) return;
+        // Stop once the run leaves awaiting_approval (resumed or terminal).
+        if (updated.status !== 'awaiting_approval') {
+          setSelected(updated);
+          setLiveSteps(updated.steps || []);
+          stopPolling();
+        }
+      } catch { /* ignore transient errors */ }
+    }, 4000);
+  }, [stopPolling]);
 
   // 订阅运行事件的 SSE 流，增量更新 liveSteps
   const subscribeRun = useCallback((run) => {
@@ -109,34 +135,7 @@ export default function AIAgent() {
       es.close();
       setActiveStream(null);
     };
-  }, [closeStream]);
-
-  // Stop the approval-state poller if one is active.
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
-  }, []);
-
-  // When a run pauses at awaiting_approval, the SSE stream closes (the
-  // background task returned). If the user approves the run elsewhere (the
-  // Approvals page), resume events broadcast to an empty channel. This
-  // lightweight poller catches that transition so the AIAgent page reflects
-  // the resumed -> completed/failed outcome without a manual refresh.
-  const startPolling = useCallback((run) => {
-    stopPolling();
-    pollRef.current = setInterval(async () => {
-      try {
-        const res = await agentApi.get(run.id);
-        const updated = res.data;
-        if (!updated) return;
-        // Stop once the run leaves awaiting_approval (resumed or terminal).
-        if (updated.status !== 'awaiting_approval') {
-          setSelected(updated);
-          setLiveSteps(updated.steps || []);
-          stopPolling();
-        }
-      } catch { /* ignore transient errors */ }
-    }, 4000);
-  }, [stopPolling]);
+  }, [closeStream, startPolling]);
 
   // 卸载时关闭流 + 停止轮询
   useEffect(() => () => { closeStream(); stopPolling(); }, [closeStream, stopPolling]);

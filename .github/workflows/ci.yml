@@ -32,8 +32,19 @@ jobs:
       - name: Compile application
         run: uv run python -m compileall app
 
+      - name: Typecheck migrated modules
+        run: uv run pyright app/work_items
+
       - name: Validate Alembic env
         run: uv run alembic current
+
+      - name: Verify clean database migration
+        run: |
+          db_dir="$(mktemp -d)"
+          trap 'rm -rf "$db_dir"' EXIT
+          export RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$db_dir/rdtools.db"
+          uv run alembic upgrade head
+          uv run alembic check
 
   frontend:
     name: Frontend
@@ -59,8 +70,44 @@ jobs:
       - name: Test
         run: fnm exec --using=v24.14.1 npm test
 
+      - name: Typecheck
+        run: fnm exec --using=v24.14.1 npm run typecheck
+
       - name: Build
         run: fnm exec --using=v24.14.1 npm run build
+
+  api-contract:
+    name: API contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.9.27"
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.1
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Regenerate OpenAPI types
+        run: npm run generate:api-types
+        working-directory: frontend
+
+      - name: Verify generated types are committed
+        run: git diff --exit-code -- frontend/src/api/generated/schema.d.ts
 
   worker:
     name: Worker

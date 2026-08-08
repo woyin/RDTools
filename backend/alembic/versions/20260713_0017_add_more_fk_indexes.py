@@ -41,6 +41,10 @@ def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     for table, index_name, column in _INDEXES:
+        if table not in inspector.get_table_names():
+            continue
+        if column not in {item["name"] for item in inspector.get_columns(table)}:
+            continue
         existing = [i["name"] for i in inspector.get_indexes(table)]
         if index_name not in existing:
             op.create_index(index_name, table, [column])

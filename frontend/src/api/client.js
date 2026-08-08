@@ -260,7 +260,10 @@ export const workItemsApi = {
   create: (data) => api.post('/work-items', data),
   get: (id) => api.get(`/work-items/${id}`),
   update: (id, data) => api.put(`/work-items/${id}`, data),
-  updateStatus: (id, status) => api.patch(`/work-items/${id}/status`, { status }),
+  updateStatus: (id, status, expectedRevision) => api.patch(
+    `/work-items/${id}/status`,
+    { status, expected_revision: expectedRevision },
+  ),
 };
 
 export const insightsApi = {

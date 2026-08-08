@@ -1,44 +1,126 @@
 # RDTools
 
-Small-team R&D workflow platform. Production baseline uses React/Nginx, FastAPI, and PostgreSQL.
+RDTools 是面向小型团队的研发流程管理平台，覆盖项目、工作项、需求、测试、发布、审批与 AI 辅助工作流。
 
-## Production Deployment
+- 前端：React + Vite
+- 后端：FastAPI + SQLAlchemy（异步）
+- 数据库：本地开发默认 SQLite；生产环境 PostgreSQL
+- 数据库演进：Alembic
 
-Requirements: Docker Engine with Compose plugin.
+架构、领域术语和关键设计决策分别见 [架构文档](docs/architecture.md)、[项目上下文](CONTEXT.md) 与 [ADR](docs/adr/)。
+
+## 快速开始（本地开发）
+
+要求：Python 3.14、[uv](https://docs.astral.sh/uv/)、Node.js 24 与 npm。
+
+```bash
+# 后端：安装依赖、初始化数据库并启动 API
+cd backend
+uv sync --extra dev
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+另开一个终端：
+
+```bash
+# 前端：安装依赖并启动开发服务器
+cd frontend
+npm ci
+npm run dev
+```
+
+本地默认使用 `backend/rdtools.db`。如需使用其他数据库，设置 `RDTOOLS_DATABASE__URL`；例如：
+
+```bash
+export RDTOOLS_DATABASE__URL='postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools'
+```
+
+## 验证命令
+
+在提交前执行与 CI 一致的关键检查：
+
+```bash
+# Backend
+cd backend
+uv run --extra dev pytest
+uv run python -m compileall app
+uv run pyright app/work_items
+
+# 验证一条全新的迁移链及其最终 schema
+db_dir="$(mktemp -d)"
+RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$db_dir/rdtools.db" uv run alembic upgrade head
+RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$db_dir/rdtools.db" uv run alembic check
+```
+
+```bash
+# Frontend
+cd frontend
+npm run lint
+npm test
+npm run typecheck
+npm run build
+```
+
+`alembic check` 是 schema 漂移检查：它确认最新迁移得到的数据库结构与当前 SQLAlchemy 模型一致。CI 会自动运行空数据库升级和该检查。
+
+## 数据库迁移
+
+迁移文件位于 `backend/alembic/versions/`，当前迁移图只有一个 head。不要用 `Base.metadata.create_all()` 取代迁移，也不要修改已经发布的迁移来承载新的业务变更。
+
+```bash
+cd backend
+
+# 查看当前版本与唯一 head
+uv run alembic current
+uv run alembic heads
+
+# 将现有数据库升级到最新版本
+uv run alembic upgrade head
+
+# 为模型变更生成候选迁移；提交前务必人工审阅生成内容
+uv run alembic revision --autogenerate -m "describe_change"
+```
+
+任何模型变更都应包含一次显式的 Alembic 迁移，并通过上面的空数据库升级与 `alembic check`。生产升级前请先备份数据库，并在与生产版本相同的副本上验证。
+
+## 生产部署
+
+要求：Docker Engine 和 Compose plugin。
 
 ```bash
 cp .env.example .env
-# Replace every placeholder. Use different values for each secret:
+# 替换所有占位符；每个 secret 都应使用不同的随机值。
 openssl rand -hex 32
 
 docker compose up -d --build
 docker compose ps
 curl --fail http://127.0.0.1:8080/healthz
 
-# First deployment only: create system administrator interactively
+# 仅首次部署：交互式创建系统管理员
 docker compose exec backend python -m app.cli create-admin \
   --username admin --email admin@example.com
 ```
 
-Public registration is disabled in production. Frontend: `http://127.0.0.1:8080`. Nginx proxies `/api/` to backend. Backend startup applies Alembic migrations before serving traffic.
+服务入口为 `http://127.0.0.1:8080`。Nginx 将 `/api/` 转发给后端；后端在开始提供流量前会执行 `alembic upgrade head`。
 
-For internet deployment, terminate TLS at a trusted reverse proxy, set `RDTOOLS_PUBLIC_ORIGIN=https://rdtools.example.com`, restrict `FORWARDED_ALLOW_IPS` to proxy network, and back up `postgres-data` plus `uploads` volumes.
+面向互联网部署时，请在受信任的反向代理终止 TLS，设置 `RDTOOLS_PUBLIC_ORIGIN=https://rdtools.example.com`，将 `FORWARDED_ALLOW_IPS` 限制为代理网段，并定期备份 `postgres-data` 与 `uploads` 卷。
 
-## Operations
+## 运维
 
 ```bash
-# Logs
+# 日志
 docker compose logs -f --tail=200 backend frontend postgres
 
-# Database backup
+# 数据库备份
 docker compose exec -T postgres pg_dump -U rdtools -d rdtools > rdtools.sql
 
-# Database restore (maintenance window)
+# 数据库恢复（维护窗口内执行）
 docker compose exec -T postgres psql -U rdtools -d rdtools < rdtools.sql
 
-# Upgrade
+# 升级镜像与服务；入口脚本会应用迁移
 docker compose build --pull
 docker compose up -d
 ```
 
-Never commit `.env`, database dumps, uploaded files, OAuth secrets, or AI API keys.
+不要提交 `.env`、数据库备份、上传文件、OAuth 凭据或 AI API 密钥。

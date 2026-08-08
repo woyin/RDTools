@@ -3,7 +3,7 @@
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.work_item import (
     IntakeSourceType,
@@ -69,6 +69,7 @@ class WorkItemUpdate(BaseModel):
 
 class WorkItemStatusUpdate(BaseModel):
     status: WorkItemStatus
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 class WorkItemResponse(BaseModel):
@@ -77,6 +78,7 @@ class WorkItemResponse(BaseModel):
     description: str | None = None
     type: WorkItemType
     status: WorkItemStatus
+    revision: int
     priority: WorkItemPriority
     portfolio_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None

@@ -7,7 +7,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, Float, ForeignKey, String, Text
+from sqlalchemy import Date, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -84,6 +84,7 @@ class WorkItem(BaseModelMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     type: Mapped[str] = mapped_column(String(50), default=WorkItemType.requirement.value, index=True)
     status: Mapped[str] = mapped_column(String(50), default=WorkItemStatus.needs_triage.value, index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     priority: Mapped[str] = mapped_column(String(50), default=WorkItemPriority.medium.value, index=True)
     owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
