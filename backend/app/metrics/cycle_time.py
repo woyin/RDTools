@@ -195,9 +195,11 @@ class CycleTimeCalculator:
             if ct is not None:
                 metric = WorkItemMetric(
                     work_item_id=item.id,
+                    project_id=item.project_id,
                     metric_type="cycle_time",
-                    value_hours=ct,
-                    metric_date=item.updated_at,
+                    # Cycle time is computed in hours; persist as seconds.
+                    value_seconds=ct * 3600.0,
+                    completed_at=item.updated_at,
                 )
                 self.db.add(metric)
                 count += 1
