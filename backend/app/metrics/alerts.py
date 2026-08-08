@@ -111,7 +111,7 @@ class AlertEngine:
         message: str,
     ) -> None:
         """Create in-app notifications for all project members."""
-        from app.models.project import ProjectMember
+        from app.models.team import ProjectMember
 
         stmt = select(ProjectMember.user_id).where(
             ProjectMember.project_id == project_id
@@ -121,13 +121,10 @@ class AlertEngine:
 
         for user_id in user_ids:
             notif = Notification(
-                user_id=user_id,
+                project_id=project_id,
+                recipient_id=user_id,
                 title=title,
                 message=message,
-                channel="in_app",
-                status="unread",
-                entity_type="metric_alert",
-                entity_id=str(project_id),
             )
             self.db.add(notif)
 
