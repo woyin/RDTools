@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from collections import defaultdict
 from typing import Any
 
@@ -49,7 +49,7 @@ class PredictionEngine:
         remaining = total_items - completed
 
         # Calculate days remaining
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         days_remaining = 0
         if sprint.end_date:
             days_remaining = max(0, (sprint.end_date - now.date()).days)
@@ -164,7 +164,7 @@ class PredictionEngine:
         if weekly_throughput > 0:
             weeks_needed = remaining_count / weekly_throughput
             estimated_date = (
-                datetime.utcnow() + timedelta(weeks=weeks_needed)
+                datetime.now(UTC) + timedelta(weeks=weeks_needed)
             ).date().isoformat()
         else:
             estimated_date = None

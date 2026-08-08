@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, select
@@ -31,7 +31,7 @@ class ThroughputCalculator:
             period: 'day' or 'week'
         """
         # Current period
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         prev_cutoff = cutoff - timedelta(days=days)
 
         # Current period items

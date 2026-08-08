@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, select
@@ -61,7 +61,7 @@ class WIPCalculator:
         self, project_id: uuid.UUID
     ) -> dict[str, Any]:
         """Identify bottlenecks: stuck items, overloaded statuses."""
-        cutoff = datetime.utcnow() - timedelta(days=STUCK_THRESHOLD_DAYS)
+        cutoff = datetime.now(UTC) - timedelta(days=STUCK_THRESHOLD_DAYS)
 
         # Items that haven't been updated in > threshold days and not done
         stmt = (
@@ -81,7 +81,7 @@ class WIPCalculator:
         # Group stuck items by status
         by_status: dict[str, list] = {}
         for item in stuck_items:
-            days_waiting = (datetime.utcnow() - item.updated_at).days if item.updated_at else 0
+            days_waiting = (datetime.now(UTC) - item.updated_at).days if item.updated_at else 0
             by_status.setdefault(item.status, []).append(
                 {
                     "id": str(item.id),

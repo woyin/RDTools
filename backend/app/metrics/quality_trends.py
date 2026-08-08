@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, select, func
@@ -41,7 +41,7 @@ class QualityTrendsCalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Count defects per week to measure density trends."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         prev_cutoff = cutoff - timedelta(days=days)
 
         stmt = (
@@ -100,7 +100,7 @@ class QualityTrendsCalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Defects found in production vs found during development."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         stmt = (
             select(Issue)
             .where(
@@ -131,7 +131,7 @@ class QualityTrendsCalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Track test case creation trend (proxy for coverage)."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         stmt = (
             select(TestCase)

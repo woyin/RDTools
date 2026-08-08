@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 import json
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, select
@@ -94,7 +94,7 @@ class CycleTimeCalculator:
         """
         from app.metrics.percentile import stats_summary
 
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         stmt = (
             select(WorkItem)
             .where(

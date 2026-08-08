@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, select
@@ -45,7 +45,7 @@ class DORACalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Deployments per period (uses releases marked released)."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         stmt = select(Release).where(
             and_(
                 Release.project_id == project_id,
@@ -75,7 +75,7 @@ class DORACalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Median time from work item creation to release."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         # Join work_items to releases via release_items
         from app.models.release import ReleaseItem
 
@@ -111,7 +111,7 @@ class DORACalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Percentage of releases that resulted in critical/high issues."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         # Total releases
         rel_stmt = select(Release).where(
@@ -160,7 +160,7 @@ class DORACalculator:
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Median time to resolve critical/high issues."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         stmt = select(Issue).where(
             and_(
                 Issue.project_id == project_id,

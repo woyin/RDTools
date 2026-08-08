@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 import statistics
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -115,7 +115,7 @@ class AnomalyDetector:
             "anomalies": anomalies,
             "anomaly_count": len(anomalies),
             "ai_analysis": ai_analysis,
-            "checked_at": datetime.utcnow().isoformat(),
+            "checked_at": datetime.now(UTC).isoformat(),
         }
 
     async def _ai_analyze(

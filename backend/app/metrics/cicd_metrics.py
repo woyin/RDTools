@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, select
@@ -47,7 +47,7 @@ class CICDMetricsCalculator:
         Uses ``build_started`` and ``build_completed`` events. Duration is
         computed by matching start and completion events by ``external_id``.
         """
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         # Get CI integrations for this project
         integ_stmt = select(Integration.id).where(
@@ -150,7 +150,7 @@ class CICDMetricsCalculator:
         Reuses the ``releases`` table if available, falling back to
         integration events with ``custom`` type and deploy-related keywords.
         """
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
         # Try releases table first
         try:

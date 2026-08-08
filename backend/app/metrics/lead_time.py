@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, select
@@ -38,7 +38,7 @@ class LeadTimeCalculator:
         self, project_id: uuid.UUID, days: int = 30
     ) -> dict[str, Any]:
         """Calculate lead time stats for all completed items in a project."""
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         stmt = select(WorkItem).where(
             and_(
                 WorkItem.project_id == project_id,
