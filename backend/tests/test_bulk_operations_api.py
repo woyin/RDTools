@@ -54,6 +54,41 @@ async def test_bulk_update(db_session, app_client, seed_project):
 
 
 @pytest.mark.asyncio
+async def test_bulk_update_status_uses_transition_rules_and_revision(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        created = await c.post("/api/v1/work-items/", json={"title": "Status update", "project_id": pid})
+        item = created.json()
+
+        response = await c.post(
+            "/api/v1/work-items/bulk",
+            json={
+                "update": [
+                    {
+                        "id": item["id"],
+                        "status": "needs_review",
+                        "expected_revision": item["revision"],
+                    }
+                ]
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["updated"][0]["status"] == "needs_review"
+        assert response.json()["updated"][0]["revision"] == 2
+
+        rejected = await c.post(
+            "/api/v1/work-items/bulk",
+            json={"update": [{"id": item["id"], "status": "in_progress"}]},
+        )
+        assert rejected.status_code == 200
+        assert rejected.json()["updated"] == []
+        assert rejected.json()["errors"][0]["code"] == "invalid_transition"
+
+
+@pytest.mark.asyncio
 async def test_bulk_delete(db_session, app_client, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:

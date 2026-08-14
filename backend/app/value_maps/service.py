@@ -94,6 +94,106 @@ def _weighted_value(item: WorkItem) -> float:
     return round(_PRIORITY_WEIGHT.get(item.priority or "medium", 2.0) * progress, 2)
 
 
+def _requirement_type_for(
+    item: WorkItem,
+    requirement_by_work_item: dict[int, Requirement],
+) -> str | None:
+    requirement = requirement_by_work_item.get(item.id)
+    if requirement:
+        return requirement.type
+    parsed = _parse_tags(item.tags).get("requirement_type", [])
+    return parsed[0] if parsed else None
+
+
+def _outcome_summary_fields(items: list[WorkItem]) -> dict:
+    return {
+        "item_count": len(items),
+        "realized_count": sum(1 for item in items if _stage_for(item.status) == "realized"),
+        "at_risk_count": sum(1 for item in items if _is_at_risk(item)),
+        "weighted_value": round(sum(_weighted_value(item) for item in items), 2),
+        "progress": round(sum(float(item.completion_percentage or 0.0) for item in items) / len(items), 1) if items else 0.0,
+    }
+
+
+def _outcome_node(
+    outcome: str,
+    outcome_items: list[WorkItem],
+    requirement_by_work_item: dict[int, Requirement],
+) -> ValueMapNode:
+    metrics = _unique([
+        metric
+        for item in outcome_items
+        for metric in _parse_tags(item.tags).get("metric", [])
+    ])
+    personas = _unique([
+        persona
+        for item in outcome_items
+        for persona in _parse_tags(item.tags).get("persona", [])
+    ])
+    ba_type_counts: dict[str, int] = {}
+    for item in outcome_items:
+        requirement_type = _requirement_type_for(item, requirement_by_work_item)
+        if requirement_type:
+            ba_type_counts[requirement_type] = ba_type_counts.get(requirement_type, 0) + 1
+    return ValueMapNode(
+        id=f"outcome:{outcome}",
+        type="outcome",
+        title=outcome,
+        outcome=outcome,
+        stage="outcome",
+        metrics=metrics,
+        personas=personas,
+        ba_type_counts=ba_type_counts,
+        **_outcome_summary_fields(outcome_items),
+    )
+
+
+def _work_item_node(
+    outcome: str,
+    item: WorkItem,
+    requirement_by_work_item: dict[int, Requirement],
+) -> ValueMapNode:
+    parsed_tags = _parse_tags(item.tags)
+    requirement = requirement_by_work_item.get(item.id)
+    stage = _stage_for(item.status)
+    return ValueMapNode(
+        id=f"work-item:{item.id}",
+        type="work_item",
+        title=item.title,
+        outcome=outcome,
+        stage=stage,
+        status=item.status,
+        priority=item.priority,
+        work_item_type=item.type,
+        progress=round(float(item.completion_percentage or 0.0), 1),
+        risk=item.risk,
+        metrics=_unique(parsed_tags.get("metric", [])),
+        personas=_unique(parsed_tags.get("persona", [])),
+        due_date=item.due_date,
+        realized_count=1 if stage == "realized" else 0,
+        at_risk_count=1 if _is_at_risk(item) else 0,
+        weighted_value=_weighted_value(item),
+        requirement_id=requirement.id if requirement else None,
+        requirement_type=_requirement_type_for(item, requirement_by_work_item),
+        item_count=1,
+    )
+
+
+def _build_summary(items: list[WorkItem]) -> ValueMapSummary:
+    total = len(items)
+    realized = sum(1 for item in items if _stage_for(item.status) == "realized")
+    validation = sum(1 for item in items if _stage_for(item.status) == "validate")
+    return ValueMapSummary(
+        total_items=total,
+        realized_items=realized,
+        validation_items=validation,
+        at_risk_items=sum(1 for item in items if _is_at_risk(item)),
+        average_progress=round(sum(float(item.completion_percentage or 0.0) for item in items) / total, 1) if total else 0.0,
+        weighted_value=round(sum(_weighted_value(item) for item in items), 2),
+        realization_rate=round(realized / total, 3) if total else 0.0,
+    )
+
+
 def build_value_map(
     project_id,
     items: list[WorkItem],
@@ -121,84 +221,18 @@ def build_value_map(
 
     for outcome, outcome_items in outcome_groups.items():
         outcome_id = f"outcome:{outcome}"
-        metrics = _unique([
-            metric
-            for item in outcome_items
-            for metric in _parse_tags(item.tags).get("metric", [])
-        ])
-        personas = _unique([
-            persona
-            for item in outcome_items
-            for persona in _parse_tags(item.tags).get("persona", [])
-        ])
-        ba_type_counts: dict[str, int] = {}
+        nodes.append(_outcome_node(outcome, outcome_items, requirement_by_work_item))
         for item in outcome_items:
-            requirement = requirement_by_work_item.get(item.id)
-            parsed_requirement_tags = _parse_tags(item.tags).get("requirement_type", [])
-            requirement_type = requirement.type if requirement else (parsed_requirement_tags[0] if parsed_requirement_tags else None)
-            if requirement_type:
-                ba_type_counts[requirement_type] = ba_type_counts.get(requirement_type, 0) + 1
-        nodes.append(
-            ValueMapNode(
-                id=outcome_id,
-                type="outcome",
-                title=outcome,
-                outcome=outcome,
-                stage="outcome",
-                metrics=metrics,
-                personas=personas,
-                item_count=len(outcome_items),
-                realized_count=sum(1 for item in outcome_items if _stage_for(item.status) == "realized"),
-                at_risk_count=sum(1 for item in outcome_items if _is_at_risk(item)),
-                weighted_value=round(sum(_weighted_value(item) for item in outcome_items), 2),
-                progress=round(sum(float(item.completion_percentage or 0.0) for item in outcome_items) / len(outcome_items), 1),
-                ba_type_counts=ba_type_counts,
-            )
-        )
-        for item in outcome_items:
-            node_id = f"work-item:{item.id}"
-            parsed_tags = _parse_tags(item.tags)
-            requirement = requirement_by_work_item.get(item.id)
-            parsed_requirement_types = parsed_tags.get("requirement_type", [])
-            requirement_type = requirement.type if requirement else (parsed_requirement_types[0] if parsed_requirement_types else None)
-            nodes.append(
-                ValueMapNode(
-                    id=node_id,
-                    type="work_item",
-                    title=item.title,
-                    outcome=outcome,
-                    stage=_stage_for(item.status),
-                    status=item.status,
-                    priority=item.priority,
-                    work_item_type=item.type,
-                    progress=round(float(item.completion_percentage or 0.0), 1),
-                    risk=item.risk,
-                    metrics=_unique(parsed_tags.get("metric", [])),
-                    personas=_unique(parsed_tags.get("persona", [])),
-                    due_date=item.due_date,
-                    item_count=1,
-                    realized_count=1 if _stage_for(item.status) == "realized" else 0,
-                    at_risk_count=1 if _is_at_risk(item) else 0,
-                    weighted_value=_weighted_value(item),
-                    requirement_id=requirement.id if requirement else None,
-                    requirement_type=requirement_type,
-                )
-            )
+            node = _work_item_node(outcome, item, requirement_by_work_item)
+            nodes.append(node)
             links.append(
                 ValueMapLink(
-                    id=f"{outcome_id}->{node_id}",
+                    id=f"{outcome_id}->{node.id}",
                     source=outcome_id,
-                    target=node_id,
+                    target=node.id,
                     label="支撑",
                 )
             )
-
-    total = len(filtered_items)
-    realized = sum(1 for item in filtered_items if _stage_for(item.status) == "realized")
-    validation = sum(1 for item in filtered_items if _stage_for(item.status) == "validate")
-    at_risk = sum(1 for item in filtered_items if _is_at_risk(item))
-    avg_progress = round(sum(float(item.completion_percentage or 0.0) for item in filtered_items) / total, 1) if total else 0.0
-    weighted = round(sum(_weighted_value(item) for item in filtered_items), 2)
 
     return ValueMapResponse(
         project_id=project_id,
@@ -206,14 +240,6 @@ def build_value_map(
         stages=STAGES,
         nodes=nodes,
         links=links,
-        summary=ValueMapSummary(
-            total_items=total,
-            realized_items=realized,
-            validation_items=validation,
-            at_risk_items=at_risk,
-            average_progress=avg_progress,
-            weighted_value=weighted,
-            realization_rate=round(realized / total, 3) if total else 0.0,
-        ),
+        summary=_build_summary(filtered_items),
         available_outcomes=outcomes_in_order,
     )

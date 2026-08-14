@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid as _uuid
+from typing import Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 
 from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
@@ -25,9 +27,9 @@ class MutatingAIService(BaseAIService):
         priority: str = "medium",
     ) -> dict:
         """Create a work item in the database."""
-        if not self._has_db():
-            return {"error": "No database session available"}
         db = self.db
+        if db is None:
+            return {"error": "No database session available"}
         from app.models.work_item import WorkItem
 
         wi = WorkItem(
@@ -46,14 +48,14 @@ class MutatingAIService(BaseAIService):
 
     async def assign_work_item(self, work_item_id: str, assignee_id: str) -> dict:
         """Assign a work item to a user."""
-        if not self._has_db():
-            return {"error": "No database session available"}
         db = self.db
+        if db is None:
+            return {"error": "No database session available"}
         from app.models.work_item import WorkItem
 
-        result = await db.execute(
+        result = cast(CursorResult[Any], await db.execute(
             update(WorkItem).where(WorkItem.id == _uuid.UUID(work_item_id)).values(owner_id=_uuid.UUID(assignee_id))
-        )
+        ))
         await db.flush()
         if result.rowcount == 0:
             return {"error": "Work item not found"}
@@ -61,18 +63,18 @@ class MutatingAIService(BaseAIService):
 
     async def update_work_item_status(self, work_item_id: str, new_status: str) -> dict:
         """Update a work item's status."""
-        if not self._has_db():
-            return {"error": "No database session available"}
         db = self.db
+        if db is None:
+            return {"error": "No database session available"}
         from app.models.work_item import WorkItem, WorkItemStatus
 
         valid_statuses = {s.value for s in WorkItemStatus}
         if new_status not in valid_statuses:
             return {"error": f"Invalid status '{new_status}'. Valid: {sorted(valid_statuses)}"}
 
-        result = await db.execute(
+        result = cast(CursorResult[Any], await db.execute(
             update(WorkItem).where(WorkItem.id == _uuid.UUID(work_item_id)).values(status=new_status)
-        )
+        ))
         await db.flush()
         if result.rowcount == 0:
             return {"error": "Work item not found"}
@@ -88,9 +90,9 @@ class MutatingAIService(BaseAIService):
         expected_result: str = "",
     ) -> dict:
         """Create a test case in the database."""
-        if not self._has_db():
-            return {"error": "No database session available"}
         db = self.db
+        if db is None:
+            return {"error": "No database session available"}
         from app.models.test_case import TestCase
 
         tc = TestCase(
@@ -108,9 +110,9 @@ class MutatingAIService(BaseAIService):
 
     async def detect_duplicates(self, text: str, project_id: str) -> dict:
         """Detect potential duplicate work items."""
-        if not self._has_db():
-            return {"error": "No database session available"}
         db = self.db
+        if db is None:
+            return {"error": "No database session available"}
         from app.models.work_item import WorkItem
 
         result = await db.execute(select(WorkItem).where(WorkItem.project_id == _uuid.UUID(project_id)))

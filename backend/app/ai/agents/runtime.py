@@ -73,6 +73,9 @@ class AgentStep:
     timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
+AgentEvent = dict[str, Any]
+
+
 class ApprovalRequired(Exception):
     """Raised when a tool needs human approval before it can run.
 
@@ -151,15 +154,60 @@ class AgentRuntime:
         final_status = AgentRunStatus.failed
         async for event in self.run_events(goal, context=context, on_step=on_step):
             etype = event.get("type")
-            if etype == "step" and "step" in event:
-                steps.append(event["step"])
+            step = event.get("step")
+            if etype == "step" and isinstance(step, AgentStep):
+                steps.append(step)
                 if event.get("final"):
-                    final_answer = event["step"].observation or ""
+                    final_answer = step.observation or ""
                     final_status = AgentRunStatus.completed
             elif etype == "step_budget_exhausted":
                 final_status = AgentRunStatus.failed
                 final_answer = "达到最大步数仍未完成。"
         return AgentRunResult(status=final_status, steps=steps, answer=final_answer)
+
+    async def _record_step(
+        self, steps: list[AgentStep], on_step: Callable[..., Any] | None, step: AgentStep
+    ) -> None:
+        """Persist a step in the transcript and notify the caller."""
+        steps.append(step)
+        if on_step:
+            await _maybe_await(on_step, step)
+
+    async def _review_payload_for(self, tool: AgentTool, step: AgentStep) -> dict[str, Any]:
+        """ADR-0001 Branch F (Q3a, p2): for open_pr, auto-run an independent
+        review_diff pass BEFORE raising ApprovalRequired, so the approval
+        always carries structured Findings. Review is part of the gate, not a
+        tool the agent schedules. Findings feed the payload + the release
+        condition (any non-no-op -> human approval required)."""
+        if tool.name != "open_pr" or self.service is None:
+            return {}
+        try:
+            from app.ai.agents.review_diff import (
+                run_independent_review,
+            )
+            findings = await run_independent_review(
+                self.service,
+                project_id=str(step.arguments.get("project_id", "")),
+                title=str(step.arguments.get("title", "")),
+                body=str(step.arguments.get("body", "")),
+            )
+            return {
+                "findings": [f.model_dump() for f in findings],
+                "auto_approvable": all(f.action == "no-op" for f in findings),
+            }
+        except Exception as review_exc:  # noqa: BLE001
+            logger.warning("review_diff injection failed: %s", review_exc)
+            return {
+                "findings": [{
+                    "severity": "info",
+                    "file": "",
+                    "line": 0,
+                    "description": "review 步骤失败，请人工复核 diff。",
+                    "action": "ask-user",
+                    "source": "agent",
+                }],
+                "auto_approvable": False,
+            }
 
     async def run_events(
         self,
@@ -167,7 +215,7 @@ class AgentRuntime:
         *,
         context: str | None = None,
         on_step: Callable[..., Any] | None = None,
-    ):
+    ) -> AsyncIterator[AgentEvent]:
         """Async generator yielding per-step events (ADR-0001, Branch B).
 
         Event types:
@@ -201,9 +249,7 @@ class AgentRuntime:
             # Final answer?
             if parsed.get("final"):
                 step.observation = parsed.get("answer", "")
-                steps.append(step)
-                if on_step:
-                    await _maybe_await(on_step, step)
+                await self._record_step(steps, on_step, step)
                 yield {"type": "step", "step": step, "final": True}
                 return
 
@@ -219,18 +265,14 @@ class AgentRuntime:
                         ),
                     }
                 )
-                steps.append(step)
-                if on_step:
-                    await _maybe_await(on_step, step)
+                await self._record_step(steps, on_step, step)
                 yield {"type": "step", "step": step}
                 continue
 
             tool = get_tool(step.tool)
             if tool is None:
                 step.error = f"未知工具: {step.tool}"
-                steps.append(step)
-                if on_step:
-                    await _maybe_await(on_step, step)
+                await self._record_step(steps, on_step, step)
                 yield {"type": "step", "step": step, "error": step.error}
                 messages.append({"role": "assistant", "content": raw})
                 messages.append(
@@ -244,47 +286,9 @@ class AgentRuntime:
 
             # Human-in-the-loop gate for mutating/approval tools.
             if tool.requires_approval:
-                # ADR-0001 Branch F (Q3a, p2): for open_pr, the runtime
-                # auto-runs an independent review_diff pass BEFORE raising
-                # ApprovalRequired, so the approval always carries structured
-                # Findings. Review is part of the gate, not a tool the agent
-                # schedules. Findings feed the payload + the release
-                # condition (any non-no-op -> human approval required).
-                extra_payload: dict[str, Any] = {}
-                if tool.name == "open_pr" and self.service is not None:
-                    try:
-                        from app.ai.agents.review_diff import (
-                            run_independent_review,
-                        )
-                        findings = await run_independent_review(
-                            self.service,
-                            project_id=str(step.arguments.get("project_id", "")),
-                            title=str(step.arguments.get("title", "")),
-                            body=str(step.arguments.get("body", "")),
-                        )
-                        extra_payload["findings"] = [
-                            f.model_dump() for f in findings
-                        ]
-                        extra_payload["auto_approvable"] = all(
-                            f.action == "no-op" for f in findings
-                        )
-                    except Exception as review_exc:  # noqa: BLE001
-                        logger.warning(
-                            "review_diff injection failed: %s", review_exc
-                        )
-                        extra_payload["findings"] = [{
-                            "severity": "info",
-                            "file": "",
-                            "line": 0,
-                            "description": "review 步骤失败，请人工复核 diff。",
-                            "action": "ask-user",
-                            "source": "agent",
-                        }]
-                        extra_payload["auto_approvable"] = False
+                extra_payload = await self._review_payload_for(tool, step)
                 step.error = "awaiting_approval"
-                steps.append(step)
-                if on_step:
-                    await _maybe_await(on_step, step)
+                await self._record_step(steps, on_step, step)
                 yield {
                     "type": "approval_required",
                     "step": step,
@@ -304,9 +308,7 @@ class AgentRuntime:
                 step.error = str(exc)
                 logger.warning("agent tool %s failed: %s", step.tool, exc)
 
-            steps.append(step)
-            if on_step:
-                await _maybe_await(on_step, step)
+            await self._record_step(steps, on_step, step)
             yield {"type": "step", "step": step}
 
             # Feed the observation back into the transcript.
@@ -335,8 +337,7 @@ class AgentRuntime:
             for t in AGENT_TOOLS
         )
         system = (
-            f"{self.SYSTEM_PROMPT}\n\n可用工具列表：\n{tool_docs}\n\n"
-            f"额外约束：{tools_as_openai_functions()[:0] if False else ''}"
+            f"{self.SYSTEM_PROMPT}\n\n可用工具列表：\n{tool_docs}\n\n额外约束："
         ).strip()
         user = f"目标：{goal}"
         if context:

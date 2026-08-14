@@ -237,7 +237,12 @@ class PMAssessmentService:
         done_result = await self.db.execute(
             select(func.count(Requirement.id)).where(
                 Requirement.project_id == project_id,
-                Requirement.status == RequirementStatus.done.value,
+                Requirement.status.in_(
+                    [
+                        RequirementStatus.implemented.value,
+                        RequirementStatus.verified.value,
+                    ]
+                ),
             )
         )
         done = done_result.scalar() or 0
@@ -332,7 +337,7 @@ class PMAssessmentService:
         """Test pass rate from test runs."""
         total_result = await self.db.execute(
             select(func.count(TestRunResult.id)).where(
-                TestRunResult.test_run_id.in_(
+                TestRunResult.run_id.in_(
                     select(TestRun.id).where(TestRun.project_id == project_id)
                 )
             )
@@ -344,7 +349,7 @@ class PMAssessmentService:
 
         passed_result = await self.db.execute(
             select(func.count(TestRunResult.id)).where(
-                TestRunResult.test_run_id.in_(
+                TestRunResult.run_id.in_(
                     select(TestRun.id).where(TestRun.project_id == project_id)
                 ),
                 TestRunResult.status == TestRunResultStatus.passed.value,
@@ -457,7 +462,7 @@ class PMAssessmentService:
         """Innovation & improvement score — based on automation and wiki activity."""
         try:
             from app.models.automation import AutomationRule
-            from app.models.wiki import WikiPage
+            from app.models.wiki import WikiPage, WikiSpace
 
             auto_count = await self.db.execute(
                 select(func.count(AutomationRule.id)).where(
@@ -469,8 +474,8 @@ class PMAssessmentService:
 
             wiki_count = await self.db.execute(
                 select(func.count(WikiPage.id)).where(
-                    WikiPage.project_id == project_id,
-                )
+                    WikiSpace.project_id == project_id,
+                ).join(WikiSpace, WikiSpace.id == WikiPage.space_id)
             )
             wiki_pages = wiki_count.scalar() or 0
 

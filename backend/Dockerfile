@@ -10,6 +10,7 @@ WORKDIR /app
 COPY pyproject.toml alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts ./scripts
 RUN pip install --upgrade pip && pip install .
 
 COPY docker-entrypoint.sh /usr/local/bin/rdtools-entrypoint

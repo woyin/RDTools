@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { TestTube2, Plus, Search, Filter, X, Sparkles, ChevronDown, Eye } from 'lucide-react';
-import { testCasesApi, aiApi, requirementsApi } from '../api/client';
+import { testCasesApi, requirementsApi } from '../api/client';
 
 const mockTestCases = [
   { id: 1, title: '用户注册-邮箱正常流程', type: '功能测试', status: '通过', priority: 'high', requirement_title: '用户注册功能', steps: '1. 打开注册页面\n2. 输入有效邮箱\n3. 输入密码\n4. 点击注册\n5. 验证注册成功', expected: '注册成功，跳转到首页' },
@@ -55,13 +55,24 @@ export default function TestCases() {
   const [aiGenReqId, setAiGenReqId] = useState('');
   const [aiGenType, setAiGenType] = useState('functional');
   const [aiGenerated, setAiGenerated] = useState([]);
+  const [aiDraftId, setAiDraftId] = useState(null);
+  const [aiError, setAiError] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [formData, setFormData] = useState({ title: '', type: 'functional', priority: 'medium', requirement_id: '', steps: '', expected_result: '' });
 
   useEffect(() => {
     const load = async () => {
-      try { const res = await testCasesApi.list(); if (res.data?.length) setTestCases(res.data); } catch { /* keep mock test cases */ }
-      try { const res = await requirementsApi.list(); if (res.data?.length) setRequirements(res.data); } catch { /* keep mock requirements */ }
+      const projectId = localStorage.getItem('selectedProjectId');
+      try {
+        const res = await testCasesApi.list(projectId || undefined);
+        if (res.data?.length) setTestCases(res.data);
+      } catch { /* keep mock test cases */ }
+      if (projectId) {
+        try {
+          const res = await requirementsApi.list(projectId);
+          if (res.data?.length) setRequirements(res.data);
+        } catch { /* keep mock requirements */ }
+      }
     };
     load();
   }, []);
@@ -101,38 +112,54 @@ export default function TestCases() {
     setFormData({ title: '', type: 'functional', priority: 'medium', requirement_id: '', steps: '', expected_result: '' });
   };
 
+  const reloadCases = async () => {
+    try {
+      const res = await testCasesApi.list();
+      if (res.data) setTestCases(res.data);
+    } catch { /* keep current list */ }
+  };
+
   const handleAiGenerate = async () => {
     setAiLoading(true);
+    setAiError('');
     try {
-      const req = requirements.find((r) => String(r.id) === String(aiGenReqId));
-      const requirementText = `${req?.title || ''}\n${req?.description || ''}`.trim();
-      const res = await aiApi.generateTestCases({ requirement_text: requirementText, test_type: aiGenType });
-      const generatedCases = res.data?.generated_cases || res.data?.content || res.data || [];
+      const res = await testCasesApi.generateDraft({
+        requirement_id: aiGenReqId || null,
+        test_type: aiGenType,
+      });
+      const draft = res.data;
+      setAiDraftId(draft.id);
+      const generatedCases = draft.payload?.test_cases || [];
       setAiGenerated(Array.isArray(generatedCases) ? generatedCases : []);
     } catch {
-      const req = requirements.find((r) => String(r.id) === String(aiGenReqId));
-      setAiGenerated([
-        { title: `${req?.title || '需求'}-正常流程验证`, type: aiGenType, steps: '1. 准备测试数据\n2. 执行正常操作\n3. 验证结果正确', expected_result: '操作成功，数据正确' },
-        { title: `${req?.title || '需求'}-边界值测试`, type: aiGenType, steps: '1. 输入边界值\n2. 执行操作\n3. 验证处理正确', expected_result: '边界情况处理正确' },
-        { title: `${req?.title || '需求'}-异常处理测试`, type: aiGenType, steps: '1. 输入异常数据\n2. 执行操作\n3. 验证错误提示', expected_result: '显示友好的错误提示' },
-      ]);
+      setAiError('AI 草稿生成失败，请稍后重试');
+      setAiDraftId(null);
+      setAiGenerated([]);
     }
     setAiLoading(false);
   };
 
-  const handleSaveGenerated = () => {
-    const newCases = aiGenerated.map((tc, i) => ({
-      ...tc,
-      id: Date.now() + i,
-      status: 'draft',
-      priority: tc.priority || 'medium',
-      requirement_id: aiGenReqId || null,
-      requirement_title: requirements.find((r) => String(r.id) === String(aiGenReqId))?.title || '',
-      expected_result: tc.expected_result || tc.expected || '',
-    }));
-    setTestCases([...newCases, ...testCases]);
+  const handleAdoptDraft = async () => {
+    if (!aiDraftId) return;
+    try {
+      await testCasesApi.adoptDraft(aiDraftId);
+      await reloadCases();
+      setShowAiDialog(false);
+      setAiGenerated([]);
+      setAiDraftId(null);
+    } catch {
+      setAiError('采纳草稿失败，请稍后重试');
+    }
+  };
+
+  const handleRejectDraft = async () => {
+    if (!aiDraftId) return;
+    try {
+      await testCasesApi.rejectDraft(aiDraftId, { feedback: '' });
+    } catch { /* closing the dialog regardless */ }
     setShowAiDialog(false);
     setAiGenerated([]);
+    setAiDraftId(null);
   };
 
   return (
@@ -264,7 +291,7 @@ export default function TestCases() {
           <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2"><Sparkles className="w-5 h-5 text-purple-500" /> AI生成测试用例</h3>
-              <button onClick={() => { setShowAiDialog(false); setAiGenerated([]); }} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+              <button onClick={() => { setShowAiDialog(false); setAiGenerated([]); setAiDraftId(null); setAiError(''); }} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="grid grid-cols-2 gap-4 mb-4">
@@ -295,14 +322,18 @@ export default function TestCases() {
               )}
             </button>
 
+            {aiError && (
+              <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{aiError}</div>
+            )}
+
             {aiGenerated.length > 0 && (
               <div className="space-y-3">
-                <h4 className="text-sm font-medium text-gray-700">生成结果 ({aiGenerated.length}个用例)</h4>
+                <h4 className="text-sm font-medium text-gray-700">草稿预览 ({aiGenerated.length}个用例，采纳后入库)</h4>
                 {aiGenerated.map((tc, i) => (
                   <div key={i} className="border border-gray-200 rounded-lg p-4">
                     <div className="flex items-center justify-between mb-2">
-                      <h5 className="text-sm font-medium text-gray-800">{tc.title}</h5>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type]}`}>{typeLabels[tc.type] || tc.type}</span>
+                      <h5 className="text-sm font-medium text-gray-800">{tc.title || '(未命名用例)'}</h5>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type] || typeConfig[aiGenType]}`}>{typeLabels[tc.type] || typeLabels[aiGenType] || aiGenType}</span>
                     </div>
                     <div className="text-xs text-gray-500 mb-1">步骤:</div>
                     <pre className="text-xs text-gray-600 bg-gray-50 rounded p-2 mb-2 whitespace-pre-wrap">{tc.steps}</pre>
@@ -311,9 +342,14 @@ export default function TestCases() {
 
                   </div>
                 ))}
-                <button onClick={handleSaveGenerated} className="w-full py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
-                  保存全部用例
-                </button>
+                <div className="flex gap-3">
+                  <button onClick={handleRejectDraft} className="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium">
+                    拒绝草稿
+                  </button>
+                  <button onClick={handleAdoptDraft} className="flex-1 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
+                    审阅通过，采纳入库
+                  </button>
+                </div>
               </div>
             )}
           </div>

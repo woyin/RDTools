@@ -202,7 +202,7 @@ async def _generate_summary(
         test_run = await db.get(TestRun, test_run_id)
         if not test_run or test_run.project_id != rule.project_id:
             return None
-        test_run.ai_summary = f"自动化摘要：{rule.name}\n事件：{event_payload}"
+        test_run.summary = f"自动化摘要：{rule.name}\n事件：{event_payload}"
         return "已写入测试运行摘要"
 
     await create_notification(

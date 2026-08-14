@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 /**
  * useApi — generic data-fetching hook for API calls.
@@ -16,22 +16,26 @@ export default function useApi(apiFunc, immediate = false) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const requestId = useRef(0);
 
   // Memoized so the effect below only re-runs when the API function identity
   // changes (e.g. a new callback was created by the parent).
   const execute = useCallback(async (...args) => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
       const res = await apiFunc(...args);
-      setData(res.data);
+      // A fast second request must win even if the first response arrives
+      // later; otherwise stale data can overwrite a newer user action.
+      if (currentRequest === requestId.current) setData(res.data);
       return res.data;
     } catch (err) {
-      setError(err);
+      if (currentRequest === requestId.current) setError(err);
       // Re-throw so callers can handle errors with try/catch if they want.
       throw err;
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   }, [apiFunc]);
 

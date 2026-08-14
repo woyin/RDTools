@@ -61,14 +61,6 @@ async def get_sprint(
         raise HTTPException(status_code=404, detail="迭代不存在")
     await ensure_project_permission(
         db, current_user, sprint.project_id,
-        PermissionResource.sprints, PermissionAction.delete,
-    )
-    await ensure_project_permission(
-        db, current_user, sprint.project_id,
-        PermissionResource.sprints, PermissionAction.edit,
-    )
-    await ensure_project_permission(
-        db, current_user, sprint.project_id,
         PermissionResource.sprints, PermissionAction.view,
     )
     return sprint
@@ -103,6 +95,11 @@ async def update_sprint(
     if not sprint:
         raise HTTPException(status_code=404, detail="迭代不存在")
 
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.edit,
+    )
+
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(sprint, field, value)
@@ -122,6 +119,11 @@ async def delete_sprint(
     sprint = result.scalar_one_or_none()
     if not sprint:
         raise HTTPException(status_code=404, detail="迭代不存在")
+
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.delete,
+    )
 
     await db.delete(sprint)
     await db.flush()

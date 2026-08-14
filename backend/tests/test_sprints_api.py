@@ -6,6 +6,8 @@ import httpx
 import pytest
 
 from app.main import app
+from app.core.deps import get_current_user
+from app.models.user import User
 
 
 async def _client(app_instance):
@@ -73,3 +75,33 @@ async def test_sprint_delete(db_session, app_client, seed_project):
 
         r = await c.get(f"/api/v1/sprints/{sid}")
         assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_sprint_mutations_require_project_permissions(
+    db_session, app_client, seed_project
+):
+    """Read/edit/delete endpoints must enforce the action they perform."""
+    outsider = User(username="sprint-outsider", email="sprint-outsider@example.test")
+    db_session.add(outsider)
+    await db_session.flush()
+
+    async with await _client(app_client) as owner_client:
+        created = await owner_client.post(
+            "/api/v1/sprints/",
+            json={"project_id": str(seed_project.id), "name": "Protected sprint"},
+        )
+    sprint_id = created.json()["id"]
+    app_client.dependency_overrides[get_current_user] = lambda: outsider
+
+    try:
+        async with await _client(app_client) as client:
+            update = await client.put(
+                f"/api/v1/sprints/{sprint_id}", json={"name": "tampered"}
+            )
+            delete = await client.delete(f"/api/v1/sprints/{sprint_id}")
+    finally:
+        app_client.dependency_overrides.clear()
+
+    assert update.status_code == 403
+    assert delete.status_code == 403

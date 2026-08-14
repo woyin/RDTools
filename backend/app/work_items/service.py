@@ -6,11 +6,23 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
+from sqlalchemy import and_, or_, select
+
 from app.ai.service import AIService
 from app.core.observability.logging import get_logger
 from app.models.work_item import WorkItemStatus
+from app.models.workflow import WorkflowEntityType, WorkflowTransition
 
 logger = get_logger("app.work_items.service")
+
+# Request-scoped workflow-transition cache key on the session's info dict.
+_TRANSITION_CACHE_KEY = "rdtools_workflow_transition_cache"
+
+
+def invalidate_workflow_transition_cache(db: "AsyncSession") -> None:
+    """Drop the cached transition lookups after a workflow write."""
+    db.info.pop(_TRANSITION_CACHE_KEY, None)
+
 
 ALLOWED_TRANSITIONS = {
     WorkItemStatus.needs_triage.value: {
@@ -92,29 +104,34 @@ async def ensure_configured_status_transition(
         ensure_status_transition(current, next_status)
         return
 
-    from sqlalchemy import select
-    from app.models.workflow import WorkflowEntityType, WorkflowTransition
+    # Request-scoped memoization (one session per request): bulk endpoints
+    # validate many items with the same scope and transition in one call.
+    cache_key = (project_id, team_id, current, next_status)
+    transition_cache = db.info.setdefault(_TRANSITION_CACHE_KEY, {})
+    matched_team_ids = transition_cache.get(cache_key)
+    if matched_team_ids is None:
+        # Fetch team- and project-scoped candidates in one query, then apply
+        # the resolution order in Python: team scope wins over project scope.
+        scopes = [and_(WorkflowTransition.team_id.is_(None))]
+        if team_id is not None:
+            scopes.insert(0, and_(WorkflowTransition.team_id == team_id))
+        if project_id is not None:
+            scopes = [and_(scope, WorkflowTransition.project_id == project_id) for scope in scopes]
 
-    async def _lookup(tid):
-        stmt = select(WorkflowTransition).where(
+        stmt = select(WorkflowTransition.team_id).where(
             WorkflowTransition.entity_type == WorkflowEntityType.work_item.value,
             WorkflowTransition.from_status == current,
             WorkflowTransition.to_status == next_status,
             WorkflowTransition.is_active.is_(True),
+            or_(*scopes),
         )
-        if tid is not None:
-            stmt = stmt.where(WorkflowTransition.team_id == tid)
-        else:
-            stmt = stmt.where(WorkflowTransition.team_id.is_(None))
-        if project_id is not None:
-            stmt = stmt.where(WorkflowTransition.project_id == project_id)
-        result = await db.execute(stmt)
-        return result.scalar_one_or_none() is not None
+        matched_team_ids = set((await db.execute(stmt)).scalars().all())
+        transition_cache[cache_key] = matched_team_ids
 
-    if team_id is not None and await _lookup(team_id):
+    if team_id is not None and team_id in matched_team_ids:
         logger.info("Configured (team) transition: %s -> %s", current, next_status)
         return
-    if await _lookup(None):
+    if None in matched_team_ids:
         logger.info("Configured (project) transition: %s -> %s", current, next_status)
         return
     # Fallback to the fixed workflow.

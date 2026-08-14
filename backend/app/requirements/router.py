@@ -5,7 +5,6 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.ai.service import AIService, get_ai_service
 from app.automations.service import trigger_automations
@@ -65,14 +64,37 @@ def _sync_requirement_value_tags(work_item: WorkItem, requirement: Requirement |
 def _build_tree(
     requirements: list[Requirement], parent_id: uuid.UUID | None = None
 ) -> list[RequirementTreeResponse]:
-    """Build tree structure from flat requirement list."""
-    tree = []
-    for req in requirements:
-        if req.parent_id == parent_id:
-            node = RequirementTreeResponse.model_validate(req)
-            node.children = _build_tree(requirements, req.id)
-            tree.append(node)
-    return tree
+    """Build a cycle-safe tree in linear time.
+
+    The old implementation scanned the full flat list once per node, making a
+    deep requirement tree quadratic.  Grouping by ``parent_id`` gives each
+    row one lookup; the path set prevents malformed imported cycles from
+    recursing forever.
+    """
+
+    by_parent: dict[uuid.UUID | None, list[Requirement]] = {}
+    for requirement in requirements:
+        by_parent.setdefault(requirement.parent_id, []).append(requirement)
+
+    def build(
+        current_parent: uuid.UUID | None,
+        ancestors: frozenset[uuid.UUID],
+    ) -> list[RequirementTreeResponse]:
+        nodes: list[RequirementTreeResponse] = []
+        for requirement in by_parent.get(current_parent, []):
+            if requirement.id in ancestors:
+                continue
+            # Validate scalar fields only; loading the ORM ``children``
+            # relationship here would trigger async IO during serialization.
+            node = RequirementTreeResponse(
+                **RequirementResponse.model_validate(requirement).model_dump(),
+                children=[],
+            )
+            node.children = build(current_parent=requirement.id, ancestors=ancestors | {requirement.id})
+            nodes.append(node)
+        return nodes
+
+    return build(parent_id, frozenset())
 
 
 @router.get(
@@ -340,8 +362,7 @@ async def split_requirement(
         PermissionAction.edit,
     )
     suggestions = await ai_service.split_requirement(
-        requirement_text=f"{requirement.title}\n{requirement.description or ''}",
-        requirement_type=requirement.type,
+        f"{requirement.title}\n{requirement.description or ''}", requirement.type
     )
     return {"requirement_id": requirement_id, "suggestions": suggestions}
 
@@ -368,6 +389,6 @@ async def clarify_requirement(
         PermissionAction.edit,
     )
     suggestions = await ai_service.clarify_requirement(
-        requirement_text=f"{requirement.title}\n{requirement.description or ''}",
+        f"{requirement.title}\n{requirement.description or ''}"
     )
     return {"requirement_id": requirement_id, "suggestions": suggestions}

@@ -51,6 +51,7 @@ export default function TestRuns() {
   const [selectedRunId, setSelectedRunId] = useState(mockRuns[0].id);
   const [showModal, setShowModal] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
+  const [adopting, setAdopting] = useState(false);
   const [form, setForm] = useState({
     name: '',
     description: '',
@@ -207,6 +208,18 @@ export default function TestRuns() {
     }
   };
 
+  const handleAdoptSummary = async () => {
+    if (!selectedRun?.ai_summary) return;
+    setAdopting(true);
+    try {
+      await testRunsApi.adoptSummary(selectedRun.id, selectedRun.ai_summary);
+      setRuns((current) => current.map((run) => (
+        run.id === selectedRun.id ? { ...run, summary: run.ai_summary } : run
+      )));
+    } catch { /* keep the draft visible for retry */ }
+    setAdopting(false);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -337,10 +350,22 @@ export default function TestRuns() {
                     {summarizing ? '生成中...' : '生成摘要'}
                   </button>
                 </div>
-                <div className="p-4">
+                <div className="p-4 space-y-3">
                   <pre className="whitespace-pre-wrap text-sm text-gray-700 leading-6 bg-gray-50 rounded-lg border border-gray-100 p-4">
-                    {selectedRun.ai_summary || '尚未生成质量摘要'}
+                    {selectedRun.ai_summary || selectedRun.summary || '尚未生成质量摘要'}
                   </pre>
+                  {selectedRun.ai_summary && selectedRun.ai_summary !== selectedRun.summary && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">AI 草稿，采纳后写入正式摘要</span>
+                      <button
+                        onClick={handleAdoptSummary}
+                        disabled={adopting}
+                        className="px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60"
+                      >
+                        {adopting ? '采纳中...' : '审阅通过，采纳摘要'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </>

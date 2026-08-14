@@ -477,7 +477,7 @@ async def ai_suggest_next_why(
         prompt += f"\n请建议第{len(current_steps)+1}个'为什么'的问题，帮助找到根本原因。只返回问题本身。"
 
         result = await ai.chat([{"role": "user", "content": prompt}])
-        suggestion = result.get("content", "为什么会发生这种情况？")
+        suggestion = result or "为什么会发生这种情况？"
         return {"suggestion": suggestion, "level": len(current_steps) + 1}
     except Exception:
         last_answer = last_step.answer if last_step else analysis.problem_statement

@@ -30,7 +30,7 @@ class SearchService:
             stmt = self._apply_sort(stmt, sort)
         stmt = stmt.order_by(WorkItem.created_at.desc()).limit(limit)
         result = await self.db.execute(stmt)
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     @staticmethod
     def _apply_condition(stmt, cond: FilterCondition):

@@ -30,7 +30,7 @@ from app.models.permission import PermissionAction, PermissionResource
 from app.models.repository import Repository
 from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
-from app.models.team import ProjectMember, ProjectTeam, Team
+from app.models.team import ProjectMember, ProjectTeam, Team, TeamRole
 from app.models.user import User, UserRole
 from app.models.work_item import WorkItem, WorkItemStatus
 from app.projects.milestone_schemas import (
@@ -141,8 +141,7 @@ async def get_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    project = await _load_project(db, project_id)
+    project = await _authorize_project(db, current_user, project_id, PermissionAction.view)
     return project
 
 
@@ -174,8 +173,7 @@ async def update_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _authorize_project(db, current_user, project_id, PermissionAction.edit)
-    project = await _load_project(db, project_id)
+    project = await _authorize_project(db, current_user, project_id, PermissionAction.edit)
     update_data = data.model_dump(exclude_unset=True)
 
     # Validate status transition when status changes.
@@ -206,8 +204,7 @@ async def delete_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _authorize_project(db, current_user, project_id, PermissionAction.delete)
-    project = await _load_project(db, project_id)
+    project = await _authorize_project(db, current_user, project_id, PermissionAction.delete)
     await db.delete(project)
     await db.flush()
 
@@ -227,7 +224,6 @@ async def list_milestones(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    await _load_project(db, project_id)
     result = await db.execute(
         select(Milestone).where(Milestone.project_id == project_id).order_by(Milestone.due_date)
     )
@@ -247,7 +243,6 @@ async def create_milestone(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.create)
-    await _load_project(db, project_id)
     milestone = Milestone(project_id=project_id, **data.model_dump())
     db.add(milestone)
     await db.flush()
@@ -314,7 +309,6 @@ async def list_project_teams(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    await _load_project(db, project_id)
     result = await db.execute(
         select(ProjectTeam, Team.name)
         .join(Team, Team.id == ProjectTeam.team_id)
@@ -343,7 +337,6 @@ async def attach_team(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.administer)
-    await _load_project(db, project_id)
     team = await db.get(Team, data.team_id)
     if team is None:
         raise HTTPException(status_code=404, detail="团队不存在")
@@ -363,7 +356,8 @@ async def attach_team(
     await db.refresh(link)
     return TeamLinkResponse(
         id=link.id, project_id=link.project_id, team_id=link.team_id,
-        role=link.role, team_name=team.name, created_at=link.created_at, updated_at=link.updated_at,
+        role=TeamRole(link.role), team_name=team.name,
+        created_at=link.created_at, updated_at=link.updated_at,
     )
 
 
@@ -379,7 +373,6 @@ async def detach_team(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.administer)
-    await _load_project(db, project_id)
     result = await db.execute(
         select(ProjectTeam).where(
             ProjectTeam.project_id == project_id, ProjectTeam.team_id == team_id
@@ -406,8 +399,7 @@ async def get_project_overview(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    project = await _load_project(db, project_id)
+    project = await _authorize_project(db, current_user, project_id, PermissionAction.view)
 
     # Work item counts by status.
     wi_rows = await db.execute(
@@ -498,7 +490,6 @@ async def list_project_repositories(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    await _load_project(db, project_id)
     result = await db.execute(select(Repository).where(Repository.project_id == project_id))
     return [
         {
@@ -521,7 +512,6 @@ async def list_project_code_agent_runs(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    await _load_project(db, project_id)
     result = await db.execute(
         select(CodingAgentRun)
         .where(CodingAgentRun.project_id == project_id)
@@ -549,7 +539,6 @@ async def list_project_approvals(
     current_user: User = Depends(get_current_user),
 ):
     await _authorize_project(db, current_user, project_id, PermissionAction.view)
-    await _load_project(db, project_id)
     result = await db.execute(
         select(ApprovalRequest)
         .where(ApprovalRequest.project_id == project_id)
@@ -583,7 +572,6 @@ async def start_project_code_agent_run(
               "timeout_seconds": 1800(可选)}``
     """
     await _authorize_project(db, current_user, project_id, PermissionAction.create)
-    await _load_project(db, project_id)
     repo_result = await db.execute(
         select(Repository).where(Repository.project_id == project_id).limit(1)
     )
@@ -618,12 +606,12 @@ async def _authorize_project(
     user: User,
     project_id: uuid.UUID,
     action: PermissionAction,
-) -> None:
-    if not await db.scalar(select(Project.id).where(Project.id == project_id)):
-        raise HTTPException(status_code=404, detail="项目不存在")
+) -> Project:
+    project = await _load_project(db, project_id)
     await ensure_project_permission(
-        db, user, project_id, PermissionResource.projects, action
+        db, user, project_id, PermissionResource.projects, action, project=project
     )
+    return project
 
 async def _load_project(db: AsyncSession, project_id: uuid.UUID) -> Project:
     result = await db.execute(select(Project).where(Project.id == project_id))

@@ -1,8 +1,9 @@
 """Auth router: login, register, current user, OAuth callbacks, MFA management."""
 
 import json
+import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -89,7 +90,6 @@ async def mfa_verify(data: MFAVerifyRequest, db: AsyncSession = Depends(get_db))
             detail="MFA 验证令牌已过期，请重新登录",
         )
 
-    import uuid
     try:
         uid = uuid.UUID(user_id)
     except ValueError:
@@ -318,7 +318,7 @@ async def change_password(
     access_token = create_access_token(data={"sub": str(current_user.id), "ver": current_user.auth_epoch})
     return TokenResponse(access_token=access_token)
 
-# --- OAuth Endpoints (unchanged) ---
+# --- OAuth Endpoints ---
 
 @router.get("/microsoft/login")
 async def microsoft_login():

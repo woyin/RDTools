@@ -88,7 +88,6 @@ class WorkItem(BaseModelMixin, Base):
     priority: Mapped[str] = mapped_column(String(50), default=WorkItemPriority.medium.value, index=True)
     owner_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
-    reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     acceptance_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     risk: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -1,0 +1,297 @@
+"""Service-level tests for cross-entity search backends."""
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+import pytest_asyncio
+
+from app.models.comment import Comment
+from app.models.issue import Issue
+from app.models.requirement import Requirement
+from app.models.wiki import WikiPage, WikiSpace
+from app.models.work_item import WorkItem
+from app.search.service import (
+    _get_dialect_name,
+    _ilike_search,
+    _postgres_fts_search,
+    _snippet,
+    global_search,
+    quick_search,
+)
+
+KEYWORD = "zebra"
+
+
+@pytest_asyncio.fixture
+async def seeded_project(db_session, seed_user, seed_project):
+    db_session.add(
+        WorkItem(
+            title=f"{KEYWORD} work item",
+            description="found in body",
+            project_id=seed_project.id,
+            reporter_id=seed_user.id,
+        )
+    )
+    db_session.add(
+        Requirement(
+            title=f"{KEYWORD} requirement",
+            description="requirement body",
+            project_id=seed_project.id,
+            reporter_id=seed_user.id,
+        )
+    )
+    db_session.add(
+        Issue(
+            project_id=seed_project.id,
+            issue_key=f"Z-{uuid.uuid4().hex[:6].upper()}",
+            summary=f"{KEYWORD} issue",
+            description="issue body",
+            reporter_id=seed_user.id,
+        )
+    )
+    space = WikiSpace(project_id=seed_project.id, name="space")
+    db_session.add(space)
+    await db_session.flush()
+    db_session.add(
+        WikiPage(
+            space_id=space.id,
+            title=f"{KEYWORD} page",
+            content="wiki body",
+            author_id=seed_user.id,
+        )
+    )
+    db_session.add(
+        Comment(
+            entity_type="work_item",
+            entity_id=uuid.uuid4(),
+            author_id=seed_user.id,
+            content=f"a {KEYWORD} comment",
+        )
+    )
+    await db_session.flush()
+    return seed_project
+
+
+# ---------------------------------------------------------------------------
+# _snippet
+# ---------------------------------------------------------------------------
+
+def test_snippet_none_text():
+    assert _snippet(None, KEYWORD) is None
+
+
+def test_snippet_no_match_truncates():
+    long_text = "x" * 250
+    snippet = _snippet(long_text, KEYWORD)
+    assert snippet == "x" * 200 + "..."
+
+
+def test_snippet_no_match_short_text():
+    assert _snippet("short text", KEYWORD) == "short text"
+
+
+def test_snippet_match_with_surrounding_context():
+    text = "a" * 100 + f" {KEYWORD} " + "b" * 200
+    snippet = _snippet(text, KEYWORD)
+    assert snippet.startswith("...")
+    assert KEYWORD in snippet
+    assert snippet.endswith("...")
+
+
+# ---------------------------------------------------------------------------
+# dialect detection
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_dialect_fallback_without_bind():
+    assert await _get_dialect_name(SimpleNamespace(bind=None)) == "sqlite"
+
+
+@pytest.mark.asyncio
+async def test_dialect_sqlite_session(db_session):
+    assert await _get_dialect_name(db_session) == "sqlite"
+
+
+# ---------------------------------------------------------------------------
+# backend coverage
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_ilike_search_all_entity_types(db_session, seeded_project):
+    results = await _ilike_search(
+        db_session, KEYWORD,
+        {"work_item", "requirement", "wiki_page", "issue", "comment"},
+        seeded_project.id, 50,
+    )
+    types = {item.entity_type for item in results}
+    assert types == {"work_item", "requirement", "wiki_page", "issue", "comment"}
+
+
+@pytest.mark.asyncio
+async def test_postgres_fts_search_all_entity_types(db_session, seeded_project):
+    results = await _postgres_fts_search(
+        db_session, KEYWORD,
+        {"work_item", "requirement", "wiki_page", "issue", "comment"},
+        seeded_project.id, 50,
+    )
+    types = {item.entity_type for item in results}
+    assert types == {"work_item", "requirement", "wiki_page", "issue", "comment"}
+    title_hit = next(r for r in results if r.entity_type == "work_item")
+    assert title_hit.score == 3.0
+
+
+@pytest.mark.asyncio
+async def test_postgres_fts_short_query_falls_back_to_ilike(db_session, seeded_project):
+    results = await _postgres_fts_search(
+        db_session, "z", {"work_item"}, seeded_project.id, 50
+    )
+    assert any(item.entity_type == "work_item" for item in results)
+
+
+@pytest.mark.asyncio
+async def test_postgres_fts_empty_words(db_session, seeded_project):
+    results = await _postgres_fts_search(
+        db_session, "   ", {"work_item"}, seeded_project.id, 50
+    )
+    assert results == []
+
+
+# ---------------------------------------------------------------------------
+# global_search dispatch
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_global_search_keyword_sqlite(db_session, seeded_project):
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id
+    )
+    assert total >= 5
+    assert results[0].score >= results[-1].score
+
+
+@pytest.mark.asyncio
+async def test_global_search_dispatches_postgres_backend(
+    db_session, seeded_project, monkeypatch
+):
+    async def pg_dialect(_db):
+        return "postgresql"
+
+    monkeypatch.setattr("app.search.service._get_dialect_name", pg_dialect)
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id
+    )
+    assert total >= 5
+
+
+@pytest.mark.asyncio
+async def test_global_search_unknown_dialect_uses_ilike(
+    db_session, seeded_project, monkeypatch
+):
+    async def other_dialect(_db):
+        return "mysql"
+
+    monkeypatch.setattr("app.search.service._get_dialect_name", other_dialect)
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id
+    )
+    assert total >= 5
+
+
+@pytest.mark.asyncio
+async def test_global_search_semantic_without_embeddings(
+    db_session, seeded_project, monkeypatch
+):
+    async def zero_rank(self, query, candidates, top_k=20):
+        for c in candidates:
+            c["semantic_score"] = 0.0
+        return candidates[:top_k]
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.EmbeddingService.rank_by_similarity", zero_rank
+    )
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="semantic"
+    )
+    assert total >= 5
+
+
+@pytest.mark.asyncio
+async def test_global_search_semantic_fallback_on_not_implemented(
+    db_session, seeded_project, monkeypatch
+):
+    async def boom(self, query, candidates, top_k=20):
+        raise NotImplementedError
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.EmbeddingService.rank_by_similarity", boom
+    )
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="semantic"
+    )
+    assert total >= 5
+
+
+@pytest.mark.asyncio
+async def test_global_search_hybrid_without_embeddings(
+    db_session, seeded_project, monkeypatch
+):
+    async def no_embedding(self, text):
+        raise NotImplementedError
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.EmbeddingService.generate_embedding",
+        no_embedding,
+    )
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
+    )
+    assert total >= 5
+
+
+@pytest.mark.asyncio
+async def test_global_search_hybrid_with_embeddings(
+    db_session, seeded_project, monkeypatch
+):
+    async def fake_embedding(self, text):
+        return [1.0, 0.0]
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.EmbeddingService.generate_embedding",
+        fake_embedding,
+    )
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
+    )
+    assert total >= 5
+    assert all(item.score >= 0 for item in results)
+
+
+@pytest.mark.asyncio
+async def test_global_search_hybrid_partial_embedding_failure(
+    db_session, seeded_project, monkeypatch
+):
+    async def partial_embedding(self, text):
+        if text == KEYWORD:
+            return [1.0, 0.0]
+        raise NotImplementedError
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.EmbeddingService.generate_embedding",
+        partial_embedding,
+    )
+    results, total = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
+    )
+    assert total >= 5
+
+
+# ---------------------------------------------------------------------------
+# quick_search
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_quick_search_includes_requirements_and_wiki(db_session, seeded_project):
+    results = await quick_search(db_session, KEYWORD, seeded_project.id)
+    types = {item.entity_type for item in results}
+    assert {"work_item", "requirement", "wiki_page"} <= types

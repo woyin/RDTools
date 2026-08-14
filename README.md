@@ -44,8 +44,14 @@ export RDTOOLS_DATABASE__URL='postgresql+asyncpg://rdtools:rdtools@localhost:543
 # Backend
 cd backend
 uv run --extra dev pytest
+uv run --extra dev pytest \
+  --cov=app.work_items.status --cov=app.work_items.intake \
+  --cov=app.work_items.operations --cov=app.work_items.queries \
+  --cov-branch --cov-fail-under=90 \
+  tests/test_work_item_status_use_case.py tests/test_work_items_api.py \
+  tests/test_work_item_intake.py tests/test_work_item_queries.py
 uv run python -m compileall app
-uv run pyright app/work_items
+uv run pyright app scripts
 
 # 验证一条全新的迁移链及其最终 schema
 db_dir="$(mktemp -d)"
@@ -63,6 +69,16 @@ npm run build
 ```
 
 `alembic check` 是 schema 漂移检查：它确认最新迁移得到的数据库结构与当前 SQLAlchemy 模型一致。CI 会自动运行空数据库升级和该检查。
+
+事项状态流转性能基准（需要一个已完成迁移的本地 PostgreSQL）：
+
+```bash
+cd backend
+RDTOOLS_DATABASE__URL='postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools' \
+  uv run python scripts/benchmark_work_item_status.py
+```
+
+基准在事务中运行并回滚数据，默认测量 100 个事项的 20 次批量流转；p95 必须不超过 300ms，且 SQL 语句数不得超过 12 条。
 
 ## 数据库迁移
 

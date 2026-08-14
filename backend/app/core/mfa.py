@@ -17,7 +17,6 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-# Grace period: allow tokens from previous time window
 TOTP_INTERVAL = 30
 TOTP_DIGITS = 6
 TOTP_ISSUER = "RDTools"
@@ -37,7 +36,7 @@ def generate_mfa_secret() -> str:
     pyotp = _get_pyotp()
     if pyotp:
         return pyotp.random_base32()
-    # Fallback: generate a 16-byte random secret, base32 encode
+    # Fallback: generate a 20-byte random secret, base32 encode
     return base64.b32encode(secrets.token_bytes(20)).decode("ascii")
 
 
@@ -60,7 +59,7 @@ def generate_qr_code_data_uri(uri: str) -> str:
         import qrcode
         img = qrcode.make(uri)
         buffer = io.BytesIO()
-        img.save(buffer, format="PNG")
+        img.save(buffer, "PNG")
         b64 = base64.b64encode(buffer.getvalue()).decode("ascii")
         return f"data:image/png;base64,{b64}"
     except ImportError:

@@ -8,6 +8,8 @@ Create Date: 2026-05-20
 from alembic import op
 import sqlalchemy as sa
 
+from app.core.types import GUID
+
 revision = "20260520_0003"
 down_revision = "20260502_0002"
 branch_labels = None
@@ -15,7 +17,7 @@ depends_on = None
 
 
 def guid_column(nullable: bool = True, **kwargs):
-    return sa.Column(sa.String(32), nullable=nullable, **kwargs)
+    return sa.Column(GUID(), nullable=nullable, **kwargs)
 
 
 def upgrade() -> None:
@@ -343,7 +345,7 @@ def upgrade() -> None:
     # Notification extensions (SP5)
     op.add_column("notifications", sa.Column("mention_context", sa.String(200), nullable=True))
     op.add_column("notifications", sa.Column("related_entity_type", sa.String(50), nullable=True))
-    op.add_column("notifications", sa.Column("related_entity_id", sa.String(32), nullable=True))
+    op.add_column("notifications", sa.Column("related_entity_id", GUID(), nullable=True))
 
 
 def downgrade() -> None:

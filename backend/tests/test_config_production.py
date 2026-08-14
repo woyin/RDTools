@@ -1,0 +1,46 @@
+"""Tests for the production-safety settings validator."""
+
+import pytest
+
+from app.core.config import Settings
+
+
+def _prod_settings() -> Settings:
+    s = Settings()
+    s.app.environment = "production"
+    s.app.debug = False
+    s.app.secret_key = "x" * 40
+    s.auth.jwt_secret = "y" * 40
+    s.database.url = "postgresql+asyncpg://user:pw@db/prod"
+    s.auth.allow_registration = False
+    s.app.cors_origins = ["https://app.example.com"]
+    return s
+
+
+def test_production_validator_accepts_safe_config():
+    assert _prod_settings().validate_production_safety() is not None
+
+
+def test_dev_config_skips_validation():
+    s = Settings()
+    s.app.environment = "development"
+    assert s.validate_production_safety() is s
+
+
+@pytest.mark.parametrize(
+    "mutate, expected",
+    [
+        (lambda s: setattr(s.app, "debug", True), "app.debug"),
+        (lambda s: setattr(s.app, "secret_key", "short"), "app.secret_key"),
+        (lambda s: setattr(s.auth, "jwt_secret", "short"), "auth.jwt_secret"),
+        (lambda s: setattr(s.database, "url", "sqlite+aiosqlite:///./prod.db"), "database.url"),
+        (lambda s: setattr(s.auth, "allow_registration", True), "allow_registration"),
+        (lambda s: setattr(s.app, "cors_origins", ["*"]), "cors_origins"),
+        (lambda s: setattr(s.app, "cors_origins", []), "cors_origins"),
+    ],
+)
+def test_production_validator_rejects_unsafe(mutate, expected):
+    s = _prod_settings()
+    mutate(s)
+    with pytest.raises(ValueError, match=expected):
+        s.validate_production_safety()

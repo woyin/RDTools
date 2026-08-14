@@ -1,3 +1,5 @@
+"""Embedding generation for semantic/hybrid search ranking."""
+
 from __future__ import annotations
 
 import time
@@ -6,6 +8,15 @@ from app.ai.service import get_ai_service
 
 
 class EmbeddingService:
+    """Thin wrapper over the configured AI provider's embedding API.
+
+    Embeddings are cached in-process for ``_CACHE_TTL`` seconds (bounded by
+    ``_CACHE_MAX`` entries) because search re-ranks overlapping candidate sets
+    on every query. When the provider has no embedding support the calls raise
+    ``NotImplementedError``; callers treat that as "semantic score 0" and fall
+    back to keyword ranking.
+    """
+
     _cache: dict[str, tuple[float, list[float]]] = {}
     _CACHE_TTL = 300
     _CACHE_MAX = 500

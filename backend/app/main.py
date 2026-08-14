@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
@@ -87,20 +86,17 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import app.models  # noqa: F401 - register all models
+    from app import models as _models  # noqa: F401 - register all models
     from app.core.database import init_db, engine
 
-    # Set up structured logging
     setup_logging(
         level=settings.observability.log_level,
         json_logs=settings.observability.json_logs,
         service_name=settings.app.name.lower(),
     )
 
-    # Initialize database
     await init_db()
 
-    # Install database instrumentation for slow query logging
     install_db_instrumentation(
         engine,
         slow_query_threshold=settings.observability.slow_query_threshold_seconds,
@@ -166,7 +162,6 @@ app = FastAPI(
 app.router.redirect_slashes = False
 
 from starlette.middleware.base import BaseHTTPMiddleware  # noqa: E402
-from starlette.requests import Request as _StarletteRequest  # noqa: E402
 
 
 class TrailingSlashMiddleware(BaseHTTPMiddleware):
@@ -200,16 +195,10 @@ class TrailingSlashMiddleware(BaseHTTPMiddleware):
 app.add_middleware(TrailingSlashMiddleware)
 
 # --- Observability middleware (order matters: outermost first) ---
-# Exception tracking wraps everything to catch all errors
 app.add_middleware(ExceptionTrackingMiddleware)
-
-# Request timing measures duration and records metrics
 app.add_middleware(RequestTimingMiddleware)
-
-# Request ID middleware assigns correlation IDs
 app.add_middleware(RequestIDMiddleware)
 
-# CORS middleware (existing)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.app.cors_origins,
@@ -218,10 +207,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
 
-# GZip compression for API responses (minimum size threshold)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-
-# Rate limiting middleware
 app.add_middleware(RateLimitMiddleware)
 
 API_PREFIX = "/api/v1"
@@ -291,9 +277,6 @@ app.include_router(project_templates_router, prefix=API_PREFIX)
 async def health_check():
     """Enhanced health check with database connectivity verification."""
     if settings.observability.health_check_db:
-        from app.core.database import get_db
-
-        # Create a session for the health check
         from app.core.database import async_session
         async with async_session() as session:
             health_data = await check_health(session)

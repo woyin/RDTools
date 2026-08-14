@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.code_agent.schemas import (
     AgentInfo,
     CodingAgentRunListResponse,
+    CodingAgentRunEventOut,
     CodingAgentRunRequest,
     CodingAgentRunResponse,
 )
@@ -174,24 +175,25 @@ def _to_response(run, include_details: bool = True) -> CodingAgentRunResponse:
         created_at=run.created_at,
         updated_at=run.updated_at,
         events=[
-            {
-                "seq": e.seq,
-                "kind": e.kind,
-                "payload": _loads(e.payload),
-                "created_at": e.created_at,
-            }
+            CodingAgentRunEventOut(
+                seq=e.seq,
+                kind=e.kind,
+                payload=_loads(e.payload),
+                created_at=e.created_at,
+            )
             for e in ((run.events or [])[-200:] if include_details else [])
         ],
     )
 
 
-def _loads(raw: str | None):
+def _loads(raw: str | None) -> dict | None:
     import json
 
     if not raw:
         return None
     try:
-        return _sanitize_event(json.loads(raw))
+        value = _sanitize_event(json.loads(raw))
+        return value if isinstance(value, dict) else None
     except (json.JSONDecodeError, TypeError):
         return None
 

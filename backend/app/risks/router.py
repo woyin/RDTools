@@ -73,7 +73,8 @@ async def risk_dashboard(
 
     # Serialize top_risks for the response model
     top_risks_response = [
-        _serialize_risk(r) for r in dashboard_data["top_risks"]
+        RiskAlertResponse.model_validate(_serialize_risk(r))
+        for r in dashboard_data["top_risks"]
     ]
     return RiskDashboard(
         project_id=dashboard_data["project_id"],

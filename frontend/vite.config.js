@@ -23,6 +23,11 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Give jsdom a non-opaque origin so browser storage is available under
+    // Node's test runner as it is in the real application.
+    environmentOptions: {
+      jsdom: { url: 'http://localhost/' },
+    },
     globals: true,
     setupFiles: './src/test/setup.js',
     css: true,

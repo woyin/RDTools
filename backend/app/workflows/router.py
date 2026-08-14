@@ -19,6 +19,7 @@ from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
+from app.work_items.service import invalidate_workflow_transition_cache
 from app.workflows.schemas import (
     WorkflowEdge,
     WorkflowGraph,
@@ -128,6 +129,7 @@ async def create_workflow_transition(
     db.add(transition)
     await db.flush()
     await db.refresh(transition)
+    invalidate_workflow_transition_cache(db)
     return transition
 
 
@@ -152,6 +154,7 @@ async def create_workflow_template(
     await db.flush()
     for transition in created:
         await db.refresh(transition)
+    invalidate_workflow_transition_cache(db)
     return created
 
 
@@ -174,6 +177,7 @@ async def update_workflow_transition(
         setattr(transition, field, value)
     await db.flush()
     await db.refresh(transition)
+    invalidate_workflow_transition_cache(db)
     return transition
 
 
@@ -192,6 +196,7 @@ async def delete_workflow_transition(
     await _ensure_owner(db, current_user, transition.project_id, transition.team_id)
     await db.delete(transition)
     await db.flush()
+    invalidate_workflow_transition_cache(db)
 
 
 # ---------------------------------------------------------------------------

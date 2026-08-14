@@ -8,6 +8,8 @@ Create Date: 2026-05-02
 from alembic import op
 import sqlalchemy as sa
 
+from app.core.types import GUID
+
 revision = "20260502_0002"
 down_revision = "20260501_0001"
 branch_labels = None
@@ -15,7 +17,7 @@ depends_on = None
 
 
 def guid_column(nullable: bool = True, **kwargs):
-    return sa.Column(sa.String(32), nullable=nullable, **kwargs)
+    return sa.Column(GUID(), nullable=nullable, **kwargs)
 
 
 def upgrade() -> None:
@@ -165,27 +167,6 @@ def upgrade() -> None:
         batch_op.create_foreign_key("fk_sprint_items_work_item_id", "work_items", ["work_item_id"], ["id"])
 
     op.create_table(
-        "releases",
-        guid_column(False, name="id"),
-        sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
-        guid_column(False, name="project_id"),
-        sa.Column("name", sa.String(255), nullable=False),
-        sa.Column("version", sa.String(80), nullable=False),
-        sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("status", sa.String(50), nullable=False),
-        sa.Column("target_date", sa.Date(), nullable=True),
-        sa.Column("released_at", sa.DateTime(), nullable=True),
-        guid_column(True, name="owner_id"),
-        sa.Column("release_notes", sa.Text(), nullable=True),
-        sa.Column("risk_summary", sa.Text(), nullable=True),
-        sa.ForeignKeyConstraint(["project_id"], ["projects.id"]),
-        sa.ForeignKeyConstraint(["owner_id"], ["users.id"]),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index("ix_releases_project_id", "releases", ["project_id"])
-
-    op.create_table(
         "release_items",
         guid_column(False, name="id"),
         sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
@@ -260,7 +241,6 @@ def downgrade() -> None:
     op.drop_table("test_run_results")
     op.drop_table("test_runs")
     op.drop_table("release_items")
-    op.drop_table("releases")
     op.drop_constraint("fk_sprint_items_work_item_id", "sprint_items", type_="foreignkey")
     op.drop_index("ix_sprint_items_work_item_id", table_name="sprint_items")
     op.drop_column("sprint_items", "work_item_id")

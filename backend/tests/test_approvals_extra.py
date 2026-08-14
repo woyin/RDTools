@@ -1,0 +1,500 @@
+"""Extra coverage tests for app.approvals (router, service) and resume."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from collections.abc import AsyncGenerator
+from pathlib import Path
+
+import httpx
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
+
+import app.models  # noqa: F401 - register all models on Base.metadata
+from app.ai.service import get_ai_service
+from app.approvals.resume import _parse_open_pr_args, resume_agent_run
+from app.approvals.schemas import ApprovalDecision
+from app.approvals.service import ApprovalService
+from app.core.database import Base
+from app.models.agent_run import AgentRun, AgentRunStatus, AgentRunStep
+from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.models.audit_log import AuditLog
+from app.models.project import Project
+from app.models.user import User
+
+
+async def _client(app_instance):
+    transport = httpx.ASGITransport(app=app_instance)
+    return httpx.AsyncClient(transport=transport, base_url="http://testserver")
+
+
+@pytest_asyncio.fixture
+async def other_project(db_session: AsyncSession) -> Project:
+    stranger = User(
+        username=f"stranger-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@stranger.test",
+    )
+    db_session.add(stranger)
+    await db_session.flush()
+    project = Project(
+        name="Foreign Project",
+        key=f"F{uuid.uuid4().hex[:5].upper()}",
+        owner_id=stranger.id,
+    )
+    db_session.add(project)
+    await db_session.flush()
+    return project
+
+
+async def _create_approval(db: AsyncSession, project_id, requester_id, **extra):
+    approval = ApprovalRequest(
+        project_id=project_id,
+        title=extra.pop("title", "Need approval"),
+        requester_id=requester_id,
+        **extra,
+    )
+    db.add(approval)
+    await db.flush()
+    return approval
+
+
+# ---------------------------------------------------------------------------
+# Router: update / decide / delete / ai-review
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_update_approval_success(db_session, app_client, seed_project, seed_user):
+    approval = await _create_approval(db_session, seed_project.id, seed_user.id)
+    async with await _client(app_client) as c:
+        r = await c.put(
+            f"/api/v1/approvals/{approval.id}",
+            json={"title": "Updated title", "description": "new desc"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["title"] == "Updated title"
+        assert body["description"] == "new desc"
+
+
+@pytest.mark.asyncio
+async def test_update_approval_not_found(db_session, app_client):
+    async with await _client(app_client) as c:
+        r = await c.put(f"/api/v1/approvals/{uuid.uuid4()}", json={"title": "X"})
+        assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_update_approval_forbidden(db_session, app_client, other_project, seed_user):
+    approval = await _create_approval(db_session, other_project.id, seed_user.id)
+    async with await _client(app_client) as c:
+        r = await c.put(f"/api/v1/approvals/{approval.id}", json={"title": "X"})
+        assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_decide_approval_success(db_session, app_client, seed_project, seed_user):
+    approval = await _create_approval(db_session, seed_project.id, seed_user.id)
+    async with await _client(app_client) as c:
+        r = await c.post(
+            f"/api/v1/approvals/{approval.id}/decision",
+            json={"status": "approved", "decision_notes": "lgtm"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"] == "approved"
+        assert body["decision_notes"] == "lgtm"
+        assert body["approver_id"] == str(seed_user.id)
+
+
+@pytest.mark.asyncio
+async def test_decide_approval_not_found(db_session, app_client):
+    async with await _client(app_client) as c:
+        r = await c.post(
+            f"/api/v1/approvals/{uuid.uuid4()}/decision", json={"status": "approved"}
+        )
+        assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_decide_approval_forbidden(db_session, app_client, other_project, seed_user):
+    approval = await _create_approval(db_session, other_project.id, seed_user.id)
+    async with await _client(app_client) as c:
+        r = await c.post(
+            f"/api/v1/approvals/{approval.id}/decision", json={"status": "approved"}
+        )
+        assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_approval_success(db_session, app_client, seed_project, seed_user):
+    approval = await _create_approval(db_session, seed_project.id, seed_user.id)
+    async with await _client(app_client) as c:
+        r = await c.delete(f"/api/v1/approvals/{approval.id}")
+        assert r.status_code == 204
+        r = await c.get(f"/api/v1/approvals/{approval.id}")
+        assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_approval_forbidden(db_session, app_client, other_project, seed_user):
+    approval = await _create_approval(db_session, other_project.id, seed_user.id)
+    async with await _client(app_client) as c:
+        r = await c.delete(f"/api/v1/approvals/{approval.id}")
+        assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_ai_review_approval(db_session, app_client, seed_project, seed_user):
+    approval = await _create_approval(
+        db_session, seed_project.id, seed_user.id, description="deploy to prod"
+    )
+
+    class FakeAIService:
+        async def chat(self, messages):
+            assert "deploy to prod" in messages[0]["content"]
+            return "建议通过，注意回滚预案。"
+
+    app_client.dependency_overrides[get_ai_service] = lambda: FakeAIService()
+    async with await _client(app_client) as c:
+        r = await c.post(
+            f"/api/v1/approvals/{approval.id}/ai-review",
+            json={"include_risks": True, "include_checklist": False},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["approval_id"] == str(approval.id)
+        assert body["review"] == "建议通过，注意回滚预案。"
+    assert approval.ai_review == "建议通过，注意回滚预案。"
+
+
+# ---------------------------------------------------------------------------
+# Service: decision edge cases
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_decide_invalid_status_rejected(db_session, seed_project, seed_user):
+    service = ApprovalService(db_session)
+    approval = await _create_approval(db_session, seed_project.id, seed_user.id)
+    decision = ApprovalDecision(status=ApprovalStatus.pending)
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        await service.decide_approval(approval.id, decision, seed_user)
+    assert exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_decide_twice_returns_current_state(db_session, seed_project, seed_user):
+    service = ApprovalService(db_session)
+    approval = await _create_approval(db_session, seed_project.id, seed_user.id)
+    approved = ApprovalDecision(status=ApprovalStatus.approved, decision_notes="first")
+    await service.decide_approval(approval.id, approved, seed_user)
+
+    # Second decision: optimistic lock loses; returns the decided row as-is.
+    rejected = ApprovalDecision(status=ApprovalStatus.rejected, decision_notes="second")
+    result = await service.decide_approval(approval.id, rejected, seed_user)
+    assert result.status == ApprovalStatus.approved.value
+    assert result.decision_notes == "first"
+
+
+@pytest.mark.asyncio
+async def test_decide_approved_schedules_resume_task(db_session, seed_project, seed_user):
+    service = ApprovalService(db_session)
+    run_id = uuid.uuid4()
+    approval = await _create_approval(
+        db_session,
+        seed_project.id,
+        seed_user.id,
+        entity_type="custom",
+        entity_id=run_id,
+    )
+    calls: list[dict] = []
+
+    async def fake_resume(**kwargs):
+        calls.append(kwargs)
+        return None
+
+    import app.approvals.resume as resume_module
+
+    original = resume_module.resume_agent_run
+    resume_module.resume_agent_run = fake_resume
+    try:
+        decision = ApprovalDecision(status=ApprovalStatus.approved)
+        result = await service.decide_approval(approval.id, decision, seed_user)
+        # Let the background task created via loop.create_task run.
+        for _ in range(3):
+            await asyncio.sleep(0)
+    finally:
+        resume_module.resume_agent_run = original
+
+    assert result.status == ApprovalStatus.approved.value
+    assert calls == [
+        {"run_id": run_id, "approval_id": approval.id, "user_id": seed_user.id}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_decide_non_custom_entity_does_not_schedule_resume(
+    db_session, seed_project, seed_user
+):
+    service = ApprovalService(db_session)
+    approval = await _create_approval(
+        db_session, seed_project.id, seed_user.id, entity_type="requirement"
+    )
+    decision = ApprovalDecision(status=ApprovalStatus.approved)
+    result = await service.decide_approval(approval.id, decision, seed_user)
+    assert result.status == ApprovalStatus.approved.value
+
+
+# ---------------------------------------------------------------------------
+# resume._parse_open_pr_args
+# ---------------------------------------------------------------------------
+
+
+def test_parse_open_pr_args_variants():
+    assert _parse_open_pr_args(None) == {}
+    assert _parse_open_pr_args("没有参数的普通描述") == {}
+    desc = '工具: open_pr\n参数: {"project_id": "abc", "title": "x"}\n推理: ok'
+    assert _parse_open_pr_args(desc) == {"project_id": "abc", "title": "x"}
+    assert _parse_open_pr_args("参数: {broken json") == {}
+
+
+# ---------------------------------------------------------------------------
+# resume.resume_agent_run
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def resume_db(monkeypatch) -> AsyncGenerator[async_sessionmaker, None]:
+    """In-memory DB bound to app.core.database.async_session for resume."""
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr("app.core.database.async_session", factory)
+    yield factory
+    await engine.dispose()
+
+
+async def _seed_resume_scenario(
+    factory,
+    *,
+    run_status: str = AgentRunStatus.awaiting_approval.value,
+    workspace_path: str | None = None,
+    payload_json: str | None = None,
+    description: str | None = None,
+):
+    async with factory() as s:
+        user = User(username=f"agent-{uuid.uuid4().hex[:6]}", email=f"{uuid.uuid4().hex[:8]}@a.test")
+        s.add(user)
+        await s.flush()
+        project = Project(
+            name="Agent Project",
+            key=f"A{uuid.uuid4().hex[:5].upper()}",
+            owner_id=user.id,
+        )
+        s.add(project)
+        await s.flush()
+        run = AgentRun(
+            project_id=project.id,
+            user_id=user.id,
+            goal="ship it",
+            status=run_status,
+            workspace_path=workspace_path,
+        )
+        approval = ApprovalRequest(
+            project_id=project.id,
+            title="open_pr gate",
+            requester_id=user.id,
+            entity_type="custom",
+            entity_id=run.id,
+            payload_json=payload_json,
+            description=description,
+        )
+        s.add_all([run, approval])
+        await s.commit()
+        return {"user_id": user.id, "project_id": project.id, "run_id": run.id, "approval_id": approval.id}
+
+
+@pytest.mark.asyncio
+async def test_resume_run_not_found(resume_db):
+    result = await resume_agent_run(
+        run_id=uuid.uuid4(), approval_id=uuid.uuid4(), user_id=uuid.uuid4()
+    )
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_resume_approval_not_found(resume_db):
+    ids = await _seed_resume_scenario(resume_db)
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=uuid.uuid4(), user_id=ids["user_id"]
+    )
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_resume_skips_when_not_awaiting_approval(resume_db):
+    ids = await _seed_resume_scenario(resume_db, run_status=AgentRunStatus.completed.value)
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result is not None
+    assert result.status == AgentRunStatus.completed.value
+
+
+@pytest.mark.asyncio
+async def test_resume_tool_not_registered(resume_db, monkeypatch):
+    ids = await _seed_resume_scenario(resume_db)
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: None)
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.awaiting_approval.value
+
+
+@pytest.mark.asyncio
+async def test_resume_missing_arguments_fails(resume_db, monkeypatch):
+    ids = await _seed_resume_scenario(resume_db)  # no payload, no description
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "unknown"
+    assert "缺少 open_pr 参数" in result.answer
+    assert result.finished_at is not None
+
+
+@pytest.mark.asyncio
+async def test_resume_user_not_found_fails(resume_db, monkeypatch):
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4())}}
+        ),
+    )
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=uuid.uuid4()
+    )
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "unknown"
+    assert "发起人不存在" in result.answer
+
+
+class _FakeAIService:
+    """Stands in for app.ai.service.AIService so no provider is touched."""
+
+    def __init__(self, provider=None, db=None, current_user=None):
+        self.provider = provider
+        self.db = db
+        self.current_user = current_user
+
+
+@pytest.mark.asyncio
+async def test_resume_success_with_structured_payload(resume_db, monkeypatch):
+    argument_project_id = uuid.uuid4()
+    ids = await _seed_resume_scenario(
+        resume_db,
+        workspace_path="/tmp/sandbox-clone",
+        payload_json=json.dumps(
+            {
+                "tool": "open_pr",
+                "arguments": {"project_id": str(argument_project_id), "title": "PR"},
+            }
+        ),
+    )
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.ai.service.AIService", _FakeAIService)
+
+    captured: dict = {}
+
+    async def fake_call_tool(tool, service, arguments):
+        captured["service"] = service
+        captured["arguments"] = arguments
+        return "PR 已创建：https://example.test/pr/1"
+
+    monkeypatch.setattr("app.approvals.resume.call_tool", fake_call_tool)
+
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.completed.value
+    assert result.answer == "PR 已创建：https://example.test/pr/1"
+    assert result.step_count == 1
+    assert result.finished_at is not None
+    # Workspace cache was pre-seeded with the persisted clone path.
+    cache = getattr(captured["service"], "_code_workspace_cache")
+    assert cache[("ws", captured["arguments"]["project_id"])] == Path("/tmp/sandbox-clone")
+
+    async with resume_db() as s:
+        steps = (await s.execute(select(AgentRunStep))).scalars().all()
+        assert len(steps) == 1
+        assert steps[0].tool == "open_pr"
+        audits = (await s.execute(select(AuditLog))).scalars().all()
+        assert any(a.action == "agent.run.resume" for a in audits)
+
+
+@pytest.mark.asyncio
+async def test_resume_uses_description_fallback_args(resume_db, monkeypatch):
+    project_ref = str(uuid.uuid4())
+    ids = await _seed_resume_scenario(
+        resume_db,
+        description=f'工具: open_pr\n参数: {{"project_id": "{project_ref}"}}\n推理: go',
+    )
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.ai.service.AIService", _FakeAIService)
+
+    captured: dict = {}
+
+    async def fake_call_tool(tool, service, arguments):
+        captured["arguments"] = arguments
+        return "done"
+
+    monkeypatch.setattr("app.approvals.resume.call_tool", fake_call_tool)
+
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.completed.value
+    assert captured["arguments"]["project_id"] == project_ref
+
+
+@pytest.mark.asyncio
+async def test_resume_tool_exception_marks_failed(resume_db, monkeypatch):
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"arguments": {"project_id": str(uuid.uuid4())}}
+        ),
+    )
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.ai.service.AIService", _FakeAIService)
+
+    async def exploding_call_tool(tool, service, arguments):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("app.approvals.resume.call_tool", exploding_call_tool)
+
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "unknown"
+    assert result.finished_at is not None

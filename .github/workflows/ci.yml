@@ -32,8 +32,8 @@ jobs:
       - name: Compile application
         run: uv run python -m compileall app
 
-      - name: Typecheck migrated modules
-        run: uv run pyright app/work_items
+      - name: Typecheck backend application and scripts
+        run: uv run pyright app scripts
 
       - name: Validate Alembic env
         run: uv run alembic current

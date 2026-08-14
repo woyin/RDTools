@@ -1,9 +1,10 @@
 """Unified work item router."""
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
@@ -11,14 +12,14 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.team import ProjectMember
 from app.models.user import User, UserRole
-from app.models.work_item import IntakeSource, WorkItem
+from app.models.work_item import WorkItem
 from app.work_items.schemas import (
     BulkOperationRequest,
     BulkOperationResponse,
     BulkStatusUpdateRequest,
     IntakeCreate,
+    IntakeImportFailure,
     IntakeImportRequest,
     IntakeImportResponse,
     IntakePreviewResponse,
@@ -28,11 +29,28 @@ from app.work_items.schemas import (
     WorkItemStatusUpdate,
     WorkItemUpdate,
 )
-from app.work_items.service import (
-    clarify_raw_intake,
-    ensure_configured_status_transition,
-    suggestion_to_json_text,
+from app.work_items.service import clarify_raw_intake
+from app.work_items.intake import (
+    build_intake_draft,
+    import_failure_dict,
+    persist_import,
+    persist_intake,
+    validate_import_items,
 )
+from app.work_items.operations import (
+    build_bulk_work_items,
+    load_work_items_in_order,
+    persist_bulk_work_items,
+)
+from app.work_items.status import (
+    BatchStatusTransitionRejected,
+    WorkItemStatusConflict,
+    WorkItemStatusNotFound,
+    WorkItemStatusRejected,
+    change_work_item_status,
+    change_work_items_status,
+)
+from app.work_items.queries import list_work_items_query, tree_work_items_query
 
 router = APIRouter(prefix="/work-items", tags=["统一事项池"])
 
@@ -54,31 +72,18 @@ async def list_work_items(
             db, current_user, project_id,
             PermissionResource.work_items, PermissionAction.view,
         )
-    query = select(WorkItem)
-    if current_user.role != UserRole.admin.value:
-        visible_projects = select(ProjectMember.project_id).where(
-            ProjectMember.user_id == current_user.id
+    result = await db.execute(
+        list_work_items_query(
+            current_user,
+            portfolio_id=portfolio_id,
+            team_id=team_id,
+            project_id=project_id,
+            status_filter=status_filter,
+            type_filter=type_filter,
+            owner_id=owner_id,
+            limit=limit,
         )
-        from app.models.project import Project
-        owned_projects = select(Project.id).where(Project.owner_id == current_user.id)
-        query = query.where(or_(
-            WorkItem.reporter_id == current_user.id,
-            WorkItem.project_id.in_(visible_projects),
-            WorkItem.project_id.in_(owned_projects),
-        ))
-    if portfolio_id:
-        query = query.where(WorkItem.portfolio_id == portfolio_id)
-    if team_id:
-        query = query.where(WorkItem.team_id == team_id)
-    if project_id:
-        query = query.where(WorkItem.project_id == project_id)
-    if status_filter:
-        query = query.where(WorkItem.status == status_filter)
-    if type_filter:
-        query = query.where(WorkItem.type == type_filter)
-    if owner_id:
-        query = query.where(WorkItem.owner_id == owner_id)
-    result = await db.execute(query.order_by(WorkItem.created_at.desc()).limit(limit))
+    )
     return result.scalars().all()
 
 
@@ -113,40 +118,18 @@ async def intake_work_item(
             PermissionResource.work_items, PermissionAction.create,
         )
     suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
-    title = suggestion.get("title") if isinstance(suggestion, dict) else None
-    description = suggestion.get("description") if isinstance(suggestion, dict) else data.raw_text
-    item_type = suggestion.get("type") if isinstance(suggestion, dict) else "task"
-    priority = suggestion.get("priority") if isinstance(suggestion, dict) else "medium"
-    acceptance_criteria = suggestion.get("acceptance_criteria") if isinstance(suggestion, dict) else None
-    risk = suggestion.get("risk") if isinstance(suggestion, dict) else None
-    work_item = WorkItem(
-        title=title or data.raw_text.strip().splitlines()[0][:120] or "未整理事项",
-        description=description or data.raw_text,
-        type=item_type or "task",
-        priority=priority or "medium",
-        status="needs_triage",
-        portfolio_id=data.portfolio_id,
-        team_id=data.team_id,
-        project_id=data.project_id,
-        acceptance_criteria=acceptance_criteria,
-        risk=risk,
-        source_summary=data.source_reference,
-        reporter_id=current_user.id,
-    )
-    db.add(work_item)
-    await db.flush()
-    intake = IntakeSource(
-        work_item_id=work_item.id,
+    work_item, intake = await persist_intake(
+        db,
+        draft=build_intake_draft(data.raw_text, suggestion),
+        suggestion=suggestion,
         source_type=data.source_type.value,
-        raw_text=data.raw_text,
         source_url=data.source_url,
         source_reference=data.source_reference,
         created_by_id=current_user.id,
-        ai_suggestion=suggestion_to_json_text(suggestion),
+        portfolio_id=data.portfolio_id,
+        team_id=data.team_id,
+        project_id=data.project_id,
     )
-    db.add(intake)
-    await db.flush()
-    await db.refresh(work_item)
     return IntakeResponse(
         intake_id=intake.id,
         work_item=WorkItemResponse.model_validate(work_item),
@@ -176,45 +159,21 @@ async def import_work_items(
             db, current_user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
-    created: list[WorkItem] = []
-    failed = []
-    for index, item in enumerate(data.items):
-        raw = item.raw_text.strip()
-        if not raw:
-            failed.append({"index": index, "raw_text": item.raw_text, "reason": "内容为空"})
-            continue
-        if len(raw) > 5000:
-            failed.append({"index": index, "raw_text": item.raw_text[:120], "reason": "内容超过 5000 字"})
-            continue
-        work_item = WorkItem(
-            title=raw.splitlines()[0][:120],
-            description=raw,
-            type="task",
-            status="needs_triage",
-            priority="medium",
-            portfolio_id=data.portfolio_id,
-            team_id=data.team_id,
-            project_id=data.project_id,
-            source_summary=item.source_reference,
-            reporter_id=current_user.id,
-        )
-        db.add(work_item)
-        await db.flush()
-        intake = IntakeSource(
-            work_item_id=work_item.id,
-            source_type=data.source_type.value,
-            raw_text=raw,
-            source_reference=item.source_reference,
-            created_by_id=current_user.id,
-        )
-        db.add(intake)
-        created.append(work_item)
-    await db.flush()
-    for work_item in created:
-        await db.refresh(work_item)
+    drafts, failures = validate_import_items(
+        [(item.raw_text, item.source_reference) for item in data.items]
+    )
+    created = await persist_import(
+        db,
+        drafts=drafts,
+        source_type=data.source_type.value,
+        created_by_id=current_user.id,
+        portfolio_id=data.portfolio_id,
+        team_id=data.team_id,
+        project_id=data.project_id,
+    )
     return IntakeImportResponse(
         created=[WorkItemResponse.model_validate(work_item) for work_item in created],
-        failed=failed,
+        failed=[IntakeImportFailure(**import_failure_dict(failure)) for failure in failures],
     )
 
 
@@ -228,8 +187,6 @@ async def get_work_item(
     work_item = result.scalar_one_or_none()
     if not work_item:
         raise HTTPException(status_code=404, detail="事项不存在")
-    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
-    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
     await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.view)
     return work_item
 
@@ -247,15 +204,26 @@ async def update_work_item(
         raise HTTPException(status_code=404, detail="事项不存在")
     await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
     update_data = data.model_dump(exclude_unset=True)
+    expected_revision = update_data.pop("expected_revision", None)
     if "status" in update_data:
         try:
-            await ensure_configured_status_transition(
-                db, work_item.project_id, work_item.team_id,
-                work_item.status,
+            work_item = await change_work_item_status(
+                db,
+                current_user,
+                work_item_id,
                 getattr(update_data["status"], "value", update_data["status"]),
+                expected_revision=expected_revision,
+                work_item=work_item,
+                check_permission=False,
             )
-        except ValueError as exc:
+        except WorkItemStatusRejected as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except WorkItemStatusConflict as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="事项已被其他人更新，请刷新后重试",
+            ) from exc
+        update_data.pop("status")
     for field, value in update_data.items():
         setattr(work_item, field, getattr(value, "value", value))
     await db.flush()
@@ -270,39 +238,158 @@ async def update_work_item_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
-    work_item = result.scalar_one_or_none()
-    if not work_item:
-        raise HTTPException(status_code=404, detail="事项不存在")
-    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
     try:
-        await ensure_configured_status_transition(
-            db, work_item.project_id, work_item.team_id,
-            work_item.status, data.status.value,
+        return await change_work_item_status(
+            db,
+            current_user,
+            work_item_id,
+            data.status.value,
+            expected_revision=data.expected_revision,
         )
-    except ValueError as exc:
+    except WorkItemStatusRejected as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    conditions = [WorkItem.id == work_item_id]
-    if data.expected_revision is not None:
-        conditions.append(WorkItem.revision == data.expected_revision)
-    result = await db.execute(
-        update(WorkItem)
-        .where(*conditions)
-        .values(status=data.status.value, revision=WorkItem.revision + 1)
-        .returning(WorkItem)
-    )
-    updated = result.scalar_one_or_none()
-    if updated is None and data.expected_revision is not None:
+    except WorkItemStatusConflict as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="事项已被其他人更新，请刷新后重试",
-        )
-    if updated is None:
-        raise HTTPException(status_code=404, detail="事项不存在")
-    return updated
+        ) from exc
+    except WorkItemStatusNotFound as exc:
+        raise HTTPException(status_code=404, detail="事项不存在") from exc
 
 
 # --- Bulk operations ---
+
+
+async def _bulk_create_items(
+    db: AsyncSession,
+    current_user: User,
+    data: BulkOperationRequest,
+) -> list[WorkItem]:
+    """Create the requested items, enforcing project create permission."""
+    if not data.create:
+        return []
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.work_items, PermissionAction.create,
+        )
+    return await persist_bulk_work_items(
+        db,
+        build_bulk_work_items(
+            [item.model_dump() for item in data.create],
+            portfolio_id=data.portfolio_id,
+            team_id=data.team_id,
+            project_id=data.project_id,
+            reporter_id=current_user.id,
+        ),
+    )
+
+
+async def _apply_status_change_for_bulk(
+    db: AsyncSession,
+    current_user: User,
+    item_id: uuid.UUID,
+    work_item: WorkItem,
+    requested_status: Any,
+    expected_revision: int | None,
+) -> tuple[WorkItem, None] | tuple[None, dict]:
+    """Run the governed status use case; map rejections to bulk errors.
+
+    Returns ``(updated_item, None)`` or ``(None, error_entry)``.
+    """
+    try:
+        return await change_work_item_status(
+            db,
+            current_user,
+            item_id,
+            getattr(requested_status, "value", requested_status),
+            expected_revision=expected_revision,
+            work_item=work_item,
+            check_permission=False,
+        ), None
+    except WorkItemStatusRejected as exc:
+        return None, {"id": str(item_id), "code": "invalid_transition", "error": str(exc)}
+    except WorkItemStatusConflict:
+        return None, {
+            "id": str(item_id),
+            "code": "revision_conflict",
+            "error": "事项已被其他人更新，请刷新后重试",
+        }
+    except WorkItemStatusNotFound:
+        return None, {"id": str(item_id), "code": "not_found", "error": "事项不存在"}
+
+
+async def _bulk_update_items(
+    db: AsyncSession,
+    current_user: User,
+    data: BulkOperationRequest,
+    errors: list[dict],
+) -> list[uuid.UUID]:
+    """Apply mixed-field updates; status writes go through the status use case."""
+    if not data.update:
+        return []
+    update_ids = [item.id for item in data.update]
+    existing = {
+        wi.id: wi
+        for wi in (
+            await db.execute(select(WorkItem).where(WorkItem.id.in_(update_ids)))
+        ).scalars().all()
+    }
+    updated_ids: list[uuid.UUID] = []
+    for item in data.update:
+        work_item = existing.get(item.id)
+        if not work_item:
+            errors.append({"id": str(item.id), "error": "事项不存在"})
+            continue
+        await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
+        update_data = item.model_dump(exclude_unset=True, exclude={"id"})
+        status_was_requested = "status" in update_data
+        requested_status = update_data.pop("status", None)
+        expected_revision = update_data.pop("expected_revision", None)
+        if status_was_requested:
+            # Keep the legacy mixed-field endpoint compatible while making
+            # the dedicated status use case the only status write boundary.
+            outcome = await _apply_status_change_for_bulk(
+                db, current_user, item.id, work_item, requested_status, expected_revision
+            )
+            if outcome[0] is None:
+                errors.append(outcome[1])
+                continue
+            work_item = outcome[0]
+        for field, value in update_data.items():
+            setattr(work_item, field, getattr(value, "value", value) if hasattr(value, "value") else value)
+        updated_ids.append(work_item.id)
+    await db.flush()
+    return updated_ids
+
+
+async def _bulk_delete_items(
+    db: AsyncSession,
+    current_user: User,
+    data: BulkOperationRequest,
+    errors: list[dict],
+) -> list[uuid.UUID]:
+    """Delete the requested items after per-item permission checks."""
+    if not data.delete:
+        return []
+    delete_ids = [item.id for item in data.delete]
+    to_delete = {
+        wi.id: wi
+        for wi in (
+            await db.execute(select(WorkItem).where(WorkItem.id.in_(delete_ids)))
+        ).scalars().all()
+    }
+    deleted_ids: list[uuid.UUID] = []
+    for item in data.delete:
+        work_item = to_delete.get(item.id)
+        if not work_item:
+            errors.append({"id": str(item.id), "error": "事项不存在"})
+            continue
+        await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.delete)
+        await db.delete(work_item)
+        deleted_ids.append(item.id)
+    await db.flush()
+    return deleted_ids
 
 
 @router.post("/bulk", response_model=BulkOperationResponse)
@@ -312,68 +399,17 @@ async def bulk_operations(
     current_user: User = Depends(get_current_user),
 ):
     result = BulkOperationResponse()
-    errors = []
+    errors: list[dict] = []
 
-    # Bulk create
-    if data.create and data.project_id:
-        await ensure_project_permission(
-            db, current_user, data.project_id,
-            PermissionResource.work_items, PermissionAction.create,
-        )
-    if data.create:
-        for item in data.create:
-            work_item = WorkItem(
-                **item.model_dump(),
-                portfolio_id=data.portfolio_id,
-                team_id=data.team_id,
-                project_id=data.project_id,
-                reporter_id=current_user.id,
-            )
-            db.add(work_item)
-            await db.flush()
-            await db.refresh(work_item)
-            result.created.append(WorkItemResponse.model_validate(work_item))
+    created_items = await _bulk_create_items(db, current_user, data)
+    result.created.extend(WorkItemResponse.model_validate(wi) for wi in created_items)
 
-    # Bulk update
-    if data.update:
-        update_ids = [item.id for item in data.update]
-        existing = {
-            wi.id: wi
-            for wi in (
-                await db.execute(select(WorkItem).where(WorkItem.id.in_(update_ids)))
-            ).scalars().all()
-        }
-        for item in data.update:
-            work_item = existing.get(item.id)
-            if not work_item:
-                errors.append({"id": str(item.id), "error": "事项不存在"})
-                continue
-            await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
-            update_data = item.model_dump(exclude_unset=True, exclude={"id"})
-            for field, value in update_data.items():
-                setattr(work_item, field, getattr(value, "value", value) if hasattr(value, "value") else value)
-            await db.flush()
-            await db.refresh(work_item)
-            result.updated.append(WorkItemResponse.model_validate(work_item))
+    updated_ids = await _bulk_update_items(db, current_user, data, errors)
+    updated_items = await load_work_items_in_order(db, updated_ids)
+    result.updated.extend(WorkItemResponse.model_validate(item) for item in updated_items)
 
-    # Bulk delete
-    if data.delete:
-        delete_ids = [item.id for item in data.delete]
-        to_delete = {
-            wi.id: wi
-            for wi in (
-                await db.execute(select(WorkItem).where(WorkItem.id.in_(delete_ids)))
-            ).scalars().all()
-        }
-        for item in data.delete:
-            work_item = to_delete.get(item.id)
-            if not work_item:
-                errors.append({"id": str(item.id), "error": "事项不存在"})
-                continue
-            await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.delete)
-            await db.delete(work_item)
-            await db.flush()
-            result.deleted.append(item.id)
+    deleted_ids = await _bulk_delete_items(db, current_user, data, errors)
+    result.deleted.extend(deleted_ids)
 
     result.errors = errors
     return result
@@ -385,29 +421,32 @@ async def bulk_status_update(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    updated = []
-    rows = (
-        await db.execute(select(WorkItem).where(WorkItem.id.in_(data.ids)))
-    ).scalars().all()
-    # Preserve input order.
-    by_id = {wi.id: wi for wi in rows}
-    for item_id in data.ids:
-        work_item = by_id.get(item_id)
-        if not work_item:
-            continue
-        await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
-        try:
-            await ensure_configured_status_transition(
-                db, work_item.project_id, work_item.team_id,
-                work_item.status, data.status.value,
-            )
-        except ValueError:
-            continue
-        work_item.status = data.status.value
-        await db.flush()
-        await db.refresh(work_item)
-        updated.append(work_item)
-    return updated
+    try:
+        return await change_work_items_status(
+            db,
+            current_user,
+            data.ids,
+            data.status.value,
+            expected_revisions=data.expected_revisions,
+        )
+    except BatchStatusTransitionRejected as exc:
+        error_details = [
+            {
+                "id": str(failure.work_item_id),
+                "code": failure.code,
+                "reason": failure.reason,
+            }
+            for failure in exc.failures
+        ]
+        response_status = (
+            status.HTTP_409_CONFLICT
+            if exc.has_revision_conflict
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(
+            status_code=response_status,
+            detail={"errors": error_details},
+        ) from exc
 
 
 # --- Sub-task / tree endpoints ---
@@ -437,34 +476,13 @@ async def get_work_item_tree(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Get the full subtree rooted at the given work item (BFS)."""
-    all_items: list[WorkItem] = []
-
-    # Get root item
-    root_result = await db.execute(
-        select(WorkItem).where(WorkItem.id == work_item_id)
-    )
-    root = root_result.scalar_one_or_none()
-    if not root:
+    """Get the full subtree rooted at the given Work Item."""
+    result = await db.execute(tree_work_items_query(work_item_id))
+    all_items = list(result.scalars().all())
+    if not all_items:
         raise HTTPException(status_code=404, detail="事项不存在")
+    root = all_items[0]
     await _ensure_work_item_permission(db, current_user, root, PermissionAction.view)
-    all_items.append(root)
-
-    # BFS through children
-    queue = [work_item_id]
-    visited = {work_item_id}
-    while queue:
-        parent_id = queue.pop(0)
-        child_result = await db.execute(
-            select(WorkItem).where(WorkItem.parent_id == parent_id)
-        )
-        children = child_result.scalars().all()
-        for child in children:
-            if child.id not in visited:
-                visited.add(child.id)
-                all_items.append(child)
-                queue.append(child.id)
-
     return all_items
 
 

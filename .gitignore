@@ -57,3 +57,6 @@ backend/code_agent_workspaces/
 .agents/
 .claude/
 skills-lock.json
+
+# Qoder IDE
+.qoder/

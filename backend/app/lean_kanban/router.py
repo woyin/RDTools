@@ -1,6 +1,7 @@
 """Lean Kanban router: boards, columns, swimlanes, WIP metrics, card moves."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -388,6 +389,56 @@ async def move_card(
 
 # ---- Lean metrics ----
 
+
+def _first_move_ts_by_item(
+    moves: Sequence[KanbanCardMove], target_columns: set[str] | None = None
+) -> dict[uuid.UUID, datetime]:
+    """First recorded move timestamp per work item.
+
+    When ``target_columns`` is given, only moves into those columns count.
+    """
+    first: dict[uuid.UUID, datetime] = {}
+    for move in moves:
+        if move.work_item_id in first:
+            continue
+        if target_columns is not None and move.to_column not in target_columns:
+            continue
+        first[move.work_item_id] = move.created_at
+    return first
+
+
+def _durations_days(
+    end_by_item: dict[uuid.UUID, datetime], start_by_item: dict[uuid.UUID, datetime]
+) -> list[float]:
+    """Rounded day durations for items present in both maps."""
+    durations: list[float] = []
+    for work_item_id, end in end_by_item.items():
+        start = start_by_item.get(work_item_id)
+        if not (start and end):
+            continue
+        try:
+            durations.append(round((end - start).total_seconds() / 86400, 1))
+        except Exception:
+            pass
+    return durations
+
+
+def _avg(values: list[float]) -> float:
+    return round(sum(values) / len(values), 1) if values else 0
+
+
+def _build_cfd_data(moves: Sequence[KanbanCardMove]) -> dict[str, dict[str, int]]:
+    """Cumulative move counts per day and destination column."""
+    cfd_data: dict[str, dict[str, int]] = {}
+    for move in moves:
+        date_key = move.created_at.strftime("%Y-%m-%d") if move.created_at else None
+        if not date_key:
+            continue
+        day = cfd_data.setdefault(date_key, {})
+        day[move.to_column] = day.get(move.to_column, 0) + 1
+    return cfd_data
+
+
 @router.get("/boards/{board_id}/metrics")
 async def get_board_metrics(
     board_id: uuid.UUID,
@@ -403,76 +454,29 @@ async def get_board_metrics(
         db, _user, board.project_id, PermissionResource.projects, PermissionAction.view
     )
 
-    # Get all moves for the period
     moves_result = await db.execute(
         select(KanbanCardMove).where(KanbanCardMove.board_id == board_id)
         .order_by(KanbanCardMove.created_at)
     )
     moves = moves_result.scalars().all()
 
-    # Calculate throughput (items completed per day/week)
-    done_cols = [c.status_key for c in board.columns if c.is_done_column]
+    done_cols = {c.status_key for c in board.columns if c.is_done_column}
     done_moves = [m for m in moves if m.to_column in done_cols]
 
-    # Cycle time: time from first "in_progress" to first "done" for each item
-    item_first_progress = {}
-    item_first_done = {}
-    for m in moves:
-        if m.to_column == "in_progress" and m.work_item_id not in item_first_progress:
-            item_first_progress[m.work_item_id] = m.created_at
-        if m.to_column in done_cols and m.work_item_id not in item_first_done:
-            item_first_done[m.work_item_id] = m.created_at
+    first_done = _first_move_ts_by_item(moves, done_cols)
+    first_progress = _first_move_ts_by_item(moves, {"in_progress"})
+    first_move = _first_move_ts_by_item(moves)
 
-    cycle_times = []
-    for wid in item_first_done:
-        if wid in item_first_progress:
-            start = item_first_progress[wid]
-            end = item_first_done[wid]
-            if start and end:
-                try:
-                    delta = (end - start).total_seconds() / 86400
-                    cycle_times.append(round(delta, 1))
-                except Exception:
-                    pass
-
-    avg_cycle_time = round(sum(cycle_times) / len(cycle_times), 1) if cycle_times else 0
-
-    # Lead time: time from first move (entry) to done
-    item_first_move = {}
-    for m in moves:
-        if m.work_item_id not in item_first_move:
-            item_first_move[m.work_item_id] = m.created_at
-
-    lead_times = []
-    for wid in item_first_done:
-        if wid in item_first_move:
-            start = item_first_move[wid]
-            end = item_first_done[wid]
-            if start and end:
-                try:
-                    delta = (end - start).total_seconds() / 86400
-                    lead_times.append(round(delta, 1))
-                except Exception:
-                    pass
-
-    avg_lead_time = round(sum(lead_times) / len(lead_times), 1) if lead_times else 0
-
-    # CFD data: cumulative items per status over time
-    cfd_data = {}
-    for m in moves:
-        date_key = m.created_at.strftime("%Y-%m-%d") if m.created_at else None
-        if date_key:
-            if date_key not in cfd_data:
-                cfd_data[date_key] = {}
-            cfd_data[date_key][m.to_column] = cfd_data[date_key].get(m.to_column, 0) + 1
+    cycle_times = _durations_days(first_done, first_progress)
+    lead_times = _durations_days(first_done, first_move)
 
     return {
         "board_id": str(board_id),
-        "avg_cycle_time_days": avg_cycle_time,
-        "avg_lead_time_days": avg_lead_time,
+        "avg_cycle_time_days": _avg(cycle_times),
+        "avg_lead_time_days": _avg(lead_times),
         "throughput_items": len(done_moves),
         "cycle_time_distribution": sorted(cycle_times) if cycle_times else [],
         "lead_time_distribution": sorted(lead_times) if lead_times else [],
-        "cfd_data": cfd_data,
+        "cfd_data": _build_cfd_data(moves),
         "total_moves": len(moves),
     }

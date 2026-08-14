@@ -57,6 +57,33 @@ describe('useApi', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('keeps the newest response when requests resolve out of order', async () => {
+    const resolvers = [];
+    const apiFunc = vi.fn().mockImplementation(() => new Promise((resolve) => {
+      resolvers.push(resolve);
+    }));
+    const { result } = renderHook(() => useApi(apiFunc));
+
+    let first;
+    let second;
+    act(() => {
+      first = result.current.execute('first');
+      second = result.current.execute('second');
+    });
+
+    await act(async () => {
+      resolvers[1]({ data: 'newest' });
+      await second;
+    });
+    await act(async () => {
+      resolvers[0]({ data: 'stale' });
+      await first;
+    });
+
+    expect(result.current.data).toBe('newest');
+    expect(result.current.loading).toBe(false);
+  });
+
   it('auto-fetches when immediate is true', async () => {
     const apiFunc = vi.fn().mockResolvedValue({ data: 'auto' });
     const { result } = renderHook(() => useApi(apiFunc, true));

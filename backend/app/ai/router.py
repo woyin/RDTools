@@ -99,8 +99,11 @@ async def brainstorm(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
+    topic = request.requirement_text
+    if request.context:
+        topic = f"{topic}\n\n上下文：{request.context}"
     result = await ai_service.brainstorm_requirement(
-        request.requirement_text, request.context
+        topic
     )
     return result
 
@@ -189,7 +192,7 @@ async def parse_requirements(
 ):
     await _check_project(db, current_user, request.project_id)
     result = await ai_service.parse_requirements(
-        request.raw_text, request.project_id, request.source
+        request.raw_text, request.project_id or "", request.source or ""
     )
     return result
 
@@ -328,7 +331,7 @@ async def suggest_schedule(
             ctx.get("statistics", {}), ensure_ascii=False
         )
 
-    result = await ai_service.suggest_schedule(work_items_data, project_context)
+    result = await ai_service.suggest_schedule(work_items_data, project_context or "")
     return result
 
 
@@ -437,7 +440,7 @@ async def estimate_effort(
     ai_service: AIService = Depends(get_ai_service),
 ):
     work_item_text = json.dumps(request.work_item, ensure_ascii=False) if request.work_item else ""
-    context_text = json.dumps(request.context, ensure_ascii=False) if request.context else None
+    context_text = json.dumps(request.context, ensure_ascii=False) if request.context else ""
     result = await ai_service.estimate_effort(work_item_text, context_text)
     return result
 
@@ -550,7 +553,7 @@ async def suggest_automations(
     service = AIService()
     result = await service.suggest_automation_rules(
         data.project_context,
-        existing_rules_json=data.existing_rules,
+        existing_json=data.existing_rules,
     )
     return {"status": "success", "data": result}
 

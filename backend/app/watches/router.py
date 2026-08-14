@@ -1,9 +1,11 @@
 """Watches and Votes router."""
 
 import uuid
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, func, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -177,13 +179,13 @@ async def remove_watch(
         db, current_user, project_id,
         PermissionResource.interactions, PermissionAction.edit,
     )
-    result = await db.execute(
+    result = cast(CursorResult[Any], await db.execute(
         delete(Watch).where(
             Watch.user_id == current_user.id,
             Watch.entity_type == entity_type,
             Watch.entity_id == entity_id,
         )
-    )
+    ))
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="未关注此实体")
 
@@ -309,13 +311,13 @@ async def remove_vote(
         db, current_user, project_id,
         PermissionResource.interactions, PermissionAction.edit,
     )
-    result = await db.execute(
+    result = cast(CursorResult[Any], await db.execute(
         delete(Vote).where(
             Vote.user_id == current_user.id,
             Vote.entity_type == entity_type,
             Vote.entity_id == entity_id,
         )
-    )
+    ))
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="未对此实体投票")
 

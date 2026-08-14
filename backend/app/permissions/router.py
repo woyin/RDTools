@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.permissions import ensure_project_permission
+from app.core.permissions import ensure_project_permission, invalidate_permission_cache
 from app.models.permission import PermissionAction, PermissionResource, RolePermission
 from app.models.team import MemberRole
 from app.models.user import User
@@ -116,6 +116,7 @@ async def upsert_permission(
         db.add(permission)
     await db.flush()
     await db.refresh(permission)
+    invalidate_permission_cache(db)
     return permission
 
 
@@ -140,4 +141,5 @@ async def update_permission(
     permission.allowed = data.allowed
     await db.flush()
     await db.refresh(permission)
+    invalidate_permission_cache(db)
     return permission

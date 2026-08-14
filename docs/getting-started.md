@@ -117,4 +117,4 @@ npm run dev
 2. 注册管理员账号或登录
 3. 创建您的第一个项目
 
-如需配置 OAuth 登录、AI 功能或生产环境部署，请参阅 `/Users/woyin/Documents/DevelopmentRepository/RDTools/docs/deployment.md`。
+如需配置 OAuth 登录、AI 功能或生产环境部署，请参阅 [部署与配置指南](./deployment.md)。生产部署推荐直接使用仓库根目录的 Docker Compose 方案（见该指南第 1.1 节）。

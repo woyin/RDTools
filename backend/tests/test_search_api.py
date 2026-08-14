@@ -71,3 +71,38 @@ class TestGlobalSearch:
         res1 = await client.get("/api/v1/search", params={"q": "login"})
         res2 = await client.get("/api/v1/search", params={"q": "LOGIN"})
         assert res1.json()["total"] == res2.json()["total"]
+
+
+@pytest.mark.asyncio
+class TestAIAssistedSearch:
+    async def test_nl_query(self, client, monkeypatch):
+        async def fake_parse(self, query):
+            return {"filters": {"status": "open"}, "raw": query}
+
+        monkeypatch.setattr("app.ai.service.AIService.parse_nl_query", fake_parse)
+        res = await client.post("/api/v1/search/nl-query", json={"query": "打开的缺陷"})
+        assert res.status_code == 200
+        assert res.json()["status"] == "success"
+
+    async def test_suggest_filters(self, client, monkeypatch):
+        async def fake_suggest(self, query_context):
+            return {"suggestions": ["status=in_progress"]}
+
+        monkeypatch.setattr("app.ai.service.AIService.suggest_filters", fake_suggest)
+        res = await client.post("/api/v1/search/suggest-filters", json={"query_context": "性能相关"})
+        assert res.status_code == 200
+        assert res.json()["status"] == "success"
+
+    async def test_explain_results(self, client, monkeypatch):
+        async def fake_explain(self, query, results_json):
+            return "共找到 1 条结果"
+
+        monkeypatch.setattr(
+            "app.ai.service.AIService.explain_search_results", fake_explain
+        )
+        res = await client.post(
+            "/api/v1/search/explain-results",
+            json={"query": "Login", "results": [{"title": "Login bug fix"}]},
+        )
+        assert res.status_code == 200
+        assert res.json()["status"] == "success"

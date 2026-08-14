@@ -3512,7 +3512,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project-templates": {
+    "/api/v1/project-templates/": {
         parameters: {
             query?: never;
             header?: never;
@@ -3523,13 +3523,13 @@ export interface paths {
          * List Templates
          * @description List all project templates.
          */
-        get: operations["list_templates_api_v1_project_templates_get"];
+        get: operations["list_templates_api_v1_project_templates__get"];
         put?: never;
         /**
          * Create Template
          * @description Create a custom project template (admin only).
          */
-        post: operations["create_template_api_v1_project_templates_post"];
+        post: operations["create_template_api_v1_project_templates__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4138,7 +4138,7 @@ export interface paths {
         patch: operations["update_requirement_status_api_v1_requirements__requirement_id__status_patch"];
         trace?: never;
     };
-    "/api/v1/search": {
+    "/api/v1/search/": {
         parameters: {
             query?: never;
             header?: never;
@@ -4149,7 +4149,7 @@ export interface paths {
          * Search Endpoint
          * @description Global full-text search across work items, requirements, wiki pages, issues, and comments.
          */
-        get: operations["search_endpoint_api_v1_search_get"];
+        get: operations["search_endpoint_api_v1_search__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4663,7 +4663,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/test-cases/generate": {
+    "/api/v1/test-cases/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Test Case Drafts */
+        get: operations["list_test_case_drafts_api_v1_test_cases_drafts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/test-cases/drafts/generate": {
         parameters: {
             query?: never;
             header?: never;
@@ -4672,8 +4689,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate Test Cases */
-        post: operations["generate_test_cases_api_v1_test_cases_generate_post"];
+        /** Generate Test Case Draft */
+        post: operations["generate_test_case_draft_api_v1_test_cases_drafts_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/test-cases/drafts/{draft_id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt Test Case Draft */
+        post: operations["adopt_test_case_draft_api_v1_test_cases_drafts__draft_id__adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/test-cases/drafts/{draft_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Test Case Draft */
+        post: operations["reject_test_case_draft_api_v1_test_cases_drafts__draft_id__reject_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4780,8 +4831,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Summarize Test Run */
+        /**
+         * Summarize Test Run
+         * @description Generate a quality summary as an AI Draft.
+         *
+         *     The summary is NOT written to the run; adopt it via
+         *     POST /{run_id}/summary/adopt after human review.
+         */
         post: operations["summarize_test_run_api_v1_test_runs__run_id__summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/test-runs/{run_id}/summary/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt Test Run Summary */
+        post: operations["adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5033,7 +5107,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/votes": {
+    "/api/v1/votes/": {
         parameters: {
             query?: never;
             header?: never;
@@ -5046,7 +5120,7 @@ export interface paths {
          * Add Vote
          * @description Vote on an entity.
          */
-        post: operations["add_vote_api_v1_votes_post"];
+        post: operations["add_vote_api_v1_votes__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5097,7 +5171,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/watches": {
+    "/api/v1/watches/": {
         parameters: {
             query?: never;
             header?: never;
@@ -5110,7 +5184,7 @@ export interface paths {
          * Add Watch
          * @description Start watching an entity.
          */
-        post: operations["add_watch_api_v1_watches_post"];
+        post: operations["add_watch_api_v1_watches__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5542,7 +5616,7 @@ export interface paths {
         };
         /**
          * Get Work Item Tree
-         * @description Get the full subtree rooted at the given work item (BFS).
+         * @description Get the full subtree rooted at the given Work Item.
          */
         get: operations["get_work_item_tree_api_v1_work_items__work_item_id__tree_get"];
         put?: never;
@@ -6477,6 +6551,11 @@ export interface components {
             /** Show Throughput */
             show_throughput?: boolean | null;
         };
+        /** Body_adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post */
+        Body_adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post: {
+            /** Summary */
+            summary: string;
+        };
         /** Body_csv_import_api_v1_import_export_csv_import_post */
         Body_csv_import_api_v1_import_export_csv_import_post: {
             /** File */
@@ -6577,6 +6656,10 @@ export interface components {
         };
         /** BulkStatusUpdateRequest */
         BulkStatusUpdateRequest: {
+            /** Expected Revisions */
+            expected_revisions?: {
+                [key: string]: number;
+            } | null;
             /** Ids */
             ids: string[];
             status: components["schemas"]["WorkItemStatus"];
@@ -6589,6 +6672,8 @@ export interface components {
             description?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
             /**
              * Id
              * Format: uuid
@@ -7693,6 +7778,21 @@ export interface components {
             sort_order?: number | null;
             /** Weight */
             weight?: number | null;
+        };
+        /** DraftAdoptResponse */
+        DraftAdoptResponse: {
+            /** Adopted Case Ids */
+            adopted_case_ids: string[];
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+        };
+        /** DraftRejectRequest */
+        DraftRejectRequest: {
+            /** Feedback */
+            feedback?: string | null;
         };
         /** DuplicateDetectionRequest */
         DuplicateDetectionRequest: {
@@ -10586,6 +10686,48 @@ export interface components {
             /** Work Item Id */
             work_item_id?: string | null;
         };
+        /** TestCaseDraftResponse */
+        TestCaseDraftResponse: {
+            /** Accepted */
+            accepted?: boolean | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Feedback */
+            feedback?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Requirement Id */
+            requirement_id?: string | null;
+            /**
+             * Suggested By
+             * Format: uuid
+             */
+            suggested_by: string;
+            /** Test Type */
+            test_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Work Item Id */
+            work_item_id?: string | null;
+        };
         /** TestCaseGenerateRequest */
         TestCaseGenerateRequest: {
             /** Requirement Id */
@@ -11935,6 +12077,8 @@ export interface components {
             description?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
             /** Original Estimate */
             original_estimate?: number | null;
             /** Owner Id */
@@ -20141,7 +20285,7 @@ export interface operations {
             };
         };
     };
-    list_templates_api_v1_project_templates_get: {
+    list_templates_api_v1_project_templates__get: {
         parameters: {
             query?: {
                 active_only?: boolean;
@@ -20172,7 +20316,7 @@ export interface operations {
             };
         };
     };
-    create_template_api_v1_project_templates_post: {
+    create_template_api_v1_project_templates__post: {
         parameters: {
             query?: never;
             header?: never;
@@ -21928,7 +22072,7 @@ export interface operations {
             };
         };
     };
-    search_endpoint_api_v1_search_get: {
+    search_endpoint_api_v1_search__get: {
         parameters: {
             query: {
                 /** @description 搜索关键词 */
@@ -23303,7 +23447,41 @@ export interface operations {
             };
         };
     };
-    generate_test_cases_api_v1_test_cases_generate_post: {
+    list_test_case_drafts_api_v1_test_cases_drafts_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                pending_only?: boolean;
+                skip?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseDraftResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_test_case_draft_api_v1_test_cases_drafts_generate_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -23317,14 +23495,78 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_test_case_draft_api_v1_test_cases_drafts__draft_id__adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DraftAdoptResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_test_case_draft_api_v1_test_cases_drafts__draft_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseDraftResponse"];
                 };
             };
             /** @description Validation Error */
@@ -23719,6 +23961,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Body_adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRunResponse"];
                 };
             };
             /** @description Validation Error */
@@ -24314,7 +24591,7 @@ export interface operations {
             };
         };
     };
-    add_vote_api_v1_votes_post: {
+    add_vote_api_v1_votes__post: {
         parameters: {
             query?: never;
             header?: never;
@@ -24441,7 +24718,7 @@ export interface operations {
             };
         };
     };
-    add_watch_api_v1_watches_post: {
+    add_watch_api_v1_watches__post: {
         parameters: {
             query?: never;
             header?: never;

@@ -8,6 +8,8 @@ Create Date: 2026-06-19
 from alembic import op
 import sqlalchemy as sa
 
+from app.core.types import GUID
+
 revision = "20260619_0008"
 down_revision = "cd3b5f67890a"
 branch_labels = None
@@ -18,12 +20,12 @@ def upgrade() -> None:
     # --- watches ---
     op.create_table(
         "watches",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("user_id", sa.String(32), sa.ForeignKey("users.id"), nullable=False, index=True),
+        sa.Column("user_id", GUID(), sa.ForeignKey("users.id"), nullable=False, index=True),
         sa.Column("entity_type", sa.String(50), nullable=False, index=True),
-        sa.Column("entity_id", sa.String(32), nullable=False, index=True),
+        sa.Column("entity_id", GUID(), nullable=False, index=True),
         sa.UniqueConstraint("user_id", "entity_type", "entity_id", name="uq_watch_user_entity"),
     )
     op.create_index("ix_watch_entity", "watches", ["entity_type", "entity_id"])
@@ -31,12 +33,12 @@ def upgrade() -> None:
     # --- votes ---
     op.create_table(
         "votes",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("user_id", sa.String(32), sa.ForeignKey("users.id"), nullable=False, index=True),
+        sa.Column("user_id", GUID(), sa.ForeignKey("users.id"), nullable=False, index=True),
         sa.Column("entity_type", sa.String(50), nullable=False, index=True),
-        sa.Column("entity_id", sa.String(32), nullable=False, index=True),
+        sa.Column("entity_id", GUID(), nullable=False, index=True),
         sa.UniqueConstraint("user_id", "entity_type", "entity_id", name="uq_vote_user_entity"),
     )
     op.create_index("ix_vote_entity", "votes", ["entity_type", "entity_id"])
@@ -44,34 +46,34 @@ def upgrade() -> None:
     # --- components ---
     op.create_table(
         "components",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("project_id", sa.String(32), sa.ForeignKey("projects.id"), nullable=False, index=True),
+        sa.Column("project_id", GUID(), sa.ForeignKey("projects.id"), nullable=False, index=True),
         sa.Column("name", sa.String(200), nullable=False),
         sa.Column("description", sa.Text, nullable=True),
-        sa.Column("lead_id", sa.String(32), sa.ForeignKey("users.id"), nullable=True),
+        sa.Column("lead_id", GUID(), sa.ForeignKey("users.id"), nullable=True),
         sa.UniqueConstraint("project_id", "name", name="uq_component_project_name"),
     )
 
     # --- work_item_components ---
     op.create_table(
         "work_item_components",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("work_item_id", sa.String(32), sa.ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("component_id", sa.String(32), sa.ForeignKey("components.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("work_item_id", GUID(), sa.ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("component_id", GUID(), sa.ForeignKey("components.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.UniqueConstraint("work_item_id", "component_id", name="uq_wi_component"),
     )
 
     # --- security_levels ---
     op.create_table(
         "security_levels",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("project_id", sa.String(32), sa.ForeignKey("projects.id"), nullable=False, index=True),
+        sa.Column("project_id", GUID(), sa.ForeignKey("projects.id"), nullable=False, index=True),
         sa.Column("name", sa.String(100), nullable=False),
         sa.Column("description", sa.Text, nullable=True),
         sa.Column("allowed_roles", sa.String(200), nullable=False, server_default="owner,admin"),
@@ -81,18 +83,18 @@ def upgrade() -> None:
     # --- work_item_security_levels ---
     op.create_table(
         "work_item_security_levels",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("work_item_id", sa.String(32), sa.ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("security_level_id", sa.String(32), sa.ForeignKey("security_levels.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("work_item_id", GUID(), sa.ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("security_level_id", GUID(), sa.ForeignKey("security_levels.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.UniqueConstraint("work_item_id", name="uq_wi_security_level"),
     )
 
     # --- project_templates ---
     op.create_table(
         "project_templates",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
         sa.Column("name", sa.String(200), nullable=False, unique=True),
@@ -103,33 +105,33 @@ def upgrade() -> None:
         sa.Column("custom_fields_config", sa.Text, nullable=True),
         sa.Column("board_config", sa.Text, nullable=True),
         sa.Column("issue_types_config", sa.Text, nullable=True),
-        sa.Column("is_system", sa.Boolean, nullable=False, server_default=sa.text("0")),
-        sa.Column("is_active", sa.Boolean, nullable=False, server_default=sa.text("1")),
+        sa.Column("is_system", sa.Boolean, nullable=False, server_default=sa.false()),
+        sa.Column("is_active", sa.Boolean, nullable=False, server_default=sa.true()),
     )
 
     # --- project_versions ---
     op.create_table(
         "project_versions",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("project_id", sa.String(32), sa.ForeignKey("projects.id"), nullable=False, index=True),
+        sa.Column("project_id", GUID(), sa.ForeignKey("projects.id"), nullable=False, index=True),
         sa.Column("name", sa.String(100), nullable=False),
         sa.Column("description", sa.Text, nullable=True),
         sa.Column("release_date", sa.Date, nullable=True),
         sa.Column("status", sa.String(20), nullable=False, server_default="unreleased", index=True),
-        sa.Column("released_by", sa.String(32), sa.ForeignKey("users.id"), nullable=True),
+        sa.Column("released_by", GUID(), sa.ForeignKey("users.id"), nullable=True),
         sa.UniqueConstraint("project_id", "name", name="uq_version_project_name"),
     )
 
     # --- work_item_versions ---
     op.create_table(
         "work_item_versions",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime, server_default=sa.func.now(), onupdate=sa.func.now()),
-        sa.Column("work_item_id", sa.String(32), sa.ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("version_id", sa.String(32), sa.ForeignKey("project_versions.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("work_item_id", GUID(), sa.ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("version_id", GUID(), sa.ForeignKey("project_versions.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("version_type", sa.String(20), nullable=False),
         sa.UniqueConstraint("work_item_id", "version_id", "version_type", name="uq_wi_version"),
     )

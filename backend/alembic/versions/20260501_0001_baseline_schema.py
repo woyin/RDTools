@@ -13,6 +13,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
+from app.core.types import GUID
+
 
 revision: str = "20260501_0001"
 down_revision: str | None = None
@@ -21,7 +23,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def guid(name: str, nullable: bool = True) -> sa.Column:
-    return sa.Column(name, sa.String(32), nullable=nullable)
+    return sa.Column(name, GUID(), nullable=nullable)
 
 
 def audit_columns() -> list[sa.Column]:
@@ -189,6 +191,16 @@ def upgrade() -> None:
     )
     op.create_index("ix_workflow_transitions_project_id", "workflow_transitions", ["project_id"])
     op.create_table(
+        "releases", guid("project_id", nullable=False),
+        sa.Column("name", sa.String(255), nullable=False), sa.Column("version", sa.String(80), nullable=False),
+        sa.Column("description", sa.Text()), sa.Column("status", sa.String(50), nullable=False),
+        sa.Column("target_date", sa.Date()), sa.Column("released_at", sa.DateTime()),
+        guid("owner_id"), sa.Column("release_notes", sa.Text()), sa.Column("risk_summary", sa.Text()),
+        *audit_columns(), sa.ForeignKeyConstraint(["project_id"], ["projects.id"]),
+        sa.ForeignKeyConstraint(["owner_id"], ["users.id"]), sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index("ix_releases_project_id", "releases", ["project_id"])
+    op.create_table(
         "issues", guid("project_id", nullable=False), sa.Column("issue_key", sa.String(80), nullable=False),
         sa.Column("issue_type", sa.String(50), nullable=False), sa.Column("summary", sa.String(500), nullable=False),
         sa.Column("description", sa.Text()), sa.Column("status", sa.String(50), nullable=False),
@@ -200,7 +212,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["requirement_id"], ["requirements.id"]), sa.ForeignKeyConstraint(["sprint_id"], ["sprints.id"]),
         sa.ForeignKeyConstraint(["test_case_id"], ["test_cases.id"]), sa.ForeignKeyConstraint(["release_id"], ["releases.id"]),
         sa.ForeignKeyConstraint(["assignee_id"], ["users.id"]), sa.ForeignKeyConstraint(["reporter_id"], ["users.id"]), sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("issue_key"),
     )
     op.create_index("ix_issues_project_id", "issues", ["project_id"])
     op.create_index("ix_issues_issue_key", "issues", ["issue_key"], unique=True)
@@ -231,7 +242,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     for table in (
         "wiki_page_versions", "wiki_comments", "wiki_pages", "test_cases", "sprint_items", "repositories",
-        "notifications", "approval_requests", "issues", "workflow_transitions", "notification_channels", "project_members", "activity_logs", "wiki_spaces", "sprints",
+        "notifications", "approval_requests", "issues", "releases", "workflow_transitions", "notification_channels", "project_members", "activity_logs", "wiki_spaces", "sprints",
         "requirements", "comments", "projects", "users",
     ):
         op.drop_table(table)

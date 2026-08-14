@@ -151,3 +151,118 @@ async def test_work_item_filtering(db_session, app_client, seed_project):
         r = await c.get(f"/api/v1/work-items/?project_id={pid}&type=bug")
         assert r.status_code == 200
         assert all(wi["type"] == "bug" for wi in r.json())
+
+
+@pytest.mark.asyncio
+async def test_bulk_status_update_is_ordered_and_supports_revisions(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        first = await c.post("/api/v1/work-items/", json={"title": "First", "project_id": pid})
+        second = await c.post("/api/v1/work-items/", json={"title": "Second", "project_id": pid})
+        first_body = first.json()
+        second_body = second.json()
+
+        response = await c.put(
+            "/api/v1/work-items/bulk/status",
+            json={
+                "ids": [second_body["id"], first_body["id"]],
+                "status": "needs_review",
+                "expected_revisions": {
+                    first_body["id"]: first_body["revision"],
+                    second_body["id"]: second_body["revision"],
+                },
+            },
+        )
+
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()] == [
+            second_body["id"],
+            first_body["id"],
+        ]
+        assert all(item["revision"] == 2 for item in response.json())
+
+
+@pytest.mark.asyncio
+async def test_bulk_status_update_rolls_back_every_item_on_invalid_transition(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        valid = await c.post("/api/v1/work-items/", json={"title": "Valid", "project_id": pid})
+        invalid = await c.post(
+            "/api/v1/work-items/",
+            json={"title": "Done", "project_id": pid, "status": "done"},
+        )
+        valid_id = valid.json()["id"]
+        invalid_id = invalid.json()["id"]
+
+        response = await c.put(
+            "/api/v1/work-items/bulk/status",
+            json={
+                "ids": [valid_id, invalid_id],
+                "status": "in_progress",
+            },
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"]["errors"] == [
+            {
+                "id": invalid_id,
+                "code": "invalid_transition",
+                "reason": "不允许从 done 流转到 in_progress",
+            }
+        ]
+        assert (await c.get(f"/api/v1/work-items/{valid_id}")).json()["status"] == "needs_triage"
+        assert (await c.get(f"/api/v1/work-items/{invalid_id}")).json()["status"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_bulk_status_update_returns_conflict_without_partial_write(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        first = await c.post("/api/v1/work-items/", json={"title": "First", "project_id": pid})
+        second = await c.post("/api/v1/work-items/", json={"title": "Second", "project_id": pid})
+        first_id = first.json()["id"]
+        second_id = second.json()["id"]
+
+        response = await c.put(
+            "/api/v1/work-items/bulk/status",
+            json={
+                "ids": [first_id, second_id],
+                "status": "needs_review",
+                "expected_revisions": {first_id: 999, second_id: 1},
+            },
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"]["errors"][0]["code"] == "revision_conflict"
+        assert (await c.get(f"/api/v1/work-items/{first_id}")).json()["status"] == "needs_triage"
+        assert (await c.get(f"/api/v1/work-items/{second_id}")).json()["status"] == "needs_triage"
+
+
+@pytest.mark.asyncio
+async def test_generic_update_delegates_status_to_status_use_case(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        created = await c.post("/api/v1/work-items/", json={"title": "Compatibility", "project_id": pid})
+        item = created.json()
+
+        updated = await c.put(
+            f"/api/v1/work-items/{item['id']}",
+            json={"status": "needs_review", "expected_revision": item["revision"]},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["status"] == "needs_review"
+        assert updated.json()["revision"] == item["revision"] + 1
+
+        stale = await c.put(
+            f"/api/v1/work-items/{item['id']}",
+            json={"status": "ready_for_planning", "expected_revision": item["revision"]},
+        )
+        assert stale.status_code == 409

@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -65,6 +66,9 @@ class WorkItemUpdate(BaseModel):
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float | None = None
+    # Optional during the public API compatibility window; RDTools clients
+    # should always send the revision they read before changing status.
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 class WorkItemStatusUpdate(BaseModel):
@@ -164,6 +168,7 @@ class BulkUpdateItem(BaseModel):
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float | None = None
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 class BulkDeleteItem(BaseModel):
@@ -180,8 +185,9 @@ class BulkOperationRequest(BaseModel):
 
 
 class BulkStatusUpdateRequest(BaseModel):
-    ids: list[uuid.UUID]
+    ids: list[uuid.UUID] = Field(min_length=1)
     status: WorkItemStatus
+    expected_revisions: dict[uuid.UUID, Annotated[int, Field(ge=1)]] | None = None
 
 
 class BulkOperationResponse(BaseModel):

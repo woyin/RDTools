@@ -50,12 +50,14 @@ async def get_current_user(
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
 
+    # auth_epoch is bumped on password/MFA changes, invalidating older tokens.
     if user is None or token_data.ver != user.auth_epoch:
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="用户已被禁用"
         )
+    # Force-password users may only reach the profile and password endpoints.
     if user.must_change_password and request.url.path not in {
         "/api/v1/auth/me",
         "/api/v1/auth/password",

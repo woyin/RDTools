@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Any, cast
 
 from app.code_agent.acp_client import ACPClient, ACPError, _StdioACP, _normalize_event
 
@@ -55,8 +56,8 @@ def test_stdio_request_framing() -> None:
         def close(self) -> None:
             self._s.close()
 
-    transport._proc = type("_P", (), {})()  # opaque proc stub
-    transport._proc.stdin = _Stdin(fake_in)
+    setattr(transport, "_proc", type("_P", (), {})())  # opaque proc stub
+    cast(Any, transport._proc).stdin = _Stdin(fake_in)
 
     async def main() -> None:
         fut = asyncio.get_running_loop().create_future()

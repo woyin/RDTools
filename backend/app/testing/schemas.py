@@ -60,3 +60,28 @@ class TestCaseGenerateRequest(BaseModel):
     requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     test_type: TestCaseType = TestCaseType.functional
+
+
+class TestCaseDraftResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    requirement_id: uuid.UUID | None = None
+    work_item_id: uuid.UUID | None = None
+    suggested_by: uuid.UUID
+    test_type: str
+    payload: dict
+    accepted: bool | None = None
+    feedback: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DraftRejectRequest(BaseModel):
+    feedback: str | None = None
+
+
+class DraftAdoptResponse(BaseModel):
+    draft_id: uuid.UUID
+    adopted_case_ids: list[uuid.UUID]

@@ -354,7 +354,7 @@ _extract_meeting_actions = AgentTool(
         "required": ["meeting_notes"],
     },
     run=lambda svc, args: svc.extract_meeting_actions(
-        meeting_notes=args["meeting_notes"],
+        notes=args["meeting_notes"],
     ),
 )
 
@@ -372,8 +372,8 @@ _suggest_automations = AgentTool(
         "required": ["project_context"],
     },
     run=lambda svc, args: svc.suggest_automation_rules(
-        project_context_json=args["project_context"],
-        existing_rules_json=args.get("existing_rules", "[]"),
+        ctx_json=args["project_context"],
+        existing_json=args.get("existing_rules", "[]"),
     ),
 )
 

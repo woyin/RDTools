@@ -71,7 +71,8 @@ async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> 
 
     results_by_case: dict[uuid.UUID, list[TestRunResult]] = {}
     for item in results:
-        results_by_case.setdefault(item.test_case_id, []).append(item)
+        if item.test_case_id:
+            results_by_case.setdefault(item.test_case_id, []).append(item)
 
     matrix = []
     for req in requirements:

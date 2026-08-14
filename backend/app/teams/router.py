@@ -199,7 +199,7 @@ async def list_users(
         .join(ProjectMember, ProjectMember.user_id == User.id)
         .where(ProjectMember.project_id == project_id, User.is_active.is_(True))
     )
-    members = result.scalars().all()
+    members = list(result.scalars().all())
     # Always include the project owner
     proj = await db.execute(
         select(Project).where(Project.id == project_id)

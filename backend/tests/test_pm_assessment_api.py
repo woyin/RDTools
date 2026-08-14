@@ -6,6 +6,8 @@ import httpx
 import pytest
 
 from app.main import app
+from app.models.requirement import Requirement
+from app.pm_assessment.service import PMAssessmentService
 
 
 async def _client(app_instance):
@@ -267,6 +269,42 @@ async def test_auto_score_record(db_session, app_client, seed_user, seed_project
 
 
 @pytest.mark.asyncio
+async def test_requirement_completion_counts_implemented_and_verified(
+    db_session, seed_user, seed_project
+):
+    db_session.add_all(
+        [
+            Requirement(
+                project_id=seed_project.id,
+                reporter_id=seed_user.id,
+                title="Implemented",
+                status="implemented",
+            ),
+            Requirement(
+                project_id=seed_project.id,
+                reporter_id=seed_user.id,
+                title="Verified",
+                status="verified",
+            ),
+            Requirement(
+                project_id=seed_project.id,
+                reporter_id=seed_user.id,
+                title="In progress",
+                status="in_progress",
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    score, evidence = await PMAssessmentService(db_session)._calc_requirement_completion(
+        seed_project.id, days=30
+    )
+
+    assert score == pytest.approx(200 / 3)
+    assert "2/3" in evidence
+
+
+@pytest.mark.asyncio
 async def test_manual_score_override(db_session, app_client, seed_user, seed_project):
     seed_user.role = "admin"
     async with await _client(app_client) as c:
@@ -354,3 +392,140 @@ async def test_create_record_invalid_template(db_session, app_client, seed_user,
             "pm_user_id": str(seed_user.id),
         })
         assert r.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Router gap coverage
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_template_requires_admin(db_session, app_client, seed_user):
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/pm-assessment/templates", json={"name": "非管理员"})
+        assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_list_templates_active_only(db_session, app_client, seed_user):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        await c.post("/api/v1/pm-assessment/templates", json={"name": "活跃模板"})
+        r = await c.get("/api/v1/pm-assessment/templates", params={"active_only": "true"})
+        assert r.status_code == 200
+        assert all(item["is_active"] for item in r.json())
+
+
+@pytest.mark.asyncio
+async def test_update_unknown_dimension_404(db_session, app_client, seed_user):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/pm-assessment/templates", json={"name": "维度404"})
+        template_id = r.json()["id"]
+        r = await c.put(
+            f"/api/v1/pm-assessment/templates/{template_id}/dimensions/{uuid.uuid4()}",
+            json={"name": "不存在"},
+        )
+        assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_unknown_dimension_404(db_session, app_client, seed_user):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/pm-assessment/templates", json={"name": "维度删除404"})
+        template_id = r.json()["id"]
+        r = await c.delete(
+            f"/api/v1/pm-assessment/templates/{template_id}/dimensions/{uuid.uuid4()}"
+        )
+        assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_list_records_with_filters(db_session, app_client, seed_user, seed_project):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/pm-assessment/templates", json={
+            "name": "过滤模板",
+            "dimensions": [{"name": "D1", "category": "delivery"}],
+        })
+        template_id = r.json()["id"]
+        await c.post("/api/v1/pm-assessment/records", json={
+            "template_id": template_id,
+            "project_id": str(seed_project.id),
+            "pm_user_id": str(seed_user.id),
+        })
+        r = await c.get("/api/v1/pm-assessment/records", params={
+            "pm_user_id": str(seed_user.id),
+            "status": "draft",
+        })
+        assert r.status_code == 200
+        assert len(r.json()) >= 1
+
+
+async def _create_record(c, seed_user, seed_project):
+    r = await c.post("/api/v1/pm-assessment/templates", json={
+        "name": f"生命周期模板-{uuid.uuid4().hex[:6]}",
+        "dimensions": [{"name": "D1", "category": "delivery"}],
+    })
+    template_id = r.json()["id"]
+    r = await c.post("/api/v1/pm-assessment/records", json={
+        "template_id": template_id,
+        "project_id": str(seed_project.id),
+        "pm_user_id": str(seed_user.id),
+    })
+    return r.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_get_update_delete_record(db_session, app_client, seed_user, seed_project):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        record_id = await _create_record(c, seed_user, seed_project)
+
+        r = await c.get(f"/api/v1/pm-assessment/records/{record_id}")
+        assert r.status_code == 200
+
+        r = await c.put(f"/api/v1/pm-assessment/records/{record_id}", json={
+            "comment": "补充说明",
+        })
+        assert r.status_code == 200
+        assert r.json()["comment"] == "补充说明"
+
+        r = await c.delete(f"/api/v1/pm-assessment/records/{record_id}")
+        assert r.status_code == 204
+        r = await c.get(f"/api/v1/pm-assessment/records/{record_id}")
+        assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_auto_score_without_dimensions_returns_400(
+    db_session, app_client, seed_user, seed_project
+):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/pm-assessment/templates", json={"name": "空模板"})
+        template_id = r.json()["id"]
+        r = await c.post("/api/v1/pm-assessment/records", json={
+            "template_id": template_id,
+            "project_id": str(seed_project.id),
+            "pm_user_id": str(seed_user.id),
+        })
+        record_id = r.json()["id"]
+        r = await c.post(
+            f"/api/v1/pm-assessment/records/{record_id}/auto-score", json={"days": 30}
+        )
+        assert r.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_manual_score_unknown_dimension_404(
+    db_session, app_client, seed_user, seed_project
+):
+    seed_user.role = "admin"
+    async with await _client(app_client) as c:
+        record_id = await _create_record(c, seed_user, seed_project)
+        r = await c.put(
+            f"/api/v1/pm-assessment/records/{record_id}/dimensions/{uuid.uuid4()}/manual-score",
+            json={"manual_score": 50.0},
+        )
+        assert r.status_code == 404

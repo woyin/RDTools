@@ -19,6 +19,14 @@ async def ensure_workflow_transition(
     from_status: str | None,
     to_status: str | None,
 ) -> None:
+    """Validate a status change against the project's workflow rules.
+
+    Open by default: if the project defines no rules for this entity type the
+    transition is allowed. When rules exist, the exact (from, to) pair must be
+    covered by an active rule (else 409), and the user's project role must
+    satisfy at least one matching rule's ``role_required`` — ``None``/``""``/
+    ``"any"`` act as wildcards (else 403).
+    """
     if not to_status or from_status == to_status:
         return
 

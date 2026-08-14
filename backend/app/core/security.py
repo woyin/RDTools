@@ -19,6 +19,8 @@ class _PasswordContext:
 
     @staticmethod
     def _digest(password: str) -> bytes:
+        # Prehash so passwords longer than bcrypt's 72-byte input limit are
+        # handled deterministically instead of being silently truncated.
         return hashlib.sha256(password.encode("utf-8")).digest()
 
     def hash(self, password: str) -> str:

@@ -1,0 +1,467 @@
+"""Use cases for governed Work Item status transitions.
+
+The router exposes several historical endpoints for changing a status.  This
+module is the single write boundary shared by those endpoints so that
+permission checks, workflow validation, and optimistic concurrency cannot
+drift apart again.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from fastapi import HTTPException, status as http_status
+from sqlalchemy import and_, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.permissions import _default_allowed, ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource, RolePermission
+from app.models.project import Project
+from app.models.team import MemberRole, ProjectMember
+from app.models.user import User, UserRole
+from app.models.workflow import WorkflowEntityType, WorkflowTransition
+from app.models.work_item import WorkItem
+from app.work_items.service import ALLOWED_TRANSITIONS, ensure_configured_status_transition
+
+
+StatusFailureCode = Literal["not_found", "invalid_transition", "revision_conflict"]
+
+
+@dataclass(frozen=True, slots=True)
+class StatusTransitionFailure:
+    """A safe, item-scoped explanation that can be returned to a caller."""
+
+    work_item_id: uuid.UUID
+    code: StatusFailureCode
+    reason: str
+
+
+class WorkItemStatusNotFound(LookupError):
+    """Raised when a single status target no longer exists."""
+
+
+class WorkItemStatusConflict(RuntimeError):
+    """Raised when a single status update has a stale expected revision."""
+
+
+class WorkItemStatusRejected(ValueError):
+    """Raised when a single status update violates the configured workflow."""
+
+
+class BatchStatusTransitionRejected(ValueError):
+    """Raised after a batch preflight found one or more safe failures."""
+
+    def __init__(self, failures: list[StatusTransitionFailure]):
+        self.failures = tuple(failures)
+        super().__init__("批量事项状态流转未通过全部校验")
+
+    @property
+    def has_revision_conflict(self) -> bool:
+        return any(failure.code == "revision_conflict" for failure in self.failures)
+
+
+async def change_work_item_status(
+    db: AsyncSession,
+    user: User,
+    work_item_id: uuid.UUID,
+    next_status: str,
+    *,
+    expected_revision: int | None = None,
+    work_item: WorkItem | None = None,
+    check_permission: bool = True,
+) -> WorkItem:
+    """Change one status with workflow and optimistic-concurrency checks."""
+
+    if work_item is None:
+        result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
+        work_item = result.scalar_one_or_none()
+    if work_item is None:
+        raise WorkItemStatusNotFound(work_item_id)
+
+    if check_permission:
+        await ensure_work_item_status_permission(db, user, work_item)
+
+    try:
+        await ensure_configured_status_transition(
+            db,
+            work_item.project_id,
+            work_item.team_id,
+            work_item.status,
+            next_status,
+        )
+    except ValueError as exc:
+        raise WorkItemStatusRejected(str(exc)) from exc
+
+    conditions = [WorkItem.id == work_item_id]
+    if expected_revision is not None:
+        conditions.append(WorkItem.revision == expected_revision)
+
+    result = await db.execute(
+        update(WorkItem)
+        .where(*conditions)
+        .values(status=next_status, revision=WorkItem.revision + 1)
+        .returning(WorkItem)
+    )
+    updated = result.scalar_one_or_none()
+    if updated is not None:
+        return updated
+    if expected_revision is not None:
+        raise WorkItemStatusConflict(work_item_id)
+    raise WorkItemStatusNotFound(work_item_id)
+
+
+def _duplicate_id_failures(
+    work_item_ids: list[uuid.UUID], unique_ids: list[uuid.UUID]
+) -> list[StatusTransitionFailure]:
+    """Fail duplicate targets: repeating an item in one batch is ambiguous."""
+    if len(unique_ids) == len(work_item_ids):
+        return []
+    seen: set[uuid.UUID] = set()
+    duplicate_ids: list[uuid.UUID] = []
+    for item_id in work_item_ids:
+        if item_id in seen and item_id not in duplicate_ids:
+            duplicate_ids.append(item_id)
+        seen.add(item_id)
+    return [
+        StatusTransitionFailure(
+            work_item_id=item_id,
+            code="invalid_transition",
+            reason="同一事项不能在批量请求中重复出现",
+        )
+        for item_id in dict.fromkeys(duplicate_ids)
+    ]
+
+
+def _unexpected_revision_failures(
+    expected_revisions: dict[uuid.UUID, int] | None, unique_ids: list[uuid.UUID]
+) -> list[StatusTransitionFailure]:
+    """Fail revision conditions pointing at items outside this batch."""
+    if not expected_revisions:
+        return []
+    unexpected_ids = set(expected_revisions).difference(unique_ids)
+    return [
+        StatusTransitionFailure(
+            work_item_id=item_id,
+            code="invalid_transition",
+            reason="版本号不属于本次批量请求",
+        )
+        for item_id in sorted(unexpected_ids, key=str)
+    ]
+
+
+def _transition_rule_failures(
+    existing_rows: list[WorkItem],
+    next_status: str,
+    expected_revisions: dict[uuid.UUID, int] | None,
+    allowed_custom: set[tuple[uuid.UUID | None, uuid.UUID | None, str]],
+) -> list[StatusTransitionFailure]:
+    """Validate per-item revision expectations and workflow rules."""
+    failures: list[StatusTransitionFailure] = []
+    for work_item in existing_rows:
+        expected_revision = (expected_revisions or {}).get(work_item.id)
+        if expected_revision is not None and work_item.revision != expected_revision:
+            failures.append(
+                StatusTransitionFailure(
+                    work_item_id=work_item.id,
+                    code="revision_conflict",
+                    reason="事项已被其他人更新，请刷新后重试",
+                )
+            )
+            continue
+        if not _is_allowed_transition(work_item, next_status, allowed_custom):
+            failures.append(
+                StatusTransitionFailure(
+                    work_item_id=work_item.id,
+                    code="invalid_transition",
+                    reason=f"不允许从 {work_item.status} 流转到 {next_status}",
+                )
+            )
+    return failures
+
+
+def _per_item_conditions(
+    unique_ids: list[uuid.UUID], expected_revisions: dict[uuid.UUID, int] | None
+) -> list:
+    """One guarded UPDATE condition per target, merged with OR."""
+    per_item_conditions = []
+    for item_id in unique_ids:
+        item_conditions = [WorkItem.id == item_id]
+        expected_revision = (expected_revisions or {}).get(item_id)
+        if expected_revision is not None:
+            item_conditions.append(WorkItem.revision == expected_revision)
+        per_item_conditions.append(and_(*item_conditions))
+    return per_item_conditions
+
+
+def _concurrent_update_failures(
+    unique_ids: list[uuid.UUID],
+    updated_by_id: dict[uuid.UUID, WorkItem],
+    expected_revisions: dict[uuid.UUID, int] | None,
+) -> list[StatusTransitionFailure]:
+    """Classify rows lost between preflight and the guarded write."""
+    return [
+        StatusTransitionFailure(
+            work_item_id=item_id,
+            code=(
+                "revision_conflict"
+                if (expected_revisions or {}).get(item_id) is not None
+                else "not_found"
+            ),
+            reason=(
+                "事项已被其他人更新，请刷新后重试"
+                if (expected_revisions or {}).get(item_id) is not None
+                else "事项不存在"
+            ),
+        )
+        for item_id in unique_ids
+        if item_id not in updated_by_id
+    ]
+
+
+async def change_work_items_status(
+    db: AsyncSession,
+    user: User,
+    work_item_ids: list[uuid.UUID],
+    next_status: str,
+    *,
+    expected_revisions: dict[uuid.UUID, int] | None = None,
+) -> list[WorkItem]:
+    """Atomically change a set of statuses after a bounded preflight.
+
+    All reads happen before the single write statement.  The write includes
+    every supplied revision condition, so a concurrent update can only result
+    in a rejected batch; it can never leave a partial status update behind.
+    """
+
+    unique_ids = list(dict.fromkeys(work_item_ids))
+    failures: list[StatusTransitionFailure] = _duplicate_id_failures(work_item_ids, unique_ids)
+    failures.extend(_unexpected_revision_failures(expected_revisions, unique_ids))
+
+    if not unique_ids:
+        failures.append(
+            StatusTransitionFailure(
+                work_item_id=uuid.UUID(int=0),
+                code="invalid_transition",
+                reason="批量请求至少需要一个事项",
+            )
+        )
+        raise BatchStatusTransitionRejected(failures)
+
+    rows = (
+        await db.execute(select(WorkItem).where(WorkItem.id.in_(unique_ids)))
+    ).scalars().all()
+    by_id = {work_item.id: work_item for work_item in rows}
+
+    # Authorize every row before returning any validation detail.  This keeps
+    # a mixed request from becoming an existence oracle for another project.
+    await ensure_work_item_status_permissions(db, user, rows)
+
+    failures.extend(
+        StatusTransitionFailure(
+            work_item_id=item_id,
+            code="not_found",
+            reason="事项不存在",
+        )
+        for item_id in unique_ids
+        if item_id not in by_id
+    )
+
+    existing_rows = [by_id[item_id] for item_id in unique_ids if item_id in by_id]
+    allowed_custom = await _load_custom_transition_keys(db, existing_rows, next_status)
+    failures.extend(
+        _transition_rule_failures(existing_rows, next_status, expected_revisions, allowed_custom)
+    )
+
+    if failures:
+        raise BatchStatusTransitionRejected(failures)
+
+    result = await db.execute(
+        update(WorkItem)
+        .where(or_(*_per_item_conditions(unique_ids, expected_revisions)))
+        .values(status=next_status, revision=WorkItem.revision + 1)
+        .returning(WorkItem)
+    )
+    updated_by_id = {work_item.id: work_item for work_item in result.scalars().all()}
+    if len(updated_by_id) != len(unique_ids):
+        # The preflight and write are in the same transaction, but another
+        # writer may still win between them.  Roll back this statement before
+        # exposing a conflict so test overrides and production sessions agree.
+        await db.rollback()
+        raise BatchStatusTransitionRejected(
+            _concurrent_update_failures(unique_ids, updated_by_id, expected_revisions)
+        )
+
+    return [updated_by_id[item_id] for item_id in unique_ids]
+
+
+async def ensure_work_item_status_permission(
+    db: AsyncSession, user: User, work_item: WorkItem
+) -> None:
+    """Check the edit permission needed by a single status transition."""
+
+    if work_item.project_id:
+        await ensure_project_permission(
+            db,
+            user,
+            work_item.project_id,
+            PermissionResource.work_items,
+            PermissionAction.edit,
+        )
+    elif user.role != UserRole.admin.value and work_item.reporter_id != user.id:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="无权访问该事项",
+        )
+
+
+async def _load_project_roles(
+    db: AsyncSession, user: User, project_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, str | None]:
+    """Resolve each membership role with a fixed number of queries."""
+    project_rows = await db.execute(
+        select(Project.id, Project.owner_id).where(Project.id.in_(project_ids))
+    )
+    owners = {project_id: owner_id for project_id, owner_id in project_rows.all()}
+    member_rows = await db.execute(
+        select(ProjectMember.project_id, ProjectMember.role).where(
+            ProjectMember.project_id.in_(project_ids),
+            ProjectMember.user_id == user.id,
+        )
+    )
+    members = {project_id: role for project_id, role in member_rows.all()}
+    return {
+        project_id: (
+            MemberRole.owner.value
+            if owners.get(project_id) == user.id
+            else members.get(project_id)
+        )
+        for project_id in project_ids
+    }
+
+
+async def _ensure_roles_may_edit(
+    db: AsyncSession, project_ids: set[uuid.UUID], roles: dict[uuid.UUID, str | None]
+) -> None:
+    """Require work-item edit permission for every resolved non-owner role."""
+    non_owner_roles = {
+        (project_id, role)
+        for project_id, role in roles.items()
+        if role is not None and role != MemberRole.owner.value
+    }
+    permissions: dict[tuple[uuid.UUID, str], bool] = {}
+    if non_owner_roles:
+        permission_rows = await db.execute(
+            select(
+                RolePermission.project_id,
+                RolePermission.role,
+                RolePermission.allowed,
+            ).where(
+                RolePermission.project_id.in_(project_ids),
+                RolePermission.role.in_({role for _, role in non_owner_roles}),
+                RolePermission.resource == PermissionResource.work_items.value,
+                RolePermission.action == PermissionAction.edit.value,
+            )
+        )
+        permissions = {
+            (project_id, role): allowed
+            for project_id, role, allowed in permission_rows.all()
+        }
+    for project_id, role in roles.items():
+        if role is None or role == MemberRole.owner.value:
+            continue
+        allowed = permissions.get((project_id, role))
+        if allowed is None:
+            allowed = _default_allowed(
+                role, PermissionResource.work_items.value, PermissionAction.edit.value
+            )
+        if not allowed:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="当前角色没有执行该操作的权限",
+            )
+
+
+async def ensure_work_item_status_permissions(
+    db: AsyncSession, user: User, work_items: Sequence[WorkItem]
+) -> None:
+    """Authorize a batch with a fixed number of project-scope queries."""
+
+    if user.role == UserRole.admin.value:
+        return
+
+    project_ids = {item.project_id for item in work_items if item.project_id is not None}
+    if project_ids:
+        roles = await _load_project_roles(db, user, project_ids)
+        if any(role is None for role in roles.values()):
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="当前用户不是项目成员",
+            )
+        await _ensure_roles_may_edit(db, project_ids, roles)
+
+    if any(
+        item.project_id is None and item.reporter_id != user.id
+        for item in work_items
+    ):
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="无权访问该事项",
+        )
+
+
+async def _load_custom_transition_keys(
+    db: AsyncSession,
+    work_items: list[WorkItem],
+    next_status: str,
+) -> set[tuple[uuid.UUID | None, uuid.UUID | None, str]]:
+    """Load all relevant project/team rules in one query for a batch."""
+
+    project_ids = {item.project_id for item in work_items if item.project_id is not None}
+    team_ids = {item.team_id for item in work_items if item.team_id is not None}
+    current_statuses = {item.status for item in work_items}
+    if not project_ids and not team_ids:
+        return set()
+
+    scope_filters = []
+    if project_ids:
+        scope_filters.append(WorkflowTransition.project_id.in_(project_ids))
+    if team_ids:
+        scope_filters.append(WorkflowTransition.team_id.in_(team_ids))
+    result = await db.execute(
+        select(WorkflowTransition).where(
+            WorkflowTransition.entity_type == WorkflowEntityType.work_item.value,
+            WorkflowTransition.from_status.in_(current_statuses),
+            WorkflowTransition.to_status == next_status,
+            WorkflowTransition.is_active.is_(True),
+            or_(*scope_filters),
+        )
+    )
+    return {
+        (transition.project_id, transition.team_id, transition.from_status)
+        for transition in result.scalars().all()
+    }
+
+
+def _is_allowed_transition(
+    work_item: WorkItem,
+    next_status: str,
+    custom_keys: set[tuple[uuid.UUID | None, uuid.UUID | None, str]],
+) -> bool:
+    if work_item.status == next_status:
+        return True
+    if work_item.team_id is not None and (
+        work_item.project_id,
+        work_item.team_id,
+        work_item.status,
+    ) in custom_keys:
+        return True
+    if work_item.project_id is not None and (
+        work_item.project_id,
+        None,
+        work_item.status,
+    ) in custom_keys:
+        return True
+    return next_status in ALLOWED_TRANSITIONS.get(work_item.status, set())

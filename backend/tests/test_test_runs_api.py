@@ -78,3 +78,33 @@ async def test_test_run_delete(db_session, app_client, seed_project):
 
         r = await c.delete(f"/api/v1/test-runs/{rid}")
         assert r.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_failed_result_creates_defect_back_link(db_session, app_client, seed_project):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/test-runs/", json={
+            "project_id": pid,
+            "name": "Defect Run",
+        })
+        rid = r.json()["id"]
+
+        r = await c.post(f"/api/v1/test-runs/{rid}/results", json={
+            "status": "failed",
+            "actual_result": "保存按钮无响应",
+            "create_bug_on_failure": True,
+        })
+        assert r.status_code == 201
+        result_body = r.json()
+        bug_id = result_body["bug_work_item_id"]
+        assert bug_id is not None
+        assert result_body["executed_at"] is not None
+
+        r = await c.get(f"/api/v1/work-items/{bug_id}")
+        assert r.status_code == 200
+        bug = r.json()
+        assert bug["type"] == "bug"
+        assert bug["project_id"] == pid
+        assert "Defect Run" in bug["title"]
+        assert bug["description"] == "保存按钮无响应"

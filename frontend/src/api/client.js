@@ -127,7 +127,10 @@ export const testCasesApi = {
   update: (id, data) => api.put(`/test-cases/${id}`, data),
   delete: (id) => api.delete(`/test-cases/${id}`),
   byRequirement: (reqId) => api.get(`/test-cases/by-requirement/${reqId}`),
-  generate: (data) => api.post('/test-cases/generate', data),
+  generateDraft: (data) => api.post('/test-cases/drafts/generate', data),
+  listDrafts: (params = {}) => api.get('/test-cases/drafts', { params }),
+  adoptDraft: (draftId) => api.post(`/test-cases/drafts/${draftId}/adopt`),
+  rejectDraft: (draftId, data) => api.post(`/test-cases/drafts/${draftId}/reject`, data),
 };
 
 export const testRunsApi = {
@@ -139,6 +142,7 @@ export const testRunsApi = {
   createResult: (id, data) => api.post(`/test-runs/${id}/results`, data),
   updateResult: (runId, resultId, data) => api.put(`/test-runs/${runId}/results/${resultId}`, data),
   summarize: (id, data) => api.post(`/test-runs/${id}/summary`, data),
+  adoptSummary: (id, summary) => api.post(`/test-runs/${id}/summary/adopt`, { summary }),
 };
 
 export const sprintsApi = {

@@ -54,18 +54,26 @@ def _comment_response(comment: WikiComment) -> WikiCommentResponse:
     return resp
 
 
-def _build_page_tree(
-    pages: list[WikiPage], parent_id: uuid.UUID | None = None
-) -> list[WikiPageTreeResponse]:
-    tree: list[WikiPageTreeResponse] = []
+def _build_page_tree(pages: list[WikiPage]) -> list[WikiPageTreeResponse]:
+    # Two-pass assembly: never touch WikiPage.children (lazy="select" raises
+    # MissingGreenlet on async sessions); group nodes by parent_id instead.
+    nodes = {page.id: WikiPageTreeResponse.model_validate(page) for page in pages}
     for page in pages:
-        if page.parent_id == parent_id:
-            node = WikiPageTreeResponse.model_validate(page)
-            if page.author:
-                node.author_name = page.author.full_name or page.author.username
-            node.children = _build_page_tree(pages, page.id)
-            tree.append(node)
-    return sorted(tree, key=lambda x: x.sort_order)
+        node = nodes[page.id]
+        if page.author:
+            node.author_name = page.author.full_name or page.author.username
+        node.children = []
+    roots: list[WikiPageTreeResponse] = []
+    for page in pages:
+        node = nodes[page.id]
+        parent = nodes.get(page.parent_id) if page.parent_id else None
+        if parent is not None:
+            parent.children.append(node)
+        else:
+            roots.append(node)
+    for node in nodes.values():
+        node.children.sort(key=lambda child: child.sort_order)
+    return sorted(roots, key=lambda node: node.sort_order)
 
 
 async def _space_project_id(db: AsyncSession, space_id: uuid.UUID) -> uuid.UUID:
@@ -305,7 +313,7 @@ async def update_page(
                 WikiPageVersion.page_id == page_id
             )
         )
-        next_version = latest.scalar() + 1
+        next_version = (latest.scalar() or 0) + 1
 
         version = WikiPageVersion(
             page_id=page.id,

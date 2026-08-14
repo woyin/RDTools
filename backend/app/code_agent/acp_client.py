@@ -263,6 +263,8 @@ class ACPClient:
                 ...
     """
 
+    _impl: _StdioACP | _SSEACP
+
     def __init__(self, transport: str) -> None:
         self.transport = transport
 
@@ -271,7 +273,7 @@ class ACPClient:
         transport = agent_cfg.transport
         self = cls(transport)
         if transport == "stdio":
-            self._impl: _StdioACP | _SSEACP = _StdioACP(agent_cfg.command, agent_cfg.args, agent_cfg.env)
+            self._impl = _StdioACP(agent_cfg.command, agent_cfg.args, agent_cfg.env)
         elif transport == "sse":
             self._impl = _SSEACP(agent_cfg.url, agent_cfg.env)
         else:

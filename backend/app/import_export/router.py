@@ -4,6 +4,7 @@ import csv
 import io
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status, Query
 from fastapi.responses import StreamingResponse
@@ -45,13 +46,95 @@ VALID_FIELDS = {
 }
 
 
-def _parse_csv(content: bytes, encoding: str = "utf-8") -> tuple[list[str], list[dict]]:
+def _parse_csv(
+    content: bytes, encoding: str = "utf-8"
+) -> tuple[list[str], list[dict[str, Any]]]:
     """Parse CSV content and return (headers, rows)."""
     text = content.decode(encoding)
     reader = csv.DictReader(io.StringIO(text))
-    headers = reader.fieldnames or []
-    rows = list(reader)
+    headers = list(reader.fieldnames or [])
+    rows = [dict(row) for row in reader]
     return headers, rows
+
+
+async def _read_csv_upload(file: UploadFile) -> tuple[list[str], list[dict[str, Any]]]:
+    """Read an uploaded CSV, enforcing the size limit."""
+    content = await file.read()
+    if len(content) > MAX_CSV_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"文件过大 (最大 {MAX_CSV_SIZE // (1024 * 1024)}MB)",
+        )
+    return _parse_csv(content)
+
+
+# Mapped enum fields: (valid values, request default attr)
+_ENUM_FIELD_SPECS: dict[str, tuple[frozenset[str], str]] = {
+    "type": (frozenset(e.value for e in WorkItemType), "default_type"),
+    "status": (frozenset(e.value for e in WorkItemStatus), "default_status"),
+    "priority": (frozenset(e.value for e in WorkItemPriority), "default_priority"),
+}
+
+
+def _coerce_import_value(
+    field: str, value: str, request: CSVImportRequest
+) -> tuple[Any | None, str | None]:
+    """Convert one mapped CSV value; returns (converted, error_message)."""
+    enum_spec = _ENUM_FIELD_SPECS.get(field)
+    if enum_spec:
+        valid_values, default_attr = enum_spec
+        fallback = getattr(request, default_attr)
+        return (value if value in valid_values else fallback), None
+    if field in ("original_estimate", "remaining_estimate"):
+        try:
+            return float(value), None
+        except ValueError:
+            return None, f"{field} 值 '{value}' 不是有效数字"
+    if field in ("due_date", "start_date"):
+        try:
+            return date.fromisoformat(value), None
+        except ValueError:
+            return None, f"{field} 日期格式无效 '{value}'"
+    if field in VALID_FIELDS:
+        return value, None
+    return None, None
+
+
+def _work_item_from_csv_row(
+    row: dict[str, Any],
+    title_col: str,
+    request: CSVImportRequest,
+    reporter_id: uuid.UUID,
+) -> tuple[WorkItem | None, list[str]]:
+    """Build a WorkItem from one CSV row.
+
+    Returns ``(item, row_errors)``; ``item`` is None only when the title is
+    empty. Field-level conversion problems are reported as errors while the
+    item is still created, mirroring the historical import behavior.
+    """
+    title = (row.get(title_col) or "").strip()
+    if not title:
+        return None, ["标题为空，已跳过"]
+
+    data: dict[str, Any] = {
+        "title": title,
+        "project_id": request.project_id,
+        "reporter_id": reporter_id,
+    }
+    errors: list[str] = []
+    for csv_col, field in request.column_mapping.items():
+        if field == "title":
+            continue
+        value = (row.get(csv_col) or "").strip()
+        if not value:
+            continue
+        converted, error = _coerce_import_value(field, value, request)
+        if error:
+            errors.append(error)
+            continue
+        if converted is not None:
+            data[field] = converted
+    return WorkItem(**data), errors
 
 
 @router.post("/csv/preview", response_model=CSVImportPreview)
@@ -64,10 +147,7 @@ async def csv_import_preview(
     if not file.filename or not file.filename.endswith((".csv", ".tsv")):
         raise HTTPException(status_code=400, detail="仅支持 CSV/TSV 文件")
 
-    content = await file.read()
-    if len(content) > MAX_CSV_SIZE:
-        raise HTTPException(status_code=400, detail=f"文件过大 (最大 {MAX_CSV_SIZE // (1024 * 1024)}MB)")
-    headers, rows = _parse_csv(content)
+    headers, rows = await _read_csv_upload(file)
 
     if not headers:
         raise HTTPException(status_code=400, detail="CSV 文件为空或格式错误")
@@ -120,77 +200,26 @@ async def csv_import(
     await ensure_project_permission(
         db, current_user, request.project_id, PermissionResource.projects, PermissionAction.edit
     )
-    content = await file.read()
-    if len(content) > MAX_CSV_SIZE:
-        raise HTTPException(status_code=400, detail=f"文件过大 (最大 {MAX_CSV_SIZE // (1024 * 1024)}MB)")
-    headers, rows = _parse_csv(content)
+    _headers, rows = await _read_csv_upload(file)
 
-    if not request.column_mapping:
-        raise HTTPException(status_code=400, detail="请提供列映射")
-
-    # Verify title mapping exists
-    title_col = None
-    for csv_col, field in request.column_mapping.items():
-        if field == "title":
-            title_col = csv_col
-            break
-
-    if not title_col:
-        raise HTTPException(status_code=400, detail="必须有 'title' 列的映射")
+    title_col = _title_column(request)
 
     created = 0
     skipped = 0
     errors: list[str] = []
 
-    # Get valid enum values
-    valid_types = {e.value for e in WorkItemType}
-    valid_statuses = {e.value for e in WorkItemStatus}
-    valid_priorities = {e.value for e in WorkItemPriority}
-
     for idx, row in enumerate(rows, start=2):  # start=2 because row 1 is header
         try:
-            title = (row.get(title_col) or "").strip()
-            if not title:
+            work_item, row_errors = _work_item_from_csv_row(
+                row, title_col, request, current_user.id
+            )
+            if work_item is None:
                 skipped += 1
-                errors.append(f"第 {idx} 行: 标题为空，已跳过")
+                errors.append(f"第 {idx} 行: {row_errors[0]}")
                 continue
-
-            work_item_data = {
-                "title": title,
-                "project_id": request.project_id,
-                "reporter_id": current_user.id,
-            }
-
-            for csv_col, field in request.column_mapping.items():
-                if field == "title":
-                    continue
-                value = (row.get(csv_col) or "").strip()
-                if not value:
-                    continue
-
-                if field == "type":
-                    work_item_data["type"] = value if value in valid_types else request.default_type
-                elif field == "status":
-                    work_item_data["status"] = value if value in valid_statuses else request.default_status
-                elif field == "priority":
-                    work_item_data["priority"] = value if value in valid_priorities else request.default_priority
-                elif field in ("original_estimate", "remaining_estimate"):
-                    try:
-                        work_item_data[field] = float(value)
-                    except ValueError:
-                        errors.append(f"第 {idx} 行: {field} 值 '{value}' 不是有效数字")
-                elif field in ("due_date", "start_date"):
-                    try:
-                        work_item_data[field] = date.fromisoformat(value)
-                    except ValueError:
-                        errors.append(f"第 {idx} 行: {field} 日期格式无效 '{value}'")
-                elif field in VALID_FIELDS:
-                    work_item_data[field] = value
-
-            wi = WorkItem(**work_item_data)
-            db.add(wi)
+            errors.extend(f"第 {idx} 行: {error}" for error in row_errors)
+            db.add(work_item)
             created += 1
-
         except Exception as e:
             skipped += 1
             errors.append(f"第 {idx} 行: {str(e)}")
@@ -202,6 +231,121 @@ async def csv_import(
         created=created,
         skipped=skipped,
         errors=errors[:50],  # Limit error messages
+    )
+
+
+def _title_column(request: CSVImportRequest) -> str:
+    """Resolve the mapped title column or fail the import."""
+    if not request.column_mapping:
+        raise HTTPException(status_code=400, detail="请提供列映射")
+    for csv_col, field in request.column_mapping.items():
+        if field == "title":
+            return csv_col
+    raise HTTPException(status_code=400, detail="必须有 'title' 列的映射")
+
+
+EXPORT_HEADERS = [
+    "ID", "Title", "Type", "Status", "Priority", "Description",
+    "Acceptance Criteria", "Start Date", "Due Date",
+    "Original Estimate", "Remaining Estimate", "Completion %",
+    "Tags", "Created At", "Updated At",
+]
+
+
+async def _load_export_custom_fields(
+    db: AsyncSession, project_id: uuid.UUID
+) -> list[CustomField]:
+    result = await db.execute(
+        select(CustomField)
+        .where(CustomField.project_id == project_id)
+        .order_by(CustomField.sort_order)
+    )
+    return list(result.scalars().all())
+
+
+async def _load_custom_field_values(
+    db: AsyncSession, items: list[WorkItem], custom_fields: list[CustomField]
+) -> dict[uuid.UUID, dict[uuid.UUID, CustomFieldValue]]:
+    """Batch-load all custom field values in one query to avoid an N+1."""
+    if not custom_fields or not items:
+        return {}
+    item_ids = [wi.id for wi in items]
+    all_values = (
+        await db.execute(
+            select(CustomFieldValue).where(CustomFieldValue.work_item_id.in_(item_ids))
+        )
+    ).scalars().all()
+    by_item: dict[uuid.UUID, dict[uuid.UUID, CustomFieldValue]] = {}
+    for value in all_values:
+        by_item.setdefault(value.work_item_id, {})[value.field_id] = value
+    return by_item
+
+
+def _custom_field_cell(value: CustomFieldValue) -> str:
+    return (
+        value.value_text
+        or str(value.value_number or "")
+        or str(value.value_date or "")
+        or str(value.value_json or "")
+    )
+
+
+def _work_item_row(
+    wi: WorkItem,
+    custom_fields: list[CustomField],
+    values_by_item: dict[uuid.UUID, dict[uuid.UUID, CustomFieldValue]],
+) -> list[str]:
+    row = [
+        str(wi.id),
+        wi.title,
+        wi.type,
+        wi.status,
+        wi.priority,
+        wi.description or "",
+        wi.acceptance_criteria or "",
+        str(wi.start_date) if wi.start_date else "",
+        str(wi.due_date) if wi.due_date else "",
+        str(wi.original_estimate) if wi.original_estimate else "",
+        str(wi.remaining_estimate) if wi.remaining_estimate else "",
+        str(wi.completion_percentage),
+        wi.tags or "",
+        str(wi.created_at),
+        str(wi.updated_at),
+    ]
+    if custom_fields:
+        item_values = values_by_item.get(wi.id, {})
+        for cf in custom_fields:
+            cfv = item_values.get(cf.id)
+            row.append(_custom_field_cell(cfv) if cfv else "")
+    return row
+
+
+async def _export_work_items_csv(
+    db: AsyncSession, project_id: uuid.UUID, include_custom_fields: bool
+) -> StreamingResponse:
+    result = await db.execute(
+        select(WorkItem)
+        .where(WorkItem.project_id == project_id)
+        .order_by(WorkItem.created_at)
+    )
+    items = list(result.scalars().all())
+
+    custom_fields = await _load_export_custom_fields(db, project_id) if include_custom_fields else []
+    headers = list(EXPORT_HEADERS) + [cf.name for cf in custom_fields]
+    values_by_item = await _load_custom_field_values(db, items, custom_fields)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(headers)
+    for wi in items:
+        writer.writerow(_work_item_row(wi, custom_fields, values_by_item))
+    output.seek(0)
+    filename = f"work_items_{project_id}_{datetime.now().strftime('%Y%m%d')}.csv"
+
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -218,94 +362,7 @@ async def csv_export(
         db, current_user, project_id, PermissionResource.projects, PermissionAction.view
     )
     if entity_type == "work_item":
-        result = await db.execute(
-            select(WorkItem)
-            .where(WorkItem.project_id == project_id)
-            .order_by(WorkItem.created_at)
-        )
-        items = result.scalars().all()
-
-        # Standard columns
-        headers = [
-            "ID", "Title", "Type", "Status", "Priority", "Description",
-            "Acceptance Criteria", "Start Date", "Due Date",
-            "Original Estimate", "Remaining Estimate", "Completion %",
-            "Tags", "Created At", "Updated At",
-        ]
-
-        # Add custom field columns
-        custom_fields: list[CustomField] = []
-        if include_custom_fields:
-            cf_result = await db.execute(
-                select(CustomField)
-                .where(CustomField.project_id == project_id)
-                .order_by(CustomField.sort_order)
-            )
-            custom_fields = list(cf_result.scalars().all())
-            headers.extend([cf.name for cf in custom_fields])
-
-        # Build rows
-        output = io.StringIO()
-        writer = csv.writer(output)
-        writer.writerow(headers)
-
-        # Batch-load all custom field values for these items in one query to
-        # avoid an N+1 (one SELECT per work item) inside the row loop.
-        cfv_by_item: dict[str, dict] = {}
-        if custom_fields and items:
-            item_ids = [wi.id for wi in items]
-            all_cfv = (
-                await db.execute(
-                    select(CustomFieldValue).where(
-                        CustomFieldValue.work_item_id.in_(item_ids)
-                    )
-                )
-            ).scalars().all()
-            for v in all_cfv:
-                cfv_by_item.setdefault(v.work_item_id, {})[v.field_id] = v
-
-        for wi in items:
-            row = [
-                str(wi.id),
-                wi.title,
-                wi.type,
-                wi.status,
-                wi.priority,
-                wi.description or "",
-                wi.acceptance_criteria or "",
-                str(wi.start_date) if wi.start_date else "",
-                str(wi.due_date) if wi.due_date else "",
-                str(wi.original_estimate) if wi.original_estimate else "",
-                str(wi.remaining_estimate) if wi.remaining_estimate else "",
-                str(wi.completion_percentage),
-                wi.tags or "",
-                str(wi.created_at),
-                str(wi.updated_at),
-            ]
-
-            # Custom field values
-            if custom_fields:
-                cfv_map = cfv_by_item.get(wi.id, {})
-
-                for cf in custom_fields:
-                    cfv = cfv_map.get(cf.id)
-                    if cfv:
-                        val = cfv.value_text or str(cfv.value_number or "") or str(cfv.value_date or "") or str(cfv.value_json or "")
-                        row.append(val)
-                    else:
-                        row.append("")
-
-            writer.writerow(row)
-
-        output.seek(0)
-        filename = f"work_items_{project_id}_{datetime.now().strftime('%Y%m%d')}.csv"
-
-        return StreamingResponse(
-            iter([output.getvalue()]),
-            media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
-
+        return await _export_work_items_csv(db, project_id, include_custom_fields)
     raise HTTPException(status_code=400, detail=f"不支持的导出类型: {entity_type}")
 
 

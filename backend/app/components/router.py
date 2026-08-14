@@ -1,9 +1,11 @@
 """Components router: CRUD for project components and work item linkage."""
 
 import uuid
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, func, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.components.schemas import (
@@ -59,7 +61,10 @@ async def list_components(
         .where(WorkItemComponent.component_id.in_([c.id for c in components]))
         .group_by(WorkItemComponent.component_id)
     )
-    counts = dict(counts_result.all())
+    counts: dict[uuid.UUID, int] = {
+        component_id: int(count)
+        for component_id, count in counts_result.all()
+    }
 
     return [_to_response(c, counts.get(c.id, 0)) for c in components]
 
@@ -271,11 +276,11 @@ async def remove_work_item_component(
     await ensure_project_permission(
         db, current_user, wi.project_id, PermissionResource.projects, PermissionAction.edit
     )
-    result = await db.execute(
+    result = cast(CursorResult[Any], await db.execute(
         delete(WorkItemComponent).where(
             WorkItemComponent.work_item_id == work_item_id,
             WorkItemComponent.component_id == component_id,
         )
-    )
+    ))
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="工作项未关联此组件")

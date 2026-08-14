@@ -6,9 +6,115 @@
 
 ## 1. 生产环境部署方案
 
-### 数据库配置
+### 1.1 Docker Compose 部署（推荐）
 
-生产环境建议使用 PostgreSQL，修改 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/config.yaml`：
+仓库根目录提供 `compose.yaml`，包含三个服务：
+
+| 服务 | 说明 |
+|------|------|
+| `postgres` | PostgreSQL 17，数据存于 `postgres-data` 卷 |
+| `backend` | FastAPI + uvicorn，启动时自动执行 `alembic upgrade head` |
+| `frontend` | nginx 托管构建产物并反代 `/api`，对外暴露 `${RDTOOLS_PORT:-8080}` |
+
+#### 步骤 1：准备 `.env`
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env`，用随机值替换三个密钥（缺一不可，compose 启动时会校验）：
+
+```bash
+openssl rand -hex 32   # 分别生成 POSTGRES_PASSWORD、RDTOOLS_APP_SECRET_KEY、RDTOOLS_JWT_SECRET
+```
+
+其他可选变量：
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `RDTOOLS_PORT` | `8080` | 宿主机对外端口 |
+| `RDTOOLS_PUBLIC_ORIGIN` | `http://127.0.0.1:8080` | 浏览器访问来源，用于 CORS；反向代理部署时改为 `https://<域名>` |
+| `WEB_CONCURRENCY` | `2` | uvicorn worker 数 |
+| `FORWARDED_ALLOW_IPS` | `172.16.0.0/12` | 信任的反向代理来源网段 |
+
+#### 步骤 2：构建并启动
+
+```bash
+docker compose up -d --build
+docker compose ps        # 三个服务均应为 healthy
+```
+
+健康检查端点：
+
+```bash
+curl http://127.0.0.1:8080/healthz               # 前端 nginx
+curl http://127.0.0.1:8000/health/readiness      # 后端（宿主机直连需自行端口转发）
+```
+
+#### 步骤 3：创建首个用户
+
+生产模式强制关闭公开注册（`auth.allow_registration=false`）。登录方式二选一：
+
+- **OAuth 登录**：配置 Microsoft / GitHub / OIDC 后（见第 3 节），首次 OAuth 登录会自动创建用户；
+- **密码登录**：用引导脚本创建首个管理员：
+
+```bash
+docker compose exec backend python scripts/create_admin_user.py create \
+  --username admin --email admin@example.com \
+  --password '<符合策略的强密码>' --role admin
+```
+
+> 密码策略与注册接口一致（长度、复杂度校验），不符合时脚本会报错。
+> 已有用户提权：`docker compose exec backend python scripts/create_admin_user.py promote --username <用户名>`
+
+其余成员由管理员在系统内创建，或配置 OAuth 后自助登录。
+
+#### 步骤 4：配置 AI Provider（可选但推荐）
+
+镜像内置 `config.yaml` 默认值；生产环境通过环境变量注入密钥。在 `compose.yaml` 的 `backend.environment` 中追加（或写入 `.env` 后引用）：
+
+```yaml
+RDTOOLS_AI__DEFAULT_PROVIDER: openai
+RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE: "https://api.openai.com/v1"
+RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY: ${RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY}
+RDTOOLS_AI__PROVIDERS__OPENAI__MODEL: "gpt-5.4"
+```
+
+修改后 `docker compose up -d backend` 重启后端生效。AI 功能（用例草稿、排期建议等）在未配置 Provider 时会返回错误提示，不影响其余功能。
+
+#### 升级
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+后端容器启动时自动执行数据库迁移，无需手动运行 alembic。升级前建议先备份（见下）。
+
+#### 备份
+
+```bash
+# 数据库
+docker compose exec postgres pg_dump -U rdtools rdtools > backup_$(date +%F).sql
+
+# 附件（uploads 卷）
+docker run --rm -v rdtools_uploads:/data -v "$PWD":/backup alpine \
+  tar czf /backup/uploads_$(date +%F).tar.gz -C /data .
+```
+
+恢复数据库：`docker compose exec -T postgres psql -U rdtools rdtools < backup_xxx.sql`
+
+#### 日志与排查
+
+```bash
+docker compose logs -f backend     # 生产模式输出 JSON 日志
+docker compose ps                  # 健康状态
+docker compose restart backend
+```
+
+### 1.2 裸机部署（数据库配置）
+
+生产环境建议使用 PostgreSQL，修改 `backend/config.yaml`：
 
 ```yaml
 database:
@@ -25,7 +131,7 @@ url: "postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtools"
 确保 PostgreSQL 用户已创建，且数据库存在。随后执行迁移：
 
 ```bash
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools/backend
+cd backend
 alembic upgrade head
 ```
 
@@ -33,7 +139,7 @@ alembic upgrade head
 
 ## 2. 配置详解
 
-以下所有配置项均定义于 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/config.yaml`，其数据结构对应 `backend/app/core/config.py`。
+以下所有配置项均定义于 `backend/config.yaml`，其数据结构对应 `backend/app/core/config.py`。
 
 ### 2.1 AppConfig（应用基础配置）
 
@@ -173,7 +279,7 @@ ai:
 ```yaml
 storage:
   backend: local
-  local_path: "/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/uploads"
+  local_path: "backend/uploads"
   max_file_size_mb: 50
   allowed_types:
     - "image/png"
@@ -203,20 +309,20 @@ storage:
 RDTools 支持通过环境变量覆盖 YAML 配置。规则为：
 
 ```
-RDTOOLS__section__key=value
+RDTOOLS_<SECTION>__<KEY>=value
 ```
 
-使用双下划线 `__` 作为嵌套分隔符。
+前缀 `RDTOOLS_` 后接配置段名，嵌套层级用双下划线 `__` 分隔（段名与键名大小写与 `config.yaml` 一致）。
 
 ### 示例
 
 | 环境变量 | 说明 |
 |----------|------|
-| `RDTOOLS__app__debug=false` | 关闭调试模式 |
-| `RDTOOLS__database__url=postgresql+asyncpg://user:pass@host/db` | 设置数据库连接 |
-| `RDTOOLS__auth__jwt_secret=my-secret-key` | 设置 JWT 密钥 |
-| `RDTOOLS__ai__default_provider=anthropic` | 切换默认 AI 提供商 |
-| `RDTOOLS__ai__providers__openai__api_key=sk-xxx` | 设置 OpenAI API 密钥 |
+| `RDTOOLS_APP__DEBUG=false` | 关闭调试模式 |
+| `RDTOOLS_DATABASE__URL=postgresql+asyncpg://user:pass@host/db` | 设置数据库连接 |
+| `RDTOOLS_AUTH__JWT_SECRET=my-secret-key` | 设置 JWT 密钥 |
+| `RDTOOLS_AI__DEFAULT_PROVIDER=anthropic` | 切换默认 AI 提供商 |
+| `RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY=sk-xxx` | 设置 OpenAI API 密钥 |
 
 环境变量优先级高于 `config.yaml` 中的配置值。
 
@@ -224,7 +330,7 @@ RDTOOLS__section__key=value
 
 ## 7. Alembic 操作
 
-所有 Alembic 命令均在 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend` 目录下执行。
+所有 Alembic 命令均在 `backend` 目录下执行。
 
 | 命令 | 作用 |
 |------|------|
@@ -262,7 +368,7 @@ app:
 
 **解决**：确认虚拟环境已激活：
 ```bash
-source /Users/woyin/Documents/DevelopmentRepository/RDTools/backend/.venv/bin/activate
+source backend/.venv/bin/activate
 ```
 
 ### 9.2 数据库连接失败

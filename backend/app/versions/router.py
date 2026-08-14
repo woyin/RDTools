@@ -2,9 +2,11 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -338,12 +340,12 @@ async def remove_work_item_version(
     current_user: User = Depends(get_current_user),
 ):
     """Unlink a version from a work item."""
-    result = await db.execute(
+    result = cast(CursorResult[Any], await db.execute(
         delete(WorkItemVersion).where(
             WorkItemVersion.id == link_id,
             WorkItemVersion.work_item_id == work_item_id,
         )
-    )
+    ))
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="工作项未关联此版本")
 

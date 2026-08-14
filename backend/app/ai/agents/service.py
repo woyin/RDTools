@@ -37,11 +37,11 @@ from app.models.user import User
 logger = get_logger("app.ai.agents.service")
 
 
-def _event_payload(event: dict) -> dict:
+def _event_payload(event: dict[str, object]) -> dict[str, object]:
     """Convert a runtime event into a JSON-safe dict for SSE broadcast."""
     etype = event.get("type")
     step = event.get("step")
-    if step is not None:
+    if isinstance(step, AgentStep):
         return {
             "type": etype,
             "step": {
@@ -127,7 +127,7 @@ class AgentService:
             from app.events.service import event_service
             channel = str(run.id)
             final_answer = ""
-            final_status = ModelStatus.failed.value
+            final_status = ModelStatus.failed
             async for event in runtime.run_events(
                 goal=goal, context=context, on_step=_persist
             ):
@@ -135,11 +135,12 @@ class AgentService:
                 # Broadcast a JSON-safe copy to SSE subscribers.
                 payload = _event_payload(event)
                 await event_service.broadcast(channel, payload)
-                if etype == "step" and event.get("final"):
-                    final_answer = (event.get("step").observation or "") if event.get("step") else ""
-                    final_status = ModelStatus.completed.value
+                event_step = event.get("step")
+                if etype == "step" and event.get("final") and isinstance(event_step, AgentStep):
+                    final_answer = event_step.observation or ""
+                    final_status = ModelStatus.completed
                 elif etype == "step_budget_exhausted":
-                    final_status = ModelStatus.failed.value
+                    final_status = ModelStatus.failed
                     final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value
             run.answer = final_answer
@@ -242,6 +243,107 @@ class AgentService:
         loop.create_task(_bg())
         return run
 
+    async def _resolve_agent_workspace(self, service: AIService, caught: ApprovalRequired) -> str | None:
+        """ADR-0002: resolve the sandbox workspace for a paused run.
+
+        Prefers the in-memory workspace cache populated by earlier
+        read/coding tool calls; falls back to resolving from the project_id.
+        """
+        from app.ai.agents.code_tools import _WORKSPACE_ATTR
+
+        cache = getattr(service, _WORKSPACE_ATTR, None)
+        if cache:
+            for (_kind, _pid), ws_path in cache.items():
+                return str(ws_path)
+        project_id = caught.arguments.get("project_id")
+        if not project_id:
+            return None
+        try:
+            from app.ai.agents.code_tools import (
+                _resolve_project_workspace as _resolve,
+            )
+            return str(await _resolve(service, project_id))
+        except Exception:  # noqa: BLE001
+            return None
+
+    async def _pending_change_payload(self, workspace_path: str) -> dict[str, object]:
+        """Capture the sandbox diff so the approval page can show the changes
+        the agent is asking to turn into a PR."""
+        from app.ai.agents.code_tools import _git
+
+        _rc, status_out, _ = await _git(["status", "--porcelain"], cwd=workspace_path)
+        # Stage everything so untracked files appear in the diff too.
+        # This is idempotent: open_pr re-stages before committing.
+        await _git(["add", "-A"], cwd=workspace_path)
+        _rc, diff_out, _ = await _git(
+            ["diff", "--cached", "--no-color"], cwd=workspace_path
+        )
+        return {
+            "changed_files": [line for line in status_out.splitlines() if line.strip()],
+            "diff": diff_out[:20000],
+        }
+
+    def _approval_payload(self, caught: ApprovalRequired, workspace_path: str | None) -> dict:
+        payload: dict = {
+            "tool": caught.tool.name,
+            "arguments": caught.arguments,
+            "thought": caught.step.thought,
+        }
+        # ADR-0001 Branch F (Q3a): merge structured findings from the
+        # injected review_diff pass (carried on ApprovalRequired) into
+        # the payload so the Approvals UI can render a Findings panel.
+        if getattr(caught, "extra_payload", None):
+            payload.update(caught.extra_payload)
+        return payload
+
+    async def _pause_for_approval(
+        self,
+        *,
+        run: AgentRun,
+        service: AIService,
+        caught: ApprovalRequired,
+        project_id: uuid.UUID | None,
+        user: User,
+        channel: str,
+    ) -> None:
+        """ADR-0002: create the ApprovalRequest and pause the run."""
+        from app.events.service import event_service
+
+        workspace_path = await self._resolve_agent_workspace(service, caught)
+        payload = self._approval_payload(caught, workspace_path)
+        if workspace_path:
+            payload.update(await self._pending_change_payload(workspace_path))
+        approval = ApprovalRequest(
+            project_id=project_id,
+            entity_type="custom",
+            entity_id=run.id,
+            title=f"Agent 审批: 调用 {caught.tool.name}",
+            description=(
+                f"工具: {caught.tool.name}\n"
+                f"参数: {json.dumps(caught.arguments, ensure_ascii=False)}\n"
+                f"推理: {caught.step.thought}"
+            ),
+            payload_json=json.dumps(payload, ensure_ascii=False),
+            status=ApprovalStatus.pending.value,
+            requester_id=user.id,
+            ai_review=caught.step.thought,
+        )
+        self.db.add(approval)
+        await self.db.flush()
+        run.status = ModelStatus.awaiting_approval.value
+        run.approval_request_id = approval.id
+        if workspace_path is not None:
+            run.workspace_path = workspace_path
+        run.answer = (
+            f"Agent 在调用工具 '{caught.tool.name}' 前暂停，已创建审批请求，"
+            f"等待人工审批 (approval_id={approval.id})。"
+        )
+        await event_service.broadcast(channel, {
+            "type": "approval_required",
+            "tool": caught.tool.name,
+            "approval_request_id": str(approval.id),
+        })
+
     async def _drive_existing_run(
         self,
         *,
@@ -279,100 +381,33 @@ class AgentService:
 
         try:
             final_answer = ""
-            final_status = ModelStatus.failed.value
+            final_status = ModelStatus.failed
             async for event in runtime.run_events(
                 goal=goal, context=context, on_step=_persist
             ):
                 await event_service.broadcast(channel, _event_payload(event))
-                if event.get("type") == "step" and event.get("final"):
-                    final_answer = (event.get("step").observation or "") if event.get("step") else ""
-                    final_status = ModelStatus.completed.value
+                event_step = event.get("step")
+                if (
+                    event.get("type") == "step"
+                    and event.get("final")
+                    and isinstance(event_step, AgentStep)
+                ):
+                    final_answer = event_step.observation or ""
+                    final_status = ModelStatus.completed
                 elif event.get("type") == "step_budget_exhausted":
-                    final_status = ModelStatus.failed.value
+                    final_status = ModelStatus.failed
                     final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value
             run.answer = final_answer
         except ApprovalRequired as caught:
-            # ADR-0002: persist the workspace path on the run and link the
-            # approval back to this run so decide_approval can resume it.
-            # The workspace already exists in the per-service cache from the
-            # prior drive_coding_agent / read-primitive calls in this loop.
-            from app.ai.agents.code_tools import _WORKSPACE_ATTR, _git
-            workspace_path: str | None = None
-            cache = getattr(service, _WORKSPACE_ATTR, None)
-            if cache:
-                for (_kind, _pid), ws_path in cache.items():
-                    workspace_path = str(ws_path)
-                    break
-            # Capture the current sandbox diff so the approval page can show
-            # the reviewer what changes the agent is asking to turn into a PR.
-            # If the in-memory cache is empty (no prior read/coding tool ran),
-            # resolve the workspace from the project_id directly.
-            if workspace_path is None:
-                _pid = caught.arguments.get("project_id")
-                if _pid:
-                    try:
-                        from app.ai.agents.code_tools import (
-                            _resolve_project_workspace as _resolve,
-                        )
-                        _resolved = await _resolve(service, _pid)
-                        workspace_path = str(_resolved)
-                    except Exception:  # noqa: BLE001
-                        pass
-            payload: dict = {
-                "tool": caught.tool.name,
-                "arguments": caught.arguments,
-                "thought": caught.step.thought,
-            }
-            # ADR-0001 Branch F (Q3a): merge structured findings from the
-            # injected review_diff pass (carried on ApprovalRequired) into
-            # the payload so the Approvals UI can render a Findings panel.
-            if getattr(caught, "extra_payload", None):
-                payload.update(caught.extra_payload)
-            if workspace_path:
-                _rc, status_out, _ = await _git(
-                    ["status", "--porcelain"], cwd=workspace_path
-                )
-                # Stage everything so untracked files appear in the diff too.
-                # This is idempotent: open_pr re-stages before committing.
-                await _git(["add", "-A"], cwd=workspace_path)
-                _rc, diff_out, _ = await _git(
-                    ["diff", "--cached", "--no-color"], cwd=workspace_path
-                )
-                payload["changed_files"] = [
-                    line for line in status_out.splitlines() if line.strip()
-                ]
-                payload["diff"] = diff_out[:20000]
-            approval = ApprovalRequest(
+            await self._pause_for_approval(
+                run=run,
+                service=service,
+                caught=caught,
                 project_id=project_id,
-                entity_type="custom",
-                entity_id=run.id,
-                title=f"Agent 审批: 调用 {caught.tool.name}",
-                description=(
-                    f"工具: {caught.tool.name}\n"
-                    f"参数: {json.dumps(caught.arguments, ensure_ascii=False)}\n"
-                    f"推理: {caught.step.thought}"
-                ),
-                payload_json=json.dumps(payload, ensure_ascii=False),
-                status=ApprovalStatus.pending.value,
-                requester_id=user.id,
-                ai_review=caught.step.thought,
+                user=user,
+                channel=channel,
             )
-            self.db.add(approval)
-            await self.db.flush()
-            run.status = ModelStatus.awaiting_approval.value
-            run.approval_request_id = approval.id
-            if workspace_path is not None:
-                run.workspace_path = workspace_path
-            run.answer = (
-                f"Agent 在调用工具 '{caught.tool.name}' 前暂停，已创建审批请求，"
-                f"等待人工审批 (approval_id={approval.id})。"
-            )
-            await event_service.broadcast(channel, {
-                "type": "approval_required",
-                "tool": caught.tool.name,
-                "approval_request_id": str(approval.id),
-            })
         except Exception as exc:  # noqa: BLE001
             # ADR-0002: classify into a stable error_code + Chinese message.
             classified = classify_exception(exc)
