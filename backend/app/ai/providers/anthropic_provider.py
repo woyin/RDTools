@@ -20,6 +20,36 @@ from app.core.observability.metrics import metrics_collector
 logger = get_logger("app.ai.providers.anthropic")
 
 
+def _chunk_text(line: str) -> str | None:
+    """Extract the text delta from one SSE line; None when not a delta."""
+    if not line.startswith("data: "):
+        return None
+    payload = line[6:]
+    if not payload or payload == "[DONE]":
+        return None
+    try:
+        chunk = json.loads(payload)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if chunk.get("type") != "content_block_delta":
+        return None
+    return chunk.get("delta", {}).get("text", "")
+
+
+def _split_messages(
+    messages: list[dict[str, str]],
+) -> tuple[str, list[dict[str, str]]]:
+    """Separate system content from the chat messages."""
+    system_content = ""
+    chat_messages = []
+    for msg in messages:
+        if msg["role"] == "system":
+            system_content += msg["content"] + "\n"
+        else:
+            chat_messages.append(msg)
+    return system_content, chat_messages
+
+
 class AnthropicProvider(AIProvider):
     """Anthropic Claude provider via REST API.
 
@@ -99,17 +129,10 @@ class AnthropicProvider(AIProvider):
         self, messages: list[dict[str, str]], **kwargs
     ) -> AsyncGenerator[str, None]:
         """Stream the assistant's response text chunk by chunk via SSE."""
-        system_content = ""
-        chat_messages = []
-        for msg in messages:
-            if msg["role"] == "system":
-                system_content += msg["content"] + "\n"
-            else:
-                chat_messages.append(msg)
+        system_content, chat_messages = _split_messages(messages)
 
-        model = kwargs.get("model", self.model)
         body: dict = {
-            "model": model,
+            "model": kwargs.get("model", self.model),
             "max_tokens": kwargs.get("max_tokens", 4096),
             "messages": chat_messages,
             "temperature": kwargs.get("temperature", 0.7),
@@ -129,20 +152,9 @@ class AnthropicProvider(AIProvider):
                 ) as resp:
                     resp.raise_for_status()
                     async for line in resp.aiter_lines():
-                        if not line.startswith("data: "):
-                            continue
-                        payload = line[6:]
-                        if not payload or payload == "[DONE]":
-                            continue
-                        try:
-                            chunk = json.loads(payload)
-                        except (json.JSONDecodeError, ValueError):
-                            continue
-                        # content_block_delta events carry text in delta.text
-                        if chunk.get("type") == "content_block_delta":
-                            text = chunk.get("delta", {}).get("text", "")
-                            if text:
-                                yield text
+                        text = _chunk_text(line)
+                        if text:
+                            yield text
             metrics_collector.ai_requests_total.inc(
                 provider="anthropic", operation="stream_completion", status="success",
             )

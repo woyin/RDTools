@@ -58,6 +58,23 @@ class EmbeddingService:
             return 0.0
         return dot / (norm_a * norm_b)
 
+    async def _score_candidate(self, candidate: dict, query_emb: list[float], query_norm: float) -> None:
+        """Compute and store the semantic score for one candidate."""
+        text = candidate.get("text") or candidate.get("title", "")
+        if not text:
+            candidate["semantic_score"] = 0.0
+            return
+        try:
+            cand_emb = await self.generate_embedding(text)
+            dot = sum(x * y for x, y in zip(query_emb, cand_emb))
+            cand_norm = sum(y * y for y in cand_emb) ** 0.5
+            candidate["semantic_score"] = (
+                dot / (query_norm * cand_norm)
+                if query_norm and cand_norm else 0.0
+            )
+        except NotImplementedError:
+            candidate["semantic_score"] = 0.0
+
     async def rank_by_similarity(
         self, query: str, candidates: list[dict], top_k: int = 20
     ) -> list[dict]:
@@ -71,20 +88,7 @@ class EmbeddingService:
         # Precompute the query norm once; it is reused for every candidate.
         query_norm = sum(x * x for x in query_emb) ** 0.5
         for c in candidates:
-            text = c.get("text") or c.get("title", "")
-            if not text:
-                c["semantic_score"] = 0.0
-                continue
-            try:
-                cand_emb = await self.generate_embedding(text)
-                dot = sum(x * y for x, y in zip(query_emb, cand_emb))
-                cand_norm = sum(y * y for y in cand_emb) ** 0.5
-                c["semantic_score"] = (
-                    dot / (query_norm * cand_norm)
-                    if query_norm and cand_norm else 0.0
-                )
-            except NotImplementedError:
-                c["semantic_score"] = 0.0
+            await self._score_candidate(c, query_emb, query_norm)
 
         candidates.sort(key=lambda x: x["semantic_score"], reverse=True)
         return candidates[:top_k]

@@ -67,10 +67,7 @@ async def _resolve_project_key(
 
     import re
 
-    tokens = [t for t in re.split(r"[\s\-_/]+", name.strip()) if t]
-    base = "".join(t[0] for t in tokens).upper()[:4] if tokens else "PRJ"
-    if not base:
-        base = "PRJ"
+    base = _derive_key_base(name)
 
     rows = await db.execute(
         select(Project.key).where(Project.key.like(f"{base}%"))
@@ -82,6 +79,15 @@ async def _resolve_project_key(
     while f"{base}{n}" in used:
         n += 1
     return f"{base}{n}"
+
+
+def _derive_key_base(name: str) -> str:
+    """Derive the base key from a project name ("Supply Chain" -> "SCM")."""
+    import re
+
+    tokens = [t for t in re.split(r"[\s\-_/]+", name.strip()) if t]
+    base = "".join(t[0] for t in tokens).upper()[:4] if tokens else "PRJ"
+    return base or "PRJ"
 
 
 # Allowed status transitions for a project.

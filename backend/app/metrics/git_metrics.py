@@ -41,6 +41,29 @@ class GitMetricsCalculator:
             "pull_requests": pr_throughput,
         }
 
+    @staticmethod
+    def _consume_pr_event(
+        event: IntegrationEvent,
+        pr_opened: dict[str, datetime],
+        review_durations: list[float],
+    ) -> None:
+        """Fold one PR event into the open/merge timeline."""
+        try:
+            payload = json.loads(event.payload) if event.payload else {}
+        except (json.JSONDecodeError, TypeError):
+            payload = {}
+
+        pr_id = payload.get("pr_number") or event.external_id or ""
+        if event.event_type == IntegrationEventType.pull_request.value:
+            action = payload.get("action", "")
+            if action in ("opened", "reopened") and pr_id:
+                pr_opened[pr_id] = event.created_at
+        elif event.event_type == IntegrationEventType.pull_request_merge.value:
+            if pr_id and pr_id in pr_opened:
+                duration = (event.created_at - pr_opened[pr_id]).total_seconds() / 3600
+                review_durations.append(duration)
+                del pr_opened[pr_id]
+
     async def _code_review_metrics(
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
@@ -50,18 +73,16 @@ class GitMetricsCalculator:
         duration is computed from the event payloads' timestamps.
         """
         cutoff = datetime.now(UTC) - timedelta(days=days)
-
-        # Get all integrations for this project that are Git-type
-        integ_stmt = select(Integration.id).where(
-            and_(
-                Integration.project_id == project_id,
-                Integration.integration_type.in_(["github", "gitlab"]),
-                Integration.enabled.is_(True),
+        integ_result = await self.db.execute(
+            select(Integration.id).where(
+                and_(
+                    Integration.project_id == project_id,
+                    Integration.integration_type.in_(["github", "gitlab"]),
+                    Integration.enabled.is_(True),
+                )
             )
         )
-        integ_result = await self.db.execute(integ_stmt)
         integration_ids = [r for r in integ_result.scalars().all()]
-
         if not integration_ids:
             return {
                 "avg_review_hours": None,
@@ -69,8 +90,7 @@ class GitMetricsCalculator:
                 "summary": None,
             }
 
-        # Fetch PR events
-        stmt = (
+        result = await self.db.execute(
             select(IntegrationEvent)
             .where(
                 and_(
@@ -84,30 +104,12 @@ class GitMetricsCalculator:
             )
             .order_by(IntegrationEvent.created_at)
         )
-        result = await self.db.execute(stmt)
         events = result.scalars().all()
 
-        # Build PR timeline: open_time -> merge_time
         pr_opened: dict[str, datetime] = {}
         review_durations: list[float] = []
-
         for event in events:
-            try:
-                payload = json.loads(event.payload) if event.payload else {}
-            except (json.JSONDecodeError, TypeError):
-                payload = {}
-
-            pr_id = payload.get("pr_number") or event.external_id or ""
-
-            if event.event_type == IntegrationEventType.pull_request.value:
-                action = payload.get("action", "")
-                if action in ("opened", "reopened") and pr_id:
-                    pr_opened[pr_id] = event.created_at
-            elif event.event_type == IntegrationEventType.pull_request_merge.value:
-                if pr_id and pr_id in pr_opened:
-                    duration = (event.created_at - pr_opened[pr_id]).total_seconds() / 3600
-                    review_durations.append(duration)
-                    del pr_opened[pr_id]
+            self._consume_pr_event(event, pr_opened, review_durations)
 
         summary = stats_summary(review_durations)
         return {
@@ -119,26 +121,49 @@ class GitMetricsCalculator:
             "summary": summary,
         }
 
+    @staticmethod
+    def _consume_push_event(
+        event: IntegrationEvent,
+        total_commits: list[int],
+        daily: dict[str, int],
+        by_author: dict[str, int],
+    ) -> None:
+        """Fold one push event into the commit aggregates."""
+        try:
+            payload = json.loads(event.payload) if event.payload else {}
+        except (json.JSONDecodeError, TypeError):
+            payload = {}
+        commits = payload.get("commits", [])
+        if not isinstance(commits, list):
+            return
+        total_commits.append(len(commits))
+        day_key = event.created_at.strftime("%Y-%m-%d")
+        daily[day_key] += len(commits)
+        for c in commits:
+            author = c.get("author", "")
+            if isinstance(author, dict):
+                author = author.get("name", "unknown")
+            by_author[author or "unknown"] += 1
+
     async def _commit_metrics(
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
         """Measure commit frequency and contributor distribution."""
         cutoff = datetime.now(UTC) - timedelta(days=days)
-
-        integ_stmt = select(Integration.id).where(
-            and_(
-                Integration.project_id == project_id,
-                Integration.integration_type.in_(["github", "gitlab"]),
-                Integration.enabled.is_(True),
+        integ_result = await self.db.execute(
+            select(Integration.id).where(
+                and_(
+                    Integration.project_id == project_id,
+                    Integration.integration_type.in_(["github", "gitlab"]),
+                    Integration.enabled.is_(True),
+                )
             )
         )
-        integ_result = await self.db.execute(integ_stmt)
         integration_ids = list(integ_result.scalars().all())
-
         if not integration_ids:
             return {"total_commits": 0, "daily": [], "by_author": {}}
 
-        stmt = (
+        result = await self.db.execute(
             select(IntegrationEvent)
             .where(
                 and_(
@@ -149,30 +174,15 @@ class GitMetricsCalculator:
             )
             .order_by(IntegrationEvent.created_at)
         )
-        result = await self.db.execute(stmt)
         events = result.scalars().all()
 
-        total_commits = 0
+        commit_counts: list[int] = []
         daily: dict[str, int] = defaultdict(int)
         by_author: dict[str, int] = defaultdict(int)
-
         for event in events:
-            try:
-                payload = json.loads(event.payload) if event.payload else {}
-            except (json.JSONDecodeError, TypeError):
-                payload = {}
+            self._consume_push_event(event, commit_counts, daily, by_author)
 
-            commits = payload.get("commits", [])
-            if isinstance(commits, list):
-                total_commits += len(commits)
-                day_key = event.created_at.strftime("%Y-%m-%d")
-                daily[day_key] += len(commits)
-                for c in commits:
-                    author = c.get("author", "")
-                    if isinstance(author, dict):
-                        author = author.get("name", "unknown")
-                    by_author[author or "unknown"] += 1
-
+        total_commits = sum(commit_counts)
         daily_list = [{"date": k, "count": v} for k, v in sorted(daily.items())]
 
         return {

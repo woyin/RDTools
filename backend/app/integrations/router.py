@@ -209,6 +209,51 @@ async def list_integration_events(
     return result.scalars().all()
 
 
+async def _handle_git_webhook(
+    db: AsyncSession, integration: Integration, payload: dict
+) -> dict:
+    handler = GitIntegrationService()
+    event_type = payload.get("object_kind", "")
+    if "pull_request" in payload or event_type == "merge_request":
+        result = await handler.handle_pr_event(db, str(integration.id), payload)
+    else:
+        result = await handler.handle_push(db, str(integration.id), payload)
+    return {"status": "ok", "result": result}
+
+
+async def _handle_ci_webhook(
+    db: AsyncSession, integration: Integration, payload: dict
+) -> dict:
+    handler = CIIntegrationService()
+    if integration.integration_type == IntegrationType.github_actions.value:
+        build_event = handler.parse_github_actions(payload)
+    else:
+        build_event = handler.parse_jenkins(payload)
+    result = await handler.handle_build_event(db, str(integration.id), build_event)
+    return {"status": "ok", "result": result}
+
+
+async def _handle_im_webhook(
+    db: AsyncSession, integration: Integration, payload: dict
+) -> dict:
+    handler = IMIntegrationService()
+    text = handler._extract_message_text(payload, integration.integration_type)
+    command = handler.parse_im_command(text)
+    if command:
+        event = await IntegrationService.record_event(
+            db, integration.id, "im_command",
+            external_id=payload.get("event_id"),
+            payload=payload,
+        )
+        return {"status": "ok", "command": command.command, "event_id": str(event.id)}
+    await IntegrationService.record_event(
+        db, integration.id, "im_message",
+        external_id=payload.get("event_id"),
+        payload=payload,
+    )
+    return {"status": "ok", "message": "消息已记录"}
+
+
 @router.post("/webhooks/{integration_id}/{token}")
 async def receive_webhook(
     integration_id: uuid.UUID,
@@ -229,47 +274,20 @@ async def receive_webhook(
         raise HTTPException(status_code=403, detail="Webhook token 验证失败")
 
     payload = await request.json()
-    integration_type = integration.integration_type
-
-    if integration_type in (IntegrationType.github.value, IntegrationType.gitlab.value):
-        handler = GitIntegrationService()
-        event_type = payload.get("object_kind", "")
-        if "pull_request" in payload or event_type == "merge_request":
-            result = await handler.handle_pr_event(db, str(integration_id), payload)
-        else:
-            result = await handler.handle_push(db, str(integration_id), payload)
-        return {"status": "ok", "result": result}
-
-    elif integration_type in (IntegrationType.github_actions.value, IntegrationType.jenkins.value):
-        handler = CIIntegrationService()
-        if integration_type == IntegrationType.github_actions.value:
-            build_event = handler.parse_github_actions(payload)
-        else:
-            build_event = handler.parse_jenkins(payload)
-        result = await handler.handle_build_event(db, str(integration_id), build_event)
-        return {"status": "ok", "result": result}
-
-    elif integration_type in (IntegrationType.feishu.value, IntegrationType.dingtalk.value, IntegrationType.slack.value):
-        handler = IMIntegrationService()
-        text = handler._extract_message_text(payload, integration_type)
-        command = handler.parse_im_command(text)
-        if command:
-            event = await IntegrationService.record_event(
-                db, integration_id, "im_command",
-                external_id=payload.get("event_id"),
-                payload=payload,
-            )
-            return {"status": "ok", "command": command.command, "event_id": str(event.id)}
-        await IntegrationService.record_event(
-            db, integration_id, "im_message",
-            external_id=payload.get("event_id"),
-            payload=payload,
-        )
-        return {"status": "ok", "message": "消息已记录"}
-
-    else:
+    handlers = {
+        IntegrationType.github.value: _handle_git_webhook,
+        IntegrationType.gitlab.value: _handle_git_webhook,
+        IntegrationType.github_actions.value: _handle_ci_webhook,
+        IntegrationType.jenkins.value: _handle_ci_webhook,
+        IntegrationType.feishu.value: _handle_im_webhook,
+        IntegrationType.dingtalk.value: _handle_im_webhook,
+        IntegrationType.slack.value: _handle_im_webhook,
+    }
+    handler = handlers.get(integration.integration_type)
+    if handler is None:
         await IntegrationService.record_event(
             db, integration_id, "custom",
             payload=payload,
         )
         return {"status": "ok", "message": "事件已记录"}
+    return await handler(db, integration, payload)

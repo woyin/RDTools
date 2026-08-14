@@ -351,6 +351,31 @@ class CodeAgentService:
             logger.debug("rev-parse failed (not a git repo?): %s", exc)
         return None
 
+    async def _run_git(self, workspace: Path, *args: str) -> str | None:
+        """Run a read-only git command; returns stdout or None on failure."""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "git", *args, cwd=str(workspace),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            out, _ = await proc.communicate()
+            return out.decode(errors="replace") if proc.returncode == 0 else None
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("git %s failed: %s", args[0], exc)
+            return None
+
+    @staticmethod
+    def _changed_paths_from_status(name_status_output: str) -> list[str]:
+        """Extract paths from ``git diff --name-status`` lines."""
+        paths: list[str] = []
+        for line in name_status_output.splitlines():
+            if not line:
+                continue
+            parts = line.split("\t")
+            paths.append(parts[-1])
+        return paths
+
     async def _capture_changes(self, workspace: Path, base: str | None) -> tuple[str | None, list[str]]:
         """Return (unified diff of tracked changes, changed file list incl. untracked).
 
@@ -361,35 +386,18 @@ class CodeAgentService:
         listed but not diffed inline, to avoid touching the index).
         """
         try:
-            # Tracked changes: diff + name list.
-            proc = await asyncio.create_subprocess_exec(
-                "git", "diff", "--no-color", "--name-status", "--", ".",
-                cwd=str(workspace),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            diff = await self._run_git(
+                workspace, "diff", "--no-color", "--name-status", "--", "."
             )
-            out, _ = await proc.communicate()
-            diff = out.decode(errors="replace") if proc.returncode == 0 else None
-
             changed: list[str] = []
             if diff:
-                # name-status lines look like "M	path" / "A	path" / "R91	old	new".
-                for line in diff.splitlines():
-                    if not line:
-                        continue
-                    parts = line.split("	")
-                    changed.append(parts[-1])
+                changed.extend(self._changed_paths_from_status(diff))
 
-            # Untracked (new) files — without mutating the index.
-            proc2 = await asyncio.create_subprocess_exec(
-                "git", "ls-files", "--others", "--exclude-standard",
-                cwd=str(workspace),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            untracked = await self._run_git(
+                workspace, "ls-files", "--others", "--exclude-standard"
             )
-            out2, _ = await proc2.communicate()
-            if proc2.returncode == 0:
-                changed.extend(l for l in out2.decode().splitlines() if l)
+            if untracked:
+                changed.extend(line for line in untracked.splitlines() if line)
 
             # Dedup, preserve order.
             seen: set[str] = set()

@@ -111,25 +111,20 @@ async def update_template(
     if not template:
         raise HTTPException(status_code=404, detail="模板不存在")
 
-    if data.name is not None:
-        template.name = data.name
-    if data.description is not None:
-        template.description = data.description
-    if data.template_type is not None:
-        template.template_type = data.template_type
-    if data.icon is not None:
-        template.icon = data.icon
-    if data.workflow_config is not None:
-        template.workflow_config = json.dumps(data.workflow_config)
-    if data.custom_fields_config is not None:
-        template.custom_fields_config = json.dumps(data.custom_fields_config)
-    if data.board_config is not None:
-        template.board_config = json.dumps(data.board_config)
-    if data.issue_types_config is not None:
-        template.issue_types_config = json.dumps(data.issue_types_config)
-    if data.is_active is not None:
-        template.is_active = data.is_active
-
+    # JSON-serialized config columns and their request fields.
+    config_fields = {
+        "workflow_config": data.workflow_config,
+        "custom_fields_config": data.custom_fields_config,
+        "board_config": data.board_config,
+        "issue_types_config": data.issue_types_config,
+    }
+    for attr, value in config_fields.items():
+        if value is not None:
+            setattr(template, attr, json.dumps(value))
+    for attr in ("name", "description", "template_type", "icon", "is_active"):
+        value = getattr(data, attr)
+        if value is not None:
+            setattr(template, attr, value)
     await db.flush()
     await db.refresh(template)
     return _to_response(template)

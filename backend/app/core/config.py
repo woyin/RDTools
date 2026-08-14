@@ -162,6 +162,30 @@ class AppConfig(BaseModel):
 
 CONFIG_PATH = Path(__file__).parent.parent.parent / "config.yaml"
 
+# Production safety rules: (predicate, violation message). The predicate
+# returns True when the configuration is ACCEPTABLE.
+_PROD_SAFETY_CHECKS: tuple[tuple[Any, str], ...] = (
+    (lambda s: not s.app.debug, "app.debug must be false"),
+    (
+        lambda s: s.app.secret_key != "change-this-to-a-secure-random-string"
+        and len(s.app.secret_key) >= 32,
+        "app.secret_key must be changed and contain at least 32 characters",
+    ),
+    (
+        lambda s: s.auth.jwt_secret != "change-this-to-a-secure-jwt-secret"
+        and len(s.auth.jwt_secret) >= 32,
+        "auth.jwt_secret must be changed and contain at least 32 characters",
+    ),
+    (lambda s: not s.database.url.startswith("sqlite"), "database.url must use PostgreSQL"),
+    (lambda s: not s.auth.allow_registration, "auth.allow_registration must be false"),
+    (
+        lambda s: bool(s.app.cors_origins)
+        and all(origin != "*" and "localhost" not in origin for origin in s.app.cors_origins),
+        "app.cors_origins must contain explicit production origins",
+    ),
+)
+
+
 class Settings(BaseSettings):
     app: AppConfig = AppConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -205,19 +229,7 @@ class Settings(BaseSettings):
     def validate_production_safety(self) -> "Settings":
         if not self.app.is_production:
             return self
-        errors = []
-        if self.app.debug:
-            errors.append("app.debug must be false")
-        if self.app.secret_key == "change-this-to-a-secure-random-string" or len(self.app.secret_key) < 32:
-            errors.append("app.secret_key must be changed and contain at least 32 characters")
-        if self.auth.jwt_secret == "change-this-to-a-secure-jwt-secret" or len(self.auth.jwt_secret) < 32:
-            errors.append("auth.jwt_secret must be changed and contain at least 32 characters")
-        if self.database.url.startswith("sqlite"):
-            errors.append("database.url must use PostgreSQL")
-        if self.auth.allow_registration:
-            errors.append("auth.allow_registration must be false")
-        if not self.app.cors_origins or any(origin == "*" or "localhost" in origin for origin in self.app.cors_origins):
-            errors.append("app.cors_origins must contain explicit production origins")
+        errors = [message for check, message in _PROD_SAFETY_CHECKS if not check(self)]
         if errors:
             raise ValueError("Unsafe production configuration: " + "; ".join(errors))
         return self

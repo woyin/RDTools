@@ -110,6 +110,30 @@ async def _load_analysis(db: AsyncSession, analysis_id: uuid.UUID) -> FiveWhysAn
 def _analysis_project_id(analysis: FiveWhysAnalysis) -> uuid.UUID:
     return analysis.project_id
 
+def _why_step_dict(s) -> dict:
+    return {
+        "id": str(s.id), "level": s.level, "question": s.question,
+        "answer": s.answer, "evidence": s.evidence,
+        "is_root_cause": s.is_root_cause, "ai_suggested": s.ai_suggested,
+    }
+
+
+def _action_dict(ac) -> dict:
+    return {
+        "id": str(ac.id), "title": ac.title, "description": ac.description,
+        "assignee_id": str(ac.assignee_id) if ac.assignee_id else None,
+        "due_date": ac.due_date, "status": ac.status,
+        "priority": ac.priority, "target_why_level": ac.target_why_level,
+        "completed_at": ac.completed_at,
+    }
+
+
+def _participant_dict(p) -> dict:
+    return {
+        "id": str(p.id), "user_id": str(p.user_id), "role": p.role,
+    }
+
+
 def _enrich_analysis(a: FiveWhysAnalysis) -> dict:
     return {
         "id": str(a.id),
@@ -125,29 +149,10 @@ def _enrich_analysis(a: FiveWhysAnalysis) -> dict:
         "root_cause_summary": a.root_cause_summary,
         "ai_summary": a.ai_summary,
         "why_chain": [
-            {
-                "id": str(s.id), "level": s.level, "question": s.question,
-                "answer": s.answer, "evidence": s.evidence,
-                "is_root_cause": s.is_root_cause, "ai_suggested": s.ai_suggested,
-            }
-            for s in sorted(a.why_chain, key=lambda x: x.level)
+            _why_step_dict(s) for s in sorted(a.why_chain, key=lambda x: x.level)
         ] if a.why_chain else [],
-        "actions": [
-            {
-                "id": str(ac.id), "title": ac.title, "description": ac.description,
-                "assignee_id": str(ac.assignee_id) if ac.assignee_id else None,
-                "due_date": ac.due_date, "status": ac.status,
-                "priority": ac.priority, "target_why_level": ac.target_why_level,
-                "completed_at": ac.completed_at,
-            }
-            for ac in a.actions
-        ] if a.actions else [],
-        "participants": [
-            {
-                "id": str(p.id), "user_id": str(p.user_id), "role": p.role,
-            }
-            for p in a.participants
-        ] if a.participants else [],
+        "actions": [_action_dict(ac) for ac in a.actions] if a.actions else [],
+        "participants": [_participant_dict(p) for p in a.participants] if a.participants else [],
         "created_at": a.created_at.isoformat() if a.created_at else None,
         "updated_at": a.updated_at.isoformat() if a.updated_at else None,
     }

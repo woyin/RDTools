@@ -76,28 +76,29 @@ async def _load_record(db: AsyncSession, record_id: uuid.UUID) -> AssessmentReco
     return rec
 
 
+def _dimension_score_dict(ds) -> dict:
+    """Serialize one dimension score, joining the dimension relation."""
+    dim = ds.dimension
+    return {
+        "id": str(ds.id),
+        "record_id": str(ds.record_id),
+        "dimension_id": str(ds.dimension_id),
+        "dimension_name": dim.name if dim else None,
+        "dimension_category": dim.category if dim else None,
+        "weight": dim.weight if dim else None,
+        "score": ds.score,
+        "max_score": ds.max_score,
+        "auto_score": ds.auto_score,
+        "manual_score": ds.manual_score,
+        "evidence": ds.evidence,
+        "comment": ds.comment,
+        "created_at": ds.created_at.isoformat() if ds.created_at else None,
+        "updated_at": ds.updated_at.isoformat() if ds.updated_at else None,
+    }
+
+
 def _enrich_record(record: AssessmentRecord) -> dict:
     """Convert an AssessmentRecord ORM object to enriched dict for response."""
-    dim_scores = []
-    for ds in record.dimension_scores:
-        dim = ds.dimension
-        dim_scores.append({
-            "id": str(ds.id),
-            "record_id": str(ds.record_id),
-            "dimension_id": str(ds.dimension_id),
-            "dimension_name": dim.name if dim else None,
-            "dimension_category": dim.category if dim else None,
-            "weight": dim.weight if dim else None,
-            "score": ds.score,
-            "max_score": ds.max_score,
-            "auto_score": ds.auto_score,
-            "manual_score": ds.manual_score,
-            "evidence": ds.evidence,
-            "comment": ds.comment,
-            "created_at": ds.created_at.isoformat() if ds.created_at else None,
-            "updated_at": ds.updated_at.isoformat() if ds.updated_at else None,
-        })
-
     return {
         "id": str(record.id),
         "template_id": str(record.template_id),
@@ -111,7 +112,7 @@ def _enrich_record(record: AssessmentRecord) -> dict:
         "level": record.level,
         "comment": record.comment,
         "auto_scored_at": record.auto_scored_at,
-        "dimension_scores": dim_scores,
+        "dimension_scores": [_dimension_score_dict(ds) for ds in record.dimension_scores],
         "project_name": record.project.name if record.project else None,
         "pm_user_name": (record.pm_user.full_name or record.pm_user.username) if record.pm_user else None,
         "template_name": record.template.name if record.template else None,

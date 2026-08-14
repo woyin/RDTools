@@ -19,38 +19,67 @@ class SprintVelocityCalculator:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_sprint_velocity(self, sprint_id: uuid.UUID) -> dict[str, Any]:
-        """Get velocity for a single sprint: planned vs completed story points."""
-        # Sprint details
-        sprint_stmt = select(Sprint).where(Sprint.id == sprint_id)
-        sprint_result = await self.db.execute(sprint_stmt)
-        sprint = sprint_result.scalar_one_or_none()
-        if not sprint:
-            return {"error": "Sprint not found"}
+    async def _load_sprint(self, sprint_id: uuid.UUID) -> Sprint | None:
+        return (
+            await self.db.execute(select(Sprint).where(Sprint.id == sprint_id))
+        ).scalar_one_or_none()
 
-        # Sprint items
-        items_stmt = select(SprintItem).where(SprintItem.sprint_id == sprint_id)
-        items_result = await self.db.execute(items_stmt)
-        items = items_result.scalars().all()
-
-        # Calculate story points (from linked work items)
-        planned_points = 0
-        completed_points = 0
-        wi_ids = {item.work_item_id for item in items if item.work_item_id}
-        wi_map: dict = {}
-        if wi_ids:
-            wi_rows = (
-                await self.db.execute(select(WorkItem).where(WorkItem.id.in_(wi_ids)))
+    async def _load_items(self, sprint_id: uuid.UUID) -> list[SprintItem]:
+        return list(
+            (
+                await self.db.execute(
+                    select(SprintItem).where(SprintItem.sprint_id == sprint_id)
+                )
             ).scalars().all()
-            wi_map = {wi.id: wi for wi in wi_rows}
+        )
+
+    async def _work_item_map(self, items: list[SprintItem]) -> dict[uuid.UUID, WorkItem]:
+        """Batch-load the work items referenced by sprint items."""
+        wi_ids = {item.work_item_id for item in items if item.work_item_id}
+        if not wi_ids:
+            return {}
+        rows = (
+            await self.db.execute(select(WorkItem).where(WorkItem.id.in_(wi_ids)))
+        ).scalars().all()
+        return {wi.id: wi for wi in rows}
+
+    @staticmethod
+    def _point_total(
+        items: list[SprintItem], wi_map: dict[uuid.UUID, WorkItem]
+    ) -> int:
+        """Sum the estimated points across a sprint's items."""
+        total = 0
         for item in items:
             wi = wi_map.get(item.work_item_id)
             if wi:
-                points = wi.original_estimate or 1  # default to 1 if not set
-                planned_points += points
-                if item.status == SprintItemStatus.done.value:
-                    completed_points += points
+                total += wi.original_estimate or 1  # default to 1 if unset
+        return total
 
+    @staticmethod
+    def _completed_points(
+        items: list[SprintItem], wi_map: dict[uuid.UUID, WorkItem]
+    ) -> int:
+        """Points of done sprint items."""
+        total = 0
+        for item in items:
+            if item.status != SprintItemStatus.done.value:
+                continue
+            wi = wi_map.get(item.work_item_id)
+            if wi:
+                total += wi.original_estimate or 1
+        return total
+
+    async def get_sprint_velocity(self, sprint_id: uuid.UUID) -> dict[str, Any]:
+        """Get velocity for a single sprint: planned vs completed story points."""
+        sprint = await self._load_sprint(sprint_id)
+        if not sprint:
+            return {"error": "Sprint not found"}
+
+        items = await self._load_items(sprint_id)
+        wi_map = await self._work_item_map(items)
+
+        planned_points = self._point_total(items, wi_map)
+        completed_points = self._completed_points(items, wi_map)
         completion_rate = (completed_points / planned_points * 100) if planned_points > 0 else 0
 
         return {
@@ -107,59 +136,51 @@ class SprintVelocityCalculator:
             "avg_velocity": round(avg_velocity, 1),
         }
 
+    @staticmethod
+    def _remaining_points_on_day(
+        items: list[SprintItem],
+        wi_map: dict[uuid.UUID, WorkItem],
+        day_end: datetime,
+    ) -> int:
+        """Points still open as of ``day_end``.
+
+        A done item counts as remaining when its last update happened after
+        ``day_end`` (i.e. it was completed later than this burndown day).
+        """
+        remaining = 0
+        for item in items:
+            wi = wi_map.get(item.work_item_id)
+            if not wi:
+                continue
+            points = wi.original_estimate or 1
+            if item.status == SprintItemStatus.done.value:
+                if wi.updated_at and wi.updated_at > day_end:
+                    remaining += points
+            else:
+                remaining += points
+        return remaining
+
     async def get_burndown(self, sprint_id: uuid.UUID) -> dict[str, Any]:
         """Get sprint burndown: daily remaining points vs ideal line."""
-        sprint_stmt = select(Sprint).where(Sprint.id == sprint_id)
-        sprint_result = await self.db.execute(sprint_stmt)
-        sprint = sprint_result.scalar_one_or_none()
+        sprint = await self._load_sprint(sprint_id)
         if not sprint:
             return {"error": "Sprint not found"}
 
-        # Get sprint items
-        items_stmt = select(SprintItem).where(SprintItem.sprint_id == sprint_id)
-        items_result = await self.db.execute(items_stmt)
-        items = items_result.scalars().all()
-
-        # Calculate total planned points
-        total_points = 0
-        wi_ids = {item.work_item_id for item in items if item.work_item_id}
-        wi_map: dict = {}
-        if wi_ids:
-            wi_rows = (
-                await self.db.execute(select(WorkItem).where(WorkItem.id.in_(wi_ids)))
-            ).scalars().all()
-            wi_map = {wi.id: wi for wi in wi_rows}
-        for item in items:
-            wi = wi_map.get(item.work_item_id)
-            if wi:
-                total_points += wi.original_estimate or 1
+        items = await self._load_items(sprint_id)
+        wi_map = await self._work_item_map(items)
+        total_points = self._point_total(items, wi_map)
 
         if not sprint.start_date or not sprint.end_date:
             return {"error": "Sprint missing start/end dates"}
 
-        # Build daily burndown
         sprint_days = (sprint.end_date - sprint.start_date).days + 1
         ideal_step = total_points / sprint_days if sprint_days > 0 else 0
 
-        # For each day, calculate remaining points
         daily = []
         for day_offset in range(sprint_days):
             day_date = sprint.start_date + timedelta(days=day_offset)
             day_end = datetime.combine(day_date, datetime.max.time())
-
-            remaining = 0
-            for item in items:
-                # Item is "remaining" if not completed by this day
-                wi = wi_map.get(item.work_item_id)
-                if wi:
-                    points = wi.original_estimate or 1
-                    # Check if completed by this day
-                    if item.status == SprintItemStatus.done.value:
-                        if wi.updated_at and wi.updated_at > day_end:
-                            remaining += points
-                    else:
-                        remaining += points
-
+            remaining = self._remaining_points_on_day(items, wi_map, day_end)
             ideal_remaining = max(0, total_points - (ideal_step * (day_offset + 1)))
             daily.append(
                 {

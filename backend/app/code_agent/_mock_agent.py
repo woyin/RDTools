@@ -35,6 +35,29 @@ def _respond(req_id: int, result: dict) -> None:
     _send({"jsonrpc": "2.0", "id": req_id, "result": result})
 
 
+def _handle_prompt(mode: str) -> None:
+    """Stream the session/prompt behavior for the configured mock mode."""
+    if mode == "ok":
+        _notify({"kind": "progress", "text": "reading files"})
+        _notify({"kind": "tool", "name": "read_file", "path": "README.md"})
+        # Make a real change so diff capture works.
+        with open("README.md", "a") as f:
+            f.write("\n# Mock agent edit\n")
+        _notify({"kind": "tool", "name": "write_file", "path": "new_file.py"})
+        with open("new_file.py", "w") as f:
+            f.write("print('hi')\n")
+        _notify({"kind": "diff", "text": "--- a/README.md\n+++ b/README.md"})
+        _notify({"kind": "message", "text": "added a file and edited README"})
+        _notify({"kind": "done", "text": "completed: added new_file.py and edited README"})
+    elif mode == "hang":
+        _notify({"kind": "progress", "text": "thinking"})
+        time.sleep(60)
+    elif mode == "slow":
+        _notify({"kind": "progress", "text": "step 1"})
+        time.sleep(30)
+        _notify({"kind": "done", "text": "late"})
+
+
 def main() -> None:
     mode = os.environ.get("RDTOOLS_MOCK_MODE", "ok")
     cwd = os.getcwd()
@@ -58,25 +81,7 @@ def main() -> None:
                 cwd = scwd
             _respond(req_id, {"sessionId": "mock-session-1", "cwd": cwd})
         elif method == "session/prompt":
-            if mode == "ok":
-                _notify({"kind": "progress", "text": "reading files"})
-                _notify({"kind": "tool", "name": "read_file", "path": "README.md"})
-                # Make a real change so diff capture works.
-                with open("README.md", "a") as f:
-                    f.write("\n# Mock agent edit\n")
-                _notify({"kind": "tool", "name": "write_file", "path": "new_file.py"})
-                with open("new_file.py", "w") as f:
-                    f.write("print('hi')\n")
-                _notify({"kind": "diff", "text": "--- a/README.md\n+++ b/README.md"})
-                _notify({"kind": "message", "text": "added a file and edited README"})
-                _notify({"kind": "done", "text": "completed: added new_file.py and edited README"})
-            elif mode == "hang":
-                _notify({"kind": "progress", "text": "thinking"})
-                time.sleep(60)
-            elif mode == "slow":
-                _notify({"kind": "progress", "text": "step 1"})
-                time.sleep(30)
-                _notify({"kind": "done", "text": "late"})
+            _handle_prompt(mode)
         elif method == "session/cancel":
             _respond(req_id, {"cancelled": True})
 

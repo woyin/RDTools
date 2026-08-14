@@ -168,6 +168,31 @@ async def delete_custom_field(
 # --- Custom field values for work items ---
 
 
+def _apply_custom_field_value(value_row: CustomFieldValue, item: CustomFieldValueCreate) -> None:
+    """Update an existing value row from the request (None = leave as-is)."""
+    if item.value_text is not None:
+        value_row.value_text = item.value_text
+    if item.value_number is not None:
+        value_row.value_number = item.value_number
+    if item.value_date is not None:
+        value_row.value_date = item.value_date
+    if item.value_json is not None:
+        value_row.value_json = json.dumps(item.value_json, ensure_ascii=False)
+
+
+def _new_custom_field_value(
+    work_item_id: uuid.UUID, item: CustomFieldValueCreate
+) -> CustomFieldValue:
+    return CustomFieldValue(
+        work_item_id=work_item_id,
+        field_id=item.field_id,
+        value_text=item.value_text,
+        value_number=item.value_number,
+        value_date=item.value_date,
+        value_json=json.dumps(item.value_json, ensure_ascii=False) if item.value_json else None,
+    )
+
+
 @router.post("/work-items/{work_item_id}/values", response_model=list[CustomFieldValueResponse], status_code=status.HTTP_201_CREATED)
 async def set_custom_field_values(
     work_item_id: uuid.UUID,
@@ -180,7 +205,6 @@ async def set_custom_field_values(
     Loads all existing values for the referenced field IDs in one query
     instead of one SELECT per value (avoids an N+1 on bulk upsert).
     """
-    results = []
     field_ids = [item.field_id for item in values]
     existing_by_field: dict = {}
     if field_ids:
@@ -194,30 +218,15 @@ async def set_custom_field_values(
         ).scalars().all():
             existing_by_field[row.field_id] = row
 
+    results = []
     for item in values:
-        # Check if value already exists
         value_row = existing_by_field.get(item.field_id)
         if value_row:
-            if item.value_text is not None:
-                value_row.value_text = item.value_text
-            if item.value_number is not None:
-                value_row.value_number = item.value_number
-            if item.value_date is not None:
-                value_row.value_date = item.value_date
-            if item.value_json is not None:
-                value_row.value_json = json.dumps(item.value_json, ensure_ascii=False)
-            results.append(value_row)
+            _apply_custom_field_value(value_row, item)
         else:
-            value_row = CustomFieldValue(
-                work_item_id=work_item_id,
-                field_id=item.field_id,
-                value_text=item.value_text,
-                value_number=item.value_number,
-                value_date=item.value_date,
-                value_json=json.dumps(item.value_json, ensure_ascii=False) if item.value_json else None,
-            )
+            value_row = _new_custom_field_value(work_item_id, item)
             db.add(value_row)
-            results.append(value_row)
+        results.append(value_row)
     await db.flush()
     for r in results:
         await db.refresh(r)

@@ -21,6 +21,24 @@ from app.core.observability.metrics import metrics_collector
 
 logger = get_logger("app.ai.providers.google")
 
+
+def _chunk_texts(line: str) -> list[str]:
+    """Extract text parts from one SSE line; empty when not a content chunk."""
+    if not line.startswith("data: "):
+        return []
+    payload = line[6:]
+    if not payload or payload == "[DONE]":
+        return []
+    try:
+        chunk = json.loads(payload)
+    except (json.JSONDecodeError, ValueError):
+        return []
+    candidates = chunk.get("candidates", [])
+    if not candidates:
+        return []
+    parts = candidates[0].get("content", {}).get("parts", [])
+    return [part.get("text", "") for part in parts if part.get("text")]
+
 _BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
@@ -125,23 +143,8 @@ class GoogleAIProvider(AIProvider):
                 async with client.stream("POST", url, json=body) as resp:
                     resp.raise_for_status()
                     async for line in resp.aiter_lines():
-                        if not line.startswith("data: "):
-                            continue
-                        payload = line[6:]
-                        if not payload or payload == "[DONE]":
-                            continue
-                        try:
-                            chunk = json.loads(payload)
-                        except (json.JSONDecodeError, ValueError):
-                            continue
-                        candidates = chunk.get("candidates", [])
-                        if not candidates:
-                            continue
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        for part in parts:
-                            text = part.get("text", "")
-                            if text:
-                                yield text
+                        for text in _chunk_texts(line):
+                            yield text
             metrics_collector.ai_requests_total.inc(
                 provider="google", operation="stream_completion", status="success",
             )

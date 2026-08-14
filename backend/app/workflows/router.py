@@ -203,6 +203,37 @@ async def delete_workflow_transition(
 # Workflow graph (visualization)
 # ---------------------------------------------------------------------------
 
+def _fold_transition(
+    t: WorkflowTransition,
+    nodes: dict[str, WorkflowNode],
+    incoming: dict[str, set[str]],
+    outgoing: dict[str, set[str]],
+    terminal_flags: dict[str, bool],
+    edges: list[WorkflowEdge],
+) -> None:
+    """Fold one transition into the node/edge graph."""
+    for st in (t.from_status, t.to_status):
+        if st not in nodes:
+            nodes[st] = WorkflowNode(status=st)
+            incoming.setdefault(st, set())
+            outgoing.setdefault(st, set())
+    outgoing[t.from_status].add(t.to_status)
+    incoming[t.to_status].add(t.from_status)
+    if t.is_terminal:
+        terminal_flags[t.to_status] = True
+    nodes[t.from_status].color = nodes[t.from_status].color or t.node_color
+    if t.node_position_x is not None and nodes[t.from_status].position_x is None:
+        nodes[t.from_status].position_x = t.node_position_x
+        nodes[t.from_status].position_y = t.node_position_y
+    edges.append(
+        WorkflowEdge(
+            from_status=t.from_status, to_status=t.to_status, name=t.name,
+            role_required=t.role_required, guard_description=t.guard_description,
+            is_active=t.is_active,
+        )
+    )
+
+
 @router.get("/graph", response_model=WorkflowGraph, tags=["工作流可视化"])
 async def get_workflow_graph(
     project_id: uuid.UUID | None = None,
@@ -234,26 +265,18 @@ async def get_workflow_graph(
     terminal_flags: dict[str, bool] = {}
 
     for t in transitions:
-        for st in (t.from_status, t.to_status):
-            if st not in nodes:
-                nodes[st] = WorkflowNode(status=st)
-                incoming.setdefault(st, set())
-                outgoing.setdefault(st, set())
-        outgoing[t.from_status].add(t.to_status)
-        incoming[t.to_status].add(t.from_status)
-        if t.is_terminal:
-            terminal_flags[t.to_status] = True
-        nodes[t.from_status].color = nodes[t.from_status].color or t.node_color
-        if t.node_position_x is not None and nodes[t.from_status].position_x is None:
-            nodes[t.from_status].position_x = t.node_position_x
-            nodes[t.from_status].position_y = t.node_position_y
-        edges.append(
-            WorkflowEdge(
-                from_status=t.from_status, to_status=t.to_status, name=t.name,
-                role_required=t.role_required, guard_description=t.guard_description,
-                is_active=t.is_active,
-            )
-        )
+        _fold_transition(t, nodes, incoming, outgoing, terminal_flags, edges)
+
+    for st, node in nodes.items():
+        node.incoming = sorted(incoming.get(st, set()))
+        node.outgoing = sorted(outgoing.get(st, set()))
+        node.is_entry = not incoming.get(st)
+        node.is_terminal = terminal_flags.get(st, False) or not outgoing.get(st)
+
+    return WorkflowGraph(
+        project_id=project_id, team_id=team_id, entity_type=entity_type,
+        nodes=list(nodes.values()), edges=edges,
+    )
 
     for st, node in nodes.items():
         node.incoming = sorted(incoming.get(st, set()))

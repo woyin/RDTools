@@ -172,6 +172,24 @@ class TestCaseService:
             raise not_found_error("用例草稿")
         return draft
 
+    def _adopt_test_case(self, draft: TestCaseDraft, item: dict) -> TestCase | None:
+        """Build one TestCase from a draft item; None for malformed entries."""
+        if not isinstance(item, dict) or not item.get("title"):
+            return None
+        test_case = TestCase(
+            project_id=draft.project_id,
+            requirement_id=draft.requirement_id,
+            work_item_id=draft.work_item_id,
+            title=str(item["title"])[:500],
+            steps=item.get("steps"),
+            expected_result=item.get("expected") or item.get("expected_result"),
+            type=draft.test_type,
+            status="ready",
+            ai_generated=True,
+        )
+        self.db.add(test_case)
+        return test_case
+
     async def adopt_draft(self, draft_id: uuid.UUID) -> DraftAdoptResponse:
         draft = await self.get_draft(draft_id)
         if draft.accepted is not None:
@@ -185,23 +203,7 @@ class TestCaseService:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="草稿载荷中没有可用的用例，请重新生成",
             )
-        created: list[TestCase] = []
-        for item in raw_cases:
-            if not isinstance(item, dict) or not item.get("title"):
-                continue
-            test_case = TestCase(
-                project_id=draft.project_id,
-                requirement_id=draft.requirement_id,
-                work_item_id=draft.work_item_id,
-                title=str(item["title"])[:500],
-                steps=item.get("steps"),
-                expected_result=item.get("expected") or item.get("expected_result"),
-                type=draft.test_type,
-                status="ready",
-                ai_generated=True,
-            )
-            self.db.add(test_case)
-            created.append(test_case)
+        created = [tc for item in raw_cases if (tc := self._adopt_test_case(draft, item)) is not None]
         if not created:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

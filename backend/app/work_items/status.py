@@ -342,42 +342,56 @@ async def _load_project_roles(
     }
 
 
-async def _ensure_roles_may_edit(
+async def _load_role_permissions(
     db: AsyncSession, project_ids: set[uuid.UUID], roles: dict[uuid.UUID, str | None]
-) -> None:
-    """Require work-item edit permission for every resolved non-owner role."""
+) -> dict[tuple[uuid.UUID, str], bool]:
+    """Fetch configured edit permissions for non-owner roles in one query."""
     non_owner_roles = {
         (project_id, role)
         for project_id, role in roles.items()
         if role is not None and role != MemberRole.owner.value
     }
-    permissions: dict[tuple[uuid.UUID, str], bool] = {}
-    if non_owner_roles:
-        permission_rows = await db.execute(
-            select(
-                RolePermission.project_id,
-                RolePermission.role,
-                RolePermission.allowed,
-            ).where(
-                RolePermission.project_id.in_(project_ids),
-                RolePermission.role.in_({role for _, role in non_owner_roles}),
-                RolePermission.resource == PermissionResource.work_items.value,
-                RolePermission.action == PermissionAction.edit.value,
-            )
+    if not non_owner_roles:
+        return {}
+    permission_rows = await db.execute(
+        select(
+            RolePermission.project_id,
+            RolePermission.role,
+            RolePermission.allowed,
+        ).where(
+            RolePermission.project_id.in_(project_ids),
+            RolePermission.role.in_({role for _, role in non_owner_roles}),
+            RolePermission.resource == PermissionResource.work_items.value,
+            RolePermission.action == PermissionAction.edit.value,
         )
-        permissions = {
-            (project_id, role): allowed
-            for project_id, role, allowed in permission_rows.all()
-        }
+    )
+    return {
+        (project_id, role): allowed
+        for project_id, role, allowed in permission_rows.all()
+    }
+
+
+def _role_may_edit(
+    permissions: dict[tuple[uuid.UUID, str], bool], project_id: uuid.UUID, role: str
+) -> bool:
+    """Resolve a role's edit permission, falling back to defaults."""
+    allowed = permissions.get((project_id, role))
+    if allowed is None:
+        allowed = _default_allowed(
+            role, PermissionResource.work_items.value, PermissionAction.edit.value
+        )
+    return allowed
+
+
+async def _ensure_roles_may_edit(
+    db: AsyncSession, project_ids: set[uuid.UUID], roles: dict[uuid.UUID, str | None]
+) -> None:
+    """Require work-item edit permission for every resolved non-owner role."""
+    permissions = await _load_role_permissions(db, project_ids, roles)
     for project_id, role in roles.items():
         if role is None or role == MemberRole.owner.value:
             continue
-        allowed = permissions.get((project_id, role))
-        if allowed is None:
-            allowed = _default_allowed(
-                role, PermissionResource.work_items.value, PermissionAction.edit.value
-            )
-        if not allowed:
+        if not _role_may_edit(permissions, project_id, role):
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="当前角色没有执行该操作的权限",

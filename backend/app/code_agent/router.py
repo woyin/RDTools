@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -147,15 +148,26 @@ async def _authorize_run(db: AsyncSession, user: User, run) -> None:
         PermissionResource.code_agent, PermissionAction.administer,
     )
 
-def _to_response(run, include_details: bool = True) -> CodingAgentRunResponse:
-    changed_files = None
-    if run.changed_files:
-        import json
+def _parse_changed_files(raw: str | None) -> list[str] | None:
+    """Parse the stored changed-files JSON, tolerating bad payloads."""
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
 
-        try:
-            changed_files = json.loads(run.changed_files)
-        except (json.JSONDecodeError, TypeError):
-            changed_files = None
+
+def _event_out(e) -> CodingAgentRunEventOut:
+    return CodingAgentRunEventOut(
+        seq=e.seq,
+        kind=e.kind,
+        payload=_loads(e.payload),
+        created_at=e.created_at,
+    )
+
+
+def _to_response(run, include_details: bool = True) -> CodingAgentRunResponse:
     return CodingAgentRunResponse(
         id=run.id,
         repository_id=run.repository_id,
@@ -167,7 +179,7 @@ def _to_response(run, include_details: bool = True) -> CodingAgentRunResponse:
         status=run.status,
         summary=run.summary,
         diff=run.diff[:1_000_000] if include_details and run.diff else None,
-        changed_files=changed_files if include_details else None,
+        changed_files=_parse_changed_files(run.changed_files) if include_details else None,
         error=run.error[:4000] if include_details and run.error else None,
         timeout_seconds=run.timeout_seconds,
         started_at=run.started_at,
@@ -175,12 +187,7 @@ def _to_response(run, include_details: bool = True) -> CodingAgentRunResponse:
         created_at=run.created_at,
         updated_at=run.updated_at,
         events=[
-            CodingAgentRunEventOut(
-                seq=e.seq,
-                kind=e.kind,
-                payload=_loads(e.payload),
-                created_at=e.created_at,
-            )
+            _event_out(e)
             for e in ((run.events or [])[-200:] if include_details else [])
         ],
     )

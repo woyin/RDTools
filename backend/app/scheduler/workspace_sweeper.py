@@ -32,6 +32,66 @@ from app.models.approval import ApprovalRequest, ApprovalStatus
 logger = get_logger("app.scheduler.workspace_sweeper")
 
 
+async def _sweep_stale_pending(
+    db, approval_cutoff: datetime, workspace_root: Path, stats: dict[str, int]
+) -> None:
+    """Auto-reject past-window approvals and fail their runs."""
+    stale_pending = (
+        await db.execute(
+            select(AgentRun).where(
+                AgentRun.status == AgentRunStatus.awaiting_approval.value,
+                AgentRun.created_at < approval_cutoff,
+            )
+        )
+    ).scalars().all()
+
+    for run in stale_pending:
+        if run.approval_request_id is not None:
+            approval = await db.get(ApprovalRequest, run.approval_request_id)
+            if approval is not None and approval.status == ApprovalStatus.pending.value:
+                approval.status = ApprovalStatus.rejected.value
+                approval.decision_notes = (
+                    approval.decision_notes or ""
+                ) + "\n[自动] 审批窗口超时，系统自动驳回。"
+                approval.decided_at = datetime.now(UTC)
+                stats["auto_rejected"] += 1
+        run.status = AgentRunStatus.failed.value
+        run.error_code = "unknown"
+        run.answer = (run.answer or "") + "\n[自动] 审批窗口超时。"
+        run.finished_at = run.finished_at or datetime.now(UTC)
+        stats["terminal_swept"] += 1
+        _accumulate_stats(stats, _delete_workspace(run, workspace_root))
+
+
+async def _sweep_stale_terminal(
+    db, terminal_cutoff: datetime, workspace_root: Path, stats: dict[str, int]
+) -> None:
+    """Delete workspaces of terminal runs past the observation window."""
+    terminal_states = [
+        AgentRunStatus.completed.value,
+        AgentRunStatus.failed.value,
+        AgentRunStatus.cancelled.value,
+    ]
+    stale_terminal = (
+        await db.execute(
+            select(AgentRun).where(
+                AgentRun.status.in_(terminal_states),
+                AgentRun.finished_at < terminal_cutoff,
+                AgentRun.workspace_path.is_not(None),
+            )
+        )
+    ).scalars().all()
+
+    for run in stale_terminal:
+        stats["terminal_swept"] += 1
+        _accumulate_stats(stats, _delete_workspace(run, workspace_root))
+
+
+def _accumulate_stats(stats: dict[str, int], delta: dict[str, int]) -> None:
+    for key, value in delta.items():
+        stats[key] = stats.get(key, 0) + value
+
+
 async def sweep_workspaces() -> dict[str, int]:
     """Reclaim stale workspaces. Returns counts of what was reclaimed."""
     settings = get_settings().code_agent
@@ -44,58 +104,8 @@ async def sweep_workspaces() -> dict[str, int]:
 
     from app.core.database import async_session
     async with async_session() as db:
-        # 1. Awaiting-approval runs past the approval window: auto-reject +
-        #    fail + delete workspace.
-        stale_pending = (
-            await db.execute(
-                select(AgentRun).where(
-                    AgentRun.status == AgentRunStatus.awaiting_approval.value,
-                    AgentRun.created_at < approval_cutoff,
-                )
-            )
-        ).scalars().all()
-
-        for run in stale_pending:
-            if run.approval_request_id is not None:
-                approval = await db.get(ApprovalRequest, run.approval_request_id)
-                if approval is not None and approval.status == ApprovalStatus.pending.value:
-                    approval.status = ApprovalStatus.rejected.value
-                    approval.decision_notes = (
-                        approval.decision_notes or ""
-                    ) + "\n[自动] 审批窗口超时，系统自动驳回。"
-                    approval.decided_at = now
-                    stats["auto_rejected"] += 1
-            run.status = AgentRunStatus.failed.value
-            run.error_code = "unknown"
-            run.answer = (run.answer or "") + "\n[自动] 审批窗口超时。"
-            run.finished_at = run.finished_at or now
-            stats["terminal_swept"] += 1
-            _r = _delete_workspace(run, workspace_root)
-            for _k, _v in _r.items():
-                stats[_k] = stats.get(_k, 0) + _v
-
-        # 2. Terminal-state runs past the observation window: delete workspace.
-        terminal_states = [
-            AgentRunStatus.completed.value,
-            AgentRunStatus.failed.value,
-            AgentRunStatus.cancelled.value,
-        ]
-        stale_terminal = (
-            await db.execute(
-                select(AgentRun).where(
-                    AgentRun.status.in_(terminal_states),
-                    AgentRun.finished_at < terminal_cutoff,
-                    AgentRun.workspace_path.is_not(None),
-                )
-            )
-        ).scalars().all()
-
-        for run in stale_terminal:
-            stats["terminal_swept"] += 1
-            _r = _delete_workspace(run, workspace_root)
-            for _k, _v in _r.items():
-                stats[_k] = stats.get(_k, 0) + _v
-
+        await _sweep_stale_pending(db, approval_cutoff, workspace_root, stats)
+        await _sweep_stale_terminal(db, terminal_cutoff, workspace_root, stats)
         await db.commit()
 
     if stats["terminal_swept"] > 0:

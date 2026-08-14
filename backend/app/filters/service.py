@@ -43,29 +43,20 @@ class SearchService:
         op = cond.operator
         val = cond.value
 
-        if op == "eq":
-            return stmt.where(col == val)
-        if op == "ne":
-            return stmt.where(col != val)
-        if op == "contains":
-            return stmt.where(cast(col, String).ilike(f"%{val}%"))
-        if op == "gt":
-            return stmt.where(col > val)
-        if op == "lt":
-            return stmt.where(col < val)
-        if op == "gte":
-            return stmt.where(col >= val)
-        if op == "lte":
-            return stmt.where(col <= val)
-        if op == "in":
-            if isinstance(val, list):
-                return stmt.where(col.in_(val))
-            return stmt.where(col == val)
-        if op == "is_empty":
-            return stmt.where(or_(col.is_(None), cast(col, String) == ""))
-        if op == "is_not_empty":
-            return stmt.where(col.isnot(None), cast(col, String) != "")
-        return stmt
+        handlers = {
+            "eq": lambda: stmt.where(col == val),
+            "ne": lambda: stmt.where(col != val),
+            "contains": lambda: stmt.where(cast(col, String).ilike(f"%{val}%")),
+            "gt": lambda: stmt.where(col > val),
+            "lt": lambda: stmt.where(col < val),
+            "gte": lambda: stmt.where(col >= val),
+            "lte": lambda: stmt.where(col <= val),
+            "in": lambda: stmt.where(col.in_(val) if isinstance(val, list) else col == val),
+            "is_empty": lambda: stmt.where(or_(col.is_(None), cast(col, String) == "")),
+            "is_not_empty": lambda: stmt.where(col.isnot(None), cast(col, String) != ""),
+        }
+        handler = handlers.get(op)
+        return handler() if handler else stmt
 
     @staticmethod
     def _apply_sort(stmt, sort: dict):

@@ -327,22 +327,18 @@ class ACPClient:
             logger.debug("cancel failed (ignored): %s", exc)
 
 
-def _normalize_event(raw: dict[str, Any]) -> ACPEvent:
-    """Best-effort normalization of agent events into ACPEvent.
+def _unwrap_event(raw: dict[str, Any]) -> dict[str, Any]:
+    """Unwrap one level of JSON-RPC / event / data envelope."""
+    if isinstance(raw.get("params"), dict) and "method" in raw:
+        return raw["params"]
+    for key in ("event", "data"):
+        if isinstance(raw.get(key), dict):
+            return raw[key]
+    return raw
 
-    Agents differ in framing: some send ``{"kind": "tool", ...}`` directly,
-    others wrap the event under a JSON-RPC notification's ``params`` (or under
-    ``event``/``data``). We unwrap one level before normalizing.
-    """
-    data = raw
-    # Unwrap JSON-RPC notification envelope: {"method": "...", "params": {...}}
-    if isinstance(data.get("params"), dict) and "method" in data:
-        data = data["params"]
-    elif isinstance(data.get("event"), dict):
-        data = data["event"]
-    elif isinstance(data.get("data"), dict):
-        data = data["data"]
 
+def _infer_kind(data: dict[str, Any], raw: dict[str, Any]) -> str:
+    """Resolve the event kind from common framing keys."""
     kind = str(
         data.get("kind")
         or data.get("type")
@@ -350,11 +346,24 @@ def _normalize_event(raw: dict[str, Any]) -> ACPEvent:
         or raw.get("kind")
         or "progress"
     ).lower()
-    if kind not in {"progress", "tool", "message", "diff", "error", "done"}:
-        kind = "progress"
-    payload: dict[str, Any] = {k: v for k, v in data.items() if k not in {"kind", "type", "event"}}
-    if "text" not in payload and "content" in data:
-        payload["text"] = data["content"]
-    if "text" not in payload and "message" in data:
-        payload["text"] = data["message"]
-    return ACPEvent(kind=kind, payload=payload)
+    return kind if kind in {"progress", "tool", "message", "diff", "error", "done"} else "progress"
+
+
+def _build_payload(data: dict[str, Any]) -> dict[str, Any]:
+    """Strip framing keys and copy a text fallback into the payload."""
+    payload = {k: v for k, v in data.items() if k not in {"kind", "type", "event"}}
+    for source, target in (("content", "text"), ("message", "text")):
+        if "text" not in payload and source in data:
+            payload[target] = data[source]
+    return payload
+
+
+def _normalize_event(raw: dict[str, Any]) -> ACPEvent:
+    """Best-effort normalization of agent events into ACPEvent.
+
+    Agents differ in framing: some send ``{"kind": "tool", ...}`` directly,
+    others wrap the event under a JSON-RPC notification's ``params`` (or under
+    ``event``/``data``). We unwrap one level before normalizing.
+    """
+    data = _unwrap_event(raw)
+    return ACPEvent(kind=_infer_kind(data, raw), payload=_build_payload(data))

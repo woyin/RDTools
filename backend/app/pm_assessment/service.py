@@ -250,6 +250,17 @@ class PMAssessmentService:
         score = min(100, rate)
         return score, f"需求完成率: {rate:.0f}% ({done}/{total})"
 
+    @staticmethod
+    def _velocity_score(recent_v: float, avg_v: float) -> float:
+        """Score velocity trend: stable (>0.8) = 80+, declining (<0.6) = 50,
+        improving = 100."""
+        trend_ratio = recent_v / avg_v if avg_v > 0 else 1.0
+        if trend_ratio >= 1.0:
+            return min(100, 80 + (trend_ratio - 1.0) * 40)
+        if trend_ratio >= 0.8:
+            return 60 + (trend_ratio - 0.6) * 100
+        return max(40, trend_ratio * 80)
+
     async def _calc_velocity_trend(self, project_id: uuid.UUID, days: int) -> tuple[float, str]:
         """Velocity trend: compare recent sprint velocity to average."""
         result = await self.db.execute(
@@ -282,21 +293,8 @@ class PMAssessmentService:
 
         avg_v = sum(velocities) / len(velocities)
         recent_v = velocities[0]  # most recent
-
-        if avg_v > 0:
-            trend_ratio = recent_v / avg_v
-        else:
-            trend_ratio = 1.0
-
-        # Score: stable (>0.8) = 80+, declining (<0.6) = 50, improving = 100
-        if trend_ratio >= 1.0:
-            score = min(100, 80 + (trend_ratio - 1.0) * 40)
-        elif trend_ratio >= 0.8:
-            score = 60 + (trend_ratio - 0.6) * 100
-        else:
-            score = max(40, trend_ratio * 80)
-
-        return score, f"近期速率: {recent_v}, 平均速率: {avg_v:.0f}, 趋势比: {trend_ratio:.2f}"
+        score = self._velocity_score(recent_v, avg_v)
+        return score, f"近期速率: {recent_v}, 平均速率: {avg_v:.0f}, 趋势比: {recent_v / avg_v:.2f}"
 
     # -- Quality dimension calculators --
 

@@ -49,6 +49,20 @@ class CycleTimeCalculator:
         return self._cycle_from_logs(logs)
 
     @staticmethod
+    def _status_from_changes(changes) -> str | None:
+        """Extract the new status from a status_changed changes payload."""
+        if not changes:
+            return None
+        try:
+            parsed = (
+                json.loads(changes) if isinstance(changes, str) else changes
+            )
+        except (json.JSONDecodeError, TypeError):
+            return None
+        # Status transitions are stored as {old, new} or {old_value, new_value}.
+        return parsed.get("new_value") or parsed.get("new")
+
+    @staticmethod
     def _cycle_from_logs(logs: Sequence[AuditLog]) -> float | None:
         """Compute cycle time (hours) from a work item's status-change logs.
 
@@ -59,29 +73,35 @@ class CycleTimeCalculator:
         completed: datetime | None = None
 
         for log in logs:
-            if not log.changes:
-                continue
-            try:
-                changes = (
-                    json.loads(log.changes)
-                    if isinstance(log.changes, str)
-                    else log.changes
-                )
-            except (json.JSONDecodeError, TypeError):
-                continue
-
-            # Status transitions are stored as {old, new} or {old_value, new_value}.
-            new_val = changes.get("new_value") or changes.get("new")
-
+            new_val = CycleTimeCalculator._status_from_changes(log.changes)
             if new_val in ("in_progress",) and started is None:
                 started = log.created_at
             if new_val in ("done", "closed"):
                 completed = log.created_at
 
         if started and completed:
-            delta = completed - started
-            return delta.total_seconds() / 3600.0
+            return (completed - started).total_seconds() / 3600.0
         return None
+
+    async def _logs_by_entity(self, item_ids: Sequence[uuid.UUID]) -> dict[str, list[AuditLog]]:
+        """Batch-load status-change audit logs for many work items (no N+1)."""
+        logs_by_entity: dict[str, list[AuditLog]] = defaultdict(list)
+        if not item_ids:
+            return logs_by_entity
+        logs_stmt = (
+            select(AuditLog)
+            .where(
+                and_(
+                    AuditLog.entity_type == "work_item",
+                    AuditLog.action == "status_changed",
+                    AuditLog.entity_id.in_([str(i) for i in item_ids]),
+                )
+            )
+            .order_by(AuditLog.created_at.asc())
+        )
+        for log in (await self.db.execute(logs_stmt)).scalars().all():
+            logs_by_entity[log.entity_id].append(log)
+        return logs_by_entity
 
     async def calculate_for_project(
         self,
@@ -95,7 +115,7 @@ class CycleTimeCalculator:
         from app.metrics.percentile import stats_summary
 
         cutoff = datetime.now(UTC) - timedelta(days=days)
-        stmt = (
+        result = await self.db.execute(
             select(WorkItem)
             .where(
                 and_(
@@ -105,27 +125,9 @@ class CycleTimeCalculator:
                 )
             )
         )
-        result = await self.db.execute(stmt)
         items = result.scalars().all()
 
-        # Batch-load all relevant audit logs in one query to avoid an N+1:
-        # previously we ran one SELECT per work item inside the loop below.
-        item_ids = [item.id for item in items]
-        logs_by_entity: dict[str, list[AuditLog]] = defaultdict(list)
-        if item_ids:
-            logs_stmt = (
-                select(AuditLog)
-                .where(
-                    and_(
-                        AuditLog.entity_type == "work_item",
-                        AuditLog.action == "status_changed",
-                        AuditLog.entity_id.in_([str(i) for i in item_ids]),
-                    )
-                )
-                .order_by(AuditLog.created_at.asc())
-            )
-            for log in (await self.db.execute(logs_stmt)).scalars().all():
-                logs_by_entity[log.entity_id].append(log)
+        logs_by_entity = await self._logs_by_entity([item.id for item in items])
 
         cycle_times: list[float] = []
         daily: dict[str, list[float]] = defaultdict(list)
@@ -170,21 +172,7 @@ class CycleTimeCalculator:
 
         # Batch-load audit logs once for all candidate items.
         item_ids = [item.id for item in items if item.id not in existing_ids]
-        logs_by_entity: dict[str, list[AuditLog]] = defaultdict(list)
-        if item_ids:
-            logs_stmt = (
-                select(AuditLog)
-                .where(
-                    and_(
-                        AuditLog.entity_type == "work_item",
-                        AuditLog.action == "status_changed",
-                        AuditLog.entity_id.in_([str(i) for i in item_ids]),
-                    )
-                )
-                .order_by(AuditLog.created_at.asc())
-            )
-            for log in (await self.db.execute(logs_stmt)).scalars().all():
-                logs_by_entity[log.entity_id].append(log)
+        logs_by_entity = await self._logs_by_entity(item_ids)
 
         count = 0
         for item in items:

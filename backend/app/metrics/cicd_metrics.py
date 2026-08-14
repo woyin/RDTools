@@ -39,6 +39,52 @@ class CICDMetricsCalculator:
             "deployments": deployments,
         }
 
+    @staticmethod
+    def _empty_build_metrics() -> dict[str, Any]:
+        return {
+            "total_builds": 0,
+            "success_rate_pct": None,
+            "avg_duration_minutes": None,
+            "daily": [],
+            "summary": None,
+        }
+
+    @staticmethod
+    def _consume_build_event(
+        event: IntegrationEvent,
+        build_starts: dict[str, datetime],
+        build_durations: list[float],
+        daily: dict[str, int],
+    ) -> tuple[int, int]:
+        """Fold one build event into the aggregates.
+
+        Returns ``(succeeded_delta, failed_delta)`` for this event.
+        """
+        try:
+            payload = json.loads(event.payload) if event.payload else {}
+        except (json.JSONDecodeError, TypeError):
+            payload = {}
+
+        build_id = event.external_id or payload.get("build_id", "")
+        if event.event_type == IntegrationEventType.build_started.value:
+            if build_id:
+                build_starts[build_id] = event.created_at
+            return 0, 0
+
+        # build_completed
+        daily[event.created_at.strftime("%Y-%m-%d")] += 1
+        status = payload.get("status", "").lower()
+        if status in ("success", "successful", "passed"):
+            succeeded, failed = 1, 0
+        else:
+            succeeded, failed = 0, 1
+
+        if build_id and build_id in build_starts:
+            duration_min = (event.created_at - build_starts[build_id]).total_seconds() / 60
+            build_durations.append(duration_min)
+            del build_starts[build_id]
+        return succeeded, failed
+
     async def _build_metrics(
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
@@ -48,29 +94,20 @@ class CICDMetricsCalculator:
         computed by matching start and completion events by ``external_id``.
         """
         cutoff = datetime.now(UTC) - timedelta(days=days)
-
-        # Get CI integrations for this project
-        integ_stmt = select(Integration.id).where(
-            and_(
-                Integration.project_id == project_id,
-                Integration.integration_type.in_(["jenkins", "github_actions"]),
-                Integration.enabled.is_(True),
+        integ_result = await self.db.execute(
+            select(Integration.id).where(
+                and_(
+                    Integration.project_id == project_id,
+                    Integration.integration_type.in_(["jenkins", "github_actions"]),
+                    Integration.enabled.is_(True),
+                )
             )
         )
-        integ_result = await self.db.execute(integ_stmt)
         integration_ids = list(integ_result.scalars().all())
-
         if not integration_ids:
-            return {
-                "total_builds": 0,
-                "success_rate_pct": None,
-                "avg_duration_minutes": None,
-                "daily": [],
-                "summary": None,
-            }
+            return self._empty_build_metrics()
 
-        # Fetch build events
-        stmt = (
+        result = await self.db.execute(
             select(IntegrationEvent)
             .where(
                 and_(
@@ -84,10 +121,8 @@ class CICDMetricsCalculator:
             )
             .order_by(IntegrationEvent.created_at)
         )
-        result = await self.db.execute(stmt)
         events = result.scalars().all()
 
-        # Match builds: started -> completed by external_id
         build_starts: dict[str, datetime] = {}
         build_durations: list[float] = []
         succeeded = 0
@@ -96,38 +131,16 @@ class CICDMetricsCalculator:
         daily: dict[str, int] = defaultdict(int)
 
         for event in events:
-            try:
-                payload = json.loads(event.payload) if event.payload else {}
-            except (json.JSONDecodeError, TypeError):
-                payload = {}
-
-            build_id = event.external_id or payload.get("build_id", "")
-
-            if event.event_type == IntegrationEventType.build_started.value:
-                if build_id:
-                    build_starts[build_id] = event.created_at
-            elif event.event_type == IntegrationEventType.build_completed.value:
+            succeeded_delta, failed_delta = self._consume_build_event(
+                event, build_starts, build_durations, daily
+            )
+            if event.event_type == IntegrationEventType.build_completed.value:
                 total += 1
-                day_key = event.created_at.strftime("%Y-%m-%d")
-                daily[day_key] += 1
-
-                status = payload.get("status", "").lower()
-                if status in ("success", "successful", "passed"):
-                    succeeded += 1
-                else:
-                    failed += 1
-
-                if build_id and build_id in build_starts:
-                    duration_min = (
-                        (event.created_at - build_starts[build_id]).total_seconds() / 60
-                    )
-                    build_durations.append(duration_min)
-                    del build_starts[build_id]
+                succeeded += succeeded_delta
+                failed += failed_delta
 
         success_rate = (succeeded / total * 100) if total > 0 else None
         duration_summary = stats_summary(build_durations)
-
-        daily_list = [{"date": k, "count": v} for k, v in sorted(daily.items())]
 
         return {
             "total_builds": total,
@@ -138,7 +151,7 @@ class CICDMetricsCalculator:
             "median_duration_minutes": duration_summary["p50"],
             "p95_duration_minutes": duration_summary["p95"],
             "running_builds": len(build_starts),
-            "daily": daily_list,
+            "daily": [{"date": k, "count": v} for k, v in sorted(daily.items())],
             "summary": duration_summary,
         }
 

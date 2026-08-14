@@ -68,6 +68,110 @@ async def _fts5_search(
     return await _ilike_search(db, query, entity_types, project_id, limit)
 
 
+async def _search_work_items(
+    db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
+    limit: int, title_score: float, body_score: float,
+) -> list[SearchResultItem]:
+    """Keyword search over work items (title + description + acceptance)."""
+    q = select(WorkItem).where(
+        or_(
+            WorkItem.title.ilike(pattern),
+            WorkItem.description.ilike(pattern),
+            WorkItem.acceptance_criteria.ilike(pattern),
+        )
+    )
+    if project_id:
+        q = q.where(WorkItem.project_id == project_id)
+    rows = (await db.execute(q.order_by(WorkItem.updated_at.desc()).limit(limit))).scalars().all()
+    return [
+        SearchResultItem(
+            entity_type="work_item", entity_id=wi.id, title=wi.title,
+            snippet=_snippet(wi.description, query), project_id=wi.project_id,
+            status=wi.status, updated_at=wi.updated_at,
+            score=title_score if query.lower() in wi.title.lower() else body_score,
+        )
+        for wi in rows
+    ]
+
+
+async def _search_requirement(
+    db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
+    limit: int, title_score: float, body_score: float,
+) -> list[SearchResultItem]:
+    q = select(Requirement).where(
+        or_(Requirement.title.ilike(pattern), Requirement.description.ilike(pattern))
+    )
+    if project_id:
+        q = q.where(Requirement.project_id == project_id)
+    rows = (await db.execute(q.order_by(Requirement.updated_at.desc()).limit(limit))).scalars().all()
+    return [
+        SearchResultItem(
+            entity_type="requirement", entity_id=req.id, title=req.title,
+            snippet=_snippet(req.description, query), project_id=req.project_id,
+            status=getattr(req, "status", None), updated_at=req.updated_at,
+            score=title_score if query.lower() in req.title.lower() else body_score,
+        )
+        for req in rows
+    ]
+
+
+async def _search_wiki_page(
+    db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
+    limit: int, title_score: float, body_score: float,
+) -> list[SearchResultItem]:
+    q = select(WikiPage).join(WikiSpace).where(
+        WikiSpace.project_id == project_id,
+        or_(WikiPage.title.ilike(pattern), WikiPage.content.ilike(pattern)),
+    )
+    rows = (await db.execute(q.order_by(WikiPage.updated_at.desc()).limit(limit))).scalars().all()
+    return [
+        SearchResultItem(
+            entity_type="wiki_page", entity_id=wp.id, title=wp.title,
+            snippet=_snippet(wp.content, query), project_id=None,
+            status=None, updated_at=wp.updated_at,
+            score=title_score if query.lower() in wp.title.lower() else body_score,
+        )
+        for wp in rows
+    ]
+
+
+async def _search_issue(
+    db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
+    limit: int, title_score: float, body_score: float,
+) -> list[SearchResultItem]:
+    q = select(Issue).where(
+        or_(Issue.summary.ilike(pattern), Issue.description.ilike(pattern))
+    )
+    if project_id:
+        q = q.where(Issue.project_id == project_id)
+    rows = (await db.execute(q.order_by(Issue.updated_at.desc()).limit(limit))).scalars().all()
+    return [
+        SearchResultItem(
+            entity_type="issue", entity_id=iss.id, title=iss.summary,
+            snippet=_snippet(iss.description, query), project_id=iss.project_id,
+            status=iss.status, updated_at=iss.updated_at,
+            score=title_score if query.lower() in iss.summary.lower() else body_score,
+        )
+        for iss in rows
+    ]
+
+
+async def _search_comment(
+    db: AsyncSession, pattern: str, query: str, limit: int,
+) -> list[SearchResultItem]:
+    q = select(Comment).where(Comment.content.ilike(pattern))
+    rows = (await db.execute(q.order_by(Comment.created_at.desc()).limit(limit))).scalars().all()
+    return [
+        SearchResultItem(
+            entity_type="comment", entity_id=cmt.id,
+            title=f"Comment on {cmt.entity_type}",
+            snippet=_snippet(cmt.content, query), project_id=None,
+            status=None, updated_at=cmt.created_at, score=1.0,
+        )
+        for cmt in rows
+    ]
+
+
 async def _keyword_search_scored(
     db: AsyncSession,
     query: str,
@@ -82,78 +186,20 @@ async def _keyword_search_scored(
     ``title_score``/``body_score`` let the PostgreSQL and generic fallbacks
     express their different confidence weights.
     """
-    results: list[SearchResultItem] = []
     types = entity_types & _ALL_TYPES
     pattern = f"%{query}%"
+    results: list[SearchResultItem] = []
 
     if "work_item" in types:
-        q = select(WorkItem).where(
-            or_(
-                WorkItem.title.ilike(pattern),
-                WorkItem.description.ilike(pattern),
-                WorkItem.acceptance_criteria.ilike(pattern),
-            )
-        )
-        if project_id:
-            q = q.where(WorkItem.project_id == project_id)
-        for wi in (await db.execute(q.order_by(WorkItem.updated_at.desc()).limit(limit))).scalars().all():
-            score = title_score if query.lower() in wi.title.lower() else body_score
-            results.append(SearchResultItem(
-                entity_type="work_item", entity_id=wi.id, title=wi.title,
-                snippet=_snippet(wi.description, query), project_id=wi.project_id,
-                status=wi.status, updated_at=wi.updated_at, score=score,
-            ))
-
+        results.extend(await _search_work_items(db, pattern, query, project_id, limit, title_score, body_score))
     if "requirement" in types:
-        q = select(Requirement).where(
-            or_(Requirement.title.ilike(pattern), Requirement.description.ilike(pattern))
-        )
-        if project_id:
-            q = q.where(Requirement.project_id == project_id)
-        for req in (await db.execute(q.order_by(Requirement.updated_at.desc()).limit(limit))).scalars().all():
-            score = title_score if query.lower() in req.title.lower() else body_score
-            results.append(SearchResultItem(
-                entity_type="requirement", entity_id=req.id, title=req.title,
-                snippet=_snippet(req.description, query), project_id=req.project_id,
-                status=getattr(req, "status", None), updated_at=req.updated_at, score=score,
-            ))
-
+        results.extend(await _search_requirement(db, pattern, query, project_id, limit, title_score, body_score))
     if "wiki_page" in types:
-        q = select(WikiPage).join(WikiSpace).where(
-            WikiSpace.project_id == project_id,
-            or_(WikiPage.title.ilike(pattern), WikiPage.content.ilike(pattern)),
-        )
-        for wp in (await db.execute(q.order_by(WikiPage.updated_at.desc()).limit(limit))).scalars().all():
-            score = title_score if query.lower() in wp.title.lower() else body_score
-            results.append(SearchResultItem(
-                entity_type="wiki_page", entity_id=wp.id, title=wp.title,
-                snippet=_snippet(wp.content, query), project_id=None,
-                status=None, updated_at=wp.updated_at, score=score,
-            ))
-
+        results.extend(await _search_wiki_page(db, pattern, query, project_id, limit, title_score, body_score))
     if "issue" in types:
-        q = select(Issue).where(
-            or_(Issue.summary.ilike(pattern), Issue.description.ilike(pattern))
-        )
-        if project_id:
-            q = q.where(Issue.project_id == project_id)
-        for iss in (await db.execute(q.order_by(Issue.updated_at.desc()).limit(limit))).scalars().all():
-            score = title_score if query.lower() in iss.summary.lower() else body_score
-            results.append(SearchResultItem(
-                entity_type="issue", entity_id=iss.id, title=iss.summary,
-                snippet=_snippet(iss.description, query), project_id=iss.project_id,
-                status=iss.status, updated_at=iss.updated_at, score=score,
-            ))
-
+        results.extend(await _search_issue(db, pattern, query, project_id, limit, title_score, body_score))
     if "comment" in types:
-        q = select(Comment).where(Comment.content.ilike(pattern))
-        for cmt in (await db.execute(q.order_by(Comment.created_at.desc()).limit(limit))).scalars().all():
-            results.append(SearchResultItem(
-                entity_type="comment", entity_id=cmt.id,
-                title=f"Comment on {cmt.entity_type}",
-                snippet=_snippet(cmt.content, query), project_id=None,
-                status=None, updated_at=cmt.created_at, score=1.0,
-            ))
+        results.extend(await _search_comment(db, pattern, query, limit))
 
     return results
 
@@ -200,6 +246,42 @@ async def _ilike_search(
     )
 
 
+def _candidate_dicts(candidates: list[SearchResultItem], *, with_kw_score: bool = False) -> list[dict]:
+    """Convert keyword candidates into ranking dicts (title + snippet text)."""
+    candidate_dicts = []
+    for item in candidates:
+        text = item.title
+        if item.snippet:
+            text += " " + item.snippet
+        entry = {
+            "entity_type": item.entity_type,
+            "entity_id": item.entity_id,
+            "title": item.title,
+            "text": text,
+            "project_id": item.project_id,
+            "status": item.status,
+            "updated_at": item.updated_at,
+        }
+        if with_kw_score:
+            entry["kw_score"] = item.score
+        candidate_dicts.append(entry)
+    return candidate_dicts
+
+
+def _ranking_result(item: dict, query: str, score_key: str = "semantic_score") -> SearchResultItem:
+    """Build a SearchResultItem from a ranked candidate dict."""
+    return SearchResultItem(
+        entity_type=item["entity_type"],
+        entity_id=item["entity_id"],
+        title=item["title"],
+        snippet=_snippet(item["title"], query),
+        project_id=item.get("project_id"),
+        status=item.get("status"),
+        updated_at=item.get("updated_at"),
+        score=item.get(score_key, 0.0),
+    )
+
+
 async def _semantic_search(
     db: AsyncSession,
     query: str,
@@ -213,20 +295,7 @@ async def _semantic_search(
     configured (``NotImplementedError``).
     """
     candidates = await _ilike_search(db, query, entity_types, project_id, limit=limit * 3)
-    candidate_dicts = []
-    for item in candidates:
-        text = item.title
-        if item.snippet:
-            text += " " + item.snippet
-        candidate_dicts.append({
-            "entity_type": item.entity_type,
-            "entity_id": item.entity_id,
-            "title": item.title,
-            "text": text,
-            "project_id": item.project_id,
-            "status": item.status,
-            "updated_at": item.updated_at,
-        })
+    candidate_dicts = _candidate_dicts(candidates)
 
     emb_service = EmbeddingService()
     try:
@@ -235,19 +304,7 @@ async def _semantic_search(
         candidates.sort(key=lambda r: (r.score, r.updated_at or datetime.min.replace(tzinfo=UTC)), reverse=True)
         return candidates[:limit]
 
-    results = []
-    for item in ranked[:limit]:
-        results.append(SearchResultItem(
-            entity_type=item["entity_type"],
-            entity_id=item["entity_id"],
-            title=item["title"],
-            snippet=_snippet(item["title"], query),
-            project_id=item.get("project_id"),
-            status=item.get("status"),
-            updated_at=item.get("updated_at"),
-            score=item.get("semantic_score", 0.0),
-        ))
-    return results
+    return [_ranking_result(item, query) for item in ranked[:limit]]
 
 
 async def _hybrid_search(
@@ -262,21 +319,7 @@ async def _hybrid_search(
     embedding provider is configured.
     """
     candidates = await _ilike_search(db, query, entity_types, project_id, limit=limit * 3)
-    candidate_dicts = []
-    for item in candidates:
-        text = item.title
-        if item.snippet:
-            text += " " + item.snippet
-        candidate_dicts.append({
-            "entity_type": item.entity_type,
-            "entity_id": item.entity_id,
-            "title": item.title,
-            "text": text,
-            "kw_score": item.score,
-            "project_id": item.project_id,
-            "status": item.status,
-            "updated_at": item.updated_at,
-        })
+    candidate_dicts = _candidate_dicts(candidates, with_kw_score=True)
 
     emb_service = EmbeddingService()
     try:
@@ -298,20 +341,7 @@ async def _hybrid_search(
         c["hybrid_score"] = 0.4 * norm_kw + 0.6 * c.get("semantic_score", 0.0)
 
     candidate_dicts.sort(key=lambda c: c["hybrid_score"], reverse=True)
-
-    results = []
-    for c in candidate_dicts[:limit]:
-        results.append(SearchResultItem(
-            entity_type=c["entity_type"],
-            entity_id=c["entity_id"],
-            title=c["title"],
-            snippet=_snippet(c["title"], query),
-            project_id=c.get("project_id"),
-            status=c.get("status"),
-            updated_at=c.get("updated_at"),
-            score=c["hybrid_score"],
-        ))
-    return results
+    return [_ranking_result(c, query, score_key="hybrid_score") for c in candidate_dicts[:limit]]
 
 
 async def global_search(

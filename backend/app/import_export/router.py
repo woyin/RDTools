@@ -137,6 +137,32 @@ def _work_item_from_csv_row(
     return WorkItem(**data), errors
 
 
+FIELD_KEYWORDS: dict[str, list[str]] = {
+    "title": ["title", "标题", "name", "名称", "summary"],
+    "description": ["description", "描述", "desc", "detail", "详情"],
+    "type": ["type", "类型", "issue_type"],
+    "status": ["status", "状态"],
+    "priority": ["priority", "优先级", "severity"],
+    "acceptance_criteria": ["acceptance", "验收标准", "ac"],
+    "due_date": ["due_date", "截止日期", "deadline", "due"],
+    "start_date": ["start_date", "开始日期", "start"],
+    "tags": ["tags", "标签", "labels"],
+}
+
+
+def _suggest_column_mappings(headers: list[str]) -> dict[str, str]:
+    """Map each header to its best-matching work-item field."""
+    normalized = [header.lower().strip() for header in headers]
+    suggestions: dict[str, str] = {}
+    for field, keywords in FIELD_KEYWORDS.items():
+        lowered = [k.lower() for k in keywords]
+        for header, normalized_header in zip(headers, normalized):
+            if normalized_header in lowered:
+                suggestions[header] = field
+                break
+    return suggestions
+
+
 @router.post("/csv/preview", response_model=CSVImportPreview)
 async def csv_import_preview(
     file: UploadFile = File(...),
@@ -152,30 +178,7 @@ async def csv_import_preview(
     if not headers:
         raise HTTPException(status_code=400, detail="CSV 文件为空或格式错误")
 
-    # Auto-suggest column mappings
-    suggestions: dict[str, str] = {}
-    field_keywords = {
-        "title": ["title", "标题", "name", "名称", "summary"],
-        "description": ["description", "描述", "desc", "detail", "详情"],
-        "type": ["type", "类型", "issue_type"],
-        "status": ["status", "状态"],
-        "priority": ["priority", "优先级", "severity"],
-        "acceptance_criteria": ["acceptance", "验收标准", "ac"],
-        "due_date": ["due_date", "截止日期", "deadline", "due"],
-        "start_date": ["start_date", "开始日期", "start"],
-        "tags": ["tags", "标签", "labels"],
-    }
-
-    for field, keywords in field_keywords.items():
-        for header in headers:
-            if header.lower().strip() in [k.lower() for k in keywords]:
-                suggestions[header] = field
-                break
-
-    # Preview first 5 rows
-    preview_rows = rows[:5]
-
-    # Validation errors
+    suggestions = _suggest_column_mappings(headers)
     errors: list[str] = []
     if not any(suggestions.get(h) == "title" for h in headers):
         errors.append("未找到标题列，请确保有一列映射到 'title'")
@@ -184,7 +187,7 @@ async def csv_import_preview(
         filename=file.filename or "unknown.csv",
         total_rows=len(rows),
         columns=headers,
-        preview_rows=preview_rows,
+        preview_rows=rows[:5],
         errors=errors,
     )
 
@@ -290,6 +293,14 @@ def _custom_field_cell(value: CustomFieldValue) -> str:
     )
 
 
+def _fmt_date(value) -> str:
+    return value.isoformat() if value else ""
+
+
+def _fmt_number(value) -> str:
+    return str(value) if value else ""
+
+
 def _work_item_row(
     wi: WorkItem,
     custom_fields: list[CustomField],
@@ -303,10 +314,10 @@ def _work_item_row(
         wi.priority,
         wi.description or "",
         wi.acceptance_criteria or "",
-        str(wi.start_date) if wi.start_date else "",
-        str(wi.due_date) if wi.due_date else "",
-        str(wi.original_estimate) if wi.original_estimate else "",
-        str(wi.remaining_estimate) if wi.remaining_estimate else "",
+        _fmt_date(wi.start_date),
+        _fmt_date(wi.due_date),
+        _fmt_number(wi.original_estimate),
+        _fmt_number(wi.remaining_estimate),
         str(wi.completion_percentage),
         wi.tags or "",
         str(wi.created_at),

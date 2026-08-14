@@ -62,6 +62,59 @@ FINDINGS_SCHEMA_INSTRUCTIONS = """\
 如果 diff 没有问题，输出 {"findings": []}。"""
 
 
+def _extract_json(text: str) -> str:
+    """Return the inner text of a fenced block, or the text unchanged."""
+    if not text.startswith("```"):
+        return text
+    first_newline = text.find("\n")
+    if first_newline != -1:
+        text = text[first_newline + 1:]
+    if text.rstrip().endswith("```"):
+        text = text.rstrip()[:-3]
+    return text
+
+
+def _parse_payload(text: str) -> list | None:
+    """Parse the review payload; returns the findings list or None.
+
+    Fails open (returns None) when the payload is neither a JSON object with
+    a ``findings`` key nor a JSON array.
+    """
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start == -1 or end == -1 or end <= start:
+            logger.warning("review output has no JSON object: %.200s", text)
+            return None
+        try:
+            data = json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            logger.warning("review output not parseable: %.200s", text)
+            return None
+    if isinstance(data, dict):
+        items = data.get("findings")
+        return items if isinstance(items, list) else []
+    return data if isinstance(data, list) else []
+
+
+def _finding_from_item(item: dict) -> Finding | None:
+    """Build a Finding from one JSON item, skipping malformed entries."""
+    try:
+        return Finding(
+            severity=item.get("severity", "info"),
+            file=str(item.get("file", "")),
+            line=int(item.get("line", 0) or 0),
+            description=str(item.get("description", "")),
+            action=item.get("action", "ask-user"),
+            source="agent",
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("skipped malformed finding item: %r", item)
+        return None
+
+
 def parse_findings_json(raw: str) -> list[Finding]:
     """Parse the LLM review output into a list of Finding.
 
@@ -71,45 +124,16 @@ def parse_findings_json(raw: str) -> list[Finding]:
     """
     if not raw or not raw.strip():
         return []
-    text = raw.strip()
-    if text.startswith("```"):
-        first_newline = text.find("\n")
-        if first_newline != -1:
-            text = text[first_newline + 1:]
-        if text.rstrip().endswith("```"):
-            text = text.rstrip()[:-3]
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                data = json.loads(text[start:end + 1])
-            except json.JSONDecodeError:
-                logger.warning("review output not parseable: %.200s", text)
-                return [_unparseable_finding()]
-        else:
-            logger.warning("review output has no JSON object: %.200s", text)
-            return [_unparseable_finding()]
-    items = data.get("findings") if isinstance(data, dict) else None
-    if not isinstance(items, list):
-        items = data if isinstance(data, list) else []
-    findings: list[Finding] = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        try:
-            findings.append(Finding(
-                severity=item.get("severity", "info"),
-                file=str(item.get("file", "")),
-                line=int(item.get("line", 0) or 0),
-                description=str(item.get("description", "")),
-                action=item.get("action", "ask-user"),
-                source="agent",
-            ))
-        except Exception:  # noqa: BLE001
-            logger.warning("skipped malformed finding item: %r", item)
+    items = _parse_payload(_extract_json(raw.strip()))
+    if items is None:
+        return [_unparseable_finding()]
+    findings = [
+        finding
+        for item in items
+        if isinstance(item, dict)
+        for finding in [_finding_from_item(item)]
+        if finding is not None
+    ]
     return findings
 
 

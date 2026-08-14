@@ -131,15 +131,8 @@ class ReleaseService:
         await self.db.delete(item)
         await self.db.flush()
 
-    async def draft_release_notes(
-        self,
-        release_id: uuid.UUID,
-        data: ReleaseNotesDraftRequest,
-        ai_service: AIService,
-    ) -> tuple[str, Release]:
-        release = await self._crud.get(release_id)
-        items = await self.list_release_items(release_id)
-
+    def _release_notes_context(self, release: Release, items: list, data: ReleaseNotesDraftRequest) -> str:
+        """Build the prompt context for the AI release-notes draft."""
         context_lines = [
             f"受众：{data.audience}",
             f"发布名称：{release.name}",
@@ -158,22 +151,38 @@ class ReleaseService:
             )
         if data.extra_notes:
             context_lines.append(f"补充说明：{data.extra_notes}")
+        return "\n".join(context_lines)
+
+    @staticmethod
+    def _fallback_release_notes(release: Release, items: list, exc: Exception) -> str:
+        """Deterministic notes used when AI generation fails."""
+        return "\n".join([
+            f"# {release.name} {release.version}",
+            "",
+            "## 发布摘要",
+            release.description or "待补充发布摘要。",
+            "",
+            "## 发布项",
+            *(f"- {item.title}（{item.status}）" for item in items),
+            "",
+            "## 已知风险",
+            release.risk_summary or f"AI 发布说明生成失败：{exc}",
+        ])
+
+    async def draft_release_notes(
+        self,
+        release_id: uuid.UUID,
+        data: ReleaseNotesDraftRequest,
+        ai_service: AIService,
+    ) -> tuple[str, Release]:
+        release = await self._crud.get(release_id)
+        items = await self.list_release_items(release_id)
+        context = self._release_notes_context(release, items, data)
 
         try:
-            notes = await ai_service.draft_release_notes("\n".join(context_lines))
+            notes = await ai_service.draft_release_notes(context)
         except Exception as exc:
-            notes = "\n".join([
-                f"# {release.name} {release.version}",
-                "",
-                "## 发布摘要",
-                release.description or "待补充发布摘要。",
-                "",
-                "## 发布项",
-                *(f"- {item.title}（{item.status}）" for item in items),
-                "",
-                "## 已知风险",
-                release.risk_summary or f"AI 发布说明生成失败：{exc}",
-            ])
+            notes = self._fallback_release_notes(release, items, exc)
         release.release_notes = notes
         await self.db.flush()
         return notes, release

@@ -21,6 +21,57 @@ from app.models.user import User
 router = APIRouter(prefix="/traceability", tags=["追踪矩阵"])
 
 
+def _coverage_status(
+    linked_cases: list[TestCase],
+    linked_issues: list[Issue],
+    failed_results: list[TestRunResult],
+) -> str:
+    """Coverage bucket for one requirement's matrix row."""
+    if failed_results or linked_issues:
+        return "at_risk"
+    return "covered" if linked_cases else "uncovered"
+
+
+def _requirement_row(
+    req: Requirement,
+    cases_by_req: dict[uuid.UUID, list[TestCase]],
+    issues_by_req: dict[uuid.UUID, list[Issue]],
+    results_by_case: dict[uuid.UUID, list[TestRunResult]],
+) -> dict:
+    """One matrix row summarizing a requirement's coverage."""
+    linked_cases = cases_by_req.get(req.id, [])
+    linked_issues = issues_by_req.get(req.id, [])
+    linked_results = [
+        result
+        for case in linked_cases
+        for result in results_by_case.get(case.id, [])
+    ]
+    failed_results = [
+        result for result in linked_results if result.status in {"failed", "blocked"}
+    ]
+    return {
+        "requirement_id": req.id,
+        "title": req.title,
+        "type": req.type,
+        "status": req.status,
+        "priority": req.priority,
+        "test_case_count": len(linked_cases),
+        "issue_count": len(linked_issues),
+        "test_result_count": len(linked_results),
+        "failed_or_blocked_results": len(failed_results),
+        "coverage_status": _coverage_status(linked_cases, linked_issues, failed_results),
+    }
+
+
+def _group_by_requirement(items: list, key_attr: str) -> dict[uuid.UUID, list]:
+    grouped: dict[uuid.UUID, list] = {}
+    for item in items:
+        key = getattr(item, key_attr)
+        if key:
+            grouped.setdefault(key, []).append(item)
+    return grouped
+
+
 async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> list[dict]:
     """Build the requirement traceability matrix for a project.
 
@@ -59,54 +110,14 @@ async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> 
         )
         results = list(result_result.scalars().all())
 
-    cases_by_req: dict[uuid.UUID, list[TestCase]] = {}
-    for case in cases:
-        if case.requirement_id:
-            cases_by_req.setdefault(case.requirement_id, []).append(case)
+    cases_by_req = _group_by_requirement(cases, "requirement_id")
+    issues_by_req = _group_by_requirement(issues, "requirement_id")
+    results_by_case = _group_by_requirement(results, "test_case_id")
 
-    issues_by_req: dict[uuid.UUID, list[Issue]] = {}
-    for issue in issues:
-        if issue.requirement_id:
-            issues_by_req.setdefault(issue.requirement_id, []).append(issue)
-
-    results_by_case: dict[uuid.UUID, list[TestRunResult]] = {}
-    for item in results:
-        if item.test_case_id:
-            results_by_case.setdefault(item.test_case_id, []).append(item)
-
-    matrix = []
-    for req in requirements:
-        linked_cases = cases_by_req.get(req.id, [])
-        linked_issues = issues_by_req.get(req.id, [])
-        linked_results = [
-            result
-            for case in linked_cases
-            for result in results_by_case.get(case.id, [])
-        ]
-        failed_results = [
-            result for result in linked_results if result.status in {"failed", "blocked"}
-        ]
-        matrix.append(
-            {
-                "requirement_id": req.id,
-                "title": req.title,
-                "type": req.type,
-                "status": req.status,
-                "priority": req.priority,
-                "test_case_count": len(linked_cases),
-                "issue_count": len(linked_issues),
-                "test_result_count": len(linked_results),
-                "failed_or_blocked_results": len(failed_results),
-                "coverage_status": (
-                    "at_risk"
-                    if failed_results or linked_issues
-                    else "covered"
-                    if linked_cases
-                    else "uncovered"
-                ),
-            }
-        )
-    return matrix
+    return [
+        _requirement_row(req, cases_by_req, issues_by_req, results_by_case)
+        for req in requirements
+    ]
 
 
 @router.get("/projects/{project_id}/requirements")

@@ -170,6 +170,45 @@ async def create_board(
     return {"id": str(board.id), "name": board.name}
 
 
+def _serialize_board_column(col: KanbanColumn, current_wip: dict[str, int]) -> dict:
+    wip = current_wip.get(col.status_key, 0)
+    return {
+        "id": str(col.id), "name": col.name, "status_key": col.status_key,
+        "wip_limit": col.wip_limit, "color": col.color,
+        "sort_order": col.sort_order, "is_done_column": col.is_done_column,
+        "is_blocked_column": col.is_blocked_column,
+        "current_wip": wip,
+        "wip_exceeded": col.wip_limit is not None and wip > col.wip_limit,
+    }
+
+
+def _serialize_swimlane(swimlane: KanbanSwimlane) -> dict:
+    return {
+        "id": str(swimlane.id), "name": swimlane.name, "color": swimlane.color,
+        "sort_order": swimlane.sort_order, "filter_priority": swimlane.filter_priority,
+        "filter_type": swimlane.filter_type,
+        "filter_assignee_id": str(swimlane.filter_assignee_id) if swimlane.filter_assignee_id else None,
+    }
+
+
+def _serialize_board_item(item: WorkItem) -> dict:
+    return {
+        "id": str(item.id), "title": item.title, "status": item.status,
+        "priority": item.priority, "type": item.type,
+        "owner_id": str(item.owner_id) if item.owner_id else None,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+    }
+
+
+def _column_wip(board: KanbanBoard, items: list[WorkItem]) -> dict[str, int]:
+    """WIP count per column status key."""
+    return {
+        col.status_key: sum(1 for it in items if it.status == col.status_key)
+        for col in board.columns
+    }
+
+
 @router.get("/boards/{board_id}")
 async def get_board(
     board_id: uuid.UUID,
@@ -184,20 +223,14 @@ async def get_board(
             db, _user, board.project_id, PermissionResource.projects, PermissionAction.view
         )
 
-    # Get work items for the project
     items = []
     if board.project_id:
         result = await db.execute(
             select(WorkItem).where(WorkItem.project_id == board.project_id)
         )
-        items = result.scalars().all()
+        items = list(result.scalars().all())
 
-    # Compute WIP per column
-    column_wip = {}
-    for col in board.columns:
-        count = sum(1 for it in items if it.status == col.status_key)
-        column_wip[col.status_key] = count
-
+    column_wip = _column_wip(board, items)
     return {
         "id": str(board.id), "name": board.name, "description": board.description,
         "board_type": board.board_type, "is_active": board.is_active,
@@ -207,35 +240,14 @@ async def get_board(
         "show_throughput": board.show_throughput,
         "show_cfd": board.show_cfd,
         "columns": [
-            {
-                "id": str(c.id), "name": c.name, "status_key": c.status_key,
-                "wip_limit": c.wip_limit, "color": c.color,
-                "sort_order": c.sort_order, "is_done_column": c.is_done_column,
-                "is_blocked_column": c.is_blocked_column,
-                "current_wip": column_wip.get(c.status_key, 0),
-                "wip_exceeded": c.wip_limit is not None and column_wip.get(c.status_key, 0) > c.wip_limit,
-            }
+            _serialize_board_column(c, column_wip)
             for c in sorted(board.columns, key=lambda x: x.sort_order)
         ],
         "swimlanes": [
-            {
-                "id": str(s.id), "name": s.name, "color": s.color,
-                "sort_order": s.sort_order, "filter_priority": s.filter_priority,
-                "filter_type": s.filter_type,
-                "filter_assignee_id": str(s.filter_assignee_id) if s.filter_assignee_id else None,
-            }
+            _serialize_swimlane(s)
             for s in sorted(board.swimlanes, key=lambda x: x.sort_order)
         ],
-        "items": [
-            {
-                "id": str(it.id), "title": it.title, "status": it.status,
-                "priority": it.priority, "type": it.type,
-                "owner_id": str(it.owner_id) if it.owner_id else None,
-                "created_at": it.created_at.isoformat() if it.created_at else None,
-                "updated_at": it.updated_at.isoformat() if it.updated_at else None,
-            }
-            for it in items
-        ],
+        "items": [_serialize_board_item(it) for it in items],
     }
 
 

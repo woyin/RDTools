@@ -88,17 +88,14 @@ async def trigger_automations(
     return runs
 
 
-async def _execute_action(
-    db: AsyncSession,
-    rule: AutomationRule,
-    event_payload: str,
-    actor_id: uuid.UUID | None,
+async def _create_issue_action(
+    db: AsyncSession, rule: AutomationRule, event_payload: str, actor_id: uuid.UUID | None
 ) -> str | None:
-    if rule.action == AutomationAction.create_issue.value:
-        if not actor_id:
-            return None
-        issue_key = await _next_issue_key(db, rule.project_id)
-        issue = Issue(
+    if not actor_id:
+        return None
+    issue_key = await _next_issue_key(db, rule.project_id)
+    db.add(
+        Issue(
             project_id=rule.project_id,
             issue_key=issue_key,
             issue_type="bug",
@@ -108,36 +105,57 @@ async def _execute_action(
             reporter_id=actor_id,
             ai_triage=f"自动化规则 {rule.name} 根据触发器 {rule.trigger} 创建。",
         )
-        db.add(issue)
-        return f"已创建 Issue：{issue_key}"
+    )
+    return f"已创建 Issue：{issue_key}"
 
-    if rule.action == AutomationAction.create_approval.value:
-        if not actor_id:
-            return None
-        approval = ApprovalRequest(
+
+async def _create_approval_action(
+    db: AsyncSession, rule: AutomationRule, event_payload: str, actor_id: uuid.UUID | None
+) -> str | None:
+    if not actor_id:
+        return None
+    db.add(
+        ApprovalRequest(
             project_id=rule.project_id,
             entity_type="custom",
             title=f"[自动化] {rule.name}",
             description=f"由自动化规则触发。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
             requester_id=actor_id,
         )
-        db.add(approval)
-        return "已创建审批请求"
+    )
+    return "已创建审批请求"
 
-    if rule.action == AutomationAction.notify_owner.value:
-        await create_notification(
-            db,
-            rule.project_id,
-            f"[自动化] {rule.name}",
-            f"自动化规则触发通知。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
-            actor_id,
-        )
-        return "已创建通知记录"
-    if rule.action == AutomationAction.generate_ai_summary.value:
-        return await _generate_summary(db, rule, event_payload)
-    if rule.action == AutomationAction.update_status.value:
-        return await _update_status(db, rule)
-    return None
+
+async def _notify_owner_action(
+    db: AsyncSession, rule: AutomationRule, event_payload: str, actor_id: uuid.UUID | None
+) -> str:
+    await create_notification(
+        db,
+        rule.project_id,
+        f"[自动化] {rule.name}",
+        f"自动化规则触发通知。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
+        actor_id,
+    )
+    return "已创建通知记录"
+
+
+async def _execute_action(
+    db: AsyncSession,
+    rule: AutomationRule,
+    event_payload: str,
+    actor_id: uuid.UUID | None,
+) -> str | None:
+    handlers = {
+        AutomationAction.create_issue.value: lambda db, rule, payload, actor: _create_issue_action(db, rule, payload, actor),
+        AutomationAction.create_approval.value: lambda db, rule, payload, actor: _create_approval_action(db, rule, payload, actor),
+        AutomationAction.notify_owner.value: lambda db, rule, payload, actor: _notify_owner_action(db, rule, payload, actor),
+        AutomationAction.generate_ai_summary.value: lambda db, rule, payload, _actor: _generate_summary(db, rule, payload),
+        AutomationAction.update_status.value: lambda db, rule, _payload, _actor: _update_status(db, rule),
+    }
+    handler = handlers.get(rule.action)
+    if handler is None:
+        return None
+    return await handler(db, rule, event_payload, actor_id)
 
 
 async def _next_issue_key(db: AsyncSession, project_id: uuid.UUID) -> str:

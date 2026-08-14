@@ -32,6 +32,19 @@ class PasswordPolicy:
         "shadow", "superman", "michael", "password1", "letmein",
     })
 
+    # Character-class checks: (enabled flag, regex, error message).
+    def _character_checks(self) -> list[tuple[bool, str, str]]:
+        return [
+            (self.require_uppercase, r"[A-Z]", "密码必须包含至少一个大写字母"),
+            (self.require_lowercase, r"[a-z]", "密码必须包含至少一个小写字母"),
+            (self.require_digit, r"\d", "密码必须包含至少一个数字"),
+            (
+                self.require_special,
+                f"[{re.escape(self.special_chars)}]",
+                "密码必须包含至少一个特殊字符",
+            ),
+        ]
+
     def validate(self, password: str) -> tuple[bool, list[str]]:
         """Validate a password against the policy.
 
@@ -39,26 +52,15 @@ class PasswordPolicy:
             Tuple of (is_valid, list_of_error_messages)
         """
         errors: list[str] = []
-
         if len(password) < self.min_length:
             errors.append(f"密码长度不能少于 {self.min_length} 个字符")
         if len(password) > self.max_length:
             errors.append(f"密码长度不能超过 {self.max_length} 个字符")
-
-        if self.require_uppercase and not re.search(r"[A-Z]", password):
-            errors.append("密码必须包含至少一个大写字母")
-        if self.require_lowercase and not re.search(r"[a-z]", password):
-            errors.append("密码必须包含至少一个小写字母")
-        if self.require_digit and not re.search(r"\d", password):
-            errors.append("密码必须包含至少一个数字")
-        if self.require_special:
-            escaped = re.escape(self.special_chars)
-            if not re.search(f"[{escaped}]", password):
-                errors.append("密码必须包含至少一个特殊字符")
-
+        for enabled, pattern, message in self._character_checks():
+            if enabled and not re.search(pattern, password):
+                errors.append(message)
         if password.lower() in self.COMMON_PASSWORDS:
             errors.append("密码过于常见，请选择更复杂的密码")
-
         return (len(errors) == 0, errors)
 
 

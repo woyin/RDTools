@@ -39,25 +39,35 @@ def _split_tags(tags: str | None) -> list[str]:
     return parts
 
 
+def _requirement_field(payload: dict, requirement: Requirement | None, key: str):
+    """Prefer the payload value, falling back to the requirement attribute."""
+    if key in payload:
+        return payload[key]
+    return getattr(requirement, key, None)
+
+
+def _generated_value_tags(req_type, value_outcome, value_metric, stakeholder) -> list[str]:
+    """Build the managed ``key:value`` tags from resolved fields."""
+    pairs = (
+        ("value", value_outcome),
+        ("metric", value_metric),
+        ("persona", stakeholder),
+        ("requirement_type", req_type),
+    )
+    return [f"{prefix}:{value}" for prefix, value in pairs if value]
+
+
 def _sync_requirement_value_tags(work_item: WorkItem, requirement: Requirement | None = None, payload: dict | None = None) -> None:
     payload = payload or {}
-    req_type = payload.get("type") if "type" in payload else getattr(requirement, "type", None)
-    value_outcome = payload.get("value_outcome") if "value_outcome" in payload else getattr(requirement, "value_outcome", None)
-    value_metric = payload.get("value_metric") if "value_metric" in payload else getattr(requirement, "value_metric", None)
-    stakeholder = payload.get("stakeholder") if "stakeholder" in payload else getattr(requirement, "stakeholder", None)
+    req_type = _requirement_field(payload, requirement, "type")
+    value_outcome = _requirement_field(payload, requirement, "value_outcome")
+    value_metric = _requirement_field(payload, requirement, "value_metric")
+    stakeholder = _requirement_field(payload, requirement, "stakeholder")
     req_type = getattr(req_type, "value", req_type)
 
     managed_prefixes = ("value:", "outcome:", "goal:", "metric:", "persona:", "requirement_type:")
     retained = [tag for tag in _split_tags(work_item.tags) if not tag.lower().startswith(managed_prefixes)]
-    generated = []
-    if value_outcome:
-        generated.append(f"value:{value_outcome}")
-    if value_metric:
-        generated.append(f"metric:{value_metric}")
-    if stakeholder:
-        generated.append(f"persona:{stakeholder}")
-    if req_type:
-        generated.append(f"requirement_type:{req_type}")
+    generated = _generated_value_tags(req_type, value_outcome, value_metric, stakeholder)
     work_item.tags = ", ".join(retained + generated) or None
 
 

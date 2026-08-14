@@ -43,6 +43,19 @@ class AgentError(Exception):
         super().__init__(user_message)
 
 
+# Keyword match table, evaluated in order, for classifying provider errors.
+# ``predicate`` receives the lowered ``module.Name message`` text.
+_CLASSIFIERS: tuple[tuple[str, str, Any], ...] = (
+    (PROVIDER_AUTH, "AI 服务鉴权失败，请检查 Provider 配置。",
+     lambda text: any(k in text for k in ("auth", "unauthorized", "api key", "401"))),
+    (LLM_UNAVAILABLE, "AI 服务暂时不可用，请稍后重试。",
+     lambda text: "rate" in text or "429" in text
+     or ("timeout" in text and "tool" not in text)),
+    (LLM_UNAVAILABLE, "AI 服务暂时不可用，请稍后重试。",
+     lambda text: any(k in text for k in ("connection", "unavailable", "503", "500"))),
+)
+
+
 def classify_exception(exc: BaseException) -> AgentError:
     """Map an arbitrary exception to an `AgentError` with a stable code.
 
@@ -53,19 +66,10 @@ def classify_exception(exc: BaseException) -> AgentError:
     if isinstance(exc, AgentError):
         return exc
 
-    name = type(exc).__name__
-    module = type(exc).__module__
-    text = f"{module}.{name} {exc}".lower()
-
-    # Provider auth: OpenAI/Anthropic auth, HTTP 401/403 surfaces.
-    if "auth" in text or "unauthorized" in text or "api key" in text or "401" in text:
-        return AgentError(PROVIDER_AUTH, "AI 服务鉴权失败，请检查 Provider 配置。", cause=exc)
-    # LLM unavailable: rate limits (429), network, server errors.
-    if "rate" in text or "429" in text or "timeout" in text and "tool" not in text:
-        return AgentError(LLM_UNAVAILABLE, "AI 服务暂时不可用，请稍后重试。", cause=exc)
-    if "connection" in text or "unavailable" in text or "503" in text or "500" in text:
-        return AgentError(LLM_UNAVAILABLE, "AI 服务暂时不可用，请稍后重试。", cause=exc)
-
+    text = f"{type(exc).__module__}.{type(exc).__name__} {exc}".lower()
+    for code, message, predicate in _CLASSIFIERS:
+        if predicate(text):
+            return AgentError(code, message, cause=exc)
     return AgentError(UNKNOWN, f"Agent 执行失败：{exc}", cause=exc)
 
 

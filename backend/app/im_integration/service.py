@@ -190,41 +190,45 @@ class IMIntegrationService:
             return resp.status_code == 200
 
     @staticmethod
-    def _extract_message_text(payload: dict, platform: str) -> str | None:
-        """Extract text content from platform-specific IM payload formats."""
-        if platform == IntegrationType.feishu.value:
-            event = payload.get("event", {})
-            msg_type = event.get("message", {}).get("message_type", "")
-            content = event.get("message", {}).get("content", "")
-            if msg_type == "text":
-                import json
-                try:
-                    data = json.loads(content)
-                    return data.get("text", "")
-                except (json.JSONDecodeError, TypeError):
-                    return content
+    def _extract_feishu_text(payload: dict) -> str | None:
+        event = payload.get("event", {})
+        message = event.get("message", {})
+        content = message.get("content", "")
+        if message.get("message_type", "") != "text":
+            return content
+        import json
+        try:
+            return json.loads(content).get("text", "")
+        except (json.JSONDecodeError, TypeError):
             return content
 
-        elif platform == IntegrationType.dingtalk.value:
-            msgtype = payload.get("msgtype", "")
-            if msgtype == "text":
-                return payload.get("text", {}).get("content", "")
-            return payload.get("content", "")
+    @staticmethod
+    def _extract_dingtalk_text(payload: dict) -> str | None:
+        if payload.get("msgtype", "") == "text":
+            return payload.get("text", {}).get("content", "")
+        return payload.get("content", "")
 
-        elif platform == IntegrationType.slack.value:
-            event = payload.get("event", {})
-            blocks = event.get("blocks", [])
-            texts = []
-            for block in blocks:
-                for element in block.get("elements", []):
-                    if "text" in element:
-                        texts.append(element["text"].get("text", ""))
-                    elif "elements" in element:
-                        for sub in element["elements"]:
-                            if "text" in sub:
-                                texts.append(sub["text"].get("text", ""))
-            if texts:
-                return " ".join(texts)
-            return event.get("text", "")
+    @staticmethod
+    def _extract_slack_text(payload: dict) -> str | None:
+        event = payload.get("event", {})
+        texts: list[str] = []
+        for block in event.get("blocks", []):
+            for element in block.get("elements", []):
+                if "text" in element:
+                    texts.append(element["text"].get("text", ""))
+                else:
+                    for sub in element.get("elements", []):
+                        if "text" in sub:
+                            texts.append(sub["text"].get("text", ""))
+        return " ".join(texts) if texts else event.get("text", "")
 
-        return None
+    @classmethod
+    def _extract_message_text(cls, payload: dict, platform: str) -> str | None:
+        """Extract text content from platform-specific IM payload formats."""
+        handlers = {
+            IntegrationType.feishu.value: cls._extract_feishu_text,
+            IntegrationType.dingtalk.value: cls._extract_dingtalk_text,
+            IntegrationType.slack.value: cls._extract_slack_text,
+        }
+        handler = handlers.get(platform)
+        return handler(payload) if handler else None

@@ -186,51 +186,53 @@ class DORACalculator:
         }
 
     @staticmethod
+    def _band_score(value: float | None, bands: tuple[tuple[float, int], ...]) -> int:
+        """Score a metric against ascending ``(threshold, score)`` bands.
+
+        The first band whose threshold ``value`` is strictly below wins;
+        ``None`` values (no data) score nothing.
+        """
+        if value is None:
+            return 0
+        for threshold, score in bands:
+            if value < threshold:
+                return score
+        return 0
+
+    @staticmethod
+    def _level_for(score: int) -> str:
+        """Map a cumulative DORA score to an EL/High/Medium/Low label."""
+        if score >= 11:
+            return "elite"
+        if score >= 8:
+            return "high"
+        if score >= 5:
+            return "medium"
+        return "low"
+
+    @staticmethod
     def _classify(df: dict, lt: dict, cfr: dict, mttr: dict) -> str:
         """Classify performance level: elite, high, medium, low."""
         score = 0
 
-        # Deployment frequency
+        # Deployment frequency: elite/high/medium bands.
         if df["per_day"] >= 1:
-            score += 3  # elite
-        elif df["per_week"] >= 1:
-            score += 2  # high
-        elif df["count"] > 0:
-            score += 1  # medium
-
-        # Lead time (median days)
-        lt_days = lt.get("median_days")
-        if lt_days is not None:
-            if lt_days < 1:
-                score += 3
-            elif lt_days <= 7:
-                score += 2
-            elif lt_days <= 30:
-                score += 1
-
-        # Change failure rate
-        rate = cfr.get("rate_pct", 100)
-        if rate < 5:
             score += 3
-        elif rate < 15:
+        elif df["per_week"] >= 1:
             score += 2
-        elif rate < 30:
+        elif df["count"] > 0:
             score += 1
 
-        # MTTR (median hours)
-        mttr_hours = mttr.get("median_hours")
-        if mttr_hours is not None:
-            if mttr_hours < 1:
-                score += 3
-            elif mttr_hours < 24:
-                score += 2
-            elif mttr_hours < 168:  # 7 days
-                score += 1
+        # Lead time (median days), failure rate, and MTTR share the same
+        # ascending-band shape.
+        score += DORACalculator._band_score(
+            lt.get("median_days"), ((1, 3), (8, 2), (31, 1))
+        )
+        score += DORACalculator._band_score(
+            cfr.get("rate_pct", 100), ((5, 3), (15, 2), (30, 1))
+        )
+        score += DORACalculator._band_score(
+            mttr.get("median_hours"), ((1, 3), (24, 2), (168, 1))
+        )
 
-        if score >= 11:
-            return "elite"
-        elif score >= 8:
-            return "high"
-        elif score >= 5:
-            return "medium"
-        return "low"
+        return DORACalculator._level_for(score)

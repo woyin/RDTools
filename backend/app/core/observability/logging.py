@@ -110,6 +110,29 @@ class StructuredJsonFormatter(logging.Formatter):
         super().__init__()
         self._service_name = service_name
 
+    @staticmethod
+    def _request_context() -> dict[str, str]:
+        """Merge the active request-scoped context fields."""
+        return {
+            key: value.get()
+            for key, value in (
+                ("request_id", _request_id),
+                ("correlation_id", _correlation_id),
+                ("user_id", _user_id),
+                ("tenant_id", _tenant_id),
+            )
+            if value.get()
+        }
+
+    def _extra_fields(self, record: logging.LogRecord, payload: dict[str, Any]) -> None:
+        """Copy non-reserved record attrs (extra={...} kwargs) into payload."""
+        for key, value in record.__dict__.items():
+            if key in self._RESERVED or key.startswith("_"):
+                continue
+            if key in payload:
+                continue
+            payload[key] = _json_safe(value)
+
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
             "timestamp": self._format_time(record.created),
@@ -117,29 +140,12 @@ class StructuredJsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
             "service": self._service_name,
+            "module": record.module,
+            "line": record.lineno,
+            **self._request_context(),
         }
 
-        # Request-scoped context
-        if _request_id.get():
-            payload["request_id"] = _request_id.get()
-        if _correlation_id.get():
-            payload["correlation_id"] = _correlation_id.get()
-        if _user_id.get():
-            payload["user_id"] = _user_id.get()
-        if _tenant_id.get():
-            payload["tenant_id"] = _tenant_id.get()
-
-        # Source location (useful for debugging)
-        payload["module"] = record.module
-        payload["line"] = record.lineno
-
-        # Extra fields passed via logger.info(..., extra={...}) or kwargs
-        for key, value in record.__dict__.items():
-            if key in self._RESERVED or key.startswith("_"):
-                continue
-            if key in payload:
-                continue
-            payload[key] = _json_safe(value)
+        self._extra_fields(record, payload)
 
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)

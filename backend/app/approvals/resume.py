@@ -16,11 +16,13 @@ from datetime import UTC, datetime
 
 from app.ai.agents.errors import classify_exception
 from app.ai.agents.tools import call_tool, get_tool
+from app.ai.service import AIService
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.agent_run import AgentRunStep
 from app.models.approval import ApprovalRequest
 from app.audit_logs.service import AuditService
 from app.models.user import User
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("app.approvals.resume")
 
@@ -47,6 +49,95 @@ def _parse_open_pr_args(description: str | None) -> dict:
     return {}
 
 
+async def _mark_failed(
+    session: AsyncSession,
+    run: AgentRun,
+    channel: str,
+    *,
+    error_code: str,
+    answer: str,
+) -> None:
+    """Mark the run failed with a structured error code (ADR-0002)."""
+    from app.events.service import event_service
+
+    run.status = AgentRunStatus.failed.value
+    run.error_code = error_code
+    run.answer = answer
+    run.finished_at = datetime.now(UTC)
+    await event_service.broadcast(channel, {"type": "error", "message": answer})
+    await session.commit()
+
+
+async def _seed_workspace_cache(
+    service: AIService, workspace_path: str, project_id: str
+) -> None:
+    """Pre-seed the workspace cache so open_pr uses the persisted clone."""
+    from pathlib import Path
+
+    from app.ai.agents.code_tools import _WORKSPACE_ATTR
+
+    cache = getattr(service, _WORKSPACE_ATTR, None)
+    if cache is None:
+        cache = {}
+        setattr(service, _WORKSPACE_ATTR, cache)
+    cache[("ws", project_id)] = Path(workspace_path)
+
+
+async def _execute_resumed_tool(
+    session: AsyncSession,
+    run: AgentRun,
+    channel: str,
+    tool,
+    service: AIService,
+    arguments: dict,
+    approval_id: uuid.UUID,
+) -> None:
+    """Re-run the open_pr tool and persist the resulting step.
+
+    On success the run is completed; on failure it is marked failed with a
+    structured error code (ADR-0002 decision 5: approval stays approved).
+    """
+    from app.events.service import event_service
+
+    try:
+        observation = await call_tool(tool, service, arguments)
+        next_index = (run.step_count or 0)
+        session.add(
+            AgentRunStep(
+                run_id=run.id,
+                index=next_index,
+                thought=f"审批通过，恢复执行 open_pr（来自 approval {approval_id}）",
+                tool="open_pr",
+                arguments_json=json.dumps(arguments, ensure_ascii=False),
+                observation=observation,
+            )
+        )
+        run.step_count = next_index + 1
+        run.status = AgentRunStatus.completed.value
+        run.answer = observation
+        await event_service.broadcast(channel, {
+            "type": "step",
+            "final": True,
+            "step": {"tool": "open_pr", "observation": observation},
+        })
+    except Exception as exc:  # noqa: BLE001
+        classified = classify_exception(exc)
+        logger.exception(
+            "resume: open_pr failed for run %s (code=%s)", run.id, classified.code
+        )
+        run.status = AgentRunStatus.failed.value
+        run.error_code = classified.code
+        run.answer = classified.user_message
+        await event_service.broadcast(channel, {
+            "type": "error",
+            "message": classified.user_message,
+            "error_code": classified.code,
+        })
+    finally:
+        run.finished_at = datetime.now(UTC)
+        await event_service.broadcast(channel, {"type": "done", "status": run.status})
+
+
 async def resume_agent_run(
     *,
     run_id: uuid.UUID,
@@ -69,7 +160,6 @@ async def resume_agent_run(
         channel = str(run.id)
 
         if run.status != AgentRunStatus.awaiting_approval.value:
-            # Already resumed or terminal; do not double-fire.
             logger.info(
                 "resume: run %s is status=%s, not awaiting_approval; skipping",
                 run_id, run.status,
@@ -81,53 +171,37 @@ async def resume_agent_run(
             logger.error("resume: open_pr tool not registered")
             return run
 
-        # ADR-0002 decision 2: prefer the structured payload (set alongside
-        # payload_json in _drive_existing_run) over parsing the description
-        # text. The text parser is kept only as a fallback for approvals
-        # created before the payload column existed.
+        # ADR-0002 decision 2: prefer the structured payload over parsing the
+        # description text (kept as fallback for legacy approvals).
         payload = approval.payload if hasattr(approval, "payload") else None
         if isinstance(payload, dict) and isinstance(payload.get("arguments"), dict):
             arguments = payload["arguments"]
         else:
             arguments = _parse_open_pr_args(approval.description)
         if not isinstance(arguments, dict) or "project_id" not in arguments:
-            # Cannot resume without the project_id; mark failed.
-            run.status = AgentRunStatus.failed.value
-            run.error_code = "unknown"
-            run.answer = "恢复执行失败：审批记录缺少 open_pr 参数。"
-            run.finished_at = datetime.now(UTC)
-            await event_service.broadcast(channel, {"type": "error", "message": run.answer})
-            await session.commit()
+            await _mark_failed(
+                session, run, channel,
+                error_code="unknown",
+                answer="恢复执行失败：审批记录缺少 open_pr 参数。",
+            )
             return run
 
         # Inject the persisted workspace so resume bypasses the in-memory cache.
-        # `_resolve_project_workspace` checks the per-service cache first; we
-        # pre-seed it by attaching the attribute to a fresh AIService below.
         from app.ai.service import AIService, _get_provider
         provider = _get_provider()
         user = await session.get(User, user_id)
         if user is None:
-            run.status = AgentRunStatus.failed.value
-            run.error_code = "unknown"
-            run.answer = "恢复执行失败：发起人不存在。"
-            run.finished_at = datetime.now(UTC)
-            await session.commit()
+            await _mark_failed(
+                session, run, channel,
+                error_code="unknown",
+                answer="恢复执行失败：发起人不存在。",
+            )
             return run
         service = AIService(provider=provider, db=session, current_user=user)
 
-        # Pre-seed the workspace cache so open_pr uses the persisted clone.
         if run.workspace_path:
-            from app.ai.agents.code_tools import _WORKSPACE_ATTR
-            from pathlib import Path
-            cache = getattr(service, _WORKSPACE_ATTR, None)
-            if cache is None:
-                cache = {}
-                setattr(service, _WORKSPACE_ATTR, cache)
-            cache[("ws", arguments["project_id"])] = Path(run.workspace_path)
+            await _seed_workspace_cache(service, run.workspace_path, arguments["project_id"])
 
-        # ADR-0002: tell SSE subscribers the run is being resumed so the
-        # UI can show an in-progress state instead of jumping straight
-        # from awaiting_approval to completed.
         run.status = AgentRunStatus.running.value
         await event_service.broadcast(channel, {
             "type": "resumed",
@@ -135,47 +209,10 @@ async def resume_agent_run(
             "tool": "open_pr",
         })
 
-        try:
-            observation = await call_tool(tool, service, arguments)
-            next_index = (run.step_count or 0)
-            session.add(
-                AgentRunStep(
-                    run_id=run.id,
-                    index=next_index,
-                    thought=f"审批通过，恢复执行 open_pr（来自 approval {approval_id}）",
-                    tool="open_pr",
-                    arguments_json=json.dumps(arguments, ensure_ascii=False),
-                    observation=observation,
-                )
-            )
-            run.step_count = next_index + 1
-            run.status = AgentRunStatus.completed.value
-            run.answer = observation
-            await event_service.broadcast(channel, {
-                "type": "step",
-                "final": True,
-                "step": {"tool": "open_pr", "observation": observation},
-            })
-        except Exception as exc:  # noqa: BLE001
-            # ADR-0002 decision 5: run failed, approval stays approved.
-            classified = classify_exception(exc)
-            logger.exception(
-                "resume: open_pr failed for run %s (code=%s)", run_id, classified.code
-            )
-            run.status = AgentRunStatus.failed.value
-            run.error_code = classified.code
-            run.answer = classified.user_message
-            await event_service.broadcast(channel, {
-                "type": "error",
-                "message": classified.user_message,
-                "error_code": classified.code,
-            })
-        finally:
-            run.finished_at = datetime.now(UTC)
-            await event_service.broadcast(channel, {"type": "done", "status": run.status})
+        await _execute_resumed_tool(
+            session, run, channel, tool, service, arguments, approval_id
+        )
 
-        # ADR-0002: audit the resume outcome for traceability parity with
-        # the normal _drive_existing_run finish path.
         await AuditService.log_action(
             session,
             user_id=user_id,
