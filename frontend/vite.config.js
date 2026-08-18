@@ -31,5 +31,12 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/test/setup.js',
     css: true,
+    coverage: {
+      provider: 'v8',
+      // Focus coverage on the typed shared-infrastructure layer (utils, hooks,
+      // API client); pages remain untyped .jsx and are migrated in later batches.
+      include: ['src/utils/**', 'src/hooks/**', 'src/api/client.ts'],
+      reporter: ['text', 'text-summary'],
+    },
   },
 });

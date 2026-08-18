@@ -258,8 +258,8 @@ Audit log endpoints (`GET /audit-logs`, `GET /audit-logs/{id}`) are **admin-only
 
 ### Test Count
 
-- **491 tests total**
-- All tests passing (428 original + 47 observability + 16 AI provider)
+- **2110 tests total**
+- All tests passing (98.8% line coverage, 90.7% branch coverage)
 
 ---
 

@@ -11,7 +11,6 @@ This module maintains backward compatibility while the actual logic lives in:
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 from app.ai.providers.base import AIProvider

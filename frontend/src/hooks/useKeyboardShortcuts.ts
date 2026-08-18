@@ -1,19 +1,35 @@
 /**
  * useKeyboardShortcuts — Global keyboard shortcuts hook.
  */
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useNavigate, type NavigateFunction } from 'react-router-dom';
 
-const isInputFocused = () => {
+const isInputFocused = (): boolean => {
   const el = document.activeElement;
   if (!el) return false;
   const tag = el.tagName.toLowerCase();
-  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+  return tag === 'input' || tag === 'textarea' || tag === 'select'
+    || (el instanceof HTMLElement && el.isContentEditable);
 };
 
-const GOTO_ROUTES = { d: '/dashboard', w: '/work-items', p: '/projects', i: '/issues', a: '/ai', s: '/sprints', r: '/requirements', k: '/wiki', m: '/metrics', n: '/notifications' };
+const GOTO_ROUTES: Record<string, string> = {
+  d: '/dashboard',
+  w: '/work-items',
+  p: '/projects',
+  i: '/issues',
+  a: '/ai',
+  s: '/sprints',
+  r: '/requirements',
+  k: '/wiki',
+  m: '/metrics',
+  n: '/notifications',
+};
 
-function handleShortcutKey(e, navigate, setShowHelp) {
+function handleShortcutKey(
+  e: KeyboardEvent,
+  navigate: NavigateFunction,
+  setShowHelp: Dispatch<SetStateAction<boolean>>,
+): void {
   switch (e.key) {
     case 'c':
       if (!isInputFocused()) { navigate('/work-items?create=1'); e.preventDefault(); }
@@ -33,16 +49,16 @@ function handleShortcutKey(e, navigate, setShowHelp) {
 export default function useKeyboardShortcuts() {
   const navigate = useNavigate();
   const [showHelp, setShowHelp] = useState(false);
-  const pendingKey = useRef(null);
-  const pendingTimer = useRef(null);
+  const pendingKey = useRef<string | null>(null);
+  const pendingTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    const handler = (e) => {
+    const handler = (e: KeyboardEvent) => {
       if (isInputFocused() && !e.metaKey && !e.ctrlKey) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') return;
 
       if (pendingKey.current === 'g') {
-        clearTimeout(pendingTimer.current);
+        if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
         pendingKey.current = null;
         const route = GOTO_ROUTES[e.key];
         if (route) { navigate(route); e.preventDefault(); }
@@ -51,7 +67,7 @@ export default function useKeyboardShortcuts() {
 
       if (e.key === 'g') {
         pendingKey.current = 'g';
-        pendingTimer.current = setTimeout(() => { pendingKey.current = null; }, 1500);
+        pendingTimer.current = window.setTimeout(() => { pendingKey.current = null; }, 1500);
         e.preventDefault();
         return;
       }
@@ -59,7 +75,10 @@ export default function useKeyboardShortcuts() {
       handleShortcutKey(e, navigate, setShowHelp);
     };
     document.addEventListener('keydown', handler);
-    return () => { document.removeEventListener('keydown', handler); clearTimeout(pendingTimer.current); };
+    return () => {
+      document.removeEventListener('keydown', handler);
+      if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
+    };
   }, [navigate]);
 
   return { showHelp, setShowHelp };

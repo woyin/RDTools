@@ -10,7 +10,6 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.release import Release
 from app.models.user import User
 from app.releases.schemas import (
     ReleaseCreate,

@@ -14,7 +14,6 @@ schedules review itself.
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from app.ai.agents.code_tools import _resolve_project_workspace, _git
 from app.ai.agents.findings import (
@@ -87,7 +86,7 @@ async def run_independent_review(
         logger.warning("review_diff: LLM call failed: %s", exc)
         return [Finding(
             severity="info", file="", line=0,
-            description=f"review 失败（LLM 调用出错），请人工复核 diff。",
+            description="review 失败（LLM 调用出错），请人工复核 diff。",
             action="ask-user", source="agent",
         )]
 

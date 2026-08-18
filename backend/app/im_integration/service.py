@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.im_integration.schemas import IMCommand, IMNotification
 from app.models.integration import IntegrationType

@@ -14,7 +14,7 @@ import asyncio
 import json
 from typing import Any, cast
 
-from app.code_agent.acp_client import ACPClient, ACPError, _StdioACP, _normalize_event
+from app.code_agent.acp_client import ACPClient, _StdioACP, _normalize_event
 
 
 class _FakeStream:
@@ -40,7 +40,6 @@ def test_stdio_request_framing() -> None:
     transport = _StdioACP("echo", [], {})
     transport._proc = None  # bypass start()
     fake_in = _FakeStream()
-    fake_out = _FakeStream()
 
     # Stand-ins for Process.stdin / Process.stdout.
     class _Stdin:
@@ -60,7 +59,6 @@ def test_stdio_request_framing() -> None:
     cast(Any, transport._proc).stdin = _Stdin(fake_in)
 
     async def main() -> None:
-        fut = asyncio.get_running_loop().create_future()
         transport._next_id = 0
         req_id, payload = transport._next_request("initialize", {"protocolVersion": "1"})
         assert b'"jsonrpc": "2.0"' in payload, payload

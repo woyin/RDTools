@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 import statistics
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession

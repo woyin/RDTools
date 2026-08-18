@@ -52,6 +52,7 @@ uv run --extra dev pytest \
   tests/test_work_item_intake.py tests/test_work_item_queries.py
 uv run python -m compileall app
 uv run pyright app scripts
+uv run ruff check app scripts
 
 # 验证一条全新的迁移链及其最终 schema
 db_dir="$(mktemp -d)"

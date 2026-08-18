@@ -16,16 +16,13 @@ Slice behavior (vertical slice, ADR-0001):
 
 from __future__ import annotations
 
-import json
 import uuid as _uuid
 from typing import Any
 
-from sqlalchemy import select as _select
 
 from app.ai.agents.code_tools import _resolve_project_workspace, _git
 from app.ai.agents.tools import AgentTool, AIService
 from app.code_agent.service import CodeAgentError
-from app.models.repository import Repository as _RepositoryModel
 
 
 async def _open_pr_impl(

@@ -11,7 +11,7 @@ from sqlalchemy import and_, select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.issue import Issue
-from app.models.test_case import TestCase, TestCaseType
+from app.models.test_case import TestCase
 from app.models.test_run import TestRun, TestRunStatus
 
 

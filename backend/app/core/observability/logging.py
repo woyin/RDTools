@@ -113,16 +113,17 @@ class StructuredJsonFormatter(logging.Formatter):
     @staticmethod
     def _request_context() -> dict[str, str]:
         """Merge the active request-scoped context fields."""
-        return {
-            key: value.get()
-            for key, value in (
-                ("request_id", _request_id),
-                ("correlation_id", _correlation_id),
-                ("user_id", _user_id),
-                ("tenant_id", _tenant_id),
-            )
-            if value.get()
-        }
+        result: dict[str, str] = {}
+        for key, value in (
+            ("request_id", _request_id),
+            ("correlation_id", _correlation_id),
+            ("user_id", _user_id),
+            ("tenant_id", _tenant_id),
+        ):
+            current = value.get()
+            if current:
+                result[key] = current
+        return result
 
     def _extra_fields(self, record: logging.LogRecord, payload: dict[str, Any]) -> None:
         """Copy non-reserved record attrs (extra={...} kwargs) into payload."""

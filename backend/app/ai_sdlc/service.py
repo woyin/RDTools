@@ -108,7 +108,7 @@ def build_sdlc_plan(request: AISDLCRequest) -> AISDLCPlanResponse:
             acceptance_criteria=f"核心路径可用，{metric}埋点完整，异常路径有提示和恢复方案。",
         ),
         AISDLCRequirementDraft(
-            title=f"过渡方案：上线、迁移与价值验证准备",
+            title="过渡方案：上线、迁移与价值验证准备",
             description="准备灰度发布、数据口径、培训/通知和回滚方案，确保从交付过渡到价值验证。",
             type="transition",
             priority="medium",

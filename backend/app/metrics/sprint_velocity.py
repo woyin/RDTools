@@ -46,27 +46,31 @@ class SprintVelocityCalculator:
     @staticmethod
     def _point_total(
         items: list[SprintItem], wi_map: dict[uuid.UUID, WorkItem]
-    ) -> int:
+    ) -> float:
         """Sum the estimated points across a sprint's items."""
-        total = 0
+        total = 0.0
         for item in items:
+            if item.work_item_id is None:
+                continue
             wi = wi_map.get(item.work_item_id)
             if wi:
-                total += wi.original_estimate or 1  # default to 1 if unset
+                total += wi.original_estimate or 1.0  # default to 1 if unset
         return total
 
     @staticmethod
     def _completed_points(
         items: list[SprintItem], wi_map: dict[uuid.UUID, WorkItem]
-    ) -> int:
+    ) -> float:
         """Points of done sprint items."""
-        total = 0
+        total = 0.0
         for item in items:
             if item.status != SprintItemStatus.done.value:
                 continue
+            if item.work_item_id is None:
+                continue
             wi = wi_map.get(item.work_item_id)
             if wi:
-                total += wi.original_estimate or 1
+                total += wi.original_estimate or 1.0
         return total
 
     async def get_sprint_velocity(self, sprint_id: uuid.UUID) -> dict[str, Any]:
@@ -141,18 +145,20 @@ class SprintVelocityCalculator:
         items: list[SprintItem],
         wi_map: dict[uuid.UUID, WorkItem],
         day_end: datetime,
-    ) -> int:
+    ) -> float:
         """Points still open as of ``day_end``.
 
         A done item counts as remaining when its last update happened after
         ``day_end`` (i.e. it was completed later than this burndown day).
         """
-        remaining = 0
+        remaining = 0.0
         for item in items:
+            if item.work_item_id is None:
+                continue
             wi = wi_map.get(item.work_item_id)
             if not wi:
                 continue
-            points = wi.original_estimate or 1
+            points = wi.original_estimate or 1.0
             if item.status == SprintItemStatus.done.value:
                 if wi.updated_at and wi.updated_at > day_end:
                     remaining += points

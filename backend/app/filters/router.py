@@ -3,7 +3,7 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +21,6 @@ from app.filters.schemas import (
 from app.filters.service import SearchService
 from app.models.saved_filter import SavedFilter
 from app.models.user import User
-from app.models.work_item import WorkItem
 
 router = APIRouter(prefix="/filters", tags=["高级搜索"])
 

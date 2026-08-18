@@ -70,8 +70,6 @@ async def _drive_impl(
         raise CodeAgentError(f"coding agent '{agent_cfg.name}' 已被禁用")
     timeout = timeout_seconds or settings.default_timeout_seconds
 
-    from datetime import UTC, datetime
-    from pathlib import Path
 
     base_rev = await code_svc._git_rev(workspace)
 

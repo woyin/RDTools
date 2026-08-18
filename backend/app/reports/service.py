@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import BinaryIO, Callable, Protocol, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.observability.logging import get_logger
@@ -88,7 +89,7 @@ def _report_filters(req: ReportExportRequest) -> list[ColumnElement[bool]]:
 
 async def _group_count_rows(
     db: AsyncSession,
-    column: ColumnElement[str],
+    column: InstrumentedAttribute[str],
     label_prefix: str,
     filters: list[ColumnElement[bool]],
 ) -> list[dict[str, str | int]]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from collections import OrderedDict, defaultdict
 from datetime import date
 
@@ -96,7 +97,7 @@ def _weighted_value(item: WorkItem) -> float:
 
 def _requirement_type_for(
     item: WorkItem,
-    requirement_by_work_item: dict[int, Requirement],
+    requirement_by_work_item: dict[uuid.UUID, Requirement],
 ) -> str | None:
     requirement = requirement_by_work_item.get(item.id)
     if requirement:
@@ -118,7 +119,7 @@ def _outcome_summary_fields(items: list[WorkItem]) -> dict:
 def _outcome_node(
     outcome: str,
     outcome_items: list[WorkItem],
-    requirement_by_work_item: dict[int, Requirement],
+    requirement_by_work_item: dict[uuid.UUID, Requirement],
 ) -> ValueMapNode:
     metrics = _unique([
         metric
@@ -151,7 +152,7 @@ def _outcome_node(
 def _work_item_node(
     outcome: str,
     item: WorkItem,
-    requirement_by_work_item: dict[int, Requirement],
+    requirement_by_work_item: dict[uuid.UUID, Requirement],
 ) -> ValueMapNode:
     parsed_tags = _parse_tags(item.tags)
     requirement = requirement_by_work_item.get(item.id)

@@ -1,26 +1,23 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
+type ApiFunc<T = unknown> = (...args: unknown[]) => Promise<{ data: T }>;
+
 /**
  * useApi — generic data-fetching hook for API calls.
  *
  * Wraps an async API function and exposes its loading/error/data state plus a
  * memoized `execute` function. Components can either call `execute(...)` on
  * demand or set `immediate` to fetch automatically on mount.
- *
- * @param {Function} apiFunc - An async function returning a promise that
- *   resolves to `{ data, ... }` (e.g. an axios call).
- * @param {boolean} [immediate=false] - When true, fetch once on mount.
- * @returns {{data: any, loading: boolean, error: Error|null, execute: Function, setData: Function}}
  */
-export default function useApi(apiFunc, immediate = false) {
-  const [data, setData] = useState(null);
+export default function useApi<T = unknown>(apiFunc: ApiFunc<T>, immediate = false) {
+  const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<unknown>(null);
   const requestId = useRef(0);
 
   // Memoized so the effect below only re-runs when the API function identity
   // changes (e.g. a new callback was created by the parent).
-  const execute = useCallback(async (...args) => {
+  const execute = useCallback(async (...args: unknown[]): Promise<T | null> => {
     const currentRequest = ++requestId.current;
     setLoading(true);
     setError(null);
@@ -40,7 +37,7 @@ export default function useApi(apiFunc, immediate = false) {
   }, [apiFunc]);
 
   // Auto-fetch on mount when requested.
-  useEffect(() => { if (immediate) execute(); }, [immediate, execute]);
+  useEffect(() => { if (immediate) void execute(); }, [immediate, execute]);
 
   return { data, loading, error, execute, setData };
 }

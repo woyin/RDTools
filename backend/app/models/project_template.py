@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import enum
-import uuid
 
 from sqlalchemy import Boolean, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.core.types import GUID
 from app.models.base import BaseModelMixin
 
 

@@ -135,7 +135,7 @@ async def register(request: UserCreate, db: AsyncSession = Depends(get_db)):
     is_valid, errors = validate_password(request.password)
     if not is_valid:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="；".join(errors),
         )
 
@@ -301,14 +301,14 @@ async def change_password(
     is_valid, errors = validate_password(new_password)
     if not is_valid:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="；".join(errors),
         )
 
     # Check password history
     if _password_in_history(new_password, current_user.password_history):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="新密码不能与最近使用过的密码相同",
         )
 

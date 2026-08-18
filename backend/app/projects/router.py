@@ -32,7 +32,7 @@ from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.team import ProjectMember, ProjectTeam, Team, TeamRole
 from app.models.user import User, UserRole
-from app.models.work_item import WorkItem, WorkItemStatus
+from app.models.work_item import WorkItem
 from app.projects.milestone_schemas import (
     MilestoneCreate,
     MilestoneResponse,
@@ -65,7 +65,6 @@ async def _resolve_project_key(
             raise HTTPException(status_code=409, detail="项目Key已存在")
         return requested
 
-    import re
 
     base = _derive_key_base(name)
 

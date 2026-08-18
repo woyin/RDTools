@@ -1,6 +1,6 @@
 """Reports export router: PDF and Excel generation."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import json
 
-from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.filters.schemas import FilterCondition

@@ -2,17 +2,16 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.lean_kanban import (
-    BoardType,
     KanbanBoard,
     KanbanCardMove,
     KanbanColumn,
@@ -20,7 +19,7 @@ from app.models.lean_kanban import (
 )
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
-from app.models.work_item import WorkItem, WorkItemStatus
+from app.models.work_item import WorkItem
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/kanban", tags=["精益看板"])

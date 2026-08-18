@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 
 import httpx
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.integration import Integration, IntegrationEvent, IntegrationType
+from app.models.integration import IntegrationEvent, IntegrationType
 
 from app.core.observability.logging import get_logger
 from app.core.outbound_http import validate_outbound_url

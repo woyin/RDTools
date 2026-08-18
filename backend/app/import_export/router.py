@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status, Query
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +18,6 @@ from app.import_export.schemas import (
     CSVImportPreview,
     CSVImportRequest,
     CSVImportResult,
-    ExportRequest,
 )
 from app.models.custom_field import CustomField, CustomFieldValue
 from app.models.permission import PermissionAction, PermissionResource

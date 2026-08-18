@@ -7,10 +7,8 @@ Uses the existing AIService and notification infrastructure.
 from __future__ import annotations
 
 import json
-import uuid
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.context import ai_context_manager
 from app.ai.service import AIService

@@ -13,7 +13,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.observability.logging import get_logger
-from app.core.observability.metrics import metrics_collector
 
 logger = get_logger("app.observability.health")
 

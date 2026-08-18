@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any
 
-from sqlalchemy import and_, func, select, case
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.pm_assessment import (
@@ -18,13 +17,11 @@ from app.models.pm_assessment import (
     AssessmentRecord,
     AssessmentStatus,
     AssessmentTemplate,
-    DimensionCategory,
     DimensionScore,
 )
-from app.models.project import Project
 from app.models.requirement import Requirement, RequirementStatus
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
-from app.models.work_item import WorkItem, WorkItemStatus
+from app.models.work_item import WorkItem
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
 from app.models.issue import Issue, IssueStatus
 from app.models.risk_alert import RiskAlert, RiskAlertStatus
@@ -410,7 +407,7 @@ class PMAssessmentService:
         try:
             from app.metrics.team_health import TeamHealthCalculator
             # Find team linked to project
-            from app.models.team import ProjectTeam, Team
+            from app.models.team import ProjectTeam
             pt_result = await self.db.execute(
                 select(ProjectTeam).where(ProjectTeam.project_id == project_id).limit(1)
             )

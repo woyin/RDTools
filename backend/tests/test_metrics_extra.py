@@ -400,7 +400,12 @@ class TestCICDMetricsCalculatorExtra:
     @pytest.mark.asyncio
     async def test_build_metrics_full_flow(self, db_session, seed_project):
         integration = await _seed_integration(db_session, seed_project.id)
-        base = _naive_now() - timedelta(days=1)
+        # Anchor to noon so the seeded events (+50min) never straddle a UTC
+        # midnight boundary, which would split the daily bucket and make this
+        # test depend on the time of day it runs.
+        base = (_naive_now() - timedelta(days=1)).replace(
+            hour=12, minute=0, second=0, microsecond=0
+        )
 
         # b1: started then completed successfully (duration 10 min)
         await _seed_event(

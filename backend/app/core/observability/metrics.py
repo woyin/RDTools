@@ -13,8 +13,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 
 def _sanitize_label_value(value: str) -> str:
@@ -301,7 +300,6 @@ class MetricsCollector:
             # For histograms, emit _sum and _count separately
             if isinstance(metric, Histogram):
                 # Re-iterate to emit _sum and _count
-                seen_keys: set[tuple[str, ...]] = set()
                 for key, entry in metric._values.items():
                     labels = dict(zip(metric._labelnames, key))
                     label_str = _format_labels(labels)

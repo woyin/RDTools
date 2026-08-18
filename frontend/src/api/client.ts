@@ -1,0 +1,621 @@
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: '/api/v1',
+  headers: { 'Content-Type': 'application/json' },
+});
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token');
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+
+type Id = string;
+type Params = Record<string, unknown>;
+type Data = unknown;
+
+export const projectsApi = {
+  list: () => api.get('/projects'),
+  get: (id: Id) => api.get(`/projects/${id}`),
+  create: (data: Data) => api.post('/projects', data),
+  update: (id: Id, data: Data) => api.put(`/projects/${id}`, data),
+  delete: (id: Id) => api.delete(`/projects/${id}`),
+};
+
+export const analyticsApi = {
+  overview: (projectId: Id) => api.get(`/analytics/projects/${projectId}/overview`),
+  aiInsights: (projectId: Id) => api.post(`/analytics/projects/${projectId}/ai-insights`),
+};
+
+export const traceabilityApi = {
+  requirements: (projectId: Id) => api.get(`/traceability/projects/${projectId}/requirements`),
+  aiGapAnalysis: (projectId: Id) => api.post(`/traceability/projects/${projectId}/ai-gap-analysis`),
+};
+
+export const valueMapApi = {
+  getProjectMap: (projectId: Id, params: Params = {}) => api.get(`/value-map/projects/${projectId}`, { params }),
+};
+
+export const permissionsApi = {
+  matrix: (projectId: Id) => api.get('/permissions/matrix', { params: { project_id: projectId } }),
+  upsert: (data: Data) => api.post('/permissions', data),
+  update: (id: Id, data: Data) => api.put(`/permissions/${id}`, data),
+};
+
+export const workflowsApi = {
+  list: (params: Params = {}) => api.get('/workflows', { params }),
+  graph: (params: Params = {}) => api.get('/workflows/graph', { params }),
+  create: (data: Data) => api.post('/workflows', data),
+  createFromTemplate: (data: Data) => api.post('/workflows/from-template', data),
+  update: (id: Id, data: Data) => api.put(`/workflows/${id}`, data),
+  delete: (id: Id) => api.delete(`/workflows/${id}`),
+};
+
+export const automationsApi = {
+  list: (projectId: Id) => api.get('/automations', { params: { project_id: projectId } }),
+  create: (data: Data) => api.post('/automations', data),
+  update: (id: Id, data: Data) => api.put(`/automations/${id}`, data),
+  delete: (id: Id) => api.delete(`/automations/${id}`),
+  listRuns: (id: Id) => api.get(`/automations/${id}/runs`),
+  simulate: (id: Id, data: Data) => api.post(`/automations/${id}/simulate`, data),
+};
+
+export const notificationsApi = {
+  listChannels: (projectId: Id) => api.get('/notifications/channels', { params: { project_id: projectId } }),
+  createChannel: (data: Data) => api.post('/notifications/channels', data),
+  updateChannel: (id: Id, data: Data) => api.put(`/notifications/channels/${id}`, data),
+  list: (projectId: Id) => api.get('/notifications', { params: { project_id: projectId } }),
+  send: (data: Data) => api.post('/notifications', data),
+};
+
+export const approvalsApi = {
+  list: (params: Params = {}) => api.get('/approvals', { params }),
+  get: (id: Id) => api.get(`/approvals/${id}`),
+  create: (data: Data) => api.post('/approvals', data),
+  update: (id: Id, data: Data) => api.put(`/approvals/${id}`, data),
+  decide: (id: Id, data: Data) => api.post(`/approvals/${id}/decision`, data),
+  delete: (id: Id) => api.delete(`/approvals/${id}`),
+  aiReview: (id: Id, data: Data) => api.post(`/approvals/${id}/ai-review`, data),
+};
+
+export const requirementsApi = {
+  list: (projectId: Id, tree = false) => api.get('/requirements', { params: { project_id: projectId, tree } }),
+  get: (id: Id) => api.get(`/requirements/${id}`),
+  create: (data: Data) => api.post('/requirements', data),
+  update: (id: Id, data: Data) => api.put(`/requirements/${id}`, data),
+  delete: (id: Id) => api.delete(`/requirements/${id}`),
+  updateStatus: (id: Id, status: string) => api.patch(`/requirements/${id}/status`, { status }),
+  getChildren: (id: Id) => api.get(`/requirements/${id}/children`),
+};
+
+export const processesApi = {
+  list: (projectId: Id) => api.get('/processes', { params: { project_id: projectId } }),
+  get: (id: Id) => api.get(`/processes/${id}`),
+  create: (data: Data) => api.post('/processes', data),
+  createFromTemplate: (data: Data) => api.post('/processes/from-template', data),
+  update: (id: Id, data: Data) => api.put(`/processes/${id}`, data),
+  delete: (id: Id) => api.delete(`/processes/${id}`),
+  createStage: (id: Id, data: Data) => api.post(`/processes/${id}/stages`, data),
+  updateStage: (processId: Id, stageId: Id, data: Data) => api.put(`/processes/${processId}/stages/${stageId}`, data),
+  deleteStage: (processId: Id, stageId: Id) => api.delete(`/processes/${processId}/stages/${stageId}`),
+};
+
+export const issuesApi = {
+  list: (params: Params = {}) => api.get('/issues', { params }),
+  get: (id: Id) => api.get(`/issues/${id}`),
+  create: (data: Data) => api.post('/issues', data),
+  update: (id: Id, data: Data) => api.put(`/issues/${id}`, data),
+  updateStatus: (id: Id, status: string) => api.patch(`/issues/${id}/status`, { status }),
+  delete: (id: Id) => api.delete(`/issues/${id}`),
+  triage: (id: Id, data: Data) => api.post(`/issues/${id}/triage`, data),
+};
+
+export const testCasesApi = {
+  list: (projectId: Id) => api.get('/test-cases', { params: { project_id: projectId } }),
+  get: (id: Id) => api.get(`/test-cases/${id}`),
+  create: (data: Data) => api.post('/test-cases', data),
+  update: (id: Id, data: Data) => api.put(`/test-cases/${id}`, data),
+  delete: (id: Id) => api.delete(`/test-cases/${id}`),
+  byRequirement: (reqId: Id) => api.get(`/test-cases/by-requirement/${reqId}`),
+  generateDraft: (data: Data) => api.post('/test-cases/drafts/generate', data),
+  listDrafts: (params: Params = {}) => api.get('/test-cases/drafts', { params }),
+  adoptDraft: (draftId: Id) => api.post(`/test-cases/drafts/${draftId}/adopt`),
+  rejectDraft: (draftId: Id, data: Data) => api.post(`/test-cases/drafts/${draftId}/reject`, data),
+};
+
+export const testRunsApi = {
+  list: (params: Params = {}) => api.get('/test-runs', { params }),
+  get: (id: Id) => api.get(`/test-runs/${id}`),
+  create: (data: Data) => api.post('/test-runs', data),
+  update: (id: Id, data: Data) => api.put(`/test-runs/${id}`, data),
+  delete: (id: Id) => api.delete(`/test-runs/${id}`),
+  createResult: (id: Id, data: Data) => api.post(`/test-runs/${id}/results`, data),
+  updateResult: (runId: Id, resultId: Id, data: Data) => api.put(`/test-runs/${runId}/results/${resultId}`, data),
+  summarize: (id: Id, data: Data) => api.post(`/test-runs/${id}/summary`, data),
+  adoptSummary: (id: Id, summary: string) => api.post(`/test-runs/${id}/summary/adopt`, { summary }),
+};
+
+export const sprintsApi = {
+  list: (projectId: Id) => api.get('/sprints', { params: { project_id: projectId } }),
+  get: (id: Id) => api.get(`/sprints/${id}`),
+  create: (data: Data) => api.post('/sprints', data),
+  update: (id: Id, data: Data) => api.put(`/sprints/${id}`, data),
+  delete: (id: Id) => api.delete(`/sprints/${id}`),
+  getBoard: (id: Id) => api.get(`/sprints/${id}/board`),
+  addItem: (id: Id, data: Data) => api.post(`/sprints/${id}/items`, data),
+  updateItem: (sprintId: Id, itemId: Id, data: Data) => api.put(`/sprints/${sprintId}/items/${itemId}`, data),
+};
+
+export const releasesApi = {
+  list: (projectId: Id) => api.get('/releases', { params: { project_id: projectId } }),
+  get: (id: Id) => api.get(`/releases/${id}`),
+  create: (data: Data) => api.post('/releases', data),
+  update: (id: Id, data: Data) => api.put(`/releases/${id}`, data),
+  delete: (id: Id) => api.delete(`/releases/${id}`),
+  listItems: (id: Id) => api.get(`/releases/${id}/items`),
+  createItem: (id: Id, data: Data) => api.post(`/releases/${id}/items`, data),
+  updateItem: (releaseId: Id, itemId: Id, data: Data) => api.put(`/releases/${releaseId}/items/${itemId}`, data),
+  deleteItem: (releaseId: Id, itemId: Id) => api.delete(`/releases/${releaseId}/items/${itemId}`),
+  draftNotes: (id: Id, data: Data) => api.post(`/releases/${id}/notes/draft`, data),
+};
+
+export const aiApi = {
+  clarify: (data: Data) => api.post('/ai/clarify', data),
+  split: (data: Data) => api.post('/ai/split', data),
+  brainstorm: (data: Data) => api.post('/ai/brainstorm', data),
+  generateTestCases: (data: Data) => api.post('/ai/generate-test-cases', data),
+  chat: (data: Data) => api.post('/ai/chat', data),
+  assist: (data: Data) => api.post('/ai/assist', data),
+  summarize: (data: Data) => api.post('/ai/summarize', data),
+  // Cross-domain insight
+  crossDomainInsight: (data: Data) => api.post('/ai/insight/cross-domain', data),
+  riskScan: (data: Data) => api.post('/ai/insight/risk-scan', data),
+  healthScore: (data: Data) => api.post('/ai/insight/health-score', data),
+  trendAnalysis: (data: Data) => api.post('/ai/insight/trends', data),
+  // Sprint intelligence
+  predictSprintCompletion: (data: Data) => api.post('/ai/sprint/predict-completion', data),
+  recommendSprintItems: (data: Data) => api.post('/ai/sprint/recommend-items', data),
+  sprintRetrospective: (data: Data) => api.post('/ai/sprint/ai-retrospective', data),
+  velocityAnalysis: (data: Data) => api.post('/ai/sprint/velocity-analysis', data),
+  burndownPrediction: (data: Data) => api.post('/ai/sprint/burndown-prediction', data),
+  // Release intelligence
+  releaseReadinessScore: (data: Data) => api.post('/ai/release/readiness-score', data),
+  releaseBlockers: (data: Data) => api.post('/ai/release/blockers', data),
+  releaseRiskAssessment: (data: Data) => api.post('/ai/release/risk-assessment', data),
+  workflowBottleneck: (data: Data) => api.post('/ai/workflow/bottleneck-analysis', data),
+  workflowAutomation: (data: Data) => api.post('/ai/workflow/suggest-automation', data),
+};
+
+export const aiSdlcApi = {
+  preview: (data: Data) => api.post('/ai-sdlc/preview', data),
+  apply: (data: Data) => api.post('/ai-sdlc/apply', data),
+};
+
+export const agentApi = {
+  run: (data: Data) => api.post('/ai/agents/run', data),
+  list: (params: Params) => api.get('/ai/agents/runs', { params }),
+  get: (id: Id) => api.get(`/ai/agents/runs/${id}`),
+};
+
+export const metricsApi = {
+  // Phase 1: Process efficiency
+  cycleTime: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/cycle-time`, { params: { days } }),
+  leadTime: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/lead-time`, { params: { days } }),
+  throughput: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/throughput`, { params: { days } }),
+  wip: (projectId: Id) => api.get(`/metrics/projects/${projectId}/wip`),
+  bottlenecks: (projectId: Id) => api.get(`/metrics/projects/${projectId}/bottlenecks`),
+  // Phase 2: Business insights
+  dora: (projectId: Id, days = 90) => api.get(`/metrics/projects/${projectId}/dora`, { params: { days } }),
+  velocityTrend: (projectId: Id, sprints = 6) => api.get(`/metrics/projects/${projectId}/velocity-trend`, { params: { sprints } }),
+  sprintVelocity: (sprintId: Id) => api.get(`/metrics/sprints/${sprintId}/velocity`),
+  burndown: (sprintId: Id) => api.get(`/metrics/sprints/${sprintId}/burndown`),
+  teamHealth: (teamId: Id) => api.get(`/metrics/teams/${teamId}/health`),
+  qualityTrends: (projectId: Id, days = 90) => api.get(`/metrics/projects/${projectId}/quality-trends`, { params: { days } }),
+  // Phase 3: AI
+  anomalies: (projectId: Id) => api.get(`/metrics/projects/${projectId}/anomalies`),
+  sprintPrediction: (sprintId: Id) => api.get(`/metrics/sprints/${sprintId}/prediction`),
+  deliveryPrediction: (projectId: Id) => api.get(`/metrics/projects/${projectId}/delivery-prediction`),
+  // Phase 4: Dashboard & alerts
+  dashboard: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/dashboard`, { params: { days } }),
+  checkAlerts: (projectId: Id) => api.post(`/metrics/projects/${projectId}/check-alerts`),
+  // Phase 4: Git and CI/CD integration
+  gitMetrics: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/git-metrics`, { params: { days } }),
+  cicdMetrics: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/cicd-metrics`, { params: { days } }),
+};
+
+export const eventsApi = {
+  recent: (projectId: Id, limit = 50) => api.get(`/events/projects/${projectId}/recent`, { params: { limit } }),
+};
+
+export const authApi = {
+  mfaStatus: () => api.get("/auth/mfa/status"),
+  mfaSetup: () => api.post("/auth/mfa/setup"),
+  mfaEnable: (data: Data) => api.post("/auth/mfa/enable", data),
+  mfaDisable: (data: Data) => api.post("/auth/mfa/disable", data),
+  mfaVerify: (data: Data) => api.post("/auth/mfa/verify", data),
+  changePassword: (params: Params) => api.put("/auth/password", null, { params }),
+  login: (data: Data) => api.post('/auth/login', data),
+  register: (data: Data) => api.post('/auth/register', data),
+  me: () => api.get('/auth/me'),
+};
+
+export const portfoliosApi = {
+  list: () => api.get('/portfolios'),
+  create: (data: Data) => api.post('/portfolios', data),
+  get: (id: Id) => api.get(`/portfolios/${id}`),
+  update: (id: Id, data: Data) => api.put(`/portfolios/${id}`, data),
+};
+
+export const workItemsApi = {
+  list: (params: Params = {}) => api.get('/work-items', { params }),
+  previewIntake: (data: Data) => api.post('/work-items/intake/preview', data),
+  intake: (data: Data) => api.post('/work-items/intake', data),
+  create: (data: Data) => api.post('/work-items', data),
+  get: (id: Id) => api.get(`/work-items/${id}`),
+  update: (id: Id, data: Data) => api.put(`/work-items/${id}`, data),
+  updateStatus: (id: Id, status: string, expectedRevision: number) => api.patch(
+    `/work-items/${id}/status`,
+    { status, expected_revision: expectedRevision },
+  ),
+};
+
+export const insightsApi = {
+  delivery: (params: Params = {}) => api.get('/insights/delivery', { params }),
+};
+
+export const wikiApi = {
+  listSpaces: (projectId: Id) => api.get('/wiki/spaces', { params: { project_id: projectId } }),
+  createSpace: (data: Data) => api.post('/wiki/spaces', data),
+  getSpace: (id: Id) => api.get(`/wiki/spaces/${id}`),
+  updateSpace: (id: Id, data: Data) => api.put(`/wiki/spaces/${id}`, data),
+  deleteSpace: (id: Id) => api.delete(`/wiki/spaces/${id}`),
+  listPages: (spaceId: Id) => api.get('/wiki/pages', { params: { space_id: spaceId } }),
+  getPageTree: (spaceId: Id) => api.get('/wiki/pages/tree', { params: { space_id: spaceId } }),
+  createPage: (data: Data) => api.post('/wiki/pages', data),
+  getPage: (id: Id) => api.get(`/wiki/pages/${id}`),
+  updatePage: (id: Id, data: Data) => api.put(`/wiki/pages/${id}`, data),
+  deletePage: (id: Id) => api.delete(`/wiki/pages/${id}`),
+  getVersions: (pageId: Id) => api.get(`/wiki/pages/${pageId}/versions`),
+  getVersion: (pageId: Id, versionId: Id) => api.get(`/wiki/pages/${pageId}/versions/${versionId}`),
+  getComments: (pageId: Id) => api.get(`/wiki/pages/${pageId}/comments`),
+  addComment: (pageId: Id, data: Data) => api.post(`/wiki/pages/${pageId}/comments`, data),
+  deleteComment: (commentId: Id) => api.delete(`/wiki/comments/${commentId}`),
+  search: (q: string, projectId: Id) => api.get('/wiki/search', { params: { q, project_id: projectId } }),
+};
+
+export const commentsApi = {
+  list: (entityType: string, entityId: Id) => api.get('/comments', { params: { entity_type: entityType, entity_id: entityId } }),
+  create: (entityType: string, entityId: Id, data: Data) => api.post('/comments', data, { params: { entity_type: entityType, entity_id: entityId } }),
+  delete: (id: Id) => api.delete(`/comments/${id}`),
+};
+
+export const activitiesApi = {
+  list: (projectId: Id, limit = 20) => api.get('/activities', { params: { project_id: projectId, limit } }),
+};
+
+export const teamsApi = {
+  list: (params: Params = {}) => api.get('/teams', { params }),
+  create: (data: Data) => api.post('/teams', data),
+  get: (id: Id) => api.get(`/teams/${id}`),
+  update: (id: Id, data: Data) => api.put(`/teams/${id}`, data),
+  listTeamMembers: (teamId: Id) => api.get(`/teams/${teamId}/members`),
+  addTeamMember: (teamId: Id, data: Data) => api.post(`/teams/${teamId}/members`, data),
+  updateTeamMember: (teamId: Id, userId: Id, data: Data) => api.put(`/teams/${teamId}/members/${userId}`, data),
+  removeTeamMember: (teamId: Id, userId: Id) => api.delete(`/teams/${teamId}/members/${userId}`),
+  listMembers: (projectId: Id) => api.get(`/teams/projects/${projectId}/members`),
+  addMember: (projectId: Id, data: Data) => api.post(`/teams/projects/${projectId}/members`, data),
+  updateMember: (projectId: Id, userId: Id, data: Data) => api.put(`/teams/projects/${projectId}/members/${userId}`, data),
+  removeMember: (projectId: Id, userId: Id) => api.delete(`/teams/projects/${projectId}/members/${userId}`),
+  listUsers: (projectId: Id) => api.get('/teams/users', { params: { project_id: projectId } }),
+};
+
+export const reposApi = {
+  list: (projectId: Id) => api.get('/repos', { params: { project_id: projectId } }),
+  create: (data: Data) => api.post('/repos', data),
+  get: (id: Id) => api.get(`/repos/${id}`),
+  update: (id: Id, data: Data) => api.put(`/repos/${id}`, data),
+  delete: (id: Id) => api.delete(`/repos/${id}`),
+  getCommits: (id: Id, ref: string, path: string, limit = 20) => api.get(`/repos/${id}/commits`, { params: { ref, path, limit } }),
+  getTree: (id: Id, ref: string, path: string) => api.get(`/repos/${id}/tree`, { params: { ref, path } }),
+  getBlob: (id: Id, ref: string, path: string) => api.get(`/repos/${id}/blob`, { params: { ref, path } }),
+};
+
+// SP1
+export const customFieldsApi = {
+  list: (projectId: Id) => api.get('/custom-fields', { params: { project_id: projectId } }),
+  create: (data: Data) => api.post('/custom-fields', data),
+  update: (id: Id, data: Data) => api.put(`/custom-fields/${id}`, data),
+  delete: (id: Id) => api.delete(`/custom-fields/${id}`),
+  getValues: (workItemId: Id) => api.get(`/work-items/${workItemId}/custom-field-values`),
+  setValues: (workItemId: Id, data: Data) => api.post(`/work-items/${workItemId}/custom-field-values`, data),
+};
+
+export const filtersApi = {
+  search: (data: Data) => api.post('/filters/search', data),
+  save: (data: Data) => api.post('/filters', data),
+  list: (projectId: Id) => api.get('/filters', { params: { project_id: projectId } }),
+  delete: (id: Id) => api.delete(`/filters/${id}`),
+};
+
+export const timeLogsApi = {
+  create: (data: Data) => api.post('/time-logs', data),
+  list: (workItemId: Id) => api.get('/time-logs', { params: { work_item_id: workItemId } }),
+  update: (id: Id, data: Data) => api.put(`/time-logs/${id}`, data),
+  delete: (id: Id) => api.delete(`/time-logs/${id}`),
+  summary: (workItemId: Id) => api.get('/time-logs/summary', { params: { work_item_id: workItemId } }),
+};
+
+export const workItemsBulkApi = {
+  bulkCreate: (data: Data) => api.post('/work-items/bulk', data),
+  bulkStatus: (data: Data) => api.put('/work-items/bulk/status', data),
+};
+
+// SP3
+export const sprintReportsApi = {
+  burndown: (sprintId: Id) => api.get(`/sprints/${sprintId}/burndown`),
+  burnup: (sprintId: Id) => api.get(`/sprints/${sprintId}/burnup`),
+  velocity: (projectId: Id, limit = 10) => api.get(`/sprints/projects/${projectId}/velocity`, { params: { limit } }),
+  cumulativeFlow: (sprintId: Id) => api.get(`/sprints/${sprintId}/cumulative-flow`),
+};
+
+export const defectAnalysisApi = {
+  metrics: (projectId: Id) => api.get(`/defect-analysis/projects/${projectId}/defect-metrics`),
+  trend: (projectId: Id, days = 30) => api.get(`/defect-analysis/projects/${projectId}/defect-trend`, { params: { days } }),
+  distribution: (projectId: Id) => api.get(`/defect-analysis/projects/${projectId}/defect-distribution`),
+};
+
+export const dashboardsApi = {
+  list: (projectId: Id) => api.get('/dashboards', { params: { project_id: projectId } }),
+  get: (id: Id) => api.get(`/dashboards/${id}`),
+  create: (data: Data) => api.post('/dashboards', data),
+  update: (id: Id, data: Data) => api.put(`/dashboards/${id}`, data),
+  delete: (id: Id) => api.delete(`/dashboards/${id}`),
+  addWidget: (dashboardId: Id, data: Data) => api.post(`/dashboards/${dashboardId}/widgets`, data),
+  listWidgets: (dashboardId: Id) => api.get(`/dashboards/${dashboardId}/widgets`),
+  updateWidget: (dashboardId: Id, widgetId: Id, data: Data) => api.put(`/dashboards/${dashboardId}/widgets/${widgetId}`, data),
+  deleteWidget: (dashboardId: Id, widgetId: Id) => api.delete(`/dashboards/${dashboardId}/widgets/${widgetId}`),
+  getWidgetData: (dashboardId: Id, widgetId: Id) => api.get(`/dashboards/${dashboardId}/widgets/${widgetId}/data`),
+};
+
+export const reportsApi = {
+  exportPdf: (data: Data) => api.post('/reports/export/pdf', data, { responseType: 'blob' }),
+  exportExcel: (data: Data) => api.post('/reports/export/excel', data, { responseType: 'blob' }),
+};
+
+// SP4
+export const integrationsApi = {
+  list: (projectId: Id) => api.get('/integrations', { params: { project_id: projectId } }),
+  create: (data: Data) => api.post('/integrations', data),
+  get: (id: Id) => api.get(`/integrations/${id}`),
+  update: (id: Id, data: Data) => api.put(`/integrations/${id}`, data),
+  delete: (id: Id) => api.delete(`/integrations/${id}`),
+  testConnection: (data: Data) => api.post('/integrations/test-connection', data),
+  sync: (id: Id) => api.post(`/integrations/${id}/sync`),
+  listEvents: (id: Id, limit = 50) => api.get(`/integrations/${id}/events`, { params: { limit } }),
+};
+
+export const outboundWebhooksApi = {
+  list: (projectId: Id) => api.get('/outbound-webhooks', { params: { project_id: projectId } }),
+  create: (data: Data) => api.post('/outbound-webhooks', data),
+  update: (id: Id, data: Data) => api.put(`/outbound-webhooks/${id}`, data),
+  delete: (id: Id) => api.delete(`/outbound-webhooks/${id}`),
+  listLogs: (id: Id, limit = 50) => api.get(`/outbound-webhooks/${id}/logs`, { params: { limit } }),
+  test: (data: Data) => api.post('/outbound-webhooks/test', data),
+};
+
+// SP5
+export const attachmentsApi = {
+  upload: (formData: FormData) => api.post('/attachments/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  download: (id: Id) => api.get(`/attachments/${id}/download`, { responseType: 'blob' }),
+  list: (entityType: string, entityId: Id) => api.get('/attachments', { params: { entity_type: entityType, entity_id: entityId } }),
+  delete: (id: Id) => api.delete(`/attachments/${id}`),
+};
+
+export const notificationPreferencesApi = {
+  list: () => api.get('/notification-preferences'),
+  create: (data: Data) => api.post('/notification-preferences', data),
+  update: (id: Id, data: Data) => api.put(`/notification-preferences/${id}`, data),
+  delete: (id: Id) => api.delete(`/notification-preferences/${id}`),
+  eventTypes: () => api.get('/notification-preferences/events'),
+};
+
+export const auditLogsApi = {
+  list: (params: Params) => api.get('/audit-logs', { params }),
+  get: (id: Id) => api.get(`/audit-logs/${id}`),
+};
+
+// New features: Watch/Vote
+export const watchesApi = {
+  listMy: (entityType: string) => api.get('/watches/my', { params: { entity_type: entityType } }),
+  check: (entityType: string, entityId: Id) => api.get('/watches/check', { params: { entity_type: entityType, entity_id: entityId } }),
+  count: (entityType: string, entityId: Id) => api.get('/watches/count', { params: { entity_type: entityType, entity_id: entityId } }),
+  listWatchers: (entityType: string, entityId: Id) => api.get(`/watches/${entityType}/${entityId}`),
+  add: (data: Data) => api.post('/watches', data),
+  remove: (entityType: string, entityId: Id) => api.delete(`/watches/${entityType}/${entityId}`),
+};
+
+export const votesApi = {
+  summary: (entityType: string, entityId: Id) => api.get('/votes/summary', { params: { entity_type: entityType, entity_id: entityId } }),
+  listVoters: (entityType: string, entityId: Id) => api.get(`/votes/${entityType}/${entityId}`),
+  add: (data: Data) => api.post('/votes', data),
+  remove: (entityType: string, entityId: Id) => api.delete(`/votes/${entityType}/${entityId}`),
+};
+
+// New features: Components
+export const componentsApi = {
+  list: (projectId: Id) => api.get(`/components/projects/${projectId}`),
+  get: (id: Id) => api.get(`/components/${id}`),
+  create: (projectId: Id, data: Data) => api.post(`/components/projects/${projectId}`, data),
+  update: (id: Id, data: Data) => api.put(`/components/${id}`, data),
+  delete: (id: Id) => api.delete(`/components/${id}`),
+  listWorkItemComponents: (workItemId: Id) => api.get(`/components/work-items/${workItemId}`),
+  addWorkItemComponent: (workItemId: Id, data: Data) => api.post(`/components/work-items/${workItemId}`, data),
+  removeWorkItemComponent: (workItemId: Id, componentId: Id) => api.delete(`/components/work-items/${workItemId}/${componentId}`),
+};
+
+// New features: Global Search
+export const searchApi = {
+  search: (params: Params) => api.get('/search', { params }),
+  quick: (q: string, limit = 10) => api.get('/search/quick', { params: { q, limit } }),
+  nlQuery: (data: Data) => api.post('/search/nl-query', data),
+  suggestFilters: (data: Data) => api.post('/search/suggest-filters', data),
+  explainResults: (data: Data) => api.post('/search/explain-results', data),
+};
+
+// New features: Import/Export
+export const importExportApi = {
+  csvPreview: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/import-export/csv/preview', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+  csvImport: (file: File, data: Data) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('request', JSON.stringify(data));
+    return api.post('/import-export/csv/import', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+  csvExport: (projectId: Id) => api.get('/import-export/csv/export', { params: { project_id: projectId }, responseType: 'blob' }),
+  csvTemplate: (projectId: Id) => api.get('/import-export/csv/template', { params: { project_id: projectId }, responseType: 'blob' }),
+};
+
+// New features: Versions
+export const versionsApi = {
+  list: (projectId: Id, statusFilter: string) => api.get(`/versions/projects/${projectId}`, { params: { status_filter: statusFilter } }),
+  get: (id: Id) => api.get(`/versions/${id}`),
+  create: (projectId: Id, data: Data) => api.post(`/versions/projects/${projectId}`, data),
+  update: (id: Id, data: Data) => api.put(`/versions/${id}`, data),
+  release: (id: Id, data: Data) => api.post(`/versions/${id}/release`, data),
+  delete: (id: Id) => api.delete(`/versions/${id}`),
+  listWorkItemVersions: (workItemId: Id) => api.get(`/versions/work-items/${workItemId}`),
+  addWorkItemVersion: (workItemId: Id, data: Data) => api.post(`/versions/work-items/${workItemId}`, data),
+  removeWorkItemVersion: (workItemId: Id, linkId: Id) => api.delete(`/versions/work-items/${workItemId}/${linkId}`),
+  report: (projectId: Id) => api.get(`/versions/projects/${projectId}/report`),
+};
+
+// New features: Security Levels
+export const securityLevelsApi = {
+  list: (projectId: Id) => api.get(`/security-levels/projects/${projectId}`),
+  create: (projectId: Id, data: Data) => api.post(`/security-levels/projects/${projectId}`, data),
+  update: (id: Id, data: Data) => api.put(`/security-levels/${id}`, data),
+  delete: (id: Id) => api.delete(`/security-levels/${id}`),
+  getWorkItemSecurity: (workItemId: Id) => api.get(`/security-levels/work-items/${workItemId}`),
+  setWorkItemSecurity: (workItemId: Id, data: Data) => api.put(`/security-levels/work-items/${workItemId}`, data),
+};
+
+// New features: Project Templates
+export const projectTemplatesApi = {
+  list: (activeOnly = true) => api.get('/project-templates', { params: { active_only: activeOnly } }),
+  get: (id: Id) => api.get(`/project-templates/${id}`),
+  create: (data: Data) => api.post('/project-templates', data),
+  update: (id: Id, data: Data) => api.put(`/project-templates/${id}`, data),
+  delete: (id: Id) => api.delete(`/project-templates/${id}`),
+};
+
+// New AI Enhancement APIs
+export const aiEnhancementApi = {
+  detectDuplicates: (data: Data) => api.post('/ai/detect-duplicates', data),
+  assessReleaseReadiness: (data: Data) => api.post('/ai/assess-release-readiness', data),
+  suggestAssignment: (data: Data) => api.post('/ai/suggest-assignment', data),
+  analyzeTestFailure: (data: Data) => api.post('/ai/analyze-test-failure', data),
+  reviewCode: (data: Data) => api.post('/ai/review-code', data),
+};
+
+// Phase 2 AI Enhancement APIs
+export const aiPhase2Api = {
+  meetingIntelligence: (data: Data) => api.post('/ai/meeting-intelligence', data),
+  planSprint: (data: Data) => api.post('/ai/plan-sprint', data),
+  suggestAutomations: (data: Data) => api.post('/ai/suggest-automations', data),
+  linkCodeToRequirements: (data: Data) => api.post('/ai/link-code-to-requirements', data),
+  semanticSearch: (data: Data) => api.post('/ai/semantic-search', data),
+};
+
+// PM Assessment APIs
+export const pmAssessmentApi = {
+  // Templates
+  listTemplates: (activeOnly = false) => api.get('/pm-assessment/templates', { params: { active_only: activeOnly } }),
+  getTemplate: (id: Id) => api.get(`/pm-assessment/templates/${id}`),
+  createTemplate: (data: Data) => api.post('/pm-assessment/templates', data),
+  createDefaultTemplate: () => api.post('/pm-assessment/templates/default'),
+  updateTemplate: (id: Id, data: Data) => api.put(`/pm-assessment/templates/${id}`, data),
+  deleteTemplate: (id: Id) => api.delete(`/pm-assessment/templates/${id}`),
+  // Dimensions
+  addDimension: (templateId: Id, data: Data) => api.post(`/pm-assessment/templates/${templateId}/dimensions`, data),
+  updateDimension: (templateId: Id, dimensionId: Id, data: Data) => api.put(`/pm-assessment/templates/${templateId}/dimensions/${dimensionId}`, data),
+  deleteDimension: (templateId: Id, dimensionId: Id) => api.delete(`/pm-assessment/templates/${templateId}/dimensions/${dimensionId}`),
+  // Records
+  listRecords: (params: Params = {}) => api.get('/pm-assessment/records', { params }),
+  getRecord: (id: Id) => api.get(`/pm-assessment/records/${id}`),
+  createRecord: (data: Data) => api.post('/pm-assessment/records', data),
+  updateRecord: (id: Id, data: Data) => api.put(`/pm-assessment/records/${id}`, data),
+  deleteRecord: (id: Id) => api.delete(`/pm-assessment/records/${id}`),
+  // Auto-scoring
+  autoScore: (recordId: Id, days = 30) => api.post(`/pm-assessment/records/${recordId}/auto-score`, { days }),
+  // Manual score override
+  setManualScore: (recordId: Id, dimensionId: Id, data: Data) => api.put(`/pm-assessment/records/${recordId}/dimensions/${dimensionId}/manual-score`, data),
+  // Ranking
+  getRanking: (params: Params = {}) => api.get('/pm-assessment/ranking', { params }),
+  // Dashboard
+  getDashboard: (projectId: Id) => api.get('/pm-assessment/dashboard', { params: { project_id: projectId } }),
+};
+
+// Gantt Chart APIs
+export const ganttApi = {
+  listTasks: (projectId: Id) => api.get(`/gantt/projects/${projectId}/tasks`),
+  createTask: (data: Data) => api.post('/gantt/tasks', data),
+  getTask: (id: Id) => api.get(`/gantt/tasks/${id}`),
+  updateTask: (id: Id, data: Data) => api.put(`/gantt/tasks/${id}`, data),
+  deleteTask: (id: Id) => api.delete(`/gantt/tasks/${id}`),
+  listDependencies: (projectId: Id) => api.get(`/gantt/projects/${projectId}/dependencies`),
+  createDependency: (data: Data) => api.post('/gantt/dependencies', data),
+  deleteDependency: (id: Id) => api.delete(`/gantt/dependencies/${id}`),
+  reorderTasks: (items: unknown[]) => api.put('/gantt/tasks/reorder', { items }),
+  getTimeline: (projectId: Id) => api.get(`/gantt/projects/${projectId}/timeline`),
+};
+
+// Lean Kanban APIs
+export const kanbanApi = {
+  listBoards: (projectId: Id) => api.get('/kanban/boards', { params: { project_id: projectId } }),
+  createBoard: (data: Data) => api.post('/kanban/boards', data),
+  getBoard: (id: Id) => api.get(`/kanban/boards/${id}`),
+  updateBoard: (id: Id, data: Data) => api.put(`/kanban/boards/${id}`, data),
+  deleteBoard: (id: Id) => api.delete(`/kanban/boards/${id}`),
+  addColumn: (boardId: Id, data: Data) => api.post(`/kanban/boards/${boardId}/columns`, data),
+  updateColumn: (boardId: Id, columnId: Id, data: Data) => api.put(`/kanban/boards/${boardId}/columns/${columnId}`, data),
+  deleteColumn: (boardId: Id, columnId: Id) => api.delete(`/kanban/boards/${boardId}/columns/${columnId}`),
+  moveCard: (boardId: Id, data: Data) => api.post(`/kanban/boards/${boardId}/move`, data),
+  getMetrics: (boardId: Id, days = 30) => api.get(`/kanban/boards/${boardId}/metrics`, { params: { days } }),
+};
+
+// Five Whys APIs
+export const fiveWhysApi = {
+  listAnalyses: (projectId: Id) => api.get(`/five-whys/projects/${projectId}/analyses`),
+  createAnalysis: (data: Data) => api.post('/five-whys/analyses', data),
+  getAnalysis: (id: Id) => api.get(`/five-whys/analyses/${id}`),
+  updateAnalysis: (id: Id, data: Data) => api.put(`/five-whys/analyses/${id}`, data),
+  deleteAnalysis: (id: Id) => api.delete(`/five-whys/analyses/${id}`),
+  addWhyStep: (analysisId: Id, data: Data) => api.post(`/five-whys/analyses/${analysisId}/whys`, data),
+  updateWhyStep: (analysisId: Id, stepId: Id, data: Data) => api.put(`/five-whys/analyses/${analysisId}/whys/${stepId}`, data),
+  deleteWhyStep: (analysisId: Id, stepId: Id) => api.delete(`/five-whys/analyses/${analysisId}/whys/${stepId}`),
+  addAction: (analysisId: Id, data: Data) => api.post(`/five-whys/analyses/${analysisId}/actions`, data),
+  updateAction: (analysisId: Id, actionId: Id, data: Data) => api.put(`/five-whys/analyses/${analysisId}/actions/${actionId}`, data),
+  deleteAction: (analysisId: Id, actionId: Id) => api.delete(`/five-whys/analyses/${analysisId}/actions/${actionId}`),
+  addParticipant: (analysisId: Id, data: Data) => api.post(`/five-whys/analyses/${analysisId}/participants`, data),
+  removeParticipant: (analysisId: Id, participantId: Id) => api.delete(`/five-whys/analyses/${analysisId}/participants/${participantId}`),
+  aiSuggest: (analysisId: Id) => api.post(`/five-whys/analyses/${analysisId}/ai-suggest`),
+  getProjectSummary: (projectId: Id) => api.get(`/five-whys/projects/${projectId}/summary`),
+};

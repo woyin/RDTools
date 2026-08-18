@@ -1,10 +1,25 @@
-import { useState, useEffect, useCallback, createContext, useContext } from 'react';
+import { useState, useEffect, useCallback, createContext, useContext, type ReactNode } from 'react';
 import { authApi } from '../api/client';
 
-const AuthContext = createContext(null);
+interface AuthUser {
+  role?: string;
+  [key: string]: unknown;
+}
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+interface AuthContextValue {
+  user: AuthUser | null;
+  loading: boolean;
+  login: (credentials: unknown) => Promise<unknown>;
+  logout: () => void;
+  refreshUser: () => Promise<void>;
+  roleLabel: string;
+  isAuthenticated: boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchUser = useCallback(async () => {
@@ -16,7 +31,7 @@ export function AuthProvider({ children }) {
     }
     try {
       const res = await authApi.me();
-      setUser(res.data);
+      setUser(res.data as AuthUser);
       // Cache user info in localStorage for instant display
       localStorage.setItem('user', JSON.stringify(res.data));
     } catch {
@@ -33,16 +48,16 @@ export function AuthProvider({ children }) {
     const cached = localStorage.getItem('user');
     if (cached) {
       try {
-        setUser(JSON.parse(cached));
+        setUser(JSON.parse(cached) as AuthUser);
       } catch {
         localStorage.removeItem('user');
       }
     }
     // Always fetch fresh data
-    fetchUser();
+    void fetchUser();
   }, [fetchUser]);
 
-  const login = useCallback(async (credentials) => {
+  const login = useCallback(async (credentials: unknown) => {
     const res = await authApi.login(credentials);
     localStorage.setItem('token', res.data.access_token);
     await fetchUser();
@@ -56,20 +71,20 @@ export function AuthProvider({ children }) {
     window.location.href = '/login';
   }, []);
 
-  const roleLabels = {
+  const roleLabels: Record<string, string> = {
     admin: '管理员',
     manager: '项目经理',
     developer: '开发者',
     tester: '测试人员',
   };
 
-  const value = {
+  const value: AuthContextValue = {
     user,
     loading,
     login,
     logout,
     refreshUser: fetchUser,
-    roleLabel: user ? (roleLabels[user.role] || user.role) : '',
+    roleLabel: user?.role ? (roleLabels[user.role] || user.role) : '',
     isAuthenticated: !!user,
   };
 
@@ -80,7 +95,7 @@ export function AuthProvider({ children }) {
   );
 }
 
-export default function useAuth() {
+export default function useAuth(): AuthContextValue {
   const context = useContext(AuthContext);
   if (!context) {
     throw new Error('useAuth must be used within AuthProvider');

@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification
-from app.models.user import User
-from app.models.team import TeamMember
 from app.metrics.cycle_time import CycleTimeCalculator
 from app.metrics.throughput import ThroughputCalculator
 from app.metrics.wip import WIPCalculator

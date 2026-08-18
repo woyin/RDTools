@@ -2,8 +2,8 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, func
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,7 +15,6 @@ from app.models.five_whys import (
     AnalysisStatus,
     CorrectiveAction,
     FiveWhysAnalysis,
-    RootCauseCategory,
     WhyStep,
 )
 from app.models.permission import PermissionAction, PermissionResource

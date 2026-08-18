@@ -3,11 +3,11 @@
 import uuid
 from datetime import date, timedelta
 
-from sqlalchemy import select, func, case, and_
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.observability.logging import get_logger
-from app.models.issue import Issue, IssueStatus
+from app.models.issue import Issue
 
 logger = get_logger("app.defect_analysis.service")
 from app.defect_analysis.schemas import (
@@ -96,8 +96,6 @@ class DefectAnalysisService:
 
         for i in range(days + 1):
             day = start_date + timedelta(days=i)
-            day_dt_start = day
-            day_dt_end = day + timedelta(days=1)
 
             opened = 0
             resolved = 0

@@ -60,7 +60,7 @@ class CustomFieldValue(BaseModelMixin, Base):
     value_text: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     value_number: Mapped[float | None] = mapped_column(Float, nullable=True)
     value_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    value_json: Mapped[dict | None] = mapped_column(Text, nullable=True)
+    value_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     field: Mapped["CustomField"] = relationship(back_populates="values", lazy="selectin")
 

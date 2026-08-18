@@ -20,8 +20,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.runtime import (
-    AgentRunResult,
-    AgentRunStatus,
     AgentRuntime,
     AgentStep,
     ApprovalRequired,
