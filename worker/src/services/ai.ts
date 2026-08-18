@@ -106,21 +106,20 @@ class GoogleProvider implements AIProvider {
   }
 }
 
+const PROVIDER_FACTORIES: Record<string, (env: Bindings) => AIProvider> = {
+  anthropic: (env) => new AnthropicProvider(
+    env.AI_ANTHROPIC_API_KEY!, env.AI_ANTHROPIC_API_BASE || 'https://api.anthropic.com', env.AI_ANTHROPIC_MODEL || 'claude-sonnet-4-20250514',
+  ),
+  google: (env) => new GoogleProvider(env.AI_GOOGLE_API_KEY!, env.AI_GOOGLE_MODEL || 'gemini-1.5-pro'),
+  openai: (env) => new OpenAIProvider(
+    env.AI_OPENAI_API_KEY || '', env.AI_OPENAI_API_BASE || 'https://api.openai.com/v1', env.AI_OPENAI_MODEL || 'gpt-4o',
+  ),
+};
+
 /** Resolve the configured provider from bindings. */
 export function getProvider(env: Bindings): AIProvider {
   const name = env.AI_DEFAULT_PROVIDER || 'openai';
-  if (name === 'anthropic') {
-    return new AnthropicProvider(
-      env.AI_ANTHROPIC_API_KEY!, env.AI_ANTHROPIC_API_BASE || 'https://api.anthropic.com', env.AI_ANTHROPIC_MODEL || 'claude-sonnet-4-20250514',
-    );
-  }
-  if (name === 'google') {
-    return new GoogleProvider(env.AI_GOOGLE_API_KEY!, env.AI_GOOGLE_MODEL || 'gemini-1.5-pro');
-  }
-  // default + local
-  return new OpenAIProvider(
-    env.AI_OPENAI_API_KEY || '', env.AI_OPENAI_API_BASE || 'https://api.openai.com/v1', env.AI_OPENAI_MODEL || 'gpt-4o',
-  );
+  return (PROVIDER_FACTORIES[name] ?? PROVIDER_FACTORIES.openai)(env);
 }
 
 /** Parse a JSON response from the LLM, with fallback to raw. */

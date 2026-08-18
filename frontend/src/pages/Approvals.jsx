@@ -63,7 +63,7 @@ function FindingsPanel({ findings, autoApprovable }) {
   );
 }
 
-function AgentPayloadPanel({ payload }) {
+function normalizePayload(payload) {
   if (!payload || typeof payload !== 'object') return null;
   const changed = Array.isArray(payload.changed_files) ? payload.changed_files : [];
   const diff = typeof payload.diff === 'string' ? payload.diff : null;
@@ -71,7 +71,47 @@ function AgentPayloadPanel({ payload }) {
   const tool = typeof payload.tool === 'string' ? payload.tool : null;
   const findings = Array.isArray(payload.findings) ? payload.findings : [];
   const autoApprovable = payload.auto_approvable === true;
-  if (!changed.length && !diff && !thought && !tool && !findings.length) return null;
+  return { changed, diff, thought, tool, findings, autoApprovable };
+}
+
+function AgentThought({ thought }) {
+  if (!thought) return null;
+  return (
+    <div className="rounded-md bg-white/70 p-3 border border-indigo-100">
+      <div className="text-xs text-indigo-400 mb-1">Agent 推理</div>
+      <p className="text-sm text-gray-700 whitespace-pre-wrap">{thought}</p>
+    </div>
+  );
+}
+
+function ChangedFiles({ changed }) {
+  if (!changed.length) return null;
+  return (
+    <div>
+      <div className="text-xs text-indigo-400 mb-1">变更文件 ({changed.length})</div>
+      <ul className="text-xs text-gray-600 font-mono space-y-0.5">
+        {changed.map((f, i) => <li key={i}>{f}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function AgentDiff({ diff }) {
+  if (!diff) return null;
+  return (
+    <div>
+      <div className="text-xs text-indigo-400 mb-1">Diff</div>
+      <DiffBlock diff={diff} />
+    </div>
+  );
+}
+
+function AgentPayloadPanel({ payload }) {
+  const p = normalizePayload(payload);
+  if (!p) return null;
+  const { changed, diff, thought, tool, findings, autoApprovable } = p;
+  const empty = !changed.length && !diff && !thought && !tool && !findings.length;
+  if (empty) return null;
   return (
     <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-4 space-y-3">
       <div className="flex items-center gap-2 text-sm font-medium text-indigo-700">
@@ -79,29 +119,10 @@ function AgentPayloadPanel({ payload }) {
         Agent 变更预览
         {tool && <span className="ml-1 text-xs text-indigo-400">({tool})</span>}
       </div>
-      {thought && (
-        <div className="rounded-md bg-white/70 p-3 border border-indigo-100">
-          <div className="text-xs text-indigo-400 mb-1">Agent 推理</div>
-          <p className="text-sm text-gray-700 whitespace-pre-wrap">{thought}</p>
-        </div>
-      )}
-      {findings.length > 0 && (
-        <FindingsPanel findings={findings} autoApprovable={autoApprovable} />
-      )}
-      {changed.length > 0 && (
-        <div>
-          <div className="text-xs text-indigo-400 mb-1">变更文件 ({changed.length})</div>
-          <ul className="text-xs text-gray-600 font-mono space-y-0.5">
-            {changed.map((f, i) => <li key={i}>{f}</li>)}
-          </ul>
-        </div>
-      )}
-      {diff && (
-        <div>
-          <div className="text-xs text-indigo-400 mb-1">Diff</div>
-          <DiffBlock diff={diff} />
-        </div>
-      )}
+      <AgentThought thought={thought} />
+      <FindingsPanel findings={findings} autoApprovable={autoApprovable} />
+      <ChangedFiles changed={changed} />
+      <AgentDiff diff={diff} />
     </div>
   );
 }
@@ -338,66 +359,7 @@ export default function Approvals() {
           })}
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-          {selectedApproval ? (
-            <>
-              <div className="p-5 border-b border-gray-100">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <FileCheck2 className="w-5 h-5 text-indigo-500" />
-                      <h2 className="text-lg font-semibold text-gray-800">{selectedApproval.title}</h2>
-                    </div>
-                    <p className="mt-2 text-sm text-gray-500">{selectedApproval.description || '暂无说明'}</p>
-                  </div>
-                  <span className={`text-xs px-2 py-1 rounded-full border ${statusMeta[selectedApproval.status]?.className || statusMeta.pending.className}`}>
-                    {statusMeta[selectedApproval.status]?.label || selectedApproval.status}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 space-y-5">
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">审批对象</div>
-                    <div className="mt-1 font-medium text-gray-700">{entityLabels[selectedApproval.entity_type] || selectedApproval.entity_type}</div>
-                  </div>
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">决策说明</div>
-                    <div className="mt-1 font-medium text-gray-700">{selectedApproval.decision_notes || '暂无'}</div>
-                  </div>
-                </div>
-
-                <AgentPayloadPanel payload={selectedApproval.payload} />
-
-                <div className="flex gap-3">
-                  <button onClick={() => decideLocal('approved')} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">
-                    <CheckCircle2 className="w-4 h-4" />
-                    通过
-                  </button>
-                  <button onClick={() => decideLocal('rejected')} className="flex items-center gap-2 px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700">
-                    <XCircle className="w-4 h-4" />
-                    拒绝
-                  </button>
-                  <button onClick={handleAIReview} disabled={reviewing} className="ml-auto flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60">
-                    <Bot className="w-4 h-4" />
-                    {reviewing ? '审查中...' : 'AI 审查'}
-                  </button>
-                </div>
-
-                <div className="rounded-lg border border-gray-100 bg-gray-50 p-4">
-                  <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                    <Bot className="w-4 h-4 text-indigo-500" />
-                    AI 审查建议
-                  </div>
-                  <pre className="mt-3 whitespace-pre-wrap text-sm text-gray-600 leading-6">{selectedApproval.ai_review || '尚未生成 AI 审查建议'}</pre>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="p-10 text-center text-sm text-gray-500">选择或发起一个审批后查看详情</div>
-          )}
-        </div>
+        <ApprovalDetail selectedApproval={selectedApproval} onDecide={decideLocal} onAIReview={handleAIReview} reviewing={reviewing} />
       </div>
 
       {showModal && (
@@ -430,6 +392,78 @@ export default function Approvals() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function ApprovalStatusBadge({ status }) {
+  const meta = statusMeta[status] || statusMeta.pending;
+  const label = statusMeta[status]?.label || status;
+  return (
+    <span className={`text-xs px-2 py-1 rounded-full border ${meta.className}`}>{label}</span>
+  );
+}
+
+function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing }) {
+  if (!selectedApproval) {
+    return (
+      <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+        <div className="p-10 text-center text-sm text-gray-500">选择或发起一个审批后查看详情</div>
+      </div>
+    );
+  }
+  return (
+    <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+      <div className="p-5 border-b border-gray-100">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <FileCheck2 className="w-5 h-5 text-indigo-500" />
+              <h2 className="text-lg font-semibold text-gray-800">{selectedApproval.title}</h2>
+            </div>
+            <p className="mt-2 text-sm text-gray-500">{selectedApproval.description || '暂无说明'}</p>
+          </div>
+          <ApprovalStatusBadge status={selectedApproval.status} />
+        </div>
+      </div>
+
+      <div className="p-5 space-y-5">
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">审批对象</div>
+            <div className="mt-1 font-medium text-gray-700">{entityLabels[selectedApproval.entity_type] || selectedApproval.entity_type}</div>
+          </div>
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">决策说明</div>
+            <div className="mt-1 font-medium text-gray-700">{selectedApproval.decision_notes || '暂无'}</div>
+          </div>
+        </div>
+
+        <AgentPayloadPanel payload={selectedApproval.payload} />
+
+        <div className="flex gap-3">
+          <button onClick={() => onDecide('approved')} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">
+            <CheckCircle2 className="w-4 h-4" />
+            通过
+          </button>
+          <button onClick={() => onDecide('rejected')} className="flex items-center gap-2 px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700">
+            <XCircle className="w-4 h-4" />
+            拒绝
+          </button>
+          <button onClick={onAIReview} disabled={reviewing} className="ml-auto flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60">
+            <Bot className="w-4 h-4" />
+            {reviewing ? '审查中...' : 'AI 审查'}
+          </button>
+        </div>
+
+        <div className="rounded-lg border border-gray-100 bg-gray-50 p-4">
+          <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <Bot className="w-4 h-4 text-indigo-500" />
+            AI 审查建议
+          </div>
+          <pre className="mt-3 whitespace-pre-wrap text-sm text-gray-600 leading-6">{selectedApproval.ai_review || '尚未生成 AI 审查建议'}</pre>
+        </div>
+      </div>
     </div>
   );
 }

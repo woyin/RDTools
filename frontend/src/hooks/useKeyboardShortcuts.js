@@ -11,6 +11,25 @@ const isInputFocused = () => {
   return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
 };
 
+const GOTO_ROUTES = { d: '/dashboard', w: '/work-items', p: '/projects', i: '/issues', a: '/ai', s: '/sprints', r: '/requirements', k: '/wiki', m: '/metrics', n: '/notifications' };
+
+function handleShortcutKey(e, navigate, setShowHelp) {
+  switch (e.key) {
+    case 'c':
+      if (!isInputFocused()) { navigate('/work-items?create=1'); e.preventDefault(); }
+      break;
+    case '/':
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
+      e.preventDefault();
+      break;
+    case '?':
+      if (!isInputFocused()) { setShowHelp(v => !v); e.preventDefault(); }
+      break;
+    default:
+      break;
+  }
+}
+
 export default function useKeyboardShortcuts() {
   const navigate = useNavigate();
   const [showHelp, setShowHelp] = useState(false);
@@ -25,28 +44,19 @@ export default function useKeyboardShortcuts() {
       if (pendingKey.current === 'g') {
         clearTimeout(pendingTimer.current);
         pendingKey.current = null;
-        const map = { d: '/dashboard', w: '/work-items', p: '/projects', i: '/issues', a: '/ai', s: '/sprints', r: '/requirements', k: '/wiki', m: '/metrics', n: '/notifications' };
-        if (map[e.key]) { navigate(map[e.key]); e.preventDefault(); }
+        const route = GOTO_ROUTES[e.key];
+        if (route) { navigate(route); e.preventDefault(); }
         return;
       }
 
-      switch (e.key) {
-        case 'g':
-          pendingKey.current = 'g';
-          pendingTimer.current = setTimeout(() => { pendingKey.current = null; }, 1500);
-          e.preventDefault();
-          break;
-        case 'c':
-          if (!isInputFocused()) { navigate('/work-items?create=1'); e.preventDefault(); }
-          break;
-        case '/':
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
-          e.preventDefault();
-          break;
-        case '?':
-          if (!isInputFocused()) { setShowHelp(v => !v); e.preventDefault(); }
-          break;
+      if (e.key === 'g') {
+        pendingKey.current = 'g';
+        pendingTimer.current = setTimeout(() => { pendingKey.current = null; }, 1500);
+        e.preventDefault();
+        return;
       }
+
+      handleShortcutKey(e, navigate, setShowHelp);
     };
     document.addEventListener('keydown', handler);
     return () => { document.removeEventListener('keydown', handler); clearTimeout(pendingTimer.current); };

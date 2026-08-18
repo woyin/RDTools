@@ -43,6 +43,12 @@ const resultMeta = {
   skipped: { label: '跳过', icon: Clock3, className: 'bg-gray-100 text-gray-500' },
 };
 
+function computePassRate(selectedRun, resultCounts) {
+  const total = selectedRun?.results?.length || 0;
+  if (!total) return 0;
+  return Math.round((resultCounts.passed / total) * 100);
+}
+
 export default function TestRuns() {
   const [projects, setProjects] = useState(mockProjects);
   const [selectedProjectId, setSelectedProjectId] = useState(mockProjects[0].id);
@@ -125,9 +131,7 @@ export default function TestRuns() {
     return initial;
   }, [selectedRun]);
 
-  const passRate = selectedRun?.results?.length
-    ? Math.round((resultCounts.passed / selectedRun.results.length) * 100)
-    : 0;
+  const passRate = computePassRate(selectedRun, resultCounts);
 
   const toggleCase = (caseId) => {
     setForm((current) => ({
@@ -249,125 +253,28 @@ export default function TestRuns() {
 
       <div className="grid grid-cols-[340px_1fr] gap-6">
         <div className="space-y-3">
-          {runs.map((run) => {
-            const meta = runStatusMeta[run.status] || runStatusMeta.planned;
-            const isActive = selectedRun?.id === run.id;
-            const passed = run.results?.filter((result) => result.status === 'passed').length || 0;
-            const total = run.results?.length || 0;
-            const rate = total ? Math.round((passed / total) * 100) : 0;
-            return (
-              <button
-                key={run.id}
-                onClick={() => setSelectedRunId(run.id)}
-                className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
-                  isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FlaskConical className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span className="font-semibold text-gray-800 truncate">{run.name}</span>
-                  </div>
-                  <span className={`text-xs px-2 py-0.5 rounded-full border ${meta.className}`}>{meta.label}</span>
-                </div>
-                <p className="mt-3 text-sm text-gray-500 line-clamp-2">{run.description || '暂无说明'}</p>
-                <div className="mt-4 flex items-center gap-3">
-                  <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-green-500 rounded-full" style={{ width: `${rate}%` }} />
-                  </div>
-                  <span className="text-xs text-gray-400">{passed}/{total}</span>
-                </div>
-              </button>
-            );
-          })}
+          {runs.map((run) => (
+            <RunListItem
+              key={run.id}
+              run={run}
+              isActive={selectedRun?.id === run.id}
+              onSelect={() => setSelectedRunId(run.id)}
+            />
+          ))}
         </div>
 
         <div className="space-y-6">
           {selectedRun ? (
             <>
-              <div className="grid grid-cols-4 gap-4">
-                <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
-                  <div className="text-sm text-gray-500">通过率</div>
-                  <div className="mt-3 text-2xl font-bold text-gray-800">{passRate}%</div>
-                </div>
-                {Object.entries(resultMeta).slice(1, 4).map(([status, meta]) => {
-                  const Icon = meta.icon;
-                  return (
-                    <div key={status} className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
-                      <div className="flex items-center gap-2 text-sm text-gray-500">
-                        <Icon className="w-4 h-4" />
-                        {meta.label}
-                      </div>
-                      <div className="mt-3 text-2xl font-bold text-gray-800">{resultCounts[status] || 0}</div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-                <div className="p-4 border-b border-gray-100">
-                  <h2 className="font-semibold text-gray-800">{selectedRun.name}</h2>
-                  <p className="text-sm text-gray-500 mt-1">{selectedRun.description || '暂无说明'}</p>
-                </div>
-                <div className="divide-y divide-gray-100">
-                  {(selectedRun.results || []).map((result) => {
-                    const testCase = caseById[result.test_case_id] || {};
-                    const meta = resultMeta[result.status] || resultMeta.not_run;
-                    return (
-                      <div key={result.id} className="p-4 flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs px-2 py-0.5 rounded ${meta.className}`}>{meta.label}</span>
-                            <h3 className="text-sm font-medium text-gray-800 truncate">{testCase.title || result.test_case_id}</h3>
-                          </div>
-                          {result.actual_result && <p className="mt-2 text-sm text-gray-500">{result.actual_result}</p>}
-                          {result.failure_analysis && <p className="mt-1 text-sm text-red-600">{result.failure_analysis}</p>}
-                        </div>
-                        <select
-                          value={result.status}
-                          onChange={(e) => updateLocalResult(result.id, e.target.value)}
-                          className="shrink-0 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none"
-                        >
-                          {Object.entries(resultMeta).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
-                        </select>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-                <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-indigo-500" />
-                    <h2 className="font-semibold text-gray-800">AI 质量摘要</h2>
-                  </div>
-                  <button
-                    onClick={handleSummarize}
-                    disabled={summarizing}
-                    className="px-3 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
-                  >
-                    {summarizing ? '生成中...' : '生成摘要'}
-                  </button>
-                </div>
-                <div className="p-4 space-y-3">
-                  <pre className="whitespace-pre-wrap text-sm text-gray-700 leading-6 bg-gray-50 rounded-lg border border-gray-100 p-4">
-                    {selectedRun.ai_summary || selectedRun.summary || '尚未生成质量摘要'}
-                  </pre>
-                  {selectedRun.ai_summary && selectedRun.ai_summary !== selectedRun.summary && (
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">AI 草稿，采纳后写入正式摘要</span>
-                      <button
-                        onClick={handleAdoptSummary}
-                        disabled={adopting}
-                        className="px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60"
-                      >
-                        {adopting ? '采纳中...' : '审阅通过，采纳摘要'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <RunStats passRate={passRate} resultCounts={resultCounts} />
+              <RunResultsCard run={selectedRun} caseById={caseById} onUpdateResult={updateLocalResult} />
+              <AiSummaryCard
+                run={selectedRun}
+                summarizing={summarizing}
+                adopting={adopting}
+                onSummarize={handleSummarize}
+                onAdopt={handleAdoptSummary}
+              />
             </>
           ) : (
             <div className="bg-white rounded-lg border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500">
@@ -378,49 +285,190 @@ export default function TestRuns() {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建测试运行</h3>
-              <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">运行名称</label>
-                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">说明</label>
-                <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">选择测试用例</label>
-                <div className="grid grid-cols-2 gap-2 max-h-56 overflow-auto">
-                  {testCases.map((testCase) => (
-                    <button
-                      key={testCase.id}
-                      type="button"
-                      onClick={() => toggleCase(testCase.id)}
-                      className={`text-left rounded-lg border p-3 text-sm ${
-                        form.selectedCaseIds.includes(testCase.id)
-                          ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
-                          : 'border-gray-200 text-gray-700'
-                      }`}
-                    >
-                      <div className="font-medium">{testCase.title}</div>
-                      <div className="mt-1 text-xs opacity-70">{testCase.type} · {testCase.priority}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <CreateRunModal
+          form={form}
+          setForm={setForm}
+          testCases={testCases}
+          onToggleCase={toggleCase}
+          onClose={() => setShowModal(false)}
+          onSubmit={handleCreate}
+        />
       )}
+    </div>
+  );
+}
+
+function RunListItem({ run, isActive, onSelect }) {
+  const meta = runStatusMeta[run.status] || runStatusMeta.planned;
+  const passed = run.results?.filter((result) => result.status === 'passed').length || 0;
+  const total = run.results?.length || 0;
+  const rate = total ? Math.round((passed / total) * 100) : 0;
+
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
+        isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <FlaskConical className="w-4 h-4 text-indigo-500 shrink-0" />
+          <span className="font-semibold text-gray-800 truncate">{run.name}</span>
+        </div>
+        <span className={`text-xs px-2 py-0.5 rounded-full border ${meta.className}`}>{meta.label}</span>
+      </div>
+      <p className="mt-3 text-sm text-gray-500 line-clamp-2">{run.description || '暂无说明'}</p>
+      <div className="mt-4 flex items-center gap-3">
+        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-full bg-green-500 rounded-full" style={{ width: `${rate}%` }} />
+        </div>
+        <span className="text-xs text-gray-400">{passed}/{total}</span>
+      </div>
+    </button>
+  );
+}
+
+function RunStats({ passRate, resultCounts }) {
+  return (
+    <div className="grid grid-cols-4 gap-4">
+      <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
+        <div className="text-sm text-gray-500">通过率</div>
+        <div className="mt-3 text-2xl font-bold text-gray-800">{passRate}%</div>
+      </div>
+      {Object.entries(resultMeta).slice(1, 4).map(([status, meta]) => {
+        const Icon = meta.icon;
+        return (
+          <div key={status} className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <Icon className="w-4 h-4" />
+              {meta.label}
+            </div>
+            <div className="mt-3 text-2xl font-bold text-gray-800">{resultCounts[status] || 0}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RunResultsCard({ run, caseById, onUpdateResult }) {
+  return (
+    <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+      <div className="p-4 border-b border-gray-100">
+        <h2 className="font-semibold text-gray-800">{run.name}</h2>
+        <p className="text-sm text-gray-500 mt-1">{run.description || '暂无说明'}</p>
+      </div>
+      <div className="divide-y divide-gray-100">
+        {(run.results || []).map((result) => {
+          const testCase = caseById[result.test_case_id] || {};
+          const meta = resultMeta[result.status] || resultMeta.not_run;
+          return (
+            <div key={result.id} className="p-4 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs px-2 py-0.5 rounded ${meta.className}`}>{meta.label}</span>
+                  <h3 className="text-sm font-medium text-gray-800 truncate">{testCase.title || result.test_case_id}</h3>
+                </div>
+                {result.actual_result && <p className="mt-2 text-sm text-gray-500">{result.actual_result}</p>}
+                {result.failure_analysis && <p className="mt-1 text-sm text-red-600">{result.failure_analysis}</p>}
+              </div>
+              <select
+                value={result.status}
+                onChange={(e) => onUpdateResult(result.id, e.target.value)}
+                className="shrink-0 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none"
+              >
+                {Object.entries(resultMeta).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
+              </select>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AiSummaryCard({ run, summarizing, adopting, onSummarize, onAdopt }) {
+  const showDraftActions = run.ai_summary && run.ai_summary !== run.summary;
+  return (
+    <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+      <div className="flex items-center justify-between p-4 border-b border-gray-100">
+        <div className="flex items-center gap-2">
+          <Bot className="w-4 h-4 text-indigo-500" />
+          <h2 className="font-semibold text-gray-800">AI 质量摘要</h2>
+        </div>
+        <button
+          onClick={onSummarize}
+          disabled={summarizing}
+          className="px-3 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
+        >
+          {summarizing ? '生成中...' : '生成摘要'}
+        </button>
+      </div>
+      <div className="p-4 space-y-3">
+        <pre className="whitespace-pre-wrap text-sm text-gray-700 leading-6 bg-gray-50 rounded-lg border border-gray-100 p-4">
+          {run.ai_summary || run.summary || '尚未生成质量摘要'}
+        </pre>
+        {showDraftActions && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">AI 草稿，采纳后写入正式摘要</span>
+            <button
+              onClick={onAdopt}
+              disabled={adopting}
+              className="px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-60"
+            >
+              {adopting ? '采纳中...' : '审阅通过，采纳摘要'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CreateRunModal({ form, setForm, testCases, onToggleCase, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建测试运行</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">运行名称</label>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">说明</label>
+            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">选择测试用例</label>
+            <div className="grid grid-cols-2 gap-2 max-h-56 overflow-auto">
+              {testCases.map((testCase) => (
+                <button
+                  key={testCase.id}
+                  type="button"
+                  onClick={() => onToggleCase(testCase.id)}
+                  className={`text-left rounded-lg border p-3 text-sm ${
+                    form.selectedCaseIds.includes(testCase.id)
+                      ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                      : 'border-gray-200 text-gray-700'
+                  }`}
+                >
+                  <div className="font-medium">{testCase.title}</div>
+                  <div className="mt-1 text-xs opacity-70">{testCase.type} · {testCase.priority}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

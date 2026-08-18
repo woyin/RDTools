@@ -52,6 +52,15 @@ const tabs = [
   { key: 'sprints', label: '迭代', icon: Zap },
 ];
 
+async function safeFetch(promise) {
+  try {
+    const res = await promise;
+    return res?.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -63,10 +72,16 @@ export default function ProjectDetail() {
 
   useEffect(() => {
     const load = async () => {
-      try { const res = await projectsApi.get(id); if (res.data) setProject(res.data); } catch { /* keep mock project */ }
-      try { const res = await requirementsApi.list(id); if (res.data?.length) setRequirements(res.data); } catch { /* keep mock requirements */ }
-      try { const res = await testCasesApi.list(id); if (res.data?.length) setTestCases(res.data); } catch { /* keep mock test cases */ }
-      try { const res = await sprintsApi.list(id); if (res.data?.length) setSprints(res.data); } catch { /* keep mock sprints */ }
+      const [projectData, reqData, testData, sprintData] = await Promise.all([
+        safeFetch(projectsApi.get(id)),
+        safeFetch(requirementsApi.list(id)),
+        safeFetch(testCasesApi.list(id)),
+        safeFetch(sprintsApi.list(id)),
+      ]);
+      if (projectData) setProject(projectData);
+      if (reqData?.length) setRequirements(reqData);
+      if (testData?.length) setTestCases(testData);
+      if (sprintData?.length) setSprints(sprintData);
     };
     load();
   }, [id]);

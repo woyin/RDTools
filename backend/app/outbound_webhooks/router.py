@@ -81,6 +81,19 @@ async def create_outbound_webhook(
     return webhook
 
 
+async def _prepare_webhook_update(update_data: dict) -> None:
+    """Validate the URL and serialize list-valued fields in-place."""
+    if update_data.get("url") is not None:
+        try:
+            await validate_webhook_url(update_data["url"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    for field in ("events", "headers"):
+        value = update_data.get(field)
+        if value is not None:
+            update_data[field] = json.dumps(value)
+
+
 @router.put("/{webhook_id}", response_model=OutboundWebhookResponse)
 async def update_outbound_webhook(
     webhook_id: uuid.UUID,
@@ -100,15 +113,7 @@ async def update_outbound_webhook(
     )
 
     update_data = data.model_dump(exclude_unset=True)
-    if "url" in update_data and update_data["url"] is not None:
-        try:
-            await validate_webhook_url(update_data["url"])
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if "events" in update_data and update_data["events"] is not None:
-        update_data["events"] = json.dumps(update_data["events"])
-    if "headers" in update_data and update_data["headers"] is not None:
-        update_data["headers"] = json.dumps(update_data["headers"])
+    await _prepare_webhook_update(update_data)
     for field, value in update_data.items():
         setattr(webhook, field, value)
 

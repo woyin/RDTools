@@ -45,6 +45,84 @@ const ENTITY_LABELS = {
   wiki_page: '文档',
 };
 
+function matchesText(log, q) {
+  if (!q) return true;
+  return (
+    log.entity_title?.toLowerCase().includes(q) ||
+    log.user_name?.toLowerCase().includes(q) ||
+    log.entity_id?.toLowerCase().includes(q)
+  );
+}
+
+function matchesFilters(log, q, actionFilter, entityFilter) {
+  if (!matchesText(log, q)) return false;
+  if (actionFilter && log.action !== actionFilter) return false;
+  if (entityFilter && log.entity_type !== entityFilter) return false;
+  return true;
+}
+
+function ActionBadge({ action }) {
+  return (
+    <span className={`text-xs px-2 py-0.5 rounded ${ACTION_COLORS[action] || 'bg-gray-100 text-gray-600'}`}>
+      {ACTION_LABELS[action] || action}
+    </span>
+  );
+}
+
+function DetailsToggle({ log, isExpanded }) {
+  if (!log.details || Object.keys(log.details).length === 0) return null;
+  return isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" />;
+}
+
+function DetailsGrid({ details }) {
+  return (
+    <div className="bg-gray-50 px-4 py-3">
+      <p className="text-xs font-medium text-gray-500 mb-2">变更详情</p>
+      <div className="grid grid-cols-2 gap-2">
+        {Object.entries(details).map(([key, value]) => (
+          <div key={key} className="rounded bg-white px-3 py-2 text-xs">
+            <span className="text-gray-400">{key}: </span>
+            <span className="text-gray-700">{typeof value === 'object' ? JSON.stringify(value) : String(value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AuditLogRow({ log, isExpanded, onToggle }) {
+  return (
+    <div>
+      <div
+        className="flex items-center gap-4 px-4 py-3 hover:bg-gray-50 cursor-pointer"
+        onClick={onToggle}
+      >
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
+            <span className="text-xs font-medium text-gray-600">{(log.user_name || '?')[0]}</span>
+          </div>
+          <span className="text-sm font-medium text-gray-700 w-12">{log.user_name}</span>
+        </div>
+
+        <ActionBadge action={log.action} />
+
+        <span className="text-xs text-gray-400">{ENTITY_LABELS[log.entity_type] || log.entity_type}</span>
+
+        <span className="text-sm text-gray-800 truncate flex-1">{log.entity_title || log.entity_id}</span>
+
+        <div className="flex items-center gap-1 text-xs text-gray-400 shrink-0">
+          <Clock className="w-3 h-3" />
+          {new Date(log.created_at).toLocaleString('zh-CN')}
+        </div>
+
+        <DetailsToggle log={log} isExpanded={isExpanded} />
+      </div>
+
+      {isExpanded && log.details && <DetailsGrid details={log.details} />}
+    </div>
+  );
+}
+
 const mockLogs = [
   { id: 1, user_name: '张三', action: 'create', entity_type: 'work_item', entity_id: 'WI-101', entity_title: '用户登录优化', details: { type: 'requirement', priority: 'high' }, created_at: '2024-01-15T10:30:00' },
   { id: 2, user_name: '李四', action: 'status_change', entity_type: 'work_item', entity_id: 'WI-98', entity_title: '数据导出功能', details: { from: 'in_progress', to: 'done' }, created_at: '2024-01-15T09:15:00' },
@@ -86,18 +164,7 @@ export default function AuditLogViewer({ projectId }) {
   );
   const filtered = useMemo(() => {
     const q = search?.toLowerCase();
-    return logs.filter((log) => {
-      if (q) {
-        if (
-          !log.entity_title?.toLowerCase().includes(q) &&
-          !log.user_name?.toLowerCase().includes(q) &&
-          !log.entity_id?.toLowerCase().includes(q)
-        ) return false;
-      }
-      if (actionFilter && log.action !== actionFilter) return false;
-      if (entityFilter && log.entity_type !== entityFilter) return false;
-      return true;
-    });
+    return logs.filter((log) => matchesFilters(log, q, actionFilter, entityFilter));
   }, [logs, search, actionFilter, entityFilter]);
 
   return (
@@ -142,55 +209,14 @@ export default function AuditLogViewer({ projectId }) {
         ) : filtered.length === 0 ? (
           <div className="py-8 text-center text-sm text-gray-400">暂无审计日志</div>
         ) : (
-          filtered.map((log) => {
-            const isExpanded = expandedId === log.id;
-            return (
-              <div key={log.id}>
-                <div
-                  className="flex items-center gap-4 px-4 py-3 hover:bg-gray-50 cursor-pointer"
-                  onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                >
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
-                      <span className="text-xs font-medium text-gray-600">{(log.user_name || '?')[0]}</span>
-                    </div>
-                    <span className="text-sm font-medium text-gray-700 w-12">{log.user_name}</span>
-                  </div>
-
-                  <span className={`text-xs px-2 py-0.5 rounded ${ACTION_COLORS[log.action] || 'bg-gray-100 text-gray-600'}`}>
-                    {ACTION_LABELS[log.action] || log.action}
-                  </span>
-
-                  <span className="text-xs text-gray-400">{ENTITY_LABELS[log.entity_type] || log.entity_type}</span>
-
-                  <span className="text-sm text-gray-800 truncate flex-1">{log.entity_title || log.entity_id}</span>
-
-                  <div className="flex items-center gap-1 text-xs text-gray-400 shrink-0">
-                    <Clock className="w-3 h-3" />
-                    {new Date(log.created_at).toLocaleString('zh-CN')}
-                  </div>
-
-                  {log.details && Object.keys(log.details).length > 0 && (
-                    isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" />
-                  )}
-                </div>
-
-                {isExpanded && log.details && (
-                  <div className="bg-gray-50 px-4 py-3">
-                    <p className="text-xs font-medium text-gray-500 mb-2">变更详情</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {Object.entries(log.details).map(([key, value]) => (
-                        <div key={key} className="rounded bg-white px-3 py-2 text-xs">
-                          <span className="text-gray-400">{key}: </span>
-                          <span className="text-gray-700">{typeof value === 'object' ? JSON.stringify(value) : String(value)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })
+          filtered.map((log) => (
+            <AuditLogRow
+              key={log.id}
+              log={log}
+              isExpanded={expandedId === log.id}
+              onToggle={() => setExpandedId(expandedId === log.id ? null : log.id)}
+            />
+          ))
         )}
       </div>
 

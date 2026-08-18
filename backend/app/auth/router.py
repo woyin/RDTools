@@ -258,6 +258,25 @@ async def mfa_disable(
     access_token = create_access_token(data={"sub": str(current_user.id), "ver": current_user.auth_epoch})
     return TokenResponse(access_token=access_token)
 
+def _password_in_history(new_password: str, history_json: str | None) -> bool:
+    if not history_json:
+        return False
+    try:
+        history = json.loads(history_json)
+    except json.JSONDecodeError:
+        return False
+    return any(pwd_context.verify(new_password, old_hash) for old_hash in history)
+
+
+def _update_password_history(current_user: User, new_hash: str) -> None:
+    try:
+        history = json.loads(current_user.password_history or "[]")
+    except json.JSONDecodeError:
+        history = []
+    history.append(new_hash)
+    current_user.password_history = json.dumps(history[-5:])
+
+
 @router.put("/password", response_model=TokenResponse)
 async def change_password(
     current_password: str,
@@ -287,29 +306,18 @@ async def change_password(
         )
 
     # Check password history
-    if current_user.password_history:
-        try:
-            history = json.loads(current_user.password_history)
-            for old_hash in history:
-                if pwd_context.verify(new_password, old_hash):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail="新密码不能与最近使用过的密码相同",
-                    )
-        except json.JSONDecodeError:
-            pass
+    if _password_in_history(new_password, current_user.password_history):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="新密码不能与最近使用过的密码相同",
+        )
 
     # Update password
     new_hash = get_password_hash(new_password)
     current_user.hashed_password = new_hash
 
     # Maintain history (keep last 5)
-    try:
-        history = json.loads(current_user.password_history or "[]")
-    except json.JSONDecodeError:
-        history = []
-    history.append(new_hash)
-    current_user.password_history = json.dumps(history[-5:])
+    _update_password_history(current_user, new_hash)
     current_user.must_change_password = False
     current_user.auth_epoch += 1
 

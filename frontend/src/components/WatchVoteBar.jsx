@@ -77,40 +77,47 @@ export default function WatchVoteBar({ entityType, entityId, showVote = false })
 
   return (
     <div className="flex items-center gap-2">
-      {/* Watch button */}
-      <button
-        onClick={toggleWatch}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-          watching
-            ? 'bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100'
-            : 'bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100 hover:text-gray-700'
-        }`}
-        title={watching ? '取消关注' : '关注此实体'}
-      >
-        {watching ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-        <span>{watching ? '关注中' : '关注'}</span>
-        {watchCount > 0 && (
-          <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[11px] bg-gray-200 text-gray-600 rounded-full">
-            {watchCount}
-          </span>
-        )}
-      </button>
-
-      {/* Vote button */}
-      {showVote && (
-        <button
-          onClick={toggleVote}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-            votedByMe
-              ? 'bg-amber-50 text-amber-600 border border-amber-200 hover:bg-amber-100'
-              : 'bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100 hover:text-gray-700'
-          }`}
-          title={votedByMe ? '取消投票' : '投票支持'}
-        >
-          <ThumbsUp className={`w-3.5 h-3.5 ${votedByMe ? 'fill-current' : ''}`} />
-          <span>{voteCount}</span>
-        </button>
-      )}
+      <WatchButton watching={watching} watchCount={watchCount} onToggle={toggleWatch} />
+      {showVote && <VoteButton votedByMe={votedByMe} voteCount={voteCount} onToggle={toggleVote} />}
     </div>
+  );
+}
+
+function WatchButton({ watching, watchCount, onToggle }) {
+  return (
+    <button
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+        watching
+          ? 'bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100'
+          : 'bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100 hover:text-gray-700'
+      }`}
+      title={watching ? '取消关注' : '关注此实体'}
+    >
+      {watching ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+      <span>{watching ? '关注中' : '关注'}</span>
+      {watchCount > 0 && (
+        <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[11px] bg-gray-200 text-gray-600 rounded-full">
+          {watchCount}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function VoteButton({ votedByMe, voteCount, onToggle }) {
+  return (
+    <button
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+        votedByMe
+          ? 'bg-amber-50 text-amber-600 border border-amber-200 hover:bg-amber-100'
+          : 'bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100 hover:text-gray-700'
+      }`}
+      title={votedByMe ? '取消投票' : '投票支持'}
+    >
+      <ThumbsUp className={`w-3.5 h-3.5 ${votedByMe ? 'fill-current' : ''}`} />
+      <span>{voteCount}</span>
+    </button>
   );
 }

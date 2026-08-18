@@ -35,20 +35,35 @@ const createSchema = z.object({
   completion_percentage: z.number().min(0).max(100).default(0),
 });
 
+type QueryReader = { req: { query: (name: string) => string | undefined } };
+
+function nullish<T>(value: T | null | undefined): T | null {
+  return value ?? null;
+}
+
+const WORK_ITEM_FILTER_FIELDS = [
+  'portfolio_id', 'team_id', 'project_id', 'parent_id',
+  'type', 'status', 'priority', 'owner_id',
+] as const;
+
+function buildWorkItemFilters(c: QueryReader): { where: string; params: unknown[] } {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  for (const f of WORK_ITEM_FILTER_FIELDS) {
+    const val = c.req.query(f) ?? c.req.query(f.replace('_', '-'));
+    if (val) { conditions.push(`wi.${f} = ?`); params.push(val); }
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  return { where, params };
+}
+
 // GET /api/v1/work-items
 workItemsRouter.get('/', async (c) => {
   const db = c.env.DB;
   const limit = Math.min(Number(c.req.query('limit') ?? 100), 500);
   const offset = Number(c.req.query('offset') ?? 0);
 
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-  for (const f of ['portfolio_id', 'team_id', 'project_id', 'parent_id', 'type', 'status', 'priority', 'owner_id']) {
-    const val = c.req.query(f) ?? c.req.query(f.replace('_', '-'));
-    if (val) { conditions.push(`wi.${f} = ?`); params.push(val); }
-  }
-
-  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  const { where, params } = buildWorkItemFilters(c);
   const sql = `
     SELECT wi.*,
       u_owner.username AS owner_username,
@@ -98,11 +113,11 @@ workItemsRouter.post('/', async (c) => {
       due_date, start_date, original_estimate, remaining_estimate, completion_percentage)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
-    id, body.portfolio_id ?? null, body.team_id ?? null, body.project_id ?? null, body.parent_id ?? null,
-    body.title, body.description ?? null, body.type, body.status, body.priority,
-    body.owner_id ?? null, user.id, body.acceptance_criteria ?? null, body.risk ?? null, body.tags ?? null,
-    body.due_date ?? null, body.start_date ?? null, body.original_estimate ?? null,
-    body.remaining_estimate ?? null, body.completion_percentage,
+    id, nullish(body.portfolio_id), nullish(body.team_id), nullish(body.project_id), nullish(body.parent_id),
+    body.title, nullish(body.description), body.type, body.status, body.priority,
+    nullish(body.owner_id), user.id, nullish(body.acceptance_criteria), nullish(body.risk), nullish(body.tags),
+    nullish(body.due_date), nullish(body.start_date), nullish(body.original_estimate),
+    nullish(body.remaining_estimate), body.completion_percentage,
   ).run();
 
   const item = await db.prepare('SELECT * FROM work_items WHERE id = ?').bind(id).first();

@@ -83,12 +83,33 @@ export async function storeIdempotency(
  * Only activates when the client sends an `Idempotency-Key` header.
  * Clients that don't use idempotency keys are unaffected.
  */
+const READ_ONLY_METHODS = new Set(['GET', 'DELETE', 'HEAD', 'OPTIONS']);
+
+function isReadOnlyMethod(method: string): boolean {
+  return READ_ONLY_METHODS.has(method);
+}
+
+async function cacheResponse(
+  kv: KVNamespace,
+  key: string,
+  response: Response | undefined,
+): Promise<void> {
+  if (!response || response.status < 200 || response.status >= 500) return;
+  try {
+    const body = await response.clone().text();
+    // Non-blocking store
+    storeIdempotency(kv, key, body, response.status).catch(() => {
+      // Silently ignore KV write failures
+    });
+  } catch {
+    // Ignore — idempotency is best-effort
+  }
+}
+
 export function createIdempotencyMiddleware(kv: KVNamespace) {
   return async (c: import('hono').Context, next: import('hono').Next) => {
-    const method = c.req.method;
-
     // Only apply to write operations
-    if (method === 'GET' || method === 'DELETE' || method === 'HEAD' || method === 'OPTIONS') {
+    if (isReadOnlyMethod(c.req.method)) {
       return next();
     }
 
@@ -110,19 +131,6 @@ export function createIdempotencyMiddleware(kv: KVNamespace) {
     await next();
 
     // Cache the response for future retries
-    // We need to read the response body
-    const response = c.res;
-    if (response && response.status >= 200 && response.status < 500) {
-      try {
-        const cloned = response.clone();
-        const body = await cloned.text();
-        // Non-blocking store
-        storeIdempotency(kv, idempotencyKey, body, response.status).catch(() => {
-          // Silently ignore KV write failures
-        });
-      } catch {
-        // Ignore — idempotency is best-effort
-      }
-    }
+    await cacheResponse(kv, idempotencyKey, c.res);
   };
 }

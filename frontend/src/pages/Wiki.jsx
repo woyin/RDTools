@@ -235,23 +235,23 @@ export default function Wiki() {
     initPageRef.current = false;
   }, [spaces]);
 
- // Load all pages for current spaces
- useEffect(() => {
-   if (!spaces.length) return;
-   const load = async () => {
-     try {
+  // Load all pages for current spaces
+  useEffect(() => {
+    if (!spaces.length) return;
+    const load = async () => {
+      try {
         // Fetch all spaces' pages in parallel rather than sequentially.
         const responses = await Promise.all(
           spaces.map((space) => wikiApi.listPages(space.id).catch(() => null))
         );
         const allPages = responses.flatMap((res) => (res?.data?.length ? res.data : []));
-       setPages(allPages.length ? allPages : mockPages);
-     } catch {
-       setPages(mockPages);
-     }
-   };
-   load();
- }, [spaces]);
+        setPages(allPages.length ? allPages : mockPages);
+      } catch {
+        setPages(mockPages);
+      }
+    };
+    load();
+  }, [spaces]);
 
   // expand all spaces by default
   useEffect(() => {
@@ -290,6 +290,11 @@ export default function Wiki() {
     setActivePage(page);
     setEditMode(false);
     setShowHistory(false);
+  };
+
+  const handleSelectProject = (id) => {
+    setSelectedProjectId(id);
+    setActivePage(null);
   };
 
   const handleEdit = () => {
@@ -397,363 +402,489 @@ export default function Wiki() {
 
   const toggleSpace = (spaceId) => setExpandedSpaces((prev) => ({ ...prev, [spaceId]: !prev[spaceId] }));
 
+  const handleOpenCreatePage = () => {
+    setPageForm({ title: '', space_id: spaces[0]?.id || '', parent_id: '' });
+    setShowCreatePage(true);
+  };
+
   const activeSpace = activePage ? spaces.find((s) => s.id === activePage.space_id) : null;
 
   return (
     <div className="flex h-[calc(100vh-7rem)] -m-6 bg-white rounded-xl border border-gray-200 overflow-hidden">
-      {/* ─── Left Sidebar ─────────────────────────────────────────────── */}
-      <aside className="w-64 border-r border-gray-200 flex flex-col bg-gray-50 shrink-0">
-        {/* Project selector */}
-        <div className="p-3 border-b border-gray-200">
-          <select
-            value={selectedProjectId}
-            onChange={(e) => { setSelectedProjectId(e.target.value); setActivePage(null); }}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </div>
+      <WikiSidebar
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+        onSelectProject={handleSelectProject}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onSearch={handleSearch}
+        onCreateSpace={() => setShowCreateSpace(true)}
+        onCreatePage={handleOpenCreatePage}
+        spaces={spaces}
+        pages={pages}
+        expandedSpaces={expandedSpaces}
+        onToggleSpace={toggleSpace}
+        activePageId={activePage?.id}
+        onSelectPage={handleSelectPage}
+      />
+      {activePage ? (
+        <PageView
+          activePage={activePage}
+          activeSpace={activeSpace}
+          editMode={editMode}
+          editTitle={editTitle}
+          setEditTitle={setEditTitle}
+          editContent={editContent}
+          setEditContent={setEditContent}
+          editPreviewHtml={editPreviewHtml}
+          activePageHtml={activePageHtml}
+          showHistory={showHistory}
+          setShowHistory={setShowHistory}
+          versions={versions}
+          comments={comments}
+          newComment={newComment}
+          setNewComment={setNewComment}
+          onSave={handleSave}
+          onCancelEdit={handleCancel}
+          onEdit={handleEdit}
+          onShowHistory={handleShowHistory}
+          onDeletePage={handleDelete}
+          onAddComment={handleAddComment}
+          onDeleteComment={handleDeleteComment}
+        />
+      ) : (
+        <WikiEmptyState />
+      )}
+      {showCreateSpace && (
+        <CreateSpaceModal
+          spaceForm={spaceForm}
+          setSpaceForm={setSpaceForm}
+          onClose={() => setShowCreateSpace(false)}
+          onSubmit={handleCreateSpace}
+        />
+      )}
+      {showCreatePage && (
+        <CreatePageModal
+          pageForm={pageForm}
+          setPageForm={setPageForm}
+          spaces={spaces}
+          pages={pages}
+          onClose={() => setShowCreatePage(false)}
+          onSubmit={handleCreatePage}
+        />
+      )}
+    </div>
+  );
+}
 
-        {/* Search */}
-        <div className="p-3 border-b border-gray-200">
-          <div className="relative">
-            <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="搜索页面..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              className="w-full pl-8 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Action buttons */}
-        <div className="p-3 border-b border-gray-200 flex gap-2">
-          <button
-            onClick={() => setShowCreateSpace(true)}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" /> 新空间
-          </button>
-          <button
-            onClick={() => { setPageForm({ title: '', space_id: spaces[0]?.id || '', parent_id: '' }); setShowCreatePage(true); }}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" /> 新页面
-          </button>
-        </div>
-
-        {/* Space + Page tree */}
-        <div className="flex-1 overflow-y-auto p-2">
-          {spaces.map((space) => {
-            const spacePages = pages.filter((p) => p.space_id === space.id && !p.parent_id);
-            const isExpanded = expandedSpaces[space.id];
-            return (
-              <div key={space.id} className="mb-1">
-                <button
-                  onClick={() => toggleSpace(space.id)}
-                  className="w-full flex items-center gap-2 px-2 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200 rounded-lg transition-colors"
-                >
-                  {isExpanded ? <FolderOpen className="w-4 h-4 text-indigo-500" /> : <FolderClosed className="w-4 h-4 text-gray-400" />}
-                  {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-gray-400" /> : <ChevronRight className="w-3.5 h-3.5 text-gray-400" />}
-                  <span className="truncate">{space.name}</span>
-                </button>
-                {isExpanded && (
-                  <div className="ml-1">
-                    {spacePages.length === 0 && (
-                      <p className="text-xs text-gray-400 pl-8 py-1">暂无页面</p>
-                    )}
-                    {spacePages.map((page) => (
-                      <PageTreeNode key={page.id} page={page} pages={pages} level={1} activePageId={activePage?.id} onSelect={handleSelectPage} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {spaces.length === 0 && (
-            <p className="text-sm text-gray-400 text-center py-8">暂无空间</p>
-          )}
-        </div>
-      </aside>
-
-      {/* ─── Main Content Area ────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {activePage ? (
-          <>
-            {/* Toolbar */}
-            <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white shrink-0">
-              {/* Breadcrumb */}
-              <div className="flex items-center gap-2 text-sm text-gray-500">
-                <BookOpen className="w-4 h-4" />
-                {activeSpace && (
-                  <>
-                    <span className="hover:text-indigo-600 cursor-pointer">{activeSpace.name}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-                <span className="text-gray-800 font-medium">{activePage.title}</span>
-              </div>
-              {/* Actions */}
-              <div className="flex items-center gap-2">
-                {editMode ? (
-                  <>
-                    <button onClick={handleSave} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
-                      <Save className="w-4 h-4" /> 保存
-                    </button>
-                    <button onClick={handleCancel} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                      <X className="w-4 h-4" /> 取消
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button onClick={handleEdit} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">
-                      <Edit3 className="w-4 h-4" /> 编辑
-                    </button>
-                    <button onClick={handleShowHistory} className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${showHistory ? 'text-white bg-indigo-600' : 'text-gray-600 bg-gray-100 hover:bg-gray-200'}`}>
-                      <Clock className="w-4 h-4" /> 历史
-                    </button>
-                    <button onClick={handleDelete} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto">
-              <div className="flex h-full">
-                {/* Main content / editor */}
-                <div className={`flex-1 flex flex-col ${showHistory ? 'border-r border-gray-200' : ''}`}>
-                  {editMode ? (
-                    /* Edit mode: split pane */
-                    <div className="flex flex-1 overflow-hidden">
-                      {/* Editor */}
-                      <div className="flex-1 flex flex-col border-r border-gray-200">
-                        <div className="px-6 pt-5 pb-2">
-                          <input
-                            type="text"
-                            value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
-                            className="w-full text-2xl font-bold text-gray-900 outline-none border-b-2 border-transparent focus:border-indigo-500 pb-2 bg-transparent"
-                            placeholder="页面标题"
-                          />
-                        </div>
-                        <textarea
-                          value={editContent}
-                          onChange={(e) => setEditContent(e.target.value)}
-                          className="flex-1 px-6 py-3 text-sm font-mono text-gray-800 outline-none resize-none bg-gray-50"
-                          placeholder="输入 Markdown 内容..."
-                        />
-                      </div>
-                      {/* Preview */}
-                      <div className="flex-1 overflow-y-auto px-8 py-5">
-                        <h1 className="text-2xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">{editTitle || '无标题'}</h1>
-                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: editPreviewHtml }} />
-                      </div>
-                    </div>
-                  ) : (
-                    /* View mode */
-                    <div className="px-8 py-6 overflow-y-auto">
-                      <div className="max-w-4xl">
-                        <h1 className="text-2xl font-bold text-gray-900 mb-1">{activePage.title}</h1>
-                        <p className="text-xs text-gray-400 mb-6">最后更新: {activePage.updated_at}</p>
-                        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: activePageHtml }} />
-
-                        {/* Comments section */}
-                        <div className="mt-12 pt-6 border-t border-gray-200">
-                          <h3 className="flex items-center gap-2 text-base font-semibold text-gray-800 mb-4">
-                            <MessageSquare className="w-5 h-5 text-indigo-500" />
-                            评论 ({comments.length})
-                          </h3>
-                          <div className="space-y-3 mb-4">
-                            {comments.map((c) => (
-                              <div key={c.id} className="flex gap-3 p-3 bg-gray-50 rounded-lg group">
-                                <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-                                  <span className="text-xs font-medium text-indigo-600">{c.author?.[0]}</span>
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2 mb-1">
-                                    <span className="text-sm font-medium text-gray-800">{c.author}</span>
-                                    <span className="text-xs text-gray-400">{new Date(c.created_at).toLocaleString('zh-CN')}</span>
-                                  </div>
-                                  <p className="text-sm text-gray-600">{c.content}</p>
-                                </div>
-                                <button onClick={() => handleDeleteComment(c.id)} className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 transition-all">
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ))}
-                            {comments.length === 0 && <p className="text-sm text-gray-400 py-2">暂无评论</p>}
-                          </div>
-                          {/* Add comment */}
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              value={newComment}
-                              onChange={(e) => setNewComment(e.target.value)}
-                              onKeyDown={(e) => e.key === 'Enter' && handleAddComment()}
-                              placeholder="添加评论..."
-                              className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-                            />
-                            <button onClick={handleAddComment} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
-                              <Send className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* History panel */}
-                {showHistory && (
-                  <div className="w-72 overflow-y-auto bg-gray-50 p-4 shrink-0">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-sm font-semibold text-gray-800">版本历史</h3>
-                      <button onClick={() => setShowHistory(false)} className="p-1 hover:bg-gray-200 rounded">
-                        <X className="w-4 h-4 text-gray-400" />
-                      </button>
-                    </div>
-                    <div className="space-y-2">
-                      {versions.map((v) => (
-                        <div key={v.id} className="p-3 bg-white rounded-lg border border-gray-200 hover:border-indigo-300 cursor-pointer transition-colors">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs font-medium text-indigo-600">v{v.version}</span>
-                            <span className="text-xs text-gray-400">{new Date(v.created_at).toLocaleDateString('zh-CN')}</span>
-                          </div>
-                          <p className="text-sm text-gray-700">{v.summary}</p>
-                          <p className="text-xs text-gray-400 mt-1">{v.author}</p>
-                        </div>
-                      ))}
-                      {versions.length === 0 && <p className="text-sm text-gray-400 text-center py-4">暂无历史版本</p>}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </>
-        ) : (
-          /* Empty state */
-          <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-            <BookOpen className="w-16 h-16 mb-4 opacity-30" />
-            <p className="text-lg font-medium">选择或创建一个页面</p>
-            <p className="text-sm mt-1">从左侧空间树中选择一个页面开始浏览</p>
-          </div>
-        )}
+// ─── Sidebar ─────────────────────────────────────────────────────────────────
+function WikiSidebar({
+  projects, selectedProjectId, onSelectProject, searchQuery, onSearchChange, onSearch,
+  onCreateSpace, onCreatePage, spaces, pages, expandedSpaces, onToggleSpace,
+  activePageId, onSelectPage,
+}) {
+  return (
+    <aside className="w-64 border-r border-gray-200 flex flex-col bg-gray-50 shrink-0">
+      <div className="p-3 border-b border-gray-200">
+        <select
+          value={selectedProjectId}
+          onChange={(e) => onSelectProject(e.target.value)}
+          className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+        >
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
       </div>
 
-      {/* ─── Create Space Modal ───────────────────────────────────────── */}
-      {showCreateSpace && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-900">新建空间</h3>
-              <button onClick={() => setShowCreateSpace(false)} className="p-1 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-400" /></button>
-            </div>
-            <form onSubmit={handleCreateSpace} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">空间名称</label>
-                <input
-                  type="text"
-                  required
-                  value={spaceForm.name}
-                  onChange={(e) => setSpaceForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
-                  placeholder="例如：产品文档"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">描述</label>
-                <textarea
-                  value={spaceForm.description}
-                  onChange={(e) => setSpaceForm((f) => ({ ...f, description: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
-                  rows={3}
-                  placeholder="空间描述（可选）"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCreateSpace(false)} className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                  取消
-                </button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
-                  创建
-                </button>
-              </div>
-            </form>
-          </div>
+      <div className="p-3 border-b border-gray-200">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-gray-400" />
+          <input
+            type="text"
+            placeholder="搜索页面..."
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onSearch()}
+            className="w-full pl-8 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+          />
         </div>
-      )}
+      </div>
 
-      {/* ─── Create Page Modal ────────────────────────────────────────── */}
-      {showCreatePage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-900">新建页面</h3>
-              <button onClick={() => setShowCreatePage(false)} className="p-1 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-400" /></button>
-            </div>
-            <form onSubmit={handleCreatePage} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">页面标题</label>
-                <input
-                  type="text"
-                  required
-                  value={pageForm.title}
-                  onChange={(e) => setPageForm((f) => ({ ...f, title: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
-                  placeholder="页面标题"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">所属空间</label>
-                <select
-                  required
-                  value={pageForm.space_id}
-                  onChange={(e) => setPageForm((f) => ({ ...f, space_id: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
-                >
-                  <option value="">选择空间</option>
-                  {spaces.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
+      <div className="p-3 border-b border-gray-200 flex gap-2">
+        <button
+          onClick={onCreateSpace}
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" /> 新空间
+        </button>
+        <button
+          onClick={onCreatePage}
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" /> 新页面
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-2">
+        {spaces.map((space) => {
+          const spacePages = pages.filter((p) => p.space_id === space.id && !p.parent_id);
+          const isExpanded = expandedSpaces[space.id];
+          return (
+            <div key={space.id} className="mb-1">
+              <button
+                onClick={() => onToggleSpace(space.id)}
+                className="w-full flex items-center gap-2 px-2 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200 rounded-lg transition-colors"
+              >
+                {isExpanded ? <FolderOpen className="w-4 h-4 text-indigo-500" /> : <FolderClosed className="w-4 h-4 text-gray-400" />}
+                {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-gray-400" /> : <ChevronRight className="w-3.5 h-3.5 text-gray-400" />}
+                <span className="truncate">{space.name}</span>
+              </button>
+              {isExpanded && (
+                <div className="ml-1">
+                  {spacePages.length === 0 && (
+                    <p className="text-xs text-gray-400 pl-8 py-1">暂无页面</p>
+                  )}
+                  {spacePages.map((page) => (
+                    <PageTreeNode key={page.id} page={page} pages={pages} level={1} activePageId={activePageId} onSelect={onSelectPage} />
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">父页面（可选）</label>
-                <select
-                  value={pageForm.parent_id}
-                  onChange={(e) => setPageForm((f) => ({ ...f, parent_id: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
-                >
-                  <option value="">无（顶级页面）</option>
-                  {pages
-                    .filter((p) => String(p.space_id) === String(pageForm.space_id))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        <CornerDownRight className="w-3 h-3" /> {p.title}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCreatePage(false)} className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                  取消
-                </button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
-                  创建
-                </button>
-              </div>
-            </form>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {spaces.length === 0 && (
+          <p className="text-sm text-gray-400 text-center py-8">暂无空间</p>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+// ─── Main Content Area ───────────────────────────────────────────────────────
+function PageView({
+  activePage, activeSpace, editMode, editTitle, setEditTitle, editContent, setEditContent,
+  editPreviewHtml, activePageHtml, showHistory, setShowHistory, versions, comments,
+  newComment, setNewComment, onSave, onCancelEdit, onEdit, onShowHistory, onDeletePage,
+  onAddComment, onDeleteComment,
+}) {
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden">
+      <WikiToolbar
+        activePage={activePage}
+        activeSpace={activeSpace}
+        editMode={editMode}
+        showHistory={showHistory}
+        onSave={onSave}
+        onCancelEdit={onCancelEdit}
+        onEdit={onEdit}
+        onShowHistory={onShowHistory}
+        onDeletePage={onDeletePage}
+      />
+      <div className="flex-1 overflow-y-auto">
+        <div className="flex h-full">
+          <div className={`flex-1 flex flex-col ${showHistory ? 'border-r border-gray-200' : ''}`}>
+            {editMode ? (
+              <Editor
+                editTitle={editTitle}
+                setEditTitle={setEditTitle}
+                editContent={editContent}
+                setEditContent={setEditContent}
+                editPreviewHtml={editPreviewHtml}
+              />
+            ) : (
+              <PageReadView
+                activePage={activePage}
+                activePageHtml={activePageHtml}
+                comments={comments}
+                newComment={newComment}
+                setNewComment={setNewComment}
+                onAddComment={onAddComment}
+                onDeleteComment={onDeleteComment}
+              />
+            )}
           </div>
+          {showHistory && <HistoryPanel versions={versions} onClose={() => setShowHistory(false)} />}
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
+
+function WikiToolbar({ activePage, activeSpace, editMode, showHistory, onSave, onCancelEdit, onEdit, onShowHistory, onDeletePage }) {
+  return (
+    <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white shrink-0">
+      <div className="flex items-center gap-2 text-sm text-gray-500">
+        <BookOpen className="w-4 h-4" />
+        {activeSpace && (
+          <>
+            <span className="hover:text-indigo-600 cursor-pointer">{activeSpace.name}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </>
+        )}
+        <span className="text-gray-800 font-medium">{activePage.title}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        {editMode ? (
+          <>
+            <button onClick={onSave} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
+              <Save className="w-4 h-4" /> 保存
+            </button>
+            <button onClick={onCancelEdit} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+              <X className="w-4 h-4" /> 取消
+            </button>
+          </>
+        ) : (
+          <>
+            <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">
+              <Edit3 className="w-4 h-4" /> 编辑
+            </button>
+            <button onClick={onShowHistory} className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${showHistory ? 'text-white bg-indigo-600' : 'text-gray-600 bg-gray-100 hover:bg-gray-200'}`}>
+              <Clock className="w-4 h-4" /> 历史
+            </button>
+            <button onClick={onDeletePage} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Editor({ editTitle, setEditTitle, editContent, setEditContent, editPreviewHtml }) {
+  return (
+    <div className="flex flex-1 overflow-hidden">
+      <div className="flex-1 flex flex-col border-r border-gray-200">
+        <div className="px-6 pt-5 pb-2">
+          <input
+            type="text"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            className="w-full text-2xl font-bold text-gray-900 outline-none border-b-2 border-transparent focus:border-indigo-500 pb-2 bg-transparent"
+            placeholder="页面标题"
+          />
+        </div>
+        <textarea
+          value={editContent}
+          onChange={(e) => setEditContent(e.target.value)}
+          className="flex-1 px-6 py-3 text-sm font-mono text-gray-800 outline-none resize-none bg-gray-50"
+          placeholder="输入 Markdown 内容..."
+        />
+      </div>
+      <div className="flex-1 overflow-y-auto px-8 py-5">
+        <h1 className="text-2xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">{editTitle || '无标题'}</h1>
+        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: editPreviewHtml }} />
+      </div>
+    </div>
+  );
+}
+
+function PageReadView({ activePage, activePageHtml, comments, newComment, setNewComment, onAddComment, onDeleteComment }) {
+  return (
+    <div className="px-8 py-6 overflow-y-auto">
+      <div className="max-w-4xl">
+        <h1 className="text-2xl font-bold text-gray-900 mb-1">{activePage.title}</h1>
+        <p className="text-xs text-gray-400 mb-6">最后更新: {activePage.updated_at}</p>
+        <div className="prose max-w-none text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: activePageHtml }} />
+        <CommentsSection
+          comments={comments}
+          newComment={newComment}
+          setNewComment={setNewComment}
+          onAddComment={onAddComment}
+          onDeleteComment={onDeleteComment}
+        />
+      </div>
+    </div>
+  );
+}
+
+function CommentsSection({ comments, newComment, setNewComment, onAddComment, onDeleteComment }) {
+  return (
+    <div className="mt-12 pt-6 border-t border-gray-200">
+      <h3 className="flex items-center gap-2 text-base font-semibold text-gray-800 mb-4">
+        <MessageSquare className="w-5 h-5 text-indigo-500" />
+        评论 ({comments.length})
+      </h3>
+      <div className="space-y-3 mb-4">
+        {comments.map((c) => (
+          <div key={c.id} className="flex gap-3 p-3 bg-gray-50 rounded-lg group">
+            <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
+              <span className="text-xs font-medium text-indigo-600">{c.author?.[0]}</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-sm font-medium text-gray-800">{c.author}</span>
+                <span className="text-xs text-gray-400">{new Date(c.created_at).toLocaleString('zh-CN')}</span>
+              </div>
+              <p className="text-sm text-gray-600">{c.content}</p>
+            </div>
+            <button onClick={() => onDeleteComment(c.id)} className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 transition-all">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ))}
+        {comments.length === 0 && <p className="text-sm text-gray-400 py-2">暂无评论</p>}
+      </div>
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={newComment}
+          onChange={(e) => setNewComment(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && onAddComment()}
+          placeholder="添加评论..."
+          className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+        />
+        <button onClick={onAddComment} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
+          <Send className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function HistoryPanel({ versions, onClose }) {
+  return (
+    <div className="w-72 overflow-y-auto bg-gray-50 p-4 shrink-0">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-semibold text-gray-800">版本历史</h3>
+        <button onClick={onClose} className="p-1 hover:bg-gray-200 rounded">
+          <X className="w-4 h-4 text-gray-400" />
+        </button>
+      </div>
+      <div className="space-y-2">
+        {versions.map((v) => (
+          <div key={v.id} className="p-3 bg-white rounded-lg border border-gray-200 hover:border-indigo-300 cursor-pointer transition-colors">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-medium text-indigo-600">v{v.version}</span>
+              <span className="text-xs text-gray-400">{new Date(v.created_at).toLocaleDateString('zh-CN')}</span>
+            </div>
+            <p className="text-sm text-gray-700">{v.summary}</p>
+            <p className="text-xs text-gray-400 mt-1">{v.author}</p>
+          </div>
+        ))}
+        {versions.length === 0 && <p className="text-sm text-gray-400 text-center py-4">暂无历史版本</p>}
+      </div>
+    </div>
+  );
+}
+
+function WikiEmptyState() {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
+      <BookOpen className="w-16 h-16 mb-4 opacity-30" />
+      <p className="text-lg font-medium">选择或创建一个页面</p>
+      <p className="text-sm mt-1">从左侧空间树中选择一个页面开始浏览</p>
+    </div>
+  );
+}
+
+// ─── Modals ──────────────────────────────────────────────────────────────────
+function CreateSpaceModal({ spaceForm, setSpaceForm, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-900">新建空间</h3>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-400" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">空间名称</label>
+            <input
+              type="text"
+              required
+              value={spaceForm.name}
+              onChange={(e) => setSpaceForm((f) => ({ ...f, name: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+              placeholder="例如：产品文档"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">描述</label>
+            <textarea
+              value={spaceForm.description}
+              onChange={(e) => setSpaceForm((f) => ({ ...f, description: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+              rows={3}
+              placeholder="空间描述（可选）"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+              取消
+            </button>
+            <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
+              创建
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CreatePageModal({ pageForm, setPageForm, spaces, pages, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-900">新建页面</h3>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5 text-gray-400" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">页面标题</label>
+            <input
+              type="text"
+              required
+              value={pageForm.title}
+              onChange={(e) => setPageForm((f) => ({ ...f, title: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+              placeholder="页面标题"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">所属空间</label>
+            <select
+              required
+              value={pageForm.space_id}
+              onChange={(e) => setPageForm((f) => ({ ...f, space_id: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+            >
+              <option value="">选择空间</option>
+              {spaces.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">父页面（可选）</label>
+            <select
+              value={pageForm.parent_id}
+              onChange={(e) => setPageForm((f) => ({ ...f, parent_id: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+            >
+              <option value="">无（顶级页面）</option>
+              {pages
+                .filter((p) => String(p.space_id) === String(pageForm.space_id))
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    <CornerDownRight className="w-3 h-3" /> {p.title}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+              取消
+            </button>
+            <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">
+              创建
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

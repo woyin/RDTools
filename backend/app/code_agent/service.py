@@ -223,35 +223,10 @@ class CodeAgentService:
                 run.status = CodingAgentRunStatus.running.value
                 run.started_at = datetime.now(UTC)
                 await session.flush()
-
-                async def _run_agent() -> None:
-                    async with ACPClient.for_agent(agent_cfg) as client:
-                        if live:
-                            live.client = client
-                        await client.initialize()
-                        session_id = await client.start_session(workspace)
-                        if live:
-                            live.session_id = session_id
-
-                        seq = 0
-                        async for event in client.prompt(
-                            session_id, prompt, max_tokens=agent_cfg.max_tokens
-                        ):
-                            if live and live.cancelled:
-                                raise asyncio.CancelledError()
-                            seq += 1
-                            await self._persist_event(session, run, seq, event)
-                            if event.kind == "done":
-                                run.summary = (event.payload.get("text") or "")[:10000]
-                                break
-
-                    # Capture changes after the agent finishes.
-                    diff, changed = await self._capture_changes(Path(workspace), run.base_revision)
-                    run.diff = diff
-                    run.changed_files = json.dumps(changed, ensure_ascii=False) if changed else None
-                    run.status = CodingAgentRunStatus.completed.value
-
-                await asyncio.wait_for(_run_agent(), timeout=timeout)
+                await asyncio.wait_for(
+                    self._run_agent_once(session, run, live, agent_cfg, prompt, workspace),
+                    timeout=timeout,
+                )
 
             except asyncio.CancelledError:
                 run.status = CodingAgentRunStatus.cancelled.value
@@ -272,6 +247,41 @@ class CodeAgentService:
                     await asyncio.shield(session.commit())
                 except Exception:
                     pass
+
+    async def _run_agent_once(
+        self,
+        session: AsyncSession,
+        run: CodingAgentRun,
+        live: _LiveRun | None,
+        agent_cfg,
+        prompt: str,
+        workspace: str,
+    ) -> None:
+        async with ACPClient.for_agent(agent_cfg) as client:
+            if live:
+                live.client = client
+            await client.initialize()
+            session_id = await client.start_session(workspace)
+            if live:
+                live.session_id = session_id
+
+            seq = 0
+            async for event in client.prompt(
+                session_id, prompt, max_tokens=agent_cfg.max_tokens
+            ):
+                if live and live.cancelled:
+                    raise asyncio.CancelledError()
+                seq += 1
+                await self._persist_event(session, run, seq, event)
+                if event.kind == "done":
+                    run.summary = (event.payload.get("text") or "")[:10000]
+                    break
+
+        # Capture changes after the agent finishes.
+        diff, changed = await self._capture_changes(Path(workspace), run.base_revision)
+        run.diff = diff
+        run.changed_files = json.dumps(changed, ensure_ascii=False) if changed else None
+        run.status = CodingAgentRunStatus.completed.value
 
     async def _persist_event(
         self, session: AsyncSession, run: CodingAgentRun, seq: int, event: ACPEvent

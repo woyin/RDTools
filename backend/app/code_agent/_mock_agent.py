@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import time
+from typing import Any
 
 
 def _send(msg: dict) -> None:
@@ -58,6 +59,26 @@ def _handle_prompt(mode: str) -> None:
         _notify({"kind": "done", "text": "late"})
 
 
+def _handle_message(msg: Any, mode: str, cwd: str) -> str:
+    """Dispatch a single JSON-RPC message; returns the (possibly updated) cwd."""
+    method = msg.get("method")
+    req_id = msg.get("id")
+    params = msg.get("params") or {}
+    if method == "initialize":
+        _respond(req_id, {"protocolVersion": "1", "server": {"name": "mock-agent"}})
+    elif method == "session/start":
+        scwd = params.get("cwd", cwd)
+        if scwd and os.path.isdir(scwd):
+            os.chdir(scwd)
+            cwd = scwd
+        _respond(req_id, {"sessionId": "mock-session-1", "cwd": cwd})
+    elif method == "session/prompt":
+        _handle_prompt(mode)
+    elif method == "session/cancel":
+        _respond(req_id, {"cancelled": True})
+    return cwd
+
+
 def main() -> None:
     mode = os.environ.get("RDTOOLS_MOCK_MODE", "ok")
     cwd = os.getcwd()
@@ -69,21 +90,7 @@ def main() -> None:
             msg = json.loads(raw)
         except json.JSONDecodeError:
             continue
-        method = msg.get("method")
-        req_id = msg.get("id")
-        params = msg.get("params") or {}
-        if method == "initialize":
-            _respond(req_id, {"protocolVersion": "1", "server": {"name": "mock-agent"}})
-        elif method == "session/start":
-            scwd = params.get("cwd", cwd)
-            if scwd and os.path.isdir(scwd):
-                os.chdir(scwd)
-                cwd = scwd
-            _respond(req_id, {"sessionId": "mock-session-1", "cwd": cwd})
-        elif method == "session/prompt":
-            _handle_prompt(mode)
-        elif method == "session/cancel":
-            _respond(req_id, {"cancelled": True})
+        cwd = _handle_message(msg, mode, cwd)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -74,6 +74,20 @@ def _extract_json(text: str) -> str:
     return text
 
 
+def _recover_json(text: str) -> Any | None:
+    """Fall back to the first {...} block when the text is not bare JSON."""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        logger.warning("review output has no JSON object: %.200s", text)
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        logger.warning("review output not parseable: %.200s", text)
+        return None
+
+
 def _parse_payload(text: str) -> list | None:
     """Parse the review payload; returns the findings list or None.
 
@@ -83,15 +97,8 @@ def _parse_payload(text: str) -> list | None:
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start == -1 or end == -1 or end <= start:
-            logger.warning("review output has no JSON object: %.200s", text)
-            return None
-        try:
-            data = json.loads(text[start:end + 1])
-        except json.JSONDecodeError:
-            logger.warning("review output not parseable: %.200s", text)
+        data = _recover_json(text)
+        if data is None:
             return None
     if isinstance(data, dict):
         items = data.get("findings")

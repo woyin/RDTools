@@ -18,13 +18,7 @@ const LAYER_GAP = 90;
 const NODE_GAP = 40;
 const PADDING = 40;
 
-function layout(graph) {
-  const { nodes = [], edges = [] } = graph;
-  if (!nodes.length) return { nodes: [], edges: [], width: 0, height: 0 };
-
-  const byStatus = new Map(nodes.map((n) => [n.status, { ...n, x: null, y: null }]));
-
-  // Pre-positioned nodes (from the designer) take precedence.
+function markPrePositioned(byStatus) {
   const prePositioned = new Set();
   byStatus.forEach((n) => {
     if (n.position_x != null && n.position_y != null) {
@@ -33,33 +27,37 @@ function layout(graph) {
       prePositioned.add(n.status);
     }
   });
+  return prePositioned;
+}
 
-  // Compute layer (depth) via BFS from entry nodes; fallback to nodes with no
-  // incoming edges; fallback to 0 for all.
-  const incoming = new Map(nodes.map((n) => [n.status, n.incoming || []]));
+function bfsStep(frontier, byStatus, depth, visited) {
+  const next = [];
+  for (const s of frontier) {
+    const node = byStatus.get(s);
+    for (const t of node.outgoing || []) {
+      const nextDepth = (depth.get(s) || 0) + 1;
+      if (!visited.has(t)) {
+        depth.set(t, nextDepth);
+        visited.add(t);
+        next.push(t);
+      } else {
+        depth.set(t, Math.max(depth.get(t) || 0, nextDepth));
+      }
+    }
+  }
+  return next;
+}
+
+function computeDepth(nodes, byStatus) {
   const depth = new Map(nodes.map((n) => [n.status, 0]));
-  const queue = nodes.filter((n) => (n.is_entry || !(incoming.get(n.status) || []).length)).map((n) => n.status);
-  const seed = queue.length ? queue : [nodes[0].status];
-  seed.forEach((s) => depth.set(s, 0));
+  const incoming = new Map(nodes.map((n) => [n.status, n.incoming || []]));
+  const entryStatuses = nodes.filter((n) => (n.is_entry || !(incoming.get(n.status) || []).length)).map((n) => n.status);
+  const seed = entryStatuses.length ? entryStatuses : [nodes[0].status];
   const visited = new Set(seed);
   let frontier = [...seed];
   while (frontier.length) {
-    const next = [];
-    for (const s of frontier) {
-      const node = byStatus.get(s);
-      for (const t of node.outgoing || []) {
-        if (!visited.has(t)) {
-          depth.set(t, (depth.get(s) || 0) + 1);
-          visited.add(t);
-          next.push(t);
-        } else {
-          depth.set(t, Math.max(depth.get(t) || 0, (depth.get(s) || 0) + 1));
-        }
-      }
-    }
-    frontier = next;
+    frontier = bfsStep(frontier, byStatus, depth, visited);
   }
-  // Any unvisited (cycle-only) -> put at max depth + 1.
   let maxDepth = Math.max(0, ...depth.values());
   byStatus.forEach((n) => {
     if (!visited.has(n.status)) {
@@ -67,17 +65,20 @@ function layout(graph) {
       depth.set(n.status, maxDepth);
     }
   });
+  return { depth, maxDepth };
+}
 
-  // Group nodes by layer.
+function groupByLayer(byStatus, depth) {
   const layers = new Map();
   byStatus.forEach((n) => {
     const d = depth.get(n.status) || 0;
     if (!layers.has(d)) layers.set(d, []);
     layers.get(d).push(n.status);
   });
+  return layers;
+}
 
-  // Auto-layout for non-pre-positioned nodes: each layer is a vertical
-  // column; nodes stack down by index.
+function computeBounds(byStatus, layers, prePositioned) {
   let maxX = 0;
   let maxY = 0;
   [...layers.keys()].sort((a, b) => a - b).forEach((d) => {
@@ -92,9 +93,19 @@ function layout(graph) {
       maxY = Math.max(maxY, n.y + NODE_H);
     });
   });
+  return { width: maxX + PADDING, height: maxY + PADDING };
+}
 
-  const width = maxX + PADDING;
-  const height = maxY + PADDING;
+function layout(graph) {
+  const { nodes = [], edges = [] } = graph;
+  if (!nodes.length) return { nodes: [], edges: [], width: 0, height: 0 };
+
+  const byStatus = new Map(nodes.map((n) => [n.status, { ...n, x: null, y: null }]));
+  const prePositioned = markPrePositioned(byStatus);
+  const { depth } = computeDepth(nodes, byStatus);
+  const layers = groupByLayer(byStatus, depth);
+  const { width, height } = computeBounds(byStatus, layers, prePositioned);
+
   return { nodes: [...byStatus.values()], edges, width, height };
 }
 

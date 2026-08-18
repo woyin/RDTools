@@ -82,163 +82,202 @@ export default function MetricsDashboard() {
         </button>
       </div>
 
-      {/* Key Metrics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <MetricCard
-          title="吞吐量"
-          value={throughput?.current_period}
-          unit="项/周期"
-          trend={throughput?.trend_percentage}
-          icon={Zap}
-          color="blue"
-        />
-        <MetricCard
-          title="交付周期"
-          value={leadTime?.avg ? `${Math.round(leadTime.avg)}h` : '-'}
-          unit="平均"
-          trend={leadTime?.trend_percentage}
-          icon={Clock}
-          color="purple"
-          trendInverted
-        />
-        <MetricCard
-          title="WIP 状态"
-          value={wip?.total}
-          unit="进行中"
-          icon={Activity}
-          color="green"
-        />
-      </div>
-
-      {/* Throughput Trend */}
-      {throughput?.daily && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" />
-            吞吐量趋势 (每日完成项数)
-          </h2>
-          <div className="h-64 flex items-end justify-between gap-1">
-            {throughput.daily.map((day, idx) => {
-              const maxCount = Math.max(...throughput.daily.map(d => d.count), 1);
-              const height = (day.count / maxCount) * 100;
-              return (
-                <div key={idx} className="flex-1 flex flex-col items-center gap-1">
-                  <div className="text-xs text-gray-600">{day.count}</div>
-                  <div
-                    className="w-full bg-blue-500 rounded-t hover:bg-blue-600 transition-colors"
-                    style={{ height: `${height}%`, minHeight: height > 0 ? '4px' : '0' }}
-                    title={`${day.date}: ${day.count} 项`}
-                  ></div>
-                  <div className="text-xs text-gray-500 rotate-45 origin-left whitespace-nowrap">
-                    {new Date(day.date).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* WIP Status Breakdown */}
-      {wip?.statuses && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">WIP 状态分布</h2>
-          <div className="space-y-2">
-            {Object.entries(wip.statuses).map(([status, count]) => (
-              <div key={status} className="flex items-center gap-3">
-                <div className="w-32 text-sm text-gray-700">{status}</div>
-                <div className="flex-1 bg-gray-200 rounded-full h-6 relative">
-                  <div
-                    className="bg-gradient-to-r from-blue-500 to-blue-600 h-6 rounded-full flex items-center justify-end pr-2 transition-all"
-                    style={{ width: `${Math.min((count / wip.total) * 100, 100)}%`, minWidth: count > 0 ? '2rem' : '0' }}
-                  >
-                    <span className="text-xs text-white font-medium">{count}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Lead Time Breakdown */}
-      {leadTime?.by_status && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">各状态平均耗时</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {Object.entries(leadTime.by_status).map(([status, hours]) => (
-              <div key={status} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <span className="text-sm text-gray-700">{status}</span>
-                <span className="text-lg font-semibold text-purple-600">
-                  {Math.round(hours)}h
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Quality Trends */}
-      {quality?.defect_density && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">质量指标</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 bg-red-50 rounded-lg">
-              <div className="text-sm text-red-700 mb-1">缺陷密度</div>
-              <div className="text-2xl font-bold text-red-900">
-                {quality.defect_density.toFixed(2)}
-              </div>
-              <div className="text-xs text-red-600">缺陷/千行代码</div>
-            </div>
-            <div className="p-4 bg-orange-50 rounded-lg">
-              <div className="text-sm text-orange-700 mb-1">缺陷逃逸率</div>
-              <div className="text-2xl font-bold text-orange-900">
-                {quality.defect_escape_rate.toFixed(1)}%
-              </div>
-              <div className="text-xs text-orange-600">发布后发现的缺陷占比</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Bottlenecks */}
-      {bottlenecks?.length > 0 && (
-        <div className="bg-white rounded-lg shadow p-6 border-l-4 border-orange-500">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-orange-600" />
-            瓶颈警告 ({bottlenecks.length})
-          </h2>
-          <div className="space-y-3">
-            {bottlenecks.map((bottleneck, idx) => (
-              <div key={idx} className="p-4 bg-orange-50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-medium text-orange-900">
-                    {bottleneck.status} 状态
-                  </span>
-                  <span className="text-sm text-orange-700">
-                    {bottleneck.count} 个项目
-                  </span>
-                </div>
-                <div className="text-sm text-orange-800">
-                  平均等待: {Math.round(bottleneck.avg_wait_hours)}h |
-                  最久等待: {Math.round(bottleneck.max_wait_hours)}h
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {bottlenecks?.length === 0 && (
-        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 text-green-800">
-            <div className="h-2 w-2 bg-green-500 rounded-full animate-pulse"></div>
-            <p className="text-sm font-medium">当前没有检测到瓶颈</p>
-          </div>
-        </div>
-      )}
+      <MetricCards throughput={throughput} leadTime={leadTime} wip={wip} />
+      <ThroughputTrend daily={throughput?.daily} />
+      <WipBreakdown wip={wip} />
+      <LeadTimeBreakdown byStatus={leadTime?.by_status} />
+      <QualityTrends quality={quality} />
+      <Bottlenecks bottlenecks={bottlenecks} />
     </div>
   );
+}
+
+function MetricCards({ throughput, leadTime, wip }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <MetricCard
+        title="吞吐量"
+        value={throughput?.current_period}
+        unit="项/周期"
+        trend={throughput?.trend_percentage}
+        icon={Zap}
+        color="blue"
+      />
+      <MetricCard
+        title="交付周期"
+        value={leadTime?.avg ? `${Math.round(leadTime.avg)}h` : '-'}
+        unit="平均"
+        trend={leadTime?.trend_percentage}
+        icon={Clock}
+        color="purple"
+        trendInverted
+      />
+      <MetricCard
+        title="WIP 状态"
+        value={wip?.total}
+        unit="进行中"
+        icon={Activity}
+        color="green"
+      />
+    </div>
+  );
+}
+
+function ThroughputTrend({ daily }) {
+  if (!daily) return null;
+
+  return (
+    <div className="bg-white rounded-lg shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        <BarChart3 className="h-5 w-5" />
+        吞吐量趋势 (每日完成项数)
+      </h2>
+      <div className="h-64 flex items-end justify-between gap-1">
+        {daily.map((day, idx) => {
+          const maxCount = Math.max(...daily.map(d => d.count), 1);
+          const height = (day.count / maxCount) * 100;
+          return (
+            <div key={idx} className="flex-1 flex flex-col items-center gap-1">
+              <div className="text-xs text-gray-600">{day.count}</div>
+              <div
+                className="w-full bg-blue-500 rounded-t hover:bg-blue-600 transition-colors"
+                style={{ height: `${height}%`, minHeight: height > 0 ? '4px' : '0' }}
+                title={`${day.date}: ${day.count} 项`}
+              ></div>
+              <div className="text-xs text-gray-500 rotate-45 origin-left whitespace-nowrap">
+                {new Date(day.date).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function WipBreakdown({ wip }) {
+  if (!wip?.statuses) return null;
+
+  return (
+    <div className="bg-white rounded-lg shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">WIP 状态分布</h2>
+      <div className="space-y-2">
+        {Object.entries(wip.statuses).map(([status, count]) => (
+          <div key={status} className="flex items-center gap-3">
+            <div className="w-32 text-sm text-gray-700">{status}</div>
+            <div className="flex-1 bg-gray-200 rounded-full h-6 relative">
+              <div
+                className="bg-gradient-to-r from-blue-500 to-blue-600 h-6 rounded-full flex items-center justify-end pr-2 transition-all"
+                style={{ width: `${Math.min((count / wip.total) * 100, 100)}%`, minWidth: count > 0 ? '2rem' : '0' }}
+              >
+                <span className="text-xs text-white font-medium">{count}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LeadTimeBreakdown({ byStatus }) {
+  if (!byStatus) return null;
+
+  return (
+    <div className="bg-white rounded-lg shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">各状态平均耗时</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {Object.entries(byStatus).map(([status, hours]) => (
+          <div key={status} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+            <span className="text-sm text-gray-700">{status}</span>
+            <span className="text-lg font-semibold text-purple-600">
+              {Math.round(hours)}h
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function QualityTrends({ quality }) {
+  if (!quality?.defect_density) return null;
+
+  return (
+    <div className="bg-white rounded-lg shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">质量指标</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="p-4 bg-red-50 rounded-lg">
+          <div className="text-sm text-red-700 mb-1">缺陷密度</div>
+          <div className="text-2xl font-bold text-red-900">
+            {quality.defect_density.toFixed(2)}
+          </div>
+          <div className="text-xs text-red-600">缺陷/千行代码</div>
+        </div>
+        <div className="p-4 bg-orange-50 rounded-lg">
+          <div className="text-sm text-orange-700 mb-1">缺陷逃逸率</div>
+          <div className="text-2xl font-bold text-orange-900">
+            {quality.defect_escape_rate.toFixed(1)}%
+          </div>
+          <div className="text-xs text-orange-600">发布后发现的缺陷占比</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Bottlenecks({ bottlenecks }) {
+  if (bottlenecks?.length > 0) {
+    return (
+      <div className="bg-white rounded-lg shadow p-6 border-l-4 border-orange-500">
+        <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+          <AlertTriangle className="h-5 w-5 text-orange-600" />
+          瓶颈警告 ({bottlenecks.length})
+        </h2>
+        <div className="space-y-3">
+          {bottlenecks.map((bottleneck, idx) => (
+            <div key={idx} className="p-4 bg-orange-50 rounded-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-medium text-orange-900">
+                  {bottleneck.status} 状态
+                </span>
+                <span className="text-sm text-orange-700">
+                  {bottleneck.count} 个项目
+                </span>
+              </div>
+              <div className="text-sm text-orange-800">
+                平均等待: {Math.round(bottleneck.avg_wait_hours)}h |
+                最久等待: {Math.round(bottleneck.max_wait_hours)}h
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (bottlenecks?.length === 0) {
+    return (
+      <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+        <div className="flex items-center gap-2 text-green-800">
+          <div className="h-2 w-2 bg-green-500 rounded-full animate-pulse"></div>
+          <p className="text-sm font-medium">当前没有检测到瓶颈</p>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function getTrendInfo(trend, trendInverted) {
+  if (trend > 0) {
+    return { color: trendInverted ? 'text-red-600' : 'text-green-600', Icon: TrendingUp, sign: '+' };
+  }
+  if (trend < 0) {
+    return { color: trendInverted ? 'text-green-600' : 'text-red-600', Icon: TrendingDown, sign: '' };
+  }
+  return { color: 'text-gray-600', Icon: null, sign: '' };
 }
 
 function MetricCard({ title, value, unit, trend, icon: Icon, color, trendInverted }) {
@@ -248,13 +287,8 @@ function MetricCard({ title, value, unit, trend, icon: Icon, color, trendInverte
     green: 'from-green-500 to-green-600',
   };
 
-  const trendColor = trend > 0
-    ? (trendInverted ? 'text-red-600' : 'text-green-600')
-    : trend < 0
-    ? (trendInverted ? 'text-green-600' : 'text-red-600')
-    : 'text-gray-600';
-
-  const TrendIcon = trend > 0 ? TrendingUp : trend < 0 ? TrendingDown : null;
+  const trendInfo = getTrendInfo(trend, trendInverted);
+  const TrendIcon = trendInfo.Icon;
 
   return (
     <div className="bg-white rounded-lg shadow p-6">
@@ -270,9 +304,9 @@ function MetricCard({ title, value, unit, trend, icon: Icon, color, trendInverte
           {unit && <span className="text-sm text-gray-500">{unit}</span>}
         </div>
         {trend !== undefined && trend !== null && TrendIcon && (
-          <div className={`flex items-center gap-1 text-sm ${trendColor}`}>
+          <div className={`flex items-center gap-1 text-sm ${trendInfo.color}`}>
             <TrendIcon className="h-4 w-4" />
-            <span>{trend > 0 ? '+' : ''}{trend.toFixed(1)}%</span>
+            <span>{trendInfo.sign}{trend.toFixed(1)}%</span>
           </div>
         )}
       </div>

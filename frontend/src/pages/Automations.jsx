@@ -203,135 +203,162 @@ export default function Automations() {
       <div className="grid grid-cols-[380px_1fr] gap-6">
         <div className="space-y-3">
           {rules.map((rule) => (
-            <button
+            <RuleListItem
               key={rule.id}
-              onClick={() => { setSelectedRuleId(rule.id); setLastRun(null); }}
-              className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
-                selectedRule?.id === rule.id ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <WandSparkles className="w-4 h-4 text-indigo-500 shrink-0" />
-                  <span className="font-semibold text-gray-800 truncate">{rule.name}</span>
-                </div>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${rule.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                  {rule.is_active ? '启用' : '停用'}
-                </span>
-              </div>
-              <p className="mt-3 text-sm text-gray-500 line-clamp-2">{rule.description || '暂无说明'}</p>
-              <div className="mt-3 text-xs text-gray-400">{triggerLabels[rule.trigger]} → {actionLabels[rule.action]}</div>
-            </button>
+              rule={rule}
+              isActive={selectedRule?.id === rule.id}
+              onSelect={() => { setSelectedRuleId(rule.id); setLastRun(null); }}
+            />
           ))}
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-          {selectedRule ? (
-            <>
-              <div className="p-5 border-b border-gray-100">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-lg font-semibold text-gray-800">{selectedRule.name}</h2>
-                    <p className="mt-2 text-sm text-gray-500">{selectedRule.description || '暂无说明'}</p>
-                  </div>
-                  <button
-                    onClick={() => toggleActive(selectedRule)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
-                      selectedRule.is_active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'
-                    }`}
-                  >
-                    {selectedRule.is_active ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
-                    {selectedRule.is_active ? '启用' : '停用'}
-                  </button>
-                </div>
-              </div>
-              <div className="p-5 space-y-4">
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">触发器</div>
-                    <div className="mt-1 font-medium text-gray-700">{triggerLabels[selectedRule.trigger]}</div>
-                  </div>
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">动作</div>
-                    <div className="mt-1 font-medium text-gray-700">{actionLabels[selectedRule.action]}</div>
-                  </div>
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">条件</div>
-                    <div className="mt-1 font-medium text-gray-700">{selectedRule.condition || '无'}</div>
-                  </div>
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">动作配置</div>
-                    <div className="mt-1 font-medium text-gray-700">{selectedRule.action_config || '无'}</div>
-                  </div>
-                </div>
-                <button
-                  onClick={simulate}
-                  disabled={simulating}
-                  className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
-                >
-                  <Play className="w-4 h-4" />
-                  {simulating ? '模拟中...' : '模拟运行'}
-                </button>
-                {lastRun && (
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 text-sm text-gray-700">
-                    <div className="font-medium">运行状态：{lastRun.status}</div>
-                    <div className="mt-2">{lastRun.result}</div>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="p-10 text-center text-sm text-gray-500">选择或创建一个自动化规则</div>
-          )}
-        </div>
+        {selectedRule ? (
+          <RuleDetail
+            rule={selectedRule}
+            simulating={simulating}
+            lastRun={lastRun}
+            onToggle={() => toggleActive(selectedRule)}
+            onSimulate={simulate}
+          />
+        ) : (
+          <div className="p-10 text-center text-sm text-gray-500">选择或创建一个自动化规则</div>
+        )}
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-xl mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建自动化规则</h3>
-              <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">名称</label>
-                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">触发器</label>
-                  <select value={form.trigger} onChange={(e) => setForm({ ...form, trigger: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
-                    {Object.entries(triggerLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">动作</label>
-                  <select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
-                    {Object.entries(actionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">说明</label>
-                <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">条件</label>
-                <input value={form.condition} onChange={(e) => setForm({ ...form, condition: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" placeholder="如: priority == high" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">动作配置</label>
-                <input value={form.action_config} onChange={(e) => setForm({ ...form, action_config: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" placeholder="如: assignee=owner" />
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-              </div>
-            </form>
+        <CreateRuleModal form={form} setForm={setForm} onClose={() => setShowModal(false)} onSubmit={handleCreate} />
+      )}
+    </div>
+  );
+}
+
+function RuleListItem({ rule, isActive, onSelect }) {
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
+        isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <WandSparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+          <span className="font-semibold text-gray-800 truncate">{rule.name}</span>
+        </div>
+        <span className={`text-xs px-2 py-0.5 rounded-full ${rule.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          {rule.is_active ? '启用' : '停用'}
+        </span>
+      </div>
+      <p className="mt-3 text-sm text-gray-500 line-clamp-2">{rule.description || '暂无说明'}</p>
+      <div className="mt-3 text-xs text-gray-400">{triggerLabels[rule.trigger]} → {actionLabels[rule.action]}</div>
+    </button>
+  );
+}
+
+function RuleDetail({ rule, simulating, lastRun, onToggle, onSimulate }) {
+  const active = rule.is_active;
+  return (
+    <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+      <div className="p-5 border-b border-gray-100">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-800">{rule.name}</h2>
+            <p className="mt-2 text-sm text-gray-500">{rule.description || '暂无说明'}</p>
+          </div>
+          <button
+            onClick={onToggle}
+            className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
+              active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'
+            }`}
+          >
+            {active ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+            {active ? '启用' : '停用'}
+          </button>
+        </div>
+      </div>
+      <div className="p-5 space-y-4">
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">触发器</div>
+            <div className="mt-1 font-medium text-gray-700">{triggerLabels[rule.trigger]}</div>
+          </div>
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">动作</div>
+            <div className="mt-1 font-medium text-gray-700">{actionLabels[rule.action]}</div>
+          </div>
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">条件</div>
+            <div className="mt-1 font-medium text-gray-700">{rule.condition || '无'}</div>
+          </div>
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">动作配置</div>
+            <div className="mt-1 font-medium text-gray-700">{rule.action_config || '无'}</div>
           </div>
         </div>
-      )}
+        <button
+          onClick={onSimulate}
+          disabled={simulating}
+          className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
+        >
+          <Play className="w-4 h-4" />
+          {simulating ? '模拟中...' : '模拟运行'}
+        </button>
+        {lastRun && (
+          <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 text-sm text-gray-700">
+            <div className="font-medium">运行状态：{lastRun.status}</div>
+            <div className="mt-2">{lastRun.result}</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CreateRuleModal({ form, setForm, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-xl mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建自动化规则</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">名称</label>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">触发器</label>
+              <select value={form.trigger} onChange={(e) => setForm({ ...form, trigger: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
+                {Object.entries(triggerLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">动作</label>
+              <select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
+                {Object.entries(actionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">说明</label>
+            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">条件</label>
+            <input value={form.condition} onChange={(e) => setForm({ ...form, condition: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" placeholder="如: priority == high" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">动作配置</label>
+            <input value={form.action_config} onChange={(e) => setForm({ ...form, action_config: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" placeholder="如: assignee=owner" />
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

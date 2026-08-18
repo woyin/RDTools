@@ -59,6 +59,12 @@ const priorityMeta = {
   low: { label: 'P3', className: 'bg-green-100 text-green-700' },
 };
 
+function typeClass(type) { return typeMeta[type]?.className || typeMeta.task.className; }
+function typeLabel(type) { return typeMeta[type]?.label || type; }
+function priorityClass(priority) { return priorityMeta[priority]?.className || priorityMeta.medium.className; }
+function priorityLabel(priority) { return priorityMeta[priority]?.label || priority; }
+function statusLabel(status) { return statusMeta[status]?.label || status; }
+
 export default function Issues() {
   const [projects, setProjects] = useState(mockProjects);
   const [selectedProjectId, setSelectedProjectId] = useState(mockProjects[0].id);
@@ -179,7 +185,7 @@ export default function Issues() {
           : issue
       )));
     } catch {
-      const triage = `建议先确认影响范围和复现路径。\n\n处理优先级：${priorityMeta[selectedIssue.priority]?.label || selectedIssue.priority}\n可能根因：需要结合最近发布、关联需求和测试失败记录排查。\n修复计划：明确负责人，补充回归用例，完成代码评审后进入验证。\n测试计划：覆盖复现步骤、边界输入和相关发布项。`;
+      const triage = `建议先确认影响范围和复现路径。\n\n处理优先级：${priorityLabel(selectedIssue.priority)}\n可能根因：需要结合最近发布、关联需求和测试失败记录排查。\n修复计划：明确负责人，补充回归用例，完成代码评审后进入验证。\n测试计划：覆盖复现步骤、边界输入和相关发布项。`;
       setIssues((current) => current.map((issue) => (
         issue.id === selectedIssue.id
           ? { ...issue, status: 'triaged', ai_triage: triage }
@@ -217,163 +223,195 @@ export default function Issues() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-gray-500"><Bug className="w-4 h-4 text-red-500" />缺陷数</div>
-          <div className="mt-3 text-2xl font-bold text-gray-800">{bugCount}</div>
-        </div>
-        <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-gray-500"><Flame className="w-4 h-4 text-orange-500" />高优先级</div>
-          <div className="mt-3 text-2xl font-bold text-gray-800">{criticalCount}</div>
-        </div>
-        <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-gray-500"><Clock3 className="w-4 h-4 text-blue-500" />未关闭</div>
-          <div className="mt-3 text-2xl font-bold text-gray-800">{unresolvedCount}</div>
-        </div>
-      </div>
+      <IssueStats bugCount={bugCount} criticalCount={criticalCount} unresolvedCount={unresolvedCount} />
 
       <div className="grid grid-cols-[1fr_360px] gap-6">
-        <div className="grid grid-cols-4 gap-4">
-          {Object.entries(statusMeta).slice(0, 4).map(([status, meta]) => {
-            const Icon = meta.icon;
-            const items = grouped[status] || [];
-            return (
-              <div key={status} className={`bg-gray-50 rounded-lg border-t-4 ${meta.className} p-3`}>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                    <Icon className="w-4 h-4" />
-                    {meta.label}
-                  </div>
-                  <span className="text-xs bg-white text-gray-400 px-2 py-0.5 rounded-full">{items.length}</span>
-                </div>
-                <div className="space-y-2 min-h-[320px]">
-                  {items.map((issue) => (
-                    <button
-                      key={issue.id}
-                      onClick={() => setSelectedIssueId(issue.id)}
-                      className={`w-full text-left bg-white rounded-lg border p-3 shadow-sm hover:shadow-md transition-all ${
-                        selectedIssue?.id === issue.id ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-gray-500">{issue.issue_key}</span>
-                        <span className={`text-xs px-1.5 py-0.5 rounded ${priorityMeta[issue.priority]?.className || priorityMeta.medium.className}`}>
-                          {priorityMeta[issue.priority]?.label || issue.priority}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-sm font-medium text-gray-800 line-clamp-2">{issue.summary}</p>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <span className={`text-xs px-1.5 py-0.5 rounded ${typeMeta[issue.issue_type]?.className || typeMeta.task.className}`}>
-                          {typeMeta[issue.issue_type]?.label || issue.issue_type}
-                        </span>
-                        <span className="text-xs text-gray-400 truncate">{issue.labels || '无标签'}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <IssueBoard grouped={grouped} selectedIssueId={selectedIssue?.id} onSelect={setSelectedIssueId} />
 
-        <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-          {selectedIssue ? (
-            <>
-              <div className="p-4 border-b border-gray-100">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-semibold text-indigo-600">{selectedIssue.issue_key}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded ${typeMeta[selectedIssue.issue_type]?.className || typeMeta.task.className}`}>
-                    {typeMeta[selectedIssue.issue_type]?.label || selectedIssue.issue_type}
-                  </span>
-                </div>
-                <h2 className="mt-3 font-semibold text-gray-800">{selectedIssue.summary}</h2>
-                <p className="mt-2 text-sm text-gray-500">{selectedIssue.description || '暂无描述'}</p>
-              </div>
-              <div className="p-4 space-y-4">
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">状态</div>
-                    <div className="mt-1 font-medium text-gray-700">{statusMeta[selectedIssue.status]?.label || selectedIssue.status}</div>
-                  </div>
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <div className="text-gray-400">优先级</div>
-                    <div className="mt-1 font-medium text-gray-700">{priorityMeta[selectedIssue.priority]?.label || selectedIssue.priority}</div>
-                  </div>
-                </div>
-                <button
-                  onClick={handleTriage}
-                  disabled={triaging}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
-                >
-                  <Bot className="w-4 h-4" />
-                  {triaging ? '分诊中...' : 'AI 分诊'}
-                </button>
-                <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
-                  <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                    <Bot className="w-4 h-4 text-indigo-500" />
-                    分诊建议
-                  </div>
-                  <pre className="mt-3 whitespace-pre-wrap text-sm text-gray-600 leading-6">{selectedIssue.ai_triage || '尚未生成 AI 分诊建议'}</pre>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="p-8 text-center text-sm text-gray-500">选择一个 Issue 查看详情</div>
-          )}
-        </div>
+        {selectedIssue ? (
+          <IssueDetail issue={selectedIssue} triaging={triaging} onTriage={handleTriage} />
+        ) : (
+          <div className="p-8 text-center text-sm text-gray-500">选择一个 Issue 查看详情</div>
+        )}
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-xl mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建 Issue</h3>
-              <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        <CreateIssueModal form={form} setForm={setForm} onClose={() => setShowModal(false)} onSubmit={handleCreate} />
+      )}
+    </div>
+  );
+}
+
+function IssueStats({ bugCount, criticalCount, unresolvedCount }) {
+  return (
+    <div className="grid grid-cols-3 gap-4">
+      <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-500"><Bug className="w-4 h-4 text-red-500" />缺陷数</div>
+        <div className="mt-3 text-2xl font-bold text-gray-800">{bugCount}</div>
+      </div>
+      <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-500"><Flame className="w-4 h-4 text-orange-500" />高优先级</div>
+        <div className="mt-3 text-2xl font-bold text-gray-800">{criticalCount}</div>
+      </div>
+      <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-500"><Clock3 className="w-4 h-4 text-blue-500" />未关闭</div>
+        <div className="mt-3 text-2xl font-bold text-gray-800">{unresolvedCount}</div>
+      </div>
+    </div>
+  );
+}
+
+function IssueBoard({ grouped, selectedIssueId, onSelect }) {
+  return (
+    <div className="grid grid-cols-4 gap-4">
+      {Object.entries(statusMeta).slice(0, 4).map(([status, meta]) => {
+        const Icon = meta.icon;
+        const items = grouped[status] || [];
+        return (
+          <div key={status} className={`bg-gray-50 rounded-lg border-t-4 ${meta.className} p-3`}>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                <Icon className="w-4 h-4" />
+                {meta.label}
+              </div>
+              <span className="text-xs bg-white text-gray-400 px-2 py-0.5 rounded-full">{items.length}</span>
             </div>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">摘要</label>
-                <input value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">类型</label>
-                  <select value={form.issue_type} onChange={(e) => setForm({ ...form, issue_type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
-                    {Object.entries(typeMeta).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">优先级</label>
-                  <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
-                    {Object.entries(priorityMeta).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">严重级别</label>
-                  <select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
-                    <option value="blocker">Blocker</option>
-                    <option value="major">Major</option>
-                    <option value="minor">Minor</option>
-                    <option value="trivial">Trivial</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">描述</label>
-                <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">标签</label>
-                <input value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" placeholder="release,ai,workflow" />
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-              </div>
-            </form>
+            <div className="space-y-2 min-h-[320px]">
+              {items.map((issue) => (
+                <IssueCard
+                  key={issue.id}
+                  issue={issue}
+                  isActive={selectedIssueId === issue.id}
+                  onSelect={() => onSelect(issue.id)}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function IssueCard({ issue, isActive, onSelect }) {
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full text-left bg-white rounded-lg border p-3 shadow-sm hover:shadow-md transition-all ${
+        isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-gray-500">{issue.issue_key}</span>
+        <span className={`text-xs px-1.5 py-0.5 rounded ${priorityClass(issue.priority)}`}>
+          {priorityLabel(issue.priority)}
+        </span>
+      </div>
+      <p className="mt-2 text-sm font-medium text-gray-800 line-clamp-2">{issue.summary}</p>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <span className={`text-xs px-1.5 py-0.5 rounded ${typeClass(issue.issue_type)}`}>
+          {typeLabel(issue.issue_type)}
+        </span>
+        <span className="text-xs text-gray-400 truncate">{issue.labels || '无标签'}</span>
+      </div>
+    </button>
+  );
+}
+
+function IssueDetail({ issue, triaging, onTriage }) {
+  return (
+    <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+      <div className="p-4 border-b border-gray-100">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-indigo-600">{issue.issue_key}</span>
+          <span className={`text-xs px-2 py-0.5 rounded ${typeClass(issue.issue_type)}`}>
+            {typeLabel(issue.issue_type)}
+          </span>
+        </div>
+        <h2 className="mt-3 font-semibold text-gray-800">{issue.summary}</h2>
+        <p className="mt-2 text-sm text-gray-500">{issue.description || '暂无描述'}</p>
+      </div>
+      <div className="p-4 space-y-4">
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">状态</div>
+            <div className="mt-1 font-medium text-gray-700">{statusLabel(issue.status)}</div>
+          </div>
+          <div className="rounded-lg bg-gray-50 p-3">
+            <div className="text-gray-400">优先级</div>
+            <div className="mt-1 font-medium text-gray-700">{priorityLabel(issue.priority)}</div>
           </div>
         </div>
-      )}
+        <button
+          onClick={onTriage}
+          disabled={triaging}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
+        >
+          <Bot className="w-4 h-4" />
+          {triaging ? '分诊中...' : 'AI 分诊'}
+        </button>
+        <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <Bot className="w-4 h-4 text-indigo-500" />
+            分诊建议
+          </div>
+          <pre className="mt-3 whitespace-pre-wrap text-sm text-gray-600 leading-6">{issue.ai_triage || '尚未生成 AI 分诊建议'}</pre>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CreateIssueModal({ form, setForm, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-xl mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建 Issue</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">摘要</label>
+            <input value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">类型</label>
+              <select value={form.issue_type} onChange={(e) => setForm({ ...form, issue_type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
+                {Object.entries(typeMeta).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">优先级</label>
+              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
+                {Object.entries(priorityMeta).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">严重级别</label>
+              <select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white">
+                <option value="blocker">Blocker</option>
+                <option value="major">Major</option>
+                <option value="minor">Minor</option>
+                <option value="trivial">Trivial</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">描述</label>
+            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">标签</label>
+            <input value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" placeholder="release,ai,workflow" />
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

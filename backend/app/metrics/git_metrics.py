@@ -19,6 +19,13 @@ from app.models.integration import Integration, IntegrationEvent, IntegrationEve
 from app.metrics.percentile import stats_summary
 
 
+def _parse_event_payload(event: IntegrationEvent) -> dict:
+    try:
+        return json.loads(event.payload) if event.payload else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
 class GitMetricsCalculator:
     """Calculate code review and commit metrics from Git integration events."""
 
@@ -48,10 +55,7 @@ class GitMetricsCalculator:
         review_durations: list[float],
     ) -> None:
         """Fold one PR event into the open/merge timeline."""
-        try:
-            payload = json.loads(event.payload) if event.payload else {}
-        except (json.JSONDecodeError, TypeError):
-            payload = {}
+        payload = _parse_event_payload(event)
 
         pr_id = payload.get("pr_number") or event.external_id or ""
         if event.event_type == IntegrationEventType.pull_request.value:

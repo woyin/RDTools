@@ -43,6 +43,15 @@ const statusLabels = Object.fromEntries(testCaseStatusOptions.map((option) => [o
 const typeConfig = Object.fromEntries(testCaseTypeOptions.map((option) => [option.value, option.className]));
 const typeLabels = Object.fromEntries(testCaseTypeOptions.map((option) => [option.value, option.label]));
 
+const PRIORITY_STYLE = { high: 'text-red-500', medium: 'text-yellow-500', low: 'text-green-500' };
+const PRIORITY_LABEL = { high: '高', medium: '中', low: '低' };
+
+function resolveRequirementTitle(testCase, requirements) {
+  if (testCase.requirement_title) return testCase.requirement_title;
+  const found = requirements.find((r) => String(r.id) === String(testCase.requirement_id));
+  return found?.title || '-';
+}
+
 export default function TestCases() {
   const [testCases, setTestCases] = useState(mockTestCases);
   const [requirements, setRequirements] = useState(mockRequirements);
@@ -162,6 +171,13 @@ export default function TestCases() {
     setAiDraftId(null);
   };
 
+  const closeAiDialog = () => {
+    setShowAiDialog(false);
+    setAiGenerated([]);
+    setAiDraftId(null);
+    setAiError('');
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -212,19 +228,7 @@ export default function TestCases() {
           </thead>
           <tbody className="divide-y divide-gray-50">
             {filtered.map((tc) => (
-              <tr key={tc.id} className="hover:bg-gray-50 transition-colors">
-                <td className="p-4 text-sm font-medium text-gray-800">{tc.title}</td>
-                <td className="p-4"><span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type] || 'bg-gray-100 text-gray-600'}`}>{typeLabels[tc.type] || tc.type}</span></td>
-                <td className="p-4"><span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[tc.status] || 'bg-gray-100 text-gray-600'}`}>{statusLabels[tc.status] || tc.status}</span></td>
-                <td className="p-4"><span className={`text-xs font-medium ${tc.priority === 'high' ? 'text-red-500' : tc.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>{tc.priority === 'high' ? '高' : tc.priority === 'medium' ? '中' : '低'}</span></td>
-                 <td className="p-4 text-sm text-gray-500">{tc.requirement_title || requirements.find((r) => String(r.id) === String(tc.requirement_id))?.title || '-'}</td>
-
-                <td className="p-4">
-                  <button onClick={() => setShowDetail(tc)} className="p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors">
-                    <Eye className="w-4 h-4" />
-                  </button>
-                </td>
-              </tr>
+              <TestCaseRow key={tc.id} tc={tc} requirements={requirements} onView={setShowDetail} />
             ))}
           </tbody>
         </table>
@@ -233,128 +237,197 @@ export default function TestCases() {
         )}
       </div>
 
-      {/* Detail Modal */}
       {showDetail && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-800">用例详情</h3>
-              <button onClick={() => setShowDetail(null)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <h4 className="text-base font-medium text-gray-800">{showDetail.title}</h4>
-                <div className="flex gap-2 mt-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[showDetail.type]}`}>{typeLabels[showDetail.type] || showDetail.type}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[showDetail.status]}`}>{statusLabels[showDetail.status] || showDetail.status}</span>
-                </div>
-              </div>
-              <div><label className="block text-xs font-medium text-gray-500 mb-1">关联需求</label><p className="text-sm text-gray-700">{showDetail.requirement_title || requirements.find((r) => String(r.id) === String(showDetail.requirement_id))?.title || '-'}</p></div>
-              <div><label className="block text-xs font-medium text-gray-500 mb-1">测试步骤</label><pre className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3 whitespace-pre-wrap">{showDetail.steps}</pre></div>
-              <div><label className="block text-xs font-medium text-gray-500 mb-1">预期结果</label><p className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3">{showDetail.expected_result || showDetail.expected}</p></div>
-            </div>
-          </div>
-        </div>
+        <TestCaseDetailModal testCase={showDetail} requirements={requirements} onClose={() => setShowDetail(null)} />
       )}
 
-      {/* Create Form Modal */}
       {showCreateForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建测试用例</h3>
-              <button onClick={() => setShowCreateForm(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">用例名称</label><input type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm" required /></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">类型</label><select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">{testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">优先级</label><select value={formData.priority} onChange={(e) => setFormData({ ...formData, priority: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></div>
-              </div>
-               <div><label className="block text-sm font-medium text-gray-700 mb-1">关联需求</label><select value={formData.requirement_id} onChange={(e) => setFormData({ ...formData, requirement_id: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"><option value="">未关联</option>{requirements.map((req) => <option key={req.id} value={req.id}>{req.title}</option>)}</select></div>
-
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">测试步骤</label><textarea value={formData.steps} onChange={(e) => setFormData({ ...formData, steps: e.target.value })} rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" placeholder="1. 步骤一&#10;2. 步骤二" /></div>
-               <div><label className="block text-sm font-medium text-gray-700 mb-1">预期结果</label><textarea value={formData.expected_result} onChange={(e) => setFormData({ ...formData, expected_result: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" /></div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowCreateForm(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <TestCaseCreateModal
+          formData={formData}
+          setFormData={setFormData}
+          requirements={requirements}
+          onClose={() => setShowCreateForm(false)}
+          onSubmit={handleCreate}
+        />
       )}
 
-      {/* AI Generate Dialog */}
       {showAiDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2"><Sparkles className="w-5 h-5 text-purple-500" /> AI生成测试用例</h3>
-              <button onClick={() => { setShowAiDialog(false); setAiGenerated([]); setAiDraftId(null); setAiError(''); }} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        <AiGenerateDialog
+          requirements={requirements}
+          aiGenReqId={aiGenReqId}
+          setAiGenReqId={setAiGenReqId}
+          aiGenType={aiGenType}
+          setAiGenType={setAiGenType}
+          aiLoading={aiLoading}
+          aiError={aiError}
+          aiGenerated={aiGenerated}
+          onGenerate={handleAiGenerate}
+          onReject={handleRejectDraft}
+          onAdopt={handleAdoptDraft}
+          onClose={closeAiDialog}
+        />
+      )}
+    </div>
+  );
+}
+
+function Badge({ config, label }) {
+  return <span className={`text-xs px-2 py-0.5 rounded-full ${config || 'bg-gray-100 text-gray-600'}`}>{label}</span>;
+}
+
+function PriorityBadge({ priority }) {
+  return (
+    <span className={`text-xs font-medium ${PRIORITY_STYLE[priority] || 'text-green-500'}`}>
+      {PRIORITY_LABEL[priority] || '低'}
+    </span>
+  );
+}
+
+function TestCaseRow({ tc, requirements, onView }) {
+  return (
+    <tr className="hover:bg-gray-50 transition-colors">
+      <td className="p-4 text-sm font-medium text-gray-800">{tc.title}</td>
+      <td className="p-4"><Badge config={typeConfig[tc.type]} label={typeLabels[tc.type] || tc.type} /></td>
+      <td className="p-4"><Badge config={statusConfig[tc.status]} label={statusLabels[tc.status] || tc.status} /></td>
+      <td className="p-4"><PriorityBadge priority={tc.priority} /></td>
+      <td className="p-4 text-sm text-gray-500">{resolveRequirementTitle(tc, requirements)}</td>
+      <td className="p-4">
+        <button onClick={() => onView(tc)} className="p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors">
+          <Eye className="w-4 h-4" />
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+function TestCaseDetailModal({ testCase, requirements, onClose }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-gray-800">用例详情</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <h4 className="text-base font-medium text-gray-800">{testCase.title}</h4>
+            <div className="flex gap-2 mt-2">
+              <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[testCase.type]}`}>{typeLabels[testCase.type] || testCase.type}</span>
+              <span className={`text-xs px-2 py-0.5 rounded-full ${statusConfig[testCase.status]}`}>{statusLabels[testCase.status] || testCase.status}</span>
             </div>
+          </div>
+          <div><label className="block text-xs font-medium text-gray-500 mb-1">关联需求</label><p className="text-sm text-gray-700">{resolveRequirementTitle(testCase, requirements)}</p></div>
+          <div><label className="block text-xs font-medium text-gray-500 mb-1">测试步骤</label><pre className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3 whitespace-pre-wrap">{testCase.steps}</pre></div>
+          <div><label className="block text-xs font-medium text-gray-500 mb-1">预期结果</label><p className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3">{testCase.expected_result || testCase.expected}</p></div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">选择需求</label>
-                <select value={aiGenReqId} onChange={(e) => setAiGenReqId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
-                  <option value="">请选择需求</option>
-                  {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">测试类型</label>
-                <select value={aiGenType} onChange={(e) => setAiGenType(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
-                  {testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-            </div>
+function TestCaseCreateModal({ formData, setFormData, requirements, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建测试用例</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div><label className="block text-sm font-medium text-gray-700 mb-1">用例名称</label><input type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm" required /></div>
+          <div className="grid grid-cols-2 gap-4">
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">类型</label><select value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">{testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">优先级</label><select value={formData.priority} onChange={(e) => setFormData({ ...formData, priority: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></div>
+          </div>
+          <div><label className="block text-sm font-medium text-gray-700 mb-1">关联需求</label><select value={formData.requirement_id} onChange={(e) => setFormData({ ...formData, requirement_id: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"><option value="">未关联</option>{requirements.map((req) => <option key={req.id} value={req.id}>{req.title}</option>)}</select></div>
+          <div><label className="block text-sm font-medium text-gray-700 mb-1">测试步骤</label><textarea value={formData.steps} onChange={(e) => setFormData({ ...formData, steps: e.target.value })} rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" placeholder="1. 步骤一&#10;2. 步骤二" /></div>
+          <div><label className="block text-sm font-medium text-gray-700 mb-1">预期结果</label><textarea value={formData.expected_result} onChange={(e) => setFormData({ ...formData, expected_result: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" /></div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
 
-            <button
-              onClick={handleAiGenerate}
-              disabled={!aiGenReqId || aiLoading}
-              className="w-full flex items-center justify-center gap-2 bg-purple-600 text-white py-2.5 rounded-lg hover:bg-purple-700 transition-colors text-sm font-medium disabled:opacity-50 mb-4"
-            >
-              {aiLoading ? (
-                <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> 生成中...</>
-              ) : (
-                <><Sparkles className="w-4 h-4" /> 生成测试用例</>
-              )}
-            </button>
+function AiGenerateDialog({
+  requirements, aiGenReqId, setAiGenReqId, aiGenType, setAiGenType,
+  aiLoading, aiError, aiGenerated, onGenerate, onReject, onAdopt, onClose,
+}) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2"><Sparkles className="w-5 h-5 text-purple-500" /> AI生成测试用例</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
 
-            {aiError && (
-              <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{aiError}</div>
-            )}
-
-            {aiGenerated.length > 0 && (
-              <div className="space-y-3">
-                <h4 className="text-sm font-medium text-gray-700">草稿预览 ({aiGenerated.length}个用例，采纳后入库)</h4>
-                {aiGenerated.map((tc, i) => (
-                  <div key={i} className="border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <h5 className="text-sm font-medium text-gray-800">{tc.title || '(未命名用例)'}</h5>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type] || typeConfig[aiGenType]}`}>{typeLabels[tc.type] || typeLabels[aiGenType] || aiGenType}</span>
-                    </div>
-                    <div className="text-xs text-gray-500 mb-1">步骤:</div>
-                    <pre className="text-xs text-gray-600 bg-gray-50 rounded p-2 mb-2 whitespace-pre-wrap">{tc.steps}</pre>
-                     <div className="text-xs text-gray-500 mb-1">预期结果:</div>
-                     <p className="text-xs text-gray-600 bg-gray-50 rounded p-2">{tc.expected_result || tc.expected}</p>
-
-                  </div>
-                ))}
-                <div className="flex gap-3">
-                  <button onClick={handleRejectDraft} className="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium">
-                    拒绝草稿
-                  </button>
-                  <button onClick={handleAdoptDraft} className="flex-1 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
-                    审阅通过，采纳入库
-                  </button>
-                </div>
-              </div>
-            )}
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">选择需求</label>
+            <select value={aiGenReqId} onChange={(e) => setAiGenReqId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
+              <option value="">请选择需求</option>
+              {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">测试类型</label>
+            <select value={aiGenType} onChange={(e) => setAiGenType(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
+              {testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
           </div>
         </div>
-      )}
+
+        <button
+          onClick={onGenerate}
+          disabled={!aiGenReqId || aiLoading}
+          className="w-full flex items-center justify-center gap-2 bg-purple-600 text-white py-2.5 rounded-lg hover:bg-purple-700 transition-colors text-sm font-medium disabled:opacity-50 mb-4"
+        >
+          {aiLoading ? (
+            <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> 生成中...</>
+          ) : (
+            <><Sparkles className="w-4 h-4" /> 生成测试用例</>
+          )}
+        </button>
+
+        {aiError && (
+          <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{aiError}</div>
+        )}
+
+        {aiGenerated.length > 0 && (
+          <DraftPreview aiGenerated={aiGenerated} aiGenType={aiGenType} onReject={onReject} onAdopt={onAdopt} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DraftPreview({ aiGenerated, aiGenType, onReject, onAdopt }) {
+  return (
+    <div className="space-y-3">
+      <h4 className="text-sm font-medium text-gray-700">草稿预览 ({aiGenerated.length}个用例，采纳后入库)</h4>
+      {aiGenerated.map((tc, i) => (
+        <div key={i} className="border border-gray-200 rounded-lg p-4">
+          <div className="flex items-center justify-between mb-2">
+            <h5 className="text-sm font-medium text-gray-800">{tc.title || '(未命名用例)'}</h5>
+            <span className={`text-xs px-2 py-0.5 rounded-full ${typeConfig[tc.type] || typeConfig[aiGenType]}`}>{typeLabels[tc.type] || typeLabels[aiGenType] || aiGenType}</span>
+          </div>
+          <div className="text-xs text-gray-500 mb-1">步骤:</div>
+          <pre className="text-xs text-gray-600 bg-gray-50 rounded p-2 mb-2 whitespace-pre-wrap">{tc.steps}</pre>
+          <div className="text-xs text-gray-500 mb-1">预期结果:</div>
+          <p className="text-xs text-gray-600 bg-gray-50 rounded p-2">{tc.expected_result || tc.expected}</p>
+        </div>
+      ))}
+      <div className="flex gap-3">
+        <button onClick={onReject} className="flex-1 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium">
+          拒绝草稿
+        </button>
+        <button onClick={onAdopt} className="flex-1 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
+          审阅通过，采纳入库
+        </button>
+      </div>
     </div>
   );
 }

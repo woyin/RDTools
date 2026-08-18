@@ -81,6 +81,60 @@ function TestCaseCard({ test }) {
   );
 }
 
+function CreatedArtifacts({ plan }) {
+  if (!plan?.created) return null;
+  const createdRequirementId = plan.created_requirement_ids?.[0];
+  const createdTestCaseId = plan.created_test_case_ids?.[0];
+  return (
+    <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
+      <div className="flex items-center gap-2 font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" /> 已写入项目</div>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {createdRequirementId && <ArtifactLink to={`/requirements?id=${createdRequirementId}`} icon={FileText}>查看需求</ArtifactLink>}
+        {createdTestCaseId && <ArtifactLink to={`/test-cases?id=${createdTestCaseId}`} icon={FlaskConical}>查看测试</ArtifactLink>}
+        {plan.value_outcome && <ArtifactLink to={`/value-map?outcome=${encodeURIComponent(plan.value_outcome)}`} icon={Map}>查看价值地图</ArtifactLink>}
+      </div>
+    </div>
+  );
+}
+
+function PlanPreview({ plan }) {
+  if (!plan) {
+    return (
+      <div className="flex min-h-[420px] items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
+        <div>
+          <Rocket className="mx-auto h-10 w-10 text-gray-300" />
+          <h2 className="mt-3 font-semibold text-gray-800">等待生成 SDLC 计划</h2>
+          <p className="mt-1 text-sm text-gray-500">计划会包含 BA 需求树、价值指标、测试建议和落库后的追踪入口。</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="text-xs text-gray-400">价值目标</div><div className="mt-1 font-semibold text-gray-900">{plan.value_outcome}</div></div>
+        <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="text-xs text-gray-400">衡量指标</div><div className="mt-1 font-semibold text-gray-900">{plan.value_metric}</div></div>
+        <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="text-xs text-gray-400">干系人</div><div className="mt-1 font-semibold text-gray-900">{plan.stakeholder}</div></div>
+      </div>
+
+      <div>
+        <h2 className="mb-3 flex items-center gap-2 font-semibold text-gray-900"><GitBranch className="h-4 w-4 text-indigo-500" /> BA 需求树</h2>
+        <div className="space-y-3">
+          {plan.requirements.map((req, index) => <RequirementCard key={`${req.type}-${index}`} req={req} index={index} />)}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-3 flex items-center gap-2 font-semibold text-gray-900"><FlaskConical className="h-4 w-4 text-purple-500" /> 推荐测试用例</h2>
+        <div className="grid gap-3 xl:grid-cols-2">
+          {plan.test_cases.map((test, index) => <TestCaseCard key={`${test.title}-${index}`} test={test} />)}
+        </div>
+      </div>
+    </>
+  );
+}
+
 export default function AISDLC() {
   const [projects, setProjects] = useState(mockProjects);
   const [selectedProjectId, setSelectedProjectId] = useState(mockProjects[0].id);
@@ -134,9 +188,6 @@ export default function AISDLC() {
       setApplying(false);
     }
   };
-
-  const createdRequirementId = plan?.created_requirement_ids?.[0];
-  const createdTestCaseId = plan?.created_test_case_ids?.[0];
 
   return (
     <div className="space-y-6">
@@ -193,50 +244,11 @@ export default function AISDLC() {
             </button>
           </div>
 
-          {plan?.created && (
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-              <div className="flex items-center gap-2 font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" /> 已写入项目</div>
-              <div className="mt-3 flex flex-wrap gap-3">
-                {createdRequirementId && <ArtifactLink to={`/requirements?id=${createdRequirementId}`} icon={FileText}>查看需求</ArtifactLink>}
-                {createdTestCaseId && <ArtifactLink to={`/test-cases?id=${createdTestCaseId}`} icon={FlaskConical}>查看测试</ArtifactLink>}
-                {plan.value_outcome && <ArtifactLink to={`/value-map?outcome=${encodeURIComponent(plan.value_outcome)}`} icon={Map}>查看价值地图</ArtifactLink>}
-              </div>
-            </div>
-          )}
+          <CreatedArtifacts plan={plan} />
         </section>
 
         <section className="space-y-5">
-          {!plan ? (
-            <div className="flex min-h-[420px] items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
-              <div>
-                <Rocket className="mx-auto h-10 w-10 text-gray-300" />
-                <h2 className="mt-3 font-semibold text-gray-800">等待生成 SDLC 计划</h2>
-                <p className="mt-1 text-sm text-gray-500">计划会包含 BA 需求树、价值指标、测试建议和落库后的追踪入口。</p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="grid gap-3 md:grid-cols-3">
-                <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="text-xs text-gray-400">价值目标</div><div className="mt-1 font-semibold text-gray-900">{plan.value_outcome}</div></div>
-                <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="text-xs text-gray-400">衡量指标</div><div className="mt-1 font-semibold text-gray-900">{plan.value_metric}</div></div>
-                <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><div className="text-xs text-gray-400">干系人</div><div className="mt-1 font-semibold text-gray-900">{plan.stakeholder}</div></div>
-              </div>
-
-              <div>
-                <h2 className="mb-3 flex items-center gap-2 font-semibold text-gray-900"><GitBranch className="h-4 w-4 text-indigo-500" /> BA 需求树</h2>
-                <div className="space-y-3">
-                  {plan.requirements.map((req, index) => <RequirementCard key={`${req.type}-${index}`} req={req} index={index} />)}
-                </div>
-              </div>
-
-              <div>
-                <h2 className="mb-3 flex items-center gap-2 font-semibold text-gray-900"><FlaskConical className="h-4 w-4 text-purple-500" /> 推荐测试用例</h2>
-                <div className="grid gap-3 xl:grid-cols-2">
-                  {plan.test_cases.map((test, index) => <TestCaseCard key={`${test.title}-${index}`} test={test} />)}
-                </div>
-              </div>
-            </>
-          )}
+          <PlanPreview plan={plan} />
         </section>
       </div>
     </div>

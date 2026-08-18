@@ -177,6 +177,20 @@ def _action_config(rule: AutomationRule) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _status_target_params(
+    config: dict[str, Any], allowed_statuses: set[str]
+) -> tuple[uuid.UUID, str] | None:
+    """Parse entity_id + target status from config; None when invalid."""
+    try:
+        entity_id = uuid.UUID(str(config.get("entity_id")))
+    except ValueError:
+        return None
+    status = str(config.get("status") or config.get("to_status") or "")
+    if status not in allowed_statuses:
+        return None
+    return entity_id, status
+
+
 async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
     config = _action_config(rule)
     if not config:
@@ -188,14 +202,10 @@ async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
         return None
 
     model, allowed_statuses = target
-    try:
-        entity_id = uuid.UUID(str(config.get("entity_id")))
-    except ValueError:
+    params = _status_target_params(config, allowed_statuses)
+    if params is None:
         return None
-
-    status = str(config.get("status") or config.get("to_status") or "")
-    if status not in allowed_statuses:
-        return None
+    entity_id, status = params
 
     entity = await db.get(model, entity_id)
     if not entity or entity.project_id != rule.project_id:

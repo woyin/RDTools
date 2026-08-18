@@ -153,34 +153,14 @@ export default function Processes() {
 
       <div className="grid grid-cols-[340px_1fr] gap-6">
         <div className="space-y-3">
-          {processes.map((process) => {
-            const methodology = methodologyMeta[process.methodology] || methodologyMeta.hybrid;
-            const status = statusMeta[process.status] || statusMeta.draft;
-            const Icon = methodology.icon;
-            const isActive = selectedProcess?.id === process.id;
-            return (
-              <button
-                key={process.id}
-                onClick={() => setSelectedProcessId(process.id)}
-                className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
-                  isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icon className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span className="font-semibold text-gray-800 truncate">{process.name}</span>
-                  </div>
-                  <span className={`text-xs px-2 py-0.5 rounded-full border ${status.className}`}>{status.label}</span>
-                </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <span className={`text-xs px-2 py-0.5 rounded-full border ${methodology.className}`}>{methodology.label}</span>
-                  <span className="text-xs text-gray-400">{process.stages?.length || 0} 个阶段</span>
-                </div>
-                <p className="mt-3 text-sm text-gray-500 line-clamp-2">{process.description || '暂无流程说明'}</p>
-              </button>
-            );
-          })}
+          {processes.map((process) => (
+            <ProcessListItem
+              key={process.id}
+              process={process}
+              isActive={selectedProcess?.id === process.id}
+              onSelect={() => setSelectedProcessId(process.id)}
+            />
+          ))}
 
           {!processes.length && (
             <div className="bg-white rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
@@ -189,126 +169,173 @@ export default function Processes() {
           )}
         </div>
 
-        <div className="space-y-6">
-          {selectedProcess ? (
-            <>
-              <div className="bg-white rounded-lg border border-gray-100 p-5 shadow-sm">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Workflow className="w-5 h-5 text-indigo-500" />
-                      <h2 className="text-lg font-semibold text-gray-800">{selectedProcess.name}</h2>
-                    </div>
-                    <p className="mt-2 text-sm text-gray-500">{selectedProcess.description || '暂无流程说明'}</p>
-                  </div>
-                  <span className={`text-xs px-2 py-1 rounded-full border ${methodologyMeta[selectedProcess.methodology]?.className || methodologyMeta.hybrid.className}`}>
-                    {methodologyMeta[selectedProcess.methodology]?.label || '混合'}
-                  </span>
-                </div>
-                {selectedProcess.policy && (
-                  <div className="mt-4 rounded-lg bg-gray-50 border border-gray-100 p-3 text-sm text-gray-600">
-                    {selectedProcess.policy}
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-                <div className="p-4 border-b border-gray-100">
-                  <h2 className="font-semibold text-gray-800">阶段流转</h2>
-                  <p className="text-sm text-gray-500 mt-1">每个阶段可以配置入口条件、出口准则和 WIP 限制</p>
-                </div>
-                <div className="p-4 overflow-x-auto">
-                  <div className="flex gap-3 min-w-max">
-                    {(selectedProcess.stages || []).map((stage, index) => (
-                      <div key={stage.id} className="w-56 rounded-lg border border-gray-200 bg-gray-50 p-4">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-gray-400">阶段 {index + 1}</span>
-                          {stage.wip_limit ? <span className="text-xs px-2 py-0.5 rounded-full bg-white text-gray-500">WIP {stage.wip_limit}</span> : null}
-                        </div>
-                        <h3 className="mt-3 font-semibold text-gray-800">{stage.name}</h3>
-                        {stage.description && <p className="mt-2 text-sm text-gray-500">{stage.description}</p>}
-                        <div className="mt-4 space-y-2">
-                          {stage.entry_criteria && (
-                            <div className="text-xs text-gray-500">
-                              <span className="font-medium text-gray-700">入口：</span>{stage.entry_criteria}
-                            </div>
-                          )}
-                          {stage.exit_criteria && (
-                            <div className="flex gap-2 text-xs text-gray-500">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
-                              <span>{stage.exit_criteria}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="bg-white rounded-lg border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500">
-              选择或创建一个研发流程后查看详情
-            </div>
-          )}
-        </div>
+        {selectedProcess ? (
+          <ProcessDetail process={selectedProcess} />
+        ) : (
+          <div className="bg-white rounded-lg border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500">
+            选择或创建一个研发流程后查看详情
+          </div>
+        )}
       </div>
 
       {showTemplateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">使用流程模板</h3>
-              <button onClick={() => setShowTemplateModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        <TemplateModal
+          templateForm={templateForm}
+          setTemplateForm={setTemplateForm}
+          onClose={() => setShowTemplateModal(false)}
+          onSubmit={handleCreateFromTemplate}
+        />
+      )}
+    </div>
+  );
+}
+
+function ProcessListItem({ process, isActive, onSelect }) {
+  const methodology = methodologyMeta[process.methodology] || methodologyMeta.hybrid;
+  const status = statusMeta[process.status] || statusMeta.draft;
+  const Icon = methodology.icon;
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
+        isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Icon className="w-4 h-4 text-indigo-500 shrink-0" />
+          <span className="font-semibold text-gray-800 truncate">{process.name}</span>
+        </div>
+        <span className={`text-xs px-2 py-0.5 rounded-full border ${status.className}`}>{status.label}</span>
+      </div>
+      <div className="mt-3 flex items-center justify-between">
+        <span className={`text-xs px-2 py-0.5 rounded-full border ${methodology.className}`}>{methodology.label}</span>
+        <span className="text-xs text-gray-400">{process.stages?.length || 0} 个阶段</span>
+      </div>
+      <p className="mt-3 text-sm text-gray-500 line-clamp-2">{process.description || '暂无流程说明'}</p>
+    </button>
+  );
+}
+
+function ProcessDetail({ process }) {
+  const methodology = methodologyMeta[process.methodology] || methodologyMeta.hybrid;
+  return (
+    <div className="space-y-6">
+      <div className="bg-white rounded-lg border border-gray-100 p-5 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Workflow className="w-5 h-5 text-indigo-500" />
+              <h2 className="text-lg font-semibold text-gray-800">{process.name}</h2>
             </div>
-            <form onSubmit={handleCreateFromTemplate} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">方法论</label>
-                <select
-                  value={templateForm.methodology}
-                  onChange={(e) => setTemplateForm({ ...templateForm, methodology: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white"
-                >
-                  {Object.entries(methodologyMeta).map(([value, meta]) => (
-                    <option key={value} value={value}>{meta.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">流程名称</label>
-                <input
-                  value={templateForm.name}
-                  onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"
-                  placeholder={`${methodologyMeta[templateForm.methodology].label} 研发流程`}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {Object.entries(methodologyMeta).map(([value, meta]) => {
-                  const Icon = meta.icon;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setTemplateForm({ ...templateForm, methodology: value })}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-3 text-sm ${
-                        templateForm.methodology === value ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      {meta.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowTemplateModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-              </div>
-            </form>
+            <p className="mt-2 text-sm text-gray-500">{process.description || '暂无流程说明'}</p>
+          </div>
+          <span className={`text-xs px-2 py-1 rounded-full border ${methodology.className}`}>{methodology.label}</span>
+        </div>
+        {process.policy && (
+          <div className="mt-4 rounded-lg bg-gray-50 border border-gray-100 p-3 text-sm text-gray-600">
+            {process.policy}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+        <div className="p-4 border-b border-gray-100">
+          <h2 className="font-semibold text-gray-800">阶段流转</h2>
+          <p className="text-sm text-gray-500 mt-1">每个阶段可以配置入口条件、出口准则和 WIP 限制</p>
+        </div>
+        <div className="p-4 overflow-x-auto">
+          <div className="flex gap-3 min-w-max">
+            {(process.stages || []).map((stage, index) => (
+              <ProcessStageCard key={stage.id} stage={stage} index={index} />
+            ))}
           </div>
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
+
+function ProcessStageCard({ stage, index }) {
+  return (
+    <div className="w-56 rounded-lg border border-gray-200 bg-gray-50 p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-gray-400">阶段 {index + 1}</span>
+        {stage.wip_limit ? <span className="text-xs px-2 py-0.5 rounded-full bg-white text-gray-500">WIP {stage.wip_limit}</span> : null}
+      </div>
+      <h3 className="mt-3 font-semibold text-gray-800">{stage.name}</h3>
+      {stage.description && <p className="mt-2 text-sm text-gray-500">{stage.description}</p>}
+      <div className="mt-4 space-y-2">
+        {stage.entry_criteria && (
+          <div className="text-xs text-gray-500">
+            <span className="font-medium text-gray-700">入口：</span>{stage.entry_criteria}
+          </div>
+        )}
+        {stage.exit_criteria && (
+          <div className="flex gap-2 text-xs text-gray-500">
+            <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
+            <span>{stage.exit_criteria}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TemplateModal({ templateForm, setTemplateForm, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">使用流程模板</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">方法论</label>
+            <select
+              value={templateForm.methodology}
+              onChange={(e) => setTemplateForm({ ...templateForm, methodology: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm bg-white"
+            >
+              {Object.entries(methodologyMeta).map(([value, meta]) => (
+                <option key={value} value={value}>{meta.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">流程名称</label>
+            <input
+              value={templateForm.name}
+              onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm"
+              placeholder={`${methodologyMeta[templateForm.methodology].label} 研发流程`}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {Object.entries(methodologyMeta).map(([value, meta]) => {
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setTemplateForm({ ...templateForm, methodology: value })}
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-3 text-sm ${
+                    templateForm.methodology === value ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {meta.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

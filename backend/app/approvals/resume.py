@@ -49,6 +49,18 @@ def _parse_open_pr_args(description: str | None) -> dict:
     return {}
 
 
+def _extract_resume_arguments(approval: ApprovalRequest) -> dict | None:
+    """Return the paused open_pr arguments, or None when unavailable."""
+    payload = approval.payload if hasattr(approval, "payload") else None
+    if isinstance(payload, dict) and isinstance(payload.get("arguments"), dict):
+        arguments = payload["arguments"]
+    else:
+        arguments = _parse_open_pr_args(approval.description)
+    if not isinstance(arguments, dict) or "project_id" not in arguments:
+        return None
+    return arguments
+
+
 async def _mark_failed(
     session: AsyncSession,
     run: AgentRun,
@@ -173,12 +185,8 @@ async def resume_agent_run(
 
         # ADR-0002 decision 2: prefer the structured payload over parsing the
         # description text (kept as fallback for legacy approvals).
-        payload = approval.payload if hasattr(approval, "payload") else None
-        if isinstance(payload, dict) and isinstance(payload.get("arguments"), dict):
-            arguments = payload["arguments"]
-        else:
-            arguments = _parse_open_pr_args(approval.description)
-        if not isinstance(arguments, dict) or "project_id" not in arguments:
+        arguments = _extract_resume_arguments(approval)
+        if arguments is None:
             await _mark_failed(
                 session, run, channel,
                 error_code="unknown",

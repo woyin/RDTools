@@ -235,16 +235,7 @@ class AgentRuntime:
             )
             parsed = self._parse_action(raw)
 
-            step = AgentStep(
-                index=index,
-                thought=parsed.get("thought", ""),
-                tool=parsed.get("action", {}).get("tool") if parsed.get("action") else None,
-                arguments=(
-                    parsed.get("action", {}).get("arguments", {}) or {}
-                    if parsed.get("action")
-                    else {}
-                ),
-            )
+            step = self._step_from_parsed(parsed, index)
 
             # Final answer?
             if parsed.get("final"):
@@ -317,13 +308,27 @@ class AgentRuntime:
                 {
                     "role": "user",
                     "content": (
-                        "工具调用结果 (observation):\n" + (step.observation or step.error or "")
+                        "工具调用结果 (observation):\n" + self._observation_text(step)
                     ),
                 }
             )
 
         # Exhausted step budget.
         yield {"type": "step_budget_exhausted"}
+
+    @staticmethod
+    def _step_from_parsed(parsed: dict[str, Any], index: int) -> AgentStep:
+        action = parsed.get("action") or {}
+        return AgentStep(
+            index=index,
+            thought=parsed.get("thought", ""),
+            tool=action.get("tool"),
+            arguments=action.get("arguments") or {},
+        )
+
+    @staticmethod
+    def _observation_text(step: AgentStep) -> str:
+        return step.observation or step.error or ""
 
     # ------------------------------------------------------------------
     # Internals

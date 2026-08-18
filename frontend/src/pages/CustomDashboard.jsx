@@ -55,27 +55,20 @@ const mockDashboards = [
   { id: 'd1', name: '研发总览', description: '项目整体进度和质量概览', widgets: defaultWidgets },
 ];
 
+const WIDGET_RENDERERS = {
+  burndown: () => <BurndownChart data={mockBurndown} />,
+  burnup: () => <BurnupChart data={mockBurndown.map((d) => ({ date: d.date, total: d.ideal + 5, completed: d.ideal - d.actual }))} />,
+  velocity: () => <VelocityChart data={mockVelocity} />,
+  cumulative_flow: () => <CumulativeFlowChart data={[]} />,
+  defect_trend: () => <DefectTrendChart data={mockDefectTrend} />,
+  defect_distribution: () => <DefectDistributionChart data={mockDistribution} />,
+  number_card: (widget) => <NumberCard title={widget.title} value="12" />,
+  text: (widget) => <div className="text-sm text-gray-600">{widget.config?.text || '自定义文本内容'}</div>,
+};
+
 function renderWidgetContent(widget) {
-  switch (widget.widget_type) {
-    case 'burndown':
-      return <BurndownChart data={mockBurndown} />;
-    case 'burnup':
-      return <BurnupChart data={mockBurndown.map((d) => ({ date: d.date, total: d.ideal + 5, completed: d.ideal - d.actual }))} />;
-    case 'velocity':
-      return <VelocityChart data={mockVelocity} />;
-    case 'cumulative_flow':
-      return <CumulativeFlowChart data={[]} />;
-    case 'defect_trend':
-      return <DefectTrendChart data={mockDefectTrend} />;
-    case 'defect_distribution':
-      return <DefectDistributionChart data={mockDistribution} />;
-    case 'number_card':
-      return <NumberCard title={widget.title} value="12" />;
-    case 'text':
-      return <div className="text-sm text-gray-600">{widget.config?.text || '自定义文本内容'}</div>;
-    default:
-      return <div className="text-sm text-gray-400">未知组件类型</div>;
-  }
+  const render = WIDGET_RENDERERS[widget.widget_type];
+  return render ? render(widget) : <div className="text-sm text-gray-400">未知组件类型</div>;
 }
 
 export default function CustomDashboard() {

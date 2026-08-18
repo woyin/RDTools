@@ -56,6 +56,20 @@ const itemTypeColors = {
   '缺陷': 'bg-red-100 text-red-600',
 };
 
+function itemStatusClass(status) {
+  if (status === '已完成') return 'bg-green-100 text-green-700';
+  if (status === '进行中') return 'bg-blue-100 text-blue-700';
+  if (status === '评审中') return 'bg-yellow-100 text-yellow-700';
+  return 'bg-gray-100 text-gray-600';
+}
+
+function computeProgress(sprint) {
+  const items = sprint.items || [];
+  if (!items.length) return { percent: 0, done: 0, total: 0 };
+  const done = items.filter((i) => i.status === '已完成').length;
+  return { percent: (done / items.length) * 100, done, total: items.length };
+}
+
 export default function Sprints() {
   const [sprints, setSprints] = useState(mockSprints);
   const [selectedSprint, setSelectedSprint] = useState(null);
@@ -109,157 +123,189 @@ export default function Sprints() {
       {viewMode === 'list' ? (
         <div className="space-y-4">
           {sprints.map((sprint) => (
-            <div
+            <SprintListItem
               key={sprint.id}
-              onClick={() => setSelectedSprint(sprint)}
-              className={`bg-white rounded-xl shadow-sm border cursor-pointer transition-all hover:shadow-md ${
-                selectedSprint?.id === sprint.id ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
-              }`}
-            >
-              <div className="p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <Zap className="w-5 h-5 text-indigo-500" />
-                    <h3 className="font-semibold text-gray-800">{sprint.name}</h3>
-                    <span className={`text-xs px-2 py-0.5 rounded-full border ${sprintStatusColors[sprint.status] || 'bg-gray-100 text-gray-600'}`}>
-                      {sprint.status}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-gray-400">
-                    <Calendar className="w-3 h-3" />
-                    {sprint.start_date} ~ {sprint.end_date}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 mb-3">
-                  <Target className="w-4 h-4 text-gray-400" />
-                  <p className="text-sm text-gray-500">{sprint.goal}</p>
-                </div>
-
-                {/* Progress Bar */}
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-indigo-500 rounded-full transition-all"
-                      style={{ width: `${sprint.items?.length ? (sprint.items.filter((i) => i.status === '已完成').length / sprint.items.length) * 100 : 0}%` }}
-                    />
-                  </div>
-                  <span className="text-xs text-gray-400">
-                    {sprint.items?.filter((i) => i.status === '已完成').length || 0}/{sprint.items?.length || 0}
-                  </span>
-                </div>
-              </div>
-
-              {/* Sprint Items Preview */}
-              {selectedSprint?.id === sprint.id && sprint.items?.length > 0 && (
-                <div className="border-t border-gray-100 p-5">
-                  <h4 className="text-sm font-medium text-gray-700 mb-3">工作项</h4>
-                  <div className="space-y-2">
-                    {sprint.items.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <span className={`text-xs px-1.5 py-0.5 rounded ${itemTypeColors[item.type] || 'bg-gray-100 text-gray-600'}`}>{item.type}</span>
-                          <span className="text-sm text-gray-800">{item.title}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-xs text-gray-400">{item.assignee}</span>
-                          <span className={`text-xs px-2 py-0.5 rounded-full ${
-                            item.status === '已完成' ? 'bg-green-100 text-green-700' :
-                            item.status === '进行中' ? 'bg-blue-100 text-blue-700' :
-                            item.status === '评审中' ? 'bg-yellow-100 text-yellow-700' :
-                            'bg-gray-100 text-gray-600'
-                          }`}>{item.status}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              sprint={sprint}
+              isSelected={selectedSprint?.id === sprint.id}
+              onSelect={() => setSelectedSprint(sprint)}
+            />
           ))}
         </div>
       ) : (
-        /* Kanban Board View */
-        <div>
-          {/* Sprint Selector */}
-          <div className="flex items-center gap-3 mb-4">
-            <span className="text-sm font-medium text-gray-600">当前迭代:</span>
-            <select
-              value={activeSprint?.id || ''}
-              onChange={(e) => setSelectedSprint(sprints.find((s) => String(s.id) === e.target.value))}
-              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm outline-none"
-            >
-              {sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-4 gap-4">
-            {boardColumns.map((col) => {
-              const items = activeSprint?.items?.filter((i) => i.status === col.key) || [];
-              return (
-                <div key={col.key} className={`bg-gray-50 rounded-xl p-3 border-t-4 ${col.color}`}>
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-sm font-semibold text-gray-700">{col.label}</h4>
-                    <span className="text-xs bg-white text-gray-400 px-2 py-0.5 rounded-full">{items.length}</span>
-                  </div>
-                  <div className="space-y-2 min-h-[200px]">
-                    {items.map((item) => (
-                      <div key={item.id} className="bg-white rounded-lg p-3 shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className={`text-xs px-1.5 py-0.5 rounded ${itemTypeColors[item.type] || 'bg-gray-100 text-gray-600'}`}>{item.type}</span>
-                        </div>
-                        <p className="text-sm text-gray-800 mb-2">{item.title}</p>
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-gray-400">{item.assignee}</span>
-                          <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center">
-                            <span className="text-xs text-indigo-600">{item.assignee?.[0]}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <BoardView sprints={sprints} activeSprint={activeSprint} setSelectedSprint={setSelectedSprint} />
       )}
 
-      {/* Create Sprint Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建迭代</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">迭代名称</label>
-                <input type="text" value={newSprint.name} onChange={(e) => setNewSprint({ ...newSprint, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" placeholder="如: Sprint 4" required />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">开始日期</label>
-                  <input type="date" value={newSprint.start_date} onChange={(e) => setNewSprint({ ...newSprint, start_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">结束日期</label>
-                  <input type="date" value={newSprint.end_date} onChange={(e) => setNewSprint({ ...newSprint, end_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">迭代目标</label>
-                <textarea value={newSprint.goal} onChange={(e) => setNewSprint({ ...newSprint, goal: e.target.value })} rows={3} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" placeholder="本迭代要达成的目标" />
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowCreateModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-              </div>
-            </form>
+        <CreateSprintModal
+          newSprint={newSprint}
+          setNewSprint={setNewSprint}
+          onClose={() => setShowCreateModal(false)}
+          onSubmit={handleCreate}
+        />
+      )}
+    </div>
+  );
+}
+
+function SprintListItem({ sprint, isSelected, onSelect }) {
+  const progress = computeProgress(sprint);
+  return (
+    <div
+      onClick={onSelect}
+      className={`bg-white rounded-xl shadow-sm border cursor-pointer transition-all hover:shadow-md ${
+        isSelected ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
+      }`}
+    >
+      <div className="p-5">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-3">
+            <Zap className="w-5 h-5 text-indigo-500" />
+            <h3 className="font-semibold text-gray-800">{sprint.name}</h3>
+            <span className={`text-xs px-2 py-0.5 rounded-full border ${sprintStatusColors[sprint.status] || 'bg-gray-100 text-gray-600'}`}>
+              {sprint.status}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 text-xs text-gray-400">
+            <Calendar className="w-3 h-3" />
+            {sprint.start_date} ~ {sprint.end_date}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 mb-3">
+          <Target className="w-4 h-4 text-gray-400" />
+          <p className="text-sm text-gray-500">{sprint.goal}</p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-indigo-500 rounded-full transition-all"
+              style={{ width: `${progress.percent}%` }}
+            />
+          </div>
+          <span className="text-xs text-gray-400">{progress.done}/{progress.total}</span>
+        </div>
+      </div>
+
+      {isSelected && sprint.items?.length > 0 && (
+        <div className="border-t border-gray-100 p-5">
+          <h4 className="text-sm font-medium text-gray-700 mb-3">工作项</h4>
+          <div className="space-y-2">
+            {sprint.items.map((item) => (
+              <SprintItemRow key={item.id} item={item} />
+            ))}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function SprintItemRow({ item }) {
+  return (
+    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+      <div className="flex items-center gap-3">
+        <span className={`text-xs px-1.5 py-0.5 rounded ${itemTypeColors[item.type] || 'bg-gray-100 text-gray-600'}`}>{item.type}</span>
+        <span className="text-sm text-gray-800">{item.title}</span>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-gray-400">{item.assignee}</span>
+        <span className={`text-xs px-2 py-0.5 rounded-full ${itemStatusClass(item.status)}`}>{item.status}</span>
+      </div>
+    </div>
+  );
+}
+
+function BoardView({ sprints, activeSprint, setSelectedSprint }) {
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-4">
+        <span className="text-sm font-medium text-gray-600">当前迭代:</span>
+        <select
+          value={activeSprint?.id || ''}
+          onChange={(e) => setSelectedSprint(sprints.find((s) => String(s.id) === e.target.value))}
+          className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm outline-none"
+        >
+          {sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </div>
+
+      <div className="grid grid-cols-4 gap-4">
+        {boardColumns.map((col) => {
+          const items = activeSprint?.items?.filter((i) => i.status === col.key) || [];
+          return <BoardColumn key={col.key} col={col} items={items} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+function BoardColumn({ col, items }) {
+  return (
+    <div className={`bg-gray-50 rounded-xl p-3 border-t-4 ${col.color}`}>
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="text-sm font-semibold text-gray-700">{col.label}</h4>
+        <span className="text-xs bg-white text-gray-400 px-2 py-0.5 rounded-full">{items.length}</span>
+      </div>
+      <div className="space-y-2 min-h-[200px]">
+        {items.map((item) => (
+          <BoardItemCard key={item.id} item={item} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BoardItemCard({ item }) {
+  return (
+    <div className="bg-white rounded-lg p-3 shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer">
+      <div className="flex items-center gap-2 mb-2">
+        <span className={`text-xs px-1.5 py-0.5 rounded ${itemTypeColors[item.type] || 'bg-gray-100 text-gray-600'}`}>{item.type}</span>
+      </div>
+      <p className="text-sm text-gray-800 mb-2">{item.title}</p>
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-gray-400">{item.assignee}</span>
+        <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center">
+          <span className="text-xs text-indigo-600">{item.assignee?.[0]}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CreateSprintModal({ newSprint, setNewSprint, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建迭代</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">迭代名称</label>
+            <input type="text" value={newSprint.name} onChange={(e) => setNewSprint({ ...newSprint, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" placeholder="如: Sprint 4" required />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">开始日期</label>
+              <input type="date" value={newSprint.start_date} onChange={(e) => setNewSprint({ ...newSprint, start_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">结束日期</label>
+              <input type="date" value={newSprint.end_date} onChange={(e) => setNewSprint({ ...newSprint, end_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">迭代目标</label>
+            <textarea value={newSprint.goal} onChange={(e) => setNewSprint({ ...newSprint, goal: e.target.value })} rows={3} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" placeholder="本迭代要达成的目标" />
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

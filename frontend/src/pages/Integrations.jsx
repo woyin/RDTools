@@ -45,6 +45,14 @@ const mockLogs = [
   { id: 3, status: 'failed', event_type: 'push', url: 'https://ci.example.com/hook', response_code: 500, duration_ms: 3200, created_at: '2024-01-14T16:00:00', error_message: 'Internal Server Error' },
 ];
 
+const WEBHOOK_EVENT_OPTIONS = ['work_item.created', 'work_item.updated', 'work_item.status_changed', 'defect.created', 'release.created', 'sprint.started'];
+
+function eventStatusClass(status) {
+  if (status === 'processed') return 'bg-green-50 text-green-600';
+  if (status === 'sent') return 'bg-blue-50 text-blue-600';
+  return 'bg-gray-50 text-gray-600';
+}
+
 export default function Integrations() {
   const [tab, setTab] = useState('integrations');
   const [integrations, setIntegrations] = useState(mockIntegrations);
@@ -120,6 +128,24 @@ export default function Integrations() {
     setTesting(false);
   };
 
+  const openCreateModal = () => {
+    if (tab === 'webhooks') setShowCreateWebhook(true);
+    else setShowCreateIntegration(true);
+  };
+
+  const renderTab = () => {
+    switch (tab) {
+      case 'webhooks':
+        return <WebhooksTab webhooks={webhooks} onDelete={handleDeleteWebhook} />;
+      case 'events':
+        return <EventsTab events={events} />;
+      case 'logs':
+        return <LogsTab logs={logs} />;
+      default:
+        return <IntegrationsTab integrations={integrations} onSync={handleSync} onDelete={handleDeleteIntegration} />;
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -128,10 +154,7 @@ export default function Integrations() {
           <p className="mt-1 text-sm text-gray-500">管理外部集成、Webhook 和事件通知</p>
         </div>
         <button
-          onClick={() => {
-            if (tab === 'webhooks') setShowCreateWebhook(true);
-            else setShowCreateIntegration(true);
-          }}
+          onClick={openCreateModal}
           className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
         >
           <Plus className="w-4 h-4" />
@@ -155,245 +178,267 @@ export default function Integrations() {
         ))}
       </div>
 
-      {/* Integrations Tab */}
-      {tab === 'integrations' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {integrations.map((integration) => (
-            <IntegrationCard
-              key={integration.id}
-              integration={integration}
-              onSync={handleSync}
-              onDelete={handleDeleteIntegration}
-            />
-          ))}
-          {integrations.length === 0 && (
-            <div className="col-span-3 rounded-lg border border-gray-200 bg-white p-12 text-center">
-              <Link2 className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <p className="text-sm text-gray-500">暂无集成，点击右上角新建</p>
-            </div>
-          )}
-        </div>
-      )}
+      {renderTab()}
 
-      {/* Webhooks Tab */}
-      {tab === 'webhooks' && (
-        <div className="space-y-3">
-          {webhooks.map((wh) => (
-            <div key={wh.id} className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100">
-                    <Webhook className="w-4 h-4 text-indigo-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-800">{wh.name}</h3>
-                    <p className="text-xs text-gray-400 font-mono">{wh.url}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${
-                    wh.status === 'active' ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'
-                  }`}>
-                    {wh.status === 'active' ? '已启用' : '已禁用'}
-                  </span>
-                  <button
-                    onClick={() => handleDeleteWebhook(wh.id)}
-                    className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              {wh.events?.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {wh.events.map((evt) => (
-                    <span key={evt} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{evt}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-          {webhooks.length === 0 && (
-            <div className="rounded-lg border border-gray-200 bg-white p-12 text-center">
-              <Webhook className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <p className="text-sm text-gray-500">暂无 Webhook</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Events Tab */}
-      {tab === 'events' && (
-        <div className="rounded-lg border border-gray-100 bg-white shadow-sm">
-          <div className="divide-y divide-gray-50">
-            {events.map((evt) => (
-              <div key={evt.id} className="flex items-center justify-between px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <Activity className="w-4 h-4 text-indigo-500" />
-                  <div>
-                    <p className="text-sm text-gray-800">{evt.description}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-xs text-gray-400">{evt.event_type}</span>
-                      <span className={`text-xs px-1.5 py-0.5 rounded ${
-                        evt.status === 'processed' ? 'bg-green-50 text-green-600' :
-                        evt.status === 'sent' ? 'bg-blue-50 text-blue-600' :
-                        'bg-gray-50 text-gray-600'
-                      }`}>
-                        {evt.status}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <span className="text-xs text-gray-400">
-                  {new Date(evt.created_at).toLocaleString('zh-CN')}
-                </span>
-              </div>
-            ))}
-            {events.length === 0 && (
-              <div className="py-8 text-center text-sm text-gray-400">暂无事件记录</div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Logs Tab */}
-      {tab === 'logs' && (
-        <div className="rounded-lg border border-gray-100 bg-white shadow-sm p-4">
-          <WebhookLogTable logs={logs} />
-        </div>
-      )}
-
-      {/* Create Integration Modal */}
       {showCreateIntegration && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建集成</h3>
-              <button onClick={() => setShowCreateIntegration(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateIntegration} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">名称</label>
-                <input
-                  value={newIntegration.name}
-                  onChange={(e) => setNewIntegration({ ...newIntegration, name: e.target.value })}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  placeholder="如: GitHub 仓库"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">类型</label>
-                <select
-                  value={newIntegration.type}
-                  onChange={(e) => setNewIntegration({ ...newIntegration, type: e.target.value })}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                >
-                  {INTEGRATION_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowCreateIntegration(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">
-                  取消
-                </button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
-                  创建
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <CreateIntegrationModal
+          newIntegration={newIntegration}
+          setNewIntegration={setNewIntegration}
+          onClose={() => setShowCreateIntegration(false)}
+          onSubmit={handleCreateIntegration}
+        />
       )}
 
-      {/* Create Webhook Modal */}
       {showCreateWebhook && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-gray-800">新建 Webhook</h3>
-              <button onClick={() => setShowCreateWebhook(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateWebhook} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">名称</label>
-                <input
-                  value={newWebhook.name}
-                  onChange={(e) => setNewWebhook({ ...newWebhook, name: e.target.value })}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  placeholder="如: CI/CD 触发"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">URL</label>
-                <input
-                  type="url"
-                  value={newWebhook.url}
-                  onChange={(e) => setNewWebhook({ ...newWebhook, url: e.target.value })}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  placeholder="https://example.com/webhook"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Secret (可选)</label>
-                <input
-                  value={newWebhook.secret}
-                  onChange={(e) => setNewWebhook({ ...newWebhook, secret: e.target.value })}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  placeholder="用于签名验证"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">事件类型</label>
-                <div className="flex flex-wrap gap-2">
-                  {['work_item.created', 'work_item.updated', 'work_item.status_changed', 'defect.created', 'release.created', 'sprint.started'].map((evt) => (
-                    <label key={evt} className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newWebhook.events.includes(evt)}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setNewWebhook({ ...newWebhook, events: [...newWebhook.events, evt] });
-                          } else {
-                            setNewWebhook({ ...newWebhook, events: newWebhook.events.filter((ev) => ev !== evt) });
-                          }
-                        }}
-                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span className="text-xs text-gray-600">{evt}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="flex justify-between pt-2">
-                <button
-                  type="button"
-                  onClick={handleTestWebhook}
-                  disabled={testing || !newWebhook.url}
-                  className="px-4 py-2 text-sm text-indigo-600 hover:bg-indigo-50 rounded-lg disabled:opacity-50"
-                >
-                  测试连接
-                </button>
-                <div className="flex gap-3">
-                  <button type="button" onClick={() => setShowCreateWebhook(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">
-                    取消
-                  </button>
-                  <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
-                    创建
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
+        <CreateWebhookModal
+          newWebhook={newWebhook}
+          setNewWebhook={setNewWebhook}
+          testing={testing}
+          onTest={handleTestWebhook}
+          onClose={() => setShowCreateWebhook(false)}
+          onSubmit={handleCreateWebhook}
+        />
+      )}
+    </div>
+  );
+}
+
+function IntegrationsTab({ integrations, onSync, onDelete }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {integrations.map((integration) => (
+        <IntegrationCard
+          key={integration.id}
+          integration={integration}
+          onSync={onSync}
+          onDelete={onDelete}
+        />
+      ))}
+      {integrations.length === 0 && (
+        <div className="col-span-3 rounded-lg border border-gray-200 bg-white p-12 text-center">
+          <Link2 className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+          <p className="text-sm text-gray-500">暂无集成，点击右上角新建</p>
         </div>
       )}
+    </div>
+  );
+}
+
+function WebhooksTab({ webhooks, onDelete }) {
+  return (
+    <div className="space-y-3">
+      {webhooks.map((wh) => (
+        <div key={wh.id} className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100">
+                <Webhook className="w-4 h-4 text-indigo-600" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-gray-800">{wh.name}</h3>
+                <p className="text-xs text-gray-400 font-mono">{wh.url}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                wh.status === 'active' ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'
+              }`}>
+                {wh.status === 'active' ? '已启用' : '已禁用'}
+              </span>
+              <button
+                onClick={() => onDelete(wh.id)}
+                className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          {wh.events?.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {wh.events.map((evt) => (
+                <span key={evt} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{evt}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {webhooks.length === 0 && (
+        <div className="rounded-lg border border-gray-200 bg-white p-12 text-center">
+          <Webhook className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+          <p className="text-sm text-gray-500">暂无 Webhook</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventsTab({ events }) {
+  return (
+    <div className="rounded-lg border border-gray-100 bg-white shadow-sm">
+      <div className="divide-y divide-gray-50">
+        {events.map((evt) => (
+          <div key={evt.id} className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Activity className="w-4 h-4 text-indigo-500" />
+              <div>
+                <p className="text-sm text-gray-800">{evt.description}</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="text-xs text-gray-400">{evt.event_type}</span>
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${eventStatusClass(evt.status)}`}>{evt.status}</span>
+                </div>
+              </div>
+            </div>
+            <span className="text-xs text-gray-400">
+              {new Date(evt.created_at).toLocaleString('zh-CN')}
+            </span>
+          </div>
+        ))}
+        {events.length === 0 && (
+          <div className="py-8 text-center text-sm text-gray-400">暂无事件记录</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LogsTab({ logs }) {
+  return (
+    <div className="rounded-lg border border-gray-100 bg-white shadow-sm p-4">
+      <WebhookLogTable logs={logs} />
+    </div>
+  );
+}
+
+function CreateIntegrationModal({ newIntegration, setNewIntegration, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建集成</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">名称</label>
+            <input
+              value={newIntegration.name}
+              onChange={(e) => setNewIntegration({ ...newIntegration, name: e.target.value })}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              placeholder="如: GitHub 仓库"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">类型</label>
+            <select
+              value={newIntegration.type}
+              onChange={(e) => setNewIntegration({ ...newIntegration, type: e.target.value })}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+            >
+              {INTEGRATION_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">
+              取消
+            </button>
+            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+              创建
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CreateWebhookModal({ newWebhook, setNewWebhook, testing, onTest, onClose, onSubmit }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold text-gray-800">新建 Webhook</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">名称</label>
+            <input
+              value={newWebhook.name}
+              onChange={(e) => setNewWebhook({ ...newWebhook, name: e.target.value })}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              placeholder="如: CI/CD 触发"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">URL</label>
+            <input
+              type="url"
+              value={newWebhook.url}
+              onChange={(e) => setNewWebhook({ ...newWebhook, url: e.target.value })}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              placeholder="https://example.com/webhook"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Secret (可选)</label>
+            <input
+              value={newWebhook.secret}
+              onChange={(e) => setNewWebhook({ ...newWebhook, secret: e.target.value })}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              placeholder="用于签名验证"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">事件类型</label>
+            <div className="flex flex-wrap gap-2">
+              {WEBHOOK_EVENT_OPTIONS.map((evt) => (
+                <label key={evt} className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newWebhook.events.includes(evt)}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setNewWebhook({ ...newWebhook, events: [...newWebhook.events, evt] });
+                      } else {
+                        setNewWebhook({ ...newWebhook, events: newWebhook.events.filter((ev) => ev !== evt) });
+                      }
+                    }}
+                    className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="text-xs text-gray-600">{evt}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-between pt-2">
+            <button
+              type="button"
+              onClick={onTest}
+              disabled={testing || !newWebhook.url}
+              className="px-4 py-2 text-sm text-indigo-600 hover:bg-indigo-50 rounded-lg disabled:opacity-50"
+            >
+              测试连接
+            </button>
+            <div className="flex gap-3">
+              <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">
+                取消
+              </button>
+              <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                创建
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

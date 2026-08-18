@@ -117,6 +117,139 @@ const pageTitles = {
   '/five-whys': '五问法',
 };
 
+function resolveUser(user, roleLabel) {
+  const displayName = user?.full_name || user?.username || '用户';
+  return {
+    displayName,
+    displayRole: roleLabel || '成员',
+    userInitial: displayName.charAt(0).toUpperCase(),
+    isAdmin: user?.role === 'admin',
+  };
+}
+
+function NavItem({ item, onNavigate }) {
+  return (
+    <NavLink
+      to={item.href}
+      end={item.href === '/'}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+          isActive
+            ? 'bg-indigo-600 text-white'
+            : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+        }`
+      }
+    >
+      <item.icon className="w-5 h-5 shrink-0" />
+      <span className="truncate">{item.name}</span>
+    </NavLink>
+  );
+}
+
+function SidebarNav({ userNav, adminNav, isAdmin, onNavigate }) {
+  return (
+    <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      {userNav.map((item) => (
+        <NavItem key={item.href} item={item} onNavigate={onNavigate} />
+      ))}
+      {isAdmin && adminNav.length > 0 && (
+        <>
+          <div className="pt-4 pb-1 px-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              管理员
+            </p>
+          </div>
+          {adminNav.map((item) => (
+            <NavItem key={item.href} item={item} onNavigate={onNavigate} />
+          ))}
+        </>
+      )}
+    </nav>
+  );
+}
+
+function SidebarFooter({ userInitial, displayName, displayRole, darkMode, setDarkMode, logout }) {
+  return (
+    <div className="border-t border-slate-700 p-4">
+      <div className="flex items-center gap-3 mb-3">
+        <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-white font-medium text-sm">
+          {userInitial}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-medium truncate">{displayName}</p>
+          <p className="text-xs text-slate-400 truncate">{displayRole}</p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button
+          onClick={() => setDarkMode(!darkMode)}
+          className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors"
+          title={darkMode ? '切换到亮色模式' : '切换到深色模式'}
+        >
+          {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+        <button className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors">
+          <Settings className="w-4 h-4" />
+          设置
+        </button>
+        <button
+          onClick={logout}
+          className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors ml-auto"
+        >
+          <LogOut className="w-4 h-4" />
+          退出
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userInitial, setShowHelp }) {
+  return (
+    <header className="h-16 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className="lg:hidden p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+        <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{currentTitle}</h2>
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))}
+          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+        >
+          <Search className="w-4 h-4" />
+          <span className="hidden sm:inline">搜索...</span>
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium text-gray-400 dark:text-gray-500 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded">
+            ⌘K
+          </kbd>
+        </button>
+        <button
+          onClick={() => setShowHelp(true)}
+          className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+          title="键盘快捷键 (?)"
+        >
+          <Keyboard className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => setDarkMode(!darkMode)}
+          className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+          title={darkMode ? '亮色模式' : '深色模式'}
+        >
+          {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+        <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center">
+          <span className="text-sm font-medium text-indigo-600 dark:text-indigo-300">{userInitial}</span>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export default function MainLayout() {
   const location = useLocation();
   const currentTitle = pageTitles[location.pathname] || '工作台';
@@ -141,10 +274,7 @@ export default function MainLayout() {
     }
   }, [darkMode]);
 
-  const displayName = user?.full_name || user?.username || '用户';
-  const displayRole = roleLabel || '成员';
-  const userInitial = displayName.charAt(0).toUpperCase();
-  const isAdmin = user?.role === 'admin';
+  const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
   const userNav = navigation.filter((item) => !item.adminOnly);
   const adminNav = navigation.filter((item) => item.adminOnly);
 
@@ -177,135 +307,13 @@ export default function MainLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {userNav.map((item) => (
-            <NavLink
-              key={item.href}
-              to={item.href}
-              end={item.href === '/'}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`
-              }
-            >
-              <item.icon className="w-5 h-5 shrink-0" />
-              <span className="truncate">{item.name}</span>
-            </NavLink>
-          ))}
-          {isAdmin && adminNav.length > 0 && (
-            <>
-              <div className="pt-4 pb-1 px-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  管理员
-                </p>
-              </div>
-              {adminNav.map((item) => (
-                <NavLink
-                  key={item.href}
-                  to={item.href}
-                  end={item.href === '/'}
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-300 hover:bg-slate-700 hover:text-white'
-                    }`
-                  }
-                >
-                  <item.icon className="w-5 h-5 shrink-0" />
-                  <span className="truncate">{item.name}</span>
-                </NavLink>
-              ))}
-            </>
-          )}
-        </nav>
+        <SidebarNav userNav={userNav} adminNav={adminNav} isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
 
-        <div className="border-t border-slate-700 p-4">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-white font-medium text-sm">
-              {userInitial}
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium truncate">{displayName}</p>
-              <p className="text-xs text-slate-400 truncate">{displayRole}</p>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors"
-              title={darkMode ? '切换到亮色模式' : '切换到深色模式'}
-            >
-              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-            <button className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors">
-              <Settings className="w-4 h-4" />
-              设置
-            </button>
-            <button
-              onClick={logout}
-              className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors ml-auto"
-            >
-              <LogOut className="w-4 h-4" />
-              退出
-            </button>
-          </div>
-        </div>
+        <SidebarFooter userInitial={userInitial} displayName={displayName} displayRole={displayRole} darkMode={darkMode} setDarkMode={setDarkMode} logout={logout} />
       </aside>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-16 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
-          <div className="flex items-center gap-3">
-            {/* Mobile menu button */}
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{currentTitle}</h2>
-          </div>
-          <div className="flex items-center gap-3">
-            {/* Search button (opens command palette) */}
-            <button
-              onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-            >
-              <Search className="w-4 h-4" />
-              <span className="hidden sm:inline">搜索...</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium text-gray-400 dark:text-gray-500 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded">
-                ⌘K
-              </kbd>
-            </button>
-
-            {/* Keyboard shortcuts help */}
-            <button
-              onClick={() => setShowHelp(true)}
-              className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-              title="键盘快捷键 (?)"
-            >
-              <Keyboard className="w-4 h-4" />
-            </button>
-
-            {/* Dark mode toggle */}
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-              title={darkMode ? '亮色模式' : '深色模式'}
-            >
-              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center">
-              <span className="text-sm font-medium text-indigo-600 dark:text-indigo-300">{userInitial}</span>
-            </div>
-          </div>
-        </header>
+        <HeaderBar currentTitle={currentTitle} setSidebarOpen={setSidebarOpen} darkMode={darkMode} setDarkMode={setDarkMode} userInitial={userInitial} setShowHelp={setShowHelp} />
 
         <main className="flex-1 overflow-auto p-4 sm:p-6">
           <Outlet />

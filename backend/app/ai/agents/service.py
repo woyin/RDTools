@@ -64,6 +64,17 @@ def _event_payload(event: dict[str, object]) -> dict[str, object]:
     return {"type": etype}
 
 
+def _classify_step_event(event: dict[str, object]) -> tuple[str, str]:
+    """Classify a runtime event; returns (category, final_observation)."""
+    etype = event.get("type")
+    step = event.get("step")
+    if etype == "step" and event.get("final") and isinstance(step, AgentStep):
+        return "final", step.observation or ""
+    if etype == "step_budget_exhausted":
+        return "exhausted", ""
+    return "step", ""
+
+
 class AgentService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -131,15 +142,13 @@ class AgentService:
             async for event in runtime.run_events(
                 goal=goal, context=context, on_step=_persist
             ):
-                etype = event.get("type")
                 # Broadcast a JSON-safe copy to SSE subscribers.
-                payload = _event_payload(event)
-                await event_service.broadcast(channel, payload)
-                event_step = event.get("step")
-                if etype == "step" and event.get("final") and isinstance(event_step, AgentStep):
-                    final_answer = event_step.observation or ""
+                await event_service.broadcast(channel, _event_payload(event))
+                category, observation = _classify_step_event(event)
+                if category == "final":
+                    final_answer = observation
                     final_status = ModelStatus.completed
-                elif etype == "step_budget_exhausted":
+                elif category == "exhausted":
                     final_status = ModelStatus.failed
                     final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value
@@ -386,15 +395,11 @@ class AgentService:
                 goal=goal, context=context, on_step=_persist
             ):
                 await event_service.broadcast(channel, _event_payload(event))
-                event_step = event.get("step")
-                if (
-                    event.get("type") == "step"
-                    and event.get("final")
-                    and isinstance(event_step, AgentStep)
-                ):
-                    final_answer = event_step.observation or ""
+                category, observation = _classify_step_event(event)
+                if category == "final":
+                    final_answer = observation
                     final_status = ModelStatus.completed
-                elif event.get("type") == "step_budget_exhausted":
+                elif category == "exhausted":
                     final_status = ModelStatus.failed
                     final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value

@@ -37,6 +37,8 @@ export function createCrudRouter(cfg: CrudConfig, createSchema: z.ZodObject<any>
   router.use('*', authMiddleware);
   const orderBy = cfg.orderBy ?? 'created_at DESC';
   const upSchema = updateSchema ?? createSchema.partial();
+  const extraSelect = cfg.listJoin ? ', ' + cfg.listJoin.select : '';
+  const extraJoin = cfg.listJoin?.join ?? '';
 
   // LIST
   router.get('/', async (c) => {
@@ -49,8 +51,8 @@ export function createCrudRouter(cfg: CrudConfig, createSchema: z.ZodObject<any>
       if (val) { conditions.push(`${cfg.table}.${f} = ?`); params.push(val); }
     }
     const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
-    const sql = `SELECT ${cfg.table}.* ${cfg.listJoin ? ', ' + cfg.listJoin.select : ''}
-      FROM ${cfg.table}${cfg.listJoin?.join ?? ''} ${where}
+    const sql = `SELECT ${cfg.table}.* ${extraSelect}
+      FROM ${cfg.table}${extraJoin} ${where}
       ORDER BY ${cfg.table}.${orderBy} LIMIT ?`;
     params.push(limit);
     const { results } = await db.prepare(sql).bind(...params).all();

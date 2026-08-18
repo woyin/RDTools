@@ -87,6 +87,41 @@ const mockResponses = {
   chat: '你好！我是RDTools AI助手。我可以帮助你进行需求分析、需求拆分、生成测试用例等工作。请问有什么可以帮到你的吗？',
 };
 
+const ACTION_API_CALLS = {
+  clarify: (text) => aiApi.clarify({ requirement_text: text }),
+  split: (text) => aiApi.split({ requirement_text: text, requirement_type: 'functional' }),
+  test: (text) => aiApi.generateTestCases({ requirement_text: text, test_type: 'functional' }),
+};
+
+function findRequirement(selectedRequirement) {
+  return mockRequirements.find((r) => String(r.id) === String(selectedRequirement));
+}
+
+function buildRequirementText(content, actionType, selectedRequirement) {
+  if (actionType && actionType !== 'chat') {
+    const record = findRequirement(selectedRequirement);
+    return `${record?.title || content}\n${record?.description || ''}`.trim();
+  }
+  return content;
+}
+
+function extractContent(res) {
+  return res.data?.content || res.data?.suggestions || res.data?.generated_cases || res.data;
+}
+
+function assistantMessage(content) {
+  const text = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+  return { role: 'assistant', content: text, timestamp: new Date().toLocaleTimeString() };
+}
+
+async function callAi(actionType, requirementText, messages, userMsg) {
+  if (actionType && actionType !== 'chat' && ACTION_API_CALLS[actionType]) {
+    return ACTION_API_CALLS[actionType](requirementText);
+  }
+  const nextMessages = [...messages, userMsg].map(({ role, content }) => ({ role, content }));
+  return aiApi.chat({ messages: nextMessages });
+}
+
 export default function AIAssistant() {
   const [messages, setMessages] = useState([
     { role: 'assistant', content: '你好！我是RDTools AI助手 🤖\n\n我可以帮助你:\n- 📋 分析和澄清需求\n- ✂️ 拆分大需求为子任务\n- 🧪 自动生成测试用例\n- 💬 解答研发流程问题\n\n请选择下方快捷操作或直接输入你的问题。', timestamp: new Date().toLocaleTimeString() },
@@ -113,35 +148,19 @@ export default function AIAssistant() {
     setLoading(true);
 
     try {
-      let res;
-      const selectedRequirementRecord = mockRequirements.find((r) => String(r.id) === String(selectedRequirement));
-      const requirementText = actionType && actionType !== 'chat'
-        ? `${selectedRequirementRecord?.title || content}\n${selectedRequirementRecord?.description || ''}`.trim()
-        : content;
-
-      if (actionType === 'clarify') {
-        res = await aiApi.clarify({ requirement_text: requirementText });
-      } else if (actionType === 'split') {
-        res = await aiApi.split({ requirement_text: requirementText, requirement_type: 'functional' });
-      } else if (actionType === 'test') {
-        res = await aiApi.generateTestCases({ requirement_text: requirementText, test_type: 'functional' });
-      } else {
-        const nextMessages = [...messages, userMsg].map(({ role, content: messageContent }) => ({ role, content: messageContent }));
-        res = await aiApi.chat({ messages: nextMessages });
-      }
-
-      const responseContent = res.data?.content || res.data?.suggestions || res.data?.generated_cases || res.data;
-      setMessages((prev) => [...prev, { role: 'assistant', content: typeof responseContent === 'string' ? responseContent : JSON.stringify(responseContent, null, 2), timestamp: new Date().toLocaleTimeString() }]);
+      const requirementText = buildRequirementText(content, actionType, selectedRequirement);
+      const res = await callAi(actionType, requirementText, messages, userMsg);
+      setMessages((prev) => [...prev, assistantMessage(extractContent(res))]);
     } catch {
       const fallback = actionType && mockResponses[actionType] ? mockResponses[actionType] : mockResponses.chat;
-      setMessages((prev) => [...prev, { role: 'assistant', content: fallback, timestamp: new Date().toLocaleTimeString() }]);
+      setMessages((prev) => [...prev, assistantMessage(fallback)]);
     } finally {
       setLoading(false);
     }
   };
 
   const handleQuickAction = (action) => {
-    const req = mockRequirements.find((r) => String(r.id) === String(selectedRequirement));
+    const req = findRequirement(selectedRequirement);
     const actionMessages = {
       clarify: `请帮我澄清需求: ${req?.title || '用户注册功能'}`,
       split: `请帮我拆分需求: ${req?.title || '用户注册功能'}`,

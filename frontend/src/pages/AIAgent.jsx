@@ -26,6 +26,61 @@ const ERROR_CODE_GUIDE = {
   unknown: '未知错误，请查看服务端日志。',
 };
 
+function errorMessage(e, fallback) {
+  return e.response?.data?.detail || e.message || fallback;
+}
+
+function updateRunStatus(setSelected, run, status, extra = {}) {
+  setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status, ...extra } : cur));
+}
+
+function closeEventSource(setActiveStream, es) {
+  es.close();
+  setActiveStream(null);
+}
+
+function handleStepEvent(payload, setLiveSteps) {
+  if (payload.step) setLiveSteps((prev) => [...prev, payload.step]);
+}
+
+function handleStatusEvent(payload, run, es, setSelected, setActiveStream) {
+  updateRunStatus(setSelected, run, payload.status);
+  if (TERMINAL_STATUSES.has(payload.status)) closeEventSource(setActiveStream, es);
+}
+
+function handleDoneEvent(payload, run, es, setSelected, setActiveStream, startPolling) {
+  if (payload.status) updateRunStatus(setSelected, run, payload.status);
+  closeEventSource(setActiveStream, es);
+  if (payload.status === 'awaiting_approval') startPolling(run);
+}
+
+function handleErrorEvent(payload, run, es, setSelected, setActiveStream) {
+  updateRunStatus(setSelected, run, 'failed', {
+    answer: payload.message || '',
+    error_code: payload.error_code || 'unknown',
+  });
+  closeEventSource(setActiveStream, es);
+}
+
+function dispatchStreamEvent(payload, run, es, setLiveSteps, setSelected, setActiveStream, startPolling) {
+  const evt = payload.event || payload.type;
+  if (evt === 'step' && payload.step) {
+    handleStepEvent(payload, setLiveSteps);
+    return;
+  }
+  if (evt === 'status' || evt === 'run.status') {
+    handleStatusEvent(payload, run, es, setSelected, setActiveStream);
+    return;
+  }
+  if (evt === 'done' || evt === 'terminal') {
+    handleDoneEvent(payload, run, es, setSelected, setActiveStream, startPolling);
+    return;
+  }
+  if (evt === 'error') {
+    handleErrorEvent(payload, run, es, setSelected, setActiveStream);
+  }
+}
+
 export default function AIAgent() {
   const [goal, setGoal] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -54,7 +109,6 @@ export default function AIAgent() {
 
   useEffect(() => { loadProjects(); loadRuns(); }, [loadProjects, loadRuns]);
 
-  // 关闭活跃 SSE 流
   const closeStream = useCallback(() => {
     setActiveStream((s) => {
       if (s) s.close();
@@ -62,16 +116,10 @@ export default function AIAgent() {
     });
   }, []);
 
-  // Stop the approval-state poller if one is active.
   const stopPolling = useCallback(() => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
   }, []);
 
-  // When a run pauses at awaiting_approval, the SSE stream closes (the
-  // background task returned). If the user approves the run elsewhere (the
-  // Approvals page), resume events broadcast to an empty channel. This
-  // lightweight poller catches that transition so the AIAgent page reflects
-  // the resumed -> completed/failed outcome without a manual refresh.
   const startPolling = useCallback((run) => {
     stopPolling();
     pollRef.current = setInterval(async () => {
@@ -79,7 +127,6 @@ export default function AIAgent() {
         const res = await agentApi.get(run.id);
         const updated = res.data;
         if (!updated) return;
-        // Stop once the run leaves awaiting_approval (resumed or terminal).
         if (updated.status !== 'awaiting_approval') {
           setSelected(updated);
           setLiveSteps(updated.steps || []);
@@ -89,7 +136,6 @@ export default function AIAgent() {
     }, 4000);
   }, [stopPolling]);
 
-  // 订阅运行事件的 SSE 流，增量更新 liveSteps
   const subscribeRun = useCallback((run) => {
     closeStream();
     const token = localStorage.getItem('token') || '';
@@ -99,36 +145,7 @@ export default function AIAgent() {
     es.onmessage = (ev) => {
       try {
         const payload = JSON.parse(ev.data);
-        const evt = payload.event || payload.type;
-        if (evt === 'step' && payload.step) {
-          setLiveSteps((prev) => [...prev, payload.step]);
-        } else if (evt === 'status' || evt === 'run.status') {
-          setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: payload.status } : cur));
-          if (TERMINAL_STATUSES.has(payload.status)) {
-            es.close();
-            setActiveStream(null);
-          }
-        } else if (evt === 'done' || evt === 'terminal') {
-          if (payload.status) {
-            setSelected((cur) => (cur && cur.id === run.id ? { ...cur, status: payload.status } : cur));
-          }
-          es.close();
-          setActiveStream(null);
-          // If the run paused for approval, start polling so we catch the
-          // resume outcome after the user approves on the Approvals page.
-          if (payload.status === 'awaiting_approval') {
-            startPolling(run);
-          }
-        } else if (evt === 'error') {
-          setSelected((cur) => (cur && cur.id === run.id ? {
-            ...cur,
-            status: 'failed',
-            answer: payload.message || '',
-            error_code: payload.error_code || 'unknown',
-          } : cur));
-          es.close();
-          setActiveStream(null);
-        }
+        dispatchStreamEvent(payload, run, es, setLiveSteps, setSelected, setActiveStream, startPolling);
       } catch { /* ignore */ }
     };
     es.onerror = () => {
@@ -137,9 +154,7 @@ export default function AIAgent() {
     };
   }, [closeStream, startPolling]);
 
-  // 卸载时关闭流 + 停止轮询
   useEffect(() => () => { closeStream(); stopPolling(); }, [closeStream, stopPolling]);
-
 
   const handleRun = async () => {
     if (!goal.trim()) { setError('请输入 Agent 目标'); return; }
@@ -156,7 +171,7 @@ export default function AIAgent() {
       }
       await loadRuns();
     } catch (e) {
-      setError(e.response?.data?.detail || e.message || 'Agent 运行失败');
+      setError(errorMessage(e, 'Agent 运行失败'));
     } finally {
       setRunning(false);
     }
@@ -188,7 +203,6 @@ export default function AIAgent() {
         </div>
       </div>
 
-      {/* Composer */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">Agent 目标</label>
@@ -233,7 +247,6 @@ export default function AIAgent() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Run detail */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
           <h2 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
             <ListChecks size={16} /> 执行详情
@@ -256,7 +269,6 @@ export default function AIAgent() {
           )}
         </div>
 
-        {/* Run history */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
           <h2 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
             <Clock size={16} /> 历史运行
@@ -295,59 +307,84 @@ export default function AIAgent() {
 }
 
 function RunDetail({ run, steps, streaming }) {
-  const meta = STATUS_META[run.status] || STATUS_META.running;
-  const Icon = meta.icon;
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${meta.color}`}>
-          <Icon size={12} className={meta.spin ? 'animate-spin' : ''} /> {meta.label}
-        </span>
-        <span className="text-xs text-gray-400">{(steps && steps.length > 0 ? steps.length : (run.step_count || 0))} 步{streaming ? " · 直播中" : ""}</span>
-      </div>
+      <RunMetaBadge run={run} steps={steps} streaming={streaming} />
       <div>
         <div className="text-xs text-gray-400 mb-1">目标</div>
         <div className="text-sm text-gray-800 bg-gray-50 rounded-lg p-2.5">{run.goal}</div>
       </div>
-      {((steps && steps.length > 0) || (run.steps && run.steps.length > 0)) && (() => {
-        const shownSteps = (steps && steps.length > 0) ? steps : run.steps;
-        return (
-        <div>
-          <div className="text-xs text-gray-400 mb-2">执行步骤</div>
-          <ol className="space-y-2">
-            {shownSteps.map((s, i) => (
-              <li key={i} className="border border-gray-100 rounded-lg p-2.5">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center">{s.index ?? i + 1}</span>
-                  {s.tool ? (
-                    <code className="text-xs px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded">{s.tool}</code>
-                  ) : (
-                    <span className="text-xs text-gray-400">最终回答</span>
-                  )}
-                  {s.error && <span className="text-xs text-red-500">⚠ {s.error}</span>}
-                </div>
-                {s.thought && <div className="text-xs text-gray-500 ml-7">💭 {s.thought}</div>}
-                {s.observation && (
-                  <pre className="mt-1.5 ml-7 text-xs text-gray-600 bg-gray-50 rounded p-2 overflow-x-auto max-h-40 whitespace-pre-wrap break-words">
-                    {s.observation}
-                  </pre>
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
-      );
-      })()}
+      <StepList steps={steps} run={run} />
+      <AnswerBlock run={run} />
+    </div>
+  );
+}
+
+function RunMetaBadge({ run, steps, streaming }) {
+  const meta = STATUS_META[run.status] || STATUS_META.running;
+  const Icon = meta.icon;
+  const count = steps && steps.length > 0 ? steps.length : (run.step_count || 0);
+  return (
+    <div className="flex items-center gap-2">
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${meta.color}`}>
+        <Icon size={12} className={meta.spin ? 'animate-spin' : ''} /> {meta.label}
+      </span>
+      <span className="text-xs text-gray-400">{count} 步{streaming ? " · 直播中" : ""}</span>
+    </div>
+  );
+}
+
+function StepList({ steps, run }) {
+  const hasLive = steps && steps.length > 0;
+  const hasStored = run.steps && run.steps.length > 0;
+  if (!hasLive && !hasStored) return null;
+  const shownSteps = hasLive ? steps : run.steps;
+  return (
+    <div>
+      <div className="text-xs text-gray-400 mb-2">执行步骤</div>
+      <ol className="space-y-2">
+        {shownSteps.map((s, i) => <StepItem key={i} s={s} i={i} />)}
+      </ol>
+    </div>
+  );
+}
+
+function StepItem({ s, i }) {
+  return (
+    <li className="border border-gray-100 rounded-lg p-2.5">
+      <div className="flex items-center gap-2 mb-1">
+        <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center">{s.index ?? i + 1}</span>
+        {s.tool ? (
+          <code className="text-xs px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded">{s.tool}</code>
+        ) : (
+          <span className="text-xs text-gray-400">最终回答</span>
+        )}
+        {s.error && <span className="text-xs text-red-500">⚠ {s.error}</span>}
+      </div>
+      {s.thought && <div className="text-xs text-gray-500 ml-7">💭 {s.thought}</div>}
+      {s.observation && (
+        <pre className="mt-1.5 ml-7 text-xs text-gray-600 bg-gray-50 rounded p-2 overflow-x-auto max-h-40 whitespace-pre-wrap break-words">
+          {s.observation}
+        </pre>
+      )}
+    </li>
+  );
+}
+
+function AnswerBlock({ run }) {
+  const errorGuide = run.error_code ? ERROR_CODE_GUIDE[run.error_code] : null;
+  return (
+    <>
       {run.answer && (
         <div>
           <div className="text-xs text-gray-400 mb-1">最终结果</div>
           <div className={`text-sm border rounded-lg p-3 whitespace-pre-wrap ${run.status === 'failed' ? 'text-red-800 bg-red-50 border-red-100' : 'text-gray-800 bg-green-50 border-green-100'}`}>{run.answer}</div>
         </div>
       )}
-      {run.status === 'failed' && run.error_code && ERROR_CODE_GUIDE[run.error_code] && (
+      {run.status === 'failed' && errorGuide && (
         <div className="flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span><span className="font-semibold">{run.error_code}：</span>{ERROR_CODE_GUIDE[run.error_code]}</span>
+          <span><span className="font-semibold">{run.error_code}：</span>{errorGuide}</span>
         </div>
       )}
       {run.approval_request_id && (
@@ -355,6 +392,6 @@ function RunDetail({ run, steps, streaming }) {
           ⏸ 该运行已暂停并创建审批请求（{run.approval_request_id}），请在「审批」页面处理。
         </div>
       )}
-    </div>
+    </>
   );
 }

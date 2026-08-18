@@ -132,20 +132,22 @@ export const rateLimiter = new RateLimiter();
  * For 'ip' scope: uses CF-Connecting-IP header or falls back to a hash.
  * For 'user' scope: uses the Authorization token prefix.
  */
+function userRateLimitKey(request: Request, userId?: string): string | null {
+  if (userId) return `user:${userId}`;
+  // Fall back to token prefix if no user ID available
+  const auth = request.headers.get('Authorization') ?? '';
+  if (auth.startsWith('Bearer ')) return `token:${auth.slice(7, 40)}`;
+  return null;
+}
+
 export function extractRateLimitKey(
   request: Request,
   scope: 'ip' | 'user',
   userId?: string,
 ): string {
-  if (scope === 'user' && userId) {
-    return `user:${userId}`;
-  }
   if (scope === 'user') {
-    // Fall back to token prefix if no user ID available
-    const auth = request.headers.get('Authorization') ?? '';
-    if (auth.startsWith('Bearer ')) {
-      return `token:${auth.slice(7, 40)}`;
-    }
+    const key = userRateLimitKey(request, userId);
+    if (key) return key;
   }
   // IP-based key
   const ip = request.headers.get('CF-Connecting-IP')

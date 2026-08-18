@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  AlertTriangle, BarChart3, Clock, Columns, Filter,
+  AlertTriangle, BarChart3, Clock, Columns,
   GripVertical, LayoutGrid, LineChart, Plus, RefreshCw,
-  Settings, X, AlertCircle, CheckCircle2, ArrowRight,
+  AlertCircle, CheckCircle2,
   TrendingUp, Zap,
 } from 'lucide-react';
 import { projectsApi } from '../api/client';
@@ -10,6 +10,11 @@ import api from '../api/client';
 
 const PRIORITY_BADGE = { critical: 'bg-red-100 text-red-700', high: 'bg-orange-100 text-orange-700', medium: 'bg-blue-100 text-blue-700', low: 'bg-gray-100 text-gray-600' };
 const PRIORITY_LABEL = { critical: 'P0', high: 'P1', medium: 'P2', low: 'P3' };
+
+const TABS = [
+  { key: 'board', label: '看板', icon: Columns },
+  { key: 'metrics', label: '精益指标', icon: LineChart },
+];
 
 export default function LeanKanban() {
   const [projects, setProjects] = useState([]);
@@ -87,9 +92,7 @@ export default function LeanKanban() {
     setMoveMenuId(null);
   };
 
-  const columns = boardData?.columns || [];
-  const swimlanes = boardData?.swimlanes || [];
-  const items = boardData?.items || [];
+  const { columns = [], swimlanes = [], items = [] } = boardData || {};
 
   const getItemsForColumn = (col, swimlane) => {
     let filtered = items.filter(it => it.status === col.status_key);
@@ -102,33 +105,19 @@ export default function LeanKanban() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <LayoutGrid className="w-6 h-6 text-indigo-600" />
-          <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">精益看板</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <select value={selectedProjectId} onChange={e => setSelectedProjectId(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
-            <option value="">选择项目</option>
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <select value={activeBoard || ''} onChange={e => setActiveBoard(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
-            <option value="">选择看板</option>
-            {boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
-          <button onClick={() => setShowCreateBoard(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
-            <Plus className="w-4 h-4" /> 新建看板
-          </button>
-          <button onClick={() => { loadBoardData(); loadMetrics(); }} className="p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"><RefreshCw className="w-4 h-4" /></button>
-        </div>
-      </div>
+      <HeaderControls
+        projects={projects}
+        boards={boards}
+        selectedProjectId={selectedProjectId}
+        activeBoard={activeBoard}
+        onSelectProject={setSelectedProjectId}
+        onSelectBoard={setActiveBoard}
+        onCreateBoard={() => setShowCreateBoard(true)}
+        onRefresh={() => { loadBoardData(); loadMetrics(); }}
+      />
 
-      {/* Tabs */}
       <div className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1">
-        {[
-          { key: 'board', label: '看板', icon: Columns },
-          { key: 'metrics', label: '精益指标', icon: LineChart },
-        ].map(tab => (
+        {TABS.map(tab => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === tab.key ? 'bg-white dark:bg-gray-700 text-indigo-600 shadow-sm' : 'text-gray-600 dark:text-gray-400'}`}>
             <tab.icon className="w-4 h-4" />{tab.label}
           </button>
@@ -141,37 +130,71 @@ export default function LeanKanban() {
           <p>{selectedProjectId ? '请选择或创建看板' : '请选择项目'}</p>
         </div>
       ) : activeTab === 'board' ? (
-        /* Kanban Board View */
-        <div className={swimlanes.length > 0 ? 'space-y-4' : ''}>
-          {swimlanes.length > 0 ? (
-            swimlanes.map(sl => (
-              <div key={sl.id} className="space-y-2">
-                <div className="flex items-center gap-2 px-2">
-                  <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: sl.color || '#6366f1' }} />
-                  <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">{sl.name}</h3>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {columns.map(col => (
-                    <KanbanColumn
-                      key={col.id}
-                      column={col}
-                      items={getItemsForColumn(col, sl)}
-                      onMoveCard={handleMoveCard}
-                      moveMenuId={moveMenuId}
-                      setMoveMenuId={setMoveMenuId}
-                      columns={columns}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))
-          ) : (
+        <BoardView
+          columns={columns}
+          swimlanes={swimlanes}
+          getItemsForColumn={getItemsForColumn}
+          handleMoveCard={handleMoveCard}
+          moveMenuId={moveMenuId}
+          setMoveMenuId={setMoveMenuId}
+        />
+      ) : (
+        <MetricsView metrics={metrics} columns={columns} />
+      )}
+
+      {showCreateBoard && (
+        <CreateBoardModal
+          newBoardName={newBoardName}
+          setNewBoardName={setNewBoardName}
+          onClose={() => setShowCreateBoard(false)}
+          onCreate={handleCreateBoard}
+        />
+      )}
+    </div>
+  );
+}
+
+function HeaderControls({ projects, boards, selectedProjectId, activeBoard, onSelectProject, onSelectBoard, onCreateBoard, onRefresh }) {
+  return (
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <LayoutGrid className="w-6 h-6 text-indigo-600" />
+        <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">精益看板</h1>
+      </div>
+      <div className="flex items-center gap-2">
+        <select value={selectedProjectId} onChange={e => onSelectProject(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
+          <option value="">选择项目</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select value={activeBoard || ''} onChange={e => onSelectBoard(e.target.value)} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-200">
+          <option value="">选择看板</option>
+          {boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+        <button onClick={onCreateBoard} className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+          <Plus className="w-4 h-4" /> 新建看板
+        </button>
+        <button onClick={onRefresh} className="p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"><RefreshCw className="w-4 h-4" /></button>
+      </div>
+    </div>
+  );
+}
+
+function BoardView({ columns, swimlanes, getItemsForColumn, handleMoveCard, moveMenuId, setMoveMenuId }) {
+  if (swimlanes.length > 0) {
+    return (
+      <div className="space-y-4">
+        {swimlanes.map(sl => (
+          <div key={sl.id} className="space-y-2">
+            <div className="flex items-center gap-2 px-2">
+              <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: sl.color || '#6366f1' }} />
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">{sl.name}</h3>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {columns.map(col => (
                 <KanbanColumn
                   key={col.id}
                   column={col}
-                  items={getItemsForColumn(col, null)}
+                  items={getItemsForColumn(col, sl)}
                   onMoveCard={handleMoveCard}
                   moveMenuId={moveMenuId}
                   setMoveMenuId={setMoveMenuId}
@@ -179,88 +202,123 @@ export default function LeanKanban() {
                 />
               ))}
             </div>
-          )}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {columns.map(col => (
+        <KanbanColumn
+          key={col.id}
+          column={col}
+          items={getItemsForColumn(col, null)}
+          onMoveCard={handleMoveCard}
+          moveMenuId={moveMenuId}
+          setMoveMenuId={setMoveMenuId}
+          columns={columns}
+        />
+      ))}
+    </div>
+  );
+}
+
+function MetricsView({ metrics, columns }) {
+  return (
+    <div className="space-y-6">
+      <MetricCards metrics={metrics} />
+      <CycleTimeDistribution distribution={metrics?.cycle_time_distribution} />
+      <CfdTable cfdData={metrics?.cfd_data} columns={columns} />
+    </div>
+  );
+}
+
+function MetricCards({ metrics }) {
+  const cards = [
+    { label: '平均周期时间', value: metrics?.avg_cycle_time_days ? `${metrics.avg_cycle_time_days}天` : '-', icon: Clock, color: 'text-blue-600 bg-blue-50' },
+    { label: '平均前置时间', value: metrics?.avg_lead_time_days ? `${metrics.avg_lead_time_days}天` : '-', icon: TrendingUp, color: 'text-emerald-600 bg-emerald-50' },
+    { label: '吞吐量(完成)', value: metrics?.throughput_items ?? '-', icon: Zap, color: 'text-amber-600 bg-amber-50' },
+    { label: '总移动次数', value: metrics?.total_moves ?? '-', icon: BarChart3, color: 'text-purple-600 bg-purple-50' },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {cards.map(m => (
+        <div key={m.label} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+          <div className={`inline-flex p-2 rounded-lg ${m.color} mb-2`}><m.icon className="w-5 h-5" /></div>
+          <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">{m.value}</div>
+          <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{m.label}</div>
         </div>
-      ) : (
-        /* Lean Metrics View */
-        <div className="space-y-6">
-          {/* Key metrics cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {[
-              { label: '平均周期时间', value: metrics?.avg_cycle_time_days ? `${metrics.avg_cycle_time_days}天` : '-', icon: Clock, color: 'text-blue-600 bg-blue-50' },
-              { label: '平均前置时间', value: metrics?.avg_lead_time_days ? `${metrics.avg_lead_time_days}天` : '-', icon: TrendingUp, color: 'text-emerald-600 bg-emerald-50' },
-              { label: '吞吐量(完成)', value: metrics?.throughput_items ?? '-', icon: Zap, color: 'text-amber-600 bg-amber-50' },
-              { label: '总移动次数', value: metrics?.total_moves ?? '-', icon: BarChart3, color: 'text-purple-600 bg-purple-50' },
-            ].map(m => (
-              <div key={m.label} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-                <div className={`inline-flex p-2 rounded-lg ${m.color} mb-2`}><m.icon className="w-5 h-5" /></div>
-                <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">{m.value}</div>
-                <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{m.label}</div>
-              </div>
+      ))}
+    </div>
+  );
+}
+
+function CycleTimeDistribution({ distribution }) {
+  if (!distribution?.length) return null;
+
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">周期时间分布</h3>
+      <div className="flex items-end gap-1 h-32">
+        {distribution.map((ct, i) => {
+          const max = Math.max(...distribution);
+          const height = max > 0 ? (ct / max) * 100 : 0;
+          return <div key={i} className="flex-1 bg-indigo-400 rounded-t-sm" style={{ height: `${height}%` }} title={`${ct}天`} />;
+        })}
+      </div>
+      <div className="flex justify-between mt-1">
+        <span className="text-xs text-gray-400">快</span>
+        <span className="text-xs text-gray-400">慢</span>
+      </div>
+    </div>
+  );
+}
+
+function CfdTable({ cfdData, columns }) {
+  if (!cfdData || Object.keys(cfdData).length === 0) return null;
+
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">累积流量图数据</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr>
+              <th className="text-left py-1 px-2 text-gray-500">日期</th>
+              {columns.map(c => <th key={c.id} className="text-right py-1 px-2 text-gray-500">{c.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(cfdData).sort().slice(-14).map(([date, counts]) => (
+              <tr key={date} className="border-t border-gray-100 dark:border-gray-700">
+                <td className="py-1 px-2 text-gray-700 dark:text-gray-300">{date}</td>
+                {columns.map(c => <td key={c.id} className="text-right py-1 px-2 text-gray-600 dark:text-gray-400">{counts[c.status_key] || 0}</td>)}
+              </tr>
             ))}
-          </div>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
-          {/* Cycle time distribution */}
-          {metrics?.cycle_time_distribution?.length > 0 && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">周期时间分布</h3>
-              <div className="flex items-end gap-1 h-32">
-                {metrics.cycle_time_distribution.map((ct, i) => {
-                  const max = Math.max(...metrics.cycle_time_distribution);
-                  const height = max > 0 ? (ct / max) * 100 : 0;
-                  return <div key={i} className="flex-1 bg-indigo-400 rounded-t-sm" style={{ height: `${height}%` }} title={`${ct}天`} />;
-                })}
-              </div>
-              <div className="flex justify-between mt-1">
-                <span className="text-xs text-gray-400">快</span>
-                <span className="text-xs text-gray-400">慢</span>
-              </div>
-            </div>
-          )}
-
-          {/* CFD data */}
-          {metrics?.cfd_data && Object.keys(metrics.cfd_data).length > 0 && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">累积流量图数据</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr>
-                      <th className="text-left py-1 px-2 text-gray-500">日期</th>
-                      {columns.map(c => <th key={c.id} className="text-right py-1 px-2 text-gray-500">{c.name}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(metrics.cfd_data).sort().slice(-14).map(([date, counts]) => (
-                      <tr key={date} className="border-t border-gray-100 dark:border-gray-700">
-                        <td className="py-1 px-2 text-gray-700 dark:text-gray-300">{date}</td>
-                        {columns.map(c => <td key={c.id} className="text-right py-1 px-2 text-gray-600 dark:text-gray-400">{counts[c.status_key] || 0}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+function CreateBoardModal({ newBoardName, setNewBoardName, onClose, onCreate }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-md w-full shadow-xl p-6" onClick={e => e.stopPropagation()}>
+        <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-4">新建精益看板</h2>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">看板名称</label>
+          <input value={newBoardName} onChange={e => setNewBoardName(e.target.value)} placeholder="输入看板名称" className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 dark:text-gray-200" />
         </div>
-      )}
-
-      {/* Create Board Modal */}
-      {showCreateBoard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowCreateBoard(false)}>
-          <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-md w-full shadow-xl p-6" onClick={e => e.stopPropagation()}>
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-4">新建精益看板</h2>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">看板名称</label>
-              <input value={newBoardName} onChange={e => setNewBoardName(e.target.value)} placeholder="输入看板名称" className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 dark:text-gray-200" />
-            </div>
-            <div className="flex justify-end gap-3 mt-5">
-              <button onClick={() => setShowCreateBoard(false)} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">取消</button>
-              <button onClick={handleCreateBoard} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
-            </div>
-          </div>
+        <div className="flex justify-end gap-3 mt-5">
+          <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">取消</button>
+          <button onClick={onCreate} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -289,34 +347,40 @@ function KanbanColumn({ column, items, onMoveCard, moveMenuId, setMoveMenuId, co
       )}
       <div className="space-y-2">
         {items.map(item => (
-          <div key={item.id} className="relative rounded-lg bg-white dark:bg-gray-800 p-3 shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md cursor-pointer transition-shadow">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-medium text-gray-800 dark:text-gray-200 line-clamp-2 flex-1">{item.title}</p>
-              <div className="relative">
-                <button onClick={e => { e.stopPropagation(); setMoveMenuId(moveMenuId === item.id ? null : item.id); }} className="rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
-                  <GripVertical className="w-3.5 h-3.5" />
-                </button>
-                {moveMenuId === item.id && (
-                  <div className="absolute right-0 top-6 z-10 w-32 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-lg py-1">
-                    {columns.filter(c => c.status_key !== item.status).map(c => (
-                      <button key={c.id} onClick={e => { e.stopPropagation(); onMoveCard(item.id, c.status_key); }} className="w-full px-3 py-1.5 text-left text-xs text-gray-600 dark:text-gray-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 hover:text-indigo-600">
-                        移至 {c.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className={`text-xs px-1.5 py-0.5 rounded ${PRIORITY_BADGE[item.priority] || 'bg-gray-100 text-gray-600'}`}>
-                {PRIORITY_LABEL[item.priority] || item.priority || ''}
-              </span>
-            </div>
-          </div>
+          <KanbanCard key={item.id} item={item} onMoveCard={onMoveCard} moveMenuId={moveMenuId} setMoveMenuId={setMoveMenuId} columns={columns} />
         ))}
         {items.length === 0 && (
           <div className="rounded-lg border-2 border-dashed border-gray-200 dark:border-gray-700 p-4 text-center text-xs text-gray-400">空</div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function KanbanCard({ item, onMoveCard, moveMenuId, setMoveMenuId, columns }) {
+  return (
+    <div className="relative rounded-lg bg-white dark:bg-gray-800 p-3 shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md cursor-pointer transition-shadow">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium text-gray-800 dark:text-gray-200 line-clamp-2 flex-1">{item.title}</p>
+        <div className="relative">
+          <button onClick={e => { e.stopPropagation(); setMoveMenuId(moveMenuId === item.id ? null : item.id); }} className="rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
+            <GripVertical className="w-3.5 h-3.5" />
+          </button>
+          {moveMenuId === item.id && (
+            <div className="absolute right-0 top-6 z-10 w-32 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-lg py-1">
+              {columns.filter(c => c.status_key !== item.status).map(c => (
+                <button key={c.id} onClick={e => { e.stopPropagation(); onMoveCard(item.id, c.status_key); }} className="w-full px-3 py-1.5 text-left text-xs text-gray-600 dark:text-gray-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 hover:text-indigo-600">
+                  移至 {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <span className={`text-xs px-1.5 py-0.5 rounded ${PRIORITY_BADGE[item.priority] || 'bg-gray-100 text-gray-600'}`}>
+          {PRIORITY_LABEL[item.priority] || item.priority || ''}
+        </span>
       </div>
     </div>
   );
