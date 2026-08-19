@@ -1,6 +1,6 @@
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 
-const STATUS_COLORS = {
+const STATUS_COLORS: Record<string, string> = {
   needs_triage: '#9ca3af',
   in_progress: '#3b82f6',
   needs_validation: '#f59e0b',
@@ -8,7 +8,7 @@ const STATUS_COLORS = {
   closed: '#8b5cf6',
 };
 
-const STATUS_LABELS = {
+const STATUS_LABELS: Record<string, string> = {
   needs_triage: '待整理',
   in_progress: '进行中',
   needs_validation: '待验证',
@@ -16,7 +16,11 @@ const STATUS_LABELS = {
   closed: '已关闭',
 };
 
-export default function CumulativeFlowChart({ data = [], statuses = [], loading = false }) {
+export default function CumulativeFlowChart({ data = [], statuses = [], loading = false }: {
+  data?: Record<string, unknown>[];
+  statuses?: string[];
+  loading?: boolean;
+}) {
   if (loading) {
     return <div className="h-64 flex items-center justify-center text-sm text-gray-400">加载中...</div>;
   }

@@ -18,18 +18,26 @@ const SIZES = [
   { value: 'large', label: '大' },
 ];
 
-export default function WidgetPicker({ open, onClose, onAdd }) {
-  const [selectedType, setSelectedType] = useState(null);
+type WidgetConfig = { metric?: string };
+
+type WidgetPickerProps = {
+  open: boolean;
+  onClose: () => void;
+  onAdd: (widget: { widget_type: string | null; title: string; size: string; config: WidgetConfig }) => void;
+};
+
+export default function WidgetPicker({ open, onClose, onAdd }: WidgetPickerProps) {
+  const [selectedType, setSelectedType] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [size, setSize] = useState('medium');
-  const [config, setConfig] = useState({});
+  const [config, setConfig] = useState<WidgetConfig>({});
 
   if (!open) return null;
 
   const handleAdd = () => {
     onAdd({
       widget_type: selectedType,
-      title: title || WIDGET_TYPES.find((w) => w.type === selectedType)?.label || selectedType,
+      title: title || WIDGET_TYPES.find((w) => w.type === selectedType)?.label || selectedType || '',
       size,
       config,
     });

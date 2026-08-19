@@ -5,11 +5,11 @@ import '@testing-library/jest-dom';
 // implementation for Vitest so browser-facing hooks behave consistently.
 const storageData = new Map();
 const testStorage = {
-  getItem: (key) => storageData.has(key) ? storageData.get(key) : null,
-  setItem: (key, value) => storageData.set(String(key), String(value)),
-  removeItem: (key) => storageData.delete(key),
+  getItem: (key: string) => storageData.has(key) ? storageData.get(key) : null,
+  setItem: (key: string, value: string) => storageData.set(String(key), String(value)),
+  removeItem: (key: string) => storageData.delete(key),
   clear: () => storageData.clear(),
-  key: (index) => Array.from(storageData.keys())[index] ?? null,
+  key: (index: number) => Array.from(storageData.keys())[index] ?? null,
   get length() { return storageData.size; },
 };
 Object.defineProperty(globalThis, 'localStorage', {

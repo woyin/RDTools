@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, type ReactNode } from 'react';
 
 const LAYOUTS = {
   '2col': {
@@ -15,10 +15,15 @@ const LAYOUTS = {
   },
 };
 
-export default function DashboardGrid({ widgets = [], children }) {
+type DashboardWidget = { id: string | number; size?: string };
+
+export default function DashboardGrid({ widgets = [], children }: {
+  widgets?: DashboardWidget[];
+  children: ReactNode | ((widget: DashboardWidget) => ReactNode);
+}) {
   const [layout, setLayout] = useState('mixed');
 
-  const getWidgetSpan = useCallback((size) => {
+  const getWidgetSpan = useCallback((size?: string) => {
     switch (size) {
       case 'small': return 'col-span-2';
       case 'medium': return 'col-span-3';
@@ -46,7 +51,7 @@ export default function DashboardGrid({ widgets = [], children }) {
           ))}
         </div>
         <div className={current.className}>
-          {children}
+          {children as ReactNode}
         </div>
       </div>
     );

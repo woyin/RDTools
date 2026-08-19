@@ -2,7 +2,7 @@ import React from 'react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import '../../test/mocks/api';
-import { aiApi } from '../../api/client';
+import { aiEnhancementApi } from '../../api/client';
 import DuplicateWarning from '../../components/DuplicateWarning';
 
 describe('DuplicateWarning', () => {
@@ -16,24 +16,26 @@ describe('DuplicateWarning', () => {
   });
 
   it('renders nothing when no duplicates found', async () => {
-    vi.mocked(aiApi.detectDuplicates).mockResolvedValueOnce({ data: { data: [] } });
+    vi.mocked(aiEnhancementApi.detectDuplicates).mockResolvedValueOnce({ data: { data: { duplicates: [] } } });
 
     const { container } = render(<DuplicateWarning title="test title" />);
 
     await waitFor(() => {
-      expect(aiApi.detectDuplicates).toHaveBeenCalled();
+      expect(aiEnhancementApi.detectDuplicates).toHaveBeenCalled();
     });
 
     expect(container.firstChild).toBeNull();
   });
 
   it('renders warning when duplicates exist', async () => {
-    vi.mocked(aiApi.detectDuplicates).mockResolvedValueOnce({
+    vi.mocked(aiEnhancementApi.detectDuplicates).mockResolvedValueOnce({
       data: {
-        data: [
-          { title: 'Duplicate 1', status: 'open', url: '/items/1' },
-          { title: 'Duplicate 2', status: 'closed' },
-        ],
+        data: {
+          duplicates: [
+            { title: 'Duplicate 1', status: 'open', url: '/items/1' },
+            { title: 'Duplicate 2', status: 'closed' },
+          ],
+        },
       },
     });
 

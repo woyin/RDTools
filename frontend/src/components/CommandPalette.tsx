@@ -1,12 +1,24 @@
 /**
  * Command Palette (Cmd+K / Ctrl+K) — quick search and navigation.
  */
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search as SearchIcon, ClipboardList, FileText, BookOpen, Bug, Plus, LayoutDashboard, Settings, Zap, Map } from 'lucide-react';
+import { Search as SearchIcon, ClipboardList, FileText, BookOpen, Bug, Plus, LayoutDashboard, Settings, Zap, Map, type LucideIcon } from 'lucide-react';
 import { searchApi } from '../api/client';
 
-const entityIcons = {
+type CommandItem = {
+  id?: string | number;
+  entity_id?: string | number;
+  entity_type?: string;
+  label?: string;
+  title?: string;
+  subtitle?: string;
+  status?: string;
+  icon?: LucideIcon;
+  action?: string;
+};
+
+const entityIcons: Record<string, LucideIcon> = {
   work_item: ClipboardList,
   requirement: FileText,
   wiki_page: BookOpen,
@@ -14,7 +26,7 @@ const entityIcons = {
   comment: FileText,
 };
 
-const entityLabels = {
+const entityLabels: Record<string, string> = {
   work_item: '工作项',
   requirement: '需求',
   wiki_page: 'Wiki',
@@ -35,17 +47,17 @@ const quickActions = [
 export default function CommandPalette() {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
+  const [results, setResults] = useState<CommandItem[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
 
   const open = useCallback(() => { setIsOpen(true); setQuery(''); setResults([]); setSelectedIndex(0); }, []);
   const close = useCallback(() => { setIsOpen(false); setQuery(''); setResults([]); }, []);
 
   useEffect(() => {
-    const handler = (e) => {
+    const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); if (isOpen) close(); else open(); }
       if (e.key === 'Escape' && isOpen) close();
     };
@@ -69,7 +81,7 @@ export default function CommandPalette() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const selectItem = (item) => {
+  const selectItem = (item: CommandItem) => {
     close();
     if (item.action) navigate(item.action);
     else if (item.entity_type === 'work_item') navigate(`/work-items?id=${item.entity_id}`);
@@ -78,8 +90,8 @@ export default function CommandPalette() {
     else if (item.entity_type === 'issue') navigate(`/issues?id=${item.entity_id}`);
   };
 
-  const handleKeyDown = (e) => {
-    const allItems = query.trim() ? results : quickActions;
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    const allItems: CommandItem[] = query.trim() ? results : quickActions;
     if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex(i => Math.min(i + 1, allItems.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIndex(i => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (allItems[selectedIndex]) selectItem(allItems[selectedIndex]); }
@@ -87,9 +99,9 @@ export default function CommandPalette() {
 
   if (!isOpen) return null;
 
-  const displayItems = query.trim()
-    ? results.map(r => ({ id: r.entity_id, label: r.title, icon: entityIcons[r.entity_type] || FileText, subtitle: entityLabels[r.entity_type] || r.entity_type, status: r.status, ...r }))
-    : quickActions.map(a => ({ ...a, subtitle: '快捷操作' }));
+  const displayItems: CommandItem[] = query.trim()
+    ? results.map((r): CommandItem => ({ id: r.entity_id, label: r.title, icon: entityIcons[r.entity_type || ''] || FileText, subtitle: entityLabels[r.entity_type || ''] || r.entity_type, status: r.status, ...r }))
+    : quickActions.map((a): CommandItem => ({ ...a, subtitle: '快捷操作' }));
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]" onClick={close}>

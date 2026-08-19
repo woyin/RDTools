@@ -29,7 +29,7 @@ export default defineConfig({
       jsdom: { url: 'http://localhost/' },
     },
     globals: true,
-    setupFiles: './src/test/setup.js',
+    setupFiles: './src/test/setup.ts',
     css: true,
     coverage: {
       provider: 'v8',

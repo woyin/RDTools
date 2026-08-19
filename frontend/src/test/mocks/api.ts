@@ -13,7 +13,9 @@ vi.mock('../../api/client', () => ({
   aiApi: {
     assist: vi.fn(() => Promise.resolve({ data: { result: '' } })),
     summarize: vi.fn(() => Promise.resolve({ data: { summary: 'Test summary', key_points: ['Point 1'] } })),
-    detectDuplicates: vi.fn(() => Promise.resolve({ data: { data: [] } })),
+  },
+  aiEnhancementApi: {
+    detectDuplicates: vi.fn(() => Promise.resolve({ data: { data: { duplicates: [] } } })),
   },
   authApi: { me: vi.fn(() => Promise.resolve({ data: { id: '1', name: 'Test', role: 'admin' } })) },
   searchApi: { search: vi.fn() },

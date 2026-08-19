@@ -1,11 +1,11 @@
 // ─── Simple Markdown → HTML converter ────────────────────────────────────────
-export function mdToHtml(md) {
+export function mdToHtml(md: string): string {
   if (!md) return '';
   // Escape all raw HTML first to prevent stored XSS
   let html = md.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   // Code blocks (``` ... ```)
-  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_match: string, _lang: string, code: string) => {
     return `<pre class="bg-gray-100 rounded-lg p-4 overflow-x-auto text-sm my-3 border"><code>${code}</code></pre>`;
   });
 
@@ -26,7 +26,7 @@ export function mdToHtml(md) {
 
   // Unordered lists
   html = html.replace(/^- (.+)$/gm, '<li class="ml-4 list-disc">$1</li>');
-  html = html.replace(/(<li[^>]*>.*<\/li>\n?)+/g, (match) => `<ul class="my-2 space-y-1">${match}</ul>`);
+  html = html.replace(/(<li[^>]*>.*<\/li>\n?)+/g, (match: string) => `<ul class="my-2 space-y-1">${match}</ul>`);
 
   // Line breaks (double newline → paragraph break, single → <br>)
   html = html.replace(/\n\n/g, '</p><p class="my-2">');

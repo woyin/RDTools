@@ -1,7 +1,14 @@
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import { CheckCircle2, XCircle, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
 
-const STATUS_INDICATORS = {
+type StatusIndicator = {
+  icon: ComponentType<{ className?: string }>;
+  color: string;
+  bg: string;
+  label: string;
+};
+
+const STATUS_INDICATORS: Record<string, StatusIndicator> = {
   success: { icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-50', label: '成功' },
   failed: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-50', label: '失败' },
   pending: { icon: Clock, color: 'text-yellow-500', bg: 'bg-yellow-50', label: '等待中' },
@@ -9,8 +16,26 @@ const STATUS_INDICATORS = {
   timeout: { icon: AlertTriangle, color: 'text-orange-500', bg: 'bg-orange-50', label: '超时' },
 };
 
-export default function WebhookLogTable({ logs = [], loading = false, onRetry }) {
-  const [expandedId, setExpandedId] = useState(null);
+type WebhookLog = {
+  id: string | number;
+  status?: string;
+  event_type?: string;
+  event?: string;
+  url?: string;
+  response_code?: number;
+  duration_ms?: number;
+  created_at?: string;
+  error_message?: string;
+  response_body?: string;
+  request_body?: string | object;
+};
+
+export default function WebhookLogTable({ logs = [], loading = false, onRetry }: {
+  logs?: WebhookLog[];
+  loading?: boolean;
+  onRetry?: (id: string | number) => void;
+}) {
+  const [expandedId, setExpandedId] = useState<string | number | null>(null);
 
   if (loading) {
     return <div className="py-8 text-center text-sm text-gray-400">加载中...</div>;
@@ -53,14 +78,15 @@ export default function WebhookLogTable({ logs = [], loading = false, onRetry })
   );
 }
 
-function responseCodeClass(code) {
+function responseCodeClass(code?: number) {
+  if (code === undefined) return 'text-gray-600';
   if (code >= 200 && code < 300) return 'text-green-600';
   if (code >= 400) return 'text-red-600';
   return 'text-gray-600';
 }
 
-function LogStatusBadge({ status }) {
-  const meta = STATUS_INDICATORS[status] || STATUS_INDICATORS.pending;
+function LogStatusBadge({ status }: { status?: string }) {
+  const meta = STATUS_INDICATORS[status || ''] || STATUS_INDICATORS.pending;
   const Icon = meta.icon;
   return (
     <div className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${meta.bg}`}>
@@ -70,7 +96,12 @@ function LogStatusBadge({ status }) {
   );
 }
 
-function LogRowActions({ log, isExpanded, onToggle, onRetry }) {
+function LogRowActions({ log, isExpanded, onToggle, onRetry }: {
+  log: WebhookLog;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onRetry?: (id: string | number) => void;
+}) {
   return (
     <div className="flex items-center gap-1">
       {log.error_message && (
@@ -93,7 +124,12 @@ function LogRowActions({ log, isExpanded, onToggle, onRetry }) {
   );
 }
 
-function LogRow({ log, isExpanded, onToggle, onRetry }) {
+function LogRow({ log, isExpanded, onToggle, onRetry }: {
+  log: WebhookLog;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onRetry?: (id: string | number) => void;
+}) {
   return (
     <tr className="hover:bg-gray-50">
       <td className="py-2 px-3"><LogStatusBadge status={log.status} /></td>
@@ -125,7 +161,7 @@ function LogRow({ log, isExpanded, onToggle, onRetry }) {
   );
 }
 
-function ExpandedLogDetail({ logs, expandedId }) {
+function ExpandedLogDetail({ logs, expandedId }: { logs: WebhookLog[]; expandedId: string | number }) {
   const log = logs.find((l) => l.id === expandedId);
   if (!log) return null;
   return (

@@ -11,6 +11,16 @@ const ACTIONS = [
   { key: 'fix_grammar', label: '修正语法', icon: CheckCircle },
 ];
 
+type AIAssistTextareaProps = {
+  value: string;
+  onChange: (value: { target: { value: string } }) => void;
+  placeholder?: string;
+  rows?: number;
+  label?: string;
+  context?: string;
+  className?: string;
+};
+
 export default function AIAssistTextarea({
   value,
   onChange,
@@ -19,10 +29,10 @@ export default function AIAssistTextarea({
   label,
   context,
   className = '',
-}) {
-  const [loading, setLoading] = useState(new Set());
+}: AIAssistTextareaProps) {
+  const [loading, setLoading] = useState<Set<string>>(new Set());
 
-  const handleAction = async (actionKey) => {
+  const handleAction = async (actionKey: string) => {
     if (loading.size > 0) return;
 
     setLoading((prev) => {

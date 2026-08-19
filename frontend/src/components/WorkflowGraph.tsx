@@ -18,8 +18,44 @@ const LAYER_GAP = 90;
 const NODE_GAP = 40;
 const PADDING = 40;
 
-function markPrePositioned(byStatus) {
-  const prePositioned = new Set();
+type GraphNode = {
+  status: string;
+  is_entry?: boolean;
+  is_terminal?: boolean;
+  color?: string;
+  position_x?: number | null;
+  position_y?: number | null;
+  incoming?: string[];
+  outgoing?: string[];
+};
+
+type GraphEdge = {
+  from_status: string;
+  to_status: string;
+  name?: string;
+  role_required?: string;
+  is_active?: boolean;
+};
+
+type WorkflowGraphData = {
+  nodes?: GraphNode[];
+  edges?: GraphEdge[];
+};
+
+// Nodes gain computed coordinates during layout. x/y start at 0 and are
+// always assigned before any read (either from position_x/y or from the
+// layer/column indices), so they are typed as concrete numbers.
+type LayoutNode = GraphNode & { x: number; y: number };
+
+type LayoutResult = {
+  nodes: LayoutNode[];
+  edges: GraphEdge[];
+  width: number;
+  height: number;
+};
+
+function markPrePositioned(byStatus: Map<string, LayoutNode>): Set<string> {
+  const prePositioned = new Set<string>();
   byStatus.forEach((n) => {
     if (n.position_x != null && n.position_y != null) {
       n.x = n.position_x;
@@ -30,10 +66,16 @@ function markPrePositioned(byStatus) {
   return prePositioned;
 }
 
-function bfsStep(frontier, byStatus, depth, visited) {
-  const next = [];
+function bfsStep(
+  frontier: string[],
+  byStatus: Map<string, LayoutNode>,
+  depth: Map<string, number>,
+  visited: Set<string>,
+): string[] {
+  const next: string[] = [];
   for (const s of frontier) {
     const node = byStatus.get(s);
+    if (!node) continue;
     for (const t of node.outgoing || []) {
       const nextDepth = (depth.get(s) || 0) + 1;
       if (!visited.has(t)) {
@@ -48,9 +90,9 @@ function bfsStep(frontier, byStatus, depth, visited) {
   return next;
 }
 
-function computeDepth(nodes, byStatus) {
-  const depth = new Map(nodes.map((n) => [n.status, 0]));
-  const incoming = new Map(nodes.map((n) => [n.status, n.incoming || []]));
+function computeDepth(nodes: GraphNode[], byStatus: Map<string, LayoutNode>) {
+  const depth = new Map<string, number>(nodes.map((n) => [n.status, 0]));
+  const incoming = new Map<string, string[]>(nodes.map((n) => [n.status, n.incoming || []]));
   const entryStatuses = nodes.filter((n) => (n.is_entry || !(incoming.get(n.status) || []).length)).map((n) => n.status);
   const seed = entryStatuses.length ? entryStatuses : [nodes[0].status];
   const visited = new Set(seed);
@@ -68,23 +110,30 @@ function computeDepth(nodes, byStatus) {
   return { depth, maxDepth };
 }
 
-function groupByLayer(byStatus, depth) {
-  const layers = new Map();
+function groupByLayer(byStatus: Map<string, LayoutNode>, depth: Map<string, number>): Map<number, string[]> {
+  const layers = new Map<number, string[]>();
   byStatus.forEach((n) => {
     const d = depth.get(n.status) || 0;
-    if (!layers.has(d)) layers.set(d, []);
-    layers.get(d).push(n.status);
+    const col = layers.get(d);
+    if (col) col.push(n.status);
+    else layers.set(d, [n.status]);
   });
   return layers;
 }
 
-function computeBounds(byStatus, layers, prePositioned) {
+function computeBounds(
+  byStatus: Map<string, LayoutNode>,
+  layers: Map<number, string[]>,
+  prePositioned: Set<string>,
+): { width: number; height: number } {
   let maxX = 0;
   let maxY = 0;
   [...layers.keys()].sort((a, b) => a - b).forEach((d) => {
     const col = layers.get(d);
+    if (!col) return;
     col.forEach((s, i) => {
       const n = byStatus.get(s);
+      if (!n) return;
       if (!prePositioned.has(s)) {
         n.x = PADDING + d * (NODE_W + LAYER_GAP);
         n.y = PADDING + i * (NODE_H + NODE_GAP);
@@ -96,11 +145,11 @@ function computeBounds(byStatus, layers, prePositioned) {
   return { width: maxX + PADDING, height: maxY + PADDING };
 }
 
-function layout(graph) {
+function layout(graph: WorkflowGraphData): LayoutResult {
   const { nodes = [], edges = [] } = graph;
   if (!nodes.length) return { nodes: [], edges: [], width: 0, height: 0 };
 
-  const byStatus = new Map(nodes.map((n) => [n.status, { ...n, x: null, y: null }]));
+  const byStatus = new Map<string, LayoutNode>(nodes.map((n) => [n.status, { ...n, x: 0, y: 0 }]));
   const prePositioned = markPrePositioned(byStatus);
   const { depth } = computeDepth(nodes, byStatus);
   const layers = groupByLayer(byStatus, depth);
@@ -109,7 +158,7 @@ function layout(graph) {
   return { nodes: [...byStatus.values()], edges, width, height };
 }
 
-function edgePath(from, to) {
+function edgePath(from: LayoutNode, to: LayoutNode): string {
   const x1 = from.x + NODE_W;
   const y1 = from.y + NODE_H / 2;
   const x2 = to.x;
@@ -118,7 +167,7 @@ function edgePath(from, to) {
   return `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
 }
 
-export default function WorkflowGraph({ graph }) {
+export default function WorkflowGraph({ graph }: { graph?: WorkflowGraphData }) {
   const laid = useMemo(() => layout(graph || {}), [graph]);
   if (!graph || !graph.nodes?.length) {
     return (

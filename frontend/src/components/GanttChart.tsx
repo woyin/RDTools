@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { parseDate, daysBetween } from '../utils/format';
 
-const STATUS_COLORS = {
+const STATUS_COLORS: Record<string, string> = {
   needs_triage: '#9ca3af',
   in_progress: '#3b82f6',
   needs_validation: '#f59e0b',
@@ -9,25 +9,50 @@ const STATUS_COLORS = {
   closed: '#8b5cf6',
 };
 
-export default function GanttChart({ items = [] }) {
-  const chartData = useMemo(() => {
-    const dated = items.filter((it) => it.start_date && it.due_date);
-    if (!dated.length) return { bars: [], totalDays: 0, startDate: null };
+type GanttItem = {
+  id?: string | number;
+  title?: string;
+  status?: string;
+  start_date?: string | null;
+  due_date?: string | null;
+};
 
-    const allStarts = dated.map((it) => parseDate(it.start_date)).filter(Boolean);
-    const allEnds = dated.map((it) => parseDate(it.due_date)).filter(Boolean);
-    const minDate = new Date(Math.min(...allStarts));
-    const maxDate = new Date(Math.max(...allEnds));
+type GanttBar = {
+  id?: string | number;
+  title?: string;
+  status?: string;
+  offset: number;
+  width: number;
+  startDate?: string;
+  dueDate?: string;
+};
+
+type DatedItem = GanttItem & { start_date: string; due_date: string };
+
+export default function GanttChart({ items = [] }: { items?: GanttItem[] }) {
+  const chartData = useMemo(() => {
+    const dated = items.filter((it): it is DatedItem => Boolean(it.start_date && it.due_date));
+    if (!dated.length) return { bars: [] as GanttBar[], totalDays: 0, startDate: null as Date | null };
+
+    const allStarts = dated
+      .map((it) => parseDate(it.start_date))
+      .filter((d): d is Date => d !== null);
+    const allEnds = dated
+      .map((it) => parseDate(it.due_date))
+      .filter((d): d is Date => d !== null);
+    const minDate = new Date(Math.min(...allStarts.map((d) => d.getTime())));
+    const maxDate = new Date(Math.max(...allEnds.map((d) => d.getTime())));
 
     minDate.setDate(minDate.getDate() - 1);
     maxDate.setDate(maxDate.getDate() + 1);
 
     const totalDays = daysBetween(minDate, maxDate);
-    if (totalDays <= 0) return { bars: [], totalDays: 0, startDate: null };
+    if (totalDays <= 0) return { bars: [] as GanttBar[], totalDays: 0, startDate: null as Date | null };
 
-    const bars = dated.map((it) => {
-      const start = parseDate(it.start_date);
-      const end = parseDate(it.due_date);
+    const bars: GanttBar[] = dated.map((it) => {
+      // start_date/due_date are non-empty strings here, so parseDate returns a Date.
+      const start = parseDate(it.start_date)!;
+      const end = parseDate(it.due_date)!;
       const offsetDays = daysBetween(minDate, start);
       const durationDays = Math.max(daysBetween(start, end), 1);
       return {
@@ -45,8 +70,8 @@ export default function GanttChart({ items = [] }) {
   }, [items]);
 
   const dateHeaders = useMemo(() => {
-    if (!chartData.startDate || chartData.totalDays <= 0) return [];
-    const headers = [];
+    if (!chartData.startDate || chartData.totalDays <= 0) return [] as { label: string; offset: number }[];
+    const headers: { label: string; offset: number }[] = [];
     const step = Math.max(1, Math.floor(chartData.totalDays / 8));
     for (let i = 0; i <= chartData.totalDays; i += step) {
       const d = new Date(chartData.startDate);
@@ -106,7 +131,7 @@ export default function GanttChart({ items = [] }) {
                   style={{
                     marginLeft: `${bar.offset}%`,
                     width: `${Math.max(bar.width, 2)}%`,
-                    backgroundColor: STATUS_COLORS[bar.status] || '#9ca3af',
+                    backgroundColor: STATUS_COLORS[bar.status || ''] || '#9ca3af',
                   }}
                   title={`${bar.startDate} ~ ${bar.dueDate}`}
                 >

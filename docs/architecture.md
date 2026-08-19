@@ -259,7 +259,7 @@ Audit log endpoints (`GET /audit-logs`, `GET /audit-logs/{id}`) are **admin-only
 ### Test Count
 
 - **2110 tests total**
-- All tests passing (98.8% line coverage, 90.7% branch coverage)
+- All tests passing (98.8% line coverage, 90.5% branch coverage across the full `app` package, measured via `pytest --cov=app --cov-branch`)
 
 ---
 

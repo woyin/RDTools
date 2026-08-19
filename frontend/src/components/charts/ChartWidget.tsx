@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Settings, X, GripVertical } from 'lucide-react';
 
-export default function ChartWidget({ title, children, onRemove, onConfigure, widgetId }) {
+type ChartWidgetProps = {
+  title: string;
+  children: ReactNode;
+  widgetId: string | number;
+  onRemove?: (widgetId: string | number) => void;
+  onConfigure?: (widgetId: string | number) => void;
+};
+
+export default function ChartWidget({ title, children, onRemove, onConfigure, widgetId }: ChartWidgetProps) {
   const [showActions, setShowActions] = useState(false);
 
   return (

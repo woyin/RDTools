@@ -1,14 +1,22 @@
 import { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, X, ExternalLink } from 'lucide-react';
-import { aiApi } from '../api/client';
+import { aiEnhancementApi } from '../api/client';
 
-export default function DuplicateWarning({ title, description, entityType = 'work_item', projectId, threshold = 3 }) {
-  const [duplicates, setDuplicates] = useState(null);
-  const timerRef = useRef(null);
+type DuplicateItem = { title?: string; status?: string; url?: string };
+
+export default function DuplicateWarning({ title, description, entityType = 'work_item', projectId, threshold = 3 }: {
+  title?: string;
+  description?: string;
+  entityType?: string;
+  projectId?: string;
+  threshold?: number;
+}) {
+  const [duplicates, setDuplicates] = useState<DuplicateItem[] | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevKey = useRef('');
 
   const searchKey = `${title}|${description}`;
-  const visibleDuplicates = title?.length >= 3 ? duplicates : null;
+  const visibleDuplicates = (title?.length ?? 0) >= 3 ? duplicates : null;
 
   useEffect(() => {
     if (!title || title.length < 3) return;
@@ -18,11 +26,12 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
       try {
-        const { data } = await aiApi.detectDuplicates({
+        const { data } = await aiEnhancementApi.detectDuplicates({
           text: `${title}\n${description || ''}`,
           project_id: projectId,
         });
-        const items = data?.data || [];
+        // 后端返回 { status, data: { duplicates: [...], total_checked } }
+        const items: DuplicateItem[] = data?.data?.duplicates || [];
         if (items.length > 0) {
           setDuplicates(items.slice(0, threshold));
         } else {

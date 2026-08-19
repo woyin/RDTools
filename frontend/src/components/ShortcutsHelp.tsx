@@ -4,7 +4,7 @@
 import { X } from 'lucide-react';
 import { SHORTCUTS } from '../hooks/useKeyboardShortcuts';
 
-export default function ShortcutsHelp({ isOpen, onClose }) {
+export default function ShortcutsHelp({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   if (!isOpen) return null;
 
   return (

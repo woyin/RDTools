@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { FileText, Loader2, X, Check, ChevronRight } from 'lucide-react';
 import { aiApi } from '../api/client';
 
-export default function SummaryButton({ text, label = '摘要' }) {
+type SummaryData = { summary?: string; key_points?: string[] };
+
+export default function SummaryButton({ text, label = '摘要' }: { text: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [summary, setSummary] = useState(null);
+  const [summary, setSummary] = useState<SummaryData | null>(null);
 
   const handleSummarize = async () => {
     if (summary) { setOpen(true); return; }
@@ -46,7 +48,7 @@ export default function SummaryButton({ text, label = '摘要' }) {
               <div>
                 <p className="text-sm text-gray-700 leading-relaxed">{summary.summary}</p>
               </div>
-              {summary.key_points?.length > 0 && (
+              {summary.key_points && summary.key_points.length > 0 && (
                 <div className="border-t border-gray-100 pt-3">
                   <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">关键要点</h4>
                   <ul className="space-y-2">

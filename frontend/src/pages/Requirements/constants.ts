@@ -86,6 +86,24 @@ export const BA_FIELDS = [
 
 import { aiApi } from '../../api/client';
 
+// 需求树的节点形状：mock 数据与表单之间的映射对象，字段均可选。
+export type RequirementNode = {
+  id?: number;
+  title?: string;
+  type?: string;
+  status?: string;
+  priority?: string;
+  description?: string;
+  business_value?: string;
+  value_outcome?: string;
+  value_metric?: string;
+  stakeholder?: string;
+  acceptance_criteria?: string;
+  notes?: string;
+  parent_id?: number | null;
+  children?: RequirementNode[];
+};
+
 export const createEmptyForm = () => ({
   title: '',
   type: 'business',
@@ -100,14 +118,15 @@ export const createEmptyForm = () => ({
   notes: '',
 });
 
-const pickValue = (obj, key, fallback) => obj[key] || fallback;
+const pickValue = <T,>(obj: RequirementNode, key: keyof RequirementNode, fallback: T): T =>
+  (obj[key] as T | null | undefined) || fallback;
 
-export const formFromRequirement = (req) => ({
+export const formFromRequirement = (req: RequirementNode) => ({
   title: pickValue(req, 'title', ''),
   type: pickValue(req, 'type', 'business'),
   priority: pickValue(req, 'priority', 'medium'),
   description: pickValue(req, 'description', ''),
-  parent_id: pickValue(req, 'parent_id', null),
+  parent_id: pickValue(req, 'parent_id', null as number | null),
   business_value: pickValue(req, 'business_value', ''),
   value_outcome: pickValue(req, 'value_outcome', ''),
   value_metric: pickValue(req, 'value_metric', ''),
@@ -117,13 +136,13 @@ export const formFromRequirement = (req) => ({
 });
 
 export const AI_ACTIONS = {
-  clarify: { label: 'AI澄清', api: aiApi.clarify, buildPayload: (req, text) => ({ requirement_text: text }) },
-  split: { label: 'AI拆分', api: aiApi.split, buildPayload: (req, text) => ({ requirement_text: text, requirement_type: req.type || 'functional' }) },
-  brainstorm: { label: 'AI头脑风暴', api: aiApi.brainstorm, buildPayload: (req, text) => ({ requirement_text: text, context: req.description || '' }) },
+  clarify: { label: 'AI澄清', api: aiApi.clarify, buildPayload: (_req: RequirementNode, text: string) => ({ requirement_text: text }) },
+  split: { label: 'AI拆分', api: aiApi.split, buildPayload: (req: RequirementNode, text: string) => ({ requirement_text: text, requirement_type: req.type || 'functional' }) },
+  brainstorm: { label: 'AI头脑风暴', api: aiApi.brainstorm, buildPayload: (req: RequirementNode, text: string) => ({ requirement_text: text, context: req.description || '' }) },
 };
 
 export const MOCK_AI_RESULTS = {
-  clarify: (req) => `**需求澄清分析 - ${req.title}**\n\n1. **目标用户**: 需要明确主要使用角色\n2. **边界条件**: 建议补充异常处理流程\n3. **验收标准**: 建议增加可量化的验收指标\n4. **依赖关系**: 需确认与其他模块的接口约定`,
-  split: (req) => `**需求拆分建议 - ${req.title}**\n\n建议拆分为以下子需求:\n1. 基础数据模型设计\n2. 核心业务逻辑实现\n3. 用户界面开发\n4. 接口联调与测试\n5. 性能优化与监控`,
-  brainstorm: (req) => `**头脑风暴 - ${req.title}**\n\n💡 创新点子:\n1. 引入AI辅助决策功能\n2. 增加实时协作编辑能力\n3. 支持自定义工作流模板\n4. 集成第三方数据源\n5. 添加智能推荐引擎`,
+  clarify: (req: RequirementNode) => `**需求澄清分析 - ${req.title}**\n\n1. **目标用户**: 需要明确主要使用角色\n2. **边界条件**: 建议补充异常处理流程\n3. **验收标准**: 建议增加可量化的验收指标\n4. **依赖关系**: 需确认与其他模块的接口约定`,
+  split: (req: RequirementNode) => `**需求拆分建议 - ${req.title}**\n\n建议拆分为以下子需求:\n1. 基础数据模型设计\n2. 核心业务逻辑实现\n3. 用户界面开发\n4. 接口联调与测试\n5. 性能优化与监控`,
+  brainstorm: (req: RequirementNode) => `**头脑风暴 - ${req.title}**\n\n💡 创新点子:\n1. 引入AI辅助决策功能\n2. 增加实时协作编辑能力\n3. 支持自定义工作流模板\n4. 集成第三方数据源\n5. 添加智能推荐引擎`,
 };

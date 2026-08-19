@@ -1,4 +1,15 @@
-export default function NumberCard({ title, value, icon: Icon, color = 'text-indigo-600', bgColor = 'bg-indigo-50', subtitle }) {
+import type { ComponentType } from 'react';
+
+type NumberCardProps = {
+  title: string;
+  value: string | number;
+  icon?: ComponentType<{ className?: string }>;
+  color?: string;
+  bgColor?: string;
+  subtitle?: string;
+};
+
+export default function NumberCard({ title, value, icon: Icon, color = 'text-indigo-600', bgColor = 'bg-indigo-50', subtitle }: NumberCardProps) {
   return (
     <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">

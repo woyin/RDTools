@@ -9,7 +9,8 @@
 | 组件 | 版本要求 |
 |------|---------|
 | Python | 3.14+ |
-| Node.js | 18+ |
+| [uv](https://docs.astral.sh/uv/) | 最新版 |
+| Node.js | 24+ |
 | npm | 9+ |
 | Git | 任意可用版本 |
 
@@ -37,24 +38,24 @@ RDTools/
 ### 3.1 克隆仓库
 
 ```bash
-git clone <仓库地址> /Users/woyin/Documents/DevelopmentRepository/RDTools
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools
+git clone <仓库地址>
+cd RDTools
 ```
 
 ### 3.2 后端环境准备
 
 ```bash
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools/backend
-python3.14 -m venv .venv
-source .venv/bin/activate
-pip install -e .
+cd backend
+uv sync --extra dev
 ```
+
+`uv sync` 会读取 `pyproject.toml` 与锁文件，在项目内创建虚拟环境并安装依赖；`--extra dev` 额外安装 pytest、pyright、ruff 等开发工具。
 
 ### 3.3 前端依赖安装
 
 ```bash
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools/frontend
-npm install
+cd ../frontend
+npm ci
 ```
 
 > 注：`recharts` 已包含在 `package.json` 依赖中，无需单独安装。
@@ -63,9 +64,9 @@ npm install
 
 ## 4. 配置说明
 
-后端配置文件位于 `/Users/woyin/Documents/DevelopmentRepository/RDTools/backend/config.yaml`。
+后端配置文件位于 `backend/config.yaml`。本地开发可直接使用默认值；如需覆盖，用环境变量 `RDTOOLS_<SECTION>__<KEY>` 即可（见 [部署与配置指南](./deployment.md) 第 6 节）。
 
-首次部署时，请确保以下关键字段已正确配置：
+关键配置项：
 
 | 配置项 | 说明 | 本地开发建议值 |
 |--------|------|-------------|
@@ -82,8 +83,8 @@ npm install
 初始化数据库表结构：
 
 ```bash
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools/backend
-alembic upgrade head
+cd backend
+uv run alembic upgrade head
 ```
 
 ---
@@ -93,9 +94,8 @@ alembic upgrade head
 ### 启动后端
 
 ```bash
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools/backend
-source .venv/bin/activate
-uvicorn app.main:app --reload --port 8000
+cd backend
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
 后端默认运行在 `http://localhost:8000`。
@@ -103,7 +103,7 @@ uvicorn app.main:app --reload --port 8000
 ### 启动前端
 
 ```bash
-cd /Users/woyin/Documents/DevelopmentRepository/RDTools/frontend
+cd frontend
 npm run dev
 ```
 

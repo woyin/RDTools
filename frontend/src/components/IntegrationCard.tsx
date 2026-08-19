@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import { Link2, RefreshCw, Settings, Trash2, CheckCircle2, XCircle, AlertTriangle, ExternalLink } from 'lucide-react';
 
-const TYPE_ICONS = {
+type TypeInfo = { label: string; color: string };
+type StatusInfo = { icon: ComponentType<{ className?: string }>; label: string; color: string; bg: string };
+
+const TYPE_ICONS: Record<string, TypeInfo> = {
   jira: { label: 'Jira', color: 'bg-blue-500' },
   github: { label: 'GitHub', color: 'bg-gray-800' },
   gitlab: { label: 'GitLab', color: 'bg-orange-500' },
@@ -13,18 +16,33 @@ const TYPE_ICONS = {
   generic: { label: '通用', color: 'bg-gray-500' },
 };
 
-const STATUS_CONFIG = {
+const STATUS_CONFIG: Record<string, StatusInfo> = {
   active: { icon: CheckCircle2, label: '已连接', color: 'text-green-600', bg: 'bg-green-50' },
   inactive: { icon: XCircle, label: '未激活', color: 'text-gray-400', bg: 'bg-gray-50' },
   error: { icon: AlertTriangle, label: '连接异常', color: 'text-red-600', bg: 'bg-red-50' },
   syncing: { icon: RefreshCw, label: '同步中', color: 'text-blue-600', bg: 'bg-blue-50' },
 };
 
-export default function IntegrationCard({ integration, onSync, onDelete, onEdit }) {
+type Integration = {
+  id: string | number;
+  type?: string;
+  status?: string;
+  name?: string;
+  description?: string;
+  last_sync_at?: string;
+  url?: string;
+};
+
+export default function IntegrationCard({ integration, onSync, onDelete, onEdit }: {
+  integration: Integration;
+  onSync?: (id: string | number) => void | Promise<void>;
+  onDelete?: (id: string | number) => void;
+  onEdit?: (integration: Integration) => void;
+}) {
   const [syncing, setSyncing] = useState(false);
 
-  const typeInfo = TYPE_ICONS[integration.type] || TYPE_ICONS.generic;
-  const statusInfo = STATUS_CONFIG[integration.status] || STATUS_CONFIG.inactive;
+  const typeInfo = TYPE_ICONS[integration.type || 'generic'] || TYPE_ICONS.generic;
+  const statusInfo = STATUS_CONFIG[integration.status || 'inactive'] || STATUS_CONFIG.inactive;
   const StatusIcon = statusInfo.icon;
 
   const handleSync = async () => {

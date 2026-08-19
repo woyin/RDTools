@@ -9,7 +9,18 @@ const VIEW_MODES = [
   { value: 'assignee', label: '按负责人' },
 ];
 
-export default function DefectDistributionChart({ data = {}, loading = false }) {
+type DistributionItem = {
+  name?: string;
+  label?: string;
+  key?: string;
+  count?: number;
+  value?: number;
+};
+
+export default function DefectDistributionChart({ data = {}, loading = false }: {
+  data?: Record<string, DistributionItem[]>;
+  loading?: boolean;
+}) {
   const [view, setView] = useState('severity');
 
   if (loading) {
@@ -51,7 +62,7 @@ export default function DefectDistributionChart({ data = {}, loading = false }) 
             outerRadius={100}
             paddingAngle={2}
             dataKey="value"
-            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+            label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
             labelLine={{ strokeWidth: 1 }}
           >
             {chartData.map((_, index) => (
