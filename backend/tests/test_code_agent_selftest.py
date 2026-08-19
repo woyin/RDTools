@@ -2,6 +2,7 @@
 
 import asyncio
 import runpy
+import warnings
 
 from app.code_agent import _selftest
 
@@ -28,5 +29,9 @@ def test_client_rejects_unknown_transport_selftest():
 
 
 def test_selftest_main_block(capsys):
-    runpy.run_module("app.code_agent._selftest", run_name="__main__")
+    # runpy re-executes a module pytest already imported; that shadowing
+    # RuntimeWarning is expected and harmless here.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        runpy.run_module("app.code_agent._selftest", run_name="__main__")
     assert "ACP self-test OK" in capsys.readouterr().out

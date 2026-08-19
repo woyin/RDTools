@@ -28,9 +28,10 @@ engine = create_async_engine(settings.database.url, **_engine_kwargs)
 
 if _is_sqlite:
     @event.listens_for(engine.sync_engine, "connect")
-    def _set_sqlite_pragma(dbapi_connection, connection_record):
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
         # WAL + 64 MB page cache trades durability latency for the concurrent
-        # read/write throughput the dev/test SQLite setup needs.
+        # read/write throughput the dev/test SQLite setup needs. The second
+        # argument is required by SQLAlchemy's connect event signature.
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")

@@ -278,13 +278,3 @@ async def get_workflow_graph(
         nodes=list(nodes.values()), edges=edges,
     )
 
-    for st, node in nodes.items():
-        node.incoming = sorted(incoming.get(st, set()))
-        node.outgoing = sorted(outgoing.get(st, set()))
-        node.is_entry = not incoming.get(st)
-        node.is_terminal = terminal_flags.get(st, False) or not outgoing.get(st)
-
-    return WorkflowGraph(
-        project_id=project_id, team_id=team_id, entity_type=entity_type,
-        nodes=list(nodes.values()), edges=edges,
-    )

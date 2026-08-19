@@ -8,6 +8,7 @@ import asyncio
 import getpass
 import runpy
 import sys
+import warnings
 
 import pytest
 
@@ -114,6 +115,10 @@ def test_main_guard_runs_when_executed_as_script(monkeypatch):
 
     monkeypatch.setattr(asyncio, "run", _fake_run)
 
-    with pytest.raises(SystemExit) as excinfo:
-        runpy.run_module("app.cli", run_name="__main__")
+    # runpy re-executes a module pytest already imported; that shadowing
+    # RuntimeWarning is expected and harmless here.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        with pytest.raises(SystemExit) as excinfo:
+            runpy.run_module("app.cli", run_name="__main__")
     assert excinfo.value.code == 5

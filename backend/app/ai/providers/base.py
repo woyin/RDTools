@@ -15,6 +15,9 @@ class AIProvider(ABC):
         self, messages: list[dict[str, str]], **kwargs
     ) -> AsyncGenerator[str, None]:
         """Stream the assistant's response text chunk by chunk."""
+        # Intentional: the unreachable ``yield`` makes this an async generator
+        # so subclasses must implement it as one (and callers can rely on the
+        # ``async for`` interface). Kept unreachable on purpose.
         if False:
             yield ""
 

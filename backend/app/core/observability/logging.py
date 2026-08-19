@@ -52,7 +52,7 @@ class RequestContext:
         self._tokens.append(_tenant_id.set(self._tenant_id))
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> None:
+    def __exit__(self, _exc_type, _exc, _tb) -> None:
         # Reset each context var in reverse order using its token
         vars_list = [_request_id, _correlation_id, _user_id, _tenant_id]
         for var, token in zip(reversed(vars_list), reversed(self._tokens)):
