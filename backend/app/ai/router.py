@@ -5,10 +5,10 @@ import uuid
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.context import ai_context_manager
+from app.ai.entity_text import check_project, fetch_requirement_text, fetch_work_item_text
 from app.ai.schemas import (
     AIRequest,
     AIResponse,
@@ -48,21 +48,9 @@ from app.ai.schemas import (
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.permissions import ensure_project_permission
-from app.models.permission import PermissionAction, PermissionResource
-from app.models.requirement import Requirement
 from app.models.user import User
-from app.models.work_item import WorkItem
 
 router = APIRouter(prefix="/ai", tags=["AI 助手"])
-
-
-async def _check_project(db: AsyncSession, user: User, project_id: str | uuid.UUID | None) -> None:
-    if project_id:
-        pid = project_id if isinstance(project_id, uuid.UUID) else uuid.UUID(str(project_id))
-        await ensure_project_permission(
-            db, user, pid, PermissionResource.projects, PermissionAction.view
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -134,54 +122,6 @@ async def chat(
 # ---------------------------------------------------------------------------
 
 
-async def _fetch_work_item_text(db: AsyncSession, item_id: str) -> str:
-    """Fetch a work item by ID and return its text representation."""
-    result = await db.execute(
-        select(WorkItem).where(WorkItem.id == uuid.UUID(item_id))
-    )
-    wi = result.scalar_one_or_none()
-    if wi:
-        parts = [f"标题: {wi.title}"]
-        if wi.description:
-            parts.append(f"描述: {wi.description}")
-        if wi.type:
-            parts.append(f"类型: {wi.type}")
-        if wi.status:
-            parts.append(f"状态: {wi.status}")
-        if wi.priority:
-            parts.append(f"优先级: {wi.priority}")
-        if wi.acceptance_criteria:
-            parts.append(f"验收标准: {wi.acceptance_criteria}")
-        if wi.due_date:
-            parts.append(f"截止日期: {wi.due_date}")
-        if wi.completion_percentage is not None:
-            parts.append(f"完成百分比: {wi.completion_percentage}%")
-        return "\n".join(parts)
-    return item_id
-
-
-async def _fetch_requirement_text(db: AsyncSession, req_id: str) -> str:
-    """Fetch a requirement by ID and return its text representation."""
-    result = await db.execute(
-        select(Requirement).where(Requirement.id == uuid.UUID(req_id))
-    )
-    req = result.scalar_one_or_none()
-    if req:
-        parts = [f"标题: {req.title}"]
-        if req.description:
-            parts.append(f"描述: {req.description}")
-        if req.type:
-            parts.append(f"类型: {req.type}")
-        if req.status:
-            parts.append(f"状态: {req.status}")
-        if req.priority:
-            parts.append(f"优先级: {req.priority}")
-        if req.acceptance_criteria:
-            parts.append(f"验收标准: {req.acceptance_criteria}")
-        return "\n".join(parts)
-    return req_id
-
-
 @router.post("/parse-requirements")
 async def parse_requirements(
     request: ParseRequirementsRequest,
@@ -189,7 +129,7 @@ async def parse_requirements(
     db: AsyncSession = Depends(get_db),
     ai_service: AIService = Depends(get_ai_service),
 ):
-    await _check_project(db, current_user, request.project_id)
+    await check_project(db, current_user, request.project_id)
     result = await ai_service.parse_requirements(
         request.raw_text, request.project_id or "", request.source or ""
     )
@@ -205,7 +145,7 @@ async def analyze_requirement(
 ):
     text = request.requirement_id or ""
     if request.requirement_id:
-        text = await _fetch_requirement_text(db, request.requirement_id)
+        text = await fetch_requirement_text(db, request.requirement_id)
     result = await ai_service.analyze_requirement(text, request.analysis_types)
     return result
 
@@ -219,7 +159,7 @@ async def decompose_requirement(
 ):
     text = request.requirement_id or ""
     if request.requirement_id:
-        text = await _fetch_requirement_text(db, request.requirement_id)
+        text = await fetch_requirement_text(db, request.requirement_id)
     result = await ai_service.decompose_requirement(text, request.strategy)
     return result
 
@@ -233,7 +173,7 @@ async def generate_stories(
 ):
     text = request.requirement_id or ""
     if request.requirement_id:
-        text = await _fetch_requirement_text(db, request.requirement_id)
+        text = await fetch_requirement_text(db, request.requirement_id)
     result = await ai_service.generate_stories(text)
     return result
 
@@ -247,7 +187,7 @@ async def generate_test_plan(
 ):
     text = request.requirement_id or ""
     if request.requirement_id:
-        text = await _fetch_requirement_text(db, request.requirement_id)
+        text = await fetch_requirement_text(db, request.requirement_id)
     result = await ai_service.generate_test_plan(text)
     return result
 
@@ -261,7 +201,7 @@ async def analyze_test_coverage(
 ):
     text = request.requirement_id or ""
     if request.requirement_id:
-        text = await _fetch_requirement_text(db, request.requirement_id)
+        text = await fetch_requirement_text(db, request.requirement_id)
     result = await ai_service.analyze_test_coverage(text)
     return result
 
@@ -275,7 +215,7 @@ async def generate_acceptance_checklist(
 ):
     text = request.work_item_id or ""
     if request.work_item_id:
-        text = await _fetch_work_item_text(db, request.work_item_id)
+        text = await fetch_work_item_text(db, request.work_item_id)
     result = await ai_service.generate_acceptance_checklist(text)
     return result
 
@@ -289,7 +229,7 @@ async def verify_acceptance(
 ):
     text = request.work_item_id or ""
     if request.work_item_id:
-        text = await _fetch_work_item_text(db, request.work_item_id)
+        text = await fetch_work_item_text(db, request.work_item_id)
     result = await ai_service.verify_acceptance(text, request.acceptance_criteria)
     return result
 
@@ -303,7 +243,7 @@ async def acceptance_report(
 ):
     text = request.work_item_id or ""
     if request.work_item_id:
-        text = await _fetch_work_item_text(db, request.work_item_id)
+        text = await fetch_work_item_text(db, request.work_item_id)
     result = await ai_service.generate_acceptance_report(text)
     return result
 
@@ -319,7 +259,7 @@ async def suggest_schedule(
     work_items_data = "[]"
 
     if request.project_id:
-        await _check_project(db, current_user, request.project_id)
+        await check_project(db, current_user, request.project_id)
         ctx = await ai_context_manager.get_project_context(
             db, uuid.UUID(request.project_id)
         )
@@ -343,7 +283,7 @@ async def detect_risks(
 ):
     project_context = "{}"
     if request.project_id:
-        await _check_project(db, current_user, request.project_id)
+        await check_project(db, current_user, request.project_id)
         ctx = await ai_context_manager.get_project_context(
             db, uuid.UUID(request.project_id)
         )
@@ -362,7 +302,7 @@ async def predict_completion(
 ):
     text = request.target_id or ""
     if request.target_id:
-        text = await _fetch_work_item_text(db, request.target_id)
+        text = await fetch_work_item_text(db, request.target_id)
     result = await ai_service.predict_completion(text)
     return result
 
@@ -420,7 +360,7 @@ async def analyze_dependencies(
 ):
     items_data = "[]"
     if request.project_id:
-        await _check_project(db, current_user, request.project_id)
+        await check_project(db, current_user, request.project_id)
         ctx = await ai_context_manager.get_project_context(
             db, uuid.UUID(request.project_id)
         )
@@ -454,7 +394,7 @@ async def detect_duplicates(
     current_user: User = Depends(get_current_user),
 ):
     """Detect potential duplicate work items using AI semantic comparison."""
-    await _check_project(db, current_user, data.project_id)
+    await check_project(db, current_user, data.project_id)
     service = AIService(db=db, current_user=current_user)
     result = await service.detect_duplicates(data.text, data.project_id)
     return {"status": "success", "data": result}
@@ -519,7 +459,7 @@ async def meeting_intelligence(
 ):
     """Extract action items from meeting notes using AI.
     Optionally auto-creates work items for each action item."""
-    await _check_project(db, current_user, data.project_id)
+    await check_project(db, current_user, data.project_id)
     service = AIService(db=db if data.auto_create else None, current_user=current_user)
     result = await service.extract_meeting_actions(
         data.meeting_notes,

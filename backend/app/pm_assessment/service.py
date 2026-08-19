@@ -25,6 +25,7 @@ from app.models.work_item import WorkItem
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
 from app.models.issue import Issue, IssueStatus
 from app.models.risk_alert import RiskAlert, RiskAlertStatus
+from fastapi import HTTPException
 
 
 # Score level thresholds
@@ -42,6 +43,51 @@ def _score_to_level(score: float) -> str:
         if score >= threshold:
             return label
     return "待改进 (D)"
+
+
+def dimension_score_dict(ds) -> dict:
+    """Serialize one dimension score, joining the dimension relation."""
+    dim = ds.dimension
+    return {
+        "id": str(ds.id),
+        "record_id": str(ds.record_id),
+        "dimension_id": str(ds.dimension_id),
+        "dimension_name": dim.name if dim else None,
+        "dimension_category": dim.category if dim else None,
+        "weight": dim.weight if dim else None,
+        "score": ds.score,
+        "max_score": ds.max_score,
+        "auto_score": ds.auto_score,
+        "manual_score": ds.manual_score,
+        "evidence": ds.evidence,
+        "comment": ds.comment,
+        "created_at": ds.created_at.isoformat() if ds.created_at else None,
+        "updated_at": ds.updated_at.isoformat() if ds.updated_at else None,
+    }
+
+
+def enrich_record(record: AssessmentRecord) -> dict:
+    """Convert an AssessmentRecord ORM object to enriched dict for response."""
+    return {
+        "id": str(record.id),
+        "template_id": str(record.template_id),
+        "project_id": str(record.project_id),
+        "pm_user_id": str(record.pm_user_id),
+        "status": record.status,
+        "period_start": record.period_start,
+        "period_end": record.period_end,
+        "total_score": record.total_score,
+        "max_score": record.max_score,
+        "level": record.level,
+        "comment": record.comment,
+        "auto_scored_at": record.auto_scored_at,
+        "dimension_scores": [dimension_score_dict(ds) for ds in record.dimension_scores],
+        "project_name": record.project.name if record.project else None,
+        "pm_user_name": (record.pm_user.full_name or record.pm_user.username) if record.pm_user else None,
+        "template_name": record.template.name if record.template else None,
+        "created_at": record.created_at.isoformat() if record.created_at else None,
+        "updated_at": record.updated_at.isoformat() if record.updated_at else None,
+    }
 
 
 class PMAssessmentService:
@@ -538,3 +584,210 @@ class PMAssessmentService:
         if not record:
             raise ValueError("考核记录不存在")
         return record
+
+    async def load_template(self, template_id: uuid.UUID) -> AssessmentTemplate:
+        result = await self.db.execute(
+            select(AssessmentTemplate).where(AssessmentTemplate.id == template_id)
+        )
+        tmpl = result.scalar_one_or_none()
+        if not tmpl:
+            raise HTTPException(status_code=404, detail="考核模板不存在")
+        return tmpl
+
+    async def load_record(self, record_id: uuid.UUID) -> AssessmentRecord:
+        result = await self.db.execute(
+            select(AssessmentRecord).where(AssessmentRecord.id == record_id)
+        )
+        rec = result.scalar_one_or_none()
+        if not rec:
+            raise HTTPException(status_code=404, detail="考核记录不存在")
+        return rec
+
+    # ------------------------------------------------------------------
+    # Template management
+    # ------------------------------------------------------------------
+
+    async def list_templates(
+        self, *, active_only: bool = False, skip: int = 0, limit: int = 50
+    ) -> list[AssessmentTemplate]:
+        query = select(AssessmentTemplate)
+        if active_only:
+            query = query.where(AssessmentTemplate.is_active == True)  # noqa: E712
+        query = query.offset(skip).limit(limit).order_by(AssessmentTemplate.created_at.desc())
+        result = await self.db.execute(query)
+        return list(result.scalars().all())
+
+    async def get_default_template(self) -> AssessmentTemplate | None:
+        result = await self.db.execute(
+            select(AssessmentTemplate).where(AssessmentTemplate.name == "项目经理考核标准模板")
+        )
+        return result.scalar_one_or_none()
+
+    async def update_template(
+        self, template_id: uuid.UUID, update_data: dict
+    ) -> AssessmentTemplate:
+        template = await self.load_template(template_id)
+        for field, value in update_data.items():
+            setattr(template, field, value)
+        await self.db.flush()
+        await self.db.refresh(template)
+        return template
+
+    async def delete_template(self, template_id: uuid.UUID) -> None:
+        template = await self.load_template(template_id)
+        await self.db.delete(template)
+        await self.db.flush()
+
+    # ------------------------------------------------------------------
+    # Dimension management
+    # ------------------------------------------------------------------
+
+    async def add_dimension(
+        self, template_id: uuid.UUID, data: dict
+    ) -> AssessmentDimension:
+        await self.load_template(template_id)
+        dim = AssessmentDimension(template_id=template_id, **data)
+        self.db.add(dim)
+        await self.db.flush()
+        await self.db.refresh(dim)
+        return dim
+
+    async def _load_dimension(
+        self, template_id: uuid.UUID, dimension_id: uuid.UUID
+    ) -> AssessmentDimension:
+        result = await self.db.execute(
+            select(AssessmentDimension).where(
+                AssessmentDimension.id == dimension_id,
+                AssessmentDimension.template_id == template_id,
+            )
+        )
+        dim = result.scalar_one_or_none()
+        if not dim:
+            raise HTTPException(status_code=404, detail="维度不存在")
+        return dim
+
+    async def update_dimension(
+        self, template_id: uuid.UUID, dimension_id: uuid.UUID, update_data: dict
+    ) -> AssessmentDimension:
+        dim = await self._load_dimension(template_id, dimension_id)
+        for field, value in update_data.items():
+            setattr(dim, field, value)
+        await self.db.flush()
+        await self.db.refresh(dim)
+        return dim
+
+    async def delete_dimension(
+        self, template_id: uuid.UUID, dimension_id: uuid.UUID
+    ) -> None:
+        dim = await self._load_dimension(template_id, dimension_id)
+        await self.db.delete(dim)
+        await self.db.flush()
+
+    # ------------------------------------------------------------------
+    # Record management
+    # ------------------------------------------------------------------
+
+    async def list_records(
+        self,
+        *,
+        project_id: uuid.UUID | None = None,
+        pm_user_id: uuid.UUID | None = None,
+        status: str | None = None,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> list[AssessmentRecord]:
+        query = select(AssessmentRecord)
+        if project_id:
+            query = query.where(AssessmentRecord.project_id == project_id)
+        if pm_user_id:
+            query = query.where(AssessmentRecord.pm_user_id == pm_user_id)
+        if status:
+            query = query.where(AssessmentRecord.status == status)
+        query = query.offset(skip).limit(limit).order_by(AssessmentRecord.created_at.desc())
+        result = await self.db.execute(query)
+        return list(result.scalars().all())
+
+    async def update_record(
+        self, record_id: uuid.UUID, update_data: dict
+    ) -> AssessmentRecord:
+        record = await self.load_record(record_id)
+        for field, value in update_data.items():
+            setattr(record, field, getattr(value, "value", value) if hasattr(value, "value") else value)
+        await self.db.flush()
+        await self.db.refresh(record)
+        return record
+
+    async def delete_record(self, record_id: uuid.UUID) -> None:
+        record = await self.load_record(record_id)
+        await self.db.delete(record)
+        await self.db.flush()
+
+    # ------------------------------------------------------------------
+    # Manual score override
+    # ------------------------------------------------------------------
+
+    async def set_manual_score(
+        self,
+        record_id: uuid.UUID,
+        dimension_id: uuid.UUID,
+        data: dict,
+    ) -> DimensionScore:
+        result = await self.db.execute(
+            select(DimensionScore).where(
+                DimensionScore.record_id == record_id,
+                DimensionScore.dimension_id == dimension_id,
+            )
+        )
+        ds = result.scalar_one_or_none()
+        if not ds:
+            raise HTTPException(status_code=404, detail="维度评分记录不存在")
+
+        ds.manual_score = data["manual_score"]
+        ds.score = data["manual_score"]  # Manual score takes precedence
+        ds.comment = data.get("comment")
+        await self.db.flush()
+        await self.db.refresh(ds)
+        return ds
+
+    # ------------------------------------------------------------------
+    # Dashboard summary
+    # ------------------------------------------------------------------
+
+    async def dashboard_summary(
+        self, project_id: uuid.UUID | None = None
+    ) -> dict:
+        status_query = select(
+            AssessmentRecord.status,
+            func.count(AssessmentRecord.id),
+        ).group_by(AssessmentRecord.status)
+        if project_id:
+            status_query = status_query.where(AssessmentRecord.project_id == project_id)
+        status_result = await self.db.execute(status_query)
+        status_counts = {row[0]: row[1] for row in status_result.all()}
+
+        level_query = select(
+            AssessmentRecord.level,
+            func.count(AssessmentRecord.id),
+            func.avg(AssessmentRecord.total_score),
+        ).where(
+            AssessmentRecord.status == AssessmentStatus.completed.value,
+        ).group_by(AssessmentRecord.level)
+        if project_id:
+            level_query = level_query.where(AssessmentRecord.project_id == project_id)
+        level_result = await self.db.execute(level_query)
+        level_distribution = [
+            {"level": row[0], "count": row[1], "avg_score": round(row[2], 1) if row[2] else 0}
+            for row in level_result.all()
+        ]
+
+        recent_query = select(AssessmentRecord).order_by(AssessmentRecord.created_at.desc()).limit(5)
+        if project_id:
+            recent_query = recent_query.where(AssessmentRecord.project_id == project_id)
+        recent_result = await self.db.execute(recent_query)
+        recent_records = [enrich_record(r) for r in recent_result.scalars().all()]
+
+        return {
+            "status_counts": status_counts,
+            "level_distribution": level_distribution,
+            "recent_records": recent_records,
+        }

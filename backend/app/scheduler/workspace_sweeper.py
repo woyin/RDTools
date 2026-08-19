@@ -44,9 +44,23 @@ async def _sweep_stale_pending(
         )
     ).scalars().all()
 
+    # Batch-load the referenced approvals once so we don't issue one SELECT
+    # per stale run (N+1) when many runs are swept in a single pass.
+    approval_ids = [
+        r.approval_request_id for r in stale_pending if r.approval_request_id is not None
+    ]
+    approvals: dict = {}
+    if approval_ids:
+        rows = (
+            await db.execute(
+                select(ApprovalRequest).where(ApprovalRequest.id.in_(approval_ids))
+            )
+        ).scalars().all()
+        approvals = {a.id: a for a in rows}
+
     for run in stale_pending:
         if run.approval_request_id is not None:
-            approval = await db.get(ApprovalRequest, run.approval_request_id)
+            approval = approvals.get(run.approval_request_id)
             if approval is not None and approval.status == ApprovalStatus.pending.value:
                 approval.status = ApprovalStatus.rejected.value
                 approval.decision_notes = (

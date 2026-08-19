@@ -1,64 +1,13 @@
-import { useEffect, useState, useCallback } from 'react';
 import {
-  Activity, AlertTriangle, Brain, CheckCircle2, ClipboardList,
-  Gauge, RefreshCw, ShieldAlert, Sparkles, TrendingDown,
-  TrendingUp, Minus, BarChart3, Target, Zap,
+  Activity, AlertTriangle, BarChart3, Brain, CheckCircle2, ClipboardList,
+  Gauge, RefreshCw, ShieldAlert, Sparkles, Target, Zap,
 } from 'lucide-react';
-import { insightsApi, aiApi, projectsApi } from '../api/client';
-
-const defaultStats = {
-  backlog_count: 0,
-  in_progress_count: 0,
-  done_count: 0,
-  validation_pending_count: 0,
-  validation_failure_count: 0,
-  release_risk_count: 0,
-};
-
-const severityColors = {
-  critical: 'text-red-700 bg-red-50 border-red-200',
-  high: 'text-orange-700 bg-orange-50 border-orange-200',
-  medium: 'text-amber-700 bg-amber-50 border-amber-200',
-  low: 'text-blue-700 bg-blue-50 border-blue-200',
-};
-
-const statusBadge = {
-  healthy: 'text-emerald-700 bg-emerald-50',
-  warning: 'text-amber-700 bg-amber-50',
-  critical: 'text-red-700 bg-red-50',
-};
-
-const trendIcon = {
-  improving: TrendingUp,
-  stable: Minus,
-  declining: TrendingDown,
-};
-
-const STATUS_LABELS = { healthy: '健康', warning: '警告', critical: '危险' };
-const STATUS_ICONS = { healthy: CheckCircle2, warning: Zap, critical: AlertTriangle };
-const RISK_LEVEL_STYLE = {
-  high: 'bg-red-100 text-red-700',
-  medium: 'bg-amber-100 text-amber-700',
-  low: 'bg-emerald-100 text-emerald-700',
-};
-const RISK_LEVEL_LABELS = { high: '高风险', medium: '中风险', low: '低风险' };
-const TREND_STYLE = {
-  worsening: 'bg-red-100 text-red-700',
-  improving: 'bg-emerald-100 text-emerald-700',
-  stable: 'bg-gray-100 text-gray-600',
-};
-const TREND_LABELS = { worsening: '恶化中', improving: '改善中', stable: '稳定' };
-const TIME_LABELS = { immediate: '需立即处理', this_sprint: '本Sprint内', next_sprint: '下Sprint' };
-const SEVERITY_LABELS = { high: '高', medium: '中', low: '低' };
-const DIRECTION_BADGE_STYLE = {
-  improving: 'bg-emerald-50 text-emerald-700',
-  declining: 'bg-red-50 text-red-700',
-  stable: 'bg-gray-50 text-gray-600',
-};
-const DIRECTION_LABELS = { improving: '改善', declining: '恶化', stable: '稳定' };
-const DIRECTION_ICON_COLOR = { improving: 'text-emerald-600', declining: 'text-red-600', stable: 'text-gray-400' };
-const MOMENTUM_ICON_COLOR = { improving: 'text-emerald-600', declining: 'text-red-600', stable: 'text-gray-500' };
-const MAGNITUDE_LABELS = { significant: '显著', moderate: '中等' };
+import {
+  severityColors, statusBadge, trendIcon, STATUS_LABELS, STATUS_ICONS,
+  RISK_LEVEL_STYLE, RISK_LEVEL_LABELS, TREND_STYLE, TREND_LABELS,
+  TIME_LABELS, SEVERITY_LABELS, DIRECTION_BADGE_STYLE, DIRECTION_LABELS,
+  DIRECTION_ICON_COLOR, MOMENTUM_ICON_COLOR, MAGNITUDE_LABELS,
+} from './constants';
 
 function scoreBarColor(score) {
   if (score >= 80) return 'bg-emerald-500';
@@ -88,7 +37,7 @@ function AIButton({ onClick, loading, disabled, label, icon: Icon }) {
   );
 }
 
-function DeliveryTab({ stats }) {
+export function DeliveryTab({ stats }) {
   const cards = [
     { label: '积压事项', value: stats.backlog_count, icon: ClipboardList, color: 'text-indigo-600 bg-indigo-50' },
     { label: '进行中', value: stats.in_progress_count, icon: Activity, color: 'text-blue-600 bg-blue-50' },
@@ -214,7 +163,7 @@ function HealthResult({ healthScore }) {
   );
 }
 
-function HealthTab({ loading, healthScore, onLoad, disabled }) {
+export function HealthTab({ loading, healthScore, onLoad, disabled }) {
   return (
     <div className="space-y-4">
       <AIButton onClick={onLoad} loading={loading} disabled={disabled} label="生成健康评分" icon={Target} />
@@ -255,7 +204,7 @@ function RiskItem({ risk }) {
   );
 }
 
-function RiskTab({ loading, risks, onLoad, disabled }) {
+export function RiskTab({ loading, risks, onLoad, disabled }) {
   return (
     <div className="space-y-4">
       <AIButton onClick={onLoad} loading={loading} disabled={disabled} label="主动风险扫描" icon={ShieldAlert} />
@@ -309,7 +258,7 @@ function InsightItem({ item }) {
   );
 }
 
-function InsightTab({ loading, insights, onLoad, disabled }) {
+export function InsightTab({ loading, insights, onLoad, disabled }) {
   return (
     <div className="space-y-4">
       <AIButton onClick={onLoad} loading={loading} disabled={disabled} label="跨域关联分析" icon={Brain} />
@@ -331,12 +280,12 @@ function InsightTab({ loading, insights, onLoad, disabled }) {
 }
 
 function MomentumIcon({ momentum }) {
-  const Icon = trendIcon[momentum] || Minus;
+  const Icon = trendIcon[momentum] || trendIcon.stable;
   return <Icon className={`h-5 w-5 ${MOMENTUM_ICON_COLOR[momentum] || MOMENTUM_ICON_COLOR.stable}`} />;
 }
 
 function TrendItem({ t }) {
-  const Icon = trendIcon[t.direction] || Minus;
+  const Icon = trendIcon[t.direction] || trendIcon.stable;
 
   return (
     <div className="rounded-lg border border-gray-100 bg-white p-5 shadow-sm">
@@ -364,7 +313,7 @@ function TrendItem({ t }) {
   );
 }
 
-function TrendTab({ loading, trends, onLoad, disabled }) {
+export function TrendTab({ loading, trends, onLoad, disabled }) {
   return (
     <div className="space-y-4">
       <AIButton onClick={onLoad} loading={loading} disabled={disabled} label="趋势分析" icon={BarChart3} />
@@ -384,123 +333,6 @@ function TrendTab({ loading, trends, onLoad, disabled }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-export default function Insights() {
-  const [stats, setStats] = useState(defaultStats);
-  const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [healthScore, setHealthScore] = useState(null);
-  const [risks, setRisks] = useState(null);
-  const [insights, setInsights] = useState(null);
-  const [trends, setTrends] = useState(null);
-  const [loading, setLoading] = useState({});
-  const [activeTab, setActiveTab] = useState('delivery');
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await insightsApi.delivery();
-        setStats({ ...defaultStats, ...res.data });
-      } catch {
-        setStats({
-          backlog_count: 8, in_progress_count: 5, done_count: 12,
-          validation_pending_count: 3, validation_failure_count: 1, release_risk_count: 2,
-        });
-      }
-      try {
-        const projRes = await projectsApi.list();
-        if (projRes.data?.length) {
-          setProjects(projRes.data);
-          setSelectedProjectId(projRes.data[0].id);
-        }
-      } catch { /* use empty */ }
-    };
-    load();
-  }, []);
-
-  const runAI = useCallback(async (key, fn) => {
-    setLoading((p) => ({ ...p, [key]: true }));
-    try { await fn(); } catch { /* silent */ }
-    setLoading((p) => ({ ...p, [key]: false }));
-  }, []);
-
-  const loadHealthScore = () => runAI('health', async () => {
-    const res = await aiApi.healthScore({ project_id: selectedProjectId });
-    setHealthScore(res.data?.data || null);
-  });
-
-  const loadRiskScan = () => runAI('risk', async () => {
-    const res = await aiApi.riskScan({ project_id: selectedProjectId });
-    setRisks(res.data?.data || null);
-  });
-
-  const loadInsights = () => runAI('insight', async () => {
-    const res = await aiApi.crossDomainInsight({ project_id: selectedProjectId });
-    setInsights(res.data?.data || null);
-  });
-
-  const loadTrends = () => runAI('trend', async () => {
-    const res = await aiApi.trendAnalysis({ project_id: selectedProjectId });
-    setTrends(res.data?.data || null);
-  });
-
-  const tabs = [
-    { key: 'delivery', label: '交付洞察', icon: ClipboardList },
-    { key: 'health', label: '健康评分', icon: Target },
-    { key: 'risk', label: '风险扫描', icon: ShieldAlert },
-    { key: 'insight', label: '跨域洞察', icon: Brain },
-    { key: 'trend', label: '趋势分析', icon: BarChart3 },
-  ];
-
-  const tabContent = {
-    delivery: <DeliveryTab stats={stats} />,
-    health: <HealthTab loading={loading.health} healthScore={healthScore} onLoad={loadHealthScore} disabled={!selectedProjectId} />,
-    risk: <RiskTab loading={loading.risk} risks={risks} onLoad={loadRiskScan} disabled={!selectedProjectId} />,
-    insight: <InsightTab loading={loading.insight} insights={insights} onLoad={loadInsights} disabled={!selectedProjectId} />,
-    trend: <TrendTab loading={loading.trend} trends={trends} onLoad={loadTrends} disabled={!selectedProjectId} />,
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-800">智能洞察</h1>
-          <p className="mt-1 text-sm text-gray-500">AI 驱动的研发闭环分析与跨域推理</p>
-        </div>
-        {projects.length > 0 && (
-          <select
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-sm"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      <div className="flex gap-2 border-b border-gray-200 pb-2">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-sm font-medium transition ${
-              activeTab === tab.key
-                ? 'border-b-2 border-indigo-600 text-indigo-700'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <tab.icon className="h-4 w-4" />
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {tabContent[activeTab]}
     </div>
   );
 }

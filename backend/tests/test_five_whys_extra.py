@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 import app.ai.service as ai_service_module
-from app.five_whys.router import _analysis_project_id
+from app.five_whys.service import enrich_analysis
 
 
 async def _client(app_instance):
@@ -32,10 +32,16 @@ async def test_get_analysis_not_found(app_client, seed_project):
         assert r.json()["detail"] == "分析记录不存在"
 
 
-def test_analysis_project_id_helper():
+def test_enrich_analysis_serializes_project_id():
     pid = uuid.uuid4()
-    fake = SimpleNamespace(project_id=pid)
-    assert _analysis_project_id(fake) == pid
+    fake = SimpleNamespace(
+        id=uuid.uuid4(), project_id=pid, title="T", description=None, status="draft",
+        problem_statement="P", occurrence_context=None, linked_entity_type=None,
+        linked_entity_id=None, root_cause_category=None, root_cause_summary=None,
+        ai_summary=None, why_chain=[], actions=[], participants=[],
+        created_at=None, updated_at=None,
+    )
+    assert enrich_analysis(fake)["project_id"] == str(pid)
 
 
 @pytest.mark.asyncio

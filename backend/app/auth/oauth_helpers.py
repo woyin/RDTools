@@ -64,13 +64,20 @@ async def match_or_create_user(
     if user:
         return user
 
-    # Generate unique username if taken
+    # Generate unique username if taken. Fetch all colliding suffixes in one
+    # query instead of probing one username per round-trip.
     base_username = username
+    taken = {
+        row[0]
+        for row in (
+            await db.execute(
+                select(User.username).where(User.username.startswith(base_username))
+            )
+        ).all()
+    }
     counter = 1
-    existing = await db.execute(select(User).where(User.username == username))
-    while existing.scalar_one_or_none():
+    while username in taken:
         username = f"{base_username}_{counter}"
-        existing = await db.execute(select(User).where(User.username == username))
         counter += 1
 
     user = User(

@@ -11,7 +11,7 @@ from app.code_agent.service import CodeAgentError
 from app.models.coding_agent_run import CodingAgentRun
 from app.models.repository import Repository
 from app.models.sprint import Sprint, SprintItem
-from app.projects.router import _resolve_project_key
+from app.projects.service import resolve_project_key
 
 
 async def _client(app_instance):
@@ -47,9 +47,9 @@ async def test_create_project_derives_unique_keys_from_name(db_session, app_clie
 @pytest.mark.asyncio
 async def test_resolve_project_key_direct_helpers(db_session, seed_project):
     # Requested key that is free passes through unchanged.
-    assert await _resolve_project_key(db_session, "X", "FREE1") == "FREE1"
+    assert await resolve_project_key(db_session, "X", "FREE1") == "FREE1"
     # Collision suffixing keeps incrementing past taken suffixes.
-    assert await _resolve_project_key(db_session, "Supply Chain Mgmt", None) != ""
+    assert await resolve_project_key(db_session, "Supply Chain Mgmt", None) != ""
 
 
 @pytest.mark.asyncio
@@ -164,7 +164,7 @@ def fake_code_agent_service(monkeypatch):
                 raise control["error"]
             return control["run"]
 
-    monkeypatch.setattr("app.projects.router.CodeAgentService", _FakeService)
+    monkeypatch.setattr("app.projects.service.CodeAgentService", _FakeService)
     return control
 
 
