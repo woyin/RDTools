@@ -150,7 +150,7 @@ export const testRunsApi = {
 };
 
 export const sprintsApi = {
-  list: (projectId: Id) => api.get('/sprints', { params: { project_id: projectId } }),
+  list: (projectId?: Id) => api.get('/sprints', { params: { project_id: projectId } }),
   get: (id: Id) => api.get(`/sprints/${id}`),
   create: (data: Data) => api.post('/sprints', data),
   update: (id: Id, data: Data) => api.put(`/sprints/${id}`, data),
@@ -495,7 +495,7 @@ export const importExportApi = {
 
 // New features: Versions
 export const versionsApi = {
-  list: (projectId: Id, statusFilter: string) => api.get(`/versions/projects/${projectId}`, { params: { status_filter: statusFilter } }),
+  list: (projectId: Id, statusFilter?: string) => api.get(`/versions/projects/${projectId}`, { params: { status_filter: statusFilter } }),
   get: (id: Id) => api.get(`/versions/${id}`),
   create: (projectId: Id, data: Data) => api.post(`/versions/projects/${projectId}`, data),
   update: (id: Id, data: Data) => api.put(`/versions/${id}`, data),
@@ -570,7 +570,7 @@ export const pmAssessmentApi = {
   // Ranking
   getRanking: (params: Params = {}) => api.get('/pm-assessment/ranking', { params }),
   // Dashboard
-  getDashboard: (projectId: Id) => api.get('/pm-assessment/dashboard', { params: { project_id: projectId } }),
+  getDashboard: (projectId?: Id) => api.get('/pm-assessment/dashboard', { params: { project_id: projectId } }),
 };
 
 // Gantt Chart APIs

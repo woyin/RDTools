@@ -35,8 +35,47 @@ export function mdToHtml(md: string): string {
   return `<p class="my-2">${html}</p>`;
 }
 
+// ─── Types ───────────────────────────────────────────────────────────────────
+export interface WikiProject {
+  id: string | number;
+  name: string;
+}
+
+export interface WikiSpace {
+  id: string | number;
+  name: string;
+  description?: string;
+  project_id?: string | number | null;
+}
+
+export interface WikiPage {
+  id: string | number;
+  space_id: string | number;
+  parent_id: string | number | null;
+  title: string;
+  content?: string;
+  updated_at?: string;
+}
+
+export interface WikiVersion {
+  id: string | number;
+  page_id: string | number;
+  version: number;
+  author: string;
+  created_at: string;
+  summary: string;
+}
+
+export interface WikiComment {
+  id: string | number;
+  page_id: string | number;
+  author: string;
+  content: string;
+  created_at: string;
+}
+
 // ─── Mock Data ───────────────────────────────────────────────────────────────
-export const mockProjects = [
+export const mockProjects: WikiProject[] = [
   { id: 1, name: 'RDTools 项目' },
   { id: 2, name: '电商平台' },
 ];
@@ -103,12 +142,12 @@ services:
 - 应用层：多副本部署，最少 *2* 个实例
 - 数据库：主从复制 + 自动故障转移`;
 
-export const mockSpaces = [
+export const mockSpaces: WikiSpace[] = [
   { id: 1, name: '产品文档', description: '产品需求与设计文档', project_id: 1 },
   { id: 2, name: '技术文档', description: '技术方案与架构文档', project_id: 1 },
 ];
 
-export const mockPages = [
+export const mockPages: WikiPage[] = [
   { id: 1, space_id: 1, parent_id: null, title: '产品概述', content: '# 产品概述\n\nRDTools 是一款面向研发团队的 **全流程管控工具**。\n\n## 核心功能\n\n- 项目管理\n- 需求管理\n- 测试管理\n- 迭代管理\n\n> 让研发管理更简单高效', updated_at: '2024-06-01' },
   { id: 2, space_id: 1, parent_id: 1, title: '功能清单', content: '# 功能清单\n\n## 已完成\n\n- 用户认证与授权\n- 项目 CRUD\n- 需求树管理\n\n## 进行中\n\n- Wiki 知识库\n- AI 助手增强\n\n```javascript\n// 示例代码\nconst features = await api.getFeatures();\nconsole.log(features);\n```', updated_at: '2024-06-10' },
   { id: 3, space_id: 1, parent_id: 1, title: '路线图', content: '# 产品路线图\n\n## Q1 2024\n\n- 基础框架搭建\n- 用户管理模块\n\n## Q2 2024\n\n- 需求管理\n- 测试管理\n- **Wiki 知识库**\n\n## Q3 2024\n\n- AI 辅助功能\n- 数据分析看板', updated_at: '2024-06-05' },
@@ -116,13 +155,13 @@ export const mockPages = [
   { id: 5, space_id: 2, parent_id: null, title: '系统架构设计', content: archContent, updated_at: '2024-06-08' },
 ];
 
-export const mockVersions = [
+export const mockVersions: WikiVersion[] = [
   { id: 1, page_id: 4, version: 3, author: '张三', created_at: '2024-06-12T10:30:00', summary: '添加请求格式说明' },
   { id: 2, page_id: 4, version: 2, author: '李四', created_at: '2024-06-10T14:00:00', summary: '更新命名规范' },
   { id: 3, page_id: 4, version: 1, author: '张三', created_at: '2024-06-01T09:00:00', summary: '初始创建' },
 ];
 
-export const mockComments = [
+export const mockComments: WikiComment[] = [
   { id: 1, page_id: 4, author: '李四', content: '建议补充错误码规范', created_at: '2024-06-11T16:00:00' },
   { id: 2, page_id: 4, author: '王五', content: '分页接口的参数约定也需要加上', created_at: '2024-06-12T09:20:00' },
 ];

@@ -11,7 +11,6 @@ export default defineConfig({
       '@': path.resolve(path.dirname(fileURLToPath(import.meta.url)), './src'),
     },
   },
-  esbuild: { jsx: 'automatic' },
   server: {
     port: 3000,
     proxy: {

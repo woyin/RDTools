@@ -1,6 +1,9 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
-export default function BurndownChart({ data = [], loading = false }) {
+export default function BurndownChart({ data = [], loading = false }: {
+  data?: { date: string; ideal: number; actual: number }[];
+  loading?: boolean;
+}) {
   if (loading) {
     return <div className="h-64 flex items-center justify-center text-sm text-gray-400">加载中...</div>;
   }

@@ -4,7 +4,8 @@ import { Settings, X, GripVertical } from 'lucide-react';
 type ChartWidgetProps = {
   title: string;
   children: ReactNode;
-  widgetId: string | number;
+  // Only required when onRemove/onConfigure are wired up (dashboard widgets).
+  widgetId?: string | number;
   onRemove?: (widgetId: string | number) => void;
   onConfigure?: (widgetId: string | number) => void;
 };
@@ -25,12 +26,12 @@ export default function ChartWidget({ title, children, onRemove, onConfigure, wi
         </div>
         {showActions && (
           <div className="flex items-center gap-1">
-            {onConfigure && (
+            {onConfigure && widgetId !== undefined && (
               <button onClick={() => onConfigure(widgetId)} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
                 <Settings className="w-3.5 h-3.5" />
               </button>
             )}
-            {onRemove && (
+            {onRemove && widgetId !== undefined && (
               <button onClick={() => onRemove(widgetId)} className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500">
                 <X className="w-3.5 h-3.5" />
               </button>

@@ -256,10 +256,9 @@ Audit log endpoints (`GET /audit-logs`, `GET /audit-logs/{id}`) are **admin-only
 - `seed_project` — Pre-created project linked to the seed user
 - `app_client` — FastAPI app with `get_db` and `get_current_user` overridden
 
-### Test Count
+### Test Suite
 
-- **2110 tests total**
-- All tests passing (98.8% line coverage, 90.5% branch coverage across the full `app` package, measured via `pytest --cov=app --cov-branch`)
+The suite covers domain services, API routes, MCP tools, and application infrastructure. CI requires the complete `pytest` suite to pass. Run the repository validation commands for the current test total and coverage because those values change with each test addition.
 
 ---
 

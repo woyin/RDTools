@@ -1,6 +1,9 @@
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
-export default function VelocityChart({ data = [], loading = false }) {
+export default function VelocityChart({ data = [], loading = false }: {
+  data?: { sprint: string; total_points: number; completed_points: number }[];
+  loading?: boolean;
+}) {
   if (loading) {
     return <div className="h-64 flex items-center justify-center text-sm text-gray-400">加载中...</div>;
   }

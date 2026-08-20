@@ -66,9 +66,15 @@ describe('api client', () => {
   it('clears the token and rejects on a 401 response', async () => {
     localStorage.setItem('token', 'stale-token');
     const error = { response: { status: 401 } };
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await expect(responseErrorHandler(error)).rejects.toBe(error);
-    expect(localStorage.getItem('token')).toBeNull();
+    try {
+      await expect(responseErrorHandler(error)).rejects.toBe(error);
+      expect(localStorage.getItem('token')).toBeNull();
+    } finally {
+      // jsdom intentionally does not implement full-page navigation.
+      consoleError.mockRestore();
+    }
   });
 
   it('passes through non-401 errors without clearing the token', async () => {

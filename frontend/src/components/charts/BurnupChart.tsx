@@ -1,6 +1,9 @@
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
-export default function BurnupChart({ data = [], loading = false }) {
+export default function BurnupChart({ data = [], loading = false }: {
+  data?: { date: string; total: number; completed: number }[];
+  loading?: boolean;
+}) {
   if (loading) {
     return <div className="h-64 flex items-center justify-center text-sm text-gray-400">加载中...</div>;
   }
