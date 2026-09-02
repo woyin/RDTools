@@ -25,6 +25,7 @@ from app.auth.schemas import (
     UserCreate,
     UserResponse,
 )
+from app.audit_logs.service import AuditService
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -39,7 +40,7 @@ from app.core.mfa import (
 )
 from app.core.password_policy import validate_password
 from app.core.security import create_access_token, get_password_hash, pwd_context, verify_password
-from app.models.user import User
+from app.models.user import User, UserKind
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 settings = get_settings()
@@ -49,6 +50,17 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.username == request.username))
     user = result.scalar_one_or_none()
 
+    if user is not None and user.user_kind == UserKind.agent.value:
+        await AuditService.log_action(
+            db,
+            user_id=user.id,
+            action="auth.agent_login_blocked",
+            entity_type="user",
+            entity_id=str(user.id),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码错误"
+        )
     if not user or not user.hashed_password:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码错误"

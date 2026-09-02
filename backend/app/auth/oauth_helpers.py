@@ -5,12 +5,13 @@ from __future__ import annotations
 import uuid
 
 import httpx
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
 from app.core.outbound_http import validate_outbound_url
-from app.models.user import User
+from app.models.user import User, UserKind
 
 
 async def exchange_code_for_token(
@@ -61,7 +62,12 @@ async def match_or_create_user(
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
 
-    if user:
+    if user is not None:
+        if user.user_kind == UserKind.agent.value:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Agent 身份不能通过 OAuth 登录",
+            )
         return user
 
     # Generate unique username if taken. Fetch all colliding suffixes in one
