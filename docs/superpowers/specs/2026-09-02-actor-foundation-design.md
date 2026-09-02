@@ -72,9 +72,9 @@ Agent 不建独立配置表：执行参数沿用现有启动 API 传参（YAGNI�
 | 表 | 变更 |
 |---|---|
 | `users` | + `user_kind`（见 D1）、+ `agent_name`（见 D1） |
-| `coding_agent_runs` | + `work_item_id` GUID nullable FK `work_items.id`，索引 |
-| `kanban_card_moves` | + `actor_type`（default `human`）、+ `actor_id` GUID nullable FK `users.id` |
-| `audit_logs` | + `actor_type`（default `human`）、+ `actor_id` GUID nullable FK `users.id` |
+| `coding_agent_runs` | + `work_item_id` GUID nullable FK `work_items.id`（`ondelete="SET NULL"`），索引；与该表现有 `project_id`/`user_id` 裸 GUID 风格不同，此项带 FK 以保证证据链完整性 |
+| `kanban_card_moves` | + `actor_type`（default `human`）；执行者引用复用既有 `moved_by_id` |
+| `audit_logs` | + `actor_type`（default `human`）；执行者引用复用既有 `user_id` |
 | `ai_decision_events` | 新表（见 D5） |
 
 纯增量变更；旧行语义不变（`actor_type` 默认 `human` 与历史行为一致）。
@@ -82,10 +82,10 @@ Agent 不建独立配置表：执行参数沿用现有启动 API 传参（YAGNI�
 ## 5. API 与服务层语义
 
 - `POST /projects/{id}/coding-agent-runs`：body 增加可选 `work_item_id`；校验工作项与 run 同属一个 project，否则 400。新增 `GET /work-items/{id}/coding-agent-runs`。
-- 指派：`sprint_items.assignee_id` 接受 agent 行（校验 `user_kind=agent` 且为项目成员）；`suggest_assignment` 候选集过滤为 human。
+- 指派：`sprint_items.assignee_id` 接受 agent 行（校验 `user_kind=agent` 且为项目成员）。`suggest_assignment` 的候选集由调用方通过请求体传入（`SmartAssignmentRequest.team_members`，已核实后端不查询用户表），候选过滤属调用端职责，不在本子项目后端范围。
 - Owner 变更：目标为 agent 行 → 400。
-- 现有采纳类操作（排期建议 accept/reject 等）同步写 `ai_decision_events`。
-- 成员出口过滤原则：人机混排的出口（项目概览成员数、通知、IM 卡片、@提及）必须能区分/过滤 agent；实施计划阶段逐一盘点出口清单。
+- 采纳台账：`AIScheduleSuggestion` 目前仅有模型与迁移，运行时不存在 accept/reject 端点（已核实）。本子项目交付台账模型与写入服务（与调用方同事务）；接入发生在采纳类端点落地的后续任务。
+- 成员出口过滤原则：人机混排的出口必须能区分/过滤 agent。盘点结果：项目概览 `member_count` 仅计人类成员（落地）；`GET /projects/{id}/members` 响应增加 `user_kind` 供消费方区分（落地）；通知、IM 卡片、@提及按 `user_id` 传播，agent 成员进入通知流为已知边界，留待 B/C 轨治理。
 
 ## 6. 错误处理
 
