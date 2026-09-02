@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.user import User, UserRole
+from app.models.user import User, UserKind, UserRole
 from app.models.work_item import WorkItem
 from app.work_items.schemas import (
     BulkOperationRequest,
@@ -87,6 +87,15 @@ async def list_work_items(
     return result.scalars().all()
 
 
+async def _ensure_human_owner(db: AsyncSession, owner_id: uuid.UUID | None) -> None:
+    """Governance rule: owners are humans; agents may only execute."""
+    if owner_id is None:
+        return
+    owner = await db.get(User, owner_id)
+    if owner is not None and owner.user_kind == UserKind.agent.value:
+        raise HTTPException(status_code=400, detail="事项责任人必须是人类成员")
+
+
 @router.post("/", response_model=WorkItemResponse, status_code=status.HTTP_201_CREATED)
 async def create_work_item(
     data: WorkItemCreate,
@@ -98,6 +107,7 @@ async def create_work_item(
             db, current_user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
+    await _ensure_human_owner(db, data.owner_id)
     work_item = WorkItem(**data.model_dump(), reporter_id=current_user.id)
     db.add(work_item)
     await db.flush()
@@ -204,6 +214,8 @@ async def update_work_item(
         raise HTTPException(status_code=404, detail="事项不存在")
     await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
     update_data = data.model_dump(exclude_unset=True)
+    if "owner_id" in update_data:
+        await _ensure_human_owner(db, update_data["owner_id"])
     expected_revision = update_data.pop("expected_revision", None)
     if "status" in update_data:
         try:
