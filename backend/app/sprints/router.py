@@ -11,7 +11,8 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
-from app.models.user import User
+from app.models.team import ProjectMember
+from app.models.user import User, UserKind
 from app.sprints.schemas import (
     SprintCreate,
     SprintItemCreate,
@@ -129,6 +130,28 @@ async def delete_sprint(
     await db.flush()
 
 
+async def _validate_agent_assignee(
+    db: AsyncSession, project_id: uuid.UUID, assignee_id: uuid.UUID | None
+) -> None:
+    """Agent assignees must be agent-kind users and project members.
+
+    Human assignees keep the historical no-validation behaviour.
+    """
+    if assignee_id is None:
+        return
+    user = await db.get(User, assignee_id)
+    if user is None or user.user_kind != UserKind.agent.value:
+        return
+    member = await db.execute(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == assignee_id,
+        )
+    )
+    if member.scalar_one_or_none() is None:
+        raise HTTPException(status_code=400, detail="Agent 指派对象必须是项目成员")
+
+
 # --- Sprint Items ---
 
 
@@ -148,6 +171,7 @@ async def add_sprint_item(
         db, current_user, sprint.project_id,
         PermissionResource.sprints, PermissionAction.edit,
     )
+    await _validate_agent_assignee(db, sprint.project_id, data.assignee_id)
     item = SprintItem(sprint_id=sprint_id, **data.model_dump())
     db.add(item)
     await db.flush()
@@ -195,6 +219,8 @@ async def update_sprint_item(
         raise HTTPException(status_code=404, detail="迭代事项不存在")
 
     update_data = data.model_dump(exclude_unset=True)
+    if "assignee_id" in update_data:
+        await _validate_agent_assignee(db, sprint.project_id, update_data["assignee_id"])
     for field, value in update_data.items():
         setattr(item, field, value)
 
