@@ -1,6 +1,8 @@
 """Actor foundation model tests: user kinds, run linkage, actor typing, ledger."""
 import uuid
 
+import httpx
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,3 +96,29 @@ async def test_ai_decision_event_roundtrip(db_session: AsyncSession, seed_user):
 
     assert event.decision == "accepted"
     assert event.decided_at is not None
+
+
+@pytest.mark.asyncio
+async def test_project_overview_counts_only_human_members(
+    db_session, app_client, seed_project, seed_user
+):
+    from app.models.team import ProjectMember
+
+    agent = User(
+        username=f"agent-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@agents.rdtools.local",
+        user_kind=UserKind.agent.value,
+        agent_name="claude-code",
+    )
+    db_session.add(agent)
+    await db_session.flush()
+    db_session.add(ProjectMember(project_id=seed_project.id, user_id=seed_user.id))
+    await db_session.flush()
+    db_session.add(ProjectMember(project_id=seed_project.id, user_id=agent.id))
+    await db_session.flush()
+
+    transport = httpx.ASGITransport(app=app_client)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
+        r = await c.get(f"/api/v1/projects/{seed_project.id}/overview")
+    assert r.status_code == 200
+    assert r.json()["member_count"] == 1  # 只算 seed_user，agent 不计

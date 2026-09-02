@@ -75,6 +75,7 @@ class MemberResponse(BaseModel):
     created_at: datetime
     username: str | None = None
     full_name: str | None = None
+    user_kind: str = "human"
 
     model_config = ConfigDict(from_attributes=True)
 

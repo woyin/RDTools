@@ -25,7 +25,7 @@ from app.models.repository import Repository
 from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.team import ProjectMember, ProjectTeam, Team, TeamRole
-from app.models.user import User, UserRole
+from app.models.user import User, UserKind, UserRole
 from app.models.work_item import WorkItem
 from app.projects.overview_schemas import ProjectOverview, SprintProgressItem, TeamLinkResponse
 
@@ -388,7 +388,17 @@ async def project_overview(db: AsyncSession, project: Project) -> ProjectOvervie
         Milestone.status != MilestoneStatus.completed.value,
     )
     # Member count.
-    member_count = await _count(db, ProjectMember, ProjectMember.project_id == project_id)
+    member_count = (
+        await db.scalar(
+            select(func.count(ProjectMember.id))
+            .select_from(ProjectMember)
+            .join(User, User.id == ProjectMember.user_id)
+            .where(
+                ProjectMember.project_id == project_id,
+                User.user_kind == UserKind.human.value,
+            )
+        )
+    ) or 0
     # Repository count.
     repo_count = await _count(db, Repository, Repository.project_id == project_id)
     # Pending approvals for the project.

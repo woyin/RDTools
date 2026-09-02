@@ -37,6 +37,7 @@ def _to_member_response(member: ProjectMember) -> MemberResponse:
         created_at=member.created_at,
         username=member.user.username if member.user else None,
         full_name=member.user.full_name if member.user else None,
+        user_kind=member.user.user_kind if member.user else "human",
     )
 
 def _to_team_member_response(member: TeamMember) -> TeamMemberResponse:
