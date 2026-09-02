@@ -82,11 +82,11 @@ def downgrade() -> None:
     with op.batch_alter_table("kanban_card_moves") as batch:
         batch.drop_column("actor_type")
     with op.batch_alter_table("coding_agent_runs") as batch:
-        batch.drop_foreign_key("fk_coding_agent_runs_work_item_id")
+        batch.drop_constraint("fk_coding_agent_runs_work_item_id", type_="foreignkey")
         batch.drop_index("ix_coding_agent_runs_work_item_id")
         batch.drop_column("work_item_id")
     with op.batch_alter_table("users") as batch:
-        batch.drop_unique_constraint("uq_users_agent_name")
+        batch.drop_constraint("uq_users_agent_name", type_="unique")
         batch.drop_index("ix_users_user_kind")
         batch.drop_column("agent_name")
         batch.drop_column("user_kind")

@@ -150,6 +150,8 @@ __all__ = [
     "TemplateType",
     "ActivityLog",
     "ApiKey",
+    "AIDecisionEvent",
+    "AIDecisionType",
     "AIScheduleSuggestion",
     "Attachment",
     "AgentRun",

@@ -150,6 +150,7 @@ def fake_code_agent_service(monkeypatch):
             agent_name=None,
             project_id=None,
             timeout_seconds=None,
+            work_item_id=None,
         ):
             control["calls"].append(
                 {
@@ -158,6 +159,7 @@ def fake_code_agent_service(monkeypatch):
                     "agent_name": agent_name,
                     "project_id": project_id,
                     "timeout_seconds": timeout_seconds,
+                    "work_item_id": work_item_id,
                 }
             )
             if control["error"] is not None:
