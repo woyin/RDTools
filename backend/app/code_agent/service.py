@@ -107,6 +107,7 @@ class CodeAgentService:
         agent_name: str | None = None,
         project_id: uuid.UUID | None = None,
         timeout_seconds: int | None = None,
+        work_item_id: uuid.UUID | None = None,
     ) -> CodingAgentRun:
         agent_cfg = self._resolve_agent(agent_name)
         repo = await self.db.get(Repository, repository_id)
@@ -131,6 +132,7 @@ class CodeAgentService:
             base_revision=base_revision,
             status=CodingAgentRunStatus.pending.value,
             timeout_seconds=timeout,
+            work_item_id=work_item_id,
         )
         self.db.add(run)
         await self.db.flush()

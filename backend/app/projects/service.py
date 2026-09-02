@@ -484,6 +484,16 @@ async def start_project_code_agent_run(
     prompt = body.get("prompt")
     if not prompt:
         raise HTTPException(status_code=400, detail="prompt 不能为空")
+    work_item_id = body.get("work_item_id")
+    if work_item_id is not None:
+        if not isinstance(work_item_id, uuid.UUID):
+            try:
+                work_item_id = uuid.UUID(str(work_item_id))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="work_item_id 必须是 UUID") from exc
+        linked_item = await db.get(WorkItem, work_item_id)
+        if linked_item is None or linked_item.project_id != project_id:
+            raise HTTPException(status_code=400, detail="工作项不存在或不属于该项目")
     service = CodeAgentService(db)
     try:
         run = await service.start_run(
@@ -493,6 +503,7 @@ async def start_project_code_agent_run(
             agent_name=body.get("agent_name"),
             project_id=project_id,
             timeout_seconds=body.get("timeout_seconds"),
+            work_item_id=work_item_id,
         )
     except CodeAgentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

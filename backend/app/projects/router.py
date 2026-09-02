@@ -282,7 +282,7 @@ async def start_project_code_agent_run(
     """从项目上下文启动 coding agent：自动选取项目第一个仓库作为编码目标。
 
     请求体: ``{"prompt": "...", "agent_name": "claude-code"(可选),
-              "timeout_seconds": 1800(可选)}``
+              "timeout_seconds": 1800(可选), "work_item_id": "<uuid>"(可选)}``
     """
     await svc.authorize_project(db, current_user, project_id, PermissionAction.create)
     return await svc.start_project_code_agent_run(db, current_user, project_id, body)

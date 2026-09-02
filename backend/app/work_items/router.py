@@ -13,6 +13,7 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User, UserKind, UserRole
+from app.models.coding_agent_run import CodingAgentRun
 from app.models.work_item import WorkItem
 from app.work_items.schemas import (
     BulkOperationRequest,
@@ -241,6 +242,41 @@ async def update_work_item(
     await db.flush()
     await db.refresh(work_item)
     return work_item
+
+
+@router.get("/{work_item_id}/coding-agent-runs", response_model=list[dict])
+async def list_work_item_code_agent_runs(
+    work_item_id: uuid.UUID,
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """工作项关联的 coding agent 运行（交付证据链）。"""
+    result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
+    work_item = result.scalar_one_or_none()
+    if not work_item:
+        raise HTTPException(status_code=404, detail="事项不存在")
+    if work_item.project_id:
+        await ensure_project_permission(
+            db, current_user, work_item.project_id,
+            PermissionResource.work_items, PermissionAction.view,
+        )
+    runs = await db.execute(
+        select(CodingAgentRun)
+        .where(CodingAgentRun.work_item_id == work_item_id)
+        .order_by(CodingAgentRun.created_at.desc())
+        .limit(limit)
+    )
+    return [
+        {
+            "id": str(r.id), "agent_name": r.agent_name, "status": r.status,
+            "work_item_id": str(r.work_item_id) if r.work_item_id else None,
+            "summary": r.summary,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+        }
+        for r in runs.scalars().all()
+    ]
 
 
 @router.patch("/{work_item_id}/status", response_model=WorkItemResponse)
