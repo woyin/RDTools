@@ -39,6 +39,9 @@ class CodingAgentRun(BaseModelMixin, Base):
     repository_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     project_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     agent_name: Mapped[str] = mapped_column(String(100), nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     workspace_path: Mapped[str] = mapped_column(String(1000), nullable=False)

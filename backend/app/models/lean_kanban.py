@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.actor import ActorType
 from app.core.database import Base
 from app.core.types import GUID
 from app.models.base import BaseModelMixin
@@ -99,4 +100,10 @@ class KanbanCardMove(BaseModelMixin, Base):
     to_column: Mapped[str] = mapped_column(String(50), nullable=False)
     moved_by_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=True
+    )
+    actor_type: Mapped[str] = mapped_column(
+        String(20),
+        default=ActorType.human.value,
+        server_default=ActorType.human.value,
+        nullable=False,
     )

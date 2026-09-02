@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.actor import ActorType
 from app.core.database import Base
 from app.core.types import GUID
 
@@ -31,4 +32,9 @@ class AuditLog(Base):
     user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False, index=True
+    )
+    actor_type: Mapped[str] = mapped_column(
+        String(20),
+        server_default=ActorType.human.value,
+        nullable=False,
     )

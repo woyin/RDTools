@@ -7,6 +7,7 @@ from app.models.security_level import SecurityLevel, WorkItemSecurityLevel
 from app.models.project_template import ProjectTemplate, TemplateType
 from app.models.activity import ActivityLog
 from app.models.api_key import ApiKey
+from app.models.ai_decision import AIDecisionEvent, AIDecisionType
 from app.models.ai_schedule import AIScheduleSuggestion
 from app.models.attachment import Attachment
 from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus

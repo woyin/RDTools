@@ -35,3 +35,62 @@ async def test_agent_user_row_has_agent_actor_type(db_session: AsyncSession):
     assert agent.user_kind == UserKind.agent.value
     assert agent.agent_name == "claude-code"
     assert agent.actor_type == "agent"
+
+
+@pytest.mark.asyncio
+async def test_agent_run_links_to_work_item(db_session: AsyncSession, seed_project):
+    from app.models.coding_agent_run import CodingAgentRun
+    from app.models.work_item import WorkItem
+
+    work_item = WorkItem(title="Linked item", project_id=seed_project.id)
+    db_session.add(work_item)
+    await db_session.flush()
+
+    run = CodingAgentRun(
+        project_id=seed_project.id,
+        user_id=seed_project.owner_id,
+        agent_name="claude-code",
+        prompt="fix bug",
+        workspace_path="/tmp/ws",
+        work_item_id=work_item.id,
+    )
+    db_session.add(run)
+    await db_session.flush()
+
+    assert run.work_item_id == work_item.id
+
+
+@pytest.mark.asyncio
+async def test_card_move_and_audit_default_actor_type(db_session: AsyncSession, seed_user):
+    from app.models.audit_log import AuditLog
+    from app.models.lean_kanban import KanbanCardMove
+
+    move = KanbanCardMove(
+        board_id=uuid.uuid4(),
+        work_item_id=uuid.uuid4(),
+        to_column="done",
+        moved_by_id=seed_user.id,
+    )
+    entry = AuditLog(action="probe", entity_type="work_item")
+    db_session.add_all([move, entry])
+    await db_session.flush()
+
+    assert move.actor_type == "human"
+    assert entry.actor_type == "human"
+
+
+@pytest.mark.asyncio
+async def test_ai_decision_event_roundtrip(db_session: AsyncSession, seed_user):
+    from app.models.ai_decision import AIDecisionEvent, AIDecisionType
+
+    event = AIDecisionEvent(
+        subject_type="schedule_suggestion",
+        subject_id=uuid.uuid4(),
+        decision=AIDecisionType.accepted.value,
+        user_id=seed_user.id,
+    )
+    db_session.add(event)
+    await db_session.flush()
+
+    assert event.decision == "accepted"
+    assert event.decided_at is not None
