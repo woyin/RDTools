@@ -10,6 +10,7 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit_log import AuditLog
+from app.core.actor import ActorType
 from app.core.observability.logging import get_logger
 
 logger = get_logger("app.audit_logs.service")
@@ -28,8 +29,12 @@ class AuditService:
         entity_id: str | None = None,
         changes: dict[str, Any] | None = None,
         request: Request | None = None,
+        actor_type: str | None = None,
     ) -> AuditLog:
-        """Create an audit log entry. Changes dict is stored as JSON string."""
+        """Create an audit log entry. Changes dict is stored as JSON string.
+
+        ``actor_type`` defaults to ``human``; automation contexts pass ``system`` explicitly.
+        """
         ip_address: str | None = None
         user_agent: str | None = None
 
@@ -47,6 +52,7 @@ class AuditService:
             changes=changes_str,
             ip_address=ip_address,
             user_agent=user_agent,
+            actor_type=actor_type or ActorType.human.value,
         )
         db.add(entry)
         await db.flush()

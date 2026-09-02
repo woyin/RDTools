@@ -268,6 +268,7 @@ async def move_card(
         from_column=old_status,
         to_column=to_column,
         moved_by_id=user.id,
+        actor_type=user.actor_type,
     ))
     await db.flush()
     return {"work_item_id": str(wi.id), "from": old_status, "to": to_column}
