@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, User, Lock, ShieldCheck } from 'lucide-react';
+import { LogIn, User, Lock, ShieldCheck , Globe } from 'lucide-react';
 import useAuth from '../hooks/useAuth';
 
 interface LoginResponse {
@@ -118,6 +118,15 @@ export default function Login() {
                     />
                   </div>
                 </div>
+                <div className="text-right -mt-3 mb-1">
+                  <button
+                    type="button"
+                    onClick={() => alert('请联系管理员重置密码')}
+                    className="text-sm text-indigo-600 hover:text-indigo-700 transition-colors"
+                  >
+                    忘记密码?
+                  </button>
+                </div>
 
                 <button
                   type="submit"
@@ -131,11 +140,18 @@ export default function Login() {
 
               <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
                 <button
-                  onClick={() => alert('Microsoft SSO尚未配置')}
+                  type="button"
                   className="w-full flex items-center justify-center gap-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 py-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 active:bg-gray-100 transition-colors font-medium"
                 >
-                  使用Microsoft账号登录
+                  <Globe className="w-4 h-4" />
+                  使用 Microsoft 账号登录
                 </button>
+                <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-2">
+                  Microsoft SSO 即将上线
+                </p>
+                <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-1">
+                  企业账号登录
+                </p>
               </div>
             </>
           ) : (

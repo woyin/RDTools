@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Bot, CheckCircle2, ClipboardList, Filter, Send, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { Bot, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, Send, X } from 'lucide-react';
 import { workItemsApi } from '../api/client';
+import EmptyState from '../components/EmptyState';
 
 type WorkItem = {
   id: string;
@@ -71,6 +72,10 @@ export default function WorkItems() {
   const [statusError, setStatusError] = useState(false);
   const [view, setView] = useState('board');
   const [preview, setPreview] = useState<IntakePreview | null>(null);
+  const [intakeOpen, setIntakeOpen] = useState(true);
+  const autoCollapsed = useRef(false);
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
 
   const load = async () => {
     setLoadError(false);
@@ -89,12 +94,36 @@ export default function WorkItems() {
     load();
   }, []);
 
-  const grouped = useMemo(() => {
-    return statuses.reduce<Record<string, WorkItem[]>>((acc, [status]) => {
-      acc[status] = items.filter((item) => item.status === status);
-      return acc;
-    }, {});
+
+  // Auto-collapse IntakeForm when items load with data (initial only)
+  useEffect(() => {
+    if (items.length > 0 && !autoCollapsed.current) {
+      setIntakeOpen(false);
+      autoCollapsed.current = true;
+    }
   }, [items]);
+
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+      if (priorityFilter !== 'all' && item.priority !== priorityFilter) return false;
+      return true;
+    });
+  }, [items, typeFilter, priorityFilter]);
+
+  const filteredGrouped = useMemo(() => {
+    if (view === 'board') {
+      return statuses.reduce<Record<string, WorkItem[]>>((acc, [status]) => {
+        acc[status] = items.filter(
+          (item) => item.status === status &&
+            (typeFilter === 'all' || item.type === typeFilter) &&
+            (priorityFilter === 'all' || item.priority === priorityFilter)
+        );
+        return acc;
+      }, {});
+    }
+    return {};
+  }, [items, typeFilter, priorityFilter, view]);
 
   const handleIntake = async (event: FormEvent) => {
     event.preventDefault();
@@ -160,24 +189,45 @@ export default function WorkItems() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-800">事项池</h1>
-          <p className="mt-1 text-sm text-gray-500">统一收集、整理、分流和推进研发工作</p>
+          <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">事项池</h1>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">统一收集、整理、分流和推进研发工作</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setView('list')} className={`rounded-lg px-3 py-2 text-sm ${view === 'list' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>列表</button>
-          <button onClick={() => setView('board')} className={`rounded-lg px-3 py-2 text-sm ${view === 'board' ? 'bg-gray-900 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>看板</button>
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-2 text-sm text-gray-600 dark:text-gray-400 outline-none focus:border-indigo-500"
+          >
+            <option value="all">全部类型</option>
+            <option value="requirement">需求</option>
+            <option value="bug">Bug</option>
+            <option value="task">任务</option>
+          </select>
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-2 text-sm text-gray-600 dark:text-gray-400 outline-none focus:border-indigo-500"
+          >
+            <option value="all">全部优先级</option>
+            <option value="critical">P0</option>
+            <option value="high">P1</option>
+            <option value="medium">P2</option>
+            <option value="low">P3</option>
+          </select>
+          <button onClick={() => setView('list')} className={`rounded-lg px-3 py-2 text-sm ${view === 'list' ? 'bg-gray-900 text-white' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-600'}`}>列表</button>
+          <button onClick={() => setView('board')} className={`rounded-lg px-3 py-2 text-sm ${view === 'board' ? 'bg-gray-900 text-white' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-600'}`}>看板</button>
         </div>
       </div>
 
       {loadError && (
-        <div role="alert" className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div role="alert" className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-800 dark:text-red-300">
           <span>无法加载事项，请重试。</span>
           <button type="button" onClick={load} className="rounded border border-red-300 px-3 py-1 hover:bg-red-100">重试</button>
         </div>
       )}
 
       {statusError && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-800 dark:text-red-300">
           无法更新事项，请重试。
         </div>
       )}
@@ -190,22 +240,24 @@ export default function WorkItems() {
         onIntake={handleIntake}
         onConfirm={confirmIntake}
         onReset={() => setPreview(null)}
+        open={intakeOpen}
+        onToggle={() => setIntakeOpen((v) => !v)}
       />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
         {view === 'board' ? (
-          <BoardView grouped={grouped} setSelected={setSelected} />
+          <BoardView grouped={filteredGrouped} setSelected={setSelected} />
         ) : (
-          <ListView items={items} setSelected={setSelected} />
+          <ListView items={filteredItems} setSelected={setSelected} />
         )}
 
-        <DetailPanel selected={selected} moveItem={moveItem} onClose={() => setSelected(null)} />
+        <DetailPanel selected={selected} moveItem={moveItem} onClose={() => setSelected(null)} itemsCount={items.length} />
       </div>
     </div>
   );
 }
 
-function IntakeForm({ rawText, setRawText, loading, preview, onIntake, onConfirm, onReset }: {
+function IntakeForm({ rawText, setRawText, loading, preview, onIntake, onConfirm, onReset, open, onToggle }: {
   rawText: string;
   setRawText: Dispatch<SetStateAction<string>>;
   loading: boolean;
@@ -213,27 +265,38 @@ function IntakeForm({ rawText, setRawText, loading, preview, onIntake, onConfirm
   onIntake: (e: FormEvent) => void;
   onConfirm: () => void;
   onReset: () => void;
+  open: boolean;
+  onToggle: () => void;
 }) {
   return (
-    <form onSubmit={onIntake} className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-      <div className="flex items-center gap-2 text-sm font-semibold text-gray-800">
-        <Bot className="h-4 w-4 text-indigo-500" />
-        多入口粘贴整理
-      </div>
-      <div className="mt-3 grid grid-cols-[1fr_auto] gap-3">
-        <textarea
-          value={rawText}
-          onChange={(event) => setRawText(event.target.value)}
-          rows={3}
-          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-          placeholder="粘贴需求、Bug、会议结论、客户反馈或临时任务..."
-        />
-        <button disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
-          <Send className="h-4 w-4" />
-          {loading ? '整理中' : 'AI 整理预览'}
+    <form onSubmit={onIntake} className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
+          <Bot className="h-4 w-4 text-indigo-500" />
+          多入口粘贴整理
+        </div>
+        <button type="button" onClick={onToggle} className="rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-600 dark:hover:text-gray-400">
+          <ChevronDown className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
-      {preview && <IntakePreview preview={preview} loading={loading} onConfirm={onConfirm} onReset={onReset} />}
+      {open && (
+        <>
+          <div className="mt-3 grid grid-cols-[1fr_auto] gap-3">
+            <textarea
+              value={rawText}
+              onChange={(event) => setRawText(event.target.value)}
+              rows={3}
+              className="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/50"
+              placeholder="粘贴需求、Bug、会议结论、客户反馈或临时任务..."
+            />
+            <button type="submit" onClick={onIntake}   disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
+              <Send className="h-4 w-4" />
+              {loading ? '整理中' : 'AI 整理预览'}
+            </button>
+          </div>
+          {preview && <IntakePreview preview={preview} loading={loading} onConfirm={onConfirm} onReset={onReset} />}
+        </>
+      )}
     </form>
   );
 }
@@ -251,29 +314,29 @@ function IntakePreview({ preview, loading, onConfirm, onReset }: {
   const criteria = suggestion.acceptance_criteria || '待补充';
 
   return (
-    <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50 p-4">
+    <div className="mt-4 rounded-lg border border-indigo-100 dark:border-indigo-800/50 bg-indigo-50 dark:bg-indigo-900/30 p-4">
       <div className="flex items-center justify-between gap-3">
-        <div className="text-sm font-semibold text-indigo-900">AI 整理预览</div>
-        {preview.degraded && <span className="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700">降级结果</span>}
+        <div className="text-sm font-semibold text-indigo-900 dark:text-indigo-100">AI 整理预览</div>
+        {preview.degraded && <span className="rounded bg-amber-100 dark:bg-amber-900/30 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">降级结果</span>}
       </div>
       <div className="mt-3 grid gap-3 text-sm lg:grid-cols-2">
         <div>
-          <div className="text-indigo-700">标题</div>
-          <div className="mt-1 font-medium text-gray-800">{title}</div>
+          <div className="text-indigo-700 dark:text-indigo-300">标题</div>
+          <div className="mt-1 font-medium text-gray-800 dark:text-gray-100">{title}</div>
         </div>
         <div>
-          <div className="text-indigo-700">类型 / 优先级</div>
-          <div className="mt-1 font-medium text-gray-800">
+          <div className="text-indigo-700 dark:text-indigo-300">类型 / 优先级</div>
+          <div className="mt-1 font-medium text-gray-800 dark:text-gray-100">
             {type} · {priority}
           </div>
         </div>
         <div className="lg:col-span-2">
-          <div className="text-indigo-700">验收标准</div>
-          <div className="mt-1 whitespace-pre-wrap text-gray-700">{criteria}</div>
+          <div className="text-indigo-700 dark:text-indigo-300">验收标准</div>
+          <div className="mt-1 whitespace-pre-wrap text-gray-700 dark:text-gray-300">{criteria}</div>
         </div>
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onReset} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm text-indigo-700 hover:bg-white">
+        <button type="button" onClick={onReset} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm text-indigo-700 dark:text-indigo-300 hover:bg-white dark:hover:bg-gray-800">
           重新整理
         </button>
         <button type="button" onClick={onConfirm} disabled={loading} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
@@ -291,19 +354,19 @@ function BoardView({ grouped, setSelected }: {
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
       {statuses.map(([status, label]) => (
-        <div key={status} className="rounded-lg bg-gray-50 p-3">
+        <div key={status} className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
           <div className="mb-3 flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700">{label}</span>
-            <span className="rounded-full bg-white px-2 py-0.5 text-xs text-gray-500">{grouped[status]?.length || 0}</span>
+            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{label}</span>
+            <span className="rounded-full bg-white dark:bg-gray-800 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">{grouped[status]?.length || 0}</span>
           </div>
           <div className="space-y-2">
             {(grouped[status] || []).map((item) => (
-              <button key={item.id} onClick={() => setSelected(item)} className="w-full rounded-lg border border-gray-100 bg-white p-3 text-left shadow-sm hover:border-indigo-200">
+              <button key={item.id} onClick={() => setSelected(item)} className="w-full rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 text-left shadow-sm hover:border-indigo-200">
                 <div className="flex items-center justify-between">
-                  <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{typeLabels[item.type] || item.type}</span>
-                  <span className="text-xs font-medium text-gray-500">{priorityLabels[item.priority] || item.priority}</span>
+                  <span className="rounded bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 text-xs text-gray-600 dark:text-gray-400">{typeLabels[item.type] || item.type}</span>
+                  <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{priorityLabels[item.priority] || item.priority}</span>
                 </div>
-                <p className="mt-2 text-sm font-medium text-gray-800">{item.title}</p>
+                <p className="mt-2 text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
               </button>
             ))}
           </div>
@@ -318,19 +381,19 @@ function ListView({ items, setSelected }: {
   setSelected: Dispatch<SetStateAction<WorkItem | null>>;
 }) {
   return (
-    <div className="rounded-lg border border-gray-100 bg-white shadow-sm">
-      <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 text-sm font-semibold text-gray-700">
+    <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
+      <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-700 px-4 py-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
         <Filter className="h-4 w-4" />
         全部事项
       </div>
-      <div className="divide-y divide-gray-100">
+      <div className="divide-y divide-gray-100 dark:divide-gray-700">
         {items.map((item) => (
-          <button key={item.id} onClick={() => setSelected(item)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-gray-50">
+          <button key={item.id} onClick={() => setSelected(item)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-750">
             <div>
-              <p className="text-sm font-medium text-gray-800">{item.title}</p>
-              <p className="mt-1 text-xs text-gray-500">{typeLabels[item.type] || item.type} · {item.status}</p>
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{typeLabels[item.type] || item.type} · {item.status}</p>
             </div>
-            <span className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-600">{priorityLabels[item.priority] || item.priority}</span>
+            <span className="rounded bg-gray-100 dark:bg-gray-700 px-2 py-1 text-xs text-gray-600 dark:text-gray-400">{priorityLabels[item.priority] || item.priority}</span>
           </button>
         ))}
       </div>
@@ -338,17 +401,28 @@ function ListView({ items, setSelected }: {
   );
 }
 
-function DetailPanel({ selected, moveItem, onClose }: {
+function DetailPanel({ selected, moveItem, onClose, itemsCount }: {
   selected: WorkItem | null;
   moveItem: (item: WorkItem, status: string) => Promise<void>;
   onClose: () => void;
+  itemsCount: number;
 }) {
   return (
-    <aside className="rounded-lg border border-gray-100 bg-white shadow-sm">
+    <aside className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
       {selected ? (
         <Detail selected={selected} moveItem={moveItem} onClose={onClose} />
+      ) : itemsCount === 0 ? (
+        <EmptyState
+          icon={FileText}
+          title="暂无事项"
+          description="请先粘贴整理，事项将显示在这里"
+        />
       ) : (
-        <div className="p-8 text-center text-sm text-gray-500">选择一个事项查看详情</div>
+        <EmptyState
+          icon={FileText}
+          title="选择事项"
+          description="点击左侧列表中的事项查看详细信息和操作"
+        />
       )}
     </aside>
   );
@@ -361,35 +435,35 @@ function Detail({ selected, moveItem, onClose }: {
 }) {
   return (
     <>
-      <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+      <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
           <ClipboardList className="h-4 w-4 text-indigo-500" />
           事项详情
         </div>
-        <button onClick={onClose} className="rounded p-1 hover:bg-gray-100">
+        <button onClick={onClose} className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700">
           <X className="h-4 w-4 text-gray-400" />
         </button>
       </div>
       <div className="space-y-4 p-4">
         <div>
-          <h2 className="font-semibold text-gray-800">{selected.title}</h2>
-          <p className="mt-2 text-sm leading-6 text-gray-500">{selected.description || '暂无描述'}</p>
+          <h2 className="font-semibold text-gray-800 dark:text-gray-100">{selected.title}</h2>
+          <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">{selected.description || '暂无描述'}</p>
         </div>
         <div className="grid grid-cols-2 gap-3 text-sm">
-          <div className="rounded-lg bg-gray-50 p-3">
-            <div className="text-gray-400">类型</div>
-            <div className="mt-1 font-medium text-gray-700">{typeLabels[selected.type] || selected.type}</div>
+          <div className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
+            <div className="text-gray-400 dark:text-gray-500">类型</div>
+            <div className="mt-1 font-medium text-gray-700 dark:text-gray-300">{typeLabels[selected.type] || selected.type}</div>
           </div>
-          <div className="rounded-lg bg-gray-50 p-3">
-            <div className="text-gray-400">优先级</div>
-            <div className="mt-1 font-medium text-gray-700">{priorityLabels[selected.priority] || selected.priority}</div>
+          <div className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
+            <div className="text-gray-400 dark:text-gray-500">优先级</div>
+            <div className="mt-1 font-medium text-gray-700 dark:text-gray-300">{priorityLabels[selected.priority] || selected.priority}</div>
           </div>
         </div>
         <div>
-          <div className="mb-2 text-sm font-medium text-gray-700">推进状态</div>
+          <div className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">推进状态</div>
           <div className="grid grid-cols-2 gap-2">
             {statuses.map(([status, label]) => (
-              <button key={status} onClick={() => moveItem(selected, status)} className={`rounded-lg border px-3 py-2 text-sm ${selected.status === status ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+              <button key={status} onClick={() => moveItem(selected, status)} className={`rounded-lg border px-3 py-2 text-sm ${selected.status === status ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-750'}`}>
                 {label}
               </button>
             ))}

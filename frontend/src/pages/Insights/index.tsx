@@ -93,14 +93,14 @@ export default function Insights() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-800">智能洞察</h1>
-          <p className="mt-1 text-sm text-gray-500">AI 驱动的研发闭环分析与跨域推理</p>
+          <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">智能洞察</h1>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">AI 驱动的研发闭环分析与跨域推理</p>
         </div>
         {projects.length > 0 && (
           <select
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            className="rounded-lg border border-gray-200 dark:border-gray-600 px-3 py-2 text-sm"
           >
             {projects.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
@@ -109,15 +109,15 @@ export default function Insights() {
         )}
       </div>
 
-      <div className="flex gap-2 border-b border-gray-200 pb-2">
+      <div className="flex gap-2 border-b border-gray-200 dark:border-gray-700 pb-2">
         {tabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`inline-flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-sm font-medium transition ${
               activeTab === tab.key
-                ? 'border-b-2 border-indigo-600 text-indigo-700'
-                : 'text-gray-500 hover:text-gray-700'
+                ? 'border-b-2 border-indigo-600 text-indigo-400'
+                : 'text-gray-400 hover:text-gray-200'
             }`}
           >
             <tab.icon className="h-4 w-4" />

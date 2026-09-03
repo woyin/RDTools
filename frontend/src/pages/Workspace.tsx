@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, ClipboardList, Clock3, Plus, Send, ShieldAlert, type LucideIcon } from 'lucide-react';
 import { workItemsApi } from '../api/client';
+import EmptyState from '../components/EmptyState';
 
 const statusLabels: Record<string, string> = {
   needs_triage: '待整理',
@@ -56,18 +57,19 @@ export default function Workspace() {
   }), [items]);
 
   const cards: { label: string; value: number; icon: LucideIcon; color: string }[] = [
-    { label: '待整理事项', value: stats.needsTriage, icon: ClipboardList, color: 'text-indigo-600 bg-indigo-50' },
-    { label: '进行中', value: stats.inProgress, icon: Clock3, color: 'text-blue-600 bg-blue-50' },
-    { label: '待验证', value: stats.needsValidation, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50' },
-    { label: '高优先级', value: stats.highRisk, icon: ShieldAlert, color: 'text-red-600 bg-red-50' },
+    { label: '待整理事项', value: stats.needsTriage, icon: ClipboardList, color: stats.needsTriage > 0 ? 'text-indigo-600 bg-indigo-50' : 'text-gray-400 bg-gray-50 dark:bg-gray-750' },
+    { label: '进行中', value: stats.inProgress, icon: Clock3, color: stats.inProgress > 0 ? 'text-blue-600 bg-blue-50' : 'text-gray-400 bg-gray-50 dark:bg-gray-750' },
+    { label: '待验证', value: stats.needsValidation, icon: CheckCircle2, color: stats.needsValidation > 0 ? 'text-emerald-600 bg-emerald-50' : 'text-gray-400 bg-gray-50 dark:bg-gray-750' },
+    { label: '高优先级', value: stats.highRisk, icon: ShieldAlert, color: stats.highRisk > 0 ? 'text-red-600 bg-red-50' : 'text-gray-400 bg-gray-50 dark:bg-gray-750' },
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-800">工作台</h1>
-          <p className="text-sm text-gray-500 mt-1">今天需要整理、推进、验证和发布的研发事项</p>
+          <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">工作台</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">今天需要整理、推进、验证和发布的研发事项</p>
+          <p className="text-xs text-gray-400 mt-1">更新于 {new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</p>
         </div>
         <a href="/work-items" className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
           <Plus className="h-4 w-4" />
@@ -77,11 +79,11 @@ export default function Workspace() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         {cards.map((card) => (
-          <div key={card.label} className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+          <div key={card.label} className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">{card.label}</p>
-                <p className="mt-2 text-2xl font-semibold text-gray-800">{card.value}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{card.label}</p>
+                <p className={`mt-2 text-2xl font-semibold ${card.value > 0 ? 'text-gray-800 dark:text-gray-100' : 'text-gray-400'}`}>{card.value}</p>
               </div>
               <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${card.color}`}>
                 <card.icon className="h-5 w-5" />
@@ -92,34 +94,40 @@ export default function Workspace() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="rounded-lg border border-gray-100 bg-white shadow-sm">
-          <div className="border-b border-gray-100 px-5 py-4">
-            <h2 className="font-semibold text-gray-800">最新事项</h2>
+        <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
+          <div className="border-b border-gray-100 dark:border-gray-700 px-5 py-4">
+            <h2 className="font-semibold text-gray-800 dark:text-gray-100">最新事项</h2>
           </div>
-          <div className="divide-y divide-gray-100">
-            {items.slice(0, 8).map((item) => (
+          <div className="divide-y divide-gray-100 dark:divide-gray-700">
+            {items.slice(0, 8).length > 0 ? items.slice(0, 8).map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-4 px-5 py-4">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-gray-800">{item.title}</p>
-                  <p className="mt-1 text-xs text-gray-500">{item.type} · {statusLabels[item.status] || item.status}</p>
+                  <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{item.type} · {statusLabels[item.status] || item.status}</p>
                 </div>
                 <span className="rounded bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600">
                   {priorityLabels[item.priority] || item.priority}
                 </span>
               </div>
-            ))}
+            )) : (
+              <EmptyState
+                title="暂无待办事项"
+                description="创建第一个事项，开始推进研发工作"
+                action={{ label: '新增事项', href: '/work-items' }}
+              />
+            )}
           </div>
         </div>
 
-        <div className="rounded-lg border border-amber-100 bg-amber-50 p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
+        <div className="rounded-lg border border-amber-100 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/30 p-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-200">
             <AlertCircle className="h-4 w-4" />
             工作纪律
           </div>
-          <p className="mt-3 text-sm leading-6 text-amber-800">
+          <p className="mt-3 text-sm leading-6 text-amber-800 dark:text-amber-200">
             所有需求、Bug、变更、想法、会议结论先进入事项池。没有进入事项池的工作默认不可排期、不可发布。
           </p>
-          <a href="/work-items" className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-amber-900">
+          <a href="/work-items" className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-amber-900 dark:text-amber-100">
             进入事项池
             <Send className="h-4 w-4" />
           </a>

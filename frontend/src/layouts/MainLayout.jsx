@@ -43,41 +43,60 @@ import ShortcutsHelp from '../components/ShortcutsHelp';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 import useAuth from '../hooks/useAuth';
 
-const navigation = [
-  { name: '工作台', href: '/', icon: LayoutDashboard, adminOnly: false },
-  { name: '仪表盘', href: '/dashboard', icon: BarChart3, adminOnly: false },
-  { name: '事项池', href: '/work-items', icon: FileText, adminOnly: false },
-  { name: '计划', href: '/sprints', icon: Zap, adminOnly: false },
-  { name: '验证', href: '/test-cases', icon: TestTube2, adminOnly: false },
-  { name: '测试执行', href: '/test-runs', icon: CheckCircle2, adminOnly: false },
-  { name: '发布', href: '/releases', icon: Rocket, adminOnly: false },
-  { name: '洞察', href: '/insights', icon: BarChart3, adminOnly: false },
-  { name: '知识', href: '/wiki', icon: BookOpen, adminOnly: false },
-  { name: '项目', href: '/projects', icon: FolderKanban, adminOnly: false },
-  { name: '代码', href: '/repos', icon: GitBranch, adminOnly: false },
-  { name: '审批中心', href: '/approvals', icon: ShieldCheck, adminOnly: false },
-  { name: '追踪矩阵', href: '/traceability', icon: Network, adminOnly: false },
-  { name: '甘特图', href: '/gantt', icon: Calendar, adminOnly: false },
-  { name: '精益看板', href: '/lean-kanban', icon: LayoutGrid, adminOnly: false },
-  { name: 'AI助手', href: '/ai', icon: Bot, adminOnly: false },
-  { name: 'AI Agent', href: '/ai-agent', icon: Bot, adminOnly: false },
-  { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles, adminOnly: false },
-  // --- 管理员专属 ---
-  { name: '组织', href: '/team', icon: Users, adminOnly: true },
-  { name: '权限矩阵', href: '/permissions', icon: KeyRound, adminOnly: true },
-  { name: '价值地图', href: '/value-map', icon: Map, adminOnly: true },
-  { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow, adminOnly: true },
-  { name: '自动化规则', href: '/automations', icon: WandSparkles, adminOnly: true },
-  { name: '通知集成', href: '/notifications', icon: Bell, adminOnly: true },
-  { name: '流程管理', href: '/processes', icon: Workflow, adminOnly: true },
-  { name: 'Issue管理', href: '/issues', icon: Bug, adminOnly: true },
-  { name: '迭代报告', href: '/sprint-reports', icon: BarChart3, adminOnly: true },
-  { name: '缺陷分析', href: '/defect-analysis', icon: PieChart, adminOnly: true },
-  { name: '自定义看板', href: '/custom-dashboard', icon: LayoutDashboard, adminOnly: true },
-  { name: '集成管理', href: '/integrations', icon: Link2, adminOnly: true },
-  { name: '开发指标', href: '/metrics', icon: BarChart3, adminOnly: true },
-  { name: 'PM考核', href: '/pm-assessment', icon: Award, adminOnly: true },
-  { name: '五问法', href: '/five-whys', icon: HelpCircle, adminOnly: true },
+const navigationGroups = [
+  {
+    label: '规划',
+    items: [
+      { name: '工作台', href: '/', icon: LayoutDashboard, adminOnly: false },
+      { name: '仪表盘', href: '/dashboard', icon: BarChart3, adminOnly: false },
+      { name: '事项池', href: '/work-items', icon: FileText, adminOnly: false },
+      { name: '计划', href: '/sprints', icon: Zap, adminOnly: false },
+    ],
+  },
+  {
+    label: '执行',
+    items: [
+      { name: '验证', href: '/test-cases', icon: TestTube2, adminOnly: false },
+      { name: '测试执行', href: '/test-runs', icon: CheckCircle2, adminOnly: false },
+      { name: '发布', href: '/releases', icon: Rocket, adminOnly: false },
+      { name: '洞察', href: '/insights', icon: BarChart3, adminOnly: false },
+      { name: '知识', href: '/wiki', icon: BookOpen, adminOnly: false },
+      { name: '项目', href: '/projects', icon: FolderKanban, adminOnly: false },
+      { name: '代码', href: '/repos', icon: GitBranch, adminOnly: false },
+      { name: '审批中心', href: '/approvals', icon: ShieldCheck, adminOnly: false },
+      { name: '追踪矩阵', href: '/traceability', icon: Network, adminOnly: false },
+    ],
+  },
+  {
+    label: '协作',
+    items: [
+      { name: '甘特图', href: '/gantt', icon: Calendar, adminOnly: false },
+      { name: '精益看板', href: '/lean-kanban', icon: LayoutGrid, adminOnly: false },
+      { name: 'AI助手', href: '/ai', icon: Bot, adminOnly: false },
+      { name: 'AI Agent', href: '/ai-agent', icon: Bot, adminOnly: false },
+      { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles, adminOnly: false },
+    ],
+  },
+  {
+    label: '管理',
+    items: [
+      { name: '组织', href: '/team', icon: Users, adminOnly: true },
+      { name: '权限矩阵', href: '/permissions', icon: KeyRound, adminOnly: true },
+      { name: '价值地图', href: '/value-map', icon: Map, adminOnly: true },
+      { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow, adminOnly: true },
+      { name: '自动化规则', href: '/automations', icon: WandSparkles, adminOnly: true },
+      { name: '通知集成', href: '/notifications', icon: Bell, adminOnly: true },
+      { name: '流程管理', href: '/processes', icon: Workflow, adminOnly: true },
+      { name: 'Issue管理', href: '/issues', icon: Bug, adminOnly: true },
+      { name: '迭代报告', href: '/sprint-reports', icon: BarChart3, adminOnly: true },
+      { name: '缺陷分析', href: '/defect-analysis', icon: PieChart, adminOnly: true },
+      { name: '自定义看板', href: '/custom-dashboard', icon: LayoutDashboard, adminOnly: true },
+      { name: '集成管理', href: '/integrations', icon: Link2, adminOnly: true },
+      { name: '开发指标', href: '/metrics', icon: BarChart3, adminOnly: true },
+      { name: 'PM考核', href: '/pm-assessment', icon: Award, adminOnly: true },
+      { name: '五问法', href: '/five-whys', icon: HelpCircle, adminOnly: true },
+    ],
+  },
 ];
 
 const pageTitles = {
@@ -147,31 +166,31 @@ function NavItem({ item, onNavigate }) {
   );
 }
 
-function SidebarNav({ userNav, adminNav, isAdmin, onNavigate }) {
+function SidebarNav({ navGroups, isAdmin, onNavigate }) {
   return (
-    <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-      {userNav.map((item) => (
-        <NavItem key={item.href} item={item} onNavigate={onNavigate} />
-      ))}
-      {isAdmin && adminNav.length > 0 && (
-        <>
-          <div className="pt-4 pb-1 px-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              管理员
-            </p>
+    <nav className="overflow-y-auto flex-1 min-h-0 px-3 py-4 space-y-1">
+      {navGroups.map((group) => {
+        if (group.label === '管理' && !isAdmin) return null;
+        return (
+          <div key={group.label}>
+            <div className="pt-4 pb-1 px-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {group.label}
+              </p>
+            </div>
+            {group.items.map((item) => (
+              <NavItem key={item.href} item={item} onNavigate={onNavigate} />
+            ))}
           </div>
-          {adminNav.map((item) => (
-            <NavItem key={item.href} item={item} onNavigate={onNavigate} />
-          ))}
-        </>
-      )}
+        );
+      })}
     </nav>
   );
 }
 
 function SidebarFooter({ userInitial, displayName, displayRole, darkMode, setDarkMode, logout }) {
   return (
-    <div className="border-t border-slate-700 p-4">
+    <div className="flex-shrink-0 border-t border-slate-700 p-4">
       <div className="flex items-center gap-3 mb-3">
         <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-white font-medium text-sm">
           {userInitial}
@@ -207,7 +226,7 @@ function SidebarFooter({ userInitial, displayName, displayRole, darkMode, setDar
 
 function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userInitial, setShowHelp }) {
   return (
-    <header className="h-16 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
+    <header className="h-16 bg-white dark:bg-gray-850 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
       <div className="flex items-center gap-3">
         <button
           onClick={() => setSidebarOpen(true)}
@@ -215,14 +234,14 @@ function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userIn
         >
           <Menu className="w-5 h-5" />
         </button>
-        <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{currentTitle}</h2>
+        <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">RDTools / {currentTitle}</h2>
       </div>
       <div className="flex items-center gap-3">
         <button
           onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))}
           className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
         >
-          <Search className="w-4 h-4" />
+          <Search className="w-4 h-4" title="搜索事项、项目、成员 (⌘K)" />
           <span className="hidden sm:inline">搜索...</span>
           <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium text-gray-400 dark:text-gray-500 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded">
             ⌘K
@@ -238,7 +257,7 @@ function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userIn
         <button
           onClick={() => setDarkMode(!darkMode)}
           className="p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-          title={darkMode ? '亮色模式' : '深色模式'}
+          title={darkMode ? '切换到亮色模式' : '切换到深色模式'}
         >
           {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
@@ -275,8 +294,6 @@ export default function MainLayout() {
   }, [darkMode]);
 
   const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
-  const userNav = navigation.filter((item) => !item.adminOnly);
-  const adminNav = navigation.filter((item) => item.adminOnly);
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -307,7 +324,7 @@ export default function MainLayout() {
           </button>
         </div>
 
-        <SidebarNav userNav={userNav} adminNav={adminNav} isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
+        <SidebarNav navGroups={navigationGroups} isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
 
         <SidebarFooter userInitial={userInitial} displayName={displayName} displayRole={displayRole} darkMode={darkMode} setDarkMode={setDarkMode} logout={logout} />
       </aside>
