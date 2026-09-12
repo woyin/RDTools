@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Bot, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, Send, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { workItemsApi } from '../api/client';
 import EmptyState from '../components/EmptyState';
+import { useWorkItemBrief } from '../features/work-item-brief/useWorkItemBrief';
+import { BriefEditor } from '../features/work-item-brief/BriefEditor';
 
 type WorkItem = {
   id: string;
@@ -77,6 +79,19 @@ export default function WorkItems() {
   const autoCollapsed = useRef(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
+  const [searchParams] = useSearchParams();
+  const brief = useWorkItemBrief();
+  const reloadQuietly = async () => {
+    try {
+      const res = await workItemsApi.list({ limit: 100 });
+      if (res.data) {
+        setItems(res.data);
+        setSelected((current) =>
+          current ? res.data?.find((i: WorkItem) => i.id === current.id) || current : current,
+        );
+      }
+    } catch { /* keep current view */ }
+  };
 
   const load = async () => {
     setLoadError(false);
@@ -94,6 +109,15 @@ export default function WorkItems() {
   useEffect(() => {
     load();
   }, []);
+
+  // ?focus=<id> deep link: select that item once the list arrives.
+  useEffect(() => {
+    const focusId = searchParams.get('focus');
+    if (!focusId) return;
+    setSelected((current) =>
+      current && current.id === focusId ? current : items.find((i) => i.id === focusId) || current,
+    );
+  }, [items, searchParams]);
 
 
   // Auto-collapse IntakeForm when items load with data (initial only)
@@ -252,7 +276,7 @@ export default function WorkItems() {
           <ListView items={filteredItems} setSelected={setSelected} />
         )}
 
-        <DetailPanel selected={selected} moveItem={moveItem} onClose={() => setSelected(null)} itemsCount={items.length} />
+        <DetailPanel brief={brief} selected={selected} moveItem={moveItem} onClose={() => setSelected(null)} itemsCount={items.length} onChanged={reloadQuietly} />
       </div>
     </div>
   );
@@ -402,16 +426,21 @@ function ListView({ items, setSelected }: {
   );
 }
 
-function DetailPanel({ selected, moveItem, onClose, itemsCount }: {
+function DetailPanel({ selected, moveItem, onClose, itemsCount, brief, onChanged }: {
   selected: WorkItem | null;
   moveItem: (item: WorkItem, status: string) => Promise<void>;
   onClose: () => void;
   itemsCount: number;
+  brief: ReturnType<typeof useWorkItemBrief>;
+  onChanged?: () => void;
 }) {
   return (
     <aside className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
       {selected ? (
-        <Detail selected={selected} moveItem={moveItem} onClose={onClose} />
+        <>
+          <Detail selected={selected} moveItem={moveItem} onClose={onClose} />
+          <BriefEditor brief={brief} selected={selected} onChanged={onChanged} />
+        </>
       ) : itemsCount === 0 ? (
         <EmptyState
           icon={FileText}

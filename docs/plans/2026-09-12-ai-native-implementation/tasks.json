@@ -959,7 +959,7 @@
     {
       "id": "R06",
       "title": "在事项中编辑任务说明",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R05"
       ],

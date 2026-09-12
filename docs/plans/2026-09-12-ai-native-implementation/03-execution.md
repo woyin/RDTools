@@ -73,7 +73,7 @@
 
 ### R06 在事项中编辑任务说明
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R05](03-execution.md#R05)。
 - **修改范围：** frontend/src/pages/WorkItems.tsx；frontend/src/features/work-item-brief/（新）；api/client.ts；相关页面测试。
 - **实施内容：** 编辑范围、约束、验收条目与仓库；显示负责人和执行前缺项；保存使用 expected_revision；URL 能直接进入事项详情。
