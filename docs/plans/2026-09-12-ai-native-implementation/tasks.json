@@ -240,7 +240,7 @@
     {
       "id": "A14",
       "title": "让 Git 回调使用受治理状态流转",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A09"
       ],

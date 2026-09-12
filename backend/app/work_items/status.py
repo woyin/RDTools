@@ -75,6 +75,7 @@ async def change_work_item_status(
     check_permission: bool = True,
     entrypoint: str = "http",
     audit: bool = True,
+    actor_type: str | None = None,
 ) -> WorkItem:
     """Change one status with workflow and optimistic-concurrency checks.
 
@@ -136,7 +137,7 @@ async def change_work_item_status(
                 to_status=next_status,
                 before_revision=before_revision,
                 after_revision=updated.revision,
-                actor_type=user.actor_type,
+                actor_type=actor_type or user.actor_type,
             )
         return updated
     if expected_revision is not None:

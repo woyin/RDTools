@@ -177,7 +177,7 @@
 
 ### A14 让 Git 回调使用受治理状态流转
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A09](01-foundation.md#A09)。
 - **修改范围：** backend/app/git_integration/service.py；tests/test_git_integration.py、test_git_integration_extra.py。
 - **实施内容：** 清点提交/PR 回调的状态修改；用集成关联项目构造受限 system 上下文，经共享用例流转；无效关联记录未处理原因。
