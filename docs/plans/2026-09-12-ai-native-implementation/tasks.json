@@ -128,7 +128,7 @@
     {
       "id": "A08",
       "title": "让旧批量 CRUD 复用单项规则",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A07"
       ],

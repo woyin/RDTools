@@ -162,7 +162,7 @@ async def test_bulk_update_status_conflict_and_not_found(
             raise WorkItemStatusNotFound(work_item_id)
 
         monkeypatch.setattr(
-            "app.work_items.router.change_work_item_status", _raise_not_found
+            "app.work_items.commands.change_work_item_status", _raise_not_found
         )
         gone = await c.post(
             "/api/v1/work-items/bulk",

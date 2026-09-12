@@ -1,7 +1,6 @@
 """Unified work item router."""
 
 import uuid
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -44,11 +43,6 @@ from app.work_items.intake import (
     persist_import,
     persist_intake,
     validate_import_items,
-)
-from app.work_items.operations import (
-    build_bulk_work_items,
-    load_work_items_in_order,
-    persist_bulk_work_items,
 )
 from app.work_items.status import (
     BatchStatusTransitionRejected,
@@ -282,107 +276,119 @@ async def update_work_item_status(
 # --- Bulk operations ---
 
 
+_STATUS_BY_BULK_CODE = {
+    400: "invalid_request",
+    403: "forbidden",
+    404: "not_found",
+    409: "revision_conflict",
+    422: "invalid_association",
+}
+
+
+def _bulk_error_entry(
+    item_id: uuid.UUID | None,
+    exc: HTTPException
+    | WorkItemStatusRejected
+    | WorkItemStatusConflict
+    | WorkItemStatusNotFound,
+) -> dict:
+    """Map one item's governed-use-case rejection to the legacy error shape."""
+    if isinstance(exc, WorkItemStatusRejected):
+        return {"id": str(item_id) if item_id else None, "code": "invalid_transition", "error": str(exc)}
+    if isinstance(exc, WorkItemStatusConflict):
+        return {
+            "id": str(item_id) if item_id else None,
+            "code": "revision_conflict",
+            "error": "事项已被其他人更新，请刷新后重试",
+        }
+    if isinstance(exc, WorkItemStatusNotFound):
+        return {"id": str(item_id) if item_id else None, "code": "not_found", "error": "事项不存在"}
+    if exc.status_code == 404:
+        # Load-time misses keep the historical shape without a code.
+        return {"id": str(item_id) if item_id else None, "error": str(exc.detail)}
+    return {
+        "id": str(item_id) if item_id else None,
+        "code": _STATUS_BY_BULK_CODE.get(exc.status_code, "invalid_request"),
+        "error": str(exc.detail),
+    }
+
+
 async def _bulk_create_items(
     db: AsyncSession,
-    current_user: User,
+    principal: WorkItemPrincipal,
     data: BulkOperationRequest,
+    errors: list[dict],
 ) -> list[WorkItem]:
-    """Create the requested items, enforcing project create permission."""
+    """Legacy bulk-create: rows run through the governed create use case.
+
+    The request-level project permission keeps failing the whole request with
+    403 (legacy behavior); per-row owner/association rules become per-row
+    errors instead of silently landing ungoverned items.
+    """
     if not data.create:
         return []
     if data.project_id:
         await ensure_project_permission(
-            db, current_user, data.project_id,
+            db, principal.user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
-    return await persist_bulk_work_items(
-        db,
-        build_bulk_work_items(
-            [item.model_dump() for item in data.create],
+    created: list[WorkItem] = []
+    for item in data.create:
+        payload = WorkItemCreate(
+            title=item.title,
+            description=item.description,
+            type=item.type,
+            priority=item.priority,
+            owner_id=item.owner_id,
+            parent_id=item.parent_id,
+            tags=item.tags,
             portfolio_id=data.portfolio_id,
             team_id=data.team_id,
             project_id=data.project_id,
-            reporter_id=current_user.id,
-        ),
-    )
-
-
-async def _apply_status_change_for_bulk(
-    db: AsyncSession,
-    current_user: User,
-    item_id: uuid.UUID,
-    work_item: WorkItem,
-    requested_status: Any,
-    expected_revision: int | None,
-) -> tuple[WorkItem, None] | tuple[None, dict]:
-    """Run the governed status use case; map rejections to bulk errors.
-
-    Returns ``(updated_item, None)`` or ``(None, error_entry)``.
-    """
-    try:
-        return await change_work_item_status(
-            db,
-            current_user,
-            item_id,
-            getattr(requested_status, "value", requested_status),
-            expected_revision=expected_revision,
-            work_item=work_item,
-            check_permission=False,
-        ), None
-    except WorkItemStatusRejected as exc:
-        return None, {"id": str(item_id), "code": "invalid_transition", "error": str(exc)}
-    except WorkItemStatusConflict:
-        return None, {
-            "id": str(item_id),
-            "code": "revision_conflict",
-            "error": "事项已被其他人更新，请刷新后重试",
-        }
-    except WorkItemStatusNotFound:
-        return None, {"id": str(item_id), "code": "not_found", "error": "事项不存在"}
+        )
+        try:
+            created.append(await commands.create_work_item(db, principal, payload))
+        except (
+            HTTPException,
+            WorkItemStatusRejected,
+            WorkItemStatusConflict,
+            WorkItemStatusNotFound,
+        ) as exc:
+            errors.append(_bulk_error_entry(None, exc))
+    return created
 
 
 async def _bulk_update_items(
     db: AsyncSession,
-    current_user: User,
+    principal: WorkItemPrincipal,
     data: BulkOperationRequest,
     errors: list[dict],
-) -> list[uuid.UUID]:
-    """Apply mixed-field updates; status writes go through the status use case."""
+) -> list[WorkItem]:
+    """Legacy bulk-update: rows run through the governed update use case.
+
+    Each row is atomic — a stale revision or rejected transition leaves that
+    item's other fields untouched — and rejections become per-row errors in
+    the legacy partial-success shape.
+    """
     if not data.update:
         return []
-    update_ids = [item.id for item in data.update]
-    existing = {
-        wi.id: wi
-        for wi in (
-            await db.execute(select(WorkItem).where(WorkItem.id.in_(update_ids)))
-        ).scalars().all()
-    }
-    updated_ids: list[uuid.UUID] = []
+    updated: list[WorkItem] = []
     for item in data.update:
-        work_item = existing.get(item.id)
-        if not work_item:
-            errors.append({"id": str(item.id), "error": "事项不存在"})
-            continue
-        await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
-        update_data = item.model_dump(exclude_unset=True, exclude={"id"})
-        status_was_requested = "status" in update_data
-        requested_status = update_data.pop("status", None)
-        expected_revision = update_data.pop("expected_revision", None)
-        if status_was_requested:
-            # Keep the legacy mixed-field endpoint compatible while making
-            # the dedicated status use case the only status write boundary.
-            outcome = await _apply_status_change_for_bulk(
-                db, current_user, item.id, work_item, requested_status, expected_revision
+        payload = WorkItemUpdate(
+            **item.model_dump(exclude={"id"}, exclude_unset=True)
+        )
+        try:
+            updated.append(
+                await commands.update_work_item(db, principal, item.id, payload)
             )
-            if outcome[0] is None:
-                errors.append(outcome[1])
-                continue
-            work_item = outcome[0]
-        for field, value in update_data.items():
-            setattr(work_item, field, getattr(value, "value", value) if hasattr(value, "value") else value)
-        updated_ids.append(work_item.id)
-    await db.flush()
-    return updated_ids
+        except (
+            HTTPException,
+            WorkItemStatusRejected,
+            WorkItemStatusConflict,
+            WorkItemStatusNotFound,
+        ) as exc:
+            errors.append(_bulk_error_entry(item.id, exc))
+    return updated
 
 
 async def _bulk_delete_items(
@@ -420,14 +426,14 @@ async def bulk_operations(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    principal = WorkItemPrincipal.from_request(current_user)
     result = BulkOperationResponse()
     errors: list[dict] = []
 
-    created_items = await _bulk_create_items(db, current_user, data)
+    created_items = await _bulk_create_items(db, principal, data, errors)
     result.created.extend(WorkItemResponse.model_validate(wi) for wi in created_items)
 
-    updated_ids = await _bulk_update_items(db, current_user, data, errors)
-    updated_items = await load_work_items_in_order(db, updated_ids)
+    updated_items = await _bulk_update_items(db, principal, data, errors)
     result.updated.extend(WorkItemResponse.model_validate(item) for item in updated_items)
 
     deleted_ids = await _bulk_delete_items(db, current_user, data, errors)

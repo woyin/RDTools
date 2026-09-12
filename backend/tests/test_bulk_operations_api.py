@@ -221,3 +221,125 @@ async def test_work_item_new_fields(db_session, app_client, seed_project):
         assert r.status_code == 200
         assert r.json()["remaining_estimate"] == 4.0
         assert r.json()["completion_percentage"] == 75.0
+
+
+# --- A08: legacy bulk CRUD runs through the governed single-item rules ---
+
+
+@pytest.mark.asyncio
+async def test_bulk_create_rejects_agent_owner_per_row(db_session, app_client, seed_project):
+    """An ineligible owner becomes a per-row error, never a created item."""
+    from app.models.user import User, UserKind
+
+    agent = User(
+        username=f"agent-{uuid.uuid4().hex[:8]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+        user_kind=UserKind.agent.value,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+
+    async with await _client(app_client) as c:
+        r = await c.post("/api/v1/work-items/bulk", json={
+            "create": [
+                {"title": "Valid row", "type": "task"},
+                {"title": "Agent-owned row", "type": "task", "owner_id": str(agent.id)},
+            ],
+        })
+    assert r.status_code == 200
+    body = r.json()
+    assert [item["title"] for item in body["created"]] == ["Valid row"]
+    assert len(body["errors"]) == 1
+    assert body["errors"][0]["code"] == "invalid_request"
+    assert "人类成员" in body["errors"][0]["error"]
+
+
+@pytest.mark.asyncio
+async def test_bulk_create_with_cross_project_parent_is_rejected(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        other = await c.post(
+            "/api/v1/work-items/", json={"title": "Foreign parent"}
+        )
+        foreign_parent = other.json()["id"]
+
+        r = await c.post("/api/v1/work-items/bulk", json={
+            "project_id": pid,
+            "create": [
+                {"title": "Bad parent row", "parent_id": foreign_parent},
+            ],
+        })
+    body = r.json()
+    assert body["created"] == []
+    assert len(body["errors"]) == 1
+    assert "同一项目" in body["errors"][0]["error"]
+
+
+@pytest.mark.asyncio
+async def test_bulk_update_stale_revision_leaves_fields_untouched(
+    db_session, app_client, seed_project
+):
+    """One row failing on revision must not apply that row's other fields."""
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        created = await c.post(
+            "/api/v1/work-items/", json={"title": "Stale row", "project_id": pid}
+        )
+        item = created.json()
+
+        r = await c.post("/api/v1/work-items/bulk", json={
+            "update": [
+                {
+                    "id": item["id"],
+                    "title": "must not land",
+                    "description": "must not land either",
+                    "expected_revision": 999,
+                }
+            ],
+        })
+        body = r.json()
+        assert body["updated"] == []
+        assert body["errors"][0]["code"] == "revision_conflict"
+
+        fetched = await c.get(f"/api/v1/work-items/{item['id']}")
+        assert fetched.json()["title"] == "Stale row"
+        assert fetched.json()["description"] is None
+
+
+@pytest.mark.asyncio
+async def test_mixed_bulk_partial_success_contract(db_session, app_client, seed_project):
+    """One legacy /bulk request: create rows, good update, bad update, delete."""
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        made = await c.post("/api/v1/work-items/", json={"title": "To update", "project_id": pid})
+        good_id = made.json()["id"]
+        doomed = await c.post("/api/v1/work-items/", json={"title": "To delete", "project_id": pid})
+        delete_id = doomed.json()["id"]
+
+        r = await c.post("/api/v1/work-items/bulk", json={
+            "project_id": pid,
+            "create": [{"title": "Fresh row", "type": "task"}],
+            "update": [
+                {"id": good_id, "title": "Updated title"},
+                {"id": str(uuid.uuid4()), "title": "ghost"},
+            ],
+            "delete": [{"id": delete_id}],
+        })
+        assert r.status_code == 200
+        body = r.json()
+        assert [item["title"] for item in body["created"]] == ["Fresh row"]
+        assert [item["id"] for item in body["updated"]] == [good_id]
+        assert body["updated"][0]["title"] == "Updated title"
+        assert body["deleted"] == [delete_id]
+        assert len(body["errors"]) == 1
+        assert body["errors"][0]["id"] is not None
+        assert body["errors"][0]["error"] == "事项不存在"
+
+        # The deleted row is gone; the updated row kept its revision bump.
+        gone = await c.get(f"/api/v1/work-items/{delete_id}")
+        assert gone.status_code == 404
+        kept = await c.get(f"/api/v1/work-items/{good_id}")
+        assert kept.json()["title"] == "Updated title"
+        assert kept.json()["revision"] == 2

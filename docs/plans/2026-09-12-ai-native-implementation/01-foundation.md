@@ -99,7 +99,7 @@
 
 ### A08 让旧批量 CRUD 复用单项规则
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A07](01-foundation.md#A07)。
 - **修改范围：** backend/app/work_items/router.py、operations.py、commands.py；tests/test_work_items_api.py、test_work_items_extra.py。
 - **实施内容：** 批量创建/更新/删除复用身份、owner、关联和版本规则；保留旧 /bulk 的逐项错误协议；单项状态与其他字段失败时不残留部分修改。
