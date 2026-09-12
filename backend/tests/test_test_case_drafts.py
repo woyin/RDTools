@@ -306,3 +306,115 @@ async def test_adoption_receipt_unique_per_draft_and_operation(db_session, seed_
         )
     )
     await db_session.flush()
+
+
+# --- D03: atomic adoption with receipts and the decision ledger --------------
+
+
+async def _generate_draft_id(client, project_id: str) -> str:
+    requirement_id = await _create_requirement(client, project_id)
+    r = await client.post(
+        "/api/v1/test-cases/drafts/generate",
+        json={"requirement_id": requirement_id, "test_type": "functional"},
+    )
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_repeated_idempotent_adoption_returns_original_receipt(
+    db_session, app_client, seed_project, ai_overrides
+):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        body = {"operation_id": "op-adopt-1", "expected_revision": 1}
+        first = await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt", json=body)
+        assert first.status_code == 200, first.text
+        first_payload = first.json()
+        assert first_payload["replayed"] is False
+        assert first_payload["receipt_id"] is not None
+
+        second = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt", json=body
+        )
+        assert second.status_code == 200, second.text
+        second_payload = second.json()
+        assert second_payload["replayed"] is True
+        assert second_payload["adopted_case_ids"] == first_payload["adopted_case_ids"]
+
+        from sqlalchemy import select
+
+        from app.models.test_case import TestCase
+
+        cases = (
+            await db_session.execute(
+                select(TestCase).where(TestCase.id.in_(first_payload["adopted_case_ids"]))
+            )
+        ).scalars().all()
+        assert len(cases) == len(first_payload["adopted_case_ids"])
+
+
+@pytest.mark.asyncio
+async def test_same_operation_id_with_different_content_rejected(
+    db_session, app_client, seed_project, ai_overrides
+):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        first = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"operation_id": "op-x", "expected_revision": 1},
+        )
+        assert first.status_code == 200
+
+        clash = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"operation_id": "op-x", "expected_revision": 2},
+        )
+        assert clash.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_legacy_repeat_adoption_still_conflicts(
+    db_session, app_client, seed_project, ai_overrides
+):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        first = await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt")
+        assert first.status_code == 200
+        repeat = await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt")
+        assert repeat.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_ledger_failure_rolls_back_entire_adoption(
+    db_session, app_client, seed_project, seed_user, ai_overrides, monkeypatch
+):
+    import app.testing.service as testing_service_mod
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("ledger storage failure")
+
+    monkeypatch.setattr(testing_service_mod, "record_decision", boom)
+
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        # Commit the draft so only the failed adoption is rolled back below.
+        await db_session.commit()
+        response = await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt")
+        assert response.status_code == 500
+
+    # The overridden get_db does not roll back on error; undo the aborted
+    # transaction to verify nothing survived it.
+    await db_session.rollback()
+
+    from sqlalchemy import select
+
+    from app.models.test_case import TestCase
+    from app.models.test_case_draft import TestCaseDraft
+
+    draft = await db_session.get(TestCaseDraft, uuid.UUID(draft_id))
+    assert draft.accepted is None  # undecided again after rollback
+    cases = (
+        await db_session.execute(select(TestCase).where(TestCase.project_id == seed_project.id))
+    ).scalars().all()
+    assert cases == []

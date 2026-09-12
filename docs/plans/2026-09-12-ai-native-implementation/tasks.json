@@ -539,7 +539,7 @@
     {
       "id": "D03",
       "title": "原子采纳或拒绝并写入决策台账",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D02",
         "A26"

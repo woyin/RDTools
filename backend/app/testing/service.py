@@ -16,6 +16,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.decisions import record_decision
 from app.ai.service import AIService
 from app.core.base_crud import crud_service, not_found_error
 from app.core.permissions import ensure_project_permission
@@ -24,6 +25,8 @@ from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.team import ProjectMember
 from app.models.test_case import TestCase
+from app.models.ai_decision import AIDecisionType
+from app.models.draft_adoption import DraftAdoption
 from app.models.test_case_draft import TestCaseDraft
 from app.models.user import UserRole
 from app.models.work_item import WorkItem
@@ -321,8 +324,95 @@ class TestCaseService:
         self.db.add(test_case)
         return test_case
 
+    async def _replay_receipt(
+        self,
+        draft_id: uuid.UUID,
+        operation_id: str,
+        request_hash: str,
+    ) -> DraftAdoptResponse | None:
+        """Return the original response for a repeated identical operation.
+
+        A different request reusing the same operation id is rejected: the
+        idempotency key must never silently alias two different decisions.
+        """
+        result = await self.db.execute(
+            select(DraftAdoption).where(
+                DraftAdoption.draft_id == draft_id,
+                DraftAdoption.operation_id == operation_id,
+            )
+        )
+        receipt = result.scalar_one_or_none()
+        if receipt is None:
+            return None
+        if receipt.request_hash != request_hash:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="操作 ID 已被其他请求使用，且请求内容不一致",
+            )
+        return DraftAdoptResponse(
+            draft_id=draft_id,
+            adopted_case_ids=[
+                uuid.UUID(value) for value in (receipt.created_case_ids or [])
+            ],
+            receipt_id=receipt.id,
+            replayed=True,
+        )
+
+    async def _claim_undecided_draft(
+        self,
+        draft_id: uuid.UUID,
+        *,
+        accept: bool,
+        feedback: str | None,
+        expected_revision: int | None,
+    ) -> TestCaseDraft:
+        """CAS an undecided draft to decided; one competing writer wins."""
+        from sqlalchemy import update
+
+        conditions = [
+            TestCaseDraft.id == draft_id,
+            TestCaseDraft.accepted.is_(None),
+        ]
+        values: dict = {"accepted": accept}
+        if accept is False:
+            values["feedback"] = feedback
+        if expected_revision is not None:
+            conditions.append(TestCaseDraft.revision == expected_revision)
+            values["revision"] = TestCaseDraft.revision + 1
+        else:
+            values["revision"] = TestCaseDraft.revision + 1
+        result = await self.db.execute(
+            update(TestCaseDraft)
+            .where(*conditions)
+            .values(**values)
+            .returning(TestCaseDraft.id)
+        )
+        if result.scalar_one_or_none() is not None:
+            claimed = await self.db.get(TestCaseDraft, draft_id)
+            assert claimed is not None
+            return claimed
+        # Lost the race (or stale revision): report the current reality.
+        draft = await self.db.get(TestCaseDraft, draft_id)
+        if draft is None:
+            raise not_found_error("用例草稿")
+        if draft.accepted is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="草稿已被处理，不能重复采纳或拒绝",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="草稿已被其他人更新，请刷新后重试",
+        )
+
     async def adopt_draft(
-        self, principal: WorkItemPrincipal, draft_id: uuid.UUID
+        self,
+        principal: WorkItemPrincipal,
+        draft_id: uuid.UUID,
+        *,
+        operation_id: str | None = None,
+        expected_revision: int | None = None,
+        request_hash: str | None = None,
     ) -> DraftAdoptResponse:
         draft = await self.get_draft(principal, draft_id)
         await ensure_project_permission(
@@ -332,6 +422,10 @@ class TestCaseService:
             PermissionResource.testing,
             PermissionAction.create,
         )
+        if operation_id and request_hash:
+            replay = await self._replay_receipt(draft_id, operation_id, request_hash)
+            if replay is not None:
+                return replay
         if draft.accepted is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -343,22 +437,58 @@ class TestCaseService:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="草稿载荷中没有可用的用例，请重新生成",
             )
-        created = [tc for item in raw_cases if (tc := self._adopt_test_case(draft, item)) is not None]
+        draft = await self._claim_undecided_draft(
+            draft_id,
+            accept=True,
+            feedback=None,
+            expected_revision=expected_revision,
+        )
+        created = [
+            tc
+            for index, item in enumerate(raw_cases)
+            if (tc := self._adopt_test_case(draft, item)) is not None
+        ]
         if not created:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="草稿载荷中没有合法的用例条目",
             )
-        draft.accepted = True
+        # Assign formal ids before the receipt references them.
+        await self.db.flush()
+        receipt = DraftAdoption(
+            draft_id=draft_id,
+            operation_id=operation_id,
+            request_hash=request_hash,
+            decision=True,
+            decided_by=principal.user.id,
+            created_case_ids=[str(tc.id) for tc in created],
+        )
+        self.db.add(receipt)
+        await record_decision(
+            self.db,
+            subject_type="test_case_draft",
+            subject_id=draft_id,
+            decision=AIDecisionType.accepted.value,
+            user_id=principal.user.id,
+        )
         await self.db.flush()
         await self.db.refresh(draft)
         return DraftAdoptResponse(
-            draft_id=draft.id,
+            draft_id=draft_id,
             adopted_case_ids=[tc.id for tc in created],
+            receipt_id=receipt.id,
+            replayed=False,
         )
 
     async def reject_draft(
-        self, principal: WorkItemPrincipal, draft_id: uuid.UUID, feedback: str | None
+        self,
+        principal: WorkItemPrincipal,
+        draft_id: uuid.UUID,
+        feedback: str | None,
+        *,
+        operation_id: str | None = None,
+        expected_revision: int | None = None,
+        request_hash: str | None = None,
     ) -> TestCaseDraft:
         draft = await self.get_draft(principal, draft_id)
         await ensure_project_permission(
@@ -368,13 +498,40 @@ class TestCaseService:
             PermissionResource.testing,
             PermissionAction.edit,
         )
+        if operation_id and request_hash:
+            replay = await self._replay_receipt(draft_id, operation_id, request_hash)
+            if replay is not None:
+                draft = await self.db.get(TestCaseDraft, draft_id)
+                assert draft is not None
+                return draft
         if draft.accepted is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="草稿已被处理，不能重复采纳或拒绝",
             )
-        draft.accepted = False
-        draft.feedback = feedback
+        draft = await self._claim_undecided_draft(
+            draft_id,
+            accept=False,
+            feedback=feedback,
+            expected_revision=expected_revision,
+        )
+        receipt = DraftAdoption(
+            draft_id=draft_id,
+            operation_id=operation_id,
+            request_hash=request_hash,
+            decision=False,
+            decided_by=principal.user.id,
+            feedback=feedback,
+        )
+        self.db.add(receipt)
+        await record_decision(
+            self.db,
+            subject_type="test_case_draft",
+            subject_id=draft_id,
+            decision=AIDecisionType.rejected.value,
+            user_id=principal.user.id,
+            note=feedback,
+        )
         await self.db.flush()
         await self.db.refresh(draft)
         return draft

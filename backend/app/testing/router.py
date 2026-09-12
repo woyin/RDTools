@@ -1,5 +1,7 @@
 """TestCase router: CRUD plus the AI Draft lifecycle for generated cases."""
 
+import hashlib
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -15,6 +17,7 @@ from app.models.requirement import Requirement
 from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
 from app.testing.schemas import (
+    DraftAdoptRequest,
     DraftAdoptResponse,
     DraftRejectRequest,
     TestCaseCreate,
@@ -26,6 +29,26 @@ from app.testing.schemas import (
 from app.testing.service import TestCaseService
 
 router = APIRouter(prefix="/test-cases", tags=["测试管理"])
+
+
+def _decision_request_hash(
+    draft_id: uuid.UUID,
+    decision: str,
+    feedback: str | None,
+    expected_revision: int | None,
+) -> str:
+    """Content hash of a decision request for receipt idempotency."""
+    payload = json.dumps(
+        {
+            "draft_id": str(draft_id),
+            "decision": decision,
+            "feedback": feedback or "",
+            "expected_revision": expected_revision,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def get_test_case_service(db: AsyncSession = Depends(get_db)) -> TestCaseService:
@@ -136,12 +159,18 @@ async def list_test_case_drafts(
 @router.post("/drafts/{draft_id}/adopt", response_model=DraftAdoptResponse)
 async def adopt_test_case_draft(
     draft_id: uuid.UUID,
+    data: DraftAdoptRequest | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     service: TestCaseService = Depends(get_test_case_service),
 ):
+    decision = data or DraftAdoptRequest()
     return await service.adopt_draft(
-        WorkItemPrincipal.from_request(current_user), draft_id
+        WorkItemPrincipal.from_request(current_user),
+        draft_id,
+        operation_id=decision.operation_id,
+        expected_revision=decision.expected_revision,
+        request_hash=_decision_request_hash(draft_id, "adopt", None, decision.expected_revision),
     )
 
 
@@ -154,7 +183,12 @@ async def reject_test_case_draft(
     service: TestCaseService = Depends(get_test_case_service),
 ):
     return await service.reject_draft(
-        WorkItemPrincipal.from_request(current_user), draft_id, data.feedback
+        WorkItemPrincipal.from_request(current_user),
+        draft_id,
+        data.feedback,
+        operation_id=data.operation_id,
+        expected_revision=data.expected_revision,
+        request_hash=_decision_request_hash(draft_id, "reject", data.feedback, data.expected_revision),
     )
 
 

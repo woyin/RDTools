@@ -7801,6 +7801,16 @@ export interface components {
             /** Weight */
             weight?: number | null;
         };
+        /**
+         * DraftAdoptRequest
+         * @description Optional body for adopt: stable operation id and draft revision.
+         */
+        DraftAdoptRequest: {
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Operation Id */
+            operation_id?: string | null;
+        };
         /** DraftAdoptResponse */
         DraftAdoptResponse: {
             /** Adopted Case Ids */
@@ -7810,11 +7820,22 @@ export interface components {
              * Format: uuid
              */
             draft_id: string;
+            /** Receipt Id */
+            receipt_id?: string | null;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
         };
         /** DraftRejectRequest */
         DraftRejectRequest: {
+            /** Expected Revision */
+            expected_revision?: number | null;
             /** Feedback */
             feedback?: string | null;
+            /** Operation Id */
+            operation_id?: string | null;
         };
         /** DuplicateDetectionRequest */
         DuplicateDetectionRequest: {
@@ -23568,7 +23589,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DraftAdoptRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

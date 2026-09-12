@@ -34,7 +34,7 @@
 
 ### D03 原子采纳或拒绝并写入决策台账
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D02](02-ai-drafts.md#D02)、[A26](01-foundation.md#A26)。
 - **修改范围：** backend/app/testing/service.py、router.py；backend/app/ai/decisions.py；test_test_case_drafts.py、test_ai_decision_ledger.py。
 - **实施内容：** CAS 将未处理草稿变为已处理；在同事务创建用例、写回执和 AIDecisionEvent；显式传决定人；新请求可携带操作 ID/expected_revision；旧无 body 请求维持既有重复处理 409。

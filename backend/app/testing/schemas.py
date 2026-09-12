@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.test_case import TestCasePriority, TestCaseStatus, TestCaseType
 
@@ -85,10 +85,23 @@ class TestCaseDraftResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DraftAdoptRequest(BaseModel):
+    """Optional body for adopt: stable operation id and draft revision."""
+
+    operation_id: str | None = Field(default=None, max_length=100)
+    expected_revision: int | None = Field(default=None, ge=1)
+
+
 class DraftRejectRequest(BaseModel):
     feedback: str | None = None
+    # D03: idempotency key and optimistic-concurrency guard; additive so
+    # legacy bodies (feedback only) stay valid.
+    operation_id: str | None = Field(default=None, max_length=100)
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 class DraftAdoptResponse(BaseModel):
     draft_id: uuid.UUID
     adopted_case_ids: list[uuid.UUID]
+    receipt_id: uuid.UUID | None = None
+    replayed: bool = False
