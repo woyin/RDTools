@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Circle, Clock3, FlaskConical, Plus, X, type LucideIcon } from 'lucide-react';
 import { projectsApi, testCasesApi, testRunsApi } from '../api/client';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { normalizeRun } from '../utils/normalize';
 
 type Project = { id: string; name: string; key?: string };
@@ -13,6 +14,7 @@ type RunResult = {
   status: string;
   actual_result?: string;
   failure_analysis?: string;
+  bug_work_item_id?: string | null;
 };
 
 type TestRun = {
@@ -79,6 +81,7 @@ function computePassRate(selectedRun: TestRun | undefined, resultCounts: Record<
 const emptyForm: RunForm = { name: '', description: '', selectedCaseIds: [] };
 
 export default function TestRuns() {
+  const [searchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[]>(mockProjects);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(mockProjects[0].id);
   const [testCases, setTestCases] = useState<TestCaseItem[]>(mockTestCases);
@@ -124,7 +127,12 @@ export default function TestRuns() {
             }
           }));
           setRuns(details);
-          setSelectedRunId(details[0].id);
+          const focusRun = searchParams.get('run_id');
+          setSelectedRunId(
+            focusRun && details.some((run: TestRun) => run.id === focusRun)
+              ? focusRun
+              : details[0].id,
+          );
         } else {
           setRuns([]);
           setSelectedRunId(null);
@@ -401,6 +409,15 @@ function RunResultsCard({ run, caseById, onUpdateResult }: {
                 </div>
                 {result.actual_result && <p className="mt-2 text-sm text-gray-500">{result.actual_result}</p>}
                 {result.failure_analysis && <p className="mt-1 text-sm text-red-600">{result.failure_analysis}</p>}
+                {result.status === 'failed' && result.bug_work_item_id && (
+                  <Link
+                    to={`/work-items?focus=${result.bug_work_item_id}`}
+                    data-testid={`defect-link-${result.id}`}
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline"
+                  >
+                    查看关联缺陷
+                  </Link>
+                )}
               </div>
               <select
                 value={result.status}

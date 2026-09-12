@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Bot, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, Send, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { workItemsApi } from '../api/client';
 import EmptyState from '../components/EmptyState';
 
@@ -476,6 +477,15 @@ function Detail({ selected, moveItem, onClose }: {
           </div>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-emerald-800">{selected.acceptance_criteria || '待 AI 或负责人补充'}</p>
         </div>
+        {selected.id && (
+          <Link
+            to={`/test-runs?work_item_id=${selected.id}`}
+            data-testid="item-test-runs-link"
+            className="flex items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+          >
+            查看该事项的测试执行
+          </Link>
+        )}
       </div>
     </>
   );

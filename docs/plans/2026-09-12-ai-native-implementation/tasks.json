@@ -482,7 +482,7 @@
     {
       "id": "A27",
       "title": "完善主链缺陷回链与发布导航",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A07",
         "D07"

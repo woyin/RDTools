@@ -17,6 +17,7 @@ from app.ai.service import AIService
 from app.automations.service import trigger_automations
 from app.core.base_crud import crud_service, not_found_error
 from app.core.workflows import ensure_workflow_transition
+from app.models.test_case import TestCase
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
 from app.models.user import User
 from app.models.work_item import WorkItem
@@ -128,26 +129,74 @@ class TestRunService:
             raise not_found_error("测试执行结果")
         return run_result
 
+    @staticmethod
+    def _defect_source_key(run_id: uuid.UUID, test_case_id: uuid.UUID | None) -> str:
+        """Machine-readable defect identity: one open defect per failing case."""
+        case_part = str(test_case_id) if test_case_id else "general"
+        return f"test_run:{run_id}:case:{case_part}"
+
+    async def _find_open_defect(self, source_key: str) -> WorkItem | None:
+        """An existing, still-open defect created for the same failing case."""
+        result = await self.db.execute(
+            select(WorkItem).where(
+                WorkItem.source_summary == source_key,
+                WorkItem.status.notin_(["closed"]),
+            )
+        )
+        return result.scalars().first()
+
     async def _create_defect_from_failure(
         self, run: TestRun, data: TestRunResultCreate, actor_id: uuid.UUID
     ) -> uuid.UUID:
+        """Create (or reuse) the defect work item for one failing result.
+
+        Repeated failures of the same case link to the existing open defect
+        instead of creating indistinguishable duplicates; the back-link in
+        ``source_summary`` keeps the originating run/case machine-traceable.
+        """
+        source_key = self._defect_source_key(run.id, data.test_case_id)
+        existing = await self._find_open_defect(source_key)
+        if existing is not None:
+            return existing.id
+
+        case_part = (
+            self.db.get(TestCase, data.test_case_id)
+            if data.test_case_id
+            else None
+        )
+        case_title = f" · {case_part.title}" if case_part is not None else ""
         bug = WorkItem(
             portfolio_id=None,
             team_id=None,
             project_id=run.project_id,
             parent_id=data.work_item_id or run.work_item_id,
-            title=f"测试失败：{run.name}",
+            title=f"测试失败：{run.name}{case_title}",
             description=data.actual_result or data.failure_analysis or "测试执行失败",
             type="bug",
             status="needs_triage",
             priority="high",
             reporter_id=actor_id,
             risk=data.failure_analysis,
-            source_summary=f"test_run:{run.id}",
+            source_summary=source_key,
         )
         self.db.add(bug)
         await self.db.flush()
         return bug.id
+
+    async def get_defect_origin(self, bug_work_item_id: uuid.UUID) -> TestRun | None:
+        """Trace a defect work item back to its originating test run."""
+        bug = await self.db.get(WorkItem, bug_work_item_id)
+        if bug is None or not bug.source_summary:
+            return None
+        prefix = "test_run:"
+        if not bug.source_summary.startswith(prefix):
+            return None
+        rest = bug.source_summary[len(prefix):]
+        run_id = rest.split(":", 1)[0]
+        try:
+            return await self.get_run(uuid.UUID(run_id))
+        except ValueError:
+            return None
 
     async def create_result(
         self, run_id: uuid.UUID, data: TestRunResultCreate, current_user: User

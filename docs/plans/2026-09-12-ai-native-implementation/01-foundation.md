@@ -346,7 +346,7 @@
 
 ### A27 完善主链缺陷回链与发布导航
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A07](01-foundation.md#A07)、[D07](02-ai-drafts.md#D07)。
 - **修改范围：** backend/app/test_runs/service.py；frontend/src/pages/{TestRuns,TestCases,Releases,WorkItems}.tsx；相关主链测试。
 - **实施内容：** 按已有行为补齐测试失败→缺陷事项→原测试结果的双向可追踪链接，以及事项到计划/测试/发布的导航；只修复实际缺口，不复制领域记录。

@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Body, Depends, status
+from fastapi import HTTPException, APIRouter, Body, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
@@ -126,6 +126,27 @@ async def delete_test_run(
         PermissionAction.delete,
     )
     await service.delete_run(run_id)
+
+
+@router.get("/by-defect/{bug_work_item_id}", summary="缺陷事项回链：定位来源测试执行")
+async def get_run_by_defect(
+    bug_work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    service: TestRunService = Depends(get_test_run_service),
+):
+    """从缺陷事项反向定位来源测试执行（A27 双向回链）。"""
+    run = await service.get_defect_origin(bug_work_item_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="未找到来源测试执行")
+    await ensure_project_permission(
+        db,
+        current_user,
+        run.project_id,
+        PermissionResource.testing,
+        PermissionAction.view,
+    )
+    return {"run_id": str(run.id), "name": run.name}
 
 
 @router.get("/{run_id}/results", response_model=list[TestRunResultResponse])

@@ -1,4 +1,5 @@
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -25,7 +26,7 @@ describe('WorkItems', () => {
     workItemsApi.list.mockRejectedValue(new Error('network unavailable'));
     const user = userEvent.setup();
 
-    render(<WorkItems />);
+    render(React.createElement(MemoryRouter, null, React.createElement(WorkItems)));
 
     expect(await screen.findByText('无法加载事项，请重试。')).toBeInTheDocument();
     expect(screen.queryByText('客户要求导出发布报告')).not.toBeInTheDocument();
@@ -49,7 +50,7 @@ describe('WorkItems', () => {
     workItemsApi.updateStatus.mockRejectedValue(new Error('network unavailable'));
     const user = userEvent.setup();
 
-    render(<WorkItems />);
+    render(React.createElement(MemoryRouter, null, React.createElement(WorkItems)));
 
     await screen.findAllByText('真实事项');
     await user.click(screen.getByRole('button', { name: '待评审' }));
