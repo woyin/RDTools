@@ -151,7 +151,7 @@
 
 ### A12 实现 MCP 批量状态流转的全有或全无
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A08](01-foundation.md#A08)、[A11](01-foundation.md#A11)。
 - **修改范围：** backend/mcp_server/tools/work_items.py；backend/app/work_items/status.py；test_work_items_tools.py。
 - **实施内容：** 新增明确的原子批量流转工具；旧 bulk_update 涉及共同目标状态时复用同一用例；混合字段请求事先校验或拒绝不支持的组合，禁止先写再报错。

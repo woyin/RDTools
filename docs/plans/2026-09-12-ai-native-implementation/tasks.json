@@ -204,7 +204,7 @@
     {
       "id": "A12",
       "title": "实现 MCP 批量状态流转的全有或全无",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A08",
         "A11"

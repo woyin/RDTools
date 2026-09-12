@@ -9,9 +9,15 @@ from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.permission import PermissionAction
-from app.models.work_item import WorkItem, WorkItemPriority, WorkItemType, WorkItemStatus
+from app.models.user import User
+from app.models.work_item import (
+    WorkItemPriority,
+    WorkItemStatus,
+    WorkItemType,
+)
 from app.work_items.access import (
     WorkItemPrincipal,
     get_visible_work_item,
@@ -21,9 +27,11 @@ from app.work_items.commands import create_work_item as create_work_item_command
 from app.work_items.commands import update_work_item as update_work_item_command
 from app.work_items.schemas import WorkItemCreate, WorkItemResponse, WorkItemUpdate
 from app.work_items.status import (
+    BatchStatusTransitionRejected,
     WorkItemStatusConflict,
     WorkItemStatusNotFound,
     WorkItemStatusRejected,
+    change_work_items_status,
 )
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
@@ -34,7 +42,6 @@ from mcp_server.tools._helpers import (
     format_list,
 )
 from mcp_server.session import get_current_user
-from sqlalchemy.orm import noload
 
 
 @mcp.tool()
@@ -351,6 +358,53 @@ async def assign_work_item(item_id: str, owner_id: str) -> str:
         )
 
 
+async def _bulk_set_fields(
+    db: AsyncSession,
+    user: User,
+    item_ids: list[str],
+    updates: dict[str, Any],
+) -> str:
+    """Legacy pure-field bulk update: per-item governed updates.
+
+    Keeps the historical partial-success protocol — one failing item becomes
+    an error row, the others still apply.
+    """
+    principal = WorkItemPrincipal.from_request(user)
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, Any]] = []
+    for raw_id in item_ids:
+        try:
+            item = await update_work_item_command(
+                db,
+                principal,
+                uuid.UUID(raw_id),
+                WorkItemUpdate.model_validate(updates),
+                entrypoint="mcp",
+            )
+        except WorkItemStatusRejected as exc:
+            errors.append({"id": raw_id, "code": "invalid_transition", "error": str(exc)})
+            continue
+        except WorkItemStatusConflict:
+            errors.append({
+                "id": raw_id,
+                "code": "revision_conflict",
+                "error": "事项已被其他人更新，请刷新后重试",
+            })
+            continue
+        except WorkItemStatusNotFound:
+            errors.append({"id": raw_id, "code": "not_found", "error": "事项不存在"})
+            continue
+        except HTTPException as exc:
+            errors.append({"id": raw_id, "error": str(exc.detail)})
+            continue
+        results.append(WorkItemResponse.model_validate(item).model_dump())
+    return json.dumps(
+        {"updated": results, "errors": errors},
+        ensure_ascii=False,
+        default=str,
+    )
+
+
 @mcp.tool()
 async def bulk_update_work_items(
     item_ids: list[str],
@@ -361,48 +415,148 @@ async def bulk_update_work_items(
 ) -> str:
     """批量更新多个工作项的公共字段。
 
+    涉及 status 的批量流转是原子的（全有或全无）；仅含 priority/owner 的
+    请求保留逐项部分成功语义。混合状态与其它字段的组合不被支持。
+
     Args:
         item_ids: 工作项 UUID 列表
-        status: 统一设置的状态（可选）
+        status: 统一设置的状态（可选；与其它字段混用会被拒绝）
         priority: 统一设置的优先级（可选）
         owner_id: 统一设置的负责人 UUID（可选）
-        sprint_id: 统一设置的迭代 UUID（可选，暂未使用）
+        sprint_id: 统一设置的迭代 UUID（暂不支持；提供时返回错误）
     """
-    updates: dict[str, Any] = {}
-    if status is not None:
-        updates["status"] = status
-    if priority is not None:
-        updates["priority"] = priority
-    if owner_id is not None:
-        updates["owner_id"] = uuid.UUID(owner_id)
+    if sprint_id is not None:
+        return format_error("暂不支持按迭代批量更新工作项", "sprint_id", sprint_id)
 
-    if not updates:
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
+    if status is None and priority is None and owner_id is None:
         return format_error("至少需要提供一个要更新的字段")
 
-    results: list[dict[str, Any]] = []
-    errors: list[str] = []
+    if status is not None and (priority is not None or owner_id is not None):
+        # Reject unsupported combinations BEFORE any write: the status part
+        # is atomic and must not mix with partial-success field updates.
+        return format_error("不支持将状态与其它字段批量混用；请分开调用")
+
+    try:
+        owner_uuid = uuid.UUID(owner_id) if owner_id else None
+    except ValueError as exc:
+        return format_error(f"无效的 UUID: {exc}")
 
     async with get_db_session() as db:
-        ids = [uuid.UUID(raw_id) for raw_id in item_ids]
-        stmt = select(WorkItem).options(noload("*")).where(WorkItem.id.in_(ids))
-        result = await db.execute(stmt)
-        items = {item.id: item for item in result.scalars().all()}
+        if status is not None:
+            try:
+                updated = await change_work_items_status(
+                    db,
+                    user,
+                    [uuid.UUID(raw_id) for raw_id in item_ids],
+                    status,
+                    entrypoint="mcp",
+                )
+            except BatchStatusTransitionRejected as exc:
+                failures = [
+                    {
+                        "id": str(failure.work_item_id),
+                        "code": failure.code,
+                        "error": failure.reason,
+                    }
+                    for failure in exc.failures
+                ]
+                return json.dumps(
+                    {"updated": [], "errors": failures},
+                    ensure_ascii=False,
+                    default=str,
+                )
+            except HTTPException as exc:
+                # Permission failures must not leak target IDs.
+                return format_error(str(exc.detail))
+            return json.dumps(
+                {
+                    "updated": [
+                        WorkItemResponse.model_validate(item).model_dump()
+                        for item in updated
+                    ],
+                    "errors": [],
+                },
+                ensure_ascii=False,
+                default=str,
+            )
 
-        for uid in ids:
-            item = items.get(uid)
-            if item is None:
-                errors.append(str(uid))
-                continue
-            for key, value in updates.items():
-                setattr(item, key, value)
-            resp = WorkItemResponse.model_validate(item).model_dump()
-            results.append(resp)
+        updates: dict[str, Any] = {}
+        if priority is not None:
+            updates["priority"] = priority
+        if owner_uuid is not None:
+            updates["owner_id"] = owner_uuid
+        return await _bulk_set_fields(db, user, item_ids, updates)
 
-        if results:
-            await db.flush()
 
-    return json.dumps(
-        {"updated": results, "errors": errors},
-        ensure_ascii=False,
-        default=str,
+@mcp.tool()
+async def bulk_transition_work_items(
+    item_ids: list[str],
+    new_status: str,
+    expected_revisions: dict[str, int] | None = None,
+) -> str:
+    """把多个工作项原子地流转到同一目标状态（全有或全无）。
+
+    任一目标无权限、不存在、版本冲突或流转非法时，没有任何状态被修改。
+
+    Args:
+        item_ids: 工作项 UUID 列表
+        new_status: 目标状态
+        expected_revisions: 可选 {item_id: 期望版本}，提供后逐项 CAS
+    """
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
+    try:
+        parsed_ids = [uuid.UUID(raw_id) for raw_id in item_ids]
+    except ValueError as exc:
+        return format_error(f"无效的 UUID: {exc}")
+
+    parsed_revisions = (
+        {uuid.UUID(key): value for key, value in expected_revisions.items()}
+        if expected_revisions
+        else None
     )
+
+    async with get_db_session() as db:
+        try:
+            updated = await change_work_items_status(
+                db,
+                user,
+                parsed_ids,
+                new_status,
+                expected_revisions=parsed_revisions,
+                entrypoint="mcp",
+            )
+        except BatchStatusTransitionRejected as exc:
+            failures = [
+                {
+                    "id": str(failure.work_item_id),
+                    "code": failure.code,
+                    "error": failure.reason,
+                }
+                for failure in exc.failures
+            ]
+            return json.dumps(
+                {"updated": [], "errors": failures},
+                ensure_ascii=False,
+                default=str,
+            )
+        except HTTPException as exc:
+            # Permission failures must not leak target IDs.
+            return format_error(str(exc.detail))
+        return json.dumps(
+            {
+                "updated": [
+                    WorkItemResponse.model_validate(item).model_dump()
+                    for item in updated
+                ],
+                "errors": [],
+            },
+            ensure_ascii=False,
+            default=str,
+        )
