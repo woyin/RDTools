@@ -41,6 +41,28 @@ def current_principal():
     return WorkItemPrincipal.from_request(user) if user is not None else None
 
 
+def _scope_restricted_clause(model):
+    """WHERE clause restricting a project-scoped model to the caller's scope.
+
+    Returns None when the identity has no scope restriction or the model has
+    no project column — the clause must exist before any LIMIT is applied.
+    """
+    import uuid as _uuid
+
+    principal = current_principal()
+    if principal is None or not principal.scopes.restricts_projects():
+        return None
+    if not hasattr(model, "project_id"):
+        return None
+    project_ids = []
+    for raw in principal.scopes.projects:
+        try:
+            project_ids.append(_uuid.UUID(raw))
+        except ValueError:
+            continue
+    return model.project_id.in_(project_ids)
+
+
 def format_list(items: list[dict], page: int, total: int) -> str:
     return json.dumps(
         {"items": items, "page": page, "page_size": len(items), "total": total},
@@ -105,6 +127,11 @@ async def list_with_filters(
         for key, value in filters.items()
         if value is not None and hasattr(model, key)
     ]
+    # API-key scope restriction applies to every project-scoped listing
+    # before pagination — out-of-scope rows vanish from items AND total.
+    scope_clause = _scope_restricted_clause(model)
+    if scope_clause is not None:
+        where_clauses.append(scope_clause)
 
     count_stmt = select(func.count()).select_from(model)
     for clause in where_clauses:

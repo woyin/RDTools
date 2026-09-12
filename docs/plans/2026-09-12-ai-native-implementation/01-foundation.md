@@ -242,7 +242,7 @@
 
 ### A19 启用 MCP 授权守卫并验证注册完整性
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A10](01-foundation.md#A10)、[A11](01-foundation.md#A11)、[A12](01-foundation.md#A12)、[A17](01-foundation.md#A17)、[A18](01-foundation.md#A18)、[A28](01-foundation.md#A28)、[A29](01-foundation.md#A29)、[A30](01-foundation.md#A30)、[A31](01-foundation.md#A31)。
 - **修改范围：** backend/mcp_server/server.py、transports.py、tools/_helpers.py；test_tool_registration.py、test_integration.py。
 - **实施内容：** 在工具调度层启用策略检查并把过滤条件送入共享查询助手；无法注入过滤的专用列表适配到授权查询；新增工具未声明策略即注册测试失败。

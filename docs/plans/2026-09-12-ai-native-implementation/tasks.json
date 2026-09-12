@@ -325,7 +325,7 @@
     {
       "id": "A19",
       "title": "启用 MCP 授权守卫并验证注册完整性",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A10",
         "A11",
