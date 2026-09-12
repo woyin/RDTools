@@ -9,6 +9,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount
 
+from app.core.execution_context import (
+    ExecutionContext,
+    reset_execution_context,
+    set_execution_context,
+)
 from mcp_server.auth import authenticate_request
 from mcp_server.config import get_mcp_settings
 from mcp_server.server import mcp
@@ -40,7 +45,7 @@ class AuthMiddleware:
 
         token = auth_header[7:]
         async with get_db_session() as db:
-            user, _scopes = await authenticate_request(db, token)
+            user, scopes = await authenticate_request(db, token)
 
         if user is None:
             response = JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -48,10 +53,14 @@ class AuthMiddleware:
             return
 
         set_current_user(user)
+        context_token = set_execution_context(
+            ExecutionContext.from_authentication(user, entrypoint="mcp", scopes=scopes)
+        )
         try:
             await self.app(scope, receive, send)
         finally:
             set_current_user(None)
+            reset_execution_context(context_token)
 
 
 def create_app() -> Starlette:

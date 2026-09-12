@@ -4,7 +4,6 @@ Supports API Key (rdtools_sk_...) and JWT token authentication.
 """
 
 import hashlib
-import json
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -12,6 +11,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.execution_context import MalformedScopeError, parse_scope_list
 from app.core.security import verify_token
 from app.models.api_key import ApiKey
 from app.models.user import User
@@ -56,10 +56,15 @@ async def _auth_api_key(
         return None, None
     api_key.last_used_at = datetime.now(UTC)
     await db.flush()
-    scopes = {
-        "projects": json.loads(api_key.scope_projects) if api_key.scope_projects else [],
-        "entities": json.loads(api_key.scope_entities) if api_key.scope_entities else [],
-    }
+    try:
+        scopes = {
+            "projects": list(parse_scope_list(api_key.scope_projects)),
+            "entities": list(parse_scope_list(api_key.scope_entities)),
+        }
+    except MalformedScopeError:
+        # A key with malformed scope storage must not authenticate: unparseable
+        # scopes would otherwise silently widen to unrestricted.
+        return None, None
     return user, scopes
 
 

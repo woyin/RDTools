@@ -47,7 +47,7 @@
 
 ### A04 保留并传递执行身份与 API Key scope
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** backend/app/core/execution_context.py（新）；backend/mcp_server/auth.py、session.py、transports.py；相关认证测试。
 - **实施内容：** 增加不可变执行上下文，携带 user_id、actor_type、入口、项目/实体 scopes、correlation_id；HTTP、MCP 均从认证结果构建；请求结束恢复 ContextVar token。

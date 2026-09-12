@@ -59,7 +59,7 @@
     {
       "id": "A04",
       "title": "保留并传递执行身份与 API Key scope",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

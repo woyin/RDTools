@@ -146,10 +146,19 @@ def _request(path="/api/v1/projects", token=None):
     return SimpleNamespace(query_params=query_params, url=SimpleNamespace(path=path))
 
 
+async def _call_current_user(*args, **kwargs):
+    """Drive get_current_user as a yield dependency and return the yielded user."""
+    gen = deps_mod.get_current_user(*args, **kwargs)
+    try:
+        return await gen.__anext__()
+    finally:
+        await gen.aclose()
+
+
 @pytest.mark.asyncio
 async def test_get_current_user_missing_token(db_session):
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(), credentials=None, db=db_session)
+        await _call_current_user(_request(), credentials=None, db=db_session)
     assert exc.value.status_code == 401
 
 
@@ -160,7 +169,7 @@ async def test_get_current_user_invalid_jwt(db_session, monkeypatch):
 
     monkeypatch.setattr(deps_mod, "verify_token", boom)
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 401
 
 
@@ -168,7 +177,7 @@ async def test_get_current_user_invalid_jwt(db_session, monkeypatch):
 async def test_get_current_user_missing_sub(db_session, monkeypatch):
     monkeypatch.setattr(deps_mod, "verify_token", lambda t: SimpleNamespace(sub=None, ver=0))
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 401
 
 
@@ -176,7 +185,7 @@ async def test_get_current_user_missing_sub(db_session, monkeypatch):
 async def test_get_current_user_non_uuid_sub(db_session, monkeypatch):
     monkeypatch.setattr(deps_mod, "verify_token", lambda t: SimpleNamespace(sub="nope", ver=0))
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 401
 
 
@@ -185,7 +194,7 @@ async def test_get_current_user_unknown_user(db_session, monkeypatch):
     missing = uuid.uuid4()
     monkeypatch.setattr(deps_mod, "verify_token", lambda t: SimpleNamespace(sub=str(missing), ver=0))
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 401
 
 
@@ -196,7 +205,7 @@ async def test_get_current_user_epoch_mismatch(db_session, seed_user, monkeypatc
         lambda t: SimpleNamespace(sub=str(seed_user.id), ver=seed_user.auth_epoch + 1),
     )
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 401
 
 
@@ -209,7 +218,7 @@ async def test_get_current_user_disabled(db_session, seed_user, monkeypatch):
         lambda t: SimpleNamespace(sub=str(seed_user.id), ver=seed_user.auth_epoch),
     )
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 403
 
 
@@ -222,11 +231,11 @@ async def test_get_current_user_must_change_password(db_session, seed_user, monk
         lambda t: SimpleNamespace(sub=str(seed_user.id), ver=seed_user.auth_epoch),
     )
     with pytest.raises(Exception) as exc:
-        await deps_mod.get_current_user(_request(token="t"), credentials=None, db=db_session)
+        await _call_current_user(_request(token="t"), credentials=None, db=db_session)
     assert exc.value.status_code == 403
 
     # allowed paths bypass the forced password change
-    user = await deps_mod.get_current_user(
+    user = await _call_current_user(
         _request(path="/api/v1/auth/me", token="t"), credentials=None, db=db_session
     )
     assert user.id == seed_user.id
@@ -239,8 +248,31 @@ async def test_get_current_user_success(db_session, seed_user, monkeypatch):
         lambda t: SimpleNamespace(sub=str(seed_user.id), ver=seed_user.auth_epoch),
     )
     creds = SimpleNamespace(credentials="bearer-token")
-    user = await deps_mod.get_current_user(_request(token="t"), credentials=creds, db=db_session)
+    user = await _call_current_user(_request(token="t"), credentials=creds, db=db_session)
     assert user.id == seed_user.id
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_publishes_execution_context(db_session, seed_user, monkeypatch):
+    from app.core.execution_context import get_execution_context
+
+    monkeypatch.setattr(
+        deps_mod, "verify_token",
+        lambda t: SimpleNamespace(sub=str(seed_user.id), ver=seed_user.auth_epoch),
+    )
+    creds = SimpleNamespace(credentials="bearer-token")
+    gen = deps_mod.get_current_user(
+        _request(token="t"), credentials=creds, db=db_session
+    )
+    await gen.__anext__()
+    context = get_execution_context()
+    assert context is not None
+    assert context.user_id == seed_user.id
+    assert context.entrypoint == "http"
+    assert not context.scopes.restricts_projects()
+    # Ending the request dependency resets the context for later work.
+    await gen.aclose()
+    assert get_execution_context() is None
 
 
 # ------------------------------------------------ database helpers

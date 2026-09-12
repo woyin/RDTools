@@ -1,6 +1,7 @@
 """Common dependencies for route handlers."""
 
 import uuid
+from collections.abc import AsyncIterator
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -9,6 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.execution_context import (
+    ExecutionContext,
+    reset_execution_context,
+    set_execution_context,
+)
 from app.core.security import TokenData, verify_token
 from app.models.user import User
 
@@ -45,7 +51,7 @@ async def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
-) -> User:
+) -> AsyncIterator[User]:
     # Bearer header preferred; fall back to ?token= query param so SSE
     # endpoints (EventSource cannot set headers) can authenticate.
     token = credentials.credentials if credentials else request.query_params.get("token")
@@ -74,4 +80,13 @@ async def get_current_user(
     # Force-password users may only reach the profile and password endpoints.
     if user.must_change_password and not _password_change_allowed(request.url.path):
         raise HTTPException(status_code=403, detail="必须先修改临时密码")
-    return user
+
+    # Publish the execution identity for governance code (audit, scoping);
+    # HTTP requests have no API-key scopes, so the context is unrestricted.
+    context_token = set_execution_context(
+        ExecutionContext.from_authentication(user, entrypoint="http")
+    )
+    try:
+        yield user
+    finally:
+        reset_execution_context(context_token)
