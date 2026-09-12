@@ -81,3 +81,17 @@ async def trigger_webhook(webhook_id: str, payload: dict | None = None) -> str:
             f"已记录 Webhook 触发日志: {webhook_id}\n"
             + json.dumps(resp, ensure_ascii=False, default=str)
         )
+
+
+# --- A29: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.outbound_webhook import OutboundWebhook as _Webhook
+
+_register_policy("list_webhooks", _ToolPolicy(
+    resource="settings", action="view", collection=True))
+_register_policy("trigger_webhook", _ToolPolicy(
+    resource="settings", action="edit", project_source="object",
+    model=_Webhook, object_id_argument="webhook_id"))

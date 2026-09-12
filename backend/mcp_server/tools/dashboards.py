@@ -120,3 +120,22 @@ async def update_dashboard(
         return await update_and_respond(
             db, Dashboard, DashboardResponse, uuid.UUID(dashboard_id), data
         )
+
+
+# --- A29: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.dashboard import Dashboard as _Dashboard
+
+_register_policy("list_dashboards", _ToolPolicy(
+    resource="dashboards", action="view", collection=True))
+_register_policy("get_dashboard", _ToolPolicy(
+    resource="dashboards", action="view", project_source="object",
+    model=_Dashboard, object_id_argument="dashboard_id"))
+_register_policy("create_dashboard", _ToolPolicy(
+    resource="dashboards", action="create", project_source="argument"))
+_register_policy("update_dashboard", _ToolPolicy(
+    resource="dashboards", action="edit", project_source="object",
+    model=_Dashboard, object_id_argument="dashboard_id"))

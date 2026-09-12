@@ -56,6 +56,9 @@ class ToolPolicy:
     collection: bool = False
     parent_type_argument: str = "entity_type"
     parent_id_argument: str = "entity_id"
+    # Relationship chain from the resolved object to its project, e.g.
+    # ("space",) for wiki pages (page.space.project_id).
+    project_via: tuple[str, ...] = ()
 
 
 _REGISTRY: dict[str, ToolPolicy] = {}
@@ -152,6 +155,14 @@ async def authorize_tool_call(
                 allowed=False, error="对象不存在", principal=principal
             )
         project_id = getattr(obj, "project_id", None)
+        if project_id is None and policy.project_via:
+            target = obj
+            for relation in policy.project_via:
+                target = getattr(target, relation, None)
+                if target is None:
+                    break
+            if target is not None:
+                project_id = getattr(target, "project_id", None)
         declared = _as_uuid(arguments.get("project_id"))
         if declared is not None and project_id is not None and declared != project_id:
             return PolicyVerdict(

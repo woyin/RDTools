@@ -372,7 +372,7 @@
 
 ### A29 登记项目配置与风险类 MCP 工具
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A16](01-foundation.md#A16)。
 - **修改范围：** backend/mcp_server/tool_policy.py；tools/{risks,custom_fields,integrations,webhooks,dashboards}.py；策略测试。
 - **实施内容：** 按真实项目登记配置读取/修改/管理操作；webhook/integration secrets 在原授权响应规则下处理，不因通用格式化意外扩散。

@@ -2226,7 +2226,7 @@
     {
       "id": "A29",
       "title": "登记项目配置与风险类 MCP 工具",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A16"
       ],

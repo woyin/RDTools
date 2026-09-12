@@ -472,3 +472,57 @@ async def test_test_case_read_denied_across_projects(db_session, seed_user):
         db_session, seed_user, "get_test_case", {"test_case_id": str(case.id)}
     )
     assert outsider_verdict.allowed is False
+
+
+# --- A29: configuration and risk domains --------------------------------------
+
+
+def test_config_domains_registered():
+    import mcp_server.tools.custom_fields  # noqa: F401
+    import mcp_server.tools.dashboards  # noqa: F401
+    import mcp_server.tools.integrations  # noqa: F401
+    import mcp_server.tools.risks  # noqa: F401
+    import mcp_server.tools.webhooks  # noqa: F401
+    from mcp_server.tool_policy import get_policy, registered_policies
+
+    for name in ("list_risks", "list_custom_fields", "get_custom_field",
+                 "create_custom_field", "update_custom_field",
+                 "list_integrations", "get_integration", "create_integration",
+                 "delete_integration", "list_webhooks", "trigger_webhook",
+                 "list_dashboards", "get_dashboard", "create_dashboard",
+                 "update_dashboard"):
+        assert name in registered_policies(), name
+
+    # Configuration management requires more than viewer read access.
+    assert get_policy("create_custom_field").action == "edit"
+    assert get_policy("trigger_webhook").action == "edit"
+    assert get_policy("trigger_webhook").project_source == "object"
+
+
+@pytest.mark.asyncio
+async def test_config_read_and_write_samples(db_session, seed_user):
+    import mcp_server.tools.custom_fields  # noqa: F401
+    import mcp_server.tools.dashboards  # noqa: F401
+    from mcp_server.tool_policy import authorize_tool_call
+
+    owner, member, project, _ = await _world(db_session)
+
+    # Member can read dashboards list (collection) for their project scope.
+    read = await authorize_tool_call(db_session, member, "list_dashboards", {})
+    assert read.allowed is True
+
+    # Configuration changes are reserved to the project owner role.
+    from app.models.custom_field import CustomField
+
+    field = CustomField(project_id=project.id, name="cf", field_key=f"cf_{uuid.uuid4().hex[:8]}", field_type="text")
+    db_session.add(field)
+    await db_session.flush()
+    member_edit = await authorize_tool_call(
+        db_session, member, "update_custom_field", {"field_id": str(field.id)}
+    )
+    assert member_edit.allowed is False  # plain member lacks settings.edit
+
+    owner_edit = await authorize_tool_call(
+        db_session, owner, "update_custom_field", {"field_id": str(field.id)}
+    )
+    assert owner_edit.allowed is True

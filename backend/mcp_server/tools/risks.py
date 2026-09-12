@@ -56,3 +56,12 @@ async def list_risks(
             ensure_ascii=False,
             default=str,
         )
+
+
+# --- A29: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+_register_policy("list_risks", _ToolPolicy(
+    resource="issues", action="view", collection=True))

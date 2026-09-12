@@ -148,3 +148,22 @@ async def update_custom_field(
         return await update_and_respond(
             db, CustomField, CustomFieldResponse, uuid.UUID(field_id), data
         )
+
+
+# --- A29: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.custom_field import CustomField as _CustomField
+
+_register_policy("list_custom_fields", _ToolPolicy(
+    resource="settings", action="view", collection=True))
+_register_policy("get_custom_field", _ToolPolicy(
+    resource="settings", action="view", project_source="object",
+    model=_CustomField, object_id_argument="field_id"))
+_register_policy("create_custom_field", _ToolPolicy(
+    resource="settings", action="edit", project_source="argument"))
+_register_policy("update_custom_field", _ToolPolicy(
+    resource="settings", action="edit", project_source="object",
+    model=_CustomField, object_id_argument="field_id"))

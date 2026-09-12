@@ -100,3 +100,22 @@ async def delete_integration(integration_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, Integration, uuid.UUID(integration_id))
+
+
+# --- A29: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.integration import Integration as _Integration
+
+_register_policy("list_integrations", _ToolPolicy(
+    resource="integrations", action="view", collection=True))
+_register_policy("get_integration", _ToolPolicy(
+    resource="integrations", action="view", project_source="object",
+    model=_Integration, object_id_argument="integration_id"))
+_register_policy("create_integration", _ToolPolicy(
+    resource="integrations", action="create", project_source="argument"))
+_register_policy("delete_integration", _ToolPolicy(
+    resource="integrations", action="delete", project_source="object",
+    model=_Integration, object_id_argument="integration_id"))
