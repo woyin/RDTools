@@ -13,8 +13,8 @@ from app.models.team import ProjectMember
 from app.models.user import User, UserKind
 from app.models.work_item import WorkItem
 from app.work_items.access import WorkItemPrincipal
-from app.work_items.commands import create_work_item
-from app.work_items.schemas import WorkItemCreate
+from app.work_items.commands import create_work_item, update_work_item
+from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 
 
 async def _project_with_owner(db: AsyncSession) -> tuple[Project, User]:
@@ -140,3 +140,174 @@ async def test_audit_failure_leaves_no_work_item(db_session, seed_user, monkeypa
         )
     ).scalars().all()
     assert audits == []
+
+
+# --- A07: revision-constrained updates ---------------------------------------
+
+
+async def _owned_item(db: AsyncSession, seed_user) -> WorkItem:
+    project, _ = await _project_with_owner(db)
+    from app.models.team import ProjectMember as PM
+
+    db.add(PM(project_id=project.id, user_id=seed_user.id))
+    await db.flush()
+    data = WorkItemCreate(
+        title="Revision target", description="original", project_id=project.id
+    )
+    item = await create_work_item(db, _principal(seed_user), data)
+    await db.commit()
+    return item
+
+
+@pytest.mark.asyncio
+async def test_description_update_bumps_revision(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    updated = await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(description="rewritten"),
+    )
+    await db_session.commit()
+    assert updated.revision == original_revision + 1
+    assert updated.description == "rewritten"
+
+
+@pytest.mark.asyncio
+async def test_owner_update_bumps_revision(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    member = User(
+        username=f"m-{uuid.uuid4().hex[:8]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(member)
+    await db_session.flush()
+    from app.models.team import ProjectMember as PM
+
+    db_session.add(PM(project_id=item.project_id, user_id=member.id))
+    await db_session.flush()
+
+    updated = await update_work_item(
+        db_session, _principal(seed_user), item.id, WorkItemUpdate(owner_id=member.id)
+    )
+    await db_session.commit()
+    assert updated.revision == original_revision + 1
+    assert updated.owner_id == member.id
+
+
+@pytest.mark.asyncio
+async def test_stale_expected_revision_rejected_without_partial_write(
+    db_session, seed_user
+):
+    item = await _owned_item(db_session, seed_user)
+    item_id = item.id
+    # First move the item forward so a genuinely stale revision can be sent.
+    await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(description="bump once"),
+    )
+    await db_session.commit()
+    current_revision = item.revision
+    stale = current_revision - 1
+
+    from app.work_items.status import WorkItemStatusConflict
+
+    with pytest.raises(WorkItemStatusConflict):
+        await update_work_item(
+            db_session,
+            _principal(seed_user),
+            item.id,
+            WorkItemUpdate(description="must not land", expected_revision=stale),
+        )
+    await db_session.rollback()
+
+    refreshed = await db_session.get(WorkItem, item_id)
+    await db_session.refresh(refreshed)  # rollback expired identity-map objects
+    assert refreshed.description == "bump once"
+    assert refreshed.revision == current_revision
+
+
+@pytest.mark.asyncio
+async def test_explicit_null_clears_field_and_bumps_revision(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    updated = await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(description=None),
+    )
+    await db_session.commit()
+    assert updated.description is None
+    assert updated.revision == original_revision + 1
+
+
+@pytest.mark.asyncio
+async def test_no_substance_change_keeps_revision(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    updated = await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(description="original"),
+    )
+    await db_session.commit()
+    assert updated.revision == item.revision
+
+
+@pytest.mark.asyncio
+async def test_mixed_status_and_fields_bump_revision_once(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    from app.models.work_item import WorkItemStatus
+
+    original_revision = item.revision
+    updated = await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(
+            status=WorkItemStatus.needs_review,
+            description="updated along the transition",
+        ),
+    )
+    await db_session.commit()
+    assert updated.status == WorkItemStatus.needs_review.value
+    assert updated.description == "updated along the transition"
+    assert updated.revision == original_revision + 1
+
+
+@pytest.mark.asyncio
+async def test_legacy_update_without_version_still_bumps(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    updated = await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(title="Renamed without version"),
+    )
+    await db_session.commit()
+    assert updated.title == "Renamed without version"
+    assert updated.revision == original_revision + 1
+
+
+@pytest.mark.asyncio
+async def test_project_migration_requires_target_permission(db_session, seed_user):
+    item = await _owned_item(db_session, seed_user)
+    other_project, _ = await _project_with_owner(db_session)
+
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        await update_work_item(
+            db_session,
+            _principal(seed_user),
+            item.id,
+            WorkItemUpdate(project_id=other_project.id),
+        )
+    assert exc.value.status_code == 403

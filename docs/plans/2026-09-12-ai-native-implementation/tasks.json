@@ -110,7 +110,7 @@
     {
       "id": "A07",
       "title": "对全部事项修改应用版本约束",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A06"
       ],

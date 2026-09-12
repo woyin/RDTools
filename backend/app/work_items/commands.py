@@ -8,18 +8,28 @@ flush their writes; the caller owns the transaction boundary.
 
 from __future__ import annotations
 
+import uuid
+from typing import Any
+
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit_logs.service import AuditService
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
+from app.models.work_item import WorkItem
 from app.work_items.access import (
     WorkItemPrincipal,
     ensure_work_item_associations,
     ensure_work_item_owner,
+    get_visible_work_item,
 )
-from app.work_items.schemas import WorkItemCreate
-from app.models.work_item import WorkItem
+from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
+from app.work_items.status import (
+    WorkItemStatusConflict,
+    WorkItemStatusRejected,
+    change_work_item_status,
+)
 
 
 async def create_work_item(
@@ -72,4 +82,113 @@ async def create_work_item(
         },
         actor_type=principal.user.actor_type,
     )
+    return work_item
+
+
+async def update_work_item(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item_id: uuid.UUID,
+    data: WorkItemUpdate,
+    *,
+    entrypoint: str = "http",
+) -> WorkItem:
+    """Apply any field/status update under the governed rules.
+
+    Every accepted mutation bumps ``revision`` exactly once: a mixed
+    status+fields request rides the status transition's compare-and-set, a
+    fields-only request runs its own CAS. A stale ``expected_revision``
+    (or a stale read when the caller omits it) fails with
+    ``WorkItemStatusConflict`` before any field is written. Requests that
+    change nothing keep the revision untouched.
+    """
+    work_item = await get_visible_work_item(
+        db, principal, work_item_id, PermissionAction.edit
+    )
+    update_data: dict[str, Any] = data.model_dump(exclude_unset=True)
+    if not update_data:
+        return work_item
+
+    requested_status = update_data.pop("status", None)
+    expected_revision = update_data.pop("expected_revision", None)
+
+    # Project migration: the target project must allow the move and the
+    # owner/association rules re-apply against the effective project.
+    target_project_id = update_data.get("project_id", work_item.project_id)
+    if (
+        "project_id" in update_data
+        and update_data["project_id"] != work_item.project_id
+    ):
+        await ensure_project_permission(
+            db, principal.user, update_data["project_id"],
+            PermissionResource.work_items, PermissionAction.edit,
+        )
+    if "owner_id" in update_data:
+        await ensure_work_item_owner(db, update_data["owner_id"], target_project_id)
+    if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id")):
+        await ensure_work_item_associations(
+            db,
+            project_id=target_project_id,
+            portfolio_id=update_data.get("portfolio_id", work_item.portfolio_id),
+            team_id=update_data.get("team_id", work_item.team_id),
+            parent_id=update_data.get("parent_id", work_item.parent_id),
+            work_item_id=work_item.id,
+        )
+
+    new_status = getattr(requested_status, "value", requested_status)
+    status_changed = (
+        requested_status is not None and new_status != work_item.status
+    )
+    field_changes: dict[str, Any] = {
+        field: converted
+        for field, value in update_data.items()
+        if (converted := getattr(value, "value", value)) != getattr(work_item, field)
+    }
+
+    if not status_changed and not field_changes:
+        return work_item
+
+    if status_changed:
+        try:
+            work_item = await change_work_item_status(
+                db,
+                principal.user,
+                work_item_id,
+                new_status,
+                expected_revision=expected_revision,
+                work_item=work_item,
+                check_permission=False,
+            )
+        except WorkItemStatusRejected as exc:
+            raise WorkItemStatusRejected(str(exc)) from exc
+        # The status CAS consumed the single revision bump; fields ride along.
+
+    if field_changes:
+        if status_changed:
+            for field, value in field_changes.items():
+                setattr(work_item, field, value)
+            await db.flush()
+            await db.refresh(work_item)
+        else:
+            # Fields-only: compare-and-set against the expected revision (or
+            # the one we read, for legacy callers that omit it) so a stale
+            # writer fails instead of clobbering concurrent changes.
+            guard_revision = (
+                expected_revision
+                if expected_revision is not None
+                else work_item.revision
+            )
+            result = await db.execute(
+                update(WorkItem)
+                .where(
+                    WorkItem.id == work_item_id,
+                    WorkItem.revision == guard_revision,
+                )
+                .values(**field_changes, revision=WorkItem.revision + 1)
+                .returning(WorkItem.id)
+            )
+            if result.scalar_one_or_none() is None:
+                raise WorkItemStatusConflict(work_item_id)
+            await db.refresh(work_item)
+
     return work_item

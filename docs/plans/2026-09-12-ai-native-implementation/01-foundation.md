@@ -86,7 +86,7 @@
 
 ### A07 对全部事项修改应用版本约束
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A06](01-foundation.md#A06)。
 - **修改范围：** backend/app/work_items/commands.py、status.py、router.py、schemas.py；相关事项测试。
 - **实施内容：** 将普通字段更新迁入用例；带 expected_revision 的任意修改都执行比较更新；一次同时改状态与字段只增加一次 revision；项目迁移校验源/目标权限及关联对象。

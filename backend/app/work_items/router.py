@@ -18,8 +18,6 @@ from app.models.work_item import WorkItem
 from app.work_items.access import (
     WorkItemPrincipal,
     ensure_work_item_access,
-    ensure_work_item_associations,
-    ensure_work_item_owner,
     get_visible_work_item,
     visible_work_items_query,
 )
@@ -201,47 +199,23 @@ async def update_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    principal = WorkItemPrincipal.from_request(current_user)
-    work_item = await get_visible_work_item(
-        db, principal, work_item_id, PermissionAction.edit
-    )
-    update_data = data.model_dump(exclude_unset=True)
-    if "owner_id" in update_data:
-        await ensure_work_item_owner(db, update_data["owner_id"], work_item.project_id)
-    if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id")):
-        await ensure_work_item_associations(
+    try:
+        return await commands.update_work_item(
             db,
-            project_id=work_item.project_id,
-            portfolio_id=update_data.get("portfolio_id", work_item.portfolio_id),
-            team_id=update_data.get("team_id", work_item.team_id),
-            parent_id=update_data.get("parent_id", work_item.parent_id),
-            work_item_id=work_item.id,
+            WorkItemPrincipal.from_request(current_user),
+            work_item_id,
+            data,
+            entrypoint="http",
         )
-    expected_revision = update_data.pop("expected_revision", None)
-    if "status" in update_data:
-        try:
-            work_item = await change_work_item_status(
-                db,
-                current_user,
-                work_item_id,
-                getattr(update_data["status"], "value", update_data["status"]),
-                expected_revision=expected_revision,
-                work_item=work_item,
-                check_permission=False,
-            )
-        except WorkItemStatusRejected as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except WorkItemStatusConflict as exc:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="事项已被其他人更新，请刷新后重试",
-            ) from exc
-        update_data.pop("status")
-    for field, value in update_data.items():
-        setattr(work_item, field, getattr(value, "value", value))
-    await db.flush()
-    await db.refresh(work_item)
-    return work_item
+    except WorkItemStatusRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except WorkItemStatusConflict as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="事项已被其他人更新，请刷新后重试",
+        ) from exc
+    except WorkItemStatusNotFound as exc:
+        raise HTTPException(status_code=404, detail="事项不存在") from exc
 
 
 @router.get("/{work_item_id}/coding-agent-runs", response_model=list[dict])
