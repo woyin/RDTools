@@ -3667,7 +3667,7 @@ export interface paths {
          * @description 从项目上下文启动 coding agent：自动选取项目第一个仓库作为编码目标。
          *
          *     请求体: ``{"prompt": "...", "agent_name": "claude-code"(可选),
-         *               "timeout_seconds": 1800(可选)}``
+         *               "timeout_seconds": 1800(可选), "work_item_id": "<uuid>"(可选)}``
          */
         post: operations["start_project_code_agent_run_api_v1_projects__project_id__coding_agent_runs_post"];
         delete?: never;
@@ -5590,6 +5590,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/{work_item_id}/coding-agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Work Item Code Agent Runs
+         * @description 工作项关联的 coding agent 运行（交付证据链）。
+         */
+        get: operations["list_work_item_code_agent_runs_api_v1_work_items__work_item_id__coding_agent_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/{work_item_id}/status": {
         parameters: {
             query?: never;
@@ -6961,6 +6981,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Work Item Id */
+            work_item_id?: string | null;
         };
         /** ColumnCreate */
         ColumnCreate: {
@@ -8426,6 +8448,11 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /**
+             * User Kind
+             * @default human
+             */
+            user_kind: string;
             /** Username */
             username?: string | null;
         };
@@ -25770,6 +25797,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_work_item_code_agent_runs_api_v1_work_items__work_item_id__coding_agent_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description Validation Error */
