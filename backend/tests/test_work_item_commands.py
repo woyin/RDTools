@@ -404,3 +404,94 @@ async def test_noop_update_records_no_audit(db_session, seed_user):
         )
     ).scalars().all()
     assert entries == []
+
+
+# --- R05: executable task brief ------------------------------------------------
+
+
+async def _repo(db: AsyncSession, seed_user, seed_project):
+    from app.models.repository import Repository
+
+    repo = Repository(
+        project_id=seed_project.id,
+        name=f"repo-{uuid.uuid4().hex[:6]}",
+        url="https://example.com/r.git",
+    )
+    db.add(repo)
+    await db.flush()
+    return repo
+
+
+@pytest.mark.asyncio
+async def test_brief_fields_roundtrip_with_stable_acceptance_ids(
+    db_session, seed_user, seed_project
+):
+    repo = await _repo(db_session, seed_user, seed_project)
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    # The repository must live in the item's own project.
+    from app.models.repository import Repository as RepoModel
+
+    repo.project_id = item.project_id
+    await db_session.flush()
+
+    updated = await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(
+            execution_constraints="只改登录模块",
+            target_repository_id=repo.id,
+            acceptance_items=[
+                {"id": "acc-1", "text": "登录成功跳转首页"},
+                {"text": "错误提示清晰"},
+            ],
+        ),
+    )
+    await db_session.commit()
+
+    assert updated.execution_constraints == "只改登录模块"
+    assert updated.target_repository_id == repo.id
+    entries = updated.acceptance_items
+    assert entries[0]["id"] == "acc-1"  # caller-supplied stable id kept
+    assert entries[1]["id"]  # missing id assigned server-side
+    assert updated.revision == original_revision + 1
+
+
+@pytest.mark.asyncio
+async def test_cross_project_target_repository_rejected(db_session, seed_user):
+    from fastapi import HTTPException
+
+    item = await _owned_item(db_session, seed_user)
+    other_project, _ = await _project_with_owner(db_session)
+    from app.models.repository import Repository
+
+    foreign_repo = Repository(
+        project_id=other_project.id,
+        name="foreign-repo",
+        url="https://example.com/f.git",
+    )
+    db_session.add(foreign_repo)
+    await db_session.flush()
+
+    with pytest.raises(HTTPException) as exc:
+        await update_work_item(
+            db_session,
+            _principal(seed_user),
+            item.id,
+            WorkItemUpdate(target_repository_id=foreign_repo.id),
+        )
+    assert exc.value.status_code == 422
+    assert "不属于该项目" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_missing_execution_requirements_helper(db_session, seed_user, seed_project):
+    """早期想法可无验收保存；启动前用 helper 列出缺项（R20 执行入口使用）。"""
+    from app.work_items.commands import missing_execution_requirements
+
+    item = await _owned_item(db_session, seed_user)
+    item.owner_id = seed_user.id
+    await db_session.flush()
+    missing = missing_execution_requirements(item)
+    assert set(missing) == {"target_repository", "acceptance_items"}

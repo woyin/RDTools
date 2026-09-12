@@ -24,6 +24,13 @@ class IntakeCreate(BaseModel):
     project_id: uuid.UUID | None = None
 
 
+class AcceptanceItem(BaseModel):
+    """One structured acceptance checklist entry (stable id per entry)."""
+
+    id: str | None = None
+    text: str = Field(min_length=1)
+
+
 class WorkItemCreate(BaseModel):
     title: str
     description: str | None = None
@@ -44,6 +51,10 @@ class WorkItemCreate(BaseModel):
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float = 0.0
+    # R05: executable task brief (all optional; ideas may omit everything).
+    execution_constraints: str | None = None
+    target_repository_id: uuid.UUID | None = None
+    acceptance_items: list[AcceptanceItem] | None = None
 
 
 class WorkItemUpdate(BaseModel):
@@ -66,6 +77,9 @@ class WorkItemUpdate(BaseModel):
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float | None = None
+    execution_constraints: str | None = None
+    target_repository_id: uuid.UUID | None = None
+    acceptance_items: list[AcceptanceItem] | None = None
     # Optional during the public API compatibility window; RDTools clients
     # should always send the revision they read before changing status.
     expected_revision: int | None = Field(default=None, ge=1)

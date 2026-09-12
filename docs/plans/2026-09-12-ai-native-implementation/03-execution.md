@@ -60,7 +60,7 @@
 
 ### R05 为事项增加可版本化的执行说明
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A07](01-foundation.md#A07)。
 - **修改范围：** backend/app/models/work_item.py；work_items/{schemas,commands}.py；Alembic 新迁移；事项测试。
 - **实施内容：** 增补执行约束、目标仓库和结构化验收条目等最小字段；复用标题/描述/owner；编辑随 WorkItem revision 递增；仅启动执行时检查必需信息。

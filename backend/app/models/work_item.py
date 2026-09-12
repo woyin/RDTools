@@ -7,7 +7,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Date, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -97,6 +97,19 @@ class WorkItem(BaseModelMixin, Base):
     remaining_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
     completion_percentage: Mapped[float] = mapped_column(Float, default=0.0)
     source_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    # --- R05: executable task brief (all nullable; legacy rows stay valid) ---
+    # Execution constraints / guardrails for an agent-driven run.
+    execution_constraints: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The repository a coding run must target; SET NULL keeps the item when
+    # the repository is deleted.
+    target_repository_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("repositories.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    # Structured acceptance checklist: [{"id": "...", "text": "..."}].
+    # Empty/NULL = idea-stage item without executable acceptance yet.
+    acceptance_items: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     portfolio: Mapped["Portfolio | None"] = relationship(back_populates="work_items", lazy="selectin")
     team: Mapped["Team | None"] = relationship(lazy="selectin")

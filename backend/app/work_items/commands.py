@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit_logs.service import AuditService
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
+from app.models.repository import Repository
 from app.models.work_item import WorkItem
 from app.work_items.access import (
     WorkItemPrincipal,
@@ -122,6 +123,10 @@ async def update_work_item(
             db, principal.user, update_data["project_id"],
             PermissionResource.work_items, PermissionAction.edit,
         )
+    if "target_repository_id" in update_data and update_data["target_repository_id"]:
+        await ensure_repository_in_project(
+            db, update_data["target_repository_id"], target_project_id
+        )
     if "owner_id" in update_data:
         await ensure_work_item_owner(db, update_data["owner_id"], target_project_id)
     if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id")):
@@ -133,6 +138,12 @@ async def update_work_item(
             parent_id=update_data.get("parent_id", work_item.parent_id),
             work_item_id=work_item.id,
         )
+
+    # Normalize acceptance entries: entries without a stable id get one.
+    if "acceptance_items" in update_data and update_data["acceptance_items"]:
+        for entry in update_data["acceptance_items"]:
+            if isinstance(entry, dict) and not entry.get("id"):
+                entry["id"] = uuid.uuid4().hex
 
     new_status = getattr(requested_status, "value", requested_status)
     status_changed = (
@@ -210,3 +221,32 @@ async def update_work_item(
         actor_type=principal.user.actor_type,
     )
     return work_item
+
+
+async def ensure_repository_in_project(
+    db: AsyncSession, repository_id: uuid.UUID, project_id: uuid.UUID | None
+) -> None:
+    """A brief may only target a repository inside the item's own project."""
+    from fastapi import HTTPException as _HTTPException
+
+    repo = await db.get(Repository, repository_id)
+    if repo is None:
+        raise _HTTPException(status_code=422, detail="目标仓库不存在")
+    if project_id is None or repo.project_id != project_id:
+        raise _HTTPException(status_code=422, detail="目标仓库不属于该项目")
+
+
+def missing_execution_requirements(item: WorkItem) -> list[str]:
+    """What an execution launch still needs before starting (R05/R20).
+
+    Early ideas may omit all of it; only a launch attempt is refused with
+    this list.
+    """
+    missing: list[str] = []
+    if not item.target_repository_id:
+        missing.append("target_repository")
+    if not item.owner_id:
+        missing.append("owner")
+    if not item.acceptance_items:
+        missing.append("acceptance_items")
+    return missing

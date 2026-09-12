@@ -940,7 +940,7 @@
     {
       "id": "R05",
       "title": "为事项增加可版本化的执行说明",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A07"
       ],

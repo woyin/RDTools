@@ -4829,6 +4829,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/test-runs/by-defect/{bug_work_item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 缺陷事项回链：定位来源测试执行
+         * @description 从缺陷事项反向定位来源测试执行（A27 双向回链）。
+         */
+        get: operations["get_run_by_defect_api_v1_test_runs_by_defect__bug_work_item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/test-runs/{run_id}": {
         parameters: {
             query?: never;
@@ -6013,6 +6033,16 @@ export interface components {
         AcceptanceChecklistRequest: {
             /** Work Item Id */
             work_item_id?: string | null;
+        };
+        /**
+         * AcceptanceItem
+         * @description One structured acceptance checklist entry (stable id per entry).
+         */
+        AcceptanceItem: {
+            /** Id */
+            id?: string | null;
+            /** Text */
+            text: string;
         };
         /** AcceptanceReportRequest */
         AcceptanceReportRequest: {
@@ -12236,6 +12266,8 @@ export interface components {
         WorkItemCreate: {
             /** Acceptance Criteria */
             acceptance_criteria?: string | null;
+            /** Acceptance Items */
+            acceptance_items?: components["schemas"]["AcceptanceItem"][] | null;
             /**
              * Completion Percentage
              * @default 0
@@ -12245,6 +12277,8 @@ export interface components {
             description?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** Execution Constraints */
+            execution_constraints?: string | null;
             /** Original Estimate */
             original_estimate?: number | null;
             /** Owner Id */
@@ -12269,6 +12303,8 @@ export interface components {
             status: components["schemas"]["WorkItemStatus"];
             /** Tags */
             tags?: string | null;
+            /** Target Repository Id */
+            target_repository_id?: string | null;
             /** Team Id */
             team_id?: string | null;
             /** Title */
@@ -12366,12 +12402,16 @@ export interface components {
         WorkItemUpdate: {
             /** Acceptance Criteria */
             acceptance_criteria?: string | null;
+            /** Acceptance Items */
+            acceptance_items?: components["schemas"]["AcceptanceItem"][] | null;
             /** Completion Percentage */
             completion_percentage?: number | null;
             /** Description */
             description?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** Execution Constraints */
+            execution_constraints?: string | null;
             /** Expected Revision */
             expected_revision?: number | null;
             /** Original Estimate */
@@ -12396,6 +12436,8 @@ export interface components {
             status?: components["schemas"]["WorkItemStatus"] | null;
             /** Tags */
             tags?: string | null;
+            /** Target Repository Id */
+            target_repository_id?: string | null;
             /** Team Id */
             team_id?: string | null;
             /** Title */
@@ -24178,6 +24220,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestRunDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_by_defect_api_v1_test_runs_by_defect__bug_work_item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bug_work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
