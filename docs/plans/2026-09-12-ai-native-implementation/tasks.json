@@ -389,7 +389,7 @@
     {
       "id": "A22",
       "title": "修正仪表盘模拟数据回退",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

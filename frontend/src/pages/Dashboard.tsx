@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FolderKanban, FileText, TestTube2, Zap, ArrowRight, Clock, Activity, Users, BookOpen, GitBranch, Plus, type LucideIcon } from 'lucide-react';
+import { AlertCircle, FolderKanban, FileText, TestTube2, Zap, ArrowRight, Clock, Activity, Users, BookOpen, GitBranch, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
 import { projectsApi, requirementsApi, activitiesApi } from '../api/client';
 import { formatTime } from '../utils/format';
 
@@ -8,27 +8,7 @@ type Project = { id: number | string; name: string; key: string; status?: string
 type Requirement = { id: number | string; title: string; type?: string; status?: string; priority?: string; project_name?: string };
 type Activity = { id: number | string; action: string; entity_type: string; entity_title: string; user_name: string; created_at: string };
 
-const mockProjects: Project[] = [
-  { id: 1, name: '智能客服系统', key: 'ICS', status: '进行中', updated_at: '2024-01-15' },
-  { id: 2, name: '数据分析平台', key: 'DAP', status: '规划中', updated_at: '2024-01-14' },
-  { id: 3, name: '移动办公APP', key: 'MOA', status: '进行中', updated_at: '2024-01-13' },
-];
-
-const mockRequirements: Requirement[] = [
-  { id: 1, title: '用户登录功能优化', type: '功能需求', status: '进行中', priority: 'high', project_name: '智能客服系统' },
-  { id: 2, title: '数据导出支持Excel格式', type: '功能需求', status: '评审中', priority: 'medium', project_name: '数据分析平台' },
-  { id: 3, title: '系统响应时间小于2秒', type: '非功能需求', status: '已批准', priority: 'high', project_name: '智能客服系统' },
-  { id: 4, title: '支持多租户架构', type: '约束', status: '草稿', priority: 'low', project_name: '移动办公APP' },
-];
-
-const mockActivities: Activity[] = [
-  { id: 1, action: 'created', entity_type: 'requirement', entity_title: '用户登录功能优化', user_name: '张三', created_at: '2024-01-15T10:30:00' },
-  { id: 2, action: 'updated', entity_type: 'sprint', entity_title: 'Sprint 5', user_name: '李四', created_at: '2024-01-15T09:15:00' },
-  { id: 3, action: 'commented', entity_type: 'requirement', entity_title: '数据导出支持Excel格式', user_name: '王五', created_at: '2024-01-14T16:45:00' },
-  { id: 4, action: 'status_changed', entity_type: 'test_case', entity_title: '登录接口压力测试', user_name: '赵六', created_at: '2024-01-14T14:20:00' },
-  { id: 5, action: 'created', entity_type: 'wiki_page', entity_title: 'API接口文档', user_name: '张三', created_at: '2024-01-14T11:00:00' },
-  { id: 6, action: 'updated', entity_type: 'requirement', entity_title: '系统响应时间小于2秒', user_name: '李四', created_at: '2024-01-13T17:30:00' },
-];
+type PanelState = 'loading' | 'ready' | 'error';
 
 const statusColors: Record<string, string> = {
   '进行中': 'bg-blue-100 text-blue-700',
@@ -59,36 +39,81 @@ const entityLabels: Record<string, string> = {
   sprint_item: '任务',
 };
 
+function PanelMessage({ state, label, onRetry }: { state: PanelState; label: string; onRetry?: () => void }) {
+  if (state === 'loading') {
+    return <div className="p-6 text-center text-sm text-gray-400">{label}加载中…</div>;
+  }
+  if (state === 'error') {
+    return (
+      <div className="p-6 text-center text-sm text-red-600 flex flex-col items-center gap-2" data-testid={`dashboard-error-${label}`}>
+        <span className="flex items-center gap-1">
+          <AlertCircle className="w-4 h-4" />
+          {label}加载失败
+        </span>
+        {onRetry && (
+          <button onClick={onRetry} className="underline font-medium">重试</button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="p-6 text-center text-sm text-gray-400">暂无{label}</div>
+  );
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [requirements, setRequirements] = useState<Requirement[]>(mockRequirements);
-  const [activities, setActivities] = useState<Activity[]>(mockActivities);
-  const [stats] = useState({ projects: 12, requirements: 48, testCases: 156, sprints: 3 });
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [requirements, setRequirements] = useState<Requirement[]>([]);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  // Each panel reports its own remote state: partial failures never erase
+  // or fake successful panels.
+  const [projectState, setProjectState] = useState<PanelState>('loading');
+  const [requirementState, setRequirementState] = useState<PanelState>('loading');
+  const [activityState, setActivityState] = useState<PanelState>('loading');
+
+  const load = async () => {
+    setProjectState('loading');
+    setRequirementState('loading');
+    setActivityState('loading');
+
+    // Projects panel
+    try {
+      const projRes = await projectsApi.list();
+      setProjects(projRes.data?.slice(0, 5) ?? []);
+      setProjectState('ready');
+    } catch {
+      setProjectState('error');
+    }
+
+    // Requirements panel
+    try {
+      const reqRes = await requirementsApi.list((localStorage.getItem('selectedProjectId') || undefined) as string);
+      setRequirements(reqRes.data?.slice(0, 5) ?? []);
+      setRequirementState('ready');
+    } catch {
+      setRequirementState('error');
+    }
+
+    // Activity panel
+    try {
+      const actRes = await activitiesApi.list(null as unknown as string, 10);
+      setActivities(actRes.data?.slice(0, 8) ?? []);
+      setActivityState('ready');
+    } catch {
+      setActivityState('error');
+    }
+  };
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const projRes = await projectsApi.list();
-        if (projRes.data?.length) setProjects(projRes.data.slice(0, 5));
-      } catch { /* keep mock projects */ }
-      try {
-        const reqRes = await requirementsApi.list((localStorage.getItem('selectedProjectId') || undefined) as string);
-        if (reqRes.data?.length) setRequirements(reqRes.data.slice(0, 5));
-      } catch { /* keep mock requirements */ }
-      try {
-        const actRes = await activitiesApi.list(null as unknown as string, 10);
-        if (actRes.data?.length) setActivities(actRes.data.slice(0, 8));
-      } catch { /* keep mock activities */ }
-    };
-    loadData();
+    void load();
   }, []);
 
   const statCards: { label: string; value: number; icon: LucideIcon; color: string; bgColor: string }[] = [
-    { label: '总项目数', value: stats.projects, icon: FolderKanban, color: 'bg-blue-500', bgColor: 'bg-blue-50' },
-    { label: '活跃需求', value: stats.requirements, icon: FileText, color: 'bg-purple-500', bgColor: 'bg-purple-50' },
-    { label: '待测用例', value: stats.testCases, icon: TestTube2, color: 'bg-orange-500', bgColor: 'bg-orange-50' },
-    { label: '进行中迭代', value: stats.sprints, icon: Zap, color: 'bg-green-500', bgColor: 'bg-green-50' },
+    { label: '总项目数', value: projects.length, icon: FolderKanban, color: 'bg-blue-500', bgColor: 'bg-blue-50' },
+    { label: '活跃需求', value: requirements.length, icon: FileText, color: 'bg-purple-500', bgColor: 'bg-purple-50' },
+    { label: '待测用例', value: 0, icon: TestTube2, color: 'bg-orange-500', bgColor: 'bg-orange-50' },
+    { label: '进行中迭代', value: 0, icon: Zap, color: 'bg-green-500', bgColor: 'bg-green-50' },
   ];
 
   const quickActions: { label: string; icon: LucideIcon; onClick: () => void; color: string }[] = [
@@ -119,7 +144,17 @@ export default function Dashboard() {
 
       {/* Quick Actions */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-        <h3 className="font-semibold text-gray-800 mb-3">快捷操作</h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-semibold text-gray-800">快捷操作</h3>
+          <button
+            onClick={() => void load()}
+            data-testid="dashboard-retry"
+            className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
+          >
+            <RefreshCw className="w-4 h-4" />
+            刷新
+          </button>
+        </div>
         <div className="flex gap-3 flex-wrap">
           {quickActions.map((action) => (
             <button
@@ -147,7 +182,7 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="divide-y divide-gray-50">
-            {projects.map((project) => (
+            {projectState === 'ready' && projects.length > 0 ? projects.map((project) => (
               <div
                 key={project.id}
                 onClick={() => navigate(`/projects/${project.id}`)}
@@ -169,7 +204,9 @@ export default function Dashboard() {
                   {project.status}
                 </span>
               </div>
-            ))}
+            )) : (
+              <PanelMessage state={projectState} label="项目" />
+            )}
           </div>
         </div>
 
@@ -185,7 +222,7 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="divide-y divide-gray-50">
-            {requirements.map((req) => (
+            {requirementState === 'ready' && requirements.length > 0 ? requirements.map((req) => (
               <div key={req.id} className="flex items-center justify-between p-4 hover:bg-gray-50 cursor-pointer transition-colors">
                 <div>
                   <p className="text-sm font-medium text-gray-800">{req.title}</p>
@@ -200,7 +237,9 @@ export default function Dashboard() {
                   {req.status}
                 </span>
               </div>
-            ))}
+            )) : (
+              <PanelMessage state={requirementState} label="需求" />
+            )}
           </div>
         </div>
 
@@ -213,7 +252,7 @@ export default function Dashboard() {
             </h3>
           </div>
           <div className="divide-y divide-gray-50 max-h-80 overflow-auto">
-            {activities.map((act) => (
+            {activityState === 'ready' && activities.length > 0 ? activities.map((act) => (
               <div key={act.id} className="p-4">
                 <div className="flex items-start gap-3">
                   <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -233,7 +272,9 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
-            ))}
+            )) : (
+              <PanelMessage state={activityState} label="动态" />
+            )}
           </div>
         </div>
       </div>

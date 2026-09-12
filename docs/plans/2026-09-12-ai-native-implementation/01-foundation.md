@@ -281,7 +281,7 @@
 
 ### A22 修正仪表盘模拟数据回退
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** frontend/src/pages/Dashboard.tsx；frontend/src/__tests__/pages/Dashboard.test.tsx（新）。
 - **实施内容：** 移除失败时保留 mock 项目/需求/活动；各数据区域独立显示错误与重试；部分成功不抹掉成功区域。
