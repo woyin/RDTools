@@ -223,7 +223,7 @@
     {
       "id": "A13",
       "title": "让内置 Agent 事项写入复用规则",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A09"
       ],

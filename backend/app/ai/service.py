@@ -135,8 +135,8 @@ class AIService(BaseAIService):
     # ==================================================================
     async def create_work_item(self, title: str, project_id: str, description: str = "", item_type: str = "task", priority: str = "medium"):
         return await self._mutating.create_work_item(title, project_id, description, item_type, priority)
-    async def assign_work_item(self, work_item_id: str, assignee_id: str): return await self._mutating.assign_work_item(work_item_id, assignee_id)
-    async def update_work_item_status(self, work_item_id: str, new_status: str): return await self._mutating.update_work_item_status(work_item_id, new_status)
+    async def assign_work_item(self, work_item_id: str, assignee_id: str, expected_revision: int | None = None): return await self._mutating.assign_work_item(work_item_id, assignee_id, expected_revision)
+    async def update_work_item_status(self, work_item_id: str, new_status: str, expected_revision: int | None = None): return await self._mutating.update_work_item_status(work_item_id, new_status, expected_revision)
     async def create_test_case(self, project_id: str, title: str, requirement_id: str | None = None, description: str = "", steps: str = "", expected_result: str = ""):
         return await self._mutating.create_test_case(project_id, title, requirement_id, description, steps, expected_result)
     async def detect_duplicates(self, text: str, project_id: str): return await self._mutating.detect_duplicates(text, project_id)

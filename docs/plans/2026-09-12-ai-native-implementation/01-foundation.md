@@ -164,7 +164,7 @@
 
 ### A13 让内置 Agent 事项写入复用规则
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A09](01-foundation.md#A09)。
 - **修改范围：** backend/app/ai/services/mutating_service.py；backend/app/ai/agents/tools.py；test_ai_enhancements.py。
 - **实施内容：** 移除直接更新 WorkItem 的路径；从 AIService 身份构造执行上下文；调用共享创建/指派/状态用例；显式接收预期版本。

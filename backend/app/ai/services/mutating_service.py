@@ -3,16 +3,64 @@
 from __future__ import annotations
 
 import uuid as _uuid
-from typing import Any, cast
 
-from sqlalchemy import select, update
-from sqlalchemy.engine import CursorResult
+from fastapi import HTTPException
 
 from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
 from app.core.observability.logging import get_logger
 
 logger = get_logger("app.ai.services.mutating")
+
+
+def _governed():
+    """Import the governed work item use cases lazily.
+
+    ``app.work_items.status`` (transitively) imports ``app.ai.service`` at
+    module level, so importing the commands at module scope here would form
+    a circular import once this module is loaded from that side.
+    """
+    from app.work_items.access import WorkItemPrincipal
+    from app.work_items.commands import (
+        create_work_item as create_work_item_command,
+    )
+    from app.work_items.commands import (
+        update_work_item as update_work_item_command,
+    )
+    from app.models.work_item import WorkItemPriority, WorkItemType
+    from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
+    from app.work_items.status import (
+        WorkItemStatusConflict,
+        WorkItemStatusRejected,
+    )
+
+    return (
+        WorkItemPrincipal,
+        create_work_item_command,
+        update_work_item_command,
+        WorkItemCreate,
+        WorkItemUpdate,
+        WorkItemStatusConflict,
+        WorkItemType,
+        WorkItemPriority,
+        WorkItemStatusRejected,
+    )
+
+
+def _rejection(exc: Exception) -> dict:
+    """Map a governed-use-case rejection to the tool error protocol."""
+    from app.work_items.status import WorkItemStatusConflict, WorkItemStatusRejected
+
+    if isinstance(exc, WorkItemStatusConflict):
+        return {
+            "error": "事项已被其他人更新，请刷新后重试",
+            "code": "revision_conflict",
+        }
+    if isinstance(exc, WorkItemStatusRejected):
+        return {"error": str(exc), "code": "invalid_transition"}
+    if isinstance(exc, HTTPException):
+        return {"error": str(exc.detail), "code": f"http_{exc.status_code}"}
+    return {"error": str(exc)}
 
 
 class MutatingAIService(BaseAIService):
@@ -26,59 +74,136 @@ class MutatingAIService(BaseAIService):
         item_type: str = "task",
         priority: str = "medium",
     ) -> dict:
-        """Create a work item in the database."""
+        """Create a work item through the governed use case.
+
+        Approval of the agent tool call is not a permission exemption: the
+        same project-membership, owner, and association rules as Web/MCP
+        apply to the AI service's identity.
+        """
         db = self.db
         if db is None:
             return {"error": "No database session available"}
-        from app.models.work_item import WorkItem
+        if self.current_user is None:
+            return {"error": "No authenticated user for this agent run"}
 
-        wi = WorkItem(
-            id=_uuid.uuid4(),
-            project_id=_uuid.UUID(project_id),
+        (
+            WorkItemPrincipal,
+            create_work_item_command,
+            _update_command,
+            WorkItemCreate,
+            _WorkItemUpdate,
+            _conflict,
+            item_type_cls,
+            priority_cls,
+            _rejected,
+        ) = _governed()
+        payload = WorkItemCreate(
             title=title,
             description=description or None,
-            type=item_type,
-            priority=priority,
-            status="needs_triage",
-            reporter_id=self.current_user.id if self.current_user else None,
+            type=item_type_cls(item_type),
+            priority=priority_cls(priority),
+            project_id=_uuid.UUID(project_id),
         )
-        db.add(wi)
-        await db.flush()
+        try:
+            wi = await create_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(self.current_user),
+                payload,
+                entrypoint="agent",
+            )
+        except (HTTPException, _conflict, _rejected) as exc:
+            return _rejection(exc)
         return {"id": str(wi.id), "title": wi.title, "type": wi.type, "priority": wi.priority, "status": wi.status, "created": True}
 
-    async def assign_work_item(self, work_item_id: str, assignee_id: str) -> dict:
-        """Assign a work item to a user."""
+    async def assign_work_item(
+        self,
+        work_item_id: str,
+        assignee_id: str,
+        expected_revision: int | None = None,
+    ) -> dict:
+        """Assign a work item through the governed update use case."""
         db = self.db
         if db is None:
             return {"error": "No database session available"}
-        from app.models.work_item import WorkItem
+        if self.current_user is None:
+            return {"error": "No authenticated user for this agent run"}
 
-        result = cast(CursorResult[Any], await db.execute(
-            update(WorkItem).where(WorkItem.id == _uuid.UUID(work_item_id)).values(owner_id=_uuid.UUID(assignee_id))
-        ))
-        await db.flush()
-        if result.rowcount == 0:
-            return {"error": "Work item not found"}
-        return {"work_item_id": work_item_id, "assignee_id": assignee_id, "assigned": True}
+        (
+            WorkItemPrincipal,
+            _create_command,
+            update_work_item_command,
+            _WorkItemCreate,
+            WorkItemUpdate,
+            _conflict,
+            _item_type_cls,
+            _priority_cls,
+            _rejected,
+        ) = _governed()
+        payload = WorkItemUpdate(
+            owner_id=_uuid.UUID(assignee_id),
+            expected_revision=expected_revision,
+        )
+        try:
+            wi = await update_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(self.current_user),
+                _uuid.UUID(work_item_id),
+                payload,
+                entrypoint="agent",
+            )
+        except (HTTPException, _conflict, _rejected) as exc:
+            return _rejection(exc)
+        return {"work_item_id": work_item_id, "assignee_id": assignee_id, "assigned": True, "revision": wi.revision}
 
-    async def update_work_item_status(self, work_item_id: str, new_status: str) -> dict:
-        """Update a work item's status."""
+    async def update_work_item_status(
+        self,
+        work_item_id: str,
+        new_status: str,
+        expected_revision: int | None = None,
+    ) -> dict:
+        """Update a work item's status through the governed update use case.
+
+        Workflow validation and optimistic concurrency match the Web/MCP
+        behavior; a stale expected revision is reported, never clobbered.
+        """
         db = self.db
         if db is None:
             return {"error": "No database session available"}
-        from app.models.work_item import WorkItem, WorkItemStatus
+        if self.current_user is None:
+            return {"error": "No authenticated user for this agent run"}
+
+        from app.models.work_item import WorkItemStatus
 
         valid_statuses = {s.value for s in WorkItemStatus}
         if new_status not in valid_statuses:
             return {"error": f"Invalid status '{new_status}'. Valid: {sorted(valid_statuses)}"}
 
-        result = cast(CursorResult[Any], await db.execute(
-            update(WorkItem).where(WorkItem.id == _uuid.UUID(work_item_id)).values(status=new_status)
-        ))
-        await db.flush()
-        if result.rowcount == 0:
-            return {"error": "Work item not found"}
-        return {"work_item_id": work_item_id, "new_status": new_status, "updated": True}
+        (
+            WorkItemPrincipal,
+            _create_command,
+            update_work_item_command,
+            _WorkItemCreate,
+            WorkItemUpdate,
+            _conflict,
+            _item_type_cls,
+            _priority_cls,
+            _rejected,
+        ) = _governed()
+        payload = WorkItemUpdate(
+            status=WorkItemStatus(new_status),
+            expected_revision=expected_revision,
+        )
+        try:
+            wi = await update_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(self.current_user),
+                _uuid.UUID(work_item_id),
+                payload,
+                entrypoint="agent",
+            )
+        except (HTTPException, _conflict, _rejected) as exc:
+            return _rejection(exc)
+        return {"work_item_id": work_item_id, "new_status": new_status, "updated": True, "revision": wi.revision}
 
     async def create_test_case(
         self,
@@ -113,6 +238,8 @@ class MutatingAIService(BaseAIService):
         db = self.db
         if db is None:
             return {"error": "No database session available"}
+        from sqlalchemy import select
+
         from app.models.work_item import WorkItem
 
         result = await db.execute(select(WorkItem).where(WorkItem.project_id == _uuid.UUID(project_id)))

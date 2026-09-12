@@ -249,12 +249,17 @@ _assign_work_item = AgentTool(
         "properties": {
             "work_item_id": {"type": "string", "description": "工作项 UUID"},
             "assignee_id": {"type": "string", "description": "负责人用户 UUID"},
+            "expected_revision": {
+                "type": "integer",
+                "description": "读取时看到的版本号；提供后在并发更新时返回冲突而不是覆盖",
+            },
         },
         "required": ["work_item_id", "assignee_id"],
     },
     run=lambda svc, args: svc.assign_work_item(
         work_item_id=args["work_item_id"],
         assignee_id=args["assignee_id"],
+        expected_revision=args.get("expected_revision"),
     ),
     mutating=True,
     requires_approval=True,
@@ -274,12 +279,17 @@ _update_status = AgentTool(
                 "enum": ["needs_triage", "needs_review", "ready_for_planning", "in_progress", "needs_validation", "done", "closed"],
                 "description": "目标状态",
             },
+            "expected_revision": {
+                "type": "integer",
+                "description": "读取时看到的版本号；提供后在并发更新时返回冲突而不是覆盖",
+            },
         },
         "required": ["work_item_id", "new_status"],
     },
     run=lambda svc, args: svc.update_work_item_status(
         work_item_id=args["work_item_id"],
         new_status=args["new_status"],
+        expected_revision=args.get("expected_revision"),
     ),
     mutating=True,
     requires_approval=True,

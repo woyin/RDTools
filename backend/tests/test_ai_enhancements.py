@@ -15,11 +15,14 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from app.ai.agents.tools import AGENT_TOOLS, get_tool
 from app.ai.service import AIService
 from app.main import app
+from app.models.project import Project
 from app.models.team import ProjectMember
+from app.models.user import User
 from app.models.work_item import WorkItem
 
 
@@ -457,3 +460,128 @@ class TestProactiveHealthAnalysis:
         except Exception:
             # Schema mismatch in test DB is acceptable - verify module works
             pass
+
+
+# --- A13: agent mutations run through the governed use cases ------------------
+
+
+@pytest.mark.asyncio
+async def test_agent_create_rejected_for_non_member(db_session, seed_user):
+    """Project permission applies to the agent identity; approval is not an exemption."""
+    outsider_project = Project(
+        name=f"Outsider-{uuid.uuid4().hex[:6]}",
+        key=f"O{uuid.uuid4().hex[:6].upper()}",
+        owner_id=seed_user.id,
+    )
+    agent_owner = User(
+        username=f"agent-owner-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add_all([outsider_project, agent_owner])
+    await db_session.flush()
+
+    service = AIService(db=db_session, current_user=agent_owner)
+    result = await service.create_work_item(
+        title="Should not land", project_id=str(outsider_project.id)
+    )
+    assert "error" in result
+    rows = (
+        await db_session.execute(
+            select(WorkItem).where(WorkItem.title == "Should not land")
+        )
+    ).scalars().all()
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_agent_assign_rejects_agent_kind_assignee(db_session, seed_user, admin_setup):
+    from app.models.user import UserKind
+
+    agent = User(
+        username=f"assignee-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+        user_kind=UserKind.agent.value,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+    wi = WorkItem(
+        id=uuid.uuid4(), project_id=admin_setup.id,
+        title="Human owner only", type="task", status="needs_triage",
+    )
+    db_session.add(wi)
+    await db_session.flush()
+
+    service = AIService(db=db_session, current_user=seed_user)
+    result = await service.assign_work_item(
+        work_item_id=str(wi.id), assignee_id=str(agent.id)
+    )
+    assert "error" in result
+    await db_session.refresh(wi)
+    assert wi.owner_id is None
+    assert wi.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_agent_invalid_transition_leaves_state_unchanged(
+    db_session, seed_user, admin_setup
+):
+    wi = WorkItem(
+        id=uuid.uuid4(), project_id=admin_setup.id,
+        title="Terminal item", type="task", status="done",
+    )
+    db_session.add(wi)
+    await db_session.flush()
+
+    service = AIService(db=db_session, current_user=seed_user)
+    result = await service.update_work_item_status(
+        work_item_id=str(wi.id), new_status="in_progress"
+    )
+    assert "error" in result
+    await db_session.refresh(wi)
+    assert wi.status == "done"
+    assert wi.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_agent_stale_revision_reports_conflict(db_session, seed_user, admin_setup):
+    wi = WorkItem(
+        id=uuid.uuid4(), project_id=admin_setup.id,
+        title="Conflict item", type="task", status="needs_triage",
+    )
+    db_session.add(wi)
+    await db_session.flush()
+
+    service = AIService(db=db_session, current_user=seed_user)
+    result = await service.update_work_item_status(
+        work_item_id=str(wi.id),
+        new_status="needs_review",
+        expected_revision=999,
+    )
+    assert result.get("code") == "revision_conflict"
+    await db_session.refresh(wi)
+    assert wi.status == "needs_triage"
+
+
+@pytest.mark.asyncio
+async def test_agent_mutation_records_agent_audit(db_session, seed_user, admin_setup):
+    import json
+
+    from app.models.audit_log import AuditLog
+
+    service = AIService(db=db_session, current_user=seed_user)
+    result = await service.create_work_item(
+        title="Agent audited item",
+        project_id=str(admin_setup.id),
+    )
+    assert result["created"] is True
+
+    entry = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "work_item.create",
+                AuditLog.entity_id == result["id"],
+            )
+        )
+    ).scalar_one()
+    payload = json.loads(entry.changes)
+    assert payload["entrypoint"] == "agent"
