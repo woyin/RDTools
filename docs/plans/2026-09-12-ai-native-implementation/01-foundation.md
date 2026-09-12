@@ -34,7 +34,7 @@
 
 ### A03 修正 MCP 事务的提交条件
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** backend/mcp_server/session.py；backend/tests/mcp_server_tests/test_session.py。
 - **实施内容：** 请求正常结束时提交已开启事务，不以 session.new/dirty 判断 flush 后是否有写入；异常统一回滚，保留调用方事务职责。

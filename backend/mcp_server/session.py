@@ -29,8 +29,12 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     async with async_session() as session:
         try:
             yield session
-            if session.new or session.dirty or session.deleted:
-                await session.commit()
+            # Commit unconditionally at normal request end. After a flush the
+            # pending-change collections (new/dirty/deleted) are empty even
+            # though flushed writes are not yet persistent, so gating the
+            # commit on them silently discards flushed work. A commit with no
+            # pending writes only ends the transaction.
+            await session.commit()
         except Exception:
             await session.rollback()
             raise

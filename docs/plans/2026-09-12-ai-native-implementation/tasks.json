@@ -42,7 +42,7 @@
     {
       "id": "A03",
       "title": "修正 MCP 事务的提交条件",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],
