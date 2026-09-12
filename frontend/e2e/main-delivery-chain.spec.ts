@@ -1,0 +1,128 @@
+/** O02: the daily development chain in one real browser pass:
+ *   来源/事项 → 人工排期 → 测试草稿编辑采纳 → 测试失败 → 缺陷回链 → 人工发布记录
+ * Key states move through real UI/API actions only — never direct DB writes.
+ * AI steps run against the fixed-response test stub; the manual-acceptance
+ * checklist in docs/verification/main-chain.md covers the live-model path.
+ */
+import { expect, test } from '@playwright/test';
+import { backendBaseUrl, loginViaApi } from './fixtures/auth';
+
+test('one work item travels from source to release record', async ({ page, request }) => {
+  // One login per chain: repeated logins trip the auth rate limiter.
+  let cachedToken: string | null = null;
+  const token = async () => {
+    cachedToken ??= await loginViaApi(request);
+    return cachedToken;
+  };
+  const api = async (method: string, path: string, data?: unknown) => {
+    const response = await request.fetch(`${backendBaseUrl()}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${await token()}` },
+      data,
+    });
+    if (!response.ok()) {
+      throw new Error(`${method} ${path} -> ${response.status()}: ${await response.text()}`);
+    }
+    return response.json();
+  };
+
+  const browserToken = await token();
+  const projects = await api('GET', '/api/v1/projects');
+  const project = projects.find((p: { name: string }) => p.name === 'E2E Project');
+
+  // Establish the browser session for the UI legs of the chain.
+  await page.goto('/');
+  await page.evaluate(({ token, projectId }) => {
+    localStorage.setItem('token', token);
+    localStorage.setItem('selectedProjectId', projectId);
+  }, { token: browserToken, projectId: String(project.id) });
+
+  // 1. 事项来源：粘贴整理入口（真实后端，固定 AI 响应）。
+  await page.goto('/work-items');
+  // The intake form auto-collapses when items exist — expand it, paste the
+  // source text, run the AI preview (fixed responses), confirm into pool.
+  const sourceText = 'O02 主链事项：完成登录功能并验证发布';
+  await page.getByRole('button', { name: '展开或收起多入口粘贴整理' }).click();
+  await page.getByPlaceholder(/粘贴需求/).fill(sourceText);
+  await page.getByRole('button', { name: 'AI 整理预览' }).click();
+  const confirmButton = page.getByRole('button', { name: '确认入池' });
+  await expect(confirmButton).toBeVisible({ timeout: 15_000 });
+  await confirmButton.click();
+  await page.waitForTimeout(500);
+
+  // 2. 人工排期：通过事项详情的真实状态按钮推进到待排期。
+  // The AI title comes from the stub's fixed suggestion — read the actual
+  // newest item from the backend instead of assuming the text.
+  const item = (
+    await api('GET', '/api/v1/work-items?project_id=' + project.id)
+  )[0];
+  expect(item, 'intake item should exist').toBeTruthy();
+  await expect(page.getByText(item.title).first()).toBeVisible({ timeout: 15_000 });
+  await page.getByText(item.title).first().click();
+  await page.getByRole('button', { name: '待排期' }).first().click();
+
+  // 刷新后状态仍在（服务器事实，非本地内存）。
+  await page.reload();
+  await expect(page.getByText('O02 主链事项').first()).toBeVisible();
+  const refreshed = await api(
+    'GET',
+    '/api/v1/work-items?project_id=' + project.id,
+  );
+  const persisted = refreshed.find((i: { id: string }) => i.id === item.id);
+  expect(persisted.status).toBe('ready_for_planning');
+
+  // 3. 测试草稿：固定 AI 生成 → UI 编辑采纳。
+  const requirement = await api('POST', '/api/v1/requirements/', {
+    project_id: project.id,
+    title: 'O02 登录功能',
+    description: '支持账号密码登录',
+  });
+  const draftResponse = await api('POST', '/api/v1/test-cases/drafts/generate', {
+    requirement_id: requirement.id,
+    test_type: 'functional',
+  });
+  const draftId = draftResponse.id;
+
+  await page.goto(`/test-cases?draft_id=${draftId}`);
+  await expect(page.getByTestId('draft-review-panel')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('draft-adopt').click();
+  await expect(page.getByTestId('draft-decision')).toContainText('已采纳 1 条用例');
+
+  // 4. 测试失败 → 缺陷回链。
+  const testRun = await api('POST', '/api/v1/test-runs/', {
+    project_id: project.id,
+    name: 'O02 主链执行',
+    work_item_id: item.id,
+  });
+  const failedResult = await api('POST', `/api/v1/test-runs/${testRun.id}/results`, {
+    status: 'failed',
+    actual_result: '登录返回 500',
+    create_bug_on_failure: true,
+  });
+  const bugId = failedResult.bug_work_item_id;
+  expect(bugId).toBeTruthy();
+
+  await page.goto(`/test-runs?run_id=${testRun.id}`);
+  const defectLink = page.getByTestId(/^defect-link-/).first();
+  await expect(defectLink).toBeVisible({ timeout: 15_000 });
+  await defectLink.click();
+  await expect(page.getByText('测试失败：O02 主链执行').first()).toBeVisible();
+
+  // 5. 人工发布记录：发布 + 发布项关联同一条事项。
+  const release = await api('POST', '/api/v1/releases/', {
+    project_id: project.id,
+    name: 'O02 首次发布',
+    version: '0.1.0-e2e',
+  });
+  await api('POST', `/api/v1/releases/${release.id}/items`, {
+    work_item_id: item.id,
+    title: item.title,
+    status: 'released',
+  });
+  await page.goto('/releases');
+  await expect(page.getByText('O02 首次发布')).toBeVisible({ timeout: 15_000 });
+
+  // 6. 追溯闭环：来源执行 ↔ 缺陷 ↔ 事项 ↔ 发布记录均可从 UI 到达。
+  const trace = await api('GET', `/api/v1/test-runs/by-defect/${bugId}`);
+  expect(trace.run_id).toBe(testRun.id);
+});

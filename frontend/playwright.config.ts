@@ -14,6 +14,8 @@ const FRONTEND_PORT = 3100;
 
 export default defineConfig({
   testDir: './e2e',
+  // The stack is a single shared seeded backend — run the chain serially.
+  workers: 1,
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e-report' }]],

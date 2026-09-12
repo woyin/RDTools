@@ -20,6 +20,9 @@ logger = get_logger("app.ai.services.base")
 def get_provider() -> AIProvider:
     """Resolve the configured AI provider."""
     settings = get_settings()
+    if settings.ai.stub_responses is True:
+        from app.ai.providers.e2e_stub import E2EStubProvider
+        return E2EStubProvider()
     provider_name = settings.ai.default_provider
     if provider_name == "openai":
         from app.ai.providers.openai_provider import OpenAIProvider

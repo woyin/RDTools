@@ -83,7 +83,10 @@ const emptyForm: RunForm = { name: '', description: '', selectedCaseIds: [] };
 export default function TestRuns() {
   const [searchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(mockProjects[0].id);
+  // Honor the global project context (sidebar switcher) so real runs load.
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
+    () => localStorage.getItem('selectedProjectId') || mockProjects[0].id,
+  );
   const [testCases, setTestCases] = useState<TestCaseItem[]>(mockTestCases);
   const [runs, setRuns] = useState<TestRun[]>(mockRuns);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(mockRuns[0].id);

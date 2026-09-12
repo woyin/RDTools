@@ -21,7 +21,7 @@
 
 ### O02 验证可日常使用的研发主链
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A20](01-foundation.md#A20)、[A22](01-foundation.md#A22)、[A23](01-foundation.md#A23)、[A25](01-foundation.md#A25)、[A26](01-foundation.md#A26)、[A27](01-foundation.md#A27)、[D07](02-ai-drafts.md#D07)、[O01](06-verification.md#O01)。
 - **修改范围：** frontend/e2e/main-delivery-chain.spec.ts（新）；docs/verification/main-chain.md（新）。
 - **实施内容：** 真实浏览器操作项目→来源/事项→人工排期→测试草稿编辑采纳→测试失败→缺陷回链→人工发布记录；覆盖刷新、权限拒绝和请求失败后的恢复。

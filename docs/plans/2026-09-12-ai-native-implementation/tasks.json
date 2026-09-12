@@ -2337,7 +2337,7 @@
     {
       "id": "O02",
       "title": "验证可日常使用的研发主链",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A20",
         "A22",

@@ -276,7 +276,7 @@ function IntakeForm({ rawText, setRawText, loading, preview, onIntake, onConfirm
           <Bot className="h-4 w-4 text-indigo-500" />
           多入口粘贴整理
         </div>
-        <button type="button" onClick={onToggle} className="rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-600 dark:hover:text-gray-400">
+        <button type="button" onClick={onToggle} aria-label="展开或收起多入口粘贴整理" className="rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-600 dark:hover:text-gray-400">
           <ChevronDown className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
