@@ -268,7 +268,7 @@
 
 ### A21 修正工作台加载与失败状态
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** frontend/src/pages/Workspace.tsx；frontend/src/__tests__/pages/Workspace.test.tsx（新）。
 - **实施内容：** 移除默认 demoItems 和失败回退；明确 loading/empty/error/retry；刷新时间只在成功取数时更新；列表卡片链接真实事项。

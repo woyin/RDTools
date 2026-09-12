@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, ClipboardList, Clock3, Plus, Send, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, Send, ShieldAlert, type LucideIcon } from 'lucide-react';
 import { workItemsApi } from '../api/client';
 import EmptyState from '../components/EmptyState';
 
@@ -28,26 +29,37 @@ interface WorkItem {
   priority: string;
 }
 
-const demoItems: WorkItem[] = [
-  { id: 'demo-1', title: '整理本周客户反馈', type: 'requirement', status: 'needs_triage', priority: 'high' },
-  { id: 'demo-2', title: '发布前补充回归测试记录', type: 'task', status: 'needs_validation', priority: 'medium' },
-  { id: 'demo-3', title: '登录失败错误提示不清晰', type: 'bug', status: 'in_progress', priority: 'high' },
-];
+type LoadState = 'loading' | 'ready' | 'error';
 
 export default function Workspace() {
-  const [items, setItems] = useState<WorkItem[]>(demoItems);
+  const [items, setItems] = useState<WorkItem[]>([]);
+  const [state, setState] = useState<LoadState>('loading');
+  // Null until a fetch succeeds: the refresh time only ever reflects real data.
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  // True when a refresh failed but older data is still on screen.
+  const [stale, setStale] = useState(false);
+
+  const load = useCallback(async () => {
+    setState((s) => (s === 'ready' ? s : 'loading'));
+    try {
+      const res = await workItemsApi.list({ limit: 50 });
+      setItems(res.data?.length ? res.data : []);
+      setState('ready');
+      setStale(false);
+      setLastUpdated(
+        new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+      );
+    } catch {
+      // With data already on screen, keep it but mark it stale; without
+      // data, surface an explicit error with retry.
+      setState((s) => (s === 'ready' ? 'ready' : 'error'));
+      setStale(true);
+    }
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await workItemsApi.list({ limit: 50 });
-        setItems(res.data?.length ? res.data : []);
-      } catch {
-        setItems(demoItems);
-      }
-    };
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
   const stats = useMemo(() => ({
     needsTriage: items.filter((item) => item.status === 'needs_triage').length,
@@ -69,13 +81,42 @@ export default function Workspace() {
         <div>
           <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">工作台</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">今天需要整理、推进、验证和发布的研发事项</p>
-          <p className="text-xs text-gray-400 mt-1">更新于 {new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</p>
+          {lastUpdated !== null ? (
+            stale ? (
+              <p className="mt-1 flex items-center gap-1 text-xs text-amber-600" data-testid="workspace-stale">
+                <AlertCircle className="h-3.5 w-3.5" />
+                数据已过期（上次成功更新于 {lastUpdated}），刷新失败
+              </p>
+            ) : (
+              <p className="text-xs text-gray-400 mt-1" data-testid="workspace-updated">更新于 {lastUpdated}</p>
+            )
+          ) : null}
         </div>
-        <a href="/work-items" className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
-          <Plus className="h-4 w-4" />
-          新增事项
-        </a>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => void load()}
+            data-testid="workspace-retry"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+          >
+            <RefreshCw className="h-4 w-4" />
+            刷新
+          </button>
+          <a href="/work-items" className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+            <Plus className="h-4 w-4" />
+            新增事项
+          </a>
+        </div>
       </div>
+
+      {state === 'error' && (
+        <div className="flex items-center justify-between rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" data-testid="workspace-error">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4" />
+            工作台数据加载失败，请检查网络后重试
+          </span>
+          <button onClick={() => void load()} className="underline font-medium">重试</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         {cards.map((card) => (
@@ -99,8 +140,15 @@ export default function Workspace() {
             <h2 className="font-semibold text-gray-800 dark:text-gray-100">最新事项</h2>
           </div>
           <div className="divide-y divide-gray-100 dark:divide-gray-700">
-            {items.slice(0, 8).length > 0 ? items.slice(0, 8).map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-4 px-5 py-4">
+            {state === 'loading' ? (
+              <div className="px-5 py-10 text-center text-sm text-gray-400" data-testid="workspace-loading">加载中…</div>
+            ) : items.slice(0, 8).length > 0 ? items.slice(0, 8).map((item) => (
+              <Link
+                key={item.id}
+                to={`/work-items?focus=${item.id}`}
+                data-testid={`workspace-item-${item.id}`}
+                className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+              >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{item.type} · {statusLabels[item.status] || item.status}</p>
@@ -108,14 +156,14 @@ export default function Workspace() {
                 <span className="rounded bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600">
                   {priorityLabels[item.priority] || item.priority}
                 </span>
-              </div>
-            )) : (
+              </Link>
+            )) : state === 'ready' ? (
               <EmptyState
                 title="暂无待办事项"
                 description="创建第一个事项，开始推进研发工作"
                 action={{ label: '新增事项', href: '/work-items' }}
               />
-            )}
+            ) : null}
           </div>
         </div>
 

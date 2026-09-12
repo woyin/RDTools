@@ -372,7 +372,7 @@
     {
       "id": "A21",
       "title": "修正工作台加载与失败状态",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],
