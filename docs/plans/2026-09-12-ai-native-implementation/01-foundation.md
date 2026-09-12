@@ -229,7 +229,7 @@
 
 ### A18 登记多态对象 MCP 工具
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A16](01-foundation.md#A16)。
 - **修改范围：** backend/mcp_server/tool_policy.py；tools/{comments,attachments,time_logs}.py；策略测试。
 - **实施内容：** 评论、附件和工时工具从父对象解析真实项目与权限；多态类型建立显式允许表；集合查询只返回可见父对象范围，不能只过滤返回后的前一页。

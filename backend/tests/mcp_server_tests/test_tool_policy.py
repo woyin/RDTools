@@ -345,3 +345,80 @@ async def test_work_item_transition_denied_for_outsider(db_session, seed_user):
         db_session, seed_user, "transition_work_item", {"item_id": str(item.id)}
     )
     assert outsider_denial.allowed is False
+
+
+# --- A18: indirect (polymorphic) object domains --------------------------------
+
+
+def test_indirect_domains_registered():
+    import mcp_server.tools.attachments  # noqa: F401
+    import mcp_server.tools.comments  # noqa: F401
+    import mcp_server.tools.time_logs  # noqa: F401
+    from mcp_server.tool_policy import POLYMORPHIC_PARENTS, registered_policies
+
+    for name in ("list_comments", "create_comment", "update_comment",
+                 "delete_comment", "list_attachments", "upload_attachment",
+                 "list_time_logs", "create_time_log"):
+        assert name in registered_policies()
+    # Explicit polymorphic allow-list: unknown types never resolve.
+    assert {"requirement", "issue", "work_item"}.issubset(set(POLYMORPHIC_PARENTS))
+
+
+@pytest.mark.asyncio
+async def test_comment_parent_resolves_real_project(db_session, seed_user):
+    import mcp_server.tools.comments  # noqa: F401
+    from mcp_server.tool_policy import authorize_tool_call
+
+    owner, member, project, item = await _world(db_session)
+
+    allowed = await authorize_tool_call(
+        db_session,
+        member,
+        "create_comment",
+        {"entity_type": "work_item", "entity_id": str(item.id), "content": "hi"},
+    )
+    assert allowed.allowed is True
+
+    # Unknown polymorphic type denied even for a project member.
+    unknown = await authorize_tool_call(
+        db_session,
+        member,
+        "create_comment",
+        {"entity_type": "secret_kind", "entity_id": str(item.id), "content": "hi"},
+    )
+    assert unknown.allowed is False
+    assert "未知" in unknown.error
+
+    # Cross-project parent: an outsider is denied; the parent's real project
+    # governs, not the caller's claims.
+    outsider = await authorize_tool_call(
+        db_session,
+        seed_user,
+        "create_comment",
+        {"entity_type": "work_item", "entity_id": str(item.id), "content": "hi"},
+    )
+    assert outsider.allowed is False
+
+
+@pytest.mark.asyncio
+async def test_time_log_resolves_project_via_work_item(db_session, seed_user):
+    import mcp_server.tools.time_logs  # noqa: F401
+    from mcp_server.tool_policy import authorize_tool_call
+
+    owner, member, project, item = await _world(db_session)
+
+    allowed = await authorize_tool_call(
+        db_session,
+        member,
+        "create_time_log",
+        {"work_item_id": str(item.id), "hours": 1.0},
+    )
+    assert allowed.allowed is True
+
+    outsider = await authorize_tool_call(
+        db_session,
+        seed_user,
+        "create_time_log",
+        {"work_item_id": str(item.id), "hours": 1.0},
+    )
+    assert outsider.allowed is False

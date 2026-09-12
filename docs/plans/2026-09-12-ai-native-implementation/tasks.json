@@ -308,7 +308,7 @@
     {
       "id": "A18",
       "title": "登记多态对象 MCP 工具",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A16"
       ],

@@ -23,6 +23,15 @@ from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
 
 
+#: Explicit allow-list of polymorphic parent types. A comment/attachment
+#: naming a type outside this table is denied — never resolved loosely.
+POLYMORPHIC_PARENTS: dict[str, Any] = {}
+
+
+def register_polymorphic_parent(entity_type: str, model: Any) -> None:
+    POLYMORPHIC_PARENTS[entity_type] = model
+
+
 @dataclass(frozen=True)
 class ToolPolicy:
     """Authorization declaration for one registered MCP tool.
@@ -32,6 +41,8 @@ class ToolPolicy:
           argument (create-style tools).
         - ``"object"``: the project is resolved from the referenced object;
           when the arguments also carry a project_id it must match.
+        - ``"parent"``: polymorphic parent via (entity_type, entity_id)
+          arguments, resolved through :data:`POLYMORPHIC_PARENTS`.
         - ``"none"``: no single project applies.
     ``collection``: the tool returns a list, so the verdict carries the
     caller's authorized project scope to inject into the query BEFORE it runs.
@@ -43,6 +54,8 @@ class ToolPolicy:
     model: Any = None
     object_id_argument: str = "id"
     collection: bool = False
+    parent_type_argument: str = "entity_type"
+    parent_id_argument: str = "entity_id"
 
 
 _REGISTRY: dict[str, ToolPolicy] = {}
@@ -97,7 +110,33 @@ async def authorize_tool_call(
     action = PermissionAction(policy.action)
 
     project_id: uuid.UUID | None = None
-    if policy.project_source == "argument":
+    if policy.project_source == "parent":
+        parent_type = arguments.get(policy.parent_type_argument)
+        parent_model = POLYMORPHIC_PARENTS.get(str(parent_type))
+        if parent_model is None:
+            return PolicyVerdict(
+                allowed=False,
+                error=f"未知的实体类型 {parent_type}",
+                principal=principal,
+            )
+        parent_id = _as_uuid(arguments.get(policy.parent_id_argument))
+        if parent_id is None:
+            return PolicyVerdict(
+                allowed=False,
+                error=f"缺少父对象参数 {policy.parent_id_argument}",
+                principal=principal,
+            )
+        parent = await db.get(parent_model, parent_id)
+        if parent is None:
+            return PolicyVerdict(
+                allowed=False, error="父对象不存在", principal=principal
+            )
+        project_id = getattr(parent, "project_id", None)
+        if project_id is None:
+            return PolicyVerdict(
+                allowed=False, error="父对象不属于任何项目", principal=principal
+            )
+    elif policy.project_source == "argument":
         project_id = _as_uuid(arguments.get("project_id"))
     elif policy.project_source == "object":
         object_id = _as_uuid(arguments.get(policy.object_id_argument))

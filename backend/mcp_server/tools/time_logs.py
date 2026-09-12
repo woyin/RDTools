@@ -93,3 +93,19 @@ async def create_time_log(
         return await create_and_respond(
             db, TimeLog, TimeLogResponse, data, identifier_field="description"
         )
+
+
+# --- A18: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.work_item import WorkItem as _WorkItem
+
+# TimeLog has no project column: resolve the project via the parent work item.
+_register_policy("list_time_logs", _ToolPolicy(
+    resource="work_items", action="view", project_source="object",
+    model=_WorkItem, object_id_argument="work_item_id", collection=True))
+_register_policy("create_time_log", _ToolPolicy(
+    resource="work_items", action="edit", project_source="object",
+    model=_WorkItem, object_id_argument="work_item_id"))

@@ -103,3 +103,16 @@ async def upload_attachment(
         return await create_and_respond(
             db, Attachment, AttachmentResponse, data, identifier_field="filename"
         )
+
+
+# --- A18: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.attachment import Attachment as _Attachment
+
+_register_policy("list_attachments", _ToolPolicy(
+    resource="attachments", action="view", project_source="parent", collection=True))
+_register_policy("upload_attachment", _ToolPolicy(
+    resource="attachments", action="create", project_source="parent"))

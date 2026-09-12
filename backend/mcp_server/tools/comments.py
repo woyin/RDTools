@@ -123,3 +123,29 @@ async def delete_comment(comment_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, Comment, uuid.UUID(comment_id))
+
+
+# --- A18: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+from mcp_server.tool_policy import register_polymorphic_parent as _register_parent
+
+from app.models.issue import Issue as _Issue
+from app.models.requirement import Requirement as _Requirement
+from app.models.work_item import WorkItem as _WorkItem
+
+_register_parent("requirement", _Requirement)
+_register_parent("issue", _Issue)
+_register_parent("work_item", _WorkItem)
+
+_register_policy("list_comments", _ToolPolicy(
+    resource="comments", action="view", project_source="parent", collection=True))
+_register_policy("create_comment", _ToolPolicy(
+    resource="comments", action="create", project_source="parent"))
+_register_policy("update_comment", _ToolPolicy(
+    resource="comments", action="edit", project_source="object",
+    model=Comment, object_id_argument="comment_id"))
+_register_policy("delete_comment", _ToolPolicy(
+    resource="comments", action="delete", project_source="object",
+    model=Comment, object_id_argument="comment_id"))
