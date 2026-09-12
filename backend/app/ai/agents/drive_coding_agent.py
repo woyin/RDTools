@@ -17,7 +17,6 @@ Per ADR-0001:
 
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid as _uuid
 from typing import Any
@@ -27,6 +26,7 @@ from sqlalchemy import select as _select
 from app.ai.agents.code_tools import _resolve_project_workspace
 from app.ai.agents.tools import AgentTool, AIService
 from app.code_agent.service import CodeAgentError
+from app.models.coding_agent_run import CodingAgentRun
 from app.models.repository import Repository as _RepositoryModel
 
 
@@ -41,7 +41,6 @@ async def _drive_impl(
         raise CodeAgentError("AIService.db / current_user 未初始化")
     # Reuse (or create) the sandbox workspace already used by read primitives.
     workspace = await _resolve_project_workspace(svc, project_id)
-    # Resolve the Repository row to satisfy CodeAgentService.start_run.
     repo_row = (
         await svc.db.execute(
             _select(_RepositoryModel).where(
@@ -52,67 +51,31 @@ async def _drive_impl(
     if repo_row is None:
         raise CodeAgentError(f"项目 {project_id} 没有关联的仓库")
 
+    # R04: delegate through the service's internal interface — explicit
+    # workspace reuse, inline execution, no _LIVE_RUNS/_execute pokes.
     from app.code_agent.service import CodeAgentService
 
     code_svc = CodeAgentService(db=svc.db)
-
-    # The workspace for this run already exists (from read primitives or a prior
-    # call). start_run would clone again; instead we drive _execute on the
-    # existing workspace so all reads + coding happen on the same copy.
-    # Reuse start_run's machinery but override the workspace by calling the
-    # internal path: create the run row, then _execute against `workspace`.
-    from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunStatus
-    from app.core.config import get_settings
-
-    settings = get_settings().code_agent
-    agent_cfg = code_svc._resolve_agent(agent_name)
-    if not agent_cfg.enabled:
-        raise CodeAgentError(f"coding agent '{agent_cfg.name}' 已被禁用")
-    timeout = timeout_seconds or settings.default_timeout_seconds
-
-
-    base_rev = await code_svc._git_rev(workspace)
-
-    run = CodingAgentRun(
+    run = await code_svc.start_run_internal(
+        user=svc.current_user,
         repository_id=repo_row.id,
-        project_id=repo_row.project_id,
-        user_id=svc.current_user.id,
-        agent_name=agent_cfg.name,
         prompt=prompt,
+        agent_name=agent_name,
+        timeout_seconds=timeout_seconds,
         workspace_path=str(workspace),
-        base_revision=base_rev,
-        status=CodingAgentRunStatus.pending.value,
-        timeout_seconds=timeout,
+        mode="inline",
     )
-    svc.db.add(run)
-    await svc.db.flush()
-    run_id = run.id
-
-    # Execute synchronously (within the agent tool call) — the business agent
-    # blocks until the coding agent finishes so it can inspect the diff.
-    # start_run's detached mode is for direct human use; inside an agent loop we
-    # want the result.
-    from app.code_agent.service import _LIVE_RUNS, _LiveRun
-
-    task = asyncio.create_task(
-        code_svc._execute(run_id, agent_cfg, prompt, str(workspace), timeout)
-    )
-    _LIVE_RUNS[run_id] = _LiveRun(task=task, session_id=None)
-    try:
-        await task
-    finally:
-        _LIVE_RUNS.pop(run_id, None)
 
     # Commit so the run + events + diff are visible to subsequent tool calls.
     await svc.db.commit()
-    refreshed = await svc.db.get(CodingAgentRun, run_id)
+    refreshed = await svc.db.get(CodingAgentRun, run.id)
     if refreshed is None:
         return {"error": "coding agent 运行记录丢失"}
     changed_files = (
         json.loads(refreshed.changed_files) if refreshed.changed_files else []
     )
     return {
-        "coding_agent_run_id": str(run_id),
+        "coding_agent_run_id": str(run.id),
         "status": refreshed.status,
         "summary": refreshed.summary,
         "diff": refreshed.diff,

@@ -143,6 +143,78 @@ class CodeAgentService:
         _LIVE_RUNS[run_id] = _LiveRun(task=task, session_id=None)
         return run
 
+    async def start_run_internal(
+        self,
+        *,
+        user: User,
+        repository_id: uuid.UUID,
+        prompt: str,
+        agent_name: str | None = None,
+        timeout_seconds: int | None = None,
+        work_item_id: uuid.UUID | None = None,
+        parent_run_id: uuid.UUID | None = None,
+        workspace_path: str | None = None,
+        mode: str = "detached",
+    ) -> CodingAgentRun:
+        """R04: internal interface for business-agent delegation.
+
+        Unlike :meth:`start_run` (human-facing, always prepares its own
+        workspace and returns immediately), this interface accepts an
+        EXISTING workspace (reused sandbox clone), records delegation
+        lineage (``parent_run_id``), and can execute inline — the agent
+        tool awaits the coding result within the tool call. The run intent
+        is committed first; execution then proceeds in its own session.
+        """
+        agent_cfg = self._resolve_agent(agent_name)
+        if not agent_cfg.enabled:
+            raise CodeAgentError(f"coding agent '{agent_cfg.name}' 已被禁用")
+        repo = await self.db.get(Repository, repository_id)
+        if repo is None:
+            raise CodeAgentError(f"仓库不存在: {repository_id}")
+
+        if workspace_path is not None:
+            from pathlib import Path
+
+            workspace = Path(workspace_path)
+        else:
+            workspace = await self._prepare_workspace(repo)
+        base_revision = await self._git_rev(workspace)
+        timeout = timeout_seconds or self._settings.default_timeout_seconds
+
+        run = CodingAgentRun(
+            repository_id=repo.id,
+            project_id=repo.project_id,
+            user_id=user.id,
+            agent_name=agent_cfg.name,
+            prompt=prompt,
+            workspace_path=str(workspace),
+            base_revision=base_revision,
+            status=CodingAgentRunStatus.pending.value,
+            timeout_seconds=timeout,
+            work_item_id=work_item_id,
+            parent_run_id=parent_run_id,
+        )
+        self.db.add(run)
+        await self.db.flush()
+        run_id = run.id
+
+        task = asyncio.create_task(
+            self._execute(run_id, agent_cfg, prompt, str(workspace), timeout)
+        )
+        _LIVE_RUNS[run_id] = _LiveRun(task=task, session_id=None)
+        if mode == "inline":
+            # Commit the run intent BEFORE the execution session starts, or
+            # it cannot see the row at all.
+            await self.db.commit()
+            try:
+                await task
+            finally:
+                _LIVE_RUNS.pop(run_id, None)
+            # The execution session updated the row; sync the caller's copy
+            # so inline delegation can inspect the terminal result.
+            await self.db.refresh(run)
+        return run
+
     async def cancel_run(self, run_id: uuid.UUID, user: User) -> CodingAgentRun:
         run = await self.db.get(CodingAgentRun, run_id)
         if run is None:

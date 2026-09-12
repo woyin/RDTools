@@ -47,7 +47,7 @@
 
 ### R04 提供复用工作区的统一编码启动用例
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R03](03-execution.md#R03)。
 - **修改范围：** backend/app/code_agent/service.py；backend/app/ai/agents/drive_coding_agent.py、code_tools.py；test_code_agent.py。
 - **实施内容：** 提供显式 workspace、parent_run、work_item、repository 的内部 Interface；业务 Agent 不再自己创建 CodingAgentRun 或操作 _LIVE_RUNS/私有执行方法；先提交运行意图再让另一个 session 执行。

@@ -262,3 +262,59 @@ async def test_sse_agent_rejects_private_endpoint():
             await client.start()
     finally:
         await client.close()
+
+
+# --- R04: internal delegation interface ---------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_start_run_internal_reuses_explicit_workspace(db, user, local_repo, tmp_path):
+    """Explicit workspace reuse: no second clone, run points at the given path."""
+    svc = CodeAgentService(db)
+    reuse = tmp_path / "reused-ws"
+    reuse.mkdir()
+    run = await svc.start_run_internal(
+        user=user,
+        repository_id=local_repo.id,
+        prompt="reuse my workspace",
+        agent_name="mock",
+        workspace_path=str(reuse),
+        mode="inline",
+    )
+    assert run.workspace_path == str(reuse)
+    assert run.status == CodingAgentRunStatus.completed.value
+    assert run.parent_run_id is None
+
+
+@pytest.mark.asyncio
+async def test_start_run_internal_records_parent_lineage(db, user, local_repo):
+    svc = CodeAgentService(db)
+    parent = await svc.start_run(
+        user=user, repository_id=local_repo.id, prompt="root run", agent_name="mock",
+    )
+    child = await svc.start_run_internal(
+        user=user,
+        repository_id=local_repo.id,
+        prompt="delegated child",
+        agent_name="mock",
+        parent_run_id=parent.id,
+        mode="inline",
+    )
+    assert child.parent_run_id == parent.id
+    assert child.work_item_id is None
+
+
+@pytest.mark.asyncio
+async def test_inline_mode_completes_within_the_call(db, user, local_repo):
+    """Inline delegation blocks until terminal; result visible after return."""
+    svc = CodeAgentService(db)
+    run = await svc.start_run_internal(
+        user=user,
+        repository_id=local_repo.id,
+        prompt="inline task",
+        agent_name="mock",
+        mode="inline",
+    )
+    assert run.status == CodingAgentRunStatus.completed.value
+    # No leaked live handles after inline execution.
+    assert run.id not in _LIVE_RUNS

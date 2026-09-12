@@ -923,7 +923,7 @@
     {
       "id": "R04",
       "title": "提供复用工作区的统一编码启动用例",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R03"
       ],
