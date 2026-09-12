@@ -36,11 +36,19 @@ class CodingAgentRun(BaseModelMixin, Base):
         Index("ix_coding_agent_runs_user_created", "user_id", "created_at"),
     )
 
-    repository_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    repository_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("repositories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     project_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # The agent run that delegated this coding execution (lineage root for
+    # ADR-0001 Branch F); SET NULL preserves the coding run when the parent
+    # agent run is deleted.
+    parent_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True, index=True
     )
     agent_name: Mapped[str] = mapped_column(String(100), nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)

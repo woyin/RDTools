@@ -32,6 +32,7 @@ class CodingAgentRunResponse(BaseModel):
     repository_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
+    parent_run_id: uuid.UUID | None = None
     user_id: uuid.UUID
     agent_name: str
     prompt: str

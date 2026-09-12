@@ -55,6 +55,32 @@ class AgentRun(BaseModelMixin, Base):
     # llm_unavailable / unknown). Null on non-failed runs.
     error_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
+    # --- R02: delivery lineage and execution identity (nullable for legacy) ---
+    # The work item this run delivers against; SET NULL keeps run history
+    # when the item is deleted.
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    # The repository the run operates on (when applicable).
+    repository_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("repositories.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    # Agent identity executing the run, when one is provisioned (T01);
+    # distinct from user_id, which remains the human initiator.
+    executor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Hash of the normalized input (goal + context + model) for reruns and
+    # prompt-comparison analytics.
+    input_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Retry lineage: 1-based attempt number and the run this one retries.
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    retry_of: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+
     steps = relationship(
         "AgentRunStep",
         back_populates="run",

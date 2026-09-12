@@ -883,7 +883,7 @@
     {
       "id": "R02",
       "title": "补齐事项、仓库和父子运行字段",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

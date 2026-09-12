@@ -40,6 +40,13 @@ class AgentRunResponse(BaseModel):
     error_code: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    # R02: delivery lineage and execution identity (null on legacy runs).
+    work_item_id: uuid.UUID | None = None
+    repository_id: uuid.UUID | None = None
+    executor_user_id: uuid.UUID | None = None
+    input_version: str | None = None
+    attempt: int = 1
+    retry_of: uuid.UUID | None = None
     created_at: datetime
     steps: list[AgentStepOut] = []
 

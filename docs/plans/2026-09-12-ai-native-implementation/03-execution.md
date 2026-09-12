@@ -21,7 +21,7 @@
 
 ### R02 补齐事项、仓库和父子运行字段
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** backend/app/models/{agent_run,coding_agent_run}.py；Alembic 新迁移；ai/agents/schemas.py；code_agent/schemas.py。
 - **实施内容：** AgentRun 增加 work_item_id/repository_id、输入版本和执行身份；CodingAgentRun 增 parent_run_id；保留 user_id 既有发起人语义；增加 attempt/retry_of 等追踪字段或独立 attempt 记录。

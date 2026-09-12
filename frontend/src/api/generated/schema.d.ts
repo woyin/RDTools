@@ -6196,12 +6196,19 @@ export interface components {
             /** Approval Request Id */
             approval_request_id?: string | null;
             /**
+             * Attempt
+             * @default 1
+             */
+            attempt: number;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
             /** Error Code */
             error_code?: string | null;
+            /** Executor User Id */
+            executor_user_id?: string | null;
             /** Finished At */
             finished_at?: string | null;
             /** Goal */
@@ -6211,8 +6218,14 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Input Version */
+            input_version?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Repository Id */
+            repository_id?: string | null;
+            /** Retry Of */
+            retry_of?: string | null;
             /** Started At */
             started_at?: string | null;
             /** Status */
@@ -6227,6 +6240,8 @@ export interface components {
              * @default []
              */
             steps: components["schemas"]["AgentStepOut"][];
+            /** Work Item Id */
+            work_item_id?: string | null;
         };
         /** AgentStepOut */
         AgentStepOut: {
@@ -7080,6 +7095,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Parent Run Id */
+            parent_run_id?: string | null;
             /** Project Id */
             project_id?: string | null;
             /** Prompt */
