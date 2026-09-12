@@ -134,3 +134,20 @@ async def delete_project(project_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, Project, uuid.UUID(project_id))
+
+
+# --- A17: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+_register_policy("list_projects", _ToolPolicy(
+    resource="projects", action="view", collection=True))
+_register_policy("get_project", _ToolPolicy(
+    resource="projects", action="view", project_source="argument"))
+_register_policy("create_project", _ToolPolicy(
+    resource="projects", action="create", project_source="none"))
+_register_policy("update_project", _ToolPolicy(
+    resource="projects", action="edit", project_source="argument"))
+_register_policy("delete_project", _ToolPolicy(
+    resource="projects", action="delete", project_source="argument"))

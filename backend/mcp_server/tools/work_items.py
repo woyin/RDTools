@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.permission import PermissionAction
 from app.models.user import User
 from app.models.work_item import (
+    WorkItem,
     WorkItemPriority,
     WorkItemStatus,
     WorkItemType,
@@ -560,3 +561,34 @@ async def bulk_transition_work_items(
             ensure_ascii=False,
             default=str,
         )
+
+# --- A17: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+_register_policy("list_work_items", _ToolPolicy(
+    resource="work_items", action="view", collection=True))
+_register_policy("get_work_item", _ToolPolicy(
+    resource="work_items", action="view", project_source="object",
+    model=WorkItem, object_id_argument="item_id"))
+_register_policy("create_work_item", _ToolPolicy(
+    resource="work_items", action="create", project_source="argument"))
+_register_policy("update_work_item", _ToolPolicy(
+    resource="work_items", action="edit", project_source="object",
+    model=WorkItem, object_id_argument="item_id"))
+_register_policy("delete_work_item", _ToolPolicy(
+    resource="work_items", action="delete", project_source="object",
+    model=WorkItem, object_id_argument="item_id"))
+_register_policy("transition_work_item", _ToolPolicy(
+    resource="work_items", action="edit", project_source="object",
+    model=WorkItem, object_id_argument="item_id"))
+_register_policy("assign_work_item", _ToolPolicy(
+    resource="work_items", action="edit", project_source="object",
+    model=WorkItem, object_id_argument="item_id"))
+# Bulk tools enforce per-item authorization inside the governed use cases;
+# the declaration documents the resource/action and no scope shortcut.
+_register_policy("bulk_update_work_items", _ToolPolicy(
+    resource="work_items", action="edit"))
+_register_policy("bulk_transition_work_items", _ToolPolicy(
+    resource="work_items", action="edit"))

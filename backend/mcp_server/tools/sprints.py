@@ -197,3 +197,31 @@ async def close_sprint(sprint_id: str) -> str:
             + "\n"
             + json.dumps(resp, ensure_ascii=False, default=str)
         )
+
+
+# --- A17: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.sprint import Sprint as _Sprint
+
+_register_policy("list_sprints", _ToolPolicy(
+    resource="sprints", action="view", collection=True))
+_register_policy("get_sprint", _ToolPolicy(
+    resource="sprints", action="view", project_source="object",
+    model=_Sprint, object_id_argument="sprint_id"))
+_register_policy("create_sprint", _ToolPolicy(
+    resource="sprints", action="create", project_source="argument"))
+_register_policy("update_sprint", _ToolPolicy(
+    resource="sprints", action="edit", project_source="object",
+    model=_Sprint, object_id_argument="sprint_id"))
+_register_policy("delete_sprint", _ToolPolicy(
+    resource="sprints", action="delete", project_source="object",
+    model=_Sprint, object_id_argument="sprint_id"))
+_register_policy("start_sprint", _ToolPolicy(
+    resource="sprints", action="edit", project_source="object",
+    model=_Sprint, object_id_argument="sprint_id"))
+_register_policy("close_sprint", _ToolPolicy(
+    resource="sprints", action="edit", project_source="object",
+    model=_Sprint, object_id_argument="sprint_id"))

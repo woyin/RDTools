@@ -291,7 +291,7 @@
     {
       "id": "A17",
       "title": "登记事项与计划类 MCP 工具",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A16"
       ],

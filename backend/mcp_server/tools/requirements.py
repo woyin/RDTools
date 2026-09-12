@@ -163,3 +163,24 @@ async def delete_requirement(requirement_id: str) -> str:
         return await delete_and_respond(
             db, Requirement, uuid.UUID(requirement_id)
         )
+
+# --- A17: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.requirement import Requirement as _Requirement
+
+_register_policy("list_requirements", _ToolPolicy(
+    resource="requirements", action="view", collection=True))
+_register_policy("get_requirement", _ToolPolicy(
+    resource="requirements", action="view", project_source="object",
+    model=_Requirement, object_id_argument="requirement_id"))
+_register_policy("create_requirement", _ToolPolicy(
+    resource="requirements", action="create", project_source="argument"))
+_register_policy("update_requirement", _ToolPolicy(
+    resource="requirements", action="edit", project_source="object",
+    model=_Requirement, object_id_argument="requirement_id"))
+_register_policy("delete_requirement", _ToolPolicy(
+    resource="requirements", action="delete", project_source="object",
+    model=_Requirement, object_id_argument="requirement_id"))

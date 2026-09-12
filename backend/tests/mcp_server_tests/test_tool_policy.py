@@ -207,3 +207,141 @@ async def test_object_outside_scope_denied_even_for_member(db_session, seed_user
         reset_execution_context(token)
     assert verdict.allowed is False
     assert "scope" in verdict.error
+
+
+# --- A17: the four planning domains are registered with real project rules ----
+
+
+def test_planning_domains_registered():
+    """Every tool of the four planning domains has a declared policy."""
+    import mcp_server.tools.projects  # noqa: F401  (registrations run at import)
+    import mcp_server.tools.requirements  # noqa: F401
+    import mcp_server.tools.sprints  # noqa: F401
+    import mcp_server.tools.work_items  # noqa: F401
+    from mcp_server.tool_policy import registered_policies
+
+    expected = {
+        # work items
+        "list_work_items", "get_work_item", "create_work_item",
+        "update_work_item", "delete_work_item", "transition_work_item",
+        "assign_work_item", "bulk_update_work_items", "bulk_transition_work_items",
+        # projects
+        "list_projects", "get_project", "create_project", "update_project",
+        "delete_project",
+        # requirements
+        "list_requirements", "get_requirement", "create_requirement",
+        "update_requirement", "delete_requirement",
+        # sprints
+        "list_sprints", "get_sprint", "create_sprint", "update_sprint",
+        "delete_sprint", "start_sprint", "close_sprint",
+    }
+    assert expected.issubset(set(registered_policies()))
+
+
+def test_object_policies_reference_resolvable_models():
+    import mcp_server.tools.projects  # noqa: F401
+    import mcp_server.tools.requirements  # noqa: F401
+    import mcp_server.tools.sprints  # noqa: F401
+    import mcp_server.tools.work_items  # noqa: F401
+    """object 型策略必须给出可解析真实项目的模型与参数名。"""
+    from app.models.requirement import Requirement
+    from app.models.sprint import Sprint
+    from app.models.work_item import WorkItem
+    from mcp_server.tool_policy import get_policy
+
+    assert get_policy("get_work_item").model is WorkItem
+    assert get_policy("get_requirement").model is Requirement
+    assert get_policy("get_sprint").model is Sprint
+    assert get_policy("update_sprint").object_id_argument == "sprint_id"
+    for name in ("delete_requirement", "update_requirement", "start_sprint"):
+        assert get_policy(name).project_source == "object"
+
+
+@pytest.mark.asyncio
+@pytest.mark.asyncio
+async def test_requirement_tool_object_project_resolution(db_session, seed_user):
+    import mcp_server.tools.requirements  # noqa: F401
+    """Requirement 工具从存储记录解析项目：成员可读、非成员拒绝。"""
+    from app.models.requirement import Requirement
+    from mcp_server.tool_policy import authorize_tool_call
+
+    owner = User(
+        username=f"req-owner-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(owner)
+    await db_session.flush()
+    project = Project(
+        name=f"Req-{uuid.uuid4().hex[:6]}",
+        key=f"R{uuid.uuid4().hex[:6].upper()}",
+        owner_id=owner.id,
+    )
+    db_session.add(project)
+    await db_session.flush()
+    requirement = Requirement(
+        project_id=project.id, title="req", reporter_id=owner.id
+    )
+    db_session.add(requirement)
+    await db_session.flush()
+
+    member = User(
+        username=f"req-member-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(member)
+    await db_session.flush()
+    db_session.add(ProjectMember(project_id=project.id, user_id=member.id))
+
+    allowed = await authorize_tool_call(
+        db_session, member, "get_requirement", {"requirement_id": str(requirement.id)}
+    )
+    assert allowed.allowed is True
+
+    result = await authorize_tool_call(
+        db_session, seed_user, "get_requirement", {"requirement_id": str(requirement.id)}
+    )
+    assert result.allowed is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.asyncio
+async def test_work_item_transition_denied_for_outsider(db_session, seed_user):
+    import mcp_server.tools.work_items  # noqa: F401
+    """scope、角色、对象真实项目三者同时生效的拒绝样例。"""
+    from app.core.execution_context import ExecutionContext
+    from app.core.execution_context import (
+        reset_execution_context,
+        set_execution_context,
+    )
+    from mcp_server.tool_policy import authorize_tool_call
+
+    owner, member, project, item = await _world(db_session)
+
+    # Member without scope restriction: edit allowed by project role.
+    allowed = await authorize_tool_call(
+        db_session, member, "transition_work_item", {"item_id": str(item.id)}
+    )
+    assert allowed.allowed is True
+
+    # Same member, scope excluding this project: denied by scope.
+    token = set_execution_context(
+        ExecutionContext.from_authentication(
+            member,
+            entrypoint="mcp",
+            scopes={"projects": [], "entities": []} if False else {"projects": ["elsewhere"], "entities": []},
+        )
+    )
+    try:
+        scoped_denial = await authorize_tool_call(
+            db_session, member, "transition_work_item", {"item_id": str(item.id)}
+        )
+    finally:
+        reset_execution_context(token)
+    assert scoped_denial.allowed is False
+    assert "scope" in scoped_denial.error
+
+    # Outsider: denied by project membership.
+    outsider_denial = await authorize_tool_call(
+        db_session, seed_user, "transition_work_item", {"item_id": str(item.id)}
+    )
+    assert outsider_denial.allowed is False

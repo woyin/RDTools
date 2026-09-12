@@ -216,7 +216,7 @@
 
 ### A17 登记事项与计划类 MCP 工具
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A16](01-foundation.md#A16)。
 - **修改范围：** backend/mcp_server/tool_policy.py；tools/{projects,work_items,requirements,sprints}.py；策略测试。
 - **实施内容：** 逐个登记项目、事项、需求和迭代工具的资源、动作、真实项目解析及集合过滤；每个批量目标校验；现有事项用例继续负责业务约束。
