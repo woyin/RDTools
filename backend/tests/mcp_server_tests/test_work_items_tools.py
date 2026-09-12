@@ -1,6 +1,7 @@
 """Tests for Work Items MCP tools."""
 
 import json
+import uuid
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
 
@@ -169,7 +170,7 @@ async def test_get_work_item_not_found(db_session, seed_user, seed_project):
 @pytest.mark.asyncio
 async def test_create_work_item_with_optional_fields(db_session, seed_user, seed_project):
     """create_work_item 带 description/owner_id/parent_id 应成功。"""
-    from mcp_server.tools.work_items import create_work_item, get_work_item
+    from mcp_server.tools.work_items import create_work_item
 
     set_current_user(seed_user)
     # 先创建父工作项
@@ -220,6 +221,8 @@ async def test_update_work_item_optional_fields(db_session, seed_user, seed_proj
 async def test_transition_work_item_not_found(db_session, seed_user, seed_project):
     """transition_work_item 对不存在的 ID 应返回错误。"""
     from mcp_server.tools.work_items import transition_work_item
+
+    set_current_user(seed_user)
     import uuid as _uuid
 
     result = await transition_work_item(
@@ -227,7 +230,7 @@ async def test_transition_work_item_not_found(db_session, seed_user, seed_projec
         new_status="ready_for_planning",
     )
     assert "错误" in result
-    assert "未找到" in result
+    assert "不存在" in result
 
 
 @pytest.mark.asyncio
@@ -246,7 +249,7 @@ async def test_assign_work_item(db_session, seed_user, seed_project):
         item_id=item_id,
         owner_id=str(seed_user.id),
     )
-    assert "已更新" in result
+    assert "已指派" in result
 
 
 @pytest.mark.asyncio
@@ -316,6 +319,7 @@ async def test_bulk_update_work_items_no_fields(db_session, seed_user, seed_proj
 
     result = await bulk_update_work_items(item_ids=[item_id])
     assert "错误" in result
+    assert "至少需要提供一个要更新的字段" in result
 
 
 # --- A10: shared visibility for MCP reads -------------------------------------
@@ -377,7 +381,7 @@ async def test_get_by_id_cannot_bypass_visibility(db_session, seed_user, seed_pr
 @pytest.mark.asyncio
 async def test_scoped_identity_list_respects_scope(db_session, seed_user, seed_project):
     """A scope-restricted MCP identity never sees outside-scope items."""
-    from app.core.execution_context import ExecutionContext, ExecutionScopes
+    from app.core.execution_context import ExecutionContext
     from app.core.execution_context import set_execution_context
     from mcp_server.tools.work_items import list_work_items
 
@@ -419,3 +423,127 @@ async def test_sprint_filter_is_rejected_not_ignored(db_session, seed_user, seed
     result = await list_work_items(sprint_id="some-sprint")
     assert "错误" in result
     assert "sprint_id" in result
+
+
+# --- A11: MCP writes flow through the governed use cases ----------------------
+
+
+@pytest.mark.asyncio
+async def test_mcp_create_records_mcp_entrypoint_audit(db_session, seed_user, seed_project):
+    """Web and MCP produce the same business result with entrypoint attribution."""
+    from sqlalchemy import select
+
+    from app.models.audit_log import AuditLog
+    from mcp_server.tools.work_items import create_work_item
+
+    set_current_user(seed_user)
+    result = await create_work_item(
+        title="MCP audited item",
+        project_id=str(seed_project.id),
+    )
+    item_id = json.loads(result.strip().split("\n")[1])["id"]
+
+    entry = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "work_item.create",
+                AuditLog.entity_id == item_id,
+            )
+        )
+    ).scalar_one()
+    assert json.loads(entry.changes)["entrypoint"] == "mcp"
+    # Same business result as Web: reporter = caller, revision starts at 1.
+    from app.models.work_item import WorkItem
+
+    item = await db_session.get(WorkItem, uuid.UUID(item_id))
+    assert item.reporter_id == seed_user.id
+    assert item.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_mcp_create_rejects_agent_owner(db_session, seed_user, seed_project):
+    from app.models.user import User, UserKind
+    from mcp_server.tools.work_items import create_work_item
+
+    agent = User(
+        username=f"agent-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+        user_kind=UserKind.agent.value,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+
+    set_current_user(seed_user)
+    result = await create_work_item(
+        title="bad owner",
+        project_id=str(seed_project.id),
+        owner_id=str(agent.id),
+    )
+    assert "错误" in result
+    assert "人类成员" in result
+
+
+@pytest.mark.asyncio
+async def test_mcp_invalid_transition_rejected(db_session, seed_user, seed_project):
+    from mcp_server.tools.work_items import create_work_item, transition_work_item
+
+    set_current_user(seed_user)
+    created = await create_work_item(
+        title="terminal", project_id=str(seed_project.id), item_type="task"
+    )
+    item_id = json.loads(created.strip().split("\n")[1])["id"]
+
+    # Move to the closed terminal state first; closed has no outgoing moves.
+    first = await transition_work_item(item_id=item_id, new_status="closed")
+    assert "已流转" in first
+    result = await transition_work_item(item_id=item_id, new_status="in_progress")
+    assert "错误" in result
+    # Workflow state unchanged.
+    from app.models.work_item import WorkItem
+
+    item = await db_session.get(WorkItem, uuid.UUID(item_id))
+    assert item.status == "closed"
+
+
+@pytest.mark.asyncio
+async def test_mcp_stale_revision_reports_conflict(db_session, seed_user, seed_project):
+    from mcp_server.tools.work_items import create_work_item, update_work_item
+
+    set_current_user(seed_user)
+    created = await create_work_item(
+        title="conflict target", project_id=str(seed_project.id)
+    )
+    item_id = json.loads(created.strip().split("\n")[1])["id"]
+
+    result = await update_work_item(
+        item_id=item_id,
+        description="late writer",
+        expected_revision=999,
+    )
+    assert "revision_conflict" in result
+    from app.models.work_item import WorkItem
+
+    item = await db_session.get(WorkItem, uuid.UUID(item_id))
+    assert item.description is None
+
+
+@pytest.mark.asyncio
+async def test_mcp_write_persists_after_request(db_session, seed_user, seed_project):
+    """The MCP session commits at request end (A03): the write survives."""
+    from sqlalchemy import select
+
+    from app.models.work_item import WorkItem
+    from mcp_server.tools.work_items import create_work_item
+
+    set_current_user(seed_user)
+    await create_work_item(
+        title="persisted via MCP",
+        project_id=str(seed_project.id),
+    )
+
+    rows = (
+        await db_session.execute(
+            select(WorkItem).where(WorkItem.title == "persisted via MCP")
+        )
+    ).scalars().all()
+    assert len(rows) == 1

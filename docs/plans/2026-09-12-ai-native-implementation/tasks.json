@@ -184,7 +184,7 @@
     {
       "id": "A11",
       "title": "让 MCP 单项写入复用事项用例",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A06",
         "A07",

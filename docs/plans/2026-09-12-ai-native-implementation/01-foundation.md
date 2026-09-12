@@ -138,7 +138,7 @@
 
 ### A11 让 MCP 单项写入复用事项用例
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A06](01-foundation.md#A06)、[A07](01-foundation.md#A07)、[A09](01-foundation.md#A09)、[A10](01-foundation.md#A10)。
 - **修改范围：** backend/mcp_server/tools/work_items.py；test_work_items_tools.py、test_owner_human_only.py。
 - **实施内容：** 迁移 create/update/assign/delete/transition；工具参数增补可选 expected_revision；统一错误码、owner 语义和变更审计。

@@ -119,6 +119,12 @@ async def change_work_item_status(
     )
     updated = result.scalar_one_or_none()
     if updated is not None:
+        # Synchronize the identity-mapped instance: the Core UPDATE does not
+        # refresh other cached copies, and a same-session caller (MCP tools,
+        # batch flows) would otherwise validate the next transition against a
+        # stale status.
+        work_item.status = updated.status
+        work_item.revision = updated.revision
         if audit:
             await AuditService.log_work_item_mutation(
                 db,

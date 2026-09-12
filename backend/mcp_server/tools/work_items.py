@@ -10,25 +10,28 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app.models.work_item import WorkItem
+from app.models.permission import PermissionAction
+from app.models.work_item import WorkItem, WorkItemPriority, WorkItemType, WorkItemStatus
 from app.work_items.access import (
     WorkItemPrincipal,
     get_visible_work_item,
     visible_work_items_query,
 )
-from app.work_items.schemas import WorkItemResponse
-from app.work_items.service import ensure_status_transition
+from app.work_items.commands import create_work_item as create_work_item_command
+from app.work_items.commands import update_work_item as update_work_item_command
+from app.work_items.schemas import WorkItemCreate, WorkItemResponse, WorkItemUpdate
+from app.work_items.status import (
+    WorkItemStatusConflict,
+    WorkItemStatusNotFound,
+    WorkItemStatusRejected,
+)
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
 from mcp_server.tools._helpers import (
-    create_and_respond,
-    delete_and_respond,
     format_confirmation,
     format_error,
     format_item,
     format_list,
-    get_entity_or_error,
-    update_and_respond,
 )
 from mcp_server.session import get_current_user
 from sqlalchemy.orm import noload
@@ -139,26 +142,38 @@ async def create_work_item(
         parent_id: 父工作项 UUID（可选）
         sprint_id: 迭代 UUID（可选，暂未使用）
     """
-    data: dict[str, Any] = {
-        "title": title,
-        "project_id": uuid.UUID(project_id),
-        "type": item_type,
-        "priority": priority,
-    }
-    if description is not None:
-        data["description"] = description
-    if owner_id:
-        data["owner_id"] = uuid.UUID(owner_id)
-    if parent_id:
-        data["parent_id"] = uuid.UUID(parent_id)
-
     user = get_current_user()
-    if user:
-        data["reporter_id"] = user.id
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
+    try:
+        payload = WorkItemCreate(
+            title=title,
+            project_id=uuid.UUID(project_id),
+            type=WorkItemType(item_type),
+            priority=WorkItemPriority(priority),
+            description=description,
+            owner_id=uuid.UUID(owner_id) if owner_id else None,
+            parent_id=uuid.UUID(parent_id) if parent_id else None,
+        )
+    except ValueError as exc:
+        return format_error(f"无效的参数: {exc}")
 
     async with get_db_session() as db:
-        return await create_and_respond(
-            db, WorkItem, WorkItemResponse, data, identifier_field="title"
+        try:
+            item = await create_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(user),
+                payload,
+                entrypoint="mcp",
+            )
+        except HTTPException as exc:
+            return format_error(str(exc.detail))
+        resp = WorkItemResponse.model_validate(item).model_dump()
+        return (
+            format_confirmation("WorkItem", str(item.id), "创建")
+            + "\n"
+            + json.dumps(resp, ensure_ascii=False, default=str)
         )
 
 
@@ -170,9 +185,10 @@ async def update_work_item(
     status: str | None = None,
     priority: str | None = None,
     owner_id: str | None = None,
+    expected_revision: int | None = None,
     sprint_id: str | None = None,
 ) -> str:
-    """更新工作项的字段。
+    """更新工作项的字段（与 Web 同口径：权限、工作流、版本约束）。
 
     Args:
         item_id: 工作项 UUID（必填）
@@ -181,23 +197,53 @@ async def update_work_item(
         status: 新状态（可选）
         priority: 新优先级（可选）
         owner_id: 新负责人 UUID（可选）
-        sprint_id: 新迭代 UUID（可选，暂未使用）
+        expected_revision: 读取时看到的版本号；提供后并发更新返回冲突而不是覆盖
+        sprint_id: 新迭代 UUID（暂不支持；提供时返回错误）
     """
-    data: dict[str, Any] = {}
-    if title is not None:
-        data["title"] = title
-    if description is not None:
-        data["description"] = description
-    if status is not None:
-        data["status"] = status
-    if priority is not None:
-        data["priority"] = priority
-    if owner_id is not None:
-        data["owner_id"] = uuid.UUID(owner_id)
+    if sprint_id is not None:
+        return format_error("暂不支持按迭代更新工作项", "sprint_id", sprint_id)
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
+    try:
+        payload = WorkItemUpdate.model_validate({
+            key: value
+            for key, value in {
+                "title": title,
+                "description": description,
+                "status": status,
+                "priority": priority,
+                "owner_id": owner_id,
+                "expected_revision": expected_revision,
+            }.items()
+            if value is not None
+        })
+    except ValueError as exc:
+        return format_error(f"无效的参数: {exc}")
 
     async with get_db_session() as db:
-        return await update_and_respond(
-            db, WorkItem, WorkItemResponse, uuid.UUID(item_id), data
+        try:
+            item = await update_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(user),
+                uuid.UUID(item_id),
+                payload,
+                entrypoint="mcp",
+            )
+        except WorkItemStatusRejected as exc:
+            return format_error(str(exc))
+        except WorkItemStatusConflict:
+            return format_error("事项已被其他人更新，请刷新后重试", "code", "revision_conflict")
+        except WorkItemStatusNotFound:
+            return format_error("事项不存在", "id", item_id)
+        except HTTPException as exc:
+            return format_error(str(exc.detail))
+        resp = WorkItemResponse.model_validate(item).model_dump()
+        return (
+            format_confirmation("WorkItem", str(item.id), "更新")
+            + "\n"
+            + json.dumps(resp, ensure_ascii=False, default=str)
         )
 
 
@@ -208,8 +254,22 @@ async def delete_work_item(item_id: str) -> str:
     Args:
         item_id: 工作项 UUID
     """
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
     async with get_db_session() as db:
-        return await delete_and_respond(db, WorkItem, uuid.UUID(item_id))
+        try:
+            item = await get_visible_work_item(
+                db,
+                WorkItemPrincipal.from_request(user),
+                uuid.UUID(item_id),
+                PermissionAction.delete,
+            )
+        except HTTPException as exc:
+            return format_error(str(exc.detail), "id", item_id)
+        await db.delete(item)
+        return format_confirmation("WorkItem", item_id, "删除")
 
 
 @mcp.tool()
@@ -220,17 +280,27 @@ async def transition_work_item(item_id: str, new_status: str) -> str:
         item_id: 工作项 UUID
         new_status: 目标状态名称
     """
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, WorkItem, uuid.UUID(item_id))
-        if error:
-            return error
         try:
-            ensure_status_transition(item.status, new_status)
-        except ValueError as exc:
+            item = await update_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(user),
+                uuid.UUID(item_id),
+                WorkItemUpdate(status=WorkItemStatus(new_status)),
+                entrypoint="mcp",
+            )
+        except WorkItemStatusRejected as exc:
             return format_error(str(exc))
-        item.status = new_status
-        await db.flush()
-        await db.refresh(item)
+        except WorkItemStatusConflict:
+            return format_error("事项已被其他人更新，请刷新后重试", "code", "revision_conflict")
+        except WorkItemStatusNotFound:
+            return format_error("事项不存在", "id", item_id)
+        except HTTPException as exc:
+            return format_error(str(exc.detail))
         resp = WorkItemResponse.model_validate(item).model_dump()
         return (
             format_confirmation("WorkItem", str(item.id), "流转")
@@ -247,13 +317,37 @@ async def assign_work_item(item_id: str, owner_id: str) -> str:
         item_id: 工作项 UUID
         owner_id: 新负责人 UUID
     """
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
+    try:
+        owner_uuid = uuid.UUID(owner_id)
+    except ValueError as exc:
+        return format_error(f"无效的 UUID: {exc}")
+
     async with get_db_session() as db:
-        return await update_and_respond(
-            db,
-            WorkItem,
-            WorkItemResponse,
-            uuid.UUID(item_id),
-            {"owner_id": uuid.UUID(owner_id)},
+        try:
+            item = await update_work_item_command(
+                db,
+                WorkItemPrincipal.from_request(user),
+                uuid.UUID(item_id),
+                WorkItemUpdate(owner_id=owner_uuid),
+                entrypoint="mcp",
+            )
+        except WorkItemStatusRejected as exc:
+            return format_error(str(exc))
+        except WorkItemStatusConflict:
+            return format_error("事项已被其他人更新，请刷新后重试", "code", "revision_conflict")
+        except WorkItemStatusNotFound:
+            return format_error("事项不存在", "id", item_id)
+        except HTTPException as exc:
+            return format_error(str(exc.detail))
+        resp = WorkItemResponse.model_validate(item).model_dump()
+        return (
+            format_confirmation("WorkItem", str(item.id), "指派")
+            + "\n"
+            + json.dumps(resp, ensure_ascii=False, default=str)
         )
 
 
