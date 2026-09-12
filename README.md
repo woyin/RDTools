@@ -81,6 +81,22 @@ RDTOOLS_DATABASE__URL='postgresql+asyncpg://rdtools:rdtools@localhost:5432/rdtoo
 
 基准在事务中运行并回滚数据，默认测量 100 个事项的 20 次批量流转；p95 必须不超过 300ms，且 SQL 语句数不得超过 12 条。
 
+PostgreSQL 关键行为测试（revision CAS、原子批量流转、真实迁移链）只针对显式提供的临时测试数据库运行，本地 SQLite 测试不受影响：
+
+```bash
+# 起一个一次性数据库（名字必须包含 test）
+docker run --rm -d --name rdtools-pg-test -e POSTGRES_PASSWORD=test \
+  -e POSTGRES_DB=rdtools_test -p 54329:5432 postgres:17-alpine
+
+cd backend
+RDTOOLS_TEST_POSTGRES_URL='postgresql+asyncpg://postgres:test@localhost:54329/rdtools_test' \
+  uv run --frozen --extra dev python -m pytest -q tests/postgres
+
+docker stop rdtools-pg-test
+```
+
+未设置 `RDTOOLS_TEST_POSTGRES_URL` 时这些测试整体跳过；URL 的数据库名不含 `test` 时测试直接拒绝运行，避免误连业务数据库。CI 中的 `Backend (PostgreSQL)` 作业使用 PostgreSQL 17 服务容器自动执行同一套检查。
+
 ## 数据库迁移
 
 迁移文件位于 `backend/alembic/versions/`，当前迁移图只有一个 head。不要用 `Base.metadata.create_all()` 取代迁移，也不要修改已经发布的迁移来承载新的业务变更。

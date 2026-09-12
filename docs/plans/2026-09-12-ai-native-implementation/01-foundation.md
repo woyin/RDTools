@@ -333,7 +333,7 @@
 
 ### A26 建立 PostgreSQL 关键行为测试入口
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** .github/workflows/ci.yml；backend/tests/conftest.py；backend/tests/postgres/（新）；README.md。
 - **实施内容：** 添加与生产主版本一致的临时 PostgreSQL CI 作业；提供独立事务/连接 fixtures；为 revision CAS、原子批量和干净迁移建立真实数据库检查；只接收显式测试数据库。

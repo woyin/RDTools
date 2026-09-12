@@ -462,7 +462,7 @@
     {
       "id": "A26",
       "title": "建立 PostgreSQL 关键行为测试入口",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

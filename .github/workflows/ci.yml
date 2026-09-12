@@ -49,6 +49,43 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
 
+  backend-postgres:
+    name: Backend (PostgreSQL)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: rdtools_test
+          POSTGRES_USER: rdtools
+          POSTGRES_PASSWORD: rdtools-test
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U rdtools -d rdtools_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.9.27"
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Run PostgreSQL behavior tests
+        env:
+          RDTOOLS_TEST_POSTGRES_URL: postgresql+asyncpg://rdtools:rdtools-test@127.0.0.1:54329/rdtools_test
+        run: uv run --frozen --extra dev python -m pytest -q tests/postgres
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
