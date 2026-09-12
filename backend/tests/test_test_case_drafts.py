@@ -518,3 +518,158 @@ async def test_invalid_entries_reported_not_dropped(
         )
         assert foreign_ref.status_code == 422
         assert "不属于该草稿" in foreign_ref.json()["detail"]
+
+
+# --- D05: selection adoption and modified attribution -------------------------
+
+
+@pytest.mark.asyncio
+async def test_selection_adopts_only_target_cases(db_session, app_client, seed_project, ai_overrides):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        fetched = await c.get(f"/api/v1/test-cases/drafts/{draft_id}")
+        items = fetched.json()["payload"]["test_cases"]
+        first_id = items[0]["item_id"]
+
+        response = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"item_ids": [first_id], "expected_revision": 1},
+        )
+        assert response.status_code == 200, response.text
+        adopted = response.json()["adopted_case_ids"]
+        assert len(adopted) == 1
+
+        from sqlalchemy import select
+
+        from app.models.test_case import TestCase
+
+        cases = (
+            await db_session.execute(select(TestCase).where(TestCase.project_id == seed_project.id))
+        ).scalars().all()
+        assert [str(tc.id) for tc in cases] == [str(cid) for cid in adopted]
+
+
+@pytest.mark.asyncio
+async def test_selection_cannot_reference_other_draft_entries(
+    db_session, app_client, seed_project, ai_overrides
+):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        other_draft_id = await _generate_draft_id(c, str(seed_project.id))
+        other = await c.get(f"/api/v1/test-cases/drafts/{other_draft_id}")
+        foreign_item = other.json()["payload"]["test_cases"][0]["item_id"]
+
+        response = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"item_ids": [foreign_item], "expected_revision": 1},
+        )
+        assert response.status_code == 422
+        assert "不属于该草稿" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_selection_rejected(db_session, app_client, seed_project, ai_overrides):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        fetched = await c.get(f"/api/v1/test-cases/drafts/{draft_id}")
+        first_id = fetched.json()["payload"]["test_cases"][0]["item_id"]
+        response = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"item_ids": [first_id, first_id], "expected_revision": 1},
+        )
+        assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_partial_selection_records_modified_decision(
+    db_session, app_client, seed_project, ai_overrides
+):
+    import json as _json
+
+    from sqlalchemy import select
+
+    from app.models.ai_decision import AIDecisionEvent
+
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        fetched = await c.get(f"/api/v1/test-cases/drafts/{draft_id}")
+        items = fetched.json()["payload"]["test_cases"]
+        selected = items[0]["item_id"]
+
+        await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"item_ids": [selected], "expected_revision": 1},
+        )
+
+        event = (
+            await db_session.execute(
+                select(AIDecisionEvent).where(
+                    AIDecisionEvent.subject_id == uuid.UUID(draft_id)
+                )
+            )
+        ).scalar_one()
+        assert event.decision == "modified"
+        note = _json.loads(event.note)
+        assert note["selected_item_ids"] == [selected]
+        assert len(note["unselected_item_ids"]) == len(items) - 1
+
+
+@pytest.mark.asyncio
+async def test_full_untouched_adoption_records_accepted(db_session, app_client, seed_project, ai_overrides):
+    from sqlalchemy import select
+
+    from app.models.ai_decision import AIDecisionEvent
+
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt", json={"expected_revision": 1})
+        event = (
+            await db_session.execute(
+                select(AIDecisionEvent).where(
+                    AIDecisionEvent.subject_id == uuid.UUID(draft_id)
+                )
+            )
+        ).scalar_one()
+        assert event.decision == "accepted"
+
+
+@pytest.mark.asyncio
+async def test_changed_source_requires_explicit_reconfirmation(
+    db_session, app_client, seed_project, seed_user, ai_overrides
+):
+    from app.models.work_item import WorkItem
+
+    work_item = WorkItem(
+        title="Moving source", project_id=seed_project.id, reporter_id=seed_user.id
+    )
+    db_session.add(work_item)
+    await db_session.commit()
+
+    async with await _client(app_client) as c:
+        r = await c.post(
+            "/api/v1/test-cases/drafts/generate",
+            json={"work_item_id": str(work_item.id), "test_type": "functional"},
+        )
+        assert r.status_code == 201
+        draft_id = r.json()["id"]
+
+        # The source changes after generation.
+        from app.work_items.commands import update_work_item as _update_cmd
+        from app.work_items.access import WorkItemPrincipal as _P
+        from app.work_items.schemas import WorkItemUpdate as _WIU
+
+        await _update_cmd(
+            db_session, _P(seed_user), work_item.id, _WIU(description="changed")
+        )
+        await db_session.commit()
+
+        silent = await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt")
+        assert silent.status_code == 409
+        assert "来源已发生变化" in silent.json()["detail"]
+
+        # Explicitly confirming the reviewed draft revision succeeds.
+        confirmed = await c.post(
+            f"/api/v1/test-cases/drafts/{draft_id}/adopt",
+            json={"expected_revision": 1},
+        )
+        assert confirmed.status_code == 200

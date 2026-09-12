@@ -578,7 +578,7 @@
     {
       "id": "D05",
       "title": "支持选择条目采纳与修改后采纳归因",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D04"
       ],

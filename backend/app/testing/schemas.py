@@ -102,10 +102,13 @@ class DraftEditRequest(BaseModel):
 
 
 class DraftAdoptRequest(BaseModel):
-    """Optional body for adopt: stable operation id and draft revision."""
+    """Optional body for adopt: selection, operation id, draft revision."""
 
     operation_id: str | None = Field(default=None, max_length=100)
     expected_revision: int | None = Field(default=None, ge=1)
+    # D05: adopt only these draft entries (stable item ids). None/omitted
+    # adopts the whole draft (legacy behavior).
+    item_ids: list[str] | None = Field(default=None, min_length=1)
 
 
 class DraftRejectRequest(BaseModel):

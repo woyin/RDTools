@@ -37,6 +37,7 @@ def _decision_request_hash(
     decision: str,
     feedback: str | None,
     expected_revision: int | None,
+    item_ids: list[str] | None = None,
 ) -> str:
     """Content hash of a decision request for receipt idempotency."""
     payload = json.dumps(
@@ -45,6 +46,7 @@ def _decision_request_hash(
             "decision": decision,
             "feedback": feedback or "",
             "expected_revision": expected_revision,
+            "item_ids": sorted(item_ids) if item_ids else None,
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -197,7 +199,10 @@ async def adopt_test_case_draft(
         draft_id,
         operation_id=decision.operation_id,
         expected_revision=decision.expected_revision,
-        request_hash=_decision_request_hash(draft_id, "adopt", None, decision.expected_revision),
+        request_hash=_decision_request_hash(
+            draft_id, "adopt", None, decision.expected_revision, decision.item_ids
+        ),
+        item_ids=decision.item_ids,
     )
 
 

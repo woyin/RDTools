@@ -10,6 +10,7 @@ source the caller cannot view can never reach the model prompt.
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 
 from fastapi import HTTPException, status
@@ -497,6 +498,76 @@ class TestCaseService:
         await self.db.refresh(draft)
         return draft
 
+    def _resolve_selected_items(
+        self, draft: TestCaseDraft, item_ids: list[str] | None
+    ) -> list[dict]:
+        """Resolve the adopt selection against the draft's current entries.
+
+        An explicit selection must be non-empty, duplicate-free, and fully
+        contained in this draft — never entries from another draft.
+        """
+        raw_cases = (
+            draft.payload.get("test_cases")
+            if isinstance(draft.payload, dict)
+            else None
+        )
+        if not isinstance(raw_cases, list) or not raw_cases:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="草稿载荷中没有可用的用例，请重新生成",
+            )
+        if item_ids is None:
+            return [item for item in raw_cases if isinstance(item, dict)]
+        if len(item_ids) != len(set(item_ids)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="采纳的条目 ID 存在重复",
+            )
+        by_id = {
+            str(item.get("item_id")): item
+            for item in raw_cases
+            if isinstance(item, dict) and item.get("item_id")
+        }
+        missing = [item_id for item_id in item_ids if item_id not in by_id]
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="选中条目不属于该草稿",
+            )
+        return [by_id[item_id] for item_id in item_ids]
+
+    async def _ensure_source_reconfirmed(
+        self,
+        draft: TestCaseDraft,
+        expected_revision: int | None,
+    ) -> None:
+        """A changed source requires the reviewer to confirm what they saw.
+
+        When the source record's revision has moved on since generation, the
+        caller must send the draft revision they actually reviewed
+        (``expected_revision``) — silently adopting against a changed source
+        is rejected.
+        """
+        if expected_revision is not None or draft.source_revision is None:
+            return
+        source_revision_now: int | None = None
+        if draft.work_item_id is not None:
+            work_item = await self.db.get(WorkItem, draft.work_item_id)
+            if work_item is not None:
+                source_revision_now = work_item.revision
+        elif draft.requirement_id is not None:
+            requirement = await self.db.get(Requirement, draft.requirement_id)
+            if requirement is not None:
+                source_revision_now = getattr(requirement, "revision", None)
+        if (
+            source_revision_now is not None
+            and source_revision_now != draft.source_revision
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="来源已发生变化，请复核当前草稿版本后携带版本号重试",
+            )
+
     async def adopt_draft(
         self,
         principal: WorkItemPrincipal,
@@ -505,6 +576,7 @@ class TestCaseService:
         operation_id: str | None = None,
         expected_revision: int | None = None,
         request_hash: str | None = None,
+        item_ids: list[str] | None = None,
     ) -> DraftAdoptResponse:
         draft = await self.get_draft(principal, draft_id)
         await ensure_project_permission(
@@ -523,12 +595,12 @@ class TestCaseService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="草稿已被处理，不能重复采纳或拒绝",
             )
-        raw_cases = draft.payload.get("test_cases") if isinstance(draft.payload, dict) else None
-        if not isinstance(raw_cases, list) or not raw_cases:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="草稿载荷中没有可用的用例，请重新生成",
-            )
+        selected_items = self._resolve_selected_items(draft, item_ids)
+        await self._ensure_source_reconfirmed(draft, expected_revision)
+        was_edited = draft.revision > 1
+        selection_reduced = item_ids is not None and len(item_ids) < len(
+            draft.payload.get("test_cases") or []
+        )
         draft = await self._claim_undecided_draft(
             draft_id,
             accept=True,
@@ -537,7 +609,7 @@ class TestCaseService:
         )
         created = [
             tc
-            for index, item in enumerate(raw_cases)
+            for item in selected_items
             if (tc := self._adopt_test_case(draft, item)) is not None
         ]
         if not created:
@@ -556,12 +628,38 @@ class TestCaseService:
             created_case_ids=[str(tc.id) for tc in created],
         )
         self.db.add(receipt)
+        all_item_ids = [
+            str(item.get("item_id"))
+            for item in (draft.payload.get("test_cases") or [])
+            if isinstance(item, dict) and item.get("item_id")
+        ]
+        selected_set = {
+            str(item.get("item_id"))
+            for item in selected_items
+            if isinstance(item, dict) and item.get("item_id")
+        }
+        modified = was_edited or selection_reduced
         await record_decision(
             self.db,
             subject_type="test_case_draft",
             subject_id=draft_id,
-            decision=AIDecisionType.accepted.value,
+            decision=(
+                AIDecisionType.modified.value
+                if modified
+                else AIDecisionType.accepted.value
+            ),
             user_id=principal.user.id,
+            note=json.dumps(
+                {
+                    "selected_item_ids": sorted(selected_set),
+                    "unselected_item_ids": sorted(
+                        set(all_item_ids) - selected_set
+                    ),
+                },
+                ensure_ascii=False,
+            )
+            if item_ids is not None
+            else None,
         )
         await self.db.flush()
         await self.db.refresh(draft)

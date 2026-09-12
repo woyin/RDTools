@@ -7824,11 +7824,13 @@ export interface components {
         };
         /**
          * DraftAdoptRequest
-         * @description Optional body for adopt: stable operation id and draft revision.
+         * @description Optional body for adopt: selection, operation id, draft revision.
          */
         DraftAdoptRequest: {
             /** Expected Revision */
             expected_revision?: number | null;
+            /** Item Ids */
+            item_ids?: string[] | null;
             /** Operation Id */
             operation_id?: string | null;
         };
