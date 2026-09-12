@@ -294,7 +294,7 @@
 
 ### A23 修正仓库页虚构成功与代码回退
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** frontend/src/pages/Repositories/{index.jsx,CreateRepoModal.jsx,RepoDetail.jsx,mock.ts}；对应页面测试（新）。
 - **实施内容：** 移除仓库创建失败时追加本地假记录、读取失败时展示示例代码；区分空仓库/空目录/请求失败；保留表单便于重试。

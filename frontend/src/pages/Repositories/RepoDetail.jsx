@@ -1,3 +1,4 @@
+import React from 'react';
 import { ArrowLeft, Code2, File, Folder, GitBranch, GitCommit } from 'lucide-react';
 
 function CodeViewer({ content, title }) {

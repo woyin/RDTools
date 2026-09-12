@@ -406,7 +406,7 @@
     {
       "id": "A23",
       "title": "修正仓库页虚构成功与代码回退",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

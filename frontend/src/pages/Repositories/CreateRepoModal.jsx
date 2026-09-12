@@ -1,6 +1,7 @@
+import React from 'react';
 import { X } from 'lucide-react';
 
-export default function CreateRepoModal({ projects, newRepo, setNewRepo, onClose, onSubmit }) {
+export default function CreateRepoModal({ projects, newRepo, setNewRepo, error, submitting, onClose, onSubmit }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
@@ -11,6 +12,11 @@ export default function CreateRepoModal({ projects, newRepo, setNewRepo, onClose
           </button>
         </div>
         <form onSubmit={onSubmit} className="space-y-4">
+          {error && (
+            <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700" data-testid="repo-create-error">
+              {error}
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">仓库名称</label>
             <input
@@ -73,8 +79,8 @@ export default function CreateRepoModal({ projects, newRepo, setNewRepo, onClose
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
               取消
             </button>
-            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
-              添加
+            <button type="submit" disabled={submitting} data-testid="repo-create-submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50">
+              {submitting ? '提交中…' : '添加'}
             </button>
           </div>
         </form>

@@ -1,32 +1,43 @@
+import React from 'react';
 import { useState, useEffect } from 'react';
-import { GitBranch, Code2, ExternalLink, Plus } from 'lucide-react';
+import { AlertCircle, GitBranch, Code2, ExternalLink, Plus } from 'lucide-react';
 import { reposApi, projectsApi } from '../../api/client';
-import { mockProjects, mockRepos, mockTree, mockTreeSrc, mockCommits, mockBlobContent } from './mock';
 import RepoDetail from './RepoDetail';
 import CreateRepoModal from './CreateRepoModal';
 
 export default function Repositories() {
-  const [repos, setRepos] = useState(mockRepos);
-  const [projects, setProjects] = useState(mockProjects);
+  const [repos, setRepos] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [selectedRepo, setSelectedRepo] = useState(null);
   const [activeTab, setActiveTab] = useState('files');
   const [currentPath, setCurrentPath] = useState('');
-  const [treeData, setTreeData] = useState(mockTree);
-  const [commits, setCommits] = useState(mockCommits);
+  const [treeData, setTreeData] = useState([]);
+  const [commits, setCommits] = useState([]);
   const [blobContent, setBlobContent] = useState(null);
+  const [treeError, setTreeError] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [reposState, setReposState] = useState('loading'); // 'loading' | 'ready' | 'error'
   const [newRepo, setNewRepo] = useState({ name: '', url: '', description: '', project_id: '', default_branch: 'main' });
 
   useEffect(() => {
     const load = async () => {
       try {
         const res = await projectsApi.list();
-        if (res.data?.length) setProjects(res.data);
-      } catch { /* keep mock projects */ }
+        setProjects(res.data || []);
+        setReposState('ready');
+      } catch {
+        setProjects([]);
+      }
       try {
         const res = await reposApi.list();
-        if (res.data?.length) setRepos(res.data);
-      } catch { /* keep mock repositories */ }
+        setRepos(res.data || []);
+        setReposState('ready');
+      } catch {
+        setRepos([]);
+        setReposState('error');
+      }
     };
     load();
   }, []);
@@ -36,19 +47,21 @@ export default function Repositories() {
     setActiveTab('files');
     setCurrentPath('');
     setBlobContent(null);
+    setTreeError(false);
     try {
       const res = await reposApi.getTree(repo.id, repo.default_branch, '');
-      if (res.data?.length) setTreeData(res.data);
-      else setTreeData(mockTree);
+      setTreeData(res.data || []);
+      setTreeError(false);
     } catch {
-      setTreeData(mockTree);
+      // 读取失败不展示示例代码：空树 + 显式错误，可重试。
+      setTreeData([]);
+      setTreeError(true);
     }
     try {
       const res = await reposApi.getCommits(repo.id, repo.default_branch, '', 20);
-      if (res.data?.length) setCommits(res.data);
-      else setCommits(mockCommits);
+      setCommits(res.data || []);
     } catch {
-      setCommits(mockCommits);
+      setCommits([]);
     }
   };
 
@@ -59,17 +72,20 @@ export default function Repositories() {
       setBlobContent(null);
       try {
         const res = await reposApi.getTree(selectedRepo.id, selectedRepo.default_branch, newPath);
-        if (res.data?.length) setTreeData(res.data);
-        else setTreeData(newPath === 'src' ? mockTreeSrc : mockTree);
+        setTreeData(res.data || []);
+        setTreeError(res.data?.length ? false : true);
       } catch {
-        setTreeData(newPath === 'src' ? mockTreeSrc : mockTree);
+        setTreeData([]);
+        setTreeError(true);
       }
     } else {
       try {
         const res = await reposApi.getBlob(selectedRepo.id, selectedRepo.default_branch, item.path);
-        setBlobContent(res.data?.content || mockBlobContent);
+        setBlobContent(res.data?.content ?? null);
       } catch {
-        setBlobContent(mockBlobContent);
+        // 读取失败不展示假源码。
+        setBlobContent(null);
+        setTreeError(true);
       }
     }
   };
@@ -79,43 +95,57 @@ export default function Repositories() {
     setBlobContent(null);
     try {
       const res = await reposApi.getTree(selectedRepo.id, selectedRepo.default_branch, targetPath);
-      if (res.data?.length) setTreeData(res.data);
-      else setTreeData(targetPath === 'src' ? mockTreeSrc : mockTree);
+      setTreeData(res.data || []);
+      setTreeError(res.data?.length ? false : true);
     } catch {
-      setTreeData(targetPath === 'src' ? mockTreeSrc : mockTree);
+      setTreeData([]);
+      setTreeError(true);
     }
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    setCreating(true);
+    setCreateError('');
     try {
       const res = await reposApi.create(newRepo);
+      // Only the backend receipt (with a real ID) enters the list.
       setRepos([res.data, ...repos]);
+      setShowModal(false);
+      setNewRepo({ name: '', url: '', description: '', project_id: '', default_branch: 'main' });
     } catch {
-      const mock = { ...newRepo, id: Date.now(), project_id: Number(newRepo.project_id) };
-      setRepos([mock, ...repos]);
+      // 创建失败：不追加本地假记录，保留表单供修正后重试。
+      setCreateError('创建仓库失败，请检查配置后重试');
+    } finally {
+      setCreating(false);
     }
-    setShowModal(false);
-    setNewRepo({ name: '', url: '', description: '', project_id: '', default_branch: 'main' });
   };
 
   const pathParts = currentPath ? currentPath.split('/') : [];
 
   if (selectedRepo) {
     return (
-      <RepoDetail
-        repo={selectedRepo}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        pathParts={pathParts}
-        treeData={treeData}
-        commits={commits}
-        blobContent={blobContent}
-        onBack={() => { setSelectedRepo(null); setBlobContent(null); setCurrentPath(''); }}
-        onNavigateTree={navigateTree}
-        onNavigateBreadcrumb={navigateBreadcrumb}
-        onBackToDir={() => setBlobContent(null)}
-      />
+      <div>
+        {treeError && (
+          <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" data-testid="repo-tree-error">
+            <AlertCircle className="w-4 h-4" />
+            仓库内容加载失败，未显示任何文件
+          </div>
+        )}
+        <RepoDetail
+          repo={selectedRepo}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          pathParts={pathParts}
+          treeData={treeData}
+          commits={commits}
+          blobContent={blobContent}
+          onBack={() => { setSelectedRepo(null); setBlobContent(null); setCurrentPath(''); }}
+          onNavigateTree={navigateTree}
+          onNavigateBreadcrumb={navigateBreadcrumb}
+          onBackToDir={() => setBlobContent(null)}
+        />
+      </div>
     );
   }
 
@@ -134,6 +164,13 @@ export default function Repositories() {
           添加仓库
         </button>
       </div>
+
+      {reposState === 'error' && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" data-testid="repos-load-error">
+          <AlertCircle className="w-4 h-4" />
+          仓库列表加载失败
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {repos.map((repo) => (
@@ -171,12 +208,18 @@ export default function Repositories() {
         ))}
       </div>
 
+      {reposState === 'ready' && repos.length === 0 && (
+        <div className="text-center py-12 text-gray-400 text-sm">暂无仓库</div>
+      )}
+
       {showModal && (
         <CreateRepoModal
           projects={projects}
           newRepo={newRepo}
           setNewRepo={setNewRepo}
-          onClose={() => setShowModal(false)}
+          error={createError}
+          submitting={creating}
+          onClose={() => { setShowModal(false); setCreateError(''); }}
           onSubmit={handleCreate}
         />
       )}
