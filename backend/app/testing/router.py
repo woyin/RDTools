@@ -18,6 +18,7 @@ from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
 from app.testing.schemas import (
     DraftAdoptRequest,
+    DraftEditRequest,
     DraftAdoptResponse,
     DraftRejectRequest,
     TestCaseCreate,
@@ -153,6 +154,32 @@ async def list_test_case_drafts(
         pending_only=pending_only,
         skip=skip,
         limit=limit,
+    )
+
+
+@router.get("/drafts/{draft_id}", response_model=TestCaseDraftResponse)
+async def get_test_case_draft(
+    draft_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    service: TestCaseService = Depends(get_test_case_service),
+):
+    """Single-draft read; visibility matches the list endpoint exactly."""
+    return await service.get_draft(
+        WorkItemPrincipal.from_request(current_user), draft_id
+    )
+
+
+@router.put("/drafts/{draft_id}", response_model=TestCaseDraftResponse)
+async def edit_test_case_draft(
+    draft_id: uuid.UUID,
+    data: DraftEditRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    service: TestCaseService = Depends(get_test_case_service),
+):
+    return await service.edit_draft(
+        WorkItemPrincipal.from_request(current_user), draft_id, data
     )
 
 

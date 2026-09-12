@@ -4697,6 +4697,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/test-cases/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Test Case Draft
+         * @description Single-draft read; visibility matches the list endpoint exactly.
+         */
+        get: operations["get_test_case_draft_api_v1_test_cases_drafts__draft_id__get"];
+        /** Edit Test Case Draft */
+        put: operations["edit_test_case_draft_api_v1_test_cases_drafts__draft_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/test-cases/drafts/{draft_id}/adopt": {
         parameters: {
             query?: never;
@@ -7827,6 +7848,30 @@ export interface components {
              * @default false
              */
             replayed: boolean;
+        };
+        /**
+         * DraftEditItem
+         * @description One normalized entry of an edited draft.
+         */
+        DraftEditItem: {
+            /** Expected Result */
+            expected_result?: string | null;
+            /** Item Id */
+            item_id?: string | null;
+            /** Steps */
+            steps?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * DraftEditRequest
+         * @description Full replacement of a pending draft's entries at a known revision.
+         */
+        DraftEditRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Items */
+            items: components["schemas"]["DraftEditItem"][];
         };
         /** DraftRejectRequest */
         DraftRejectRequest: {
@@ -23562,6 +23607,72 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_test_case_draft_api_v1_test_cases_drafts__draft_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCaseDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_test_case_draft_api_v1_test_cases_drafts__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

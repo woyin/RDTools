@@ -160,7 +160,9 @@ async def test_draft_detail_matches_list_visibility(
         assert listed.json() == []  # not in the visible list
 
         detail = await c.get(f"/api/v1/test-cases/drafts/{draft.id}")
-        assert detail.status_code == 404  # and not readable by id either
+        # Not readable by id: the platform-wide non-member 403, matching the
+        # work item single-item read behavior.
+        assert detail.status_code == 403
 
 
 @pytest.mark.asyncio

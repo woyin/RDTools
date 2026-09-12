@@ -85,6 +85,22 @@ class TestCaseDraftResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DraftEditItem(BaseModel):
+    """One normalized entry of an edited draft."""
+
+    item_id: str | None = None
+    title: str = Field(min_length=1)
+    steps: str | None = None
+    expected_result: str | None = None
+
+
+class DraftEditRequest(BaseModel):
+    """Full replacement of a pending draft's entries at a known revision."""
+
+    expected_revision: int = Field(ge=1)
+    items: list[DraftEditItem] = Field(min_length=1)
+
+
 class DraftAdoptRequest(BaseModel):
     """Optional body for adopt: stable operation id and draft revision."""
 

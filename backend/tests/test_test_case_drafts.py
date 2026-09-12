@@ -418,3 +418,103 @@ async def test_ledger_failure_rolls_back_entire_adoption(
         await db_session.execute(select(TestCase).where(TestCase.project_id == seed_project.id))
     ).scalars().all()
     assert cases == []
+
+
+# --- D04: persisted draft edits ----------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_edit_persists_and_keeps_stable_item_ids(
+    db_session, app_client, seed_project, ai_overrides
+):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        fetched = await c.get("/api/v1/test-cases/drafts")
+        draft = next(d for d in fetched.json() if d["id"] == draft_id)
+        original_item_id = draft["payload"]["test_cases"][0]["item_id"]
+
+        edited = await c.put(
+            f"/api/v1/test-cases/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "items": [
+                    {
+                        "item_id": original_item_id,
+                        "title": "登录-正常流程（编辑后）",
+                        "steps": "1. 打开应用",
+                        "expected_result": "进入首页",
+                    },
+                    {"title": "全新条目"},
+                ],
+            },
+        )
+        assert edited.status_code == 200, edited.text
+        payload = edited.json()["payload"]["test_cases"]
+        assert payload[0]["item_id"] == original_item_id  # stable id kept
+        assert payload[0]["title"] == "登录-正常流程（编辑后）"
+        assert payload[1]["item_id"] not in (None, original_item_id)
+        assert edited.json()["revision"] == 2
+
+        # Edits survive a fresh read.
+        reread = await c.get("/api/v1/test-cases/drafts")
+        reread_draft = next(d for d in reread.json() if d["id"] == draft_id)
+        assert reread_draft["payload"]["test_cases"][0]["title"] == "登录-正常流程（编辑后）"
+
+        # original_payload still reflects the first generation.
+        from sqlalchemy import select
+
+        from app.models.test_case_draft import TestCaseDraft
+
+        row = (
+            await db_session.execute(
+                select(TestCaseDraft).where(TestCaseDraft.id == uuid.UUID(draft_id))
+            )
+        ).scalar_one()
+        assert "登录-正常流程" == row.original_payload["test_cases"][0]["title"]
+
+
+@pytest.mark.asyncio
+async def test_stale_edit_returns_409(db_session, app_client, seed_project, ai_overrides):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        stale = await c.put(
+            f"/api/v1/test-cases/drafts/{draft_id}",
+            json={"expected_revision": 99, "items": [{"title": "late"}]},
+        )
+        assert stale.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_decided_draft_cannot_be_edited(db_session, app_client, seed_project, ai_overrides):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        adopted = await c.post(f"/api/v1/test-cases/drafts/{draft_id}/adopt")
+        assert adopted.status_code == 200
+        edit = await c.put(
+            f"/api/v1/test-cases/drafts/{draft_id}",
+            json={"expected_revision": 1, "items": [{"title": "overwrite"}]},
+        )
+        assert edit.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_invalid_entries_reported_not_dropped(
+    db_session, app_client, seed_project, ai_overrides
+):
+    async with await _client(app_client) as c:
+        draft_id = await _generate_draft_id(c, str(seed_project.id))
+        bad = await c.put(
+            f"/api/v1/test-cases/drafts/{draft_id}",
+            json={"expected_revision": 1, "items": [{"title": "   "}]},
+        )
+        assert bad.status_code == 422
+
+        foreign_ref = await c.put(
+            f"/api/v1/test-cases/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "items": [{"item_id": "no-such-entry", "title": "x"}],
+            },
+        )
+        assert foreign_ref.status_code == 422
+        assert "不属于该草稿" in foreign_ref.json()["detail"]

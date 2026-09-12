@@ -32,6 +32,7 @@ from app.models.user import UserRole
 from app.models.work_item import WorkItem
 from app.testing.schemas import (
     DraftAdoptResponse,
+    DraftEditRequest,
     TestCaseCreate,
     TestCaseUpdate,
 )
@@ -404,6 +405,97 @@ class TestCaseService:
             status_code=status.HTTP_409_CONFLICT,
             detail="草稿已被其他人更新，请刷新后重试",
         )
+
+    async def edit_draft(
+        self,
+        principal: WorkItemPrincipal,
+        draft_id: uuid.UUID,
+        data: DraftEditRequest,
+    ) -> TestCaseDraft:
+        """Replace a pending draft's entries at an explicit revision.
+
+        Existing entries keep their stable item_id; new entries get fresh
+        ids. ``original_payload`` is never touched — it always reflects the
+        first generation. Decided drafts are immutable; regenerate instead.
+        """
+        from fastapi import HTTPException as _HTTPException
+
+        draft = await self.get_draft(principal, draft_id)
+        await ensure_project_permission(
+            self.db,
+            principal.user,
+            draft.project_id,
+            PermissionResource.testing,
+            PermissionAction.edit,
+        )
+        if draft.accepted is not None:
+            raise _HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="草稿已被处理，不能修改；请重新生成",
+            )
+
+        existing_ids = set()
+        if isinstance(draft.payload, dict):
+            for item in draft.payload.get("test_cases") or []:
+                if isinstance(item, dict) and item.get("item_id"):
+                    existing_ids.add(str(item["item_id"]))
+
+        normalized: list[dict] = []
+        for index, entry in enumerate(data.items):
+            if not entry.title.strip():
+                raise _HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"第 {index + 1} 条缺少有效标题",
+                )
+            item_id = entry.item_id
+            if item_id is not None and item_id in existing_ids:
+                existing_ids.discard(item_id)  # no duplicate ids in one draft
+            elif item_id is not None:
+                raise _HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"第 {index + 1} 条引用了不属于该草稿的条目 ID",
+                )
+            else:
+                item_id = uuid.uuid4().hex
+            normalized.append(
+                {
+                    "item_id": item_id,
+                    "title": entry.title.strip(),
+                    "steps": entry.steps,
+                    "expected_result": entry.expected_result,
+                }
+            )
+
+        from sqlalchemy import update as _update
+
+        result = await self.db.execute(
+            _update(TestCaseDraft)
+            .where(
+                TestCaseDraft.id == draft_id,
+                TestCaseDraft.revision == data.expected_revision,
+                TestCaseDraft.accepted.is_(None),
+            )
+            .values(
+                payload={"test_cases": normalized},
+                revision=TestCaseDraft.revision + 1,
+            )
+            .returning(TestCaseDraft.id)
+        )
+        if result.scalar_one_or_none() is None:
+            current = await self.db.get(TestCaseDraft, draft_id)
+            if current is None:
+                raise not_found_error("用例草稿")
+            if current.accepted is not None:
+                raise _HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="草稿已被处理，不能修改；请重新生成",
+                )
+            raise _HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="草稿已被其他人更新，请刷新后重试",
+            )
+        await self.db.refresh(draft)
+        return draft
 
     async def adopt_draft(
         self,

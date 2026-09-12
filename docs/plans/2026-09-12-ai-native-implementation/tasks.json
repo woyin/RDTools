@@ -559,7 +559,7 @@
     {
       "id": "D04",
       "title": "允许持久化编辑测试草稿",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D02",
         "D03"

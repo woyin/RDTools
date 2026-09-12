@@ -47,7 +47,7 @@
 
 ### D04 允许持久化编辑测试草稿
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D02](02-ai-drafts.md#D02)、[D03](02-ai-drafts.md#D03)。
 - **修改范围：** backend/app/testing/{schemas,service,router}.py；相关草稿测试。
 - **实施内容：** 新增编辑用例和 HTTP 路径，使用 expected_revision；规范化条目字段，保留稳定条目 ID 与 original_payload；已决策草稿不可修改，重新生成产生新草稿。
