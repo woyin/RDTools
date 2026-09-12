@@ -257,7 +257,7 @@
     {
       "id": "A15",
       "title": "让自动化使用受治理事项操作",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A09"
       ],

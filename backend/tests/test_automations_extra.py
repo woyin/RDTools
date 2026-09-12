@@ -469,3 +469,156 @@ async def test_generate_summary_fallback_notification(db_session, seed_project):
     rule = _make_rule(seed_project.id, action="generate_ai_summary", action_config=None)
     result = await _generate_summary(db_session, rule, "evt")
     assert result == "已创建摘要通知"
+
+
+# --- A15: automations use governed work item operations -----------------------
+
+
+async def _seed_status_rule(db_session, seed_project, *, entity_id, to_status):
+    from app.models.automation import AutomationAction, AutomationRule
+
+    rule = AutomationRule(
+        project_id=seed_project.id,
+        name=f"move item {uuid.uuid4().hex[:4]}",
+        trigger="manual",
+        action=AutomationAction.update_status.value,
+        action_config=json.dumps({
+            "entity_type": "work_item",
+            "entity_id": str(entity_id),
+            "status": to_status,
+        }),
+        is_active=True,
+    )
+    db_session.add(rule)
+    await db_session.flush()
+    return rule
+
+
+async def _work_item(db_session, seed_user, seed_project, *, status):
+    from app.models.work_item import WorkItem
+
+    item = WorkItem(
+        title=f"Auto target {uuid.uuid4().hex[:6]}",
+        project_id=seed_project.id,
+        reporter_id=seed_user.id,
+        status=status,
+    )
+    db_session.add(item)
+    await db_session.flush()
+    return item
+
+
+@pytest.mark.asyncio
+async def test_automation_work_item_transition_via_use_case(
+    db_session, seed_user, seed_project
+):
+    """合规流转成功，且经共享用例（审计 entrypoint=automation、revision+1）。"""
+    import json as _json
+
+    from app.automations.service import trigger_automations
+    from app.models.audit_log import AuditLog
+
+    item = await _work_item(db_session, seed_user, seed_project, status="needs_triage")
+    await _seed_status_rule(db_session, seed_project, entity_id=item.id, to_status="needs_review")
+
+    runs = await trigger_automations(
+        db_session, seed_project.id, "manual", "{}"
+    )
+    assert runs[0].status == "success"
+    await db_session.refresh(item)
+    assert item.status == "needs_review"
+    assert item.revision == 2
+
+    entry = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "work_item.status_change",
+                AuditLog.entity_id == str(item.id),
+            )
+        )
+    ).scalar_one()
+    assert entry.actor_type == "system"
+    assert _json.loads(entry.changes)["entrypoint"] == "automation"
+
+
+@pytest.mark.asyncio
+async def test_automation_cannot_bypass_workflow(db_session, seed_user, seed_project):
+    """非法流转不伪装成功：run 标 skipped（result 给出原因），状态不变。"""
+    from app.automations.service import trigger_automations
+
+    item = await _work_item(db_session, seed_user, seed_project, status="closed")
+    await _seed_status_rule(db_session, seed_project, entity_id=item.id, to_status="in_progress")
+
+    runs = await trigger_automations(
+        db_session, seed_project.id, "manual", "{}"
+    )
+    await db_session.refresh(item)
+    assert item.status == "closed"
+    # 业务拒绝可见：run 失败并携带原因，不伪装成功。
+    assert runs[0].status == "failed"
+    assert "失败" in runs[0].result
+
+
+@pytest.mark.asyncio
+async def test_automation_cannot_touch_other_project_item(
+    db_session, seed_user, seed_project
+):
+    from app.automations.service import trigger_automations
+    from app.models.project import Project
+
+    foreign_project = Project(
+        name=f"Auto-F-{uuid.uuid4().hex[:6]}",
+        key=f"AF{uuid.uuid4().hex[:5].upper()}",
+        owner_id=seed_user.id,
+    )
+    db_session.add(foreign_project)
+    await db_session.flush()
+    item = await _work_item(db_session, seed_user, foreign_project, status="needs_triage")
+    await _seed_status_rule(db_session, seed_project, entity_id=item.id, to_status="needs_review")
+
+    runs = await trigger_automations(
+        db_session, seed_project.id, "manual", "{}"
+    )
+    await db_session.refresh(item)
+    assert item.status == "needs_triage"  # 跨项目事项不被触碰
+    assert runs[0].status == "skipped"
+
+
+@pytest.mark.asyncio
+async def test_recursive_trigger_is_suppressed(db_session, seed_user, seed_project, monkeypatch):
+    """同 (project, trigger) 的递归触发被阻止，避免无限循环。"""
+    from app.automations.service import trigger_automations
+
+    call_count = {"n": 0}
+
+    import app.automations.service as automations_mod
+
+    async def counting_execute(db, rule, payload, actor_id):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            # The first rule's action re-fires the same trigger recursively.
+            await trigger_automations(
+                db, seed_project.id, "manual", "{}"
+            )
+        return "done"
+
+    monkeypatch.setattr(automations_mod, "_execute_action", counting_execute)
+
+    from app.models.automation import AutomationAction, AutomationRule
+
+    for _ in range(2):
+        db_session.add(AutomationRule(
+            project_id=seed_project.id,
+            name=f"rule {uuid.uuid4().hex[:4]}",
+            trigger="manual",
+            action=AutomationAction.notify_owner.value,
+            is_active=True,
+        ))
+    await db_session.flush()
+
+    runs = await trigger_automations(
+        db_session, seed_project.id, "manual", "{}"
+    )
+    # The recursive re-entry was suppressed: only the 2 top-level rules ran.
+    assert call_count["n"] == 2
+    assert len(runs) == 2

@@ -1,5 +1,6 @@
 """Automation trigger service."""
 
+import contextvars
 import json
 import uuid
 from datetime import UTC, datetime
@@ -16,10 +17,31 @@ from app.models.project import Project
 from app.models.release import Release
 from app.models.requirement import Requirement
 from app.models.test_run import TestRun
+from app.models.work_item import WorkItem
 from app.notifications.service import create_notification
 from app.core.observability.logging import get_logger
+from app.work_items.status import (
+    WorkItemStatusConflict,
+    WorkItemStatusRejected,
+    change_work_item_status,
+)
 
 logger = get_logger("app.automations.service")
+
+
+class _SystemActor:
+    """Identity for automation-driven transitions (no human user)."""
+
+    id: uuid.UUID | None = None
+    actor_type: str = "system"
+
+
+# Re-entrancy guard: an automation action itself fires domain events; this
+# stops an event from recursively re-triggering the same (project, trigger)
+# pair within one in-flight execution chain.
+_active_triggers: contextvars.ContextVar[frozenset[tuple[uuid.UUID, str]]] = (
+    contextvars.ContextVar("automation_active_triggers", default=frozenset())
+)
 
 
 STATUS_TARGETS: dict[str, tuple[type[Any], set[str]]] = {
@@ -72,20 +94,50 @@ async def trigger_automations(
             "rule_count": len(rules),
         },
     )
-    for rule in rules:
-        action_result = await _execute_action(db, rule, event_payload, actor_id)
-        run = AutomationRun(
-            rule_id=rule.id,
-            status=AutomationRunStatus.success.value if action_result else AutomationRunStatus.skipped.value,
-            event_payload=event_payload,
-            result=action_result or f"已跳过：{rule.name}",
-            executed_at=datetime.now(UTC),
+    active = _active_triggers.get()
+    trigger_key = (project_id, trigger)
+    if trigger_key in active:
+        logger.info(
+            "Skipping recursive automation trigger: project=%s trigger=%s",
+            project_id,
+            trigger,
+            extra={"project_id": str(project_id), "trigger": trigger},
         )
-        db.add(run)
-        runs.append(run)
-    if runs:
-        await db.flush()
-    return runs
+        return runs
+    token = _active_triggers.set(active | {trigger_key})
+    try:
+        for rule in rules:
+            try:
+                action_result = await _execute_action(db, rule, event_payload, actor_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("automation rule %s failed", rule.id)
+                runs.append(AutomationRun(
+                    rule_id=rule.id,
+                    status=AutomationRunStatus.failed.value,
+                    event_payload=event_payload,
+                    result=f"执行失败：{exc}",
+                    executed_at=datetime.now(UTC),
+                ))
+                continue
+            if action_result is not None and action_result.startswith("失败："):
+                # A business rejection is a visible failure, never success.
+                run_status = AutomationRunStatus.failed.value
+            elif action_result:
+                run_status = AutomationRunStatus.success.value
+            else:
+                run_status = AutomationRunStatus.skipped.value
+            runs.append(AutomationRun(
+                rule_id=rule.id,
+                status=run_status,
+                event_payload=event_payload,
+                result=action_result or f"已跳过：{rule.name}",
+                executed_at=datetime.now(UTC),
+            ))
+        if runs:
+            await db.flush()
+        return runs
+    finally:
+        _active_triggers.reset(token)
 
 
 async def _create_issue_action(
@@ -197,6 +249,38 @@ async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
         return None
 
     entity_type = str(config.get("entity_type") or "")
+    if entity_type == "work_item":
+        # Work items never bypass the governed use case: workflow rules and
+        # the version CAS apply to automations exactly like Web/MCP.
+        raw_status = str(config.get("status") or config.get("to_status") or "")
+        try:
+            item_id = uuid.UUID(str(config.get("entity_id")))
+        except ValueError:
+            return None
+        if not raw_status:
+            return None
+        status = raw_status
+        item = await db.get(WorkItem, item_id)
+        if not item or item.project_id != rule.project_id:
+            return None
+        old_status = item.status
+        try:
+            updated = await change_work_item_status(
+                db,
+                _SystemActor(),
+                item_id,
+                status,
+                work_item=item,
+                check_permission=False,
+                entrypoint="automation",
+                actor_type="system",
+            )
+        except WorkItemStatusRejected as exc:
+            return f"失败：{exc}"
+        except WorkItemStatusConflict:
+            return "失败：事项已被其他人更新"
+        return f"已更新 work_item 状态：{old_status}->{updated.status}"
+
     target = STATUS_TARGETS.get(entity_type)
     if not target:
         return None
