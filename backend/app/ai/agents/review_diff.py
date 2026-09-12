@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 
 from app.ai.agents.change_snapshot import capture_change_snapshot
-from app.ai.agents.code_tools import _resolve_project_workspace, _git
+from app.ai.agents.code_tools import _resolve_project_workspace
 from app.ai.agents.findings import (
     FINDINGS_SCHEMA_INSTRUCTIONS,
     Finding,
@@ -48,9 +48,7 @@ async def run_independent_review(
     # root — committed, staged, unstaged and untracked files alike. Display
     # text may be truncated per file, but the manifest carries full-content
     # digests.
-    _rc, root_out, _ = await _git(["rev-list", "--max-parents=0", "HEAD"], cwd=str(workspace))
-    base_rev = root_out.strip().splitlines()[0] if _rc == 0 and root_out.strip() else "HEAD"
-    snapshot = await capture_change_snapshot(str(workspace), base_rev)
+    snapshot = await capture_change_snapshot(str(workspace))
 
     if not snapshot.files:
         # No changes to review — return empty list, open_pr handles the

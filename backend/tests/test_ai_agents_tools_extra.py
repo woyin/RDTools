@@ -506,13 +506,40 @@ def _review_git_handler(diff_out: str, status_out: str = " M a.py\n"):
     return handler
 
 
+def _patch_snapshot(monkeypatch, files):
+    """Stub the P01 snapshot seam for review tests."""
+    from app.ai.agents import change_snapshot as cs
+
+    async def fake_capture(workspace, base_revision=None, **kwargs):
+        return cs.ChangeSnapshot(
+            base_revision=base_revision,
+            head_revision="head",
+            files=[
+                cs.SnapshotFile(
+                    path=f.path, change=f.change, binary=False,
+                    sha256="d" * 64, display_text=f.display,
+                )
+                for f in files
+            ],
+        )
+
+    monkeypatch.setattr(review_mod, "capture_change_snapshot", fake_capture)
+
+
+class _SnapFile:
+    def __init__(self, path, change, display):
+        self.path = path
+        self.change = change
+        self.display = display
+
+
 @pytest.mark.asyncio
 async def test_review_empty_diff_returns_empty(svc, monkeypatch):
     async def _fake_resolve(s, pid):
         return Path("/tmp/ws-review")
 
     monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
-    _patch_git(monkeypatch, review_mod, _review_git_handler("   \n"))
+    _patch_snapshot(monkeypatch, [])
 
     findings = await review_mod.run_independent_review(
         svc, project_id=PID, title="t"
@@ -526,7 +553,7 @@ async def test_review_without_provider_fails_open(monkeypatch):
         return Path("/tmp/ws-review2")
 
     monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
-    _patch_git(monkeypatch, review_mod, _review_git_handler("+change"))
+    _patch_snapshot(monkeypatch, [_SnapFile("a.py", "modified", "+change")])
 
     svc_no_provider = SimpleNamespace()  # no .provider attribute at all
     findings = await review_mod.run_independent_review(
@@ -543,7 +570,7 @@ async def test_review_llm_failure_fails_open(svc, monkeypatch):
         return Path("/tmp/ws-review3")
 
     monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
-    _patch_git(monkeypatch, review_mod, _review_git_handler("+change"))
+    _patch_snapshot(monkeypatch, [_SnapFile("a.py", "modified", "+change")])
 
     class _ExplodingProvider(AIProvider):
         async def chat_completion(self, messages, **kwargs) -> str:
@@ -566,11 +593,10 @@ async def test_review_success_builds_independent_messages(svc, monkeypatch):
         return Path("/tmp/ws-review4")
 
     monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
-    _patch_git(
-        monkeypatch,
-        review_mod,
-        _review_git_handler("+new line", status_out=" M a.py\n\n?? b.py\n"),
-    )
+    _patch_snapshot(monkeypatch, [
+        _SnapFile("a.py", "modified", "+new line"),
+        _SnapFile("b.py", "added", "new file"),
+    ])
 
     reply = json.dumps({
         "findings": [
@@ -593,7 +619,8 @@ async def test_review_success_builds_independent_messages(svc, monkeypatch):
     assert "变更标题" in user_msg
     assert "变更说明" in user_msg
     assert "+new line" in user_msg
-    assert "?? b.py" in user_msg
+    assert "a.py" in user_msg
+    assert "b.py" in user_msg
     # Independence: only 2 messages (fresh system+user), no prior transcript.
     assert len(messages) == 2
 

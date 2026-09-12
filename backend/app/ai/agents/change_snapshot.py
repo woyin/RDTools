@@ -106,21 +106,31 @@ class ChangeSnapshot:
 
 async def capture_change_snapshot(
     workspace: str,
-    base_revision: str,
+    base_revision: str | None = None,
     *,
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
     max_files: int = DEFAULT_MAX_FILES,
 ) -> ChangeSnapshot:
     """Capture a full change snapshot between ``base_revision`` and worktree.
 
-    Untracked new files, committed-but-unpushed changes, staged and unstaged
-    edits are all included: the snapshot answers "what is different from the
-    base", not "what the last diff command printed".
+    ``base_revision=None`` derives the base from the clone's root commit
+    (the entire sandbox history). Untracked new files, committed-but-unpushed
+    changes, staged and unstaged edits are all included: the snapshot answers
+    "what is different from the base", not "what the last diff command
+    printed".
     """
-    snapshot = ChangeSnapshot(base_revision=base_revision)
+    snapshot = ChangeSnapshot(base_revision=base_revision or "")
 
     rc, head = await _git(["rev-parse", "HEAD"], workspace)
     snapshot.head_revision = head.strip() if rc == 0 else None
+    if base_revision is None:
+        rc, root = await _git(
+            ["rev-list", "--max-parents=0", "HEAD"], workspace
+        )
+        if rc != 0 or not root.strip():
+            return snapshot
+        base_revision = root.strip().splitlines()[0]
+        snapshot.base_revision = base_revision
 
     # Working tree vs base: committed + staged + unstaged (not untracked).
     rc, out = await _git(
