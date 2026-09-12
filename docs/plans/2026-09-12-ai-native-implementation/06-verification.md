@@ -8,7 +8,7 @@
 
 ### O01 增加真实前后端浏览器测试基础
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** frontend/playwright.config.ts（新）；frontend/e2e/fixtures/（新）；package.json、package-lock.json；后端测试启动入口；CI。
 - **实施内容：** 为独立测试数据库启动真实前后端；通过测试专用配置注入固定 AI 响应，生产配置不得启用；创建隔离用户/项目；提供 test:e2e 命令和失败截图/trace。

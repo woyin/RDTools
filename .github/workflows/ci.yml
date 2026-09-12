@@ -86,6 +86,51 @@ jobs:
           RDTOOLS_TEST_POSTGRES_URL: postgresql+asyncpg://rdtools:rdtools-test@127.0.0.1:54329/rdtools_test
         run: uv run --frozen --extra dev python -m pytest -q tests/postgres
 
+  e2e:
+    name: Browser E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install fnm
+        uses: Schniz/setup-fnm@v1
+        with:
+          node-version: "24.14.1"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.9.27"
+
+      - name: Set up Python
+        run: uv python install 3.14
+        working-directory: backend
+
+      - name: Install dependencies
+        run: fnm exec --using=v24.14.1 npm ci
+
+      - name: Install Playwright browser
+        run: fnm exec --using=v24.14.1 npx playwright install --with-deps chromium
+
+      - name: Run browser E2E
+        run: fnm exec --using=v24.14.1 npm run test:e2e
+        env:
+          E2E_STATE_DIR: ./e2e-state
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            frontend/e2e-artifacts/
+            frontend/e2e-report/
+          if-no-files-found: ignore
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

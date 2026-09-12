@@ -2317,7 +2317,7 @@
     {
       "id": "O01",
       "title": "增加真实前后端浏览器测试基础",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

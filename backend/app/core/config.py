@@ -91,6 +91,10 @@ class AIProvidersConfig(BaseModel):
 class AIConfig(BaseModel):
     default_provider: str = "openai"
     providers: AIProvidersConfig = AIProvidersConfig()
+    # TEST-ONLY (O01): answer AI calls with fixed responses for browser E2E.
+    # Must never be enabled outside an isolated test stack; the production
+    # safety validator rejects it.
+    stub_responses: bool = False
 
 
 class ACPAgentConfig(BaseModel):
@@ -181,6 +185,7 @@ _PROD_SAFETY_CHECKS: tuple[tuple[Any, str], ...] = (
         "auth.jwt_secret must be changed and contain at least 32 characters",
     ),
     (lambda s: not s.database.url.startswith("sqlite"), "database.url must use PostgreSQL"),
+    (lambda s: not s.ai.stub_responses, "ai.stub_responses is test-only and must be disabled"),
     (lambda s: not s.auth.allow_registration, "auth.allow_registration must be false"),
     (
         lambda s: bool(s.app.cors_origins)

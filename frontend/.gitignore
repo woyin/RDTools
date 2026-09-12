@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright E2E (O01): generated stacks and diagnostics
+/e2e-state/
+/e2e-artifacts/
+/e2e-report/
+playwright-report/
