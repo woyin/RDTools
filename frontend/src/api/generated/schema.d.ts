@@ -6188,6 +6188,16 @@ export interface components {
              * @description 关联项目（可选，用于上下文与审计归属）
              */
             project_id?: string | null;
+            /**
+             * Repository Id
+             * @description 关联仓库（须属于 project_id）
+             */
+            repository_id?: string | null;
+            /**
+             * Work Item Id
+             * @description 关联事项（须属于 project_id）
+             */
+            work_item_id?: string | null;
         };
         /** AgentRunResponse */
         AgentRunResponse: {
@@ -7065,6 +7075,11 @@ export interface components {
              * @description 超时（秒）。留空取配置默认值。
              */
             timeout_seconds?: number | null;
+            /**
+             * Work Item Id
+             * @description 关联事项（须属于项目）
+             */
+            work_item_id?: string | null;
         };
         /** CodingAgentRunResponse */
         CodingAgentRunResponse: {

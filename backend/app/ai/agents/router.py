@@ -28,6 +28,26 @@ from app.models.user import User
 router = APIRouter(prefix="/ai/agents", tags=["AI Agent"])
 
 
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
+from app.models.repository import Repository
+from app.models.work_item import WorkItem
+
+
+async def ensure_run_visible(db, user: User, run) -> None:
+    """Shared run visibility (R03): the initiator always sees the run; a
+    project run is visible to that project's viewers. Private runs (no
+    project) belong to the initiator alone."""
+    if run.user_id == user.id:
+        return
+    if run.project_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "无权访问该运行")
+    await ensure_project_permission(
+        db, user, run.project_id,
+        PermissionResource.code_agent, PermissionAction.view,
+    )
+
+
 @router.post(
     "/run",
     response_model=AgentRunResponse,
@@ -39,6 +59,32 @@ async def start_agent_run(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    # R03: everything the run references must live inside the declared
+    # project (and the caller must be allowed to create there).
+    if request.project_id is not None:
+        await ensure_project_permission(
+            db, current_user, request.project_id,
+            PermissionResource.code_agent, PermissionAction.create,
+        )
+    if request.work_item_id is not None:
+        item = await db.get(WorkItem, request.work_item_id)
+        if item is None or (
+            request.project_id is not None and item.project_id != request.project_id
+        ):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "工作项不存在或不属于该项目",
+            )
+    if request.repository_id is not None:
+        repo = await db.get(Repository, request.repository_id)
+        if repo is None or (
+            request.project_id is not None and repo.project_id != request.project_id
+        ):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "仓库不存在或不属于该项目",
+            )
+
     service = AgentService(db)
     run = await service.start_run_background(
         user=current_user,
@@ -46,6 +92,8 @@ async def start_agent_run(
         project_id=request.project_id,
         context=request.context,
         max_steps=request.max_steps,
+        work_item_id=request.work_item_id,
+        repository_id=request.repository_id,
     )
     await db.commit()
     return _to_response(run)
@@ -85,6 +133,7 @@ async def get_agent_run(
     run = await service.get_run(run_id)
     if run is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Agent run not found")
+    await ensure_run_visible(db, current_user, run)
     return _to_response(run)
 
 
@@ -95,7 +144,8 @@ async def get_agent_run(
 async def stream_agent_run(
     run_id: uuid.UUID,
     request: Request,
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Server-Sent Events stream of step events for a single agent run.
 
@@ -105,6 +155,11 @@ async def stream_agent_run(
     """
     import json
     from app.events.service import event_service
+
+    run = await AgentService(db).get_run(run_id)
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Agent run not found")
+    await ensure_run_visible(db, current_user, run)
 
     channel = str(run_id)
 
@@ -158,6 +213,12 @@ def _to_response(run) -> AgentRunResponse:
         approval_request_id=run.approval_request_id,
         started_at=run.started_at,
         finished_at=run.finished_at,
+        work_item_id=run.work_item_id,
+        repository_id=run.repository_id,
+        executor_user_id=run.executor_user_id,
+        input_version=run.input_version,
+        attempt=run.attempt,
+        retry_of=run.retry_of,
         created_at=run.created_at,
         steps=steps,
     )

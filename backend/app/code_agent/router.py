@@ -29,6 +29,7 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.repository import Repository
+from app.models.work_item import WorkItem
 from app.models.user import User
 
 router = APIRouter(prefix="/code-agent", tags=["Coding Agent (ACP)"])
@@ -62,6 +63,11 @@ async def start_coding_run(
     )
     if request.project_id and request.project_id != repo.project_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "project_id 与仓库所属项目不一致")
+    effective_project = request.project_id or repo.project_id
+    if request.work_item_id is not None:
+        item = await db.get(WorkItem, request.work_item_id)
+        if item is None or item.project_id != effective_project:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "工作项不存在或不属于该项目")
     service = CodeAgentService(db)
     try:
         run = await service.start_run(
@@ -71,6 +77,7 @@ async def start_coding_run(
             agent_name=request.agent_name,
             project_id=request.project_id,
             timeout_seconds=request.timeout_seconds,
+            work_item_id=request.work_item_id,
         )
     except CodeAgentError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))

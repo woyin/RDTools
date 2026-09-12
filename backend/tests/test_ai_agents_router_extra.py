@@ -212,6 +212,12 @@ class _StubRunWithBrokenSteps:
         self.approval_request_id = None
         self.started_at = None
         self.finished_at = None
+        self.work_item_id = None
+        self.repository_id = None
+        self.executor_user_id = None
+        self.input_version = None
+        self.attempt = 1
+        self.retry_of = None
         self.created_at = datetime.now(UTC)
 
     @property
@@ -256,12 +262,23 @@ async def _consume(response) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_sse_stream_yields_events_until_done(seed_user):
+async def test_sse_stream_yields_events_until_done(db_session, seed_user, monkeypatch):
     run_id = uuid.uuid4()
     channel = str(run_id)
 
+    from app.ai.agents.service import AgentService as _AS
+
+    class _Run:
+        user_id = seed_user.id
+        project_id = None
+
+    async def fake_get_run(_self, _run_id):
+        return _Run()
+
+    monkeypatch.setattr(_AS, "get_run", fake_get_run)
+
     response = await stream_agent_run(
-        run_id=run_id, request=_FakeRequest(), _current_user=seed_user
+        run_id=run_id, request=_FakeRequest(), current_user=seed_user, db=db_session
     )
     assert response.media_type == "text/event-stream"
 
@@ -283,12 +300,23 @@ async def test_sse_stream_yields_events_until_done(seed_user):
 
 
 @pytest.mark.asyncio
-async def test_sse_stream_stops_when_client_disconnects(seed_user):
+async def test_sse_stream_stops_when_client_disconnects(db_session, seed_user, monkeypatch):
     run_id = uuid.uuid4()
     channel = str(run_id)
 
+    from app.ai.agents.service import AgentService as _AS
+
+    class _Run:
+        user_id = seed_user.id
+        project_id = None
+
+    async def fake_get_run(_self, _run_id):
+        return _Run()
+
+    monkeypatch.setattr(_AS, "get_run", fake_get_run)
+
     response = await stream_agent_run(
-        run_id=run_id, request=_FakeRequest(disconnect_after=0), _current_user=seed_user
+        run_id=run_id, request=_FakeRequest(disconnect_after=0), current_user=seed_user, db=db_session
     )
 
     async def _publish():

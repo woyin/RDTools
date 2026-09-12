@@ -89,12 +89,16 @@ class AgentService:
         project_id: uuid.UUID | None = None,
         context: str | None = None,
         max_steps: int = 8,
+        work_item_id: uuid.UUID | None = None,
+        repository_id: uuid.UUID | None = None,
     ) -> AgentRun:
         run = AgentRun(
             project_id=project_id,
             user_id=user.id,
             goal=goal,
             context=context,
+            work_item_id=work_item_id,
+            repository_id=repository_id,
             status=ModelStatus.running.value,
             started_at=datetime.now(UTC),
         )
@@ -201,6 +205,8 @@ class AgentService:
         project_id: uuid.UUID | None = None,
         context: str | None = None,
         max_steps: int = 8,
+        work_item_id: uuid.UUID | None = None,
+        repository_id: uuid.UUID | None = None,
     ) -> AgentRun:
         """Create the run row, spawn the run in the background, return immediately.
 
@@ -216,6 +222,8 @@ class AgentService:
             user_id=user.id,
             goal=goal,
             context=context,
+            work_item_id=work_item_id,
+            repository_id=repository_id,
             status=ModelStatus.running.value,
             started_at=datetime.now(UTC),
         )

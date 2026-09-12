@@ -15,6 +15,9 @@ class AgentRunRequest(BaseModel):
     )
     context: str | None = Field(None, description="额外背景上下文（可选）")
     max_steps: int = Field(8, ge=1, le=20)
+    # R03: delivery lineage — both must belong to project_id when given.
+    work_item_id: uuid.UUID | None = Field(None, description="关联事项（须属于 project_id）")
+    repository_id: uuid.UUID | None = Field(None, description="关联仓库（须属于 project_id）")
 
 
 class AgentStepOut(BaseModel):

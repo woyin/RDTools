@@ -486,11 +486,29 @@ async def start_project_code_agent_run(
               "timeout_seconds": 1800(可选)}``
     """
     repo_result = await db.execute(
-        select(Repository).where(Repository.project_id == project_id).limit(1)
+        select(Repository).where(Repository.project_id == project_id)
     )
-    repo = repo_result.scalars().first()
-    if repo is None:
+    repos = repo_result.scalars().all()
+    if not repos:
         raise HTTPException(status_code=400, detail="该项目未配置仓库，无法启动 coding agent")
+    # Ambiguity is never resolved by silently taking the first repository:
+    # multi-repo projects must name the target explicitly.
+    requested_repo_id = body.get("repository_id")
+    if len(repos) > 1:
+        if not requested_repo_id:
+            raise HTTPException(
+                status_code=400,
+                detail="项目配置了多个仓库，必须显式指定 repository_id",
+            )
+        try:
+            wanted = uuid.UUID(str(requested_repo_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="repository_id 必须是 UUID") from exc
+        repo = next((r for r in repos if r.id == wanted), None)
+        if repo is None:
+            raise HTTPException(status_code=400, detail="repository_id 不属于该项目")
+    else:
+        repo = repos[0]
     prompt = body.get("prompt")
     if not prompt:
         raise HTTPException(status_code=400, detail="prompt 不能为空")

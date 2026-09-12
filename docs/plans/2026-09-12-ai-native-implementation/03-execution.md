@@ -34,7 +34,7 @@
 
 ### R03 统一运行启动与读取的项目授权
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R02](03-execution.md#R02)、[A04](01-foundation.md#A04)、[A05](01-foundation.md#A05)、[T01](05-team-feedback.md#T01)。
 - **修改范围：** backend/app/ai/agents/{router,service,schemas}.py；code_agent/{router,schemas}.py；tests/test_run_work_item_link.py、运行权限测试。
 - **实施内容：** 校验启动人、事项、仓库、执行者均在合法项目范围；多仓库必须显式 repository_id，单仓库允许兼容解析；详情、列表、事件和取消共用运行可见性；补齐实际请求中的 work_item_id。

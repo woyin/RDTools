@@ -902,7 +902,7 @@
     {
       "id": "R03",
       "title": "统一运行启动与读取的项目授权",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R02",
         "A04",

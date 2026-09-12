@@ -13,6 +13,7 @@ class CodingAgentRunRequest(BaseModel):
     agent_name: str | None = Field(None, description="使用的 coding agent 名称；留空取默认")
     prompt: str = Field(..., min_length=1, max_length=20000, description="交给 coding agent 的编码任务")
     project_id: uuid.UUID | None = Field(None, description="关联项目（可选，用于审计归属）")
+    work_item_id: uuid.UUID | None = Field(None, description="关联事项（须属于项目）")
     timeout_seconds: int | None = Field(
         None, ge=60, le=14400, description="超时（秒）。留空取配置默认值。"
     )
