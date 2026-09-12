@@ -1,6 +1,16 @@
 import { useState, useEffect, type FormEvent } from 'react';
-import { TestTube2, Plus, Search, Filter, X, Sparkles, ChevronDown, Eye } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { TestTube2, Plus, Search, Filter, X, Sparkles, ChevronDown, Eye, FileText } from 'lucide-react';
 import { testCasesApi, requirementsApi } from '../api/client';
+
+type DraftSummary = {
+  id: string;
+  test_type: string;
+  accepted: boolean | null;
+  created_at: string;
+  payload?: { test_cases?: Array<{ title?: string }> };
+};
+
 
 type TestCase = {
   id: number | string;
@@ -93,7 +103,49 @@ export default function TestCases() {
   const [aiDraftId, setAiDraftId] = useState<string | null>(null);
   const [aiError, setAiError] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [pendingDrafts, setPendingDrafts] = useState<DraftSummary[]>([]);
   const [formData, setFormData] = useState<CreateFormData>(emptyForm);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const openDraftForReview = async (draftId: string) => {
+    setAiError('');
+    try {
+      const res = await testCasesApi.getDraft(draftId);
+      const draft = res.data;
+      setAiDraftId(draft.id);
+      const cases = draft.payload?.test_cases || [];
+      setAiGenerated(
+        Array.isArray(cases)
+          ? cases.map((item, index) => ({
+              title: item.title ?? '',
+              steps: item.steps,
+              expected: item.expected_result ?? undefined,
+              type: 'draft-review',
+              status: 'draft',
+              priority: 'medium',
+              id: item.item_id || index,
+            }))
+          : [],
+      );
+      setShowAiDialog(true);
+    } catch {
+      setAiError('草稿加载失败，可能已被处理或无权访问');
+    }
+  };
+
+  const loadPendingDrafts = async () => {
+    const projectId = localStorage.getItem('selectedProjectId');
+    if (!projectId) {
+      setPendingDrafts([]);
+      return;
+    }
+    try {
+      const res = await testCasesApi.listDrafts({ project_id: projectId, pending_only: true });
+      setPendingDrafts(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setPendingDrafts([]); // never fabricate drafts when the request fails
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -108,9 +160,20 @@ export default function TestCases() {
           if (res.data?.length) setRequirements(res.data);
         } catch { /* keep mock requirements */ }
       }
+      await loadPendingDrafts();
     };
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Deep link: /test-cases?draft_id=... reopens the persisted draft.
+  useEffect(() => {
+    const draftId = searchParams.get('draft_id');
+    if (!draftId) return;
+    setSearchParams({}, { replace: true });
+    void openDraftForReview(draftId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const filtered = testCases.filter((tc) => {
     if (searchQuery && !tc.title.includes(searchQuery)) return false;
@@ -182,6 +245,7 @@ export default function TestCases() {
       setShowAiDialog(false);
       setAiGenerated([]);
       setAiDraftId(null);
+      await loadPendingDrafts();
     } catch {
       setAiError('采纳草稿失败，请稍后重试');
     }
@@ -191,10 +255,14 @@ export default function TestCases() {
     if (!aiDraftId) return;
     try {
       await testCasesApi.rejectDraft(aiDraftId, { feedback: '' });
-    } catch { /* closing the dialog regardless */ }
-    setShowAiDialog(false);
-    setAiGenerated([]);
-    setAiDraftId(null);
+      setShowAiDialog(false);
+      setAiGenerated([]);
+      setAiDraftId(null);
+      await loadPendingDrafts();
+    } catch {
+      // A failed rejection keeps the draft AND the review open.
+      setAiError('拒绝草稿失败，草稿仍保留在待处理列表');
+    }
   };
 
   const closeAiDialog = () => {
@@ -238,6 +306,28 @@ export default function TestCases() {
           {Object.keys(typeConfig).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
+
+      {/* Pending AI drafts: persisted, project-scoped, resumable review */}
+      {pendingDrafts.length > 0 && (
+        <div className="bg-purple-50 border border-purple-100 rounded-xl p-4 mb-6">
+          <div className="flex items-center gap-2 mb-2 text-sm font-medium text-purple-700">
+            <FileText className="w-4 h-4" />
+            {pendingDrafts.length} 份 AI 用例草稿待处理
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {pendingDrafts.map((draft) => (
+              <button
+                key={draft.id}
+                onClick={() => void openDraftForReview(draft.id)}
+                data-testid={`pending-draft-${draft.id}`}
+                className="bg-white border border-purple-200 text-purple-700 px-3 py-1.5 rounded-lg text-xs hover:bg-purple-100 transition-colors"
+              >
+                草稿 · {draft.test_type} · {draft.payload?.test_cases?.length ?? 0} 条 · 继续审阅
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -414,7 +504,7 @@ function AiGenerateDialog({
       <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-5">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2"><Sparkles className="w-5 h-5 text-purple-500" /> AI生成测试用例</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="关闭草稿对话框" className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="grid grid-cols-2 gap-4 mb-4">

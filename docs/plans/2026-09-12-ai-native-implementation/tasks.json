@@ -597,7 +597,7 @@
     {
       "id": "D06",
       "title": "在测试页面恢复未处理草稿",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D03"
       ],

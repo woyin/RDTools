@@ -73,7 +73,7 @@
 
 ### D06 在测试页面恢复未处理草稿
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D03](02-ai-drafts.md#D03)。
 - **修改范围：** frontend/src/pages/TestCases.tsx；frontend/src/api/client.ts；frontend/src/__tests__/pages/TestCases.test.tsx（新）。
 - **实施内容：** 展示按项目筛选的未处理草稿；通过 draft_id 深链接打开；加载持久草稿；关闭弹窗不等于拒绝；失败拒绝保留草稿和错误。
