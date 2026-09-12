@@ -340,3 +340,20 @@ class ObservabilityConfig(BaseModel):
 ```
 
 Can be overridden via environment variables with `RDTOOLS_OBSERVABILITY__` prefix.
+
+## 11. AI-Native Implementation Baseline
+
+The task-level implementation plan lives in
+[`docs/plans/2026-09-12-ai-native-implementation/`](plans/2026-09-12-ai-native-implementation/README.md)
+(128 tasks, 6 work groups). Its [baseline record](plans/2026-09-12-ai-native-implementation/baseline.md)
+pins the starting SHA, route/tool inventory, Alembic head, and full-check results.
+
+Three existing compatibility semantics bind later tasks until their own task explicitly changes them:
+
+1. **Work items without a project** keep their current visibility behavior; centralized read
+   rules must not add a new gate for `project_id IS NULL` items.
+2. **Empty API-key scope lists mean "no additional restriction"**, never "all projects"; effective
+   access is the intersection of scope, role, and project/object permissions.
+3. **The legacy mixed bulk endpoint** (`POST /work-items/bulk`) keeps its per-item partial-success
+   error contract; the dedicated `PUT /work-items/bulk/status` endpoint is the all-or-nothing
+   transition protocol. The two are not merged.

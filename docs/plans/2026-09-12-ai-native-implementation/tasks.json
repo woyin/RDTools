@@ -1,0 +1,2470 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-09-12",
+  "baseline_commit": "ff3dec3",
+  "status": "proposed",
+  "task_count": 128,
+  "tasks": [
+    {
+      "id": "A01",
+      "title": "固定实施基线和兼容规则",
+      "status": "committed",
+      "depends_on": [],
+      "scope": "docs/plans/2026-09-12-ai-native-implementation/；docs/architecture.md",
+      "implementation": "记录当前 SHA、工作区差异、路由/工具清单和现有数据库 head；明确无项目事项的既有可见性、空 scope=不额外限制、旧混合批量接口的部分成功语义。",
+      "acceptance": "完整记录当前全量检查结果及失败项；旧的 58 项测试标为继承证据；所有后续任务有唯一编号。",
+      "atomicity_and_compatibility": "文档提交，不改运行行为。",
+      "verification": [
+        "DOC",
+        "FULL"
+      ],
+      "suggested_commit": "docs(plan): record atomic AI-native implementation baseline",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A02",
+      "title": "将临时部署统一为单 Web worker",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "compose.yaml；backend/docker-entrypoint.sh；backend/app/core/config.py；README.md；tests/test_config_production.py",
+      "implementation": "默认 WEB_CONCURRENCY 改为 1；在进程内事件模式下对多 worker 配置明确报错；说明该模式不能恢复进程中断任务。",
+      "acceptance": "默认 Compose 和入口脚本一致；显式不支持的并发配置启动失败并解释原因；普通 API 健康检查可用。",
+      "atomicity_and_compatibility": "R24 完成前保持此约束；不修改用户 .env。",
+      "verification": [
+        "BE",
+        "OPS"
+      ],
+      "suggested_commit": "fix(deploy): require one worker for in-process execution",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A03",
+      "title": "修正 MCP 事务的提交条件",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "backend/mcp_server/session.py；backend/tests/mcp_server_tests/test_session.py",
+      "implementation": "请求正常结束时提交已开启事务，不以 session.new/dirty 判断 flush 后是否有写入；异常统一回滚，保留调用方事务职责。",
+      "acceptance": "用两个独立 session 验证 flush 后创建/更新/删除确实持久化；异常后第二个 session 看不到变更；纯读取不产生业务写入。",
+      "atomicity_and_compatibility": "保持 get_db_session 的调用形式；不顺带迁移工具。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(mcp): commit flushed writes at request completion",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A04",
+      "title": "保留并传递执行身份与 API Key scope",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "backend/app/core/execution_context.py（新）；backend/mcp_server/auth.py、session.py、transports.py；相关认证测试",
+      "implementation": "增加不可变执行上下文，携带 user_id、actor_type、入口、项目/实体 scopes、correlation_id；HTTP、MCP 均从认证结果构建；请求结束恢复 ContextVar token。",
+      "acceptance": "并发请求身份不串线；缺少身份的受保护调用拒绝；空 scope 沿用未额外限制语义，畸形 scope 拒绝；撤销/过期 key 无法继续新操作。",
+      "atomicity_and_compatibility": "现有 User 依赖保留，由 Adapter 构造上下文；不赋予 agent 系统权限。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(auth): propagate scoped execution context",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A05",
+      "title": "集中事项读取与责任人资格规则",
+      "status": "todo",
+      "depends_on": [
+        "A04"
+      ],
+      "scope": "backend/app/work_items/access.py（新）、queries.py、router.py；backend/tests/test_work_item_access.py（新）",
+      "implementation": "提供按身份读取单项/集合及校验关联对象、owner 的用例；统一项目成员权限与 scope 交集；项目负责人沿用当前成员授权规则；无项目事项保持现行规则。",
+      "acceptance": "非成员及 scope 外对象不可读；列表过滤在分页前执行；owner 必须存在、有效且为适用项目的人类成员；跨项目 parent/team/portfolio 组合被拒绝。",
+      "atomicity_and_compatibility": "先替换 Web 读取和 owner 校验调用点；不新增事项生命周期状态。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "refactor(work-items): centralize access and owner validation",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A06",
+      "title": "集中单个事项创建",
+      "status": "todo",
+      "depends_on": [
+        "A05"
+      ],
+      "scope": "backend/app/work_items/commands.py（新）、router.py；backend/tests/test_work_item_commands.py（新）",
+      "implementation": "实现 create_work_item 用例：校验关联对象和权限、设置 reporter、写事项及审计；Web POST 迁入；事务由调用方提交。",
+      "acceptance": "原合法请求响应不变；agent owner、越权项目和无效关联均拒绝；审计失败不留下正式事项。",
+      "atomicity_and_compatibility": "保持已有 HTTP 路径与响应；模型/迁移无变化。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "refactor(work-items): route creation through a governed use case",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A07",
+      "title": "对全部事项修改应用版本约束",
+      "status": "todo",
+      "depends_on": [
+        "A06"
+      ],
+      "scope": "backend/app/work_items/commands.py、status.py、router.py、schemas.py；相关事项测试",
+      "implementation": "将普通字段更新迁入用例；带 expected_revision 的任意修改都执行比较更新；一次同时改状态与字段只增加一次 revision；项目迁移校验源/目标权限及关联对象。",
+      "acceptance": "描述或 owner 修改也增加 revision；过期版本返回 409 且所有字段不变；显式 null 的清空语义保留；无实质变更不制造额外版本。",
+      "atomicity_and_compatibility": "旧调用允许不带版本但仍递增；受控客户端随后补齐 expected_revision。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "fix(work-items): enforce revisions for all mutations",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A08",
+      "title": "让旧批量 CRUD 复用单项规则",
+      "status": "todo",
+      "depends_on": [
+        "A07"
+      ],
+      "scope": "backend/app/work_items/router.py、operations.py、commands.py；tests/test_work_items_api.py、test_work_items_extra.py",
+      "implementation": "批量创建/更新/删除复用身份、owner、关联和版本规则；保留旧 /bulk 的逐项错误协议；单项状态与其他字段失败时不残留部分修改。",
+      "acceptance": "非法 owner 不从批量路径进入；单项失败不会改其余字段；历史混合批量成功/失败语义有契约测试；不改变专用原子流转接口。",
+      "atomicity_and_compatibility": "明确区分混合 CRUD 与一次批量状态流转；不把两者强行改成同一协议。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(work-items): apply governed rules to legacy bulk CRUD",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A09",
+      "title": "统一事项变更审计与 actor 归因",
+      "status": "todo",
+      "depends_on": [
+        "A07",
+        "A08",
+        "A26"
+      ],
+      "scope": "backend/app/work_items/commands.py、status.py；backend/app/audit_logs/service.py；test_actor_annotation.py、test_work_item_status_use_case.py",
+      "implementation": "为创建、字段修改、单个/批量状态流转写结构化审计：actor、入口、from/to、before/after revision、correlation_id；随业务事务提交。",
+      "acceptance": "一次逻辑修改只有一份审计；失败事务无成功审计；agent/human/system 正确；批量流转任一失败全部不变。",
+      "atomicity_and_compatibility": "复用 AuditLog，不另建一套活动事实表；原性能基准继续适用。",
+      "verification": [
+        "BE",
+        "PG",
+        "PERF"
+      ],
+      "suggested_commit": "feat(audit): record governed work item mutations",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A10",
+      "title": "让 MCP 事项查询复用可见性规则",
+      "status": "todo",
+      "depends_on": [
+        "A03",
+        "A05"
+      ],
+      "scope": "backend/mcp_server/tools/work_items.py；tests/mcp_server_tests/test_work_items_tools.py",
+      "implementation": "迁移 list/get 到共享查询用例；分页、计数、scope 和项目权限同口径；明确当前不支持的 sprint 过滤参数，不再静默忽略。",
+      "acceptance": "scope 外事项在结果和 total 中均不出现；按 ID 不绕过权限；分页上限有效；不支持参数返回可识别错误。",
+      "atomicity_and_compatibility": "保留工具名和 JSON 返回外形；不一次改变全部 MCP 返回协议。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(mcp): scope work item reads through shared queries",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A11",
+      "title": "让 MCP 单项写入复用事项用例",
+      "status": "todo",
+      "depends_on": [
+        "A06",
+        "A07",
+        "A09",
+        "A10"
+      ],
+      "scope": "backend/mcp_server/tools/work_items.py；test_work_items_tools.py、test_owner_human_only.py",
+      "implementation": "迁移 create/update/assign/delete/transition；工具参数增补可选 expected_revision；统一错误码、owner 语义和变更审计。",
+      "acceptance": "Web 与 MCP 对同身份/同输入产生同业务结果；非法状态、越权、agent owner、过期版本均拒绝；成功写入在新事务可见。",
+      "atomicity_and_compatibility": "工具名不变；旧未传版本请求暂兼容，帮助说明鼓励带版本。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(mcp): use governed work item commands",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A12",
+      "title": "实现 MCP 批量状态流转的全有或全无",
+      "status": "todo",
+      "depends_on": [
+        "A08",
+        "A11"
+      ],
+      "scope": "backend/mcp_server/tools/work_items.py；backend/app/work_items/status.py；test_work_items_tools.py",
+      "implementation": "新增明确的原子批量流转工具；旧 bulk_update 涉及共同目标状态时复用同一用例；混合字段请求事先校验或拒绝不支持的组合，禁止先写再报错。",
+      "acceptance": "任何目标无权限/不存在/版本冲突/非法流转时无状态被修改；无权限错误不泄露 ID；纯字段旧批量行为按 A01 契约保留。",
+      "atomicity_and_compatibility": "旧工具文档注明状态操作原子性；新增工具参数包含 expected_revisions。",
+      "verification": [
+        "BE",
+        "PG"
+      ],
+      "suggested_commit": "fix(mcp): make bulk status transitions atomic",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A13",
+      "title": "让内置 Agent 事项写入复用规则",
+      "status": "todo",
+      "depends_on": [
+        "A09"
+      ],
+      "scope": "backend/app/ai/services/mutating_service.py；backend/app/ai/agents/tools.py；test_ai_enhancements.py",
+      "implementation": "移除直接更新 WorkItem 的路径；从 AIService 身份构造执行上下文；调用共享创建/指派/状态用例；显式接收预期版本。",
+      "acceptance": "与 Web/MCP 相同的拒绝条件成立；审批不是越权豁免；方法执行结果与实际数据库状态一致。",
+      "atomicity_and_compatibility": "此步保持旧工具注册；旧内容生成工具在 D18 才切为草稿。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(agent): govern work item mutations through shared use cases",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A14",
+      "title": "让 Git 回调使用受治理状态流转",
+      "status": "todo",
+      "depends_on": [
+        "A09"
+      ],
+      "scope": "backend/app/git_integration/service.py；tests/test_git_integration.py、test_git_integration_extra.py",
+      "implementation": "清点提交/PR 回调的状态修改；用集成关联项目构造受限 system 上下文，经共享用例流转；无效关联记录未处理原因。",
+      "acceptance": "伪造其他项目事项引用不会更新；工作流不允许时状态不动；重复回调不重复推进相同状态或生成成功审计。",
+      "atomicity_and_compatibility": "保留 Git 引用语法；不在该任务新增 PR 发布器。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(integrations): govern Git-driven work item transitions",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A15",
+      "title": "让自动化使用受治理事项操作",
+      "status": "todo",
+      "depends_on": [
+        "A09"
+      ],
+      "scope": "backend/app/automations/service.py；tests/test_automations*.py（按现有文件定位）",
+      "implementation": "清点自动化中的创建、owner 和状态变更；固定项目权限范围；调用共享用例并保留触发关联 ID，阻止同事件递归重复执行。",
+      "acceptance": "自动化不跨项目、不设置 agent owner、不绕过工作流；业务拒绝有可查看结果；失败不伪装成功。",
+      "atomicity_and_compatibility": "保留规则输入格式和未受影响动作；不重写通用自动化引擎。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(automations): apply shared work item policies",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A16",
+      "title": "定义 MCP 工具授权声明与解析规则",
+      "status": "todo",
+      "depends_on": [
+        "A04"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py（新）；backend/mcp_server/tools/_helpers.py；tests/mcp_server_tests/test_tool_policy.py（新）",
+      "implementation": "为工具声明资源、动作、对象/项目参数和集合查询方式；增加身份+scope+业务权限检查入口；返回可用于查询过滤的授权范围，不能只检查传入 project_id。",
+      "acceptance": "给定对象 ID 可解析真实项目；参数项目与对象项目不符拒绝；集合查询在查询前过滤；未知策略拒绝而非放行。",
+      "atomicity_and_compatibility": "先提供内部能力，不启用全局注册守卫；已有工具行为暂不受影响。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): define tool authorization policies",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A17",
+      "title": "登记事项与计划类 MCP 工具",
+      "status": "todo",
+      "depends_on": [
+        "A16"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py；tools/{projects,work_items,requirements,sprints}.py；策略测试",
+      "implementation": "逐个登记项目、事项、需求和迭代工具的资源、动作、真实项目解析及集合过滤；每个批量目标校验；现有事项用例继续负责业务约束。",
+      "acceptance": "每个已登记工具均有允许/拒绝样例；scope、角色、对象真实项目三者同时生效；不改动工具业务返回。",
+      "atomicity_and_compatibility": "只处理这四个域的授权声明和查询适配；其余直接项目归属域拆到 A28/A29。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): authorize project-owned tool operations",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A18",
+      "title": "登记多态对象 MCP 工具",
+      "status": "todo",
+      "depends_on": [
+        "A16"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py；tools/{comments,attachments,time_logs}.py；策略测试",
+      "implementation": "评论、附件和工时工具从父对象解析真实项目与权限；多态类型建立显式允许表；集合查询只返回可见父对象范围，不能只过滤返回后的前一页。",
+      "acceptance": "跨项目父对象不可引用/读取；悬空或未知多态记录拒绝；个人作者权限与项目权限按现有规则取交集。",
+      "atomicity_and_compatibility": "只处理该组三类间接对象；个人与全局工具分别在 A30/A31 登记。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): authorize indirect and global tool resources",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A19",
+      "title": "启用 MCP 授权守卫并验证注册完整性",
+      "status": "todo",
+      "depends_on": [
+        "A10",
+        "A11",
+        "A12",
+        "A17",
+        "A18",
+        "A28",
+        "A29",
+        "A30",
+        "A31"
+      ],
+      "scope": "backend/mcp_server/server.py、transports.py、tools/_helpers.py；test_tool_registration.py、test_integration.py",
+      "implementation": "在工具调度层启用策略检查并把过滤条件送入共享查询助手；无法注入过滤的专用列表适配到授权查询；新增工具未声明策略即注册测试失败。",
+      "acceptance": "全部注册工具有策略；实际 HTTP 调用验证 scope 生效；同连接多请求身份隔离；拒绝发生在业务副作用之前。",
+      "atomicity_and_compatibility": "启用前运行整套 MCP 测试；缺策略不靠全局禁用所有工具兜底。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(mcp): enforce authorization for every registered tool",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A20",
+      "title": "增加跨入口规则一致性回归",
+      "status": "todo",
+      "depends_on": [
+        "A12",
+        "A13",
+        "A14",
+        "A15",
+        "A19"
+      ],
+      "scope": "backend/tests/test_work_item_entrypoint_contract.py（新）",
+      "implementation": "用同一测试场景通过 Web、MCP、内置 Agent 实际 Adapter 调用；覆盖读取、owner、版本、工作流、审计和原子批量；至少一次新 session 验证持久化。",
+      "acceptance": "三入口允许/拒绝与最终事实一致；用例不通过 mock 掉被验证的权限/事务/用例 Module；测试在 CI 自动运行。",
+      "atomicity_and_compatibility": "补跨入口集成证据；前面各任务仍必须已有自己的测试，不能把测试延期到此。",
+      "verification": [
+        "BE",
+        "PG"
+      ],
+      "suggested_commit": "test(work-items): verify policy parity across entry points",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A21",
+      "title": "修正工作台加载与失败状态",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "frontend/src/pages/Workspace.tsx；frontend/src/__tests__/pages/Workspace.test.tsx（新）",
+      "implementation": "移除默认 demoItems 和失败回退；明确 loading/empty/error/retry；刷新时间只在成功取数时更新；列表卡片链接真实事项。",
+      "acceptance": "失败不展示虚构事项；重试可恢复；空列表为零；刷新失败时旧数据显式标记过期。",
+      "atomicity_and_compatibility": "先保留现有列表接口；全量统计由 A24/A25 替换。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "fix(workspace): show real loading and failure states",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A22",
+      "title": "修正仪表盘模拟数据回退",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "frontend/src/pages/Dashboard.tsx；frontend/src/__tests__/pages/Dashboard.test.tsx（新）",
+      "implementation": "移除失败时保留 mock 项目/需求/活动；各数据区域独立显示错误与重试；部分成功不抹掉成功区域。",
+      "acceptance": "项目成功而活动失败时状态分别准确；空项目不出现示例统计；更新失败不变成成功。",
+      "atomicity_and_compatibility": "只修改该页面远程状态，不重设计图表。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "fix(dashboard): distinguish missing data from request failures",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A23",
+      "title": "修正仓库页虚构成功与代码回退",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "frontend/src/pages/Repositories/{index.jsx,CreateRepoModal.jsx,RepoDetail.jsx,mock.ts}；对应页面测试（新）",
+      "implementation": "移除仓库创建失败时追加本地假记录、读取失败时展示示例代码；区分空仓库/空目录/请求失败；保留表单便于重试。",
+      "acceptance": "失败创建不进列表；失败读文件不展示假源码；真实空目录正确显示；成功创建使用后端 ID。",
+      "atomicity_and_compatibility": "mock 可保留为测试 fixture，生产页面不引用；不新增代码编辑器。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "fix(repositories): report failed operations without mock data",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A24",
+      "title": "提供按权限聚合的我的工作接口",
+      "status": "todo",
+      "depends_on": [
+        "A05",
+        "D01",
+        "D03",
+        "R03"
+      ],
+      "scope": "backend/app/workspace/{router,queries,schemas}.py（新）；backend/app/main.py；tests/test_workspace_api.py（新）",
+      "implementation": "聚合待整理、本人负责、待采纳、待审批、失败运行和待验证；定义 each category 的负责人/可见性口径；返回全量 count、分页列表和 as_of。",
+      "acceptance": "超过 50 条时 count 正确；隐藏项目不出现在统计；尚未具备的类别明确为空；同一对象不在同一类别重复。",
+      "atomicity_and_compatibility": "新增接口不替换原事项列表；新路径响应类型同提交生成。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(workspace): aggregate scoped work queues",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A25",
+      "title": "工作台接入可操作队列",
+      "status": "todo",
+      "depends_on": [
+        "A21",
+        "A24"
+      ],
+      "scope": "frontend/src/pages/Workspace.tsx；frontend/src/api/client.ts；Workspace 页面测试",
+      "implementation": "用 A24 真实聚合统计；为每类队列提供进入对象的动作；显示刷新状态、分页与筛选；URL 保留项目上下文。",
+      "acceptance": "统计不由前 50 条估算；点击直达事项/草稿/审批/运行；权限不足和删除对象可恢复导航。",
+      "atomicity_and_compatibility": "不删除旧独立页面和深链接；AI 专页继续用于运行管理。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(workspace): surface actionable delivery queues",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A26",
+      "title": "建立 PostgreSQL 关键行为测试入口",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": ".github/workflows/ci.yml；backend/tests/conftest.py；backend/tests/postgres/（新）；README.md",
+      "implementation": "添加与生产主版本一致的临时 PostgreSQL CI 作业；提供独立事务/连接 fixtures；为 revision CAS、原子批量和干净迁移建立真实数据库检查；只接收显式测试数据库。",
+      "acceptance": "并发测试使用两个独立连接；运行前拒绝明显非测试数据库；SQLite 原有测试仍通过；清理和迁移检查自动执行。",
+      "atomicity_and_compatibility": "只新增 CI 测试依赖/配置；不修改生产数据库。",
+      "verification": [
+        "BE",
+        "PG",
+        "M",
+        "OPS"
+      ],
+      "suggested_commit": "test(db): add PostgreSQL concurrency and migration gates",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A27",
+      "title": "完善主链缺陷回链与发布导航",
+      "status": "todo",
+      "depends_on": [
+        "A07",
+        "D07"
+      ],
+      "scope": "backend/app/test_runs/service.py；frontend/src/pages/{TestRuns,TestCases,Releases,WorkItems}.tsx；相关主链测试",
+      "implementation": "按已有行为补齐测试失败→缺陷事项→原测试结果的双向可追踪链接，以及事项到计划/测试/发布的导航；只修复实际缺口，不复制领域记录。",
+      "acceptance": "从失败测试能找到对应缺陷并回到来源；重复操作不生成不可识别的重复缺陷；完成主链所需关联可从界面访问。",
+      "atomicity_and_compatibility": "原测试结果/缺陷模型作为事实来源；缺陷创建复用 A06；不改变发布自动化策略。",
+      "verification": [
+        "BE",
+        "FE",
+        "API"
+      ],
+      "suggested_commit": "feat(delivery): complete test defect and release navigation",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "D01",
+      "title": "统一测试草稿的来源与访问权限",
+      "status": "todo",
+      "depends_on": [
+        "A04",
+        "A05"
+      ],
+      "scope": "backend/app/testing/service.py、router.py；tests/test_test_case_drafts.py、test_source_access_isolation.py",
+      "implementation": "把草稿列表、详情、生成、采纳、拒绝的权限移入用例；按来源真实项目解析；未指定 project 的列表也必须过滤；禁止无权限来源进入提示词。",
+      "acceptance": "无权限来源不会触发模型调用；跨项目 requirement/work_item 组合拒绝；列表和单项可见性一致；旧合法调用仍可用。",
+      "atomicity_and_compatibility": "先修权限，不改变草稿数据格式。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(drafts): enforce source and project access consistently",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D02",
+      "title": "为测试草稿增加版本和采纳回执",
+      "status": "todo",
+      "depends_on": [
+        "D01"
+      ],
+      "scope": "backend/app/models/test_case_draft.py；models/draft_adoption.py（新）；models/__init__.py；Alembic 新迁移；testing/schemas.py",
+      "implementation": "添加 revision、稳定条目 ID、original_payload、来源版本/哈希、生成模式/模型/提示词版本；增加采纳回执，唯一约束草稿与操作标识，保存请求哈希和正式记录 ID。",
+      "acceptance": "旧草稿可读；无法恢复的历史元数据标 unknown；升级后 schema 无漂移；同一操作标识不同请求不能复用结果。",
+      "atomicity_and_compatibility": "模型与迁移同提交；旧 accepted 字段保留；新增字段有兼容默认值，暂不改变无 body 采纳行为。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(drafts): version test drafts and persist adoption receipts",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D03",
+      "title": "原子采纳或拒绝并写入决策台账",
+      "status": "todo",
+      "depends_on": [
+        "D02",
+        "A26"
+      ],
+      "scope": "backend/app/testing/service.py、router.py；backend/app/ai/decisions.py；test_test_case_drafts.py、test_ai_decision_ledger.py",
+      "implementation": "CAS 将未处理草稿变为已处理；在同事务创建用例、写回执和 AIDecisionEvent；显式传决定人；新请求可携带操作 ID/expected_revision；旧无 body 请求维持既有重复处理 409。",
+      "acceptance": "两个独立事务并发采纳只创建一组用例；相同新幂等请求返回原回执；不同内容同键拒绝；拒绝与采纳竞态只有一个成功；台账失败全回滚。",
+      "atomicity_and_compatibility": "不静默改变旧客户端的重复请求语义；不把批准者替换为生成者。",
+      "verification": [
+        "BE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "fix(drafts): make adoption and decision logging atomic",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D04",
+      "title": "允许持久化编辑测试草稿",
+      "status": "todo",
+      "depends_on": [
+        "D02",
+        "D03"
+      ],
+      "scope": "backend/app/testing/{schemas,service,router}.py；相关草稿测试",
+      "implementation": "新增编辑用例和 HTTP 路径，使用 expected_revision；规范化条目字段，保留稳定条目 ID 与 original_payload；已决策草稿不可修改，重新生成产生新草稿。",
+      "acceptance": "刷新后编辑仍在；过期编辑返回 409；已采纳草稿不能被覆盖；无效条目明确报错，不静默截断或丢弃。",
+      "atomicity_and_compatibility": "增量接口；旧草稿展示字段仍有效。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(drafts): save versioned test case draft edits",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D05",
+      "title": "支持选择条目采纳与修改后采纳归因",
+      "status": "todo",
+      "depends_on": [
+        "D04"
+      ],
+      "scope": "backend/app/testing/{schemas,service}.py；backend/app/ai/decisions.py；草稿并发测试",
+      "implementation": "采纳请求引用条目 ID 和当前版本；校验非空、无重复、均属于草稿；确定选中集合后一次性关闭草稿；选择减少或内容改变记 modified，回执记录选中/未选中条目。",
+      "acceptance": "不会采纳其他草稿条目；合法选择只创建目标用例；同一草稿不会分批造成重复；来源已变时要求明确复核当前版本。",
+      "atomicity_and_compatibility": "一次采纳决定关闭整份草稿，未选条目保留可追溯；未来分批采纳属于独立需求。",
+      "verification": [
+        "BE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "feat(drafts): adopt selected reviewed test cases",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D06",
+      "title": "在测试页面恢复未处理草稿",
+      "status": "todo",
+      "depends_on": [
+        "D03"
+      ],
+      "scope": "frontend/src/pages/TestCases.tsx；frontend/src/api/client.ts；frontend/src/__tests__/pages/TestCases.test.tsx（新）",
+      "implementation": "展示按项目筛选的未处理草稿；通过 draft_id 深链接打开；加载持久草稿；关闭弹窗不等于拒绝；失败拒绝保留草稿和错误。",
+      "acceptance": "刷新或重新进入能继续审阅；项目切换不会混入旧草稿；关闭不写决策；拒绝失败不显示成功。",
+      "atomicity_and_compatibility": "保留原生成入口和测试用例列表。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(testing): restore pending AI drafts for review",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D07",
+      "title": "提供编辑、选择、采纳的完整交互",
+      "status": "todo",
+      "depends_on": [
+        "D05",
+        "D06"
+      ],
+      "scope": "frontend/src/pages/TestCases.tsx；frontend/src/features/test-drafts/（新，限本用例）；api/client.ts；TestCases 页面测试",
+      "implementation": "编辑条目、勾选采纳范围、输入拒绝原因；发送 draft revision 和稳定请求 ID；区分保存、采纳、冲突、重试；成功后跳转或高亮生成用例。",
+      "acceptance": "双击/网络重试不重复创建；409 提供重新加载；保存失败不丢编辑内容；状态仅以后端回执更新。",
+      "atomicity_and_compatibility": "按具体用例提取状态 Module，不增加通用表单框架。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(testing): review edit and adopt selected AI cases",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D08",
+      "title": "建立第二类草稿的共享采纳基础",
+      "status": "todo",
+      "depends_on": [
+        "D03"
+      ],
+      "scope": "backend/app/models/ai_draft.py（新）；app/ai/drafts/{schemas,adoption}.py（新）；models/__init__.py；Alembic 新迁移；tests/test_ai_draft_adoption.py（新）",
+      "implementation": "引入支持 Intake/排期/SDLC 等类型的持久草稿记录：project、kind、payload schema version、revision、source refs、generation metadata、决定状态；复用回执和决策规则，具体类型负责创建正式记录。",
+      "acceptance": "类型载荷严格验证；仅一次决定；正式写入+台账+回执同事务；未知类型拒绝；无跨项目的任意 subject 引用查询。",
+      "atomicity_and_compatibility": "TestCaseDraft 不强制迁表；只提取 D03 已证实会复用的采纳行为，禁止万能 CRUD 动作载荷。",
+      "verification": [
+        "BE",
+        "M"
+      ],
+      "suggested_commit": "feat(drafts): share transactional adoption for typed AI drafts",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D09",
+      "title": "将 Intake 预览保存为可采纳草稿",
+      "status": "todo",
+      "depends_on": [
+        "D08",
+        "A06"
+      ],
+      "scope": "backend/app/work_items/intake.py、router.py、schemas.py；backend/app/ai/drafts/；tests/test_work_item_intake.py",
+      "implementation": "新增持久预览和采纳路径；草稿保存原文/出处和候选条目，采纳直接使用已审阅版本；共享创建用例同事务写 WorkItem 和 IntakeSource，不再次调用模型。",
+      "acceptance": "预览不创建正式事项；用户编辑被准确采纳；来源关联可追踪；重复采纳不重复创建；原文不会因重新生成丢失。",
+      "atomicity_and_compatibility": "暂保留旧 /intake 和导入协议；新前端通过新路径启用，待 D18 统一旧入口。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(intake): persist and adopt reviewed intake drafts",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D10",
+      "title": "事项池接入持久 Intake 审阅",
+      "status": "todo",
+      "depends_on": [
+        "D09"
+      ],
+      "scope": "frontend/src/pages/WorkItems.tsx；frontend/src/api/client.ts；WorkItems 页面测试",
+      "implementation": "替换内部一键生成并写入为预览、编辑、采纳；可回到待处理草稿；示出原文出处、降级模式和待澄清问题。",
+      "acceptance": "用户选择/编辑的版本与创建结果一致；刷新可继续；无模型时模板/失败状态明确；手动创建事项继续可用。",
+      "atomicity_and_compatibility": "只替换内置 AI Intake 交互，不强制所有手工事项走草稿。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(intake): review AI suggestions before creating work items",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D11",
+      "title": "持久化 AI 排期建议及输入版本",
+      "status": "todo",
+      "depends_on": [
+        "D08"
+      ],
+      "scope": "backend/app/ai/services/sprint_intelligence_service.py；models/ai_schedule.py；sprints/schemas.py、router.py；必要 Alembic 迁移",
+      "implementation": "基于现有 AIScheduleSuggestion 接通生成与查询；保存目标 sprint、候选事项版本、候选执行者和建议理由；使用共享草稿采纳元数据或明确关联，不创建重复建议实体。",
+      "acceptance": "生成不会改变迭代；无项目权限的候选不会进模型；保留风险/警告；无法验证的模型分配结果标为需修正。",
+      "atomicity_and_compatibility": "沿用现有建议载荷结构；不在此任务实现自动排期。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(scheduling): persist reviewable schedule suggestions",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D12",
+      "title": "按已审阅建议原子应用排期",
+      "status": "todo",
+      "depends_on": [
+        "D11",
+        "A07"
+      ],
+      "scope": "backend/app/sprints/assignments.py（新）、router.py、schemas.py；backend/app/ai/decisions.py；tests/test_schedule_adoption.py（新）",
+      "implementation": "集中 SprintItem 指派/关联规则，校验目标迭代项目、事项版本、人类/agent 成员和重复条目；按确定的建议版本原子应用；写采纳回执与台账。",
+      "acceptance": "无权执行者/跨项目/过期输入使整份建议不生效；agent 可执行而 owner 不被替换；重复采纳不重复 SprintItem。",
+      "atomicity_and_compatibility": "保留现有人工指派接口并迁入同一用例；容量建议与自动拉动暂不加入。",
+      "verification": [
+        "BE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "feat(scheduling): atomically adopt reviewed assignments",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D13",
+      "title": "在计划页面审阅和采纳排期",
+      "status": "todo",
+      "depends_on": [
+        "D12"
+      ],
+      "scope": "frontend/src/pages/Sprints.tsx；frontend/src/api/client.ts；Sprints 页面测试（新）",
+      "implementation": "提供建议预览、编辑执行者、风险解释、采纳与拒绝；发送输入版本；显示 human/agent 类型。",
+      "acceptance": "采纳前迭代列表不变化；失败不显示已排期；过期建议能够刷新；修改后采纳进入 modified 统计。",
+      "atomicity_and_compatibility": "沿用人工排期流程；不引入新独立排期页面。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(sprints): review and adopt AI schedule suggestions",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D14",
+      "title": "保存 SDLC 模板草稿和人工编辑",
+      "status": "todo",
+      "depends_on": [
+        "D08"
+      ],
+      "scope": "backend/app/ai_sdlc/{schemas,service,router}.py；backend/app/ai/drafts/；tests/test_ai_sdlc_orchestrator.py",
+      "implementation": "preview 通过增量接口返回持久 draft_id/revision/generation_mode；支持编辑需求与测试条目；条目关系由临时索引规范化为稳定条目 ID，校验父子关系无环。",
+      "acceptance": "明确 deterministic_template 模式；不同输入不会覆盖同一草稿；保存后刷新可读；悬空引用/环/无效类型拒绝。",
+      "atomicity_and_compatibility": "旧 preview 继续返回其原形；新界面启用持久接口。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(sdlc): persist editable planning drafts",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D15",
+      "title": "采纳保存的 SDLC 版本",
+      "status": "todo",
+      "depends_on": [
+        "D14",
+        "A06"
+      ],
+      "scope": "backend/app/ai_sdlc/service.py、router.py；相关 SDLC 事务测试",
+      "implementation": "实现按 draft_id/revision 采纳；依赖校验、父子顺序及正式 WorkItem/Requirement/TestCase 写入在一个事务完成；复用事项创建和统一草稿回执。",
+      "acceptance": "正式记录与已编辑草稿一致；任何一条失败均无正式记录/台账残留；重试同键返回原 ID；不再按 raw_text 重建被审阅版本。",
+      "atomicity_and_compatibility": "旧 apply 暂保留兼容路径，明确待 D18 退役；新路径与旧路径名称分开。",
+      "verification": [
+        "BE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "feat(sdlc): adopt the exact reviewed plan revision",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D16",
+      "title": "切换 SDLC 页面到版本化草稿",
+      "status": "todo",
+      "depends_on": [
+        "D15"
+      ],
+      "scope": "frontend/src/pages/AISDLC.tsx；frontend/src/api/client.ts；AISDLC 页面测试（新）",
+      "implementation": "使用新 preview/edit/adopt；显示模式、原文和条目关系；去掉 mock 项目回退；显示正式产物链接。",
+      "acceptance": "页面采纳结果匹配审阅版本；失败不伪造 created；重进页面可恢复草稿；不必先配置模型才能使用明确标注的模板。",
+      "atomicity_and_compatibility": "原路由保留；内部客户端停止调用旧 raw_text apply。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(sdlc): adopt saved plans from the existing UI",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D17",
+      "title": "将测试总结保存为可审阅草稿",
+      "status": "todo",
+      "depends_on": [
+        "D08",
+        "A27"
+      ],
+      "scope": "backend/app/test_runs/{service,router,schemas}.py；frontend/src/pages/TestRuns.tsx；对应测试",
+      "implementation": "将已有测试总结候选保存为带结果版本与来源引用的文本草稿；人可编辑、拒绝或采纳为正式总结；不授权的测试结果不进入上下文。",
+      "acceptance": "生成不覆盖正式总结；来源变化需复核；采纳和台账同事务；刷新后可继续编辑；拒绝不修改测试执行事实。",
+      "atomicity_and_compatibility": "保留现有总结入口和正式总结字段；根因草稿独立交付 D20。",
+      "verification": [
+        "BE",
+        "FE",
+        "API"
+      ],
+      "suggested_commit": "feat(testing): persist reviewable summaries and defect analyses",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D18",
+      "title": "收敛旧 AI 正式创建入口",
+      "status": "todo",
+      "depends_on": [
+        "D07",
+        "D10",
+        "D13",
+        "D16",
+        "R01"
+      ],
+      "scope": "backend/app/ai/agents/tools.py、runtime.py；work_items/router.py；ai_sdlc/router.py；MCP AI 工具；相关契约测试",
+      "implementation": "新的自主生成调用改用草稿工具；新 run 工具集中移除旧直接创建事项/用例工具；迁移已知内部客户端后，旧 AI /intake 和 raw_text /apply 写入返回明确 migration_required 与新路径；手工 CRUD/导入继续可用；存量待审批运行按 R01 原动作恢复。",
+      "acceptance": "新 AI 生成正式内容均经审阅采纳；存量审批不被重解释；已迁移的前端/MCP 示例全可用；工具数量测试基于声明而非旧常量。",
+      "atomicity_and_compatibility": "不把明确人工 CRUD 一并禁用；不得把旧 approve 悄悄改成采纳另一份内容。",
+      "verification": [
+        "BE",
+        "FE",
+        "API"
+      ],
+      "suggested_commit": "refactor(ai): route generated domain content through drafts",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "D19",
+      "title": "验证草稿采纳跨页面主链",
+      "status": "todo",
+      "depends_on": [
+        "D07",
+        "D10",
+        "D13",
+        "D16",
+        "D17",
+        "D18",
+        "O01",
+        "D20"
+      ],
+      "scope": "frontend/e2e/ai-drafts.spec.ts（新）；backend/tests/postgres/test_draft_adoption.py（新）",
+      "implementation": "通过真实前后端与固定模型响应运行生成、刷新、编辑、选择采纳、拒绝、冲突和故障重试；并发验收用 PostgreSQL 独立连接执行。",
+      "acceptance": "所有产物 ID 可从新请求读回；没有重复正式记录或遗漏台账；旧客户端兼容窗口按约定验证。",
+      "atomicity_and_compatibility": "只新增跨模块回归证据；不把固定模型响应结果称为真实模型质量验收。",
+      "verification": [
+        "BE",
+        "PG",
+        "E2E"
+      ],
+      "suggested_commit": "test(drafts): verify end-to-end reviewed adoption flows",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "R01",
+      "title": "修正审批恢复动作与工具结果判断",
+      "status": "todo",
+      "depends_on": [
+        "A13"
+      ],
+      "scope": "backend/app/approvals/resume.py；ai/agents/{tools,service,errors}.py；审批恢复测试",
+      "implementation": "从持久 payload 恢复实际工具名和参数，仅允许明确登记的可恢复动作；区分 success/error 结构化结果；旧 open_pr 本地提交结果明确标 local_only；缺参数/未知工具按失败记录。",
+      "acceptance": "审批创建事项不会误调用 open_pr；返回 error 的工具不使 run completed；重复恢复不会重复业务动作；原审批决定保持不变。",
+      "atomicity_and_compatibility": "保留旧 description 参数读取用于存量审批；不重新询问模型改变批准动作。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(approvals): resume the approved tool and classify outcomes",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R02",
+      "title": "补齐事项、仓库和父子运行字段",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "backend/app/models/{agent_run,coding_agent_run}.py；Alembic 新迁移；ai/agents/schemas.py；code_agent/schemas.py",
+      "implementation": "AgentRun 增加 work_item_id/repository_id、输入版本和执行身份；CodingAgentRun 增 parent_run_id；保留 user_id 既有发起人语义；增加 attempt/retry_of 等追踪字段或独立 attempt 记录。",
+      "acceptance": "旧运行字段为空仍可查询；FK 与索引正确；删除关联对象按既定保留历史策略处理，不级联删除审计产物。",
+      "atomicity_and_compatibility": "纯增量模型迁移同提交；不立即要求历史运行补齐未知关系。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(agent): persist work item repository and run lineage",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R03",
+      "title": "统一运行启动与读取的项目授权",
+      "status": "todo",
+      "depends_on": [
+        "R02",
+        "A04",
+        "A05",
+        "T01"
+      ],
+      "scope": "backend/app/ai/agents/{router,service,schemas}.py；code_agent/{router,schemas}.py；tests/test_run_work_item_link.py、运行权限测试",
+      "implementation": "校验启动人、事项、仓库、执行者均在合法项目范围；多仓库必须显式 repository_id，单仓库允许兼容解析；详情、列表、事件和取消共用运行可见性；补齐实际请求中的 work_item_id。",
+      "acceptance": "跨项目关联和读取均拒绝；不能通过 run ID 读取他人私有运行；多仓库不随机取第一项；合法旧单仓库请求仍工作。",
+      "atomicity_and_compatibility": "新增参数先可选；无项目聊天运行仅限不读取项目资源的既有分析能力。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "fix(agent): validate run scope and repository selection",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R04",
+      "title": "提供复用工作区的统一编码启动用例",
+      "status": "todo",
+      "depends_on": [
+        "R03"
+      ],
+      "scope": "backend/app/code_agent/service.py；backend/app/ai/agents/drive_coding_agent.py、code_tools.py；test_code_agent.py",
+      "implementation": "提供显式 workspace、parent_run、work_item、repository 的内部 Interface；业务 Agent 不再自己创建 CodingAgentRun 或操作 _LIVE_RUNS/私有执行方法；先提交运行意图再让另一个 session 执行。",
+      "acceptance": "直接启动与 Agent 委派得到相同身份、关联和生命周期；共用工作区不重复 clone；执行端能够读到 run；失败无孤立活任务。",
+      "atomicity_and_compatibility": "保留外部 CodeAgentService 启动形式为 Adapter；不在此步更换 ACP 协议。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "refactor(agent): unify coding run startup and workspace reuse",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R05",
+      "title": "为事项增加可版本化的执行说明",
+      "status": "todo",
+      "depends_on": [
+        "A07"
+      ],
+      "scope": "backend/app/models/work_item.py；work_items/{schemas,commands}.py；Alembic 新迁移；事项测试",
+      "implementation": "增补执行约束、目标仓库和结构化验收条目等最小字段；复用标题/描述/owner；编辑随 WorkItem revision 递增；仅启动执行时检查必需信息。",
+      "acceptance": "早期想法仍可无验收条件保存；准备执行时缺仓库/owner/验收会返回缺项列表；条目有稳定 ID；跨项目仓库拒绝。",
+      "atomicity_and_compatibility": "不新建平行需求系统；旧数据新增字段为空可读写。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(work-items): store executable task briefs",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R06",
+      "title": "在事项中编辑任务说明",
+      "status": "todo",
+      "depends_on": [
+        "R05"
+      ],
+      "scope": "frontend/src/pages/WorkItems.tsx；frontend/src/features/work-item-brief/（新）；api/client.ts；相关页面测试",
+      "implementation": "编辑范围、约束、验收条目与仓库；显示负责人和执行前缺项；保存使用 expected_revision；URL 能直接进入事项详情。",
+      "acceptance": "并发修改不覆盖；未具备执行条件的想法仍可保存；项目切换清空无效仓库选择；不会复制一份独立事项状态。",
+      "atomicity_and_compatibility": "此时只编辑说明，执行按钮在 R20 接入可靠运行。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(work-items): edit executable task briefs in context",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R07",
+      "title": "组装并保存任务上下文快照",
+      "status": "todo",
+      "depends_on": [
+        "R03",
+        "R05",
+        "D08"
+      ],
+      "scope": "backend/app/ai/context.py；ai/context_bundle.py（新）；models/agent_run.py 或独立快照模型；必要迁移；上下文测试",
+      "implementation": "按事项组装来源、关联需求/Wiki、规范、验收、仓库基线及相关测试；权限过滤先于检索；保存引用版本/内容哈希、截断说明、缺失信息和预算，不保存凭据。",
+      "acceptance": "隐藏资料不会进模型；输入相同可核对快照；超预算明确列出省略范围；来源变化能检测；历史运行保留原始依据。",
+      "atomicity_and_compatibility": "保留现有项目上下文接口；新任务路径逐步使用快照，不建向量库。",
+      "verification": [
+        "BE",
+        "M"
+      ],
+      "suggested_commit": "feat(context): build versioned task context bundles",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R08",
+      "title": "增加持久任务与尝试记录",
+      "status": "todo",
+      "depends_on": [
+        "R02"
+      ],
+      "scope": "backend/app/models/execution_job.py（新）；models/__init__.py；Alembic 新迁移；tests/test_execution_jobs.py（新）",
+      "implementation": "定义 job/attempt 状态、run/action/idempotency_key、available_at、lease_owner/token/expires_at、cancel_requested、结构化错误；业务逻辑只写任务意图。",
+      "acceptance": "相同操作意图有唯一约束；旧 run 不自动变成新任务；升级/降级在空数据环境可验证；有效状态转换有测试。",
+      "atomicity_and_compatibility": "新增表暂不切换运行；迁移编号按实施当时唯一 head 分配。",
+      "verification": [
+        "BE",
+        "M"
+      ],
+      "suggested_commit": "feat(execution): persist jobs leases and attempts",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R09",
+      "title": "实现任务领取、心跳与受约束完成",
+      "status": "todo",
+      "depends_on": [
+        "R08",
+        "A26"
+      ],
+      "scope": "backend/app/execution/jobs.py（新）；backend/tests/postgres/test_job_leases.py（新）",
+      "implementation": "通过数据库原子领取到期 job；发放不可复用 lease token；心跳/完成/失败必须匹配 token；超期任务只按恢复策略重新领取，配置并发上限。",
+      "acceptance": "两个 worker 不能持有同一有效租约；旧 worker 不能覆盖新结果；心跳与数据库时钟一致；SQLite 只支持明确的单 worker 实现。",
+      "atomicity_and_compatibility": "不引入 Redis 作为任务事实库；仅提供内部运行能力。",
+      "verification": [
+        "BE",
+        "PG"
+      ],
+      "suggested_commit": "feat(execution): claim and fence persistent jobs",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R10",
+      "title": "保存可恢复的 Agent 步骤检查点",
+      "status": "todo",
+      "depends_on": [
+        "R07",
+        "R08"
+      ],
+      "scope": "backend/app/ai/agents/{runtime,service}.py；execution/checkpoints.py（新）；必要模型迁移；runtime 测试",
+      "implementation": "在调用前持久化规范化工具意图，在调用后保存结果、下一步骤及重建对话所需记录；定义 read-only/幂等写/不可安全重放分类；模型调用与外部工具调用分开记录。",
+      "acceptance": "模拟步骤之间崩溃能恢复同一已确定意图；未持久化的模型输出不被当成已执行；未知外部结果标待核对，不能盲目重放。",
+      "atomicity_and_compatibility": "不宣称任意时刻原样续跑模型内部状态；存量无检查点 run 明确走人工重启路径。",
+      "verification": [
+        "BE",
+        "M"
+      ],
+      "suggested_commit": "feat(agent): checkpoint tool intents and completed steps",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R11",
+      "title": "将新 Agent 启动切换为提交后执行",
+      "status": "todo",
+      "depends_on": [
+        "R04",
+        "R09",
+        "R10"
+      ],
+      "scope": "backend/app/execution/worker.py（新）；ai/agents/service.py、router.py；main.py；相关执行测试",
+      "implementation": "同一事务写 run、首个 job 和输入快照；独立 worker 领取执行，移除新路径的 Web create_task 驱动；开发模式可显式启动同进程 worker，但使用同一持久 job 路径。",
+      "acceptance": "HTTP 返回后可在新 session 读到 run/job；事务回滚无任务执行；Web 重启不删除 job；创建请求带幂等键时不重复 run。",
+      "atomicity_and_compatibility": "旧正在运行任务不强迁；通过 feature flag 先用于新 run，灰度切换有计数可查。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(execution): dispatch committed agent jobs to workers",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R12",
+      "title": "将审批恢复意图与决定同事务写入",
+      "status": "todo",
+      "depends_on": [
+        "R01",
+        "R09",
+        "R11"
+      ],
+      "scope": "backend/app/approvals/service.py、resume.py；execution/worker.py；审批并发测试",
+      "implementation": "审批 CAS 成功后在相同事务写唯一 resume job，提交后执行；移除该路径的 loop.create_task；执行时重新校验主体权限和批准动作。",
+      "acceptance": "进程在审批提交后退出，恢复任务仍存在；重复批准仅一个恢复意图；权限撤销后不执行；已批准但执行失败分别可见。",
+      "atomicity_and_compatibility": "保留历史审批状态；旧未入队的已批准暂停运行提供只读诊断和显式补排入口，不启动全量回放。",
+      "verification": [
+        "BE",
+        "PG"
+      ],
+      "suggested_commit": "fix(approvals): persist resume jobs with approval decisions",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R13",
+      "title": "处理 worker 中断与运行恢复分类",
+      "status": "todo",
+      "depends_on": [
+        "R10",
+        "R11",
+        "R12"
+      ],
+      "scope": "backend/app/execution/recovery.py（新）；code_agent/service.py；scheduler/workspace_sweeper.py；恢复测试",
+      "implementation": "租约失效时核对执行实例与检查点；只读操作可重试，已完成结果复用，未知外部写入转 reconciliation_required；无可恢复编码会话标 interrupted，保留工作区供显式新 attempt。",
+      "acceptance": "不会把不明结果标 completed；遗留执行实例未停止时不启动第二个写同一工作区的 attempt；过期 workspace 有明确错误。",
+      "atomicity_and_compatibility": "不假设所有 ACP Agent 支持恢复会话；不清理仍被活任务引用的目录。",
+      "verification": [
+        "BE",
+        "PG"
+      ],
+      "suggested_commit": "feat(execution): reconcile interrupted and expired runs",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R14",
+      "title": "建立可持久续读的运行事件",
+      "status": "todo",
+      "depends_on": [
+        "R11"
+      ],
+      "scope": "backend/app/models/run_event.py（新）；Alembic 新迁移；events/service.py；execution/worker.py；事件测试",
+      "implementation": "保存 run_id、单调 seq、attempt、type、payload；事件与状态更新同事务；同 run 并发分配 seq 有唯一约束；提供 after_seq 分页和当前状态快照。",
+      "acceptance": "重启后能补读；重复消费可去重；事件不会先于未提交状态可见；消息内容经过权限与敏感字段过滤。",
+      "atomicity_and_compatibility": "旧 AgentRunStep/CodingAgentRunEvent 保留，建立引用而非无依据回填 seq；旧运行可返回静态历史快照。",
+      "verification": [
+        "BE",
+        "M",
+        "PG"
+      ],
+      "suggested_commit": "feat(events): persist ordered run events for replay",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R15",
+      "title": "增加带游标和授权的运行流接口",
+      "status": "todo",
+      "depends_on": [
+        "R03",
+        "R14"
+      ],
+      "scope": "backend/app/ai/agents/router.py；code_agent/router.py；events/router.py；流接口测试",
+      "implementation": "SSE 支持 after_seq/Last-Event-ID 和状态补偿；有限缓冲/心跳；先校验 run 可见性；过旧游标明确指示重取快照；响应中带稳定事件 ID。",
+      "acceptance": "断线后事件连续且可去重；跨项目订阅被拒绝；审批暂停后再次恢复可被观察；慢订阅者不会无限占内存。",
+      "atomicity_and_compatibility": "保留现有流 URL，新增参数兼容；不向 URL 增加长期凭据。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(events): replay authorized run streams from cursors",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R16",
+      "title": "实现持久取消请求",
+      "status": "todo",
+      "depends_on": [
+        "R09",
+        "R11",
+        "R14"
+      ],
+      "scope": "backend/app/execution/{jobs,worker}.py；ai/agents/router.py；code_agent/service.py、acp_client.py；取消测试",
+      "implementation": "API 记录 cancel_requested；worker 定期检查并取消 Agent/子进程组；写终态与最终事件；完成与取消竞态用租约/CAS 决定，保留真实先完成结果。",
+      "acceptance": "重复取消幂等；排队任务取消后不启动；运行任务及子进程停止；中途取消不抹掉已产生的证据。",
+      "atomicity_and_compatibility": "外部写入结果未知时标需核对，不把取消理解为撤销远端操作。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(execution): persist cancellation and stop active work",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R17",
+      "title": "提供有限重试与新 attempt",
+      "status": "todo",
+      "depends_on": [
+        "R13",
+        "R16"
+      ],
+      "scope": "backend/app/execution/retry.py（新）；ai/agents/{router,schemas}.py；错误分类配置；重试测试",
+      "implementation": "区分瞬态失败、鉴权/权限失败、不可重放结果；限制次数、累计时间和退避；显式重试创建 attempt，绑定原输入/工作区可用性；变更任务说明则新建 run。",
+      "acceptance": "鉴权失败不无限重试；相同重试键不重复 attempt；取消后不自动重试；重试不覆盖前次错误；上下文变更不能借旧批准执行。",
+      "atomicity_and_compatibility": "费用硬限额待 T15 接入准确费用/预留口径，当前未知费用时不声称已硬限额。",
+      "verification": [
+        "BE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "feat(execution): retry eligible failures with bounded attempts",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R18",
+      "title": "将定时任务改为受协调的持久调度",
+      "status": "todo",
+      "depends_on": [
+        "R09",
+        "R13"
+      ],
+      "scope": "backend/app/main.py；scheduler/{snapshot,ai_health,workspace_sweeper}.py；execution/scheduler.py（新）；调度测试",
+      "implementation": "从每个 Web lifespan 启动任务改为独立调度进程；以 job kind+时间窗去重，进程租约协调；清理仅处理未被活 run/审批/发布回执引用的工作区。",
+      "acceptance": "两个调度进程不重复生成同日任务；暂停等待审批的证据不被误清理；调度重启补处理明确窗口，不无限补历史。",
+      "atomicity_and_compatibility": "现有 snapshot/health 计算复用；不引入全新通用日历调度器。",
+      "verification": [
+        "BE",
+        "OPS"
+      ],
+      "suggested_commit": "fix(scheduler): coordinate persistent background jobs",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R19",
+      "title": "补共享事件通知通道",
+      "status": "todo",
+      "depends_on": [
+        "R14"
+      ],
+      "scope": "backend/app/events/service.py；core/config.py；backend/pyproject.toml、uv.lock；compose.yaml；事件集成测试",
+      "implementation": "按既定 ADR 加入 Redis 通知 Adapter；只发布 run_id/最新 seq 提示，接收方从数据库补读；Redis 不可用时有限轮询数据库；通道不承载唯一事件副本。",
+      "acceptance": "不同进程能收到新事件；消息丢失或 Redis 重启不丢事实；重复提示无重复业务执行；超时/连接释放受控。",
+      "atomicity_and_compatibility": "不同时引入 Celery/第二套任务队列；依赖版本在实施时按官方文档核实并锁定。",
+      "verification": [
+        "BE",
+        "OPS"
+      ],
+      "suggested_commit": "feat(events): notify workers through shared pubsub",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R20",
+      "title": "在事项和运行页接入可靠执行体验",
+      "status": "todo",
+      "depends_on": [
+        "R06",
+        "R11",
+        "R15",
+        "R16",
+        "R17"
+      ],
+      "scope": "frontend/src/pages/{WorkItems,AIAgent}.tsx；frontend/src/features/agent-runs/（新）；api/client.ts；相关页面测试",
+      "implementation": "事项详情启动 run、关联仓库/执行者、跳转历史；使用带 Authorization 的 fetch 流和游标续读；展示排队/执行/等待审批/失败/取消/中断；提供许可范围内重试和取消。",
+      "acceptance": "刷新、断网、切页再返回最终状态正确；步骤去重；请求取消后显示待取消直到终态；完成不等于远端 PR 成功。",
+      "atomicity_and_compatibility": "旧独立 Agent 页面和历史深链接保留；新字段从生成契约引用。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(agent-ui): run and recover work from work items",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R21",
+      "title": "收敛编码执行的环境变量",
+      "status": "todo",
+      "depends_on": [
+        "R04"
+      ],
+      "scope": "backend/app/code_agent/acp_client.py；core/config.py；相关 ACP 测试；部署文档",
+      "implementation": "以显式允许列表构建子进程环境；区分模型访问凭据和代码发布凭据；不继承应用数据库/JWT/管理密钥；检测配置缺项而不打印秘密。",
+      "acceptance": "设置宿主敏感哨兵变量后子进程不可读；合法模型凭据能按配置注入；日志/异常不包含密钥。",
+      "atomicity_and_compatibility": "保持可信本地开发模式可显式配置必要 PATH 等变量；不把删 origin 当作凭据隔离。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(executor): pass only explicitly allowed environment variables",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R22",
+      "title": "增加独立容器执行 Adapter",
+      "status": "todo",
+      "depends_on": [
+        "R04",
+        "R21"
+      ],
+      "scope": "backend/app/code_agent/executors/{base,container}.py（新）；独立 executor 镜像定义；code_agent/service.py；执行测试",
+      "implementation": "为每个 attempt 创建带唯一标签的容器，只挂载目标工作区和所需只读工具；非特权用户、只读根文件系统及临时目录；容器不挂宿主 home、应用配置或 Docker socket。",
+      "acceptance": "哨兵文件不可访问；两次执行文件隔离；产物仅落指定目录；启动失败/完成后容器生命周期可追踪；一款真实编码 Adapter 可执行固定小任务。",
+      "atomicity_and_compatibility": "管理容器的 worker 与受执行代码分离；本地进程 Adapter 仅显式 trusted_local 模式可用。",
+      "verification": [
+        "BE",
+        "EXEC"
+      ],
+      "suggested_commit": "feat(executor): isolate coding attempts in containers",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R23",
+      "title": "限制容器资源与网络并接入取消",
+      "status": "todo",
+      "depends_on": [
+        "R16",
+        "R22"
+      ],
+      "scope": "backend/app/code_agent/executors/container.py；core/config.py；container 隔离测试",
+      "implementation": "配置 CPU/内存/进程数/磁盘和超时；网络采用明确允许的模型/依赖出口配置，隔离数据库和应用管理面；终止操作按 run/attempt 标签定位，禁止任意容器 ID。",
+      "acceptance": "超时/取消确实停止子进程；资源超限归类清楚；不能访问受保护内部地址；回收只影响本次容器；网络例外有可审阅配置。",
+      "atomicity_and_compatibility": "缺少出口配置时明确失败；不暗中放开宿主网络；不要求一次支持所有依赖安装生态。",
+      "verification": [
+        "BE",
+        "EXEC"
+      ],
+      "suggested_commit": "feat(executor): bound resources network access and cancellation",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R24",
+      "title": "部署独立 worker 并开启多 Web worker",
+      "status": "todo",
+      "depends_on": [
+        "R11",
+        "R12",
+        "R18",
+        "R19",
+        "R23"
+      ],
+      "scope": "compose.yaml；backend/docker-entrypoint.sh；执行/调度入口脚本（新）；docs/deployment.md；部署冒烟",
+      "implementation": "定义 Web、执行 worker、调度器、Redis 职责；共享受控持久产物目录；仅管理 worker 可使用执行宿主能力，Web 不拥有该能力；验证新任务均走持久路径后解除 A02 限制。",
+      "acceptance": "两个 Web worker 订阅/启动均工作；杀死 Web 不影响任务；worker 重启能核对恢复；readiness 可区分执行能力不可用；没有原进程定时循环残留。",
+      "atomicity_and_compatibility": "先停止接收新旧式任务，排空/标记旧运行，再切配置；提供恢复单 worker 的回退说明。",
+      "verification": [
+        "BE",
+        "OPS",
+        "EXEC"
+      ],
+      "suggested_commit": "feat(deploy): run durable execution outside web workers",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "R25",
+      "title": "验证运行故障恢复矩阵",
+      "status": "todo",
+      "depends_on": [
+        "R12",
+        "R13",
+        "R15",
+        "R17",
+        "R24",
+        "O01"
+      ],
+      "scope": "backend/tests/execution_integration/（新）；frontend/e2e/agent-recovery.spec.ts（新）；docs/verification/（新）",
+      "implementation": "以受控任务在提交前后、工具前后、审批后、事件发布前后杀进程；验证重复投递、Redis 中断、工作区缺失、权限撤销与取消竞态。",
+      "acceptance": "每个故障点最终为可解释终态或可恢复状态；无双重写入；前端能补到最终状态；保留日志/事件/DB 证据。",
+      "atomicity_and_compatibility": "使用测试容器与固定 Agent；真实模型和远端 PR 验收分别在 O03，不用此结果代替。",
+      "verification": [
+        "PG",
+        "EXEC",
+        "E2E"
+      ],
+      "suggested_commit": "test(execution): verify crash recovery and duplicate delivery",
+      "document": "03-execution.md"
+    },
+    {
+      "id": "P01",
+      "title": "生成完整且稳定的变更快照",
+      "status": "todo",
+      "depends_on": [
+        "R04"
+      ],
+      "scope": "backend/app/ai/agents/change_snapshot.py（新）；code_tools.py、review_diff.py；tests/test_change_snapshot.py（新）",
+      "implementation": "以明确 base revision 捕获已提交/暂存/未暂存/新增文件，记录删除、重命名、二进制和无法展示内容；生成规范化文件清单、内容摘要及目标 tree；不只读取 git diff HEAD 的片段。",
+      "acceptance": "新增文件进入快照；编码 Agent 已提交的变更仍被捕获；同内容同摘要；超限/二进制明确标记，不报告完整审查；路径逃逸拒绝。",
+      "atomicity_and_compatibility": "先在一个采集入口使用；保留展示用截断文本，但摘要基于完整内容。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(evidence): capture complete repository change snapshots",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P02",
+      "title": "持久化交付产物及归属",
+      "status": "todo",
+      "depends_on": [
+        "P01",
+        "R02"
+      ],
+      "scope": "backend/app/models/delivery_artifact.py（新）；app/delivery/artifacts.py（新）；Alembic 新迁移；产物测试",
+      "implementation": "保存 artifact_id、project/work_item/run/attempt、来源快照、base/head 或 target_tree、hash、大小和存储引用；使用现有持久卷内受控路径；只读读取与授权关联。",
+      "acceptance": "应用重启后可读取同一字节内容；跨项目读取拒绝；重复同摘要可复用但不丢来源；工作区清理不删除仍被审批引用的快照。",
+      "atomicity_and_compatibility": "新增独立产物目录，不先引入对象存储；历史文本 diff 保留但标缺完整快照。",
+      "verification": [
+        "BE",
+        "M"
+      ],
+      "suggested_commit": "feat(evidence): persist scoped delivery artifacts",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P03",
+      "title": "记录本地验证执行的可信结果",
+      "status": "todo",
+      "depends_on": [
+        "P02",
+        "R22"
+      ],
+      "scope": "backend/app/ai/agents/code_tools.py；app/delivery/verification.py（新）；必要验证记录模型/迁移；验证测试",
+      "implementation": "把实际 run_tests 的命令配置 ID、退出码、开始/结束时间、工具/环境标识、基线/目标快照和日志摘要写为验证记录；命令来自受控项目配置，模型文本只作说明。",
+      "acceptance": "测试未运行/超时/失败与通过明确区分；新提交不能复用旧快照结果；伪造 observation 不产生通过证据；日志大小受限。",
+      "atomicity_and_compatibility": "保留 run_tests 工具；此证据仅表示本地验证，不能替代远端 required checks。",
+      "verification": [
+        "BE",
+        "M",
+        "EXEC"
+      ],
+      "suggested_commit": "feat(evidence): persist actual test execution results",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P04",
+      "title": "独立审查使用同一完整快照",
+      "status": "todo",
+      "depends_on": [
+        "P02"
+      ],
+      "scope": "backend/app/ai/agents/review_diff.py、findings.py、runtime.py；审查测试",
+      "implementation": "独立审查只消费已持久化快照和审查规则；记录 covered_files、omitted_files、review status 和提示词/模型版本；大变更按明确预算分段；模型失败/解析失败用结构化状态。",
+      "acceptance": "新增文件不会因未暂存被漏审；超预算显示 partial；解析失败不等于零问题；Findings 引用可回到对应快照。",
+      "atomicity_and_compatibility": "保留人工最终判断；不自动把 info fallback 当审查通过。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "fix(review): bind findings to complete change snapshots",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P05",
+      "title": "让 PR 审批绑定具体产物与目标",
+      "status": "todo",
+      "depends_on": [
+        "P02",
+        "P03",
+        "P04",
+        "R12"
+      ],
+      "scope": "backend/app/approvals/{schemas,service,router}.py；models/approval.py；ai/agents/service.py；必要迁移；审批测试",
+      "implementation": "新增 payload schema version，保存操作、仓库、目标分支、artifact/hash、task/context revision、Findings 和验证引用；提交审批时原子保存；决定仅允许具备项目权限的人类身份。",
+      "acceptance": "缺目标/快照不能进入新 PR 审批；agent 不能作为最终批准者；用户看到的引用可读且同项目；决定与恢复 job 原子。",
+      "atomicity_and_compatibility": "旧审批走明确 legacy 解析分支；缺证据的旧 PR 只能保持 local_only，不能升级为远端发布许可。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(approvals): authorize a specific reviewed delivery artifact",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P06",
+      "title": "恢复时复核批准内容并构造准确提交",
+      "status": "todo",
+      "depends_on": [
+        "P05",
+        "R01"
+      ],
+      "scope": "backend/app/approvals/resume.py；ai/agents/open_pr.py；app/delivery/publication.py（新）；批准内容漂移测试",
+      "implementation": "核对批准的仓库/分支/事项版本和完整快照；从批准产物构造提交或验证当前 tree 完全一致；禁止恢复时 git add -A 把新增未审内容带入；真实 Git 失败返回 typed error。",
+      "acceptance": "批准后改文件/新增文件/换仓库都会停止发布并标需重新审阅；提交 tree 与批准 hash 对应；空变更不会伪造 PR 成功。",
+      "atomicity_and_compatibility": "在远端 Adapter 接入前仍仅生成 local_only 结果；此阶段不推送。",
+      "verification": [
+        "BE",
+        "EXEC"
+      ],
+      "suggested_commit": "fix(approvals): execute only the approved change content",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P07",
+      "title": "增加远端发布操作回执",
+      "status": "todo",
+      "depends_on": [
+        "R08",
+        "P05"
+      ],
+      "scope": "backend/app/models/publication_operation.py（新）；delivery/publication.py；Alembic 新迁移；回执测试",
+      "implementation": "持久化 operation_id、approval/artifact、provider/repo/base_branch/head_branch、commit、PR URL/number 和 pending/pushed/created/unknown/failed；以批准对象和目标约束唯一操作。",
+      "acceptance": "相同批准不生成第二个发布意图；请求超时可保存 unknown；旧 worker 不能覆盖新回执；回执不存令牌明文。",
+      "atomicity_and_compatibility": "只有新增 schema 与内部存储；尚不对远端写入。",
+      "verification": [
+        "BE",
+        "M",
+        "PG"
+      ],
+      "suggested_commit": "feat(delivery): persist idempotent publication receipts",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P08",
+      "title": "接入 GitHub 凭据解析与只读预检",
+      "status": "todo",
+      "depends_on": [
+        "P07",
+        "A04"
+      ],
+      "scope": "backend/app/delivery/github.py（新）；core/config.py；集成配置；tests/test_github_publication.py（新）",
+      "implementation": "首个托管平台按 GitHub 规划：服务器解析 credential_ref，只读验证仓库、目标分支和必要权限；HTTP 通过现有 outbound_http 限制；错误脱敏；编码容器拿不到发布凭据。",
+      "acceptance": "无凭据/权限不足/错误仓库给可操作错误；预检不 push/创建 PR；跨项目 credential_ref 不可复用；测试使用 HTTP 替身。",
+      "atomicity_and_compatibility": "若真实团队使用 GitLab，仅替换 P08–P10 的平台实现与真实验收，P05/P07 的批准和回执协议不变。",
+      "verification": [
+        "BE",
+        "OPS"
+      ],
+      "suggested_commit": "feat(github): preflight publication with scoped credentials",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P09",
+      "title": "推送批准提交并保存推送结果",
+      "status": "todo",
+      "depends_on": [
+        "P06",
+        "P07",
+        "P08",
+        "R09"
+      ],
+      "scope": "backend/app/delivery/{github,publication}.py；推送测试",
+      "implementation": "用稳定 operation_id 生成目标分支；仅发布已核对的 commit；先检查远端分支现状，匹配则复用，不匹配则拒绝；禁止无条件 force push；结果写回执。",
+      "acceptance": "重复运行不产生新分支；冲突分支不覆盖；来源仓库默认分支不被改动；未知网络结果进入查询核对。",
+      "atomicity_and_compatibility": "只增加推送阶段，主 open_pr 路径尚未启用；固定请求超时与重试范围。",
+      "verification": [
+        "BE",
+        "EXEC"
+      ],
+      "suggested_commit": "feat(github): push approved commits idempotently",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P10",
+      "title": "创建或找回同一远端 PR",
+      "status": "todo",
+      "depends_on": [
+        "P09"
+      ],
+      "scope": "backend/app/delivery/{github,publication}.py；GitHub Adapter 测试",
+      "implementation": "按 head/base/operation 标识查询已有 PR，再创建；持久化 PR number/URL、remote head；HTTP 超时后先核对，不直接再建；归档/拒绝等终态可解释。",
+      "acceptance": "重复请求只有一个 PR；创建成功但客户端断线后可找回；远端冲突不当成功；返回 URL 对应当前批准提交。",
+      "atomicity_and_compatibility": "不自动合并 PR 或触发生产部署；锁定实际使用的平台接口契约。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(github): create or reconcile pull requests",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P11",
+      "title": "将 open_pr 接到持久发布流程",
+      "status": "todo",
+      "depends_on": [
+        "P10",
+        "R12",
+        "R13",
+        "R23"
+      ],
+      "scope": "backend/app/ai/agents/open_pr.py；approvals/resume.py；execution/worker.py；AgentRunResponse；相关测试",
+      "implementation": "审批后的 job 驱动 preflight→commit→push→PR create/reconcile；每阶段写回执；只有确认远端 PR 才返回 remote_created；保留 local_only 模式供未配置项目使用。",
+      "acceptance": "成功运行能读到 PR URL、commit、operation_id；失败/unknown 与 approved 分开；不重复模型推理；本地提交不再被误报为远端成功。",
+      "atomicity_and_compatibility": "按项目开关灰度启用；缺发布配置时明确 local_only，不能静默假成功。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(agent): publish approved changes through durable PR operations",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P12",
+      "title": "验证并持久化 Git/CI Webhook 投递",
+      "status": "todo",
+      "depends_on": [
+        "A14",
+        "R08"
+      ],
+      "scope": "backend/app/integrations/{router,service}.py；git_integration/router.py；ci_integration/router.py；投递记录模型/迁移；webhook 测试",
+      "implementation": "按集成配置验证签名及事件来源；以 provider+integration+delivery_id 去重，保存已验证载荷并同事务入处理队列；从集成解析项目，忽略载荷自行宣称的权限范围。",
+      "acceptance": "重复投递只处理一次；伪造签名拒绝；提交后 worker 重启仍可处理；不同集成相同 delivery_id 不冲突；无签名的旧配置不被当作可用于放行的可信证据。",
+      "atomicity_and_compatibility": "保留旧 token URL 入口用于既有信息展示；项目启用发布证据门禁时必须采用验证过的事件源。",
+      "verification": [
+        "BE",
+        "M",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "fix(webhooks): verify and deduplicate delivery events",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P13",
+      "title": "将 CI 检查关联到确切提交",
+      "status": "todo",
+      "depends_on": [
+        "P11",
+        "P12"
+      ],
+      "scope": "backend/app/ci_integration/{schemas,service}.py；delivery/verification.py；CI 证据模型/迁移；CI 测试",
+      "implementation": "保存 repository、head SHA、workflow/check ID、attempt、状态、required checks 配置版本和来源；乱序处理按同 check/attempt 的权威终态更新；按批准 head 聚合。",
+      "acceptance": "旧 SHA 通过不能让新 SHA 通过；重复/乱序不倒退终态；缺 required check 是 pending/missing；不相关仓库事件不关联当前事项。",
+      "atomicity_and_compatibility": "保留已有构建通知和指标接口；不会仅因收到 success 文本把事项置 done。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(ci): bind verified checks to exact delivery revisions",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P14",
+      "title": "提供事项交付证据聚合接口",
+      "status": "todo",
+      "depends_on": [
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P13",
+        "R07"
+      ],
+      "scope": "backend/app/delivery/{router,queries,schemas}.py（新）；traceability/router.py；main.py；证据 API 测试",
+      "implementation": "返回事项验收条目→产物→本地测试/CI→Findings→审批→PR 的可见关联；分别表示 missing/pending/passed/failed/stale/partial；返回来源链接和版本。",
+      "acceptance": "项目权限覆盖全部关联对象；历史失败不覆盖新版通过；旧证据保留但不会混进当前验收；未运行与失败不混淆。",
+      "atomicity_and_compatibility": "先新增聚合视图；原需求追踪矩阵保留并增链接，不迁移全部历史数据。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(delivery): aggregate versioned evidence for work items",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P15",
+      "title": "在事项与审批页展示证据包",
+      "status": "todo",
+      "depends_on": [
+        "P14",
+        "R20"
+      ],
+      "scope": "frontend/src/pages/{WorkItems,Approvals,Traceability}.tsx；frontend/src/features/delivery-evidence/（新）；api/client.ts；页面测试",
+      "implementation": "展示当前版本、验收覆盖、测试/CI、未审文件、Findings 和 PR；审批前可查看确切批准对象；突出过期/部分/未知，支持回到源记录。",
+      "acceptance": "不能把 local_only 显示成已开 PR；审查失败不显示零发现通过；版本漂移后审批按钮给明确重新准备入口；正常人工流程可继续。",
+      "atomicity_and_compatibility": "复用一份证据视图，保留独立页面路径；不在前端自行计算放行权限。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(delivery-ui): review artifacts checks and approvals together",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P16",
+      "title": "关联发布版本与交付证据",
+      "status": "todo",
+      "depends_on": [
+        "P14"
+      ],
+      "scope": "backend/app/releases/{service,schemas,router}.py；models/release.py 或关联模型；Alembic 新迁移；发布测试",
+      "implementation": "将发布关联到确切仓库提交/证据快照和事项；记录发布结果、验证人及回滚说明引用；人工无代码任务允许显式人工验证记录，不能伪造 CI。",
+      "acceptance": "一个 release 可追踪对应 head 和事项；旧 release 证据未知可读；失败发布不标成功；每个新证据保持项目隔离。",
+      "atomicity_and_compatibility": "此步记录交付事实，不新增自动部署；生产执行继续使用既有权限与流程。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(releases): link release records to delivery evidence",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P17",
+      "title": "增加按证据版本的人工验收",
+      "status": "todo",
+      "depends_on": [
+        "P16",
+        "A07"
+      ],
+      "scope": "backend/app/delivery/acceptance.py（新）；work_items/status.py；delivery/router.py；Releases.tsx、WorkItems.tsx；验收测试",
+      "implementation": "增加显式 accept_delivery 用例：记录验收人、验收条目、目标 revision、证据快照与备注；同事务执行允许的状态流转；按项目策略要求必要验证；若允许例外须记录权限与原因。",
+      "acceptance": "过期/失败证据不能被普通验收标通过；人工任务可采用明确人工证据；并发验收不覆盖新版本；未启用证据策略的旧项目行为保持。",
+      "atomicity_and_compatibility": "采用项目开关增量启用，不把所有 done 强制解释为代码已上线。",
+      "verification": [
+        "BE",
+        "FE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "feat(delivery): accept work against reviewed evidence revisions",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "P18",
+      "title": "验证 PR 发布与 CI 故障场景",
+      "status": "todo",
+      "depends_on": [
+        "P11",
+        "P13",
+        "P17",
+        "R25"
+      ],
+      "scope": "backend/tests/delivery_integration/（新）；frontend/e2e/delivery.spec.ts（新）；验证记录",
+      "implementation": "使用可控制响应的托管平台测试端和真实本地 Git 验证 push 成功后崩溃、PR 创建响应丢失、凭据撤销、重复审批、陈旧 CI、分支冲突及批准内容漂移。",
+      "acceptance": "每种场景都只产生一个可解释发布结果；不覆盖他人分支；旧证据不放行；界面和数据库对失败状态一致。",
+      "atomicity_and_compatibility": "这是系统契约和故障测试；真实托管账号的端到端验收单列 O03。",
+      "verification": [
+        "BE",
+        "PG",
+        "EXEC",
+        "E2E"
+      ],
+      "suggested_commit": "test(delivery): verify idempotent PR and CI evidence flows",
+      "document": "04-delivery.md"
+    },
+    {
+      "id": "T01",
+      "title": "提供受管的 Agent 身份配置",
+      "status": "todo",
+      "depends_on": [
+        "A04"
+      ],
+      "scope": "backend/app/admin_users/{router,schemas}.py；admin_users/agents.py（新）；teams/router.py；相关身份测试",
+      "implementation": "提供管理员创建/停用 agent 身份、配置唯一 agent_name、加入项目与受限 key 的用例；复用现有 User/ProjectMember/ApiKey；agent 无交互密码。",
+      "acceptance": "普通用户不能创建特权 agent；停用后新请求/执行拒绝；scope 不能超出操作者授权；返回密钥仅在显式签发响应一次，审计不含密钥。",
+      "atomicity_and_compatibility": "已有 agent 用户行可继续使用；不将 agent_name 当成同时运行实例 ID。此任务提前为 R03 提供接入基础。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(agents): provision scoped project agent identities",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T02",
+      "title": "为计划增加独立的人工评审人",
+      "status": "todo",
+      "depends_on": [
+        "D12"
+      ],
+      "scope": "backend/app/models/sprint.py；sprints/{schemas,assignments,router}.py；Alembic 新迁移；指派测试",
+      "implementation": "SprintItem 增加 reviewer_id，限定为有权限的人类成员；owner 仍在 WorkItem，assignee 可以是 human/agent；修改 reviewer 记录审计。",
+      "acceptance": "agent 可执行但不可任 reviewer；跨项目/停用 reviewer 拒绝；旧迭代 reviewer 为空可用；指派不会更改 owner。",
+      "atomicity_and_compatibility": "新增可选字段与迁移同提交；先提供后端能力。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(planning): assign human reviewers independently of executors",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T03",
+      "title": "明确计划条目与事项的字段归属",
+      "status": "todo",
+      "depends_on": [
+        "T02",
+        "A07"
+      ],
+      "scope": "backend/app/sprints/assignments.py、router.py；work_items/commands.py；CONTEXT.md；对应回归测试",
+      "implementation": "已关联事项的业务标题/验收/交付状态归 WorkItem；SprintItem 保留排期状态与执行者；定义单向投影及冲突处理；阻止双向更新循环。",
+      "acceptance": "人工更新事项后计划展示一致；计划执行者变化不改 owner；两种状态映射不把计划 done 直接解释成已发布。",
+      "atomicity_and_compatibility": "无关联的历史 SprintItem 保留原行为；不强制全量合表/回填。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "fix(planning): preserve work item and sprint field ownership",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T04",
+      "title": "保存人机容量与执行限制配置",
+      "status": "todo",
+      "depends_on": [
+        "T01",
+        "T02"
+      ],
+      "scope": "backend/app/models/executor_capacity.py（新）；sprints/capacity.py（新）；schemas/router；Alembic 新迁移",
+      "implementation": "按项目/迭代保存人的可用时间、评审槽位以及 agent 并发、能力标签和运行预算；区分单位与生效窗口；规则修改有版本。",
+      "acceptance": "不能用 agent token 预算当人的工时；负数/跨项目配置拒绝；默认无配置时展示未知，不自动推断无限容量。",
+      "atomicity_and_compatibility": "不改变现有 story_points 统计；参数暂由人设置。",
+      "verification": [
+        "BE",
+        "M",
+        "API"
+      ],
+      "suggested_commit": "feat(planning): model human and agent capacity separately",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T05",
+      "title": "在计划界面配置执行者、评审人和容量",
+      "status": "todo",
+      "depends_on": [
+        "T03",
+        "T04",
+        "D13"
+      ],
+      "scope": "frontend/src/pages/Sprints.tsx、TeamManagement.tsx；api/client.ts；相关页面测试",
+      "implementation": "同屏区分 owner/assignee/reviewer；显示 human/agent；配置容量与并发；排期建议可见风险，人工确认后才变更。",
+      "acceptance": "角色标签不混淆；超容量显示依据；未配置显示未知；保存失败不修改本地已生效状态。",
+      "atomicity_and_compatibility": "不新建另一份团队成员列表；数据来自现有成员出口。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(planning-ui): manage mixed-team assignments and capacity",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T06",
+      "title": "计算基于事实的阶段等待时间",
+      "status": "todo",
+      "depends_on": [
+        "A09",
+        "R14",
+        "P05",
+        "P17"
+      ],
+      "scope": "backend/app/metrics/flow_stages.py（新）；metrics/router.py；阶段统计测试",
+      "implementation": "从结构化事项审计、运行事件、实际审批请求与验收记录计算执行/等待评审/等待验证/返工区间；明确时区、缺失事件、重复事件和跨窗口裁剪。",
+      "acceptance": "不把 needs_review 的需求评审误当代码评审；区间无重复计时；事件缺失返回 incomplete；历史只有看板移动时不估算人工投入。",
+      "atomicity_and_compatibility": "复用旧 cycle/lead 指标出口，新增阶段指标不更改既有定义。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(metrics): measure evidence-backed delivery waiting stages",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T07",
+      "title": "提供人工评审队列和积压统计",
+      "status": "todo",
+      "depends_on": [
+        "T02",
+        "T06",
+        "P14"
+      ],
+      "scope": "backend/app/workspace/queries.py；metrics/flow_stages.py；相关 API 测试",
+      "implementation": "按 reviewer 或项目具备资格的评审者聚合待评审包、等待时长、过期状态和风险；未指定 reviewer 进入待分配队列，避免同时计入每个人。",
+      "acceptance": "同一评审请求不重复计数；无权限证据不泄露；已取消/过期请求不会作为正常待评审；支持项目筛选和分页。",
+      "atomicity_and_compatibility": "扩展 A24 的类别；不发送新的外部通知。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(review): expose scoped review queues and aging",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T08",
+      "title": "在工作台显示瓶颈与评审动作",
+      "status": "todo",
+      "depends_on": [
+        "T05",
+        "T07",
+        "A25"
+      ],
+      "scope": "frontend/src/pages/Workspace.tsx；frontend/src/features/review-queue/（新）；相关页面测试",
+      "implementation": "显示我的评审、待分配、超期等待和证据失效；可打开证据包、指派有资格 reviewer；展示容量和数据窗口。",
+      "acceptance": "所有计数能进入对应列表；不能自行授权自己审批；旧事项队列继续工作；缺数据不会显示为零耗时。",
+      "atomicity_and_compatibility": "不添加新的仪表盘页面；在既有工作台嵌入。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(workspace): surface review bottlenecks and actions",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T09",
+      "title": "生成可解释的执行路由建议",
+      "status": "todo",
+      "depends_on": [
+        "T04",
+        "T07",
+        "D11"
+      ],
+      "scope": "backend/app/ai/services/sprint_intelligence_service.py；sprints/routing.py（新）；路由测试",
+      "implementation": "先用能力标签、成员权限、并发、评审积压和预算过滤候选，再按明确规则排序；生成排期草稿及理由；记录规则/容量版本。",
+      "acceptance": "候选都可执行该项目任务；无候选明确返回阻塞原因；评审积压能降低推荐启动量；任何建议都不自动启动 run。",
+      "atomicity_and_compatibility": "规则优先，模型只能辅助解释；不以模型自报信心放行。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(planning): suggest explainable executor routing",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T10",
+      "title": "保存 AI 调用用量和价格口径",
+      "status": "todo",
+      "depends_on": [
+        "D02",
+        "R02"
+      ],
+      "scope": "backend/app/models/ai_usage.py（新）；ai/usage.py（新）；Alembic 新迁移；用量测试",
+      "implementation": "定义唯一 call_id、project/work_item/run/attempt/draft、provider/model/prompt revision、输入输出 token、cached token、耗时、价格版本、费用与 measurement_status；允许费用未知。",
+      "acceptance": "同一调用只入账一次；父 run 不重复累加子 run 已计调用；未知与零区分；金额使用精确类型；价格变更不重写旧估值。",
+      "atomicity_and_compatibility": "不录提示词全文或密钥；先建存储和记录 Interface，既有 provider 返回字符串保持兼容。",
+      "verification": [
+        "BE",
+        "M"
+      ],
+      "suggested_commit": "feat(ai-usage): persist attributable usage and cost records",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T11",
+      "title": "记录 OpenAI Provider 的实际用量",
+      "status": "todo",
+      "depends_on": [
+        "T10"
+      ],
+      "scope": "backend/app/ai/providers/openai_provider.py、base.py；ai/usage.py；test_ai_providers_extra.py",
+      "implementation": "在实际响应可提供用量的调用出口通过可选观察回调记录；保留 chat_completion 字符串接口；流式结束聚合一次，失败记录已知部分；实际字段按实施时官方文档核实。",
+      "acceptance": "非流式/流式/取消不重复计费；缺字段为 unknown；测试验证返回文本不变；不用字符数冒充 token。",
+      "atomicity_and_compatibility": "只有该 Adapter 和可选观察机制变化；真实凭据不进入常规 CI。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(ai-usage): capture OpenAI completion usage",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T12",
+      "title": "记录 Anthropic Provider 的实际用量",
+      "status": "todo",
+      "depends_on": [
+        "T10",
+        "T11"
+      ],
+      "scope": "backend/app/ai/providers/anthropic_provider.py；对应 provider 测试",
+      "implementation": "接入 T11 的用量观察 Interface；映射实际输入/输出和缓存相关字段，注明 provider 计量口径；失败和流式不制造虚构总量。",
+      "acceptance": "普通响应、流式完成、缺失 usage 均可处理；不改变业务输出；价格使用配置版本而非硬编码当前价格。",
+      "atomicity_and_compatibility": "不在此任务优化提示词或切换默认模型。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(ai-usage): capture Anthropic completion usage",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T13",
+      "title": "记录 Google Provider 的实际用量",
+      "status": "todo",
+      "depends_on": [
+        "T10",
+        "T11"
+      ],
+      "scope": "backend/app/ai/providers/google_provider.py；对应 provider 测试",
+      "implementation": "映射该 Provider 的实际 usage 响应到公共记录，保留额外口径信息；在流式最终事件收集并去重。",
+      "acceptance": "实际缺失字段保持未知；调用重试使用不同 call_id 且归同 attempt；现有文本输出契约不变。",
+      "atomicity_and_compatibility": "只增加观察，不做模型迁移。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(ai-usage): capture Google completion usage",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T14",
+      "title": "处理本地模型与编码 Agent 用量",
+      "status": "todo",
+      "depends_on": [
+        "T10",
+        "T11",
+        "R14"
+      ],
+      "scope": "backend/app/ai/providers/local_provider.py；code_agent/acp_client.py、service.py；相关用量测试",
+      "implementation": "本地模型有实际计数则记录，无计数标未知；ACP 用量事件关联 child run/attempt，并标上游报告口径；不把父摘要再次记为模型消费。",
+      "acceptance": "子运行成本不被重复汇总；本地未计费不等于无资源成本；Agent 不报告费用时保留 unknown；伪造普通文本不当作已验证用量。",
+      "atomicity_and_compatibility": "本地硬件费用与 API 费用分列；不添加完整主机成本监控。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(ai-usage): account for local models and coding runs",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T15",
+      "title": "接通任务预算预留与运行限制",
+      "status": "todo",
+      "depends_on": [
+        "T09",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "R17"
+      ],
+      "scope": "backend/app/ai/usage.py；execution/jobs.py、retry.py；sprints/capacity.py；预算并发测试",
+      "implementation": "调用前按项目配置的最大 token/费用估值原子预留，调用后结算；失败释放可确认未发生的预留；未知消费保留待核对；并发与修复轮次均计入同任务预算。",
+      "acceptance": "两个并发任务不能各自花掉同一剩余额度；预算不足不会调用模型；unknown 成本不能自动按零放行下一轮；配置为建议模式时明确无硬保证。",
+      "atomicity_and_compatibility": "对无可约束/可计量接口的编码工具，预算限制模式拒绝自动执行或采用明确时间/次数上限；不声称精确到分钱的硬封顶。",
+      "verification": [
+        "BE",
+        "PG"
+      ],
+      "suggested_commit": "feat(execution): enforce task budgets across attempts",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T16",
+      "title": "提供按项目和批次的 AI 决策指标",
+      "status": "todo",
+      "depends_on": [
+        "D18",
+        "T10"
+      ],
+      "scope": "backend/app/ai/decisions.py；ai/metrics.py、router.py（新或现有域内）；指标测试",
+      "implementation": "补项目范围与草稿生成/决定时间关联；计算 accepted/modified/rejected/pending、决策时延和样本数；按生成批次、任务类型与提示词版本比较，定义分母。",
+      "acceptance": "未知历史 subject 不泄露其他项目；pending 不混入已决策采纳率；同一草稿重试回执不重复计数；无样本返回 null 与 count=0。",
+      "atomicity_and_compatibility": "历史没有来源关联的数据单列 unclassified，不猜测回填。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(ai-metrics): report scoped adoption outcomes and latency",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T17",
+      "title": "计算交付质量、返工与有效交付费用",
+      "status": "todo",
+      "depends_on": [
+        "T06",
+        "T15",
+        "T16",
+        "P17"
+      ],
+      "scope": "backend/app/metrics/ai_delivery.py（新）；metrics/router.py；质量费用指标测试",
+      "implementation": "按任务类型/窗口关联验收、后续返工/缺陷和 AI 用量；输出一次验收通过率、返工次数、每个验收交付费用、中位/分位时间与样本数。",
+      "acceptance": "同一交付多次 attempt 不重复算交付数量；费用缺失有覆盖率；不同窗口/任务类型不可混作因果比较；人工成本分列。",
+      "atomicity_and_compatibility": "复用现有指标体系；不新增个人绩效排行榜。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(metrics): relate AI cost to accepted delivery outcomes",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T18",
+      "title": "在洞察页面展示 AI 效果与瓶颈",
+      "status": "todo",
+      "depends_on": [
+        "T17",
+        "T08"
+      ],
+      "scope": "frontend/src/pages/Insights/；MetricsDashboard.tsx；api/client.ts；洞察页面测试",
+      "implementation": "增加任务类型/生成批次/时间窗筛选，显示采纳、修改、返工、等待和费用；展示样本数、未知比例与数据来源，可下钻到事项。",
+      "acceptance": "数据缺失不显示为零收益；小样本有可见样本数；下钻权限一致；与原洞察页面导航相容。",
+      "atomicity_and_compatibility": "不新建独立指标门户；比较描述保持观察性。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(insights): show AI delivery quality cost and waiting",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T19",
+      "title": "从 CI 失败生成修复任务草稿",
+      "status": "todo",
+      "depends_on": [
+        "P13",
+        "D08",
+        "T15"
+      ],
+      "scope": "backend/app/ci_integration/service.py；ai/drafts/；ai/agents/tools.py；修复草稿测试",
+      "implementation": "归集同一 PR/head 的失败检查与相关日志摘要，生成范围明确的修复说明草稿；绑定原 PR、SHA、失败证据、最大修复轮次；只在人采纳/既有明确授权后启动新 attempt。",
+      "acceptance": "重复 CI 通知不生成重复草稿；旧 SHA 不触发当前修复；无预算/不具权限不能启动；不自动关闭原缺陷或跳过验证。",
+      "atomicity_and_compatibility": "第一版仅修复建议和受控启动，不开无限自愈循环。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(ci): draft bounded repair work from failed checks",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T20",
+      "title": "将批准的修复更新到同一 PR",
+      "status": "todo",
+      "depends_on": [
+        "T19",
+        "P11",
+        "P06"
+      ],
+      "scope": "backend/app/delivery/{publication,github}.py；修复发布测试；必要请求 schema",
+      "implementation": "为已有 PR 的修复引入明确 update_pr 操作，批准新的 artifact；以期望 remote head 做并发检查，沿既有分支追加批准提交；重新等待新 SHA 的 required checks。",
+      "acceptance": "他人推送后拒绝覆盖；旧批准不能发布新修复；更新不新建重复 PR；原 CI 通过不沿用到新提交；修复轮次与预算累计。",
+      "atomicity_and_compatibility": "仅在目标 PR/分支可验证且权限足够时提供；不使用无条件 force push。",
+      "verification": [
+        "BE",
+        "PG",
+        "API"
+      ],
+      "suggested_commit": "feat(delivery): publish approved repairs to existing pull requests",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T21",
+      "title": "生成带证据的复盘与知识草稿",
+      "status": "todo",
+      "depends_on": [
+        "D08",
+        "T06",
+        "P17"
+      ],
+      "scope": "backend/app/ai/services/analysis_service.py；ai/drafts/；wiki/service.py；复盘测试",
+      "implementation": "从选定迭代/交付记录生成事实、假设、建议分开的草稿；每条事实带引用；采纳时原子创建/更新指定 Wiki 页面并记录决定，后续事项通过 A06 创建。",
+      "acceptance": "无权资料不入上下文；事实引用可读；未采纳不改 Wiki；重复采纳不重复页面/后续事项；来源失效需复核。",
+      "atomicity_and_compatibility": "不自动把模型推断写成 ADR 已接受决策。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(retro): draft evidence-linked learning and follow-up work",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T22",
+      "title": "提供复盘审阅与知识采纳界面",
+      "status": "todo",
+      "depends_on": [
+        "T21",
+        "D07"
+      ],
+      "scope": "frontend/src/pages/Insights/、Wiki/；frontend/src/features/retro-drafts/（新）；api/client.ts；页面测试",
+      "implementation": "选择迭代、检查来源、编辑结论与行动项、选择目标 Wiki 页面后采纳；显示决定状态、正式产物和后续事项链接。",
+      "acceptance": "关闭不等于拒绝；保存/采纳失败可重试；既有 Wiki 编辑权限生效；刷新可继续审阅。",
+      "atomicity_and_compatibility": "沿用草稿交互规则，不添加新的文档协同编辑器。",
+      "verification": [
+        "FE"
+      ],
+      "suggested_commit": "feat(retro-ui): review and adopt delivery learning",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T23",
+      "title": "建立可版本化的真实任务评测集",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "backend/evals/datasets/（新）；docs/verification/eval-dataset.md（新）",
+      "implementation": "定义数据集 schema、来源许可/脱敏与 train/tuning/holdout 划分；建立 20–30 个起步样例，覆盖模糊需求、来源冲突、权限拒绝、新文件、失败测试、证据过期；每例明确预期与禁止行为。",
+      "acceptance": "样例不含真实秘密/客户原文泄露；每例可追踪来源与人工期望；无真实素材时只标 synthetic，不能标已完成真实任务评测。",
+      "atomicity_and_compatibility": "真实样例收集可独立推进；缺外部素材只影响真实评测验收，不阻止代码开发。",
+      "verification": [
+        "DOC"
+      ],
+      "suggested_commit": "test(evals): define versioned delivery evaluation cases",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T24",
+      "title": "实现提示词与模型版本的评测回放",
+      "status": "todo",
+      "depends_on": [
+        "T23",
+        "D18",
+        "T16"
+      ],
+      "scope": "backend/evals/{runner,scoring,report}.py（新）；scripts/run_ai_evals.py（新）；测试与文档",
+      "implementation": "调用实际草稿/分析 Interface，固定版本和输入；确定性约束用程序验证，内容质量按人工 rubric；生成逐例结果、成本和总体样本数；CI 使用固定响应，真实模型运行单独显式触发。",
+      "acceptance": "同一数据版本可复现程序行为；失败/超时/未知都有结果；不会把模型自评分当唯一验收；真实调用受预算限制，报告不记录密钥。",
+      "atomicity_and_compatibility": "不将网络真实模型设为每个普通提交的必过门禁。",
+      "verification": [
+        "BE",
+        "DOC"
+      ],
+      "suggested_commit": "feat(evals): replay AI tasks and report quality regressions",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T25",
+      "title": "建立上下文与检索召回基准",
+      "status": "todo",
+      "depends_on": [
+        "R07",
+        "T23"
+      ],
+      "scope": "backend/evals/datasets/retrieval/（新）；search/service.py；检索评测脚本（新）",
+      "implementation": "以真实问题标注应召回资料/版本，测量 recall@k、引用正确性、权限泄露和响应时延；比较现有 keyword/hybrid 路径，输出明确缺口与触发索引建设的条件。",
+      "acceptance": "中文同义问题、仅正文匹配、无结果、跨项目隔离均有样例；不把关键词候选重排等同于全量语义召回；报告标实际数据规模。",
+      "atomicity_and_compatibility": "本任务只建立基准和必要正确性修正；持久向量索引另立有证据的后续任务。",
+      "verification": [
+        "BE",
+        "DOC"
+      ],
+      "suggested_commit": "test(retrieval): benchmark task context recall and provenance",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "T26",
+      "title": "提供项目接入状态与只读预检",
+      "status": "todo",
+      "depends_on": [
+        "T01",
+        "R24",
+        "P08",
+        "D10"
+      ],
+      "scope": "backend/app/integrations/{router,schemas,service}.py；admin_users/agents.py；接入状态测试",
+      "implementation": "聚合项目成员/agent、仓库、CI、执行配置的接入状态；各项返回 ready/not_configured/failed 与可操作缺项；检查只读，不在预检中签发 key、push 或启动 Agent。",
+      "acceptance": "检查权限与项目范围一致；失败原因脱敏；无模型时人工主链仍为可用；外部超时可重试，不伪造连接成功。",
+      "atomicity_and_compatibility": "新增只读能力；引导 UI 与 MCP 示例独立交付 T27。",
+      "verification": [
+        "BE",
+        "API"
+      ],
+      "suggested_commit": "feat(onboarding): expose scoped connection readiness",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "A28",
+      "title": "登记测试与发布类 MCP 工具",
+      "status": "todo",
+      "depends_on": [
+        "A16"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py；tools/{test_cases,test_runs,releases}.py；对应策略测试",
+      "implementation": "声明对象真实项目、资源动作和列表过滤；采纳/测试执行等动作继续走对应受治理用例，不以通用 CRUD 替代。",
+      "acceptance": "读取、创建、执行和发布相关权限均有允许/拒绝样例；间接关联的 test_case/work_item 不跨项目；现有返回形状保持。",
+      "atomicity_and_compatibility": "只迁移这三个域；不扩展测试和发布功能。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): authorize testing and release tools",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A29",
+      "title": "登记项目配置与风险类 MCP 工具",
+      "status": "todo",
+      "depends_on": [
+        "A16"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py；tools/{risks,custom_fields,integrations,webhooks,dashboards}.py；策略测试",
+      "implementation": "按真实项目登记配置读取/修改/管理操作；webhook/integration secrets 在原授权响应规则下处理，不因通用格式化意外扩散。",
+      "acceptance": "viewer 不能管理配置；scope 外配置不可读取；全局管理员仍受显式 key scope 限制；集合计数不泄露隐藏项目。",
+      "atomicity_and_compatibility": "仅授权适配；不重写这些域的业务实现。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): authorize project configuration tools",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A30",
+      "title": "登记个人数据与知识类 MCP 工具",
+      "status": "todo",
+      "depends_on": [
+        "A16"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py；tools/{wiki,filters,notifications}.py；策略测试",
+      "implementation": "Wiki 页经 space 解析项目；筛选器/通知经所有者及既有共享规则过滤；未传项目时也进行完整可见性限制。",
+      "acceptance": "不能读他人私有通知/筛选器；隐藏 Wiki 空间页不可见；合法共享内容保持可用；查询过滤先于 limit。",
+      "atomicity_and_compatibility": "不改变通知发送行为；只实施访问规则。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): authorize knowledge and personal resources",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "A31",
+      "title": "登记组织、审计、报表与 AI MCP 工具",
+      "status": "todo",
+      "depends_on": [
+        "A16"
+      ],
+      "scope": "backend/mcp_server/tool_policy.py；tools/{portfolios,teams,audit_logs,reports,ai}.py；策略测试",
+      "implementation": "为全局管理、项目汇总和 AI 分析声明真实访问规则；报表限定源数据集合；AI 调用继承同身份，不凭参数访问其他项目。",
+      "acceptance": "普通用户无法调用系统管理；报表不汇总隐藏项目；无权限数据不送模型；全部剩余工具在注册清单中闭合。",
+      "atomicity_and_compatibility": "如实际工具目录还有未列文件，本提交先补清单并按相同对象类别加入对应任务，不默认放行。",
+      "verification": [
+        "BE"
+      ],
+      "suggested_commit": "feat(mcp): authorize organization reporting and AI tools",
+      "document": "01-foundation.md"
+    },
+    {
+      "id": "D20",
+      "title": "为缺陷根因提供有来源的候选分析",
+      "status": "todo",
+      "depends_on": [
+        "D08",
+        "A27"
+      ],
+      "scope": "backend/app/ai/services/analysis_service.py；缺陷相关 router；ai/drafts/；缺陷详情交互；对应测试",
+      "implementation": "从缺陷事项及其测试来源生成根因/修复建议草稿，事实与假设分开；编辑采纳到明确目标字段，记录 input revision 与决定人。",
+      "acceptance": "生成不自动确认根因或关闭缺陷；源日志/事项权限生效；来源变化需复核；采纳原子写台账，拒绝不改正式记录。",
+      "atomicity_and_compatibility": "复用现有缺陷展示与草稿机制；不另外建设故障管理系统。",
+      "verification": [
+        "BE",
+        "FE",
+        "API"
+      ],
+      "suggested_commit": "feat(defects): review evidence-linked root cause drafts",
+      "document": "02-ai-drafts.md"
+    },
+    {
+      "id": "T27",
+      "title": "提供项目接入引导与 MCP 使用示例",
+      "status": "todo",
+      "depends_on": [
+        "T26",
+        "T05",
+        "D10"
+      ],
+      "scope": "frontend/src/pages/ProjectDetail.tsx、TeamManagement.tsx；api/client.ts；docs/getting-started.md；引导页面测试",
+      "implementation": "串联只读预检、已有配置入口、首个事项和草稿；展示 agent 身份与作用域；MCP 示例用已受治理工具并带 revision，说明只读分析与采纳动作。",
+      "acceptance": "未配置项能跳转具体入口；失败可重试；密钥默认不回显；完成后能走实际事项流程；无模型不阻止人工主链。",
+      "atomicity_and_compatibility": "不替用户创建外部账号；预检不触发付费执行或远端写入。",
+      "verification": [
+        "FE",
+        "DOC"
+      ],
+      "suggested_commit": "feat(onboarding-ui): guide project and agent setup",
+      "document": "05-team-feedback.md"
+    },
+    {
+      "id": "O01",
+      "title": "增加真实前后端浏览器测试基础",
+      "status": "todo",
+      "depends_on": [
+        "A01"
+      ],
+      "scope": "frontend/playwright.config.ts（新）；frontend/e2e/fixtures/（新）；package.json、package-lock.json；后端测试启动入口；CI",
+      "implementation": "为独立测试数据库启动真实前后端；通过测试专用配置注入固定 AI 响应，生产配置不得启用；创建隔离用户/项目；提供 test:e2e 命令和失败截图/trace。",
+      "acceptance": "最小登录→事项读取用例通过；测试环境不访问业务数据库/真实模型；失败保留可诊断材料；测试入口无法被生产配置误开。",
+      "atomicity_and_compatibility": "新增测试基础，不替换现有 Vitest/pytest；浏览器依赖版本在实施时核实并锁定。",
+      "verification": [
+        "BE",
+        "FE",
+        "E2E",
+        "OPS"
+      ],
+      "suggested_commit": "test(e2e): run the application against isolated browser fixtures",
+      "document": "06-verification.md"
+    },
+    {
+      "id": "O02",
+      "title": "验证可日常使用的研发主链",
+      "status": "todo",
+      "depends_on": [
+        "A20",
+        "A22",
+        "A23",
+        "A25",
+        "A26",
+        "A27",
+        "D07",
+        "O01"
+      ],
+      "scope": "frontend/e2e/main-delivery-chain.spec.ts（新）；docs/verification/main-chain.md（新）",
+      "implementation": "真实浏览器操作项目→来源/事项→人工排期→测试草稿编辑采纳→测试失败→缺陷回链→人工发布记录；覆盖刷新、权限拒绝和请求失败后的恢复。",
+      "acceptance": "同一条事项能够从来源追到发布记录；需要的关键状态不靠直接数据库修改；固定响应测试与手工验收步骤分别记录。",
+      "atomicity_and_compatibility": "可在完整 Agent 运行和 SDLC 扩展完成前交付；这里不要求真实模型/远端 PR。",
+      "verification": [
+        "E2E",
+        "FULL"
+      ],
+      "suggested_commit": "test(delivery): verify the daily development lifecycle",
+      "document": "06-verification.md"
+    },
+    {
+      "id": "O03",
+      "title": "记录真实团队一次完整迭代的验收",
+      "status": "todo",
+      "depends_on": [
+        "O02"
+      ],
+      "scope": "docs/verification/dogfood-iteration-01.md（新）",
+      "implementation": "选择实际试用团队与迭代，记录数据窗口、事项范围、负责人和验收记录；收集必须回退表格/聊天补状态的环节，转成具体缺口任务；保留脱敏证据。",
+      "acceptance": "至少一个实际迭代走完既定主链，关键状态在平台可追溯；遗留问题逐项记录，不把浏览器脚本或示例数据当真实团队使用。",
+      "atomicity_and_compatibility": "此为实际使用/证据任务，不是编码门禁；未取得团队/时间窗口时标 waiting_external，不阻止独立代码任务。",
+      "verification": [
+        "LIVE",
+        "DOC"
+      ],
+      "suggested_commit": "docs(dogfood): record a real iteration acceptance",
+      "document": "06-verification.md"
+    },
+    {
+      "id": "O04",
+      "title": "验证一款真实 Agent 到真实 PR 的交付",
+      "status": "todo",
+      "depends_on": [
+        "P18",
+        "R25",
+        "T01"
+      ],
+      "scope": "docs/verification/agent-to-pr-live.md（新）；必要的外部 Adapter 契约回归",
+      "implementation": "使用获准的隔离测试仓库、一款实际编码工具和模型执行小任务；人审查并批准，确认远端 PR/commit/CI；验证拒绝、修复后新证据及失败恢复的一条路径。",
+      "acceptance": "记录工具/协议/模型版本、run/approval/PR/check ID 与最终结果；源仓库不被直接改写；真实结果与平台显示一致；不自动合并或部署。",
+      "atomicity_and_compatibility": "需要测试仓库、账户凭据和允许的实际调用预算；缺项仅阻塞本验收。若需修 Adapter，先建一个针对差异的原子修复任务并验证。",
+      "verification": [
+        "LIVE",
+        "EXEC",
+        "DOC"
+      ],
+      "suggested_commit": "docs(acceptance): verify a real agent-to-PR delivery",
+      "document": "06-verification.md"
+    },
+    {
+      "id": "O05",
+      "title": "验证升级、备份恢复与回退",
+      "status": "todo",
+      "depends_on": [
+        "R24",
+        "P17",
+        "D18",
+        "A26"
+      ],
+      "scope": "docs/deployment.md；docs/verification/release-rehearsal.md（新）；迁移/部署脚本测试",
+      "implementation": "从实施前 schema 的匿名化副本升级到目标 head；验证数据库与产物目录一致备份/恢复；排空旧 run 后切换 worker；关闭新功能并恢复兼容应用版本的演练。",
+      "acceptance": "升级后 alembic check 无漂移；未处理草稿/已批准待执行/unknown 发布回执均可读且不误重放；产物哈希一致；清楚区分代码回退和数据回退。",
+      "atomicity_and_compatibility": "新增数据产生后优先前向修复，禁止把生产 downgrade 当默认回滚；真实生产部署仍是独立授权操作。",
+      "verification": [
+        "M",
+        "PG",
+        "OPS",
+        "DOC"
+      ],
+      "suggested_commit": "docs(deploy): verify upgrade recovery and rollback procedures",
+      "document": "06-verification.md"
+    },
+    {
+      "id": "O06",
+      "title": "更新当前架构与历史计划入口",
+      "status": "todo",
+      "depends_on": [
+        "O02",
+        "D19",
+        "P18",
+        "T22",
+        "T24",
+        "T25",
+        "T27"
+      ],
+      "scope": "README.md；CONTEXT.md；docs/architecture.md；相关 ADR 与旧计划入口",
+      "implementation": "根据实际实现更新模块图、运行方式、领域术语及维护命令；历史计划分为 superseded/implemented/pending_live_acceptance；每条完成状态链接提交和验证记录。",
+      "acceptance": "不将 O03/O04 未完成的真实验收标完成；架构描述与最终代码一致；主入口能找到当前计划/命令；链接检查通过。",
+      "atomicity_and_compatibility": "每个实现提交仍要同步其受影响文档；本任务只做跨文档一致性收尾，不作为延期文档的理由。",
+      "verification": [
+        "DOC"
+      ],
+      "suggested_commit": "docs(architecture): align documentation with the delivery platform",
+      "document": "06-verification.md"
+    },
+    {
+      "id": "O07",
+      "title": "评估连续迭代的质量、等待与成本",
+      "status": "todo",
+      "depends_on": [
+        "O03",
+        "O04",
+        "T18",
+        "T20",
+        "T22"
+      ],
+      "scope": "docs/verification/ai-delivery-outcomes.md（新）",
+      "implementation": "在可比较任务类型和窗口下采集后续迭代，与初始试用对比等待、返工、一次验收与费用；报告样本量/未知比例；据瓶颈形成下一轮限定范围任务。",
+      "acceptance": "所有结论可回到源记录；样本不足不宣称提效；质量下降不能被吞吐提升掩盖；是否增加索引/平台 Adapter 有具体证据。",
+      "atomicity_and_compatibility": "这是运营验证任务，不承诺预设提效百分比；没有观察窗口时保持待验收。",
+      "verification": [
+        "LIVE",
+        "DOC"
+      ],
+      "suggested_commit": "docs(outcomes): assess mixed-team delivery results",
+      "document": "06-verification.md"
+    }
+  ]
+}
