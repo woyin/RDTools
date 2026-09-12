@@ -2,7 +2,9 @@
 
 An AI Draft (TestCaseDraft) is a candidate set of test cases awaiting human
 review; adopting it is the only path by which generated content becomes
-formal TestCase records.
+formal TestCase records. All draft entry points enforce the caller's
+identity here — project permission and API-key scope intersect — so a
+source the caller cannot view can never reach the model prompt.
 """
 
 from __future__ import annotations
@@ -10,20 +12,26 @@ from __future__ import annotations
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService
 from app.core.base_crud import crud_service, not_found_error
+from app.core.permissions import ensure_project_permission
+from app.models.permission import PermissionAction, PermissionResource
+from app.models.project import Project
 from app.models.requirement import Requirement
+from app.models.team import ProjectMember
 from app.models.test_case import TestCase
 from app.models.test_case_draft import TestCaseDraft
+from app.models.user import UserRole
 from app.models.work_item import WorkItem
 from app.testing.schemas import (
     DraftAdoptResponse,
     TestCaseCreate,
     TestCaseUpdate,
 )
+from app.work_items.access import WorkItemPrincipal
 
 
 class TestCaseService:
@@ -31,6 +39,53 @@ class TestCaseService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self._crud = crud_service(TestCase, db)
+
+    # ------------------------------------------------------------------
+    # Shared access helpers
+    # ------------------------------------------------------------------
+
+    async def _ensure_draft_visible(
+        self, principal: WorkItemPrincipal, draft: TestCaseDraft
+    ) -> None:
+        """View access for one draft: scope + project testing.view."""
+        if principal.scopes.restricts_projects() and str(draft.project_id) not in (
+            principal.scopes.projects
+        ):
+            raise not_found_error("用例草稿")
+        await ensure_project_permission(
+            self.db,
+            principal.user,
+            draft.project_id,
+            PermissionResource.testing,
+            PermissionAction.view,
+        )
+
+    def _visible_projects_condition(self, principal: WorkItemPrincipal):
+        """WHERE fragment limiting drafts to the caller's visible projects."""
+        user = principal.user
+        conditions = []
+        if user.role != UserRole.admin.value:
+            member_of = select(ProjectMember.project_id).where(
+                ProjectMember.user_id == user.id
+            )
+            owned = select(Project.id).where(Project.owner_id == user.id)
+            conditions.append(
+                or_(
+                    TestCaseDraft.project_id.in_(member_of),
+                    TestCaseDraft.project_id.in_(owned),
+                )
+            )
+        if principal.scopes.restricts_projects():
+            conditions.append(
+                TestCaseDraft.project_id.in_(principal.scopes.projects)
+            )
+        if not conditions:
+            return None
+        if len(conditions) == 1:
+            return conditions[0]
+        from sqlalchemy import and_
+
+        return and_(*conditions)
 
     async def get_test_case(self, test_case_id: uuid.UUID) -> TestCase:
         return await self._crud.get(test_case_id)
@@ -88,10 +143,17 @@ class TestCaseService:
 
     async def _load_generation_source(
         self,
+        principal: WorkItemPrincipal,
         requirement_id: uuid.UUID | None,
         work_item_id: uuid.UUID | None,
     ) -> tuple[str, str, uuid.UUID]:
-        """Resolve the source record and return (title, description, project_id)."""
+        """Resolve the source record and return (title, description, project_id).
+
+        Enforces view permission on the resolved project BEFORE any model
+        call, and rejects cross-project requirement/work_item combinations.
+        """
+        work_item = None
+        requirement = None
         if work_item_id:
             work_item = await self.db.get(WorkItem, work_item_id)
             if not work_item:
@@ -101,35 +163,64 @@ class TestCaseService:
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="事项未关联项目",
                 )
-            return (
-                work_item.title,
-                work_item.description or work_item.acceptance_criteria or "",
-                work_item.project_id,
-            )
         if requirement_id:
             requirement = await self.db.get(Requirement, requirement_id)
             if not requirement:
                 raise not_found_error("需求")
-            return (
-                requirement.title,
-                requirement.description or requirement.acceptance_criteria or "",
-                requirement.project_id,
+
+        source_project = (
+            work_item.project_id if work_item is not None else None
+        ) or (requirement.project_id if requirement is not None else None)
+        if work_item is not None and requirement is not None:
+            if requirement.project_id != work_item.project_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="需求与事项不属于同一项目",
+                )
+        if source_project is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="必须提供 requirement_id 或 work_item_id",
             )
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="必须提供 requirement_id 或 work_item_id",
+        resolved_project: uuid.UUID = source_project
+
+        # The caller must be able to view the source project before its
+        # content enters a model prompt.
+        if principal.scopes.restricts_projects() and str(source_project) not in (
+            principal.scopes.projects
+        ):
+            raise not_found_error("来源")
+        await ensure_project_permission(
+            self.db,
+            principal.user,
+            source_project,
+            PermissionResource.testing,
+            PermissionAction.view,
+        )
+
+        if work_item is not None:
+            return (
+                work_item.title,
+                work_item.description or work_item.acceptance_criteria or "",
+                resolved_project,
+            )
+        assert requirement is not None
+        return (
+            requirement.title,
+            requirement.description or requirement.acceptance_criteria or "",
+            resolved_project,
         )
 
     async def generate_draft(
         self,
+        principal: WorkItemPrincipal,
         requirement_id: uuid.UUID | None,
         work_item_id: uuid.UUID | None,
         test_type: str,
-        current_user_id: uuid.UUID,
         ai_service: AIService,
     ) -> TestCaseDraft:
         source_title, source_description, project_id = await self._load_generation_source(
-            requirement_id, work_item_id
+            principal, requirement_id, work_item_id
         )
         payload = await ai_service.generate_test_cases(
             text=f"{source_title}\n{source_description}",
@@ -141,7 +232,7 @@ class TestCaseService:
             project_id=project_id,
             requirement_id=requirement_id,
             work_item_id=work_item_id,
-            suggested_by=current_user_id,
+            suggested_by=principal.user.id,
             test_type=test_type,
             payload=payload,
         )
@@ -152,12 +243,17 @@ class TestCaseService:
 
     async def list_drafts(
         self,
+        principal: WorkItemPrincipal,
         project_id: uuid.UUID | None = None,
         pending_only: bool = True,
         skip: int = 0,
         limit: int = 50,
     ) -> list[TestCaseDraft]:
+        """List drafts the caller may see; visibility filters precede paging."""
         query = select(TestCaseDraft)
+        visibility = self._visible_projects_condition(principal)
+        if visibility is not None:
+            query = query.where(visibility)
         if project_id:
             query = query.where(TestCaseDraft.project_id == project_id)
         if pending_only:
@@ -166,10 +262,13 @@ class TestCaseService:
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
-    async def get_draft(self, draft_id: uuid.UUID) -> TestCaseDraft:
+    async def get_draft(
+        self, principal: WorkItemPrincipal, draft_id: uuid.UUID
+    ) -> TestCaseDraft:
         draft = await self.db.get(TestCaseDraft, draft_id)
         if not draft:
             raise not_found_error("用例草稿")
+        await self._ensure_draft_visible(principal, draft)
         return draft
 
     def _adopt_test_case(self, draft: TestCaseDraft, item: dict) -> TestCase | None:
@@ -190,8 +289,17 @@ class TestCaseService:
         self.db.add(test_case)
         return test_case
 
-    async def adopt_draft(self, draft_id: uuid.UUID) -> DraftAdoptResponse:
-        draft = await self.get_draft(draft_id)
+    async def adopt_draft(
+        self, principal: WorkItemPrincipal, draft_id: uuid.UUID
+    ) -> DraftAdoptResponse:
+        draft = await self.get_draft(principal, draft_id)
+        await ensure_project_permission(
+            self.db,
+            principal.user,
+            draft.project_id,
+            PermissionResource.testing,
+            PermissionAction.create,
+        )
         if draft.accepted is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -217,8 +325,17 @@ class TestCaseService:
             adopted_case_ids=[tc.id for tc in created],
         )
 
-    async def reject_draft(self, draft_id: uuid.UUID, feedback: str | None) -> TestCaseDraft:
-        draft = await self.get_draft(draft_id)
+    async def reject_draft(
+        self, principal: WorkItemPrincipal, draft_id: uuid.UUID, feedback: str | None
+    ) -> TestCaseDraft:
+        draft = await self.get_draft(principal, draft_id)
+        await ensure_project_permission(
+            self.db,
+            principal.user,
+            draft.project_id,
+            PermissionResource.testing,
+            PermissionAction.edit,
+        )
         if draft.accepted is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

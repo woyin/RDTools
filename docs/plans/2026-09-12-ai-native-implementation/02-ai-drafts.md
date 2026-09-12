@@ -8,7 +8,7 @@
 
 ### D01 统一测试草稿的来源与访问权限
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A04](01-foundation.md#A04)、[A05](01-foundation.md#A05)。
 - **修改范围：** backend/app/testing/service.py、router.py；tests/test_test_case_drafts.py、test_source_access_isolation.py。
 - **实施内容：** 把草稿列表、详情、生成、采纳、拒绝的权限移入用例；按来源真实项目解析；未指定 project 的列表也必须过滤；禁止无权限来源进入提示词。

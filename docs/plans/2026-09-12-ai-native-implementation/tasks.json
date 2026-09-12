@@ -502,7 +502,7 @@
     {
       "id": "D01",
       "title": "统一测试草稿的来源与访问权限",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A04",
         "A05"
