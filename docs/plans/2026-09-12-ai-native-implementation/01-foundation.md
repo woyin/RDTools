@@ -60,7 +60,7 @@
 
 ### A05 集中事项读取与责任人资格规则
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A04](01-foundation.md#A04)。
 - **修改范围：** backend/app/work_items/access.py（新）、queries.py、router.py；backend/tests/test_work_item_access.py（新）。
 - **实施内容：** 提供按身份读取单项/集合及校验关联对象、owner 的用例；统一项目成员权限与 scope 交集；项目负责人沿用当前成员授权规则；无项目事项保持现行规则。

@@ -12,9 +12,17 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.user import User, UserKind, UserRole
+from app.models.user import User
 from app.models.coding_agent_run import CodingAgentRun
 from app.models.work_item import WorkItem
+from app.work_items.access import (
+    WorkItemPrincipal,
+    ensure_work_item_access,
+    ensure_work_item_associations,
+    ensure_work_item_owner,
+    get_visible_work_item,
+    visible_work_items_query,
+)
 from app.work_items.schemas import (
     BulkOperationRequest,
     BulkOperationResponse,
@@ -51,7 +59,7 @@ from app.work_items.status import (
     change_work_item_status,
     change_work_items_status,
 )
-from app.work_items.queries import list_work_items_query, tree_work_items_query
+from app.work_items.queries import tree_work_items_query
 
 router = APIRouter(prefix="/work-items", tags=["统一事项池"])
 
@@ -74,8 +82,8 @@ async def list_work_items(
             PermissionResource.work_items, PermissionAction.view,
         )
     result = await db.execute(
-        list_work_items_query(
-            current_user,
+        visible_work_items_query(
+            WorkItemPrincipal.from_request(current_user),
             portfolio_id=portfolio_id,
             team_id=team_id,
             project_id=project_id,
@@ -86,15 +94,6 @@ async def list_work_items(
         )
     )
     return result.scalars().all()
-
-
-async def _ensure_human_owner(db: AsyncSession, owner_id: uuid.UUID | None) -> None:
-    """Governance rule: owners are humans; agents may only execute."""
-    if owner_id is None:
-        return
-    owner = await db.get(User, owner_id)
-    if owner is not None and owner.user_kind == UserKind.agent.value:
-        raise HTTPException(status_code=400, detail="事项责任人必须是人类成员")
 
 
 @router.post("/", response_model=WorkItemResponse, status_code=status.HTTP_201_CREATED)
@@ -108,7 +107,14 @@ async def create_work_item(
             db, current_user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
-    await _ensure_human_owner(db, data.owner_id)
+    await ensure_work_item_owner(db, data.owner_id, data.project_id)
+    await ensure_work_item_associations(
+        db,
+        project_id=data.project_id,
+        portfolio_id=data.portfolio_id,
+        team_id=data.team_id,
+        parent_id=data.parent_id,
+    )
     work_item = WorkItem(**data.model_dump(), reporter_id=current_user.id)
     db.add(work_item)
     await db.flush()
@@ -194,12 +200,9 @@ async def get_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
-    work_item = result.scalar_one_or_none()
-    if not work_item:
-        raise HTTPException(status_code=404, detail="事项不存在")
-    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.view)
-    return work_item
+    return await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id
+    )
 
 
 @router.put("/{work_item_id}", response_model=WorkItemResponse)
@@ -209,14 +212,22 @@ async def update_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
-    work_item = result.scalar_one_or_none()
-    if not work_item:
-        raise HTTPException(status_code=404, detail="事项不存在")
-    await _ensure_work_item_permission(db, current_user, work_item, PermissionAction.edit)
+    principal = WorkItemPrincipal.from_request(current_user)
+    work_item = await get_visible_work_item(
+        db, principal, work_item_id, PermissionAction.edit
+    )
     update_data = data.model_dump(exclude_unset=True)
     if "owner_id" in update_data:
-        await _ensure_human_owner(db, update_data["owner_id"])
+        await ensure_work_item_owner(db, update_data["owner_id"], work_item.project_id)
+    if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id")):
+        await ensure_work_item_associations(
+            db,
+            project_id=work_item.project_id,
+            portfolio_id=update_data.get("portfolio_id", work_item.portfolio_id),
+            team_id=update_data.get("team_id", work_item.team_id),
+            parent_id=update_data.get("parent_id", work_item.parent_id),
+            work_item_id=work_item.id,
+        )
     expected_revision = update_data.pop("expected_revision", None)
     if "status" in update_data:
         try:
@@ -537,9 +548,5 @@ async def get_work_item_tree(
 async def _ensure_work_item_permission(
     db: AsyncSession, user: User, work_item: WorkItem, action: PermissionAction
 ) -> None:
-    if work_item.project_id:
-        await ensure_project_permission(
-            db, user, work_item.project_id, PermissionResource.work_items, action
-        )
-    elif user.role != UserRole.admin.value and work_item.reporter_id != user.id:
-        raise HTTPException(status_code=403, detail="无权访问该事项")
+    """Back-compat wrapper; new callers should use access.use cases directly."""
+    await ensure_work_item_access(db, WorkItemPrincipal.from_request(user), work_item, action)

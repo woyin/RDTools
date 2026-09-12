@@ -76,7 +76,7 @@
     {
       "id": "A05",
       "title": "集中事项读取与责任人资格规则",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A04"
       ],
