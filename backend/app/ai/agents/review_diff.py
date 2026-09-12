@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 
+from app.ai.agents.change_snapshot import capture_change_snapshot
 from app.ai.agents.code_tools import _resolve_project_workspace, _git
 from app.ai.agents.findings import (
     FINDINGS_SCHEMA_INSTRUCTIONS,
@@ -42,18 +43,29 @@ async def run_independent_review(
     context. Never reads svc.conversation history or any prior step.
     """
     workspace = await _resolve_project_workspace(svc, project_id)
-    _rc, diff_out, _ = await _git(["diff", "--no-color", "HEAD"], cwd=str(workspace))
-    _rc, status_out, _ = await _git(["status", "--porcelain"], cwd=str(workspace))
 
-    diff = diff_out[:20000] if diff_out else ""
-    if not diff.strip():
+    # P01: the review is based on a COMPLETE change snapshot vs the clone's
+    # root — committed, staged, unstaged and untracked files alike. Display
+    # text may be truncated per file, but the manifest carries full-content
+    # digests.
+    _rc, root_out, _ = await _git(["rev-list", "--max-parents=0", "HEAD"], cwd=str(workspace))
+    base_rev = root_out.strip().splitlines()[0] if _rc == 0 and root_out.strip() else "HEAD"
+    snapshot = await capture_change_snapshot(str(workspace), base_rev)
+
+    if not snapshot.files:
         # No changes to review — return empty list, open_pr handles the
         # "nothing to PR" case itself.
         return []
 
     changed_files = "\n".join(
-        line for line in status_out.splitlines() if line.strip()
+        f"{entry.change}: {entry.path}" for entry in snapshot.files
     )
+    diff_parts: list[str] = []
+    for entry in snapshot.files:
+        if entry.change == "deleted" or entry.binary or not entry.display_text:
+            continue
+        diff_parts.append(f"--- {entry.path}\n{entry.display_text}")
+    diff = "\n".join(diff_parts)[:20000]
 
     system_msg = (
         FINDINGS_SCHEMA_INSTRUCTIONS

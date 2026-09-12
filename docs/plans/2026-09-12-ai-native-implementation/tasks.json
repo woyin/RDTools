@@ -1350,7 +1350,7 @@
     {
       "id": "P01",
       "title": "生成完整且稳定的变更快照",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R04"
       ],

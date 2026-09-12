@@ -8,7 +8,7 @@
 
 ### P01 生成完整且稳定的变更快照
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R04](03-execution.md#R04)。
 - **修改范围：** backend/app/ai/agents/change_snapshot.py（新）；code_tools.py、review_diff.py；tests/test_change_snapshot.py（新）。
 - **实施内容：** 以明确 base revision 捕获已提交/暂存/未暂存/新增文件，记录删除、重命名、二进制和无法展示内容；生成规范化文件清单、内容摘要及目标 tree；不只读取 git diff HEAD 的片段。
