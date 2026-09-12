@@ -121,6 +121,8 @@ docker compose exec backend python -m app.cli create-admin \
 
 服务入口为 `http://127.0.0.1:8080`。Nginx 将 `/api/` 转发给后端；后端在开始提供流量前会执行 `alembic upgrade head`。
 
+后端当前要求单 Web worker（默认 `WEB_CONCURRENCY=1`）：后台执行仍在 Web 进程内进行，多个 worker 无法共享进程内定时器，也无法在进程中断后恢复任务。把 `WEB_CONCURRENCY` 设为其他值会在启动时失败并给出解释；独立 worker 部署在后续计划中单独交付。
+
 面向互联网部署时，请在受信任的反向代理终止 TLS，设置 `RDTOOLS_PUBLIC_ORIGIN=https://rdtools.example.com`，将 `FORWARDED_ALLOW_IPS` 限制为代理网段，并定期备份 `postgres-data` 与 `uploads` 卷。
 
 ## 运维

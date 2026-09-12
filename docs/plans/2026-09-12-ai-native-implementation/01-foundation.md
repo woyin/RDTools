@@ -21,7 +21,7 @@
 
 ### A02 将临时部署统一为单 Web worker
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** compose.yaml；backend/docker-entrypoint.sh；backend/app/core/config.py；README.md；tests/test_config_production.py。
 - **实施内容：** 默认 WEB_CONCURRENCY 改为 1；在进程内事件模式下对多 worker 配置明确报错；说明该模式不能恢复进程中断任务。

@@ -29,7 +29,7 @@ services:
       RDTOOLS_AUTH__ALLOW_REGISTRATION: "false"
       RDTOOLS_DATABASE__URL: postgresql+asyncpg://${POSTGRES_USER:-rdtools}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-rdtools}
       RDTOOLS_OBSERVABILITY__JSON_LOGS: "true"
-      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
     volumes:
       - uploads:/app/uploads

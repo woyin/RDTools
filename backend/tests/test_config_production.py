@@ -44,3 +44,30 @@ def test_production_validator_rejects_unsafe(mutate, expected):
     mutate(s)
     with pytest.raises(ValueError, match=expected):
         s.validate_production_safety()
+
+
+def test_default_web_concurrency_is_one():
+    assert Settings().app.web_concurrency == 1
+
+
+def test_multi_worker_config_rejected_in_any_environment(monkeypatch):
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+    with pytest.raises(ValueError, match="web_concurrency must be 1"):
+        Settings()
+
+
+def test_explicit_nested_env_rejected_too(monkeypatch):
+    monkeypatch.setenv("RDTOOLS_APP__WEB_CONCURRENCY", "2")
+    with pytest.raises(ValueError, match="resume tasks"):
+        Settings()
+
+
+def test_web_concurrency_one_env_accepted(monkeypatch):
+    monkeypatch.setenv("WEB_CONCURRENCY", "1")
+    assert Settings().app.web_concurrency == 1
+
+
+def test_explicit_app_setting_wins_over_web_concurrency_env(monkeypatch):
+    monkeypatch.setenv("WEB_CONCURRENCY", "3")
+    s = Settings(app={"web_concurrency": 1})
+    assert s.app.web_concurrency == 1

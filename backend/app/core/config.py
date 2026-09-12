@@ -1,5 +1,6 @@
 """Configuration module for RDTools backend."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -154,6 +155,9 @@ class AppConfig(BaseModel):
     secret_key: str = "change-this-to-a-secure-random-string"
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
     rate_limiting_enabled: bool = True
+    # Background execution currently runs in the web process (in-process
+    # event mode), so exactly one worker may serve the application.
+    web_concurrency: int = 1
 
     @property
     def is_production(self) -> bool:
@@ -224,6 +228,40 @@ class Settings(BaseSettings):
         self._extra = {
             k: v for k, v in kwargs.items() if k not in type(self).model_fields
         }
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mirror_web_concurrency_env(cls, data: Any) -> Any:
+        """Expose the conventional WEB_CONCURRENCY variable to the app config.
+
+        The entrypoint and Compose files speak WEB_CONCURRENCY; mirroring it
+        here lets the single-worker rule fail fast wherever Settings is built.
+        Explicit ``app.web_concurrency`` (or RDTOOLS_APP__WEB_CONCURRENCY)
+        still wins over the environment variable.
+        """
+        if not isinstance(data, dict):
+            return data
+        env_value = os.environ.get("WEB_CONCURRENCY")
+        if env_value is None:
+            return data
+        app_config = data.get("app")
+        if isinstance(app_config, dict):
+            app_config.setdefault("web_concurrency", env_value)
+        elif app_config is None:
+            data["app"] = {"web_concurrency": env_value}
+        return data
+
+    @model_validator(mode="after")
+    def validate_single_web_worker(self) -> "Settings":
+        if self.app.web_concurrency != 1:
+            raise ValueError(
+                f"app.web_concurrency must be 1, got {self.app.web_concurrency}: "
+                "background execution currently runs inside the web process, and "
+                "multiple workers cannot share in-process timers or resume tasks "
+                "interrupted by a process exit. Set WEB_CONCURRENCY=1; dedicated "
+                "worker support is tracked separately."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":

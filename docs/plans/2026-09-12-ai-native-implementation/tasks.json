@@ -24,7 +24,7 @@
     {
       "id": "A02",
       "title": "将临时部署统一为单 Web worker",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],
