@@ -2,6 +2,7 @@
 test run summary draft/adoption."""
 
 import json
+import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -190,3 +191,118 @@ async def test_run_summary_is_draft_until_adopted(db_session, app_client, seed_p
 
         r = await c.get(f"/api/v1/test-runs/{run_id}")
         assert r.json()["summary"] == "质量摘要：全部通过。"
+
+
+# --- D02: draft versioning and adoption receipts -----------------------------
+
+
+@pytest.mark.asyncio
+async def test_generated_draft_carries_version_and_provenance(
+    db_session, app_client, seed_project, seed_user, ai_overrides
+):
+    async with await _client(app_client) as c:
+        requirement_id = await _create_requirement(c, str(seed_project.id))
+        r = await c.post(
+            "/api/v1/test-cases/drafts/generate",
+            json={"requirement_id": requirement_id, "test_type": "functional"},
+        )
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["revision"] == 1
+        assert body["prompt_version"] == "testing.generate_test_cases"
+        assert body["generation_mode"]  # provider class recorded
+        # Every entry carries a stable item_id.
+        item_ids = [item["item_id"] for item in body["payload"]["test_cases"]]
+        assert len(item_ids) == len(GENERATED["test_cases"])
+        assert all(item_ids)
+
+        # original_payload is retained server-side.
+        from sqlalchemy import select as _select
+
+        from app.models.test_case_draft import TestCaseDraft
+
+        row = (
+            await db_session.execute(
+                _select(TestCaseDraft).where(TestCaseDraft.id == body["id"])
+            )
+        ).scalar_one()
+        assert row.original_payload == row.payload
+        assert row.source_hash  # 64-char sha256
+        assert len(row.source_hash) == 64
+
+
+@pytest.mark.asyncio
+async def test_legacy_draft_read_reports_unknown_provenance(
+    db_session, app_client, seed_project, seed_user
+):
+    """A pre-D02 row (NULL provenance) stays readable with unknown markers."""
+    from app.models.test_case_draft import TestCaseDraft
+
+    legacy = TestCaseDraft(
+        project_id=seed_project.id,
+        suggested_by=seed_user.id,
+        test_type="functional",
+        payload={"test_cases": [{"title": "legacy case"}]},
+    )
+    db_session.add(legacy)
+    await db_session.commit()
+
+    async with await _client(app_client) as c:
+        r = await c.get("/api/v1/test-cases/drafts")
+        assert r.status_code == 200
+        bodies = [d for d in r.json() if d["id"] == str(legacy.id)]
+        assert len(bodies) == 1
+        body = bodies[0]
+        assert body["revision"] == 1
+        assert body["prompt_version"] == "unknown"
+        assert body["generation_mode"] is None
+        assert body["source_hash"] is None
+
+
+@pytest.mark.asyncio
+async def test_adoption_receipt_unique_per_draft_and_operation(db_session, seed_user, seed_project):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models.draft_adoption import DraftAdoption
+
+    receipt = DraftAdoption(
+        draft_id=uuid.uuid4(),
+        operation_id="op-1",
+        request_hash="a" * 64,
+        decision=True,
+        decided_by=seed_user.id,
+        created_case_ids=[str(uuid.uuid4())],
+    )
+    db_session.add(receipt)
+    await db_session.flush()
+
+    clone = DraftAdoption(
+        draft_id=receipt.draft_id,
+        operation_id="op-1",  # same draft + same operation id
+        request_hash="b" * 64,  # different request content
+        decision=True,
+        decided_by=seed_user.id,
+    )
+    db_session.add(clone)
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+    await db_session.rollback()
+
+    # Decisions without an operation id never collide.
+    db_session.add(
+        DraftAdoption(
+            draft_id=receipt.draft_id,
+            operation_id=None,
+            decision=False,
+            decided_by=seed_user.id,
+        )
+    )
+    db_session.add(
+        DraftAdoption(
+            draft_id=receipt.draft_id,
+            operation_id=None,
+            decision=False,
+            decided_by=seed_user.id,
+        )
+    )
+    await db_session.flush()

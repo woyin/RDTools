@@ -520,7 +520,7 @@
     {
       "id": "D02",
       "title": "为测试草稿增加版本和采纳回执",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D01"
       ],

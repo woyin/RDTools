@@ -9,6 +9,7 @@ source the caller cannot view can never reach the model prompt.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 
 from fastapi import HTTPException, status
@@ -32,6 +33,12 @@ from app.testing.schemas import (
     TestCaseUpdate,
 )
 from app.work_items.access import WorkItemPrincipal
+
+
+def _generation_mode(ai_service: AIService) -> str | None:
+    """Provider class name when a real provider is wired; None otherwise."""
+    provider = getattr(ai_service, "provider", None)
+    return type(provider).__name__ if provider is not None else None
 
 
 class TestCaseService:
@@ -146,8 +153,8 @@ class TestCaseService:
         principal: WorkItemPrincipal,
         requirement_id: uuid.UUID | None,
         work_item_id: uuid.UUID | None,
-    ) -> tuple[str, str, uuid.UUID]:
-        """Resolve the source record and return (title, description, project_id).
+    ) -> tuple[str, str, uuid.UUID, int | None]:
+        """Resolve the source record and return its prompt material and revision.
 
         Enforces view permission on the resolved project BEFORE any model
         call, and rejects cross-project requirement/work_item combinations.
@@ -203,12 +210,15 @@ class TestCaseService:
                 work_item.title,
                 work_item.description or work_item.acceptance_criteria or "",
                 resolved_project,
+                work_item.revision,
             )
         assert requirement is not None
+        requirement_revision = getattr(requirement, "revision", None)
         return (
             requirement.title,
             requirement.description or requirement.acceptance_criteria or "",
             resolved_project,
+            requirement_revision,
         )
 
     async def generate_draft(
@@ -219,27 +229,49 @@ class TestCaseService:
         test_type: str,
         ai_service: AIService,
     ) -> TestCaseDraft:
-        source_title, source_description, project_id = await self._load_generation_source(
-            principal, requirement_id, work_item_id
+        source_title, source_description, source_project, source_revision = (
+            await self._load_generation_source(
+                principal, requirement_id, work_item_id
+            )
         )
+        source_text = f"{source_title}\n{source_description}"
         payload = await ai_service.generate_test_cases(
-            text=f"{source_title}\n{source_description}",
+            text=source_text,
             test_type=test_type,
         )
         if not isinstance(payload, dict):
             payload = {"raw_response": str(payload)}
+        payload = self._with_stable_item_ids(payload)
         draft = TestCaseDraft(
-            project_id=project_id,
+            project_id=source_project,
             requirement_id=requirement_id,
             work_item_id=work_item_id,
             suggested_by=principal.user.id,
             test_type=test_type,
             payload=payload,
+            revision=1,
+            original_payload=payload,
+            source_revision=source_revision,
+            source_hash=hashlib.sha256(source_text.encode("utf-8")).hexdigest(),
+            generation_mode=_generation_mode(ai_service),
+            generation_model=getattr(getattr(ai_service, "provider", None), "model", None),
+            prompt_version="testing.generate_test_cases",
         )
         self.db.add(draft)
         await self.db.flush()
         await self.db.refresh(draft)
         return draft
+
+    @staticmethod
+    def _with_stable_item_ids(payload: dict) -> dict:
+        """Give every draft entry a stable item_id (idempotent on replays)."""
+        cases = payload.get("test_cases") if isinstance(payload, dict) else None
+        if not isinstance(cases, list):
+            return payload
+        for item in cases:
+            if isinstance(item, dict) and not item.get("item_id"):
+                item["item_id"] = uuid.uuid4().hex
+        return payload
 
     async def list_drafts(
         self,

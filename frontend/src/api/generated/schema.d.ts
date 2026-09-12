@@ -10724,6 +10724,10 @@ export interface components {
             created_at: string;
             /** Feedback */
             feedback?: string | null;
+            /** Generation Mode */
+            generation_mode?: string | null;
+            /** Generation Model */
+            generation_model?: string | null;
             /**
              * Id
              * Format: uuid
@@ -10738,8 +10742,22 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /**
+             * Prompt Version
+             * @default unknown
+             */
+            prompt_version: string;
             /** Requirement Id */
             requirement_id?: string | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /** Source Hash */
+            source_hash?: string | null;
+            /** Source Revision */
+            source_revision?: number | null;
             /**
              * Suggested By
              * Format: uuid

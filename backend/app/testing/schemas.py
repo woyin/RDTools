@@ -72,6 +72,13 @@ class TestCaseDraftResponse(BaseModel):
     payload: dict
     accepted: bool | None = None
     feedback: str | None = None
+    # D02 provenance/versioning; legacy rows surface "unknown" markers.
+    revision: int = 1
+    source_revision: int | None = None
+    source_hash: str | None = None
+    generation_mode: str | None = None
+    generation_model: str | None = None
+    prompt_version: str = "unknown"
     created_at: datetime
     updated_at: datetime
 

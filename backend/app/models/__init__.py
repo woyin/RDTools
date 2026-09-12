@@ -115,6 +115,7 @@ from app.models.team import (
     TeamStatus,
 )
 from app.models.test_case import TestCase, TestCasePriority, TestCaseStatus, TestCaseType
+from app.models.draft_adoption import DraftAdoption
 from app.models.test_case_draft import TestCaseDraft
 from app.models.test_run import (
     TestRun,
@@ -260,6 +261,7 @@ __all__ = [
     "TeamRole",
     "TeamStatus",
     "TestCase",
+    "DraftAdoption",
     "TestCaseDraft",
     "TestCasePriority",
     "TestCaseStatus",

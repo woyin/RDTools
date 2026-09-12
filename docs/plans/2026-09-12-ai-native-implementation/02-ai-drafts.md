@@ -21,7 +21,7 @@
 
 ### D02 为测试草稿增加版本和采纳回执
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D01](02-ai-drafts.md#D01)。
 - **修改范围：** backend/app/models/test_case_draft.py；models/draft_adoption.py（新）；models/__init__.py；Alembic 新迁移；testing/schemas.py。
 - **实施内容：** 添加 revision、稳定条目 ID、original_payload、来源版本/哈希、生成模式/模型/提示词版本；增加采纳回执，唯一约束草稿与操作标识，保存请求哈希和正式记录 ID。
