@@ -99,7 +99,7 @@
 
 ### D08 建立第二类草稿的共享采纳基础
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D03](02-ai-drafts.md#D03)。
 - **修改范围：** backend/app/models/ai_draft.py（新）；app/ai/drafts/{schemas,adoption}.py（新）；models/__init__.py；Alembic 新迁移；tests/test_ai_draft_adoption.py（新）。
 - **实施内容：** 引入支持 Intake/排期/SDLC 等类型的持久草稿记录：project、kind、payload schema version、revision、source refs、generation metadata、决定状态；复用回执和决策规则，具体类型负责创建正式记录。

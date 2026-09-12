@@ -632,7 +632,7 @@
     {
       "id": "D08",
       "title": "建立第二类草稿的共享采纳基础",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D03"
       ],
@@ -2362,7 +2362,7 @@
     {
       "id": "O03",
       "title": "记录真实团队一次完整迭代的验收",
-      "status": "todo",
+      "status": "waiting_external",
       "depends_on": [
         "O02"
       ],
@@ -2380,7 +2380,7 @@
     {
       "id": "O04",
       "title": "验证一款真实 Agent 到真实 PR 的交付",
-      "status": "todo",
+      "status": "waiting_external",
       "depends_on": [
         "P18",
         "R25",
@@ -2447,7 +2447,7 @@
     {
       "id": "O07",
       "title": "评估连续迭代的质量、等待与成本",
-      "status": "todo",
+      "status": "waiting_external",
       "depends_on": [
         "O03",
         "O04",
