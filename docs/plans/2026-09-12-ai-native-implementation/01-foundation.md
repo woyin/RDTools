@@ -255,7 +255,7 @@
 
 ### A20 增加跨入口规则一致性回归
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A12](01-foundation.md#A12)、[A13](01-foundation.md#A13)、[A14](01-foundation.md#A14)、[A15](01-foundation.md#A15)、[A19](01-foundation.md#A19)。
 - **修改范围：** backend/tests/test_work_item_entrypoint_contract.py（新）。
 - **实施内容：** 用同一测试场景通过 Web、MCP、内置 Agent 实际 Adapter 调用；覆盖读取、owner、版本、工作流、审计和原子批量；至少一次新 session 验证持久化。

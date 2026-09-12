@@ -350,7 +350,7 @@
     {
       "id": "A20",
       "title": "增加跨入口规则一致性回归",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A12",
         "A13",
