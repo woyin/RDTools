@@ -274,7 +274,7 @@
     {
       "id": "A16",
       "title": "定义 MCP 工具授权声明与解析规则",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A04"
       ],

@@ -203,7 +203,7 @@
 
 ### A16 定义 MCP 工具授权声明与解析规则
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A04](01-foundation.md#A04)。
 - **修改范围：** backend/mcp_server/tool_policy.py（新）；backend/mcp_server/tools/_helpers.py；tests/mcp_server_tests/test_tool_policy.py（新）。
 - **实施内容：** 为工具声明资源、动作、对象/项目参数和集合查询方式；增加身份+scope+业务权限检查入口；返回可用于查询过滤的授权范围，不能只检查传入 project_id。

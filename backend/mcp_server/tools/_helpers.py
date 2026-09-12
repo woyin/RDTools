@@ -23,13 +23,22 @@ T = TypeVar("T", bound=Base)
 
 def _collection_options(model: type[T]) -> list:
     """Build selectinload options for all collection relationships on a model."""
-    from sqlalchemy.orm import RelationshipProperty
     mapper = model.__mapper__
     return [
         selectinload(getattr(model, rel.key))
         for rel in mapper.relationships
         if rel.direction.name == "ONETOMANY"
     ]
+
+
+def current_principal():
+    """The MCP caller as a governed WorkItemPrincipal (or None unauthenticated)."""
+    from mcp_server.session import get_current_user
+
+    from app.work_items.access import WorkItemPrincipal
+
+    user = get_current_user()
+    return WorkItemPrincipal.from_request(user) if user is not None else None
 
 
 def format_list(items: list[dict], page: int, total: int) -> str:
