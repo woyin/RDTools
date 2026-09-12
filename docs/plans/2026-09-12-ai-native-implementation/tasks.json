@@ -423,7 +423,7 @@
     {
       "id": "A24",
       "title": "提供按权限聚合的我的工作接口",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A05",
         "D01",

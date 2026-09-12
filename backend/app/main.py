@@ -74,6 +74,7 @@ from app.defect_analysis.router import router as defect_analysis_router
 from app.reports.router import router as reports_router
 from app.sprint_reports.router import router as sprint_reports_router
 from app.workflows.router import router as workflows_router
+from app.workspace.router import router as workspace_router
 from app.risks.router import router as risks_router
 from app.pm_assessment.router import router as pm_assessment_router
 from app.gantt_chart.router import router as gantt_chart_router
@@ -244,6 +245,7 @@ app.include_router(events_router, prefix=API_PREFIX)
 app.include_router(wiki_router, prefix=API_PREFIX)
 app.include_router(work_items_router, prefix=API_PREFIX)
 app.include_router(workflows_router, prefix=API_PREFIX)
+app.include_router(workspace_router, prefix=API_PREFIX)
 app.include_router(custom_fields_router, prefix=API_PREFIX)
 app.include_router(filters_router, prefix=API_PREFIX)
 app.include_router(time_logs_router, prefix=API_PREFIX)

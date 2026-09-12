@@ -5786,6 +5786,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Summary
+         * @description 按权限聚合当前调用者待处理的六类工作队列。
+         */
+        get: operations["get_workspace_summary_api_v1_workspace_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -9505,6 +9525,34 @@ export interface components {
             portfolio_id?: string | null;
             status?: components["schemas"]["ProjectStatus"] | null;
         };
+        /**
+         * QueueItem
+         * @description One actionable object reference; shape varies by category.
+         */
+        QueueItem: {
+            /** Created At */
+            created_at?: string | null;
+            /** Entity Type */
+            entity_type?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Goal */
+            goal?: string | null;
+            /** Id */
+            id: string;
+            /** Priority */
+            priority?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Test Type */
+            test_type?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Type */
+            type?: string | null;
+        };
         /** RecordCreate */
         RecordCreate: {
             /** Period End */
@@ -12586,6 +12634,22 @@ export interface components {
             sort_order?: number | null;
             /** To Status */
             to_status?: string | null;
+        };
+        /** WorkspaceCategory */
+        WorkspaceCategory: {
+            /** Items */
+            items: components["schemas"]["QueueItem"][];
+            /** Total */
+            total: number;
+        };
+        /** WorkspaceSummary */
+        WorkspaceSummary: {
+            /** As Of */
+            as_of: string;
+            /** Categories */
+            categories: {
+                [key: string]: components["schemas"]["WorkspaceCategory"];
+            };
         };
     };
     responses: never;
@@ -26453,6 +26517,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_summary_api_v1_workspace_summary_get: {
+        parameters: {
+            query?: {
+                limit_per_category?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSummary"];
+                };
             };
             /** @description Validation Error */
             422: {

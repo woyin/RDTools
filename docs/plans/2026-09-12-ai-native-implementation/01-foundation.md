@@ -307,7 +307,7 @@
 
 ### A24 提供按权限聚合的我的工作接口
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A05](01-foundation.md#A05)、[D01](02-ai-drafts.md#D01)、[D03](02-ai-drafts.md#D03)、[R03](03-execution.md#R03)。
 - **修改范围：** backend/app/workspace/{router,queries,schemas}.py（新）；backend/app/main.py；tests/test_workspace_api.py（新）。
 - **实施内容：** 聚合待整理、本人负责、待采纳、待审批、失败运行和待验证；定义 each category 的负责人/可见性口径；返回全量 count、分页列表和 as_of。
