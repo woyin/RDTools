@@ -359,7 +359,7 @@
 
 ### A28 登记测试与发布类 MCP 工具
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A16](01-foundation.md#A16)。
 - **修改范围：** backend/mcp_server/tool_policy.py；tools/{test_cases,test_runs,releases}.py；对应策略测试。
 - **实施内容：** 声明对象真实项目、资源动作和列表过滤；采纳/测试执行等动作继续走对应受治理用例，不以通用 CRUD 替代。

@@ -155,3 +155,25 @@ async def delete_test_case(test_case_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, TestCase, uuid.UUID(test_case_id))
+
+
+# --- A28: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.test_case import TestCase as _TestCase
+
+_register_policy("list_test_cases", _ToolPolicy(
+    resource="testing", action="view", collection=True))
+_register_policy("get_test_case", _ToolPolicy(
+    resource="testing", action="view", project_source="object",
+    model=_TestCase, object_id_argument="test_case_id"))
+_register_policy("create_test_case", _ToolPolicy(
+    resource="testing", action="create", project_source="argument"))
+_register_policy("update_test_case", _ToolPolicy(
+    resource="testing", action="edit", project_source="object",
+    model=_TestCase, object_id_argument="test_case_id"))
+_register_policy("delete_test_case", _ToolPolicy(
+    resource="testing", action="delete", project_source="object",
+    model=_TestCase, object_id_argument="test_case_id"))

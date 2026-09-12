@@ -2209,7 +2209,7 @@
     {
       "id": "A28",
       "title": "登记测试与发布类 MCP 工具",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A16"
       ],

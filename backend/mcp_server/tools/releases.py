@@ -220,3 +220,31 @@ async def generate_release_notes(release_id: str) -> str:
             + "\n"
             + json.dumps(resp, ensure_ascii=False, default=str)
         )
+
+
+# --- A28: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.release import Release as _Release
+
+_register_policy("list_releases", _ToolPolicy(
+    resource="releases", action="view", collection=True))
+_register_policy("get_release", _ToolPolicy(
+    resource="releases", action="view", project_source="object",
+    model=_Release, object_id_argument="release_id"))
+_register_policy("create_release", _ToolPolicy(
+    resource="releases", action="create", project_source="argument"))
+_register_policy("update_release", _ToolPolicy(
+    resource="releases", action="edit", project_source="object",
+    model=_Release, object_id_argument="release_id"))
+_register_policy("delete_release", _ToolPolicy(
+    resource="releases", action="delete", project_source="object",
+    model=_Release, object_id_argument="release_id"))
+_register_policy("start_release", _ToolPolicy(
+    resource="releases", action="edit", project_source="object",
+    model=_Release, object_id_argument="release_id"))
+_register_policy("generate_release_notes", _ToolPolicy(
+    resource="releases", action="edit", project_source="object",
+    model=_Release, object_id_argument="release_id"))

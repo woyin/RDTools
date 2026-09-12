@@ -422,3 +422,53 @@ async def test_time_log_resolves_project_via_work_item(db_session, seed_user):
         {"work_item_id": str(item.id), "hours": 1.0},
     )
     assert outsider.allowed is False
+
+
+# --- A28: testing and release domains -----------------------------------------
+
+
+def test_testing_and_release_domains_registered():
+    import mcp_server.tools.releases  # noqa: F401
+    import mcp_server.tools.test_cases  # noqa: F401
+    import mcp_server.tools.test_runs  # noqa: F401
+    from app.models.release import Release
+    from app.models.test_case import TestCase
+    from app.models.test_run import TestRun
+    from mcp_server.tool_policy import get_policy, registered_policies
+
+    for name in ("list_test_cases", "get_test_case", "create_test_case",
+                 "update_test_case", "delete_test_case", "list_test_runs",
+                 "get_test_run", "create_test_run", "update_test_run",
+                 "delete_test_run", "list_releases", "get_release",
+                 "create_release", "update_release", "delete_release",
+                 "start_release", "generate_release_notes"):
+        assert name in registered_policies(), name
+
+    assert get_policy("get_test_case").model is TestCase
+    assert get_policy("get_test_run").model is TestRun
+    assert get_policy("start_release").model is Release
+    # Indirect associations must resolve the object's real project.
+    assert get_policy("get_test_case").project_source == "object"
+
+
+@pytest.mark.asyncio
+async def test_test_case_read_denied_across_projects(db_session, seed_user):
+    """test_case 与项目的关系由存储记录决定，不跨项目可读。"""
+    import mcp_server.tools.test_cases  # noqa: F401
+    from app.models.test_case import TestCase
+    from mcp_server.tool_policy import authorize_tool_call
+
+    owner, member, project, _ = await _world(db_session)
+    case = TestCase(project_id=project.id, title="case")
+    db_session.add(case)
+    await db_session.flush()
+
+    member_verdict = await authorize_tool_call(
+        db_session, member, "get_test_case", {"test_case_id": str(case.id)}
+    )
+    assert member_verdict.allowed is True
+
+    outsider_verdict = await authorize_tool_call(
+        db_session, seed_user, "get_test_case", {"test_case_id": str(case.id)}
+    )
+    assert outsider_verdict.allowed is False
