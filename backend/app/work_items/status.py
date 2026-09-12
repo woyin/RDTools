@@ -17,6 +17,7 @@ from fastapi import HTTPException, status as http_status
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.audit_logs.service import AuditService
 from app.core.permissions import _default_allowed, ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource, RolePermission
 from app.models.project import Project
@@ -72,8 +73,16 @@ async def change_work_item_status(
     expected_revision: int | None = None,
     work_item: WorkItem | None = None,
     check_permission: bool = True,
+    entrypoint: str = "http",
+    audit: bool = True,
 ) -> WorkItem:
-    """Change one status with workflow and optimistic-concurrency checks."""
+    """Change one status with workflow and optimistic-concurrency checks.
+
+    ``audit`` stays True for direct entry points (Web PATCH, MCP, agent);
+    internal callers that wrap the transition inside one larger logical
+    mutation (``commands.update_work_item``) suppress it and emit the single
+    audit for the combined change themselves.
+    """
 
     if work_item is None:
         result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
@@ -83,6 +92,9 @@ async def change_work_item_status(
 
     if check_permission:
         await ensure_work_item_status_permission(db, user, work_item)
+
+    before_status = work_item.status
+    before_revision = work_item.revision
 
     try:
         await ensure_configured_status_transition(
@@ -107,6 +119,19 @@ async def change_work_item_status(
     )
     updated = result.scalar_one_or_none()
     if updated is not None:
+        if audit:
+            await AuditService.log_work_item_mutation(
+                db,
+                user_id=user.id,
+                action="work_item.status_change",
+                entity_id=str(work_item_id),
+                entrypoint=entrypoint,
+                from_status=before_status,
+                to_status=next_status,
+                before_revision=before_revision,
+                after_revision=updated.revision,
+                actor_type=user.actor_type,
+            )
         return updated
     if expected_revision is not None:
         raise WorkItemStatusConflict(work_item_id)
@@ -228,12 +253,16 @@ async def change_work_items_status(
     next_status: str,
     *,
     expected_revisions: dict[uuid.UUID, int] | None = None,
+    entrypoint: str = "http",
+    audit: bool = True,
 ) -> list[WorkItem]:
     """Atomically change a set of statuses after a bounded preflight.
 
     All reads happen before the single write statement.  The write includes
     every supplied revision condition, so a concurrent update can only result
     in a rejected batch; it can never leave a partial status update behind.
+    The batch is one logical modification and records exactly one summary
+    audit entry on success — none when the batch is rejected.
     """
 
     unique_ids = list(dict.fromkeys(work_item_ids))
@@ -254,6 +283,7 @@ async def change_work_items_status(
         await db.execute(select(WorkItem).where(WorkItem.id.in_(unique_ids)))
     ).scalars().all()
     by_id = {work_item.id: work_item for work_item in rows}
+    before_revisions = {work_item.id: work_item.revision for work_item in rows}
 
     # Authorize every row before returning any validation detail.  This keeps
     # a mixed request from becoming an existence oracle for another project.
@@ -292,6 +322,28 @@ async def change_work_items_status(
         await db.rollback()
         raise BatchStatusTransitionRejected(
             _concurrent_update_failures(unique_ids, updated_by_id, expected_revisions)
+        )
+
+    if audit:
+        await AuditService.log_work_item_mutation(
+            db,
+            user_id=user.id,
+            action="work_item.bulk_status_change",
+            entity_id=str(uuid.uuid4()),
+            entrypoint=entrypoint,
+            to_status=next_status,
+            extra={
+                "item_count": len(updated_by_id),
+                "item_ids": [str(item_id) for item_id in unique_ids],
+                "before_revisions": {
+                    str(item_id): before_revisions[item_id]
+                    for item_id in updated_by_id
+                },
+                "from_statuses": sorted(
+                    {by_id[item_id].status for item_id in updated_by_id if item_id in by_id}
+                ),
+            },
+            actor_type=user.actor_type,
         )
 
     return [updated_by_id[item_id] for item_id in unique_ids]

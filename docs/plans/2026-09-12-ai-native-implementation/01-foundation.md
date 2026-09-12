@@ -112,7 +112,7 @@
 
 ### A09 统一事项变更审计与 actor 归因
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A07](01-foundation.md#A07)、[A08](01-foundation.md#A08)、[A26](01-foundation.md#A26)。
 - **修改范围：** backend/app/work_items/commands.py、status.py；backend/app/audit_logs/service.py；test_actor_annotation.py、test_work_item_status_use_case.py。
 - **实施内容：** 为创建、字段修改、单个/批量状态流转写结构化审计：actor、入口、from/to、before/after revision、correlation_id；随业务事务提交。

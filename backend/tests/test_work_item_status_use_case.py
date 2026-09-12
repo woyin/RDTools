@@ -474,3 +474,109 @@ async def test_batch_query_count_does_not_grow_with_item_count(
     # The ORM emits a few fixed select-in relationship queries, but no query
     # is issued once per item or project.  Keep this as a CI N+1 guard.
     assert len(queries) <= 12
+
+
+# --- A09: structured mutation audits -----------------------------------------
+
+
+def _audit_query():
+    from sqlalchemy import select
+
+    from app.models.audit_log import AuditLog
+
+    return select(AuditLog).where(
+        AuditLog.action.in_(
+            ["work_item.status_change", "work_item.bulk_status_change"]
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_single_transition_records_one_structured_audit(
+    db_session, seed_user, seed_project
+):
+    import json
+
+    item = await _make_item(db_session, seed_user, seed_project)
+    before_revision = item.revision
+
+    await change_work_item_status(
+        db_session,
+        seed_user,
+        item.id,
+        WorkItemStatus.needs_review.value,
+        expected_revision=item.revision,
+    )
+
+    entries = (await db_session.execute(_audit_query())).scalars().all()
+    assert len(entries) == 1
+    payload = json.loads(entries[0].changes)
+    assert entries[0].actor_type == seed_user.actor_type
+    assert entries[0].entity_id == str(item.id)
+    assert payload["from_status"] == WorkItemStatus.needs_triage.value
+    assert payload["to_status"] == WorkItemStatus.needs_review.value
+    assert payload["before_revision"] == before_revision
+    assert payload["after_revision"] == before_revision + 1
+    assert payload["entrypoint"] == "http"
+
+
+@pytest.mark.asyncio
+async def test_failed_transition_records_no_audit(db_session, seed_user, seed_project):
+    item = await _make_item(db_session, seed_user, seed_project, status="done")
+
+    with pytest.raises(WorkItemStatusRejected):
+        await change_work_item_status(
+            db_session,
+            seed_user,
+            item.id,
+            WorkItemStatus.in_progress.value,
+        )
+
+    entries = (await db_session.execute(_audit_query())).scalars().all()
+    assert entries == []
+
+
+@pytest.mark.asyncio
+async def test_batch_transition_records_single_summary_audit(
+    db_session, seed_user, seed_project
+):
+    import json
+
+    items = [
+        await _make_item(db_session, seed_user, seed_project),
+        await _make_item(db_session, seed_user, seed_project),
+    ]
+    revisions = {item.id: item.revision for item in items}
+
+    await change_work_items_status(
+        db_session,
+        seed_user,
+        [item.id for item in items],
+        WorkItemStatus.needs_review.value,
+        expected_revisions=revisions,
+    )
+
+    entries = (await db_session.execute(_audit_query())).scalars().all()
+    assert len(entries) == 1  # one logical modification, one audit
+    payload = json.loads(entries[0].changes)
+    assert entries[0].action == "work_item.bulk_status_change"
+    assert payload["item_count"] == 2
+    assert payload["to_status"] == WorkItemStatus.needs_review.value
+    assert sorted(payload["item_ids"]) == sorted(str(item.id) for item in items)
+
+
+@pytest.mark.asyncio
+async def test_rejected_batch_records_no_audit(db_session, seed_user, seed_project):
+    valid = await _make_item(db_session, seed_user, seed_project)
+    invalid = await _make_item(db_session, seed_user, seed_project, status="done")
+
+    with pytest.raises(BatchStatusTransitionRejected):
+        await change_work_items_status(
+            db_session,
+            seed_user,
+            [valid.id, invalid.id],
+            WorkItemStatus.in_progress.value,
+        )
+
+    entries = (await db_session.execute(_audit_query())).scalars().all()
+    assert entries == []

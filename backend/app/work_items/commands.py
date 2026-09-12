@@ -65,20 +65,19 @@ async def create_work_item(
     await db.flush()
     await db.refresh(work_item)
 
-    await AuditService.log_action(
+    await AuditService.log_work_item_mutation(
         db,
         user_id=principal.user.id,
         action="work_item.create",
-        entity_type="work_item",
         entity_id=str(work_item.id),
-        changes={
+        entrypoint=entrypoint,
+        to_status=work_item.status,
+        after_revision=work_item.revision,
+        changed_fields=sorted(data.model_dump().keys()),
+        extra={
             "title": work_item.title,
-            "type": work_item.type,
-            "status": work_item.status,
             "project_id": str(work_item.project_id) if work_item.project_id else None,
             "owner_id": str(work_item.owner_id) if work_item.owner_id else None,
-            "revision": work_item.revision,
-            "entrypoint": entrypoint,
         },
         actor_type=principal.user.actor_type,
     )
@@ -148,6 +147,9 @@ async def update_work_item(
     if not status_changed and not field_changes:
         return work_item
 
+    before_status: str = work_item.status
+    before_revision: int = work_item.revision
+
     if status_changed:
         try:
             work_item = await change_work_item_status(
@@ -158,6 +160,7 @@ async def update_work_item(
                 expected_revision=expected_revision,
                 work_item=work_item,
                 check_permission=False,
+                audit=False,
             )
         except WorkItemStatusRejected as exc:
             raise WorkItemStatusRejected(str(exc)) from exc
@@ -191,4 +194,19 @@ async def update_work_item(
                 raise WorkItemStatusConflict(work_item_id)
             await db.refresh(work_item)
 
+    # One logical modification, one audit: the combined field+status change
+    # records a single structured entry covering both aspects.
+    await AuditService.log_work_item_mutation(
+        db,
+        user_id=principal.user.id,
+        action="work_item.status_change" if status_changed else "work_item.update",
+        entity_id=str(work_item_id),
+        entrypoint=entrypoint,
+        from_status=before_status,
+        to_status=work_item.status,
+        before_revision=before_revision,
+        after_revision=work_item.revision,
+        changed_fields=sorted(field_changes.keys()),
+        actor_type=principal.user.actor_type,
+    )
     return work_item

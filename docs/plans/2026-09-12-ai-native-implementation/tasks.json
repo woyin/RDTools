@@ -145,7 +145,7 @@
     {
       "id": "A09",
       "title": "统一事项变更审计与 actor 归因",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A07",
         "A08",

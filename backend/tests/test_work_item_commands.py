@@ -249,7 +249,6 @@ async def test_explicit_null_clears_field_and_bumps_revision(db_session, seed_us
 @pytest.mark.asyncio
 async def test_no_substance_change_keeps_revision(db_session, seed_user):
     item = await _owned_item(db_session, seed_user)
-    original_revision = item.revision
     updated = await update_work_item(
         db_session,
         _principal(seed_user),
@@ -311,3 +310,97 @@ async def test_project_migration_requires_target_permission(db_session, seed_use
             WorkItemUpdate(project_id=other_project.id),
         )
     assert exc.value.status_code == 403
+
+
+# --- A09: one structured audit per logical modification ----------------------
+
+
+@pytest.mark.asyncio
+async def test_mixed_update_records_exactly_one_audit(db_session, seed_user):
+    import json
+
+    from app.audit_logs.service import AuditService  # noqa: F401
+    from app.models.audit_log import AuditLog
+    from app.models.work_item import WorkItemStatus
+
+    item = await _owned_item(db_session, seed_user)
+    original_revision = item.revision
+    await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(
+            status=WorkItemStatus.needs_review,
+            description="combined change",
+        ),
+    )
+    await db_session.commit()
+
+    entries = (
+        await db_session.execute(
+            select(AuditLog).where(AuditLog.entity_id == str(item.id))
+        )
+    ).scalars().all()
+    # One creation audit (from the use case) plus ONE update audit — the
+    # wrapped status transition must not add its own.
+    actions = sorted(entry.action for entry in entries)
+    assert actions == ["work_item.create", "work_item.status_change"]
+    update_entry = entries[-1]
+    payload = json.loads(update_entry.changes)
+    assert payload["from_status"] == WorkItemStatus.needs_triage.value
+    assert payload["to_status"] == WorkItemStatus.needs_review.value
+    assert payload["before_revision"] == original_revision
+    assert payload["after_revision"] == original_revision + 1
+    assert "description" in payload["changed_fields"]
+
+
+@pytest.mark.asyncio
+async def test_field_update_records_update_audit(db_session, seed_user):
+    import json
+
+    from app.models.audit_log import AuditLog
+
+    item = await _owned_item(db_session, seed_user)
+    await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(description="just fields"),
+    )
+    await db_session.commit()
+
+    entry = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "work_item.update",
+                AuditLog.entity_id == str(item.id),
+            )
+        )
+    ).scalar_one()
+    payload = json.loads(entry.changes)
+    assert payload["changed_fields"] == ["description"]
+    assert payload["entrypoint"] == "http"
+
+
+@pytest.mark.asyncio
+async def test_noop_update_records_no_audit(db_session, seed_user):
+    from app.models.audit_log import AuditLog
+
+    item = await _owned_item(db_session, seed_user)
+    await update_work_item(
+        db_session,
+        _principal(seed_user),
+        item.id,
+        WorkItemUpdate(description="original"),
+    )
+    await db_session.commit()
+
+    entries = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "work_item.update",
+                AuditLog.entity_id == str(item.id),
+            )
+        )
+    ).scalars().all()
+    assert entries == []
