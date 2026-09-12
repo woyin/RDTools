@@ -73,7 +73,7 @@
 
 ### A06 集中单个事项创建
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A05](01-foundation.md#A05)。
 - **修改范围：** backend/app/work_items/commands.py（新）、router.py；backend/tests/test_work_item_commands.py（新）。
 - **实施内容：** 实现 create_work_item 用例：校验关联对象和权限、设置 reporter、写事项及审计；Web POST 迁入；事务由调用方提交。

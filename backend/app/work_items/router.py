@@ -23,6 +23,7 @@ from app.work_items.access import (
     get_visible_work_item,
     visible_work_items_query,
 )
+from app.work_items import commands
 from app.work_items.schemas import (
     BulkOperationRequest,
     BulkOperationResponse,
@@ -102,24 +103,12 @@ async def create_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if data.project_id:
-        await ensure_project_permission(
-            db, current_user, data.project_id,
-            PermissionResource.work_items, PermissionAction.create,
-        )
-    await ensure_work_item_owner(db, data.owner_id, data.project_id)
-    await ensure_work_item_associations(
+    return await commands.create_work_item(
         db,
-        project_id=data.project_id,
-        portfolio_id=data.portfolio_id,
-        team_id=data.team_id,
-        parent_id=data.parent_id,
+        WorkItemPrincipal.from_request(current_user),
+        data,
+        entrypoint="http",
     )
-    work_item = WorkItem(**data.model_dump(), reporter_id=current_user.id)
-    db.add(work_item)
-    await db.flush()
-    await db.refresh(work_item)
-    return work_item
 
 
 @router.post("/intake", response_model=IntakeResponse, status_code=status.HTTP_201_CREATED)

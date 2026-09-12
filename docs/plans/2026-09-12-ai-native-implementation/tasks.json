@@ -93,7 +93,7 @@
     {
       "id": "A06",
       "title": "集中单个事项创建",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A05"
       ],
