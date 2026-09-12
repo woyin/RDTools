@@ -23,7 +23,9 @@ def _patch_db_session(db_session, monkeypatch):
 @pytest.mark.asyncio
 async def test_list_saved_filters_empty(db_session, seed_user, seed_project):
     from mcp_server.tools.filters import list_saved_filters
+    from mcp_server.session import set_current_user
 
+    set_current_user(seed_user)
     result = await list_saved_filters(project_id=str(seed_project.id))
     assert '"items": []' in result or '"items":[]' in result
 

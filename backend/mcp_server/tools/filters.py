@@ -9,17 +9,20 @@ from typing import Any
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session, get_current_user
+from sqlalchemy import func, select
+
 from mcp_server.tools._helpers import (
     create_and_respond,
     delete_and_respond,
+    format_error,
     format_item,
+    format_list,
     get_entity_or_error,
-    list_with_filters,
     parse_filters,
 )
 
 from app.models.saved_filter import SavedFilter
-from app.filters.schemas import SavedFilterCreate, SavedFilterResponse
+from app.filters.schemas import SavedFilterResponse
 
 
 @mcp.tool()
@@ -35,13 +38,29 @@ async def list_saved_filters(
         page: 页码，默认 1
         page_size: 每页数量，默认 20
     """
+    caller = get_current_user()
+    if caller is None:
+        return format_error("未认证：缺少调用身份")
+
     filters: dict[str, Any] = parse_filters({
         "project_id": uuid.UUID(project_id) if project_id else None,
     })
     async with get_db_session() as db:
-        return await list_with_filters(
-            db, SavedFilter, SavedFilterResponse, filters, page, page_size
-        )
+        stmt = select(SavedFilter).where(SavedFilter.owner_id == caller.id)
+        for key, value in filters.items():
+            if value is not None:
+                stmt = stmt.where(getattr(SavedFilter, key) == value)
+        total = (
+            await db.execute(
+                select(func.count())
+                .select_from(SavedFilter)
+                .where(SavedFilter.owner_id == caller.id)
+            )
+        ).scalar() or 0
+        stmt = stmt.offset((page - 1) * page_size).limit(page_size)
+        rows = (await db.execute(stmt)).scalars().all()
+        data = [SavedFilterResponse.model_validate(row).model_dump() for row in rows]
+        return format_list(data, page=page, total=total)
 
 
 @mcp.tool()
@@ -51,10 +70,16 @@ async def get_saved_filter(filter_id: str) -> str:
     Args:
         filter_id: 筛选器 UUID
     """
+    caller = get_current_user()
+    if caller is None:
+        return format_error("未认证：缺少调用身份")
+
     async with get_db_session() as db:
         item, error = await get_entity_or_error(db, SavedFilter, uuid.UUID(filter_id), readonly=True)
         if error:
             return error
+        if item.owner_id != caller.id:
+            return format_error("只能访问自己的筛选器")
         resp = SavedFilterResponse.model_validate(item).model_dump()
         return format_item("SavedFilter", resp)
 
@@ -105,3 +130,19 @@ async def delete_saved_filter(filter_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, SavedFilter, uuid.UUID(filter_id))
+
+
+# --- A30: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+# Saved filters are personal; the tools scope reads to the caller itself.
+_register_policy("list_saved_filters", _ToolPolicy(
+    resource="interactions", action="view", collection=True))
+_register_policy("get_saved_filter", _ToolPolicy(
+    resource="interactions", action="view"))
+_register_policy("create_saved_filter", _ToolPolicy(
+    resource="interactions", action="create", project_source="argument"))
+_register_policy("delete_saved_filter", _ToolPolicy(
+    resource="interactions", action="delete"))

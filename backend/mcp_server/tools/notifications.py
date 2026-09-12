@@ -10,12 +10,11 @@ from typing import Any
 from sqlalchemy import func, select
 
 from mcp_server.server import mcp
-from mcp_server.session import get_db_session
+from mcp_server.session import get_current_user, get_db_session
 from mcp_server.tools._helpers import (
     format_confirmation,
     format_error,
     get_entity_or_error,
-    update_and_respond,
 )
 
 from app.models.notification import Notification
@@ -29,19 +28,27 @@ async def list_notifications(
     page: int = 1,
     page_size: int = 20,
 ) -> str:
-    """列出通知。可按接收用户筛选。
+    """列出当前调用者自己的通知（个人数据，不提供跨用户读取）。
 
     Args:
-        user_id: 接收用户 UUID（可选）
+        user_id: 接收用户 UUID（可选；传他人 ID 会被拒绝）
         page: 页码，默认 1
         page_size: 每页数量，默认 20
     """
+    caller = get_current_user()
+    if caller is None:
+        return format_error("未认证：缺少调用身份")
+
     async with get_db_session() as db:
         stmt = select(Notification).order_by(Notification.created_at.desc())
         count_stmt = select(func.count()).select_from(Notification)
-        if user_id is not None:
-            stmt = stmt.where(Notification.recipient_id == uuid.UUID(user_id))
-            count_stmt = count_stmt.where(Notification.recipient_id == uuid.UUID(user_id))
+        # Personal data: an MCP caller only ever sees their own notifications;
+        # a user_id argument pointing at someone else is refused, not ignored.
+        recipient = caller.id
+        if user_id is not None and uuid.UUID(user_id) != caller.id:
+            return format_error("只能查看自己的通知", "user_id", user_id)
+        stmt = stmt.where(Notification.recipient_id == recipient)
+        count_stmt = count_stmt.where(Notification.recipient_id == recipient)
         total = (await db.execute(count_stmt)).scalar() or 0
         stmt = stmt.offset((page - 1) * page_size).limit(page_size)
         result = await db.execute(stmt)
@@ -89,3 +96,16 @@ async def update_notification_preferences(
         return format_confirmation(
             "NotificationPreference", str(preference_id), "更新"
         )
+
+
+# --- A30: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+# Notifications are personal: the list tool scopes to the caller itself.
+_register_policy("list_notifications", _ToolPolicy(
+    resource="interactions", action="view", collection=True))
+_register_policy("update_notification_preferences", _ToolPolicy(
+    resource="interactions", action="edit", project_source="object",
+    model=None, object_id_argument="preference_id"))

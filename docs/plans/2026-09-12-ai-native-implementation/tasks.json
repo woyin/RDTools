@@ -2243,7 +2243,7 @@
     {
       "id": "A30",
       "title": "登记个人数据与知识类 MCP 工具",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A16"
       ],

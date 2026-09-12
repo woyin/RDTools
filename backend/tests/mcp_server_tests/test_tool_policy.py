@@ -526,3 +526,75 @@ async def test_config_read_and_write_samples(db_session, seed_user):
         db_session, owner, "update_custom_field", {"field_id": str(field.id)}
     )
     assert owner_edit.allowed is True
+
+
+# --- A30: personal data and knowledge domains ----------------------------------
+
+
+def test_personal_domains_registered():
+    import mcp_server.tools.filters  # noqa: F401
+    import mcp_server.tools.notifications  # noqa: F401
+    import mcp_server.tools.wiki  # noqa: F401
+    from app.models.wiki import WikiSpace
+    from mcp_server.tool_policy import get_policy, registered_policies
+
+    for name in ("list_wiki_pages", "get_wiki_page", "list_saved_filters",
+                 "get_saved_filter", "create_saved_filter", "delete_saved_filter",
+                 "list_notifications", "update_notification_preferences"):
+        assert name in registered_policies(), name
+    # Wiki pages resolve through the space (page.space.project_id).
+    assert get_policy("get_wiki_page").project_via == ("space",)
+    assert get_policy("list_wiki_pages").model is WikiSpace
+
+
+@pytest.mark.asyncio
+async def test_notifications_are_private_to_the_caller(db_session, seed_user, seed_project):
+    from mcp_server.session import set_current_user
+    from mcp_server.tools.notifications import list_notifications
+
+    set_current_user(seed_user)
+    result = await list_notifications(user_id=str(uuid.uuid4()))
+    assert "错误" in result
+    assert "自己的通知" in result
+
+    own = await list_notifications(user_id=str(seed_user.id))
+    assert '"total": 0' in own or '"total":0' in own
+
+
+@pytest.mark.asyncio
+async def test_saved_filters_scoped_to_owner(db_session, seed_user, seed_project, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from app.models.saved_filter import SavedFilter
+    from mcp_server.session import set_current_user
+    from mcp_server.tools import filters as filters_mod
+    from mcp_server.tools.filters import get_saved_filter, list_saved_filters
+
+    @asynccontextmanager
+    async def _fake_session():
+        yield db_session
+
+    monkeypatch.setattr(filters_mod, "get_db_session", _fake_session)
+
+    mine = SavedFilter(
+        project_id=seed_project.id, name="mine", owner_id=seed_user.id,
+        conditions="[]"
+    )
+    db_session.add(mine)
+    await db_session.flush()
+
+    other = User(
+        username=f"f-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(other)
+    await db_session.flush()
+
+    set_current_user(seed_user)
+    listed = await list_saved_filters()
+    assert mine.name in listed
+
+    # Another identity cannot read the filter by id.
+    set_current_user(other)
+    stolen = await get_saved_filter(str(mine.id))
+    assert "自己的筛选器" in stolen

@@ -385,7 +385,7 @@
 
 ### A30 登记个人数据与知识类 MCP 工具
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A16](01-foundation.md#A16)。
 - **修改范围：** backend/mcp_server/tool_policy.py；tools/{wiki,filters,notifications}.py；策略测试。
 - **实施内容：** Wiki 页经 space 解析项目；筛选器/通知经所有者及既有共享规则过滤；未传项目时也进行完整可见性限制。

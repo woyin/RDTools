@@ -5,7 +5,6 @@
 
 import json
 import uuid
-from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import noload
@@ -13,7 +12,6 @@ from sqlalchemy.orm import noload
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
 from mcp_server.tools._helpers import (
-    format_error,
     format_item,
     get_entity_or_error,
 )
@@ -71,3 +69,21 @@ async def get_wiki_page(page_id: str) -> str:
             return error
         resp = WikiPageResponse.model_validate(item).model_dump()
         return format_item("WikiPage", resp)
+
+
+# --- A30: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.wiki import WikiPage as _WikiPage
+from app.models.wiki import WikiSpace as _WikiSpace
+
+# The list tool takes a space_id: authorize against the space's project.
+_register_policy("list_wiki_pages", _ToolPolicy(
+    resource="work_items", action="view", project_source="object",
+    model=_WikiSpace, object_id_argument="space_id", collection=True))
+_register_policy("get_wiki_page", _ToolPolicy(
+    resource="work_items", action="view", project_source="object",
+    model=_WikiPage, object_id_argument="page_id",
+    project_via=("space",)))

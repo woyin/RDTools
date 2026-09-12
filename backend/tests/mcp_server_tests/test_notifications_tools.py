@@ -23,7 +23,9 @@ def _patch_db_session(db_session, monkeypatch):
 @pytest.mark.asyncio
 async def test_list_notifications_empty(db_session, seed_user, seed_project):
     from mcp_server.tools.notifications import list_notifications
+    from mcp_server.session import set_current_user
 
+    set_current_user(seed_user)
     result = await list_notifications(user_id=str(seed_user.id))
     data = json.loads(result)
     assert data["total"] == 0
