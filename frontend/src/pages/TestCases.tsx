@@ -2,6 +2,8 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { TestTube2, Plus, Search, Filter, X, Sparkles, ChevronDown, Eye, FileText } from 'lucide-react';
 import { testCasesApi, requirementsApi } from '../api/client';
+import { useDraftReview } from '../features/test-drafts/useDraftReview';
+import { DraftReviewPanel } from '../features/test-drafts/DraftReviewPanel';
 
 type DraftSummary = {
   id: string;
@@ -100,36 +102,18 @@ export default function TestCases() {
   const [aiGenReqId, setAiGenReqId] = useState('');
   const [aiGenType, setAiGenType] = useState('functional');
   const [aiGenerated, setAiGenerated] = useState<TestCase[]>([]);
-  const [aiDraftId, setAiDraftId] = useState<string | null>(null);
   const [aiError, setAiError] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [pendingDrafts, setPendingDrafts] = useState<DraftSummary[]>([]);
+  const [highlightIds, setHighlightIds] = useState<Set<string>>(new Set());
   const [formData, setFormData] = useState<CreateFormData>(emptyForm);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const openDraftForReview = async (draftId: string) => {
     setAiError('');
-    try {
-      const res = await testCasesApi.getDraft(draftId);
-      const draft = res.data;
-      setAiDraftId(draft.id);
-      const cases = draft.payload?.test_cases || [];
-      setAiGenerated(
-        Array.isArray(cases)
-          ? cases.map((item, index) => ({
-              title: item.title ?? '',
-              steps: item.steps,
-              expected: item.expected_result ?? undefined,
-              type: 'draft-review',
-              status: 'draft',
-              priority: 'medium',
-              id: item.item_id || index,
-            }))
-          : [],
-      );
+    await review.load(draftId);
+    if (review.draftId === draftId || review.error === '') {
       setShowAiDialog(true);
-    } catch {
-      setAiError('草稿加载失败，可能已被处理或无权访问');
     }
   };
 
@@ -163,7 +147,7 @@ export default function TestCases() {
       await loadPendingDrafts();
     };
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   // Deep link: /test-cases?draft_id=... reopens the persisted draft.
@@ -215,6 +199,14 @@ export default function TestCases() {
       const res = await testCasesApi.list((localStorage.getItem('selectedProjectId') || undefined) as string);
       if (res.data) setTestCases(res.data);
     } catch { /* keep current list */ }
+    await loadPendingDrafts();
+  };
+
+  const review = useDraftReview(reloadCases);
+
+  const handleAdoptDecision = (caseIds: string[]) => {
+    // Success state comes only from the backend receipt ids.
+    setHighlightIds(new Set(caseIds));
   };
 
   const handleAiGenerate = async () => {
@@ -226,50 +218,24 @@ export default function TestCases() {
         test_type: aiGenType,
       });
       const draft = res.data;
-      setAiDraftId(draft.id);
-      const generatedCases = draft.payload?.test_cases || [];
-      setAiGenerated(Array.isArray(generatedCases) ? generatedCases : []);
+      await review.load(draft.id);
+      await loadPendingDrafts();
     } catch {
       setAiError('AI 草稿生成失败，请稍后重试');
-      setAiDraftId(null);
       setAiGenerated([]);
     }
     setAiLoading(false);
   };
 
-  const handleAdoptDraft = async () => {
-    if (!aiDraftId) return;
-    try {
-      await testCasesApi.adoptDraft(aiDraftId);
-      await reloadCases();
-      setShowAiDialog(false);
-      setAiGenerated([]);
-      setAiDraftId(null);
-      await loadPendingDrafts();
-    } catch {
-      setAiError('采纳草稿失败，请稍后重试');
-    }
-  };
-
-  const handleRejectDraft = async () => {
-    if (!aiDraftId) return;
-    try {
-      await testCasesApi.rejectDraft(aiDraftId, { feedback: '' });
-      setShowAiDialog(false);
-      setAiGenerated([]);
-      setAiDraftId(null);
-      await loadPendingDrafts();
-    } catch {
-      // A failed rejection keeps the draft AND the review open.
-      setAiError('拒绝草稿失败，草稿仍保留在待处理列表');
-    }
+  const handleAdoptDecisionWrapper = async (decision: { adoptedCaseIds: string[] } | null) => {
+    if (decision) handleAdoptDecision(decision.adoptedCaseIds);
   };
 
   const closeAiDialog = () => {
     setShowAiDialog(false);
     setAiGenerated([]);
-    setAiDraftId(null);
     setAiError('');
+    review.reset();
   };
 
   return (
@@ -344,7 +310,13 @@ export default function TestCases() {
           </thead>
           <tbody className="divide-y divide-gray-50">
             {filtered.map((tc) => (
-              <TestCaseRow key={tc.id} tc={tc} requirements={requirements} onView={setShowDetail} />
+              <TestCaseRow
+                key={tc.id}
+                tc={tc}
+                requirements={requirements}
+                onView={setShowDetail}
+                highlighted={highlightIds.has(String(tc.id))}
+              />
             ))}
           </tbody>
         </table>
@@ -378,8 +350,8 @@ export default function TestCases() {
           aiError={aiError}
           aiGenerated={aiGenerated}
           onGenerate={handleAiGenerate}
-          onReject={handleRejectDraft}
-          onAdopt={handleAdoptDraft}
+          review={review}
+          onDecision={handleAdoptDecisionWrapper}
           onClose={closeAiDialog}
         />
       )}
@@ -399,13 +371,14 @@ function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
-function TestCaseRow({ tc, requirements, onView }: {
+function TestCaseRow({ tc, requirements, onView, highlighted }: {
   tc: TestCase;
   requirements: Requirement[];
   onView: (tc: TestCase) => void;
+  highlighted?: boolean;
 }) {
   return (
-    <tr className="hover:bg-gray-50 transition-colors">
+    <tr className={`transition-colors ${highlighted ? 'bg-green-50 border-l-4 border-green-400' : 'hover:bg-gray-50'}`}>
       <td className="p-4 text-sm font-medium text-gray-800">{tc.title}</td>
       <td className="p-4"><Badge config={typeConfig[tc.type]} label={typeLabels[tc.type] || tc.type} /></td>
       <td className="p-4"><Badge config={statusConfig[tc.status]} label={statusLabels[tc.status] || tc.status} /></td>
@@ -484,7 +457,7 @@ function TestCaseCreateModal({ formData, setFormData, requirements, onClose, onS
 
 function AiGenerateDialog({
   requirements, aiGenReqId, setAiGenReqId, aiGenType, setAiGenType,
-  aiLoading, aiError, aiGenerated, onGenerate, onReject, onAdopt, onClose,
+  aiLoading, aiError, aiGenerated, onGenerate, review, onDecision, onClose,
 }: {
   requirements: Requirement[];
   aiGenReqId: string;
@@ -495,10 +468,11 @@ function AiGenerateDialog({
   aiError: string;
   aiGenerated: TestCase[];
   onGenerate: () => void;
-  onReject: () => void;
-  onAdopt: () => void;
+  review: ReturnType<typeof useDraftReview>;
+  onDecision: (decision: { adoptedCaseIds: string[] } | null) => void;
   onClose: () => void;
 }) {
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
@@ -539,8 +513,12 @@ function AiGenerateDialog({
           <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{aiError}</div>
         )}
 
-        {aiGenerated.length > 0 && (
-          <DraftPreview aiGenerated={aiGenerated} aiGenType={aiGenType} onReject={onReject} onAdopt={onAdopt} />
+        {review.draftId ? (
+          <DraftReviewPanel review={review} onDecision={onDecision} />
+        ) : (
+          aiGenerated.length > 0 && (
+            <DraftPreview aiGenerated={aiGenerated} aiGenType={aiGenType} onReject={onClose} onAdopt={onClose} />
+          )
         )}
       </div>
     </div>

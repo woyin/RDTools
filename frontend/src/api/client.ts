@@ -134,7 +134,8 @@ export const testCasesApi = {
   generateDraft: (data: Data) => api.post('/test-cases/drafts/generate', data),
   listDrafts: (params: Params = {}) => api.get('/test-cases/drafts', { params }),
   getDraft: (draftId: Id) => api.get(`/test-cases/drafts/${draftId}`),
-  adoptDraft: (draftId: Id) => api.post(`/test-cases/drafts/${draftId}/adopt`),
+  updateDraft: (draftId: Id, data: Data) => api.put(`/test-cases/drafts/${draftId}`, data),
+  adoptDraft: (draftId: Id, data?: Data) => api.post(`/test-cases/drafts/${draftId}/adopt`, data ?? {}),
   rejectDraft: (draftId: Id, data: Data) => api.post(`/test-cases/drafts/${draftId}/reject`, data),
 };
 

@@ -86,7 +86,7 @@
 
 ### D07 提供编辑、选择、采纳的完整交互
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D05](02-ai-drafts.md#D05)、[D06](02-ai-drafts.md#D06)。
 - **修改范围：** frontend/src/pages/TestCases.tsx；frontend/src/features/test-drafts/（新，限本用例）；api/client.ts；TestCases 页面测试。
 - **实施内容：** 编辑条目、勾选采纳范围、输入拒绝原因；发送 draft revision 和稳定请求 ID；区分保存、采纳、冲突、重试；成功后跳转或高亮生成用例。

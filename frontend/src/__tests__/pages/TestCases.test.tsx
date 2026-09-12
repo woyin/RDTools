@@ -119,7 +119,7 @@ describe('TestCases pending draft review (D06)', () => {
     await screen.findByText('AI生成测试用例');
 
     await userEvent.click(screen.getByRole('button', { name: '拒绝草稿' }));
-    expect(await screen.findByText('拒绝草稿失败，草稿仍保留在待处理列表')).toBeInTheDocument();
+    expect(await screen.findByText('拒绝失败，草稿仍保留在待处理列表')).toBeInTheDocument();
     // Dialog stays open — the draft was NOT consumed.
     expect(screen.getByRole('heading', { name: 'AI生成测试用例' })).toBeInTheDocument();
   });

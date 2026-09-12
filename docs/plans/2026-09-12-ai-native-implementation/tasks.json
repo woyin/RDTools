@@ -614,7 +614,7 @@
     {
       "id": "D07",
       "title": "提供编辑、选择、采纳的完整交互",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D05",
         "D06"
