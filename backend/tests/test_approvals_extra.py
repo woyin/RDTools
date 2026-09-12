@@ -355,13 +355,21 @@ async def test_resume_skips_when_not_awaiting_approval(resume_db):
 
 
 @pytest.mark.asyncio
-async def test_resume_tool_not_registered(resume_db, monkeypatch):
-    ids = await _seed_resume_scenario(resume_db)
+async def test_resume_tool_not_registered_fails_run(resume_db, monkeypatch):
+    """An unregistered tool must be recorded as a failure, not left pending."""
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4())}}
+        ),
+    )
     monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: None)
     result = await resume_agent_run(
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
     )
-    assert result.status == AgentRunStatus.awaiting_approval.value
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "unknown_tool"
+    assert result.finished_at is not None
 
 
 @pytest.mark.asyncio
@@ -372,8 +380,8 @@ async def test_resume_missing_arguments_fails(resume_db, monkeypatch):
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
     )
     assert result.status == AgentRunStatus.failed.value
-    assert result.error_code == "unknown"
-    assert "缺少 open_pr 参数" in result.answer
+    assert result.error_code == "missing_arguments"
+    assert "缺少可恢复的工具参数" in result.answer
     assert result.finished_at is not None
 
 
@@ -480,7 +488,7 @@ async def test_resume_tool_exception_marks_failed(resume_db, monkeypatch):
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"arguments": {"project_id": str(uuid.uuid4())}}
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4())}}
         ),
     )
     monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
@@ -498,3 +506,177 @@ async def test_resume_tool_exception_marks_failed(resume_db, monkeypatch):
     assert result.status == AgentRunStatus.failed.value
     assert result.error_code == "unknown"
     assert result.finished_at is not None
+
+
+# --- R01: resume restores the approved tool and classifies results -----------
+
+
+@pytest.mark.asyncio
+async def test_resume_approved_create_work_item_does_not_call_open_pr(
+    resume_db, monkeypatch
+):
+    """The persisted payload's tool name drives the resume; not open_pr."""
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {
+                "tool": "create_work_item",
+                "arguments": {"project_id": str(uuid.uuid4()), "title": "From approval"},
+            }
+        ),
+    )
+    invoked = []
+
+    class _StubTool:
+        requires_approval = True
+        name = "create_work_item"
+        parameters = {"type": "object", "required": ["project_id", "title"]}
+
+        async def run(self, svc, args):
+            invoked.append(args)
+            return json.dumps({"id": "wi-1", "created": True})
+
+    monkeypatch.setattr(
+        "app.approvals.resume.get_tool", lambda name: _StubTool() if name == "create_work_item" else None
+    )
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.approvals.resume.AIService", _FakeAIService)
+
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.completed.value
+    assert len(invoked) == 1  # create_work_item ran exactly once
+    assert invoked[0]["title"] == "From approval"
+    # The persisted step records the ACTUAL resumed tool.
+    from sqlalchemy import select
+
+    from app.models.agent_run import AgentRunStep
+
+    async with resume_db() as s:
+        steps = (
+            await s.execute(
+                select(AgentRunStep).where(AgentRunStep.run_id == ids["run_id"])
+            )
+        ).scalars().all()
+    assert steps[-1].tool == "create_work_item"
+
+
+@pytest.mark.asyncio
+async def test_resume_unresumable_tool_is_recorded_as_failure(resume_db, monkeypatch):
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "clarify", "arguments": {"raw_text": "x"}}
+        ),
+    )
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "unknown_tool"
+
+
+@pytest.mark.asyncio
+async def test_resume_error_tool_result_fails_run_not_completes(resume_db, monkeypatch):
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+        ),
+    )
+
+    class _ErrorTool:
+        requires_approval = True
+        name = "open_pr"
+        parameters = {"type": "object", "required": ["project_id", "title"]}
+
+        async def run(self, svc, args):
+            return json.dumps({"error": "沙箱工作副本无改动，没有可开 PR 的内容"})
+
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: _ErrorTool())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.approvals.resume.AIService", _FakeAIService)
+
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "tool_error"
+    assert result.finished_at is not None
+
+
+@pytest.mark.asyncio
+async def test_resume_open_pr_success_is_marked_local_only(resume_db, monkeypatch):
+    from sqlalchemy import select
+
+    from app.models.agent_run import AgentRunStep
+
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+        ),
+    )
+
+    class _LocalCommitTool:
+        requires_approval = True
+        name = "open_pr"
+        parameters = {"type": "object", "required": ["project_id", "title"]}
+
+        async def run(self, svc, args):
+            return json.dumps({"action": "open_pr", "branch": "agent-pr/abcd1234"})
+
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: _LocalCommitTool())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.approvals.resume.AIService", _FakeAIService)
+
+    result = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert result.status == AgentRunStatus.completed.value
+
+    async with resume_db() as s:
+        steps = (
+            await s.execute(
+                select(AgentRunStep).where(AgentRunStep.run_id == ids["run_id"])
+            )
+        ).scalars().all()
+    observation = json.loads(steps[-1].observation)
+    assert observation["local_only"] is True
+
+
+@pytest.mark.asyncio
+async def test_repeated_resume_does_not_repeat_business_action(resume_db, monkeypatch):
+    """The second resume attempt must be a no-op on a completed run."""
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+        ),
+    )
+    calls = []
+
+    class _CountingTool:
+        requires_approval = True
+        name = "open_pr"
+        parameters = {"type": "object", "required": ["project_id", "title"]}
+
+        async def run(self, svc, args):
+            calls.append(args)
+            return json.dumps({"action": "open_pr", "branch": "b"})
+
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: _CountingTool())
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
+    monkeypatch.setattr("app.approvals.resume.AIService", _FakeAIService)
+
+    first = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    second = await resume_agent_run(
+        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
+    )
+    assert first.status == AgentRunStatus.completed.value
+    assert second.status == AgentRunStatus.completed.value
+    assert len(calls) == 1  # business action executed exactly once

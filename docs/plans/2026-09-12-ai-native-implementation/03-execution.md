@@ -8,7 +8,7 @@
 
 ### R01 修正审批恢复动作与工具结果判断
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A13](01-foundation.md#A13)。
 - **修改范围：** backend/app/approvals/resume.py；ai/agents/{tools,service,errors}.py；审批恢复测试。
 - **实施内容：** 从持久 payload 恢复实际工具名和参数，仅允许明确登记的可恢复动作；区分 success/error 结构化结果；旧 open_pr 本地提交结果明确标 local_only；缺参数/未知工具按失败记录。

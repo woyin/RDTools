@@ -866,7 +866,7 @@
     {
       "id": "R01",
       "title": "修正审批恢复动作与工具结果判断",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A13"
       ],
