@@ -682,6 +682,9 @@ async def test_drive_success_returns_run_summary(svc, drive_env, monkeypatch):
         run.summary = "实现了功能"
         run.diff = "+added"
         run.changed_files = json.dumps(["new.py"])
+        # The real _execute commits in its own session; inline refresh
+        # only sees terminal state if this lands.
+        await self.db.commit()
 
     monkeypatch.setattr(CodeAgentService, "_execute", _fake_execute)
 

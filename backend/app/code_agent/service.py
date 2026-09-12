@@ -198,21 +198,28 @@ class CodeAgentService:
         await self.db.flush()
         run_id = run.id
 
+        if mode == "inline":
+            # Commit the run intent BEFORE the execution session starts, or
+            # it cannot see the row at all.
+            await self.db.commit()
+
         task = asyncio.create_task(
             self._execute(run_id, agent_cfg, prompt, str(workspace), timeout)
         )
         _LIVE_RUNS[run_id] = _LiveRun(task=task, session_id=None)
         if mode == "inline":
-            # Commit the run intent BEFORE the execution session starts, or
-            # it cannot see the row at all.
-            await self.db.commit()
             try:
                 await task
             finally:
                 _LIVE_RUNS.pop(run_id, None)
             # The execution session updated the row; sync the caller's copy
-            # so inline delegation can inspect the terminal result.
-            await self.db.refresh(run)
+            # so inline delegation can inspect the terminal result. If the
+            # execution removed/lost the row, the stale instance is left for
+            # the caller's own lookup to report the loss.
+            try:
+                await self.db.refresh(run)
+            except Exception:  # noqa: BLE001  # row removed mid-flight
+                pass
         return run
 
     async def cancel_run(self, run_id: uuid.UUID, user: User) -> CodingAgentRun:
