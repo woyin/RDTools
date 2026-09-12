@@ -7,7 +7,6 @@ from collections.abc import AsyncGenerator
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mcp_server.session import set_current_user
 
 
 @pytest.fixture(autouse=True)

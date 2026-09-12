@@ -1,13 +1,10 @@
 """Tests for mcp_server.auth module."""
 
 import hashlib
-import json
-import uuid
 
 import pytest
 
 from app.models.api_key import ApiKey
-from app.models.user import User
 from mcp_server.auth import authenticate_request, generate_api_key, hash_api_key
 
 

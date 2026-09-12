@@ -116,3 +116,19 @@ async def export_defect_report(
             ensure_ascii=False,
             default=str,
         )
+
+
+# --- A31: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.sprint import Sprint as _Sprint
+
+# Reports are scoped to the sprint's project: source data cannot come from
+# a project the caller cannot see.
+_register_policy("export_sprint_report", _ToolPolicy(
+    resource="analytics", action="view", project_source="object",
+    model=_Sprint, object_id_argument="sprint_id"))
+_register_policy("export_defect_report", _ToolPolicy(
+    resource="analytics", action="view", collection=True))

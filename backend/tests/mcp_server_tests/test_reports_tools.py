@@ -8,7 +8,6 @@ from collections.abc import AsyncGenerator
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mcp_server.session import set_current_user
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +23,6 @@ def _patch_db_session(db_session, monkeypatch):
 @pytest.mark.asyncio
 async def test_export_sprint_report_no_data(db_session, seed_user, seed_project):
     from mcp_server.tools.reports import export_sprint_report
-    import uuid
 
     result = await export_sprint_report(sprint_id=str(uuid.uuid4()))
     assert "未找到" in result or "错误" in result

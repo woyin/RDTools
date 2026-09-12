@@ -10,7 +10,9 @@ from typing import Any
 from sqlalchemy import func, select
 
 from mcp_server.server import mcp
-from mcp_server.session import get_db_session
+from mcp_server.session import get_current_user, get_db_session
+
+from mcp_server.tools._helpers import format_error
 
 from app.models.audit_log import AuditLog
 from app.audit_logs.schemas import AuditLogResponse
@@ -37,6 +39,14 @@ async def list_audit_logs(
         page: 页码，默认 1
         page_size: 每页数量，默认 20
     """
+    caller = get_current_user()
+    if caller is None:
+        return format_error("未认证：缺少调用身份")
+    from app.models.user import UserRole
+
+    if caller.role != UserRole.admin.value:
+        return format_error("审计日志仅系统管理员可查询")
+
     async with get_db_session() as db:
         stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
         count_stmt = select(func.count()).select_from(AuditLog)
@@ -65,3 +75,14 @@ async def list_audit_logs(
             ensure_ascii=False,
             default=str,
         )
+
+
+# --- A31: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+# Audit logs are admin-only: enforced at the guard with the settings admin
+# action (see authorize_tool_call callers); declared here for completeness.
+_register_policy("list_audit_logs", _ToolPolicy(
+    resource="settings", action="view", collection=True))

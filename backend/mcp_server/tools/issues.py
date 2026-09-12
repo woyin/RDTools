@@ -162,3 +162,25 @@ async def delete_issue(issue_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, Issue, uuid.UUID(issue_id))
+
+
+# --- A31: authorization registrations (A31 closure: no unregistered tools) ----
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.issue import Issue as _Issue
+
+_register_policy("list_issues", _ToolPolicy(
+    resource="issues", action="view", collection=True))
+_register_policy("get_issue", _ToolPolicy(
+    resource="issues", action="view", project_source="object",
+    model=_Issue, object_id_argument="issue_id"))
+_register_policy("create_issue", _ToolPolicy(
+    resource="issues", action="create", project_source="argument"))
+_register_policy("update_issue", _ToolPolicy(
+    resource="issues", action="edit", project_source="object",
+    model=_Issue, object_id_argument="issue_id"))
+_register_policy("delete_issue", _ToolPolicy(
+    resource="issues", action="delete", project_source="object",
+    model=_Issue, object_id_argument="issue_id"))

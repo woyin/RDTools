@@ -2260,7 +2260,7 @@
     {
       "id": "A31",
       "title": "登记组织、审计、报表与 AI MCP 工具",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A16"
       ],

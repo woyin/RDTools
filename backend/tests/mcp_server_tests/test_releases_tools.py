@@ -212,7 +212,7 @@ async def test_start_release_not_found(db_session, seed_project):
 @pytest.mark.asyncio
 async def test_start_release_not_planning(db_session, seed_project):
     """start_release 对非 planning 状态的发布应返回错误。"""
-    from mcp_server.tools.releases import create_release, start_release, update_release
+    from mcp_server.tools.releases import create_release, start_release
 
     created = await create_release(
         name="v7.0.0",
@@ -246,9 +246,6 @@ async def test_generate_release_notes_with_description_and_items(
 ):
     """generate_release_notes 应在有描述和条目时构建完整上下文。"""
     from mcp_server.tools.releases import create_release, generate_release_notes
-    from mcp_server.tools.work_items import create_work_item
-    from mcp_server.session import set_current_user
-    from app.models.user import User
 
     # 创建发布
     created = await create_release(

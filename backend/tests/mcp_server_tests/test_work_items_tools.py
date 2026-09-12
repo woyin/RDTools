@@ -631,9 +631,7 @@ async def test_bulk_transition_permission_failure_does_not_leak_ids(
     db_session, app_client, seed_user
 ):
     """A forbidden batch reports the denial without echoing target IDs."""
-    from httpx import ASGITransport, AsyncClient
 
-    from app.main import app
     from mcp_server.session import get_db_session as _real_get_db_session  # noqa: F401
 
     foreign_user = None

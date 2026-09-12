@@ -198,3 +198,31 @@ async def remove_team_member(
         return format_confirmation(
             "TeamMember", f"team={team_id} user={user_id}", "删除"
         )
+
+
+# --- A31: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.team import Team as _Team
+
+_register_policy("list_teams", _ToolPolicy(
+    resource="projects", action="view", collection=True))
+_register_policy("get_team", _ToolPolicy(
+    resource="projects", action="view", project_source="object",
+    model=_Team, object_id_argument="team_id"))
+_register_policy("create_team", _ToolPolicy(
+    resource="projects", action="create", project_source="none"))
+_register_policy("update_team", _ToolPolicy(
+    resource="projects", action="edit", project_source="object",
+    model=_Team, object_id_argument="team_id"))
+_register_policy("delete_team", _ToolPolicy(
+    resource="projects", action="delete", project_source="object",
+    model=_Team, object_id_argument="team_id"))
+_register_policy("add_team_member", _ToolPolicy(
+    resource="projects", action="edit", project_source="object",
+    model=_Team, object_id_argument="team_id"))
+_register_policy("remove_team_member", _ToolPolicy(
+    resource="projects", action="edit", project_source="object",
+    model=_Team, object_id_argument="team_id"))

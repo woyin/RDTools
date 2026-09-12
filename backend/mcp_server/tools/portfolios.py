@@ -127,3 +127,25 @@ async def delete_portfolio(portfolio_id: str) -> str:
     """
     async with get_db_session() as db:
         return await delete_and_respond(db, Portfolio, uuid.UUID(portfolio_id))
+
+
+# --- A31: tool authorization registrations -----------------------------------
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+from app.models.portfolio import Portfolio as _Portfolio
+
+_register_policy("list_portfolios", _ToolPolicy(
+    resource="projects", action="view", collection=True))
+_register_policy("get_portfolio", _ToolPolicy(
+    resource="projects", action="view", project_source="object",
+    model=_Portfolio, object_id_argument="portfolio_id"))
+_register_policy("create_portfolio", _ToolPolicy(
+    resource="projects", action="create", project_source="none"))
+_register_policy("update_portfolio", _ToolPolicy(
+    resource="projects", action="edit", project_source="object",
+    model=_Portfolio, object_id_argument="portfolio_id"))
+_register_policy("delete_portfolio", _ToolPolicy(
+    resource="projects", action="delete", project_source="object",
+    model=_Portfolio, object_id_argument="portfolio_id"))

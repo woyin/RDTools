@@ -3,7 +3,6 @@
 import uuid
 
 import pytest
-from sqlalchemy import select
 
 from app.models.api_key import ApiKey
 

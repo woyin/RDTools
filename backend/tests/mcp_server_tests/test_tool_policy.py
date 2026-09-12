@@ -598,3 +598,68 @@ async def test_saved_filters_scoped_to_owner(db_session, seed_user, seed_project
     set_current_user(other)
     stolen = await get_saved_filter(str(mine.id))
     assert "自己的筛选器" in stolen
+
+
+# --- A31: organization, reporting, and AI domains ------------------------------
+
+
+def test_org_domains_registered_and_closure():
+    """全部注册工具都有策略：无未登记即默认放行的入口。"""
+    import mcp_server.tools  # noqa: F401  (imports every tool module)
+    import mcp_server.tools.audit_logs  # noqa: F401
+    import mcp_server.tools.portfolios  # noqa: F401
+    import mcp_server.tools.reports  # noqa: F401
+    import mcp_server.tools.teams  # noqa: F401
+    from mcp_server.server import mcp
+    from mcp_server.tool_policy import get_policy, registered_policies
+
+    for name in ("list_portfolios", "get_portfolio", "create_portfolio",
+                 "update_portfolio", "delete_portfolio", "list_teams",
+                 "get_team", "create_team", "update_team", "delete_team",
+                 "add_team_member", "remove_team_member", "list_audit_logs",
+                 "export_sprint_report", "export_defect_report",
+                 "ai_analyze_requirement", "ai_suggest_schedule",
+                 "ai_detect_risks", "ai_estimate_effort",
+                 "ai_generate_test_cases", "list_issues", "get_issue",
+                 "create_issue", "update_issue", "delete_issue"):
+        assert name in registered_policies(), name
+
+    import asyncio
+
+    tools = asyncio.run(mcp.list_tools())
+    missing = [t.name for t in tools if get_policy(t.name) is None]
+    assert missing == []
+
+
+@pytest.mark.asyncio
+async def test_regular_user_cannot_query_audit_logs(db_session, seed_user):
+    import mcp_server.tools.audit_logs  # noqa: F401
+    from mcp_server.session import set_current_user
+    from mcp_server.tools.audit_logs import list_audit_logs
+
+    set_current_user(seed_user)
+    result = await list_audit_logs()
+    assert "系统管理员" in result
+
+
+@pytest.mark.asyncio
+async def test_ai_tools_inherit_identity_without_project_grant(db_session, seed_user):
+    """AI 工具只接自由文本：不凭参数获得任何项目授权。"""
+    from mcp_server.tool_policy import authorize_tool_call
+
+    import mcp_server.tools.ai  # noqa: F401
+
+    verdict = await authorize_tool_call(
+        db_session, seed_user, "ai_analyze_requirement", {"text": "需求描述"}
+    )
+    assert verdict.allowed is True
+    # No project scope was granted by the call itself.
+    assert verdict.authorized_project_ids is None
+    verdict_project_arg = await authorize_tool_call(
+        db_session,
+        seed_user,
+        "ai_analyze_requirement",
+        {"text": "x", "project_id": str(uuid.uuid4())},
+    )
+    assert verdict_project_arg.allowed is True
+    assert verdict_project_arg.authorized_project_ids is None

@@ -1,4 +1,3 @@
-import pytest
 from app.core.config import get_settings
 from mcp_server.config import MCPConfig, get_mcp_settings
 

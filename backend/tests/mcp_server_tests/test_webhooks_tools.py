@@ -1,6 +1,5 @@
 """Tests for Webhooks MCP tools."""
 
-import json
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
 

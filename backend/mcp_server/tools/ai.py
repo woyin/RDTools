@@ -81,3 +81,18 @@ async def ai_generate_test_cases(requirement_text: str) -> str:
     service = AIService()
     result = await service.generate_test_cases(requirement_text)
     return json.dumps(result, ensure_ascii=False, default=str)
+
+
+# --- A31: tool authorization registrations -----------------------------------
+#
+# AI analysis inherits the caller's identity and never grants access by
+# argument: these tools take free text only, so no project resolution
+# applies; domain reads behind them go through the governed use cases.
+
+from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
+from mcp_server.tool_policy import register_policy as _register_policy
+
+for _name in ("ai_analyze_requirement", "ai_suggest_schedule", "ai_detect_risks",
+              "ai_estimate_effort", "ai_generate_test_cases"):
+    _register_policy(_name, _ToolPolicy(
+        resource="analytics", action="view", project_source="none"))

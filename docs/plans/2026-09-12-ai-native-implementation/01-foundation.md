@@ -398,7 +398,7 @@
 
 ### A31 登记组织、审计、报表与 AI MCP 工具
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A16](01-foundation.md#A16)。
 - **修改范围：** backend/mcp_server/tool_policy.py；tools/{portfolios,teams,audit_logs,reports,ai}.py；策略测试。
 - **实施内容：** 为全局管理、项目汇总和 AI 分析声明真实访问规则；报表限定源数据集合；AI 调用继承同身份，不凭参数访问其他项目。
