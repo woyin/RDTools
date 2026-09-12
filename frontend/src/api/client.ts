@@ -262,6 +262,10 @@ export const portfoliosApi = {
   update: (id: Id, data: Data) => api.put(`/portfolios/${id}`, data),
 };
 
+export const workspaceApi = {
+  summary: (params: Params = {}) => api.get('/workspace/summary', { params }),
+};
+
 export const workItemsApi = {
   list: (params: Params = {}) => api.get('/work-items', { params }),
   previewIntake: (data: Data) => api.post('/work-items/intake/preview', data),

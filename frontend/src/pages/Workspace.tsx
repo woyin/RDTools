@@ -1,7 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, Send, ShieldAlert, type LucideIcon } from 'lucide-react';
-import { workItemsApi } from '../api/client';
+import { workItemsApi, workspaceApi } from '../api/client';
+
+interface QueueItem {
+  id: string;
+  title?: string | null;
+  status?: string | null;
+  type?: string | null;
+  test_type?: string | null;
+  goal?: string | null;
+  error_code?: string | null;
+}
+
+interface QueueCategory {
+  total: number;
+  items: QueueItem[];
+}
+
+interface WorkspaceSummary {
+  as_of: string;
+  categories: Record<string, QueueCategory>;
+}
+
+// Each queue's landing route — clicking a queue header dives into the object.
+const QUEUE_TARGETS: Record<string, { label: string; href: (item: QueueItem) => string }> = {
+  to_triage: { label: '待整理事项', href: (i) => `/work-items?focus=${i.id}` },
+  to_validate: { label: '待验证事项', href: (i) => `/work-items?focus=${i.id}` },
+  owned: { label: '我负责的事项', href: (i) => `/work-items?focus=${i.id}` },
+  to_adopt: { label: '待采纳草稿', href: (i) => `/test-cases?draft_id=${i.id}` },
+  to_approve: { label: '待审批', href: (i) => `/approvals?approval_id=${i.id}` },
+  failed_runs: { label: '失败运行', href: (i) => `/ai?run_id=${i.id}` },
+};
 import EmptyState from '../components/EmptyState';
 
 const statusLabels: Record<string, string> = {
@@ -33,6 +63,7 @@ type LoadState = 'loading' | 'ready' | 'error';
 
 export default function Workspace() {
   const [items, setItems] = useState<WorkItem[]>([]);
+  const [summary, setSummary] = useState<WorkspaceSummary | null>(null);
   const [state, setState] = useState<LoadState>('loading');
   // Null until a fetch succeeds: the refresh time only ever reflects real data.
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
@@ -54,6 +85,13 @@ export default function Workspace() {
       // data, surface an explicit error with retry.
       setState((s) => (s === 'ready' ? 'ready' : 'error'));
       setStale(true);
+    }
+    // Exact counts come from the backend aggregation, never from this page.
+    try {
+      const res = await workspaceApi.summary({ limit_per_category: 5 });
+      setSummary(res.data ?? null);
+    } catch {
+      setSummary(null);
     }
   }, []);
 
@@ -133,6 +171,42 @@ export default function Workspace() {
           </div>
         ))}
       </div>
+
+      {/* Actionable queues (A25): totals from /workspace/summary; every
+          entry deep-links to its object. Missing/failed summary renders an
+          explicit placeholder instead of faking numbers. */}
+      {summary && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="workspace-queues">
+          {Object.entries(QUEUE_TARGETS).map(([key, meta]) => {
+            const queue = summary.categories[key];
+            if (!queue) return null;
+            return (
+              <div key={key} className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{meta.label}</span>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-600" data-testid={`queue-total-${key}`}>
+                    {queue.total}
+                  </span>
+                </div>
+                <div className="divide-y divide-gray-50 dark:divide-gray-700">
+                  {queue.items.length > 0 ? queue.items.map((item) => (
+                    <Link
+                      key={item.id}
+                      to={meta.href(item)}
+                      data-testid={`queue-item-${key}-${item.id}`}
+                      className="block truncate px-4 py-2.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+                    >
+                      {item.title || item.goal || `${item.test_type ?? item.type ?? ''} ${item.id}`}
+                    </Link>
+                  )) : (
+                    <div className="px-4 py-3 text-xs text-gray-400">暂无待办</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">

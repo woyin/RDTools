@@ -320,7 +320,7 @@
 
 ### A25 工作台接入可操作队列
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A21](01-foundation.md#A21)、[A24](01-foundation.md#A24)。
 - **修改范围：** frontend/src/pages/Workspace.tsx；frontend/src/api/client.ts；Workspace 页面测试。
 - **实施内容：** 用 A24 真实聚合统计；为每类队列提供进入对象的动作；显示刷新状态、分页与筛选；URL 保留项目上下文。

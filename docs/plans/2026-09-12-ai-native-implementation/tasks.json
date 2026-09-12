@@ -444,7 +444,7 @@
     {
       "id": "A25",
       "title": "工作台接入可操作队列",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A21",
         "A24"
