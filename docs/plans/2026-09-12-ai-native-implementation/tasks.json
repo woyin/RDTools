@@ -1707,7 +1707,7 @@
     {
       "id": "T01",
       "title": "提供受管的 Agent 身份配置",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A04"
       ],

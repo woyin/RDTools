@@ -39,6 +39,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Provision Agent Identity
+         * @description 创建受管 Agent 身份并签发受限 API Key（明文仅在本次响应返回）。
+         */
+        post: operations["provision_agent_identity_api_v1_admin_users_agents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/agents/{agent_id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Agent Identity
+         * @description 停用 Agent 身份并吊销其 API Key。
+         */
+        post: operations["retire_agent_identity_api_v1_admin_users_agents__agent_id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user_id}": {
         parameters: {
             query?: never;
@@ -6046,6 +6086,45 @@ export interface components {
             is_active?: boolean | null;
             role?: components["schemas"]["UserRole"] | null;
         };
+        /** AgentDeactivateRequest */
+        AgentDeactivateRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * AgentIdentityCreate
+         * @description Provision one managed agent identity with a scoped project grant.
+         */
+        AgentIdentityCreate: {
+            /** Agent Name */
+            agent_name: string;
+            /** Full Name */
+            full_name?: string | null;
+            /** Project Ids */
+            project_ids?: string[];
+            /** Tool Scopes */
+            tool_scopes?: string[];
+            /** Username */
+            username: string;
+        };
+        /** AgentIdentityResponse */
+        AgentIdentityResponse: {
+            /** Agent Name */
+            agent_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Project Ids */
+            project_ids: string[];
+            /** Tool Scopes */
+            tool_scopes: string[];
+            /** Username */
+            username: string;
+        };
         /** AgentInfo */
         AgentInfo: {
             /** Default */
@@ -6056,6 +6135,29 @@ export interface components {
             name: string;
             /** Transport */
             transport: string;
+        };
+        /**
+         * AgentKeyIssuedResponse
+         * @description The only response that ever contains the raw API key.
+         */
+        AgentKeyIssuedResponse: {
+            /** Agent Name */
+            agent_name: string;
+            /** Api Key */
+            api_key: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Project Ids */
+            project_ids: string[];
+            /** Tool Scopes */
+            tool_scopes: string[];
+            /** Username */
+            username: string;
         };
         /** AgentRunListResponse */
         AgentRunListResponse: {
@@ -12549,6 +12651,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provision_agent_identity_api_v1_admin_users_agents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentIdentityCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentKeyIssuedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_agent_identity_api_v1_admin_users_agents__agent_id__deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgentDeactivateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIdentityResponse"];
                 };
             };
             /** @description Validation Error */

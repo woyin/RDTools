@@ -8,7 +8,7 @@
 
 ### T01 提供受管的 Agent 身份配置
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A04](01-foundation.md#A04)。
 - **修改范围：** backend/app/admin_users/{router,schemas}.py；admin_users/agents.py（新）；teams/router.py；相关身份测试。
 - **实施内容：** 提供管理员创建/停用 agent 身份、配置唯一 agent_name、加入项目与受限 key 的用例；复用现有 User/ProjectMember/ApiKey；agent 无交互密码。
