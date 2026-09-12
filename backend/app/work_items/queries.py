@@ -27,9 +27,12 @@ def list_work_items_query(
     status_filter: str | None = None,
     type_filter: str | None = None,
     owner_id: uuid.UUID | None = None,
-    limit: int = 100,
+    limit: int | None = 100,
 ) -> Select[tuple[WorkItem]]:
-    """Build the visible Work Item query with all filters applied."""
+    """Build the visible Work Item query with all filters applied.
+
+    ``limit=None`` returns the unbounded visible set (count queries).
+    """
 
     query = select(WorkItem)
     if user.role != UserRole.admin.value:
@@ -56,7 +59,10 @@ def list_work_items_query(
         query = query.where(WorkItem.type == type_filter)
     if owner_id:
         query = query.where(WorkItem.owner_id == owner_id)
-    return query.order_by(WorkItem.created_at.desc()).limit(limit)
+    query = query.order_by(WorkItem.created_at.desc())
+    if limit is not None:
+        query = query.limit(limit)
+    return query
 
 
 def tree_work_items_query(root_id: uuid.UUID) -> Select[tuple[WorkItem]]:

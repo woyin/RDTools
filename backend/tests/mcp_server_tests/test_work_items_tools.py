@@ -27,6 +27,7 @@ async def test_list_work_items(db_session, seed_user, seed_project):
     """list_work_items 在空库时应返回空列表。"""
     from mcp_server.tools.work_items import list_work_items
 
+    set_current_user(seed_user)
     result = await list_work_items(project_id=str(seed_project.id))
     assert '"items": []' in result or '"items":[]' in result
 
@@ -159,9 +160,10 @@ async def test_get_work_item_not_found(db_session, seed_user, seed_project):
     from mcp_server.tools.work_items import get_work_item
     import uuid as _uuid
 
+    set_current_user(seed_user)
     result = await get_work_item(str(_uuid.uuid4()))
     assert "错误" in result
-    assert "未找到" in result
+    assert "未找到" in result or "不存在" in result
 
 
 @pytest.mark.asyncio
@@ -314,3 +316,106 @@ async def test_bulk_update_work_items_no_fields(db_session, seed_user, seed_proj
 
     result = await bulk_update_work_items(item_ids=[item_id])
     assert "错误" in result
+
+
+# --- A10: shared visibility for MCP reads -------------------------------------
+
+
+async def _seed_foreign_item(db_session, seed_user):
+    """An item in a project the caller cannot see; returns its id."""
+    from app.models.project import Project
+    from app.models.user import User
+    from app.models.work_item import WorkItem
+    import uuid as _uuid
+
+    stranger = User(
+        username=f"mcp-stranger-{_uuid.uuid4().hex[:6]}",
+        email=f"{_uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(stranger)
+    await db_session.flush()
+    project = Project(
+        name=f"MCP-{_uuid.uuid4().hex[:6]}",
+        key=f"M{_uuid.uuid4().hex[:6].upper()}",
+        owner_id=stranger.id,
+    )
+    db_session.add(project)
+    await db_session.flush()
+    item = WorkItem(title="Hidden item", project_id=project.id, reporter_id=stranger.id)
+    db_session.add(item)
+    await db_session.flush()
+    return str(item.id)
+
+
+@pytest.mark.asyncio
+async def test_list_excludes_invisible_projects_from_items_and_total(
+    db_session, seed_user, seed_project
+):
+    from mcp_server.tools.work_items import list_work_items
+
+    set_current_user(seed_user)
+    foreign_id = await _seed_foreign_item(db_session, seed_user)
+
+    result = await list_work_items()
+    data = json.loads(result)
+    assert all(item["id"] != foreign_id for item in data["items"])
+    assert data["total"] == sum(
+        1 for item in data["items"] if item["id"] != foreign_id
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_by_id_cannot_bypass_visibility(db_session, seed_user, seed_project):
+    from mcp_server.tools.work_items import get_work_item
+
+    set_current_user(seed_user)
+    foreign_id = await _seed_foreign_item(db_session, seed_user)
+    result = await get_work_item(foreign_id)
+    assert "错误" in result
+
+
+@pytest.mark.asyncio
+async def test_scoped_identity_list_respects_scope(db_session, seed_user, seed_project):
+    """A scope-restricted MCP identity never sees outside-scope items."""
+    from app.core.execution_context import ExecutionContext, ExecutionScopes
+    from app.core.execution_context import set_execution_context
+    from mcp_server.tools.work_items import list_work_items
+
+    set_current_user(seed_user)
+    foreign_id = await _seed_foreign_item(db_session, seed_user)
+    token = set_execution_context(
+        ExecutionContext.from_authentication(
+            seed_user,
+            entrypoint="mcp",
+            scopes={"projects": [str(seed_project.id)], "entities": []},
+        )
+    )
+    try:
+        result = await list_work_items()
+    finally:
+        from app.core.execution_context import reset_execution_context
+        reset_execution_context(token)
+    data = json.loads(result)
+    assert all(item["id"] != foreign_id for item in data["items"])
+    assert data["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_page_size_is_capped(db_session, seed_user, seed_project):
+    from mcp_server.tools.work_items import list_work_items
+
+    set_current_user(seed_user)
+    result = await list_work_items(page=1, page_size=100000)
+    assert "错误" not in result
+    data = json.loads(result)
+    assert data["page_size"] <= 200
+
+
+@pytest.mark.asyncio
+async def test_sprint_filter_is_rejected_not_ignored(db_session, seed_user, seed_project):
+    from mcp_server.tools.work_items import list_work_items
+
+    set_current_user(seed_user)
+    result = await list_work_items(sprint_id="some-sprint")
+    assert "错误" in result
+    assert "sprint_id" in result

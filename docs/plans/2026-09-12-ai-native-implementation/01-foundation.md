@@ -125,7 +125,7 @@
 
 ### A10 让 MCP 事项查询复用可见性规则
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [A03](01-foundation.md#A03)、[A05](01-foundation.md#A05)。
 - **修改范围：** backend/mcp_server/tools/work_items.py；tests/mcp_server_tests/test_work_items_tools.py。
 - **实施内容：** 迁移 list/get 到共享查询用例；分页、计数、scope 和项目权限同口径；明确当前不支持的 sprint 过滤参数，不再静默忽略。

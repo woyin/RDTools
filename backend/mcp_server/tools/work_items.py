@@ -7,10 +7,16 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select
 
 from app.models.work_item import WorkItem
-from app.work_items.schemas import WorkItemCreate, WorkItemResponse, WorkItemUpdate
+from app.work_items.access import (
+    WorkItemPrincipal,
+    get_visible_work_item,
+    visible_work_items_query,
+)
+from app.work_items.schemas import WorkItemResponse
 from app.work_items.service import ensure_status_transition
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
@@ -20,9 +26,8 @@ from mcp_server.tools._helpers import (
     format_confirmation,
     format_error,
     format_item,
+    format_list,
     get_entity_or_error,
-    list_with_filters,
-    parse_filters,
     update_and_respond,
 )
 from mcp_server.session import get_current_user
@@ -39,40 +44,74 @@ async def list_work_items(
     page: int = 1,
     page_size: int = 20,
 ) -> str:
-    """列出工作项。可按项目、迭代、状态、负责人和类型筛选。
+    """列出调用者可见的工作项。可按项目、状态、负责人和类型筛选。
+
+    结果与 total 都只包含调用者可见的项目（成员/负责人，叠加 API Key
+    scope 限制），过滤在分页之前生效。
 
     Args:
         project_id: 项目 UUID（可选）
-        sprint_id: 迭代 UUID（可选，暂未使用）
+        sprint_id: 迭代 UUID（暂不支持；提供时返回错误而不是被忽略）
         status: 工作项状态（可选）
         owner_id: 负责人 UUID（可选）
         item_type: 工作项类型（可选）
         page: 页码，默认 1
         page_size: 每页数量，默认 20
     """
-    filters: dict[str, Any] = parse_filters({
-        "project_id": uuid.UUID(project_id) if project_id else None,
-        "status": status,
-        "owner_id": uuid.UUID(owner_id) if owner_id else None,
-        "type": item_type,
-    })
+    if sprint_id:
+        return format_error("暂不支持按迭代筛选工作项", "sprint_id", sprint_id)
+
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
+    try:
+        parsed_filters: dict[str, Any] = {
+            "project_id": uuid.UUID(project_id) if project_id else None,
+            "owner_id": uuid.UUID(owner_id) if owner_id else None,
+        }
+    except ValueError as exc:
+        return format_error(f"无效的 UUID: {exc}")
+
+    principal = WorkItemPrincipal.from_request(user)
+    page_size = max(1, min(page_size, 200))
     async with get_db_session() as db:
-        return await list_with_filters(
-            db, WorkItem, WorkItemResponse, filters, page, page_size
+        base_query = visible_work_items_query(
+            principal,
+            project_id=parsed_filters["project_id"],
+            status_filter=status,
+            type_filter=item_type,
+            owner_id=parsed_filters["owner_id"],
+            limit=None,
         )
+        total = (
+            await db.execute(select(func.count()).select_from(base_query.subquery()))
+        ).scalar() or 0
+        page_query = base_query.offset((page - 1) * page_size).limit(page_size)
+        rows = (await db.execute(page_query)).scalars().all()
+        data = [WorkItemResponse.model_validate(item).model_dump() for item in rows]
+        return format_list(data, page=page, total=total)
 
 
 @mcp.tool()
 async def get_work_item(item_id: str) -> str:
-    """根据 ID 获取单个工作项的详细信息。
+    """根据 ID 获取单个工作项的详细信息。与列表可见性同口径：非可见项目
+    的事项返回错误，不泄露存在性。
 
     Args:
         item_id: 工作项 UUID
     """
+    user = get_current_user()
+    if user is None:
+        return format_error("未认证：缺少调用身份")
+
     async with get_db_session() as db:
-        item, error = await get_entity_or_error(db, WorkItem, uuid.UUID(item_id), readonly=True)
-        if error:
-            return error
+        try:
+            item = await get_visible_work_item(
+                db, WorkItemPrincipal.from_request(user), uuid.UUID(item_id)
+            )
+        except HTTPException as exc:
+            return format_error(str(exc.detail), "id", item_id)
         resp = WorkItemResponse.model_validate(item).model_dump()
         return format_item("WorkItem", resp)
 

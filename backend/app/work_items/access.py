@@ -106,12 +106,14 @@ def visible_work_items_query(
     status_filter: str | None = None,
     type_filter: str | None = None,
     owner_id: uuid.UUID | None = None,
-    limit: int = 100,
+    limit: int | None = 100,
 ) -> Select:
     """Visible-items query: membership, then scope, then explicit filters.
 
     Scope restriction is applied as part of the WHERE clause so callers can
     only paginate the visible set — filtering never happens after LIMIT.
+    ``limit=None`` keeps the query unbounded (for total-count queries over
+    the same visible set).
     """
     query = list_work_items_query(
         principal.user,

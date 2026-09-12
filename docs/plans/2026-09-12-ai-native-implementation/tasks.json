@@ -166,7 +166,7 @@
     {
       "id": "A10",
       "title": "让 MCP 事项查询复用可见性规则",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A03",
         "A05"
