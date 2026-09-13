@@ -8,7 +8,6 @@ they describe, so an event is never visible before its state. Replay via
 
 from __future__ import annotations
 
-import enum
 import uuid
 
 from sqlalchemy import Integer, JSON, String, UniqueConstraint
