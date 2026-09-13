@@ -1,7 +1,7 @@
 """Recovery classification tests (R13)."""
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from app.execution.checkpoints import (
     STATUS_INTENT,
     record_tool_intent,
 )
+from app.execution.jobs import request_cancel
 from app.execution.recovery import (
     RECOVERY_COMPLETED,
     RECOVERY_INTERRUPTED,
@@ -150,16 +151,57 @@ async def test_requeue_only_touches_expired_jobs(db_session):
     assert row.lease_token is None
 
     # A non-expired leased job is never stolen.
-    import datetime as dt
-
     live = ExecutionJob(
         project_id=row.project_id,
         action=ExecutionJobAction.coding_run.value,
         payload={},
         status=ExecutionJobStatus.running.value,
         lease_owner="live-worker",
-        lease_expires_at=datetime.utcnow() + dt.timedelta(hours=1),
+        lease_expires_at=datetime.utcnow() + timedelta(hours=1),
     )
     db_session.add(live)
     await db_session.flush()
     assert await requeue_expired_job(db_session, job_id=live.id) is False
+
+
+# --- R16: durable cancellation ------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_pending_job_cancelled_outright_never_starts(db_session):
+    from app.execution.jobs import request_cancel
+
+    job = await _seed_expired_job(db_session, with_checkpoints=False)
+    job.status = ExecutionJobStatus.pending.value
+    job.lease_expires_at = None
+    await db_session.commit()
+
+    assert await request_cancel(db_session, job.id) is True
+    await db_session.commit()
+
+    row = await db_session.get(ExecutionJob, job.id)
+    assert row.status == ExecutionJobStatus.cancelled.value
+    assert row.cancel_requested is True
+
+    # Idempotent: repeated cancel still succeeds without error.
+    assert await request_cancel(db_session, job.id) is True
+
+
+@pytest.mark.asyncio
+async def test_running_job_cancel_flagged_and_event_recorded(db_session):
+    from app.execution.events_stream import events_after_seq
+
+    job = await _seed_expired_job(db_session, with_checkpoints=False)
+    job.status = ExecutionJobStatus.running.value
+    job.lease_expires_at = datetime.utcnow() + timedelta(hours=1)
+    await db_session.commit()
+
+    assert await request_cancel(db_session, job.id) is True
+    await db_session.commit()
+
+    row = await db_session.get(ExecutionJob, job.id)
+    assert row.status == ExecutionJobStatus.running.value  # worker stops it
+    assert row.cancel_requested is True
+
+    events = await events_after_seq(db_session, run_id=job.id)
+    assert any(e.type == "cancel_requested" for e in events)

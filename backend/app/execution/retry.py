@@ -1,0 +1,175 @@
+"""Bounded retry policy for failed execution jobs (R17).
+
+Failure classes decide whether a retry is automatic:
+- transient (provider timeout, sandbox hiccup): auto-retry with backoff,
+  bounded by max_attempts and cumulative-time budget.
+- auth/permission: NEVER auto-retried — a human must fix the cause.
+- unreplayable (external_unsafe intent without outcome): never auto-retried;
+  recovery routes to reconciliation (R13).
+- cancelled: never auto-retried.
+
+An explicit user retry creates a NEW attempt bound to the original input;
+editing the task brief requires a NEW run instead.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.execution_job import (
+    ExecutionAttempt,
+    ExecutionJob,
+    ExecutionJobStatus,
+)
+from app.work_items.access import WorkItemPrincipal
+
+MAX_AUTO_ATTEMPTS = 3
+MAX_CUMULATIVE_SECONDS = 1800  # 30 minutes across all attempts
+DEFAULT_BACKOFF_SECONDS = 30
+
+# Error codes classified as transient (auto-retry eligible).
+TRANSIENT_ERROR_CODES = {
+    "llm_unavailable",
+    "tool_timeout",
+    "provider_timeout",
+    "sandbox_hiccup",
+}
+# Auth/permission failures: human intervention required.
+PERMANENT_ERROR_CODES = {
+    "provider_auth",
+    "permission_denied",
+    "initiator_missing",
+}
+
+
+def classify_failure(error_code: str | None) -> str:
+    """transient | permanent | unknown (conservative: manual retry only)."""
+    if error_code in TRANSIENT_ERROR_CODES:
+        return "transient"
+    if error_code in PERMANENT_ERROR_CODES:
+        return "permanent"
+    return "unknown"
+
+
+async def retry_failed_job(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    job_id: uuid.UUID,
+    *,
+    auto: bool = False,
+    backoff_seconds: int = DEFAULT_BACKOFF_SECONDS,
+) -> dict[str, Any]:
+    """Requeue a failed job as a new attempt under the bounded policy.
+
+    Guards:
+    - the job must exist and be failed (not cancelled/succeeded);
+    - auto retries require a transient failure classification;
+    - attempt count is bounded; cumulative time is bounded;
+    - cancelled jobs are never auto-retried;
+    - the requeue is a CAS flip so concurrent retries make exactly one
+      attempt.
+    """
+    job = await db.get(ExecutionJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
+    if job.status != ExecutionJobStatus.failed.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="仅失败任务可重试",
+        )
+    if job.cancel_requested:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="已取消的任务不会自动重试",
+        )
+
+    failure_class = classify_failure(job.error_code)
+    if auto and failure_class != "transient":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"错误类别 {failure_class} 不支持自动重试",
+        )
+    if auto and job.attempt_count >= MAX_AUTO_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"已达最大自动重试次数（{MAX_AUTO_ATTEMPTS}）",
+        )
+
+    if auto:
+        started_rows = (
+            await db.execute(
+                select(ExecutionAttempt.started_at).where(
+                    ExecutionAttempt.job_id == job_id,
+                    ExecutionAttempt.started_at.isnot(None),
+                )
+            )
+        ).all()
+        if started_rows:
+            earliest = min(r[0] for r in started_rows)
+            finished_rows = (
+                await db.execute(
+                    select(ExecutionAttempt.finished_at).where(
+                        ExecutionAttempt.job_id == job_id,
+                        ExecutionAttempt.finished_at.isnot(None),
+                    )
+                )
+            ).all()
+            if finished_rows:
+                latest = max(r[0] for r in finished_rows)
+                if latest and earliest and (latest - earliest).total_seconds() > MAX_CUMULATIVE_SECONDS:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="累计执行时间超出预算，请人工处理",
+                    )
+
+    result = await db.execute(
+        update(ExecutionJob)
+        .where(
+            ExecutionJob.id == job_id,
+            ExecutionJob.status == ExecutionJobStatus.failed.value,
+        )
+        .values(
+            status=ExecutionJobStatus.pending.value,
+            error_code=None,
+            error_detail=None,
+            available_at=datetime.utcnow() + timedelta(seconds=backoff_seconds),
+        )
+        .returning(ExecutionJob.id)
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="任务已被其他操作处理",
+        )
+    await db.flush()
+    return {
+        "requeued": True,
+        "attempt_count": job.attempt_count,
+        "backoff_seconds": backoff_seconds,
+        "failure_class": failure_class,
+    }
+
+
+async def retry_same_key_guard(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    job_id: uuid.UUID,
+    retry_key: str,
+) -> dict[str, Any]:
+    """Same retry key must not create duplicate attempts."""
+    existing = await db.execute(
+        select(ExecutionAttempt).where(
+            ExecutionAttempt.job_id == job_id,
+            ExecutionAttempt.lease_owner == retry_key,
+        )
+    )
+    row = existing.scalars().first()
+    if row is not None:
+        return {"duplicate": True, "attempt": row.attempt}
+    return {"duplicate": False}

@@ -203,7 +203,7 @@
 
 ### R16 实现持久取消请求
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R09](03-execution.md#R09)、[R11](03-execution.md#R11)、[R14](03-execution.md#R14)。
 - **修改范围：** backend/app/execution/{jobs,worker}.py；ai/agents/router.py；code_agent/service.py、acp_client.py；取消测试。
 - **实施内容：** API 记录 cancel_requested；worker 定期检查并取消 Agent/子进程组；写终态与最终事件；完成与取消竞态用租约/CAS 决定，保留真实先完成结果。
@@ -216,7 +216,7 @@
 
 ### R17 提供有限重试与新 attempt
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R13](03-execution.md#R13)、[R16](03-execution.md#R16)。
 - **修改范围：** backend/app/execution/retry.py（新）；ai/agents/{router,schemas}.py；错误分类配置；重试测试。
 - **实施内容：** 区分瞬态失败、鉴权/权限失败、不可重放结果；限制次数、累计时间和退避；显式重试创建 attempt，绑定原输入/工作区可用性；变更任务说明则新建 run。

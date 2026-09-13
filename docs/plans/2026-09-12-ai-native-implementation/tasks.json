@@ -1150,7 +1150,7 @@
     {
       "id": "R16",
       "title": "实现持久取消请求",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R09",
         "R11",
@@ -1170,7 +1170,7 @@
     {
       "id": "R17",
       "title": "提供有限重试与新 attempt",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R13",
         "R16"

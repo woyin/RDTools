@@ -85,6 +85,11 @@ class ExecutionJob(BaseModelMixin, Base):
     # Cooperative cancellation: workers poll this flag between steps.
     cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    # Timestamp when cancellation was applied (pending path).
+    finished_cancel: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     # Structured failure information (never a bare traceback blob).
     error_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)

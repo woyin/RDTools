@@ -252,18 +252,67 @@ async def complete_job(
     await db.flush()
 
 
-async def request_cancel(db: AsyncSession, job_id: uuid.UUID) -> bool:
-    """Cooperative cancellation: flag the job; the lease holder polls it."""
-    result = await db.execute(
+async def request_cancel(
+    db: AsyncSession,
+    job_id: uuid.UUID,
+    *,
+    run_event: bool = True,
+) -> bool:
+    """Cooperative cancellation: flag the job; the lease holder polls it.
+
+    Idempotent: repeated requests return True without side effects. Pending
+    jobs are cancelled outright (they never start); leased/running jobs get
+    the flag and the worker stops them between steps. A durable run event
+    records the request.
+    """
+    from app.execution.events_stream import append_run_event
+
+    now = _now()
+    # Cancel outright if still pending: never starts.
+    pending = await db.execute(
+        update(ExecutionJob)
+        .where(
+            ExecutionJob.id == job_id,
+            ExecutionJob.status == ExecutionJobStatus.pending.value,
+        )
+        .values(
+            status=ExecutionJobStatus.cancelled.value,
+            cancel_requested=True,
+            finished_cancel=now,
+        )
+        .returning(ExecutionJob.id)
+    )
+    if pending.scalar_one_or_none() is not None:
+        if run_event:
+            await append_run_event(
+                db, run_id=job_id, type="cancelled",
+                payload={"phase": "pending"},
+            )
+        await db.flush()
+        return True
+
+    # Running: flag for the lease holder to observe.
+    # Already cancelled: idempotent success.
+    already = await db.get(ExecutionJob, job_id)
+    if already is not None and already.status == ExecutionJobStatus.cancelled.value:
+        return True
+
+    running = await db.execute(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == job_id,
             ExecutionJob.status.in_(
-                [ExecutionJobStatus.pending.value, ExecutionJobStatus.leased.value,
-                 ExecutionJobStatus.running.value]
+                [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
             ),
         )
         .values(cancel_requested=True)
         .returning(ExecutionJob.id)
     )
-    return result.scalar_one_or_none() is not None
+    cancelled = running.scalar_one_or_none() is not None
+    if cancelled and run_event:
+        await append_run_event(
+            db, run_id=job_id, type="cancel_requested",
+            payload={"phase": "running"},
+        )
+        await db.flush()
+    return cancelled
