@@ -112,7 +112,7 @@
 
 ### R09 实现任务领取、心跳与受约束完成
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R08](03-execution.md#R08)、[A26](01-foundation.md#A26)。
 - **修改范围：** backend/app/execution/jobs.py（新）；backend/tests/postgres/test_job_leases.py（新）。
 - **实施内容：** 通过数据库原子领取到期 job；发放不可复用 lease token；心跳/完成/失败必须匹配 token；超期任务只按恢复策略重新领取，配置并发上限。

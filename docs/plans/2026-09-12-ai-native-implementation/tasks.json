@@ -1014,7 +1014,7 @@
     {
       "id": "R09",
       "title": "实现任务领取、心跳与受约束完成",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R08",
         "A26"
