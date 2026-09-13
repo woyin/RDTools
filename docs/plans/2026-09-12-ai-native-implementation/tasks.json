@@ -996,7 +996,7 @@
     {
       "id": "R08",
       "title": "增加持久任务与尝试记录",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R02"
       ],

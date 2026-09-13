@@ -99,7 +99,7 @@
 
 ### R08 增加持久任务与尝试记录
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R02](03-execution.md#R02)。
 - **修改范围：** backend/app/models/execution_job.py（新）；models/__init__.py；Alembic 新迁移；tests/test_execution_jobs.py（新）。
 - **实施内容：** 定义 job/attempt 状态、run/action/idempotency_key、available_at、lease_owner/token/expires_at、cancel_requested、结构化错误；业务逻辑只写任务意图。

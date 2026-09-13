@@ -118,6 +118,7 @@ from app.models.team import (
 from app.models.test_case import TestCase, TestCasePriority, TestCaseStatus, TestCaseType
 from app.models.ai_draft import AIDraft
 from app.models.draft_adoption import DraftAdoption
+from app.models.execution_job import ExecutionAttempt, ExecutionJob
 from app.models.test_case_draft import TestCaseDraft
 from app.models.test_run import (
     TestRun,
@@ -266,6 +267,8 @@ __all__ = [
     "TestCase",
     "AIDraft",
     "DraftAdoption",
+    "ExecutionAttempt",
+    "ExecutionJob",
     "TestCaseDraft",
     "TestCasePriority",
     "TestCaseStatus",
