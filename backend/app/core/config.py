@@ -88,6 +88,16 @@ class AIProvidersConfig(BaseModel):
     local: LocalProviderConfig = LocalProviderConfig()
 
 
+class EventsConfig(BaseModel):
+    """R19: optional Redis pubsub for cross-process run-event hints.
+
+    Empty URL = notification channel disabled; consumers poll the durable
+    run_events table. Redis never holds the only copy of an event.
+    """
+
+    redis_url: str = ""
+
+
 class ExecutionConfig(BaseModel):
     """Durable job dispatch (R11): flag gates the new path for new runs."""
 
@@ -207,6 +217,7 @@ class Settings(BaseSettings):
     database: DatabaseConfig = DatabaseConfig()
     auth: AuthConfig = AuthConfig()
     ai: AIConfig = AIConfig()
+    events: EventsConfig = EventsConfig()
     execution: ExecutionConfig = ExecutionConfig()
     code_agent: CodeAgentConfig = CodeAgentConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
