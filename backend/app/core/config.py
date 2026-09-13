@@ -88,6 +88,13 @@ class AIProvidersConfig(BaseModel):
     local: LocalProviderConfig = LocalProviderConfig()
 
 
+class ExecutionConfig(BaseModel):
+    """Durable job dispatch (R11): flag gates the new path for new runs."""
+
+    job_dispatch: bool = False
+    worker_inline: bool = False
+
+
 class AIConfig(BaseModel):
     default_provider: str = "openai"
     providers: AIProvidersConfig = AIProvidersConfig()
@@ -200,6 +207,7 @@ class Settings(BaseSettings):
     database: DatabaseConfig = DatabaseConfig()
     auth: AuthConfig = AuthConfig()
     ai: AIConfig = AIConfig()
+    execution: ExecutionConfig = ExecutionConfig()
     code_agent: CodeAgentConfig = CodeAgentConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
 

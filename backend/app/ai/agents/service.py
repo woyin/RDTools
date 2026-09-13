@@ -283,9 +283,34 @@ class AgentService:
                     project_id=project_id, context=context, max_steps=max_steps,
                 )
 
-        # Schedule the task on the running loop. The loop holds a strong
-        # reference via the task; ``_bg`` opens its own session so it does
-        # not depend on the request's (now closing) session.
+        # R11: when job dispatch is enabled, commit run + job in ONE
+        # transaction and let the durable worker claim it. The legacy
+        # in-process path stays for existing runs (never migrated).
+        from app.core.config import get_settings
+
+        if get_settings().execution.job_dispatch:
+            from app.models.execution_job import ExecutionJob, ExecutionJobAction
+
+            job = ExecutionJob(
+                project_id=project_id,
+                action=ExecutionJobAction.agent_run.value,
+                idempotency_key=f"agent_run:{run_id}",
+                payload={
+                    "run_id": str(run_id),
+                    "goal": goal,
+                    "project_id": str(project_id) if project_id else None,
+                    "context": context,
+                    "max_steps": max_steps,
+                    "user_id": str(user_id),
+                },
+            )
+            self.db.add(job)
+            await self.db.commit()
+            return run
+
+        # Legacy in-process dispatch: schedule on the running loop. The loop
+        # holds a strong reference via the task; ``_bg`` opens its own
+        # session so it does not depend on the request's (now closing) one.
         import asyncio
         loop = asyncio.get_running_loop()
         loop.create_task(_bg())
