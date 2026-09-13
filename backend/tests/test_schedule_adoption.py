@@ -1,11 +1,9 @@
 """Atomic adoption of reviewed schedule suggestions (D12)."""
 
-import json
 import uuid
 
 import pytest
 from fastapi import HTTPException
-from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +16,6 @@ from app.models.work_item import WorkItem
 from app.sprints.assignments import (
     apply_schedule_suggestion,
     ensure_executor_eligible,
-    ensure_work_item_schedulable,
 )
 from app.work_items.access import WorkItemPrincipal
 
