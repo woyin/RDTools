@@ -16,8 +16,52 @@ from app.models.user import User
 from app.models.permission import PermissionAction, PermissionResource
 
 from app.events.service import event_service
+from app.execution.events_stream import events_after_seq
 
 router = APIRouter(prefix="/events", tags=["实时事件"])
+
+
+@router.get("/runs/{run_id}/replay")
+async def replay_run_events(
+    run_id: uuid.UUID,
+    after_seq: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Authorized cursor replay of a run's durable event stream (R15).
+
+    Returns {events: [...], last_seq, has_more}; events carry stable seq as
+    the event ID so clients dedupe and resume with after_seq/Last-Event-ID.
+    An over-old cursor is signaled via has_more + earliest_seq so the client
+    re-fetches the state snapshot instead of replaying from scratch.
+    """
+    from app.ai.agents.service import AgentService
+    from app.ai.agents.router import ensure_run_visible
+    from fastapi import HTTPException
+
+    run = await AgentService(db).get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Agent run not found")
+    await ensure_run_visible(db, current_user, run)
+
+    events = await events_after_seq(db, run_id=run_id, after_seq=after_seq, limit=limit)
+    has_more = len(events) == limit
+    return {
+        "events": [
+            {
+                "id": e.seq,
+                "seq": e.seq,
+                "type": e.type,
+                "payload": e.payload,
+                "attempt": e.attempt,
+            }
+            for e in events
+        ],
+        "last_seq": events[-1].seq if events else after_seq,
+        "has_more": has_more,
+        "earliest_seq": events[0].seq if events else None,
+    }
 
 
 @router.get("/projects/{project_id}/stream")

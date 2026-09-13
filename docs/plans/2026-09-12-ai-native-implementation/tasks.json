@@ -1131,7 +1131,7 @@
     {
       "id": "R15",
       "title": "增加带游标和授权的运行流接口",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R03",
         "R14"

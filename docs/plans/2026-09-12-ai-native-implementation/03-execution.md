@@ -190,7 +190,7 @@
 
 ### R15 增加带游标和授权的运行流接口
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R03](03-execution.md#R03)、[R14](03-execution.md#R14)。
 - **修改范围：** backend/app/ai/agents/router.py；code_agent/router.py；events/router.py；流接口测试。
 - **实施内容：** SSE 支持 after_seq/Last-Event-ID 和状态补偿；有限缓冲/心跳；先校验 run 可见性；过旧游标明确指示重取快照；响应中带稳定事件 ID。
