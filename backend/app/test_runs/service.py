@@ -160,7 +160,7 @@ class TestRunService:
             return existing.id
 
         case_part = (
-            self.db.get(TestCase, data.test_case_id)
+            await self.db.get(TestCase, data.test_case_id)
             if data.test_case_id
             else None
         )

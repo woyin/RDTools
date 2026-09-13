@@ -4,7 +4,7 @@ import contextvars
 import json
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import func
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from app.models.automation import AutomationAction, AutomationRun, AutomationRun
 from app.models.issue import Issue
 from app.models.project import Project
 from app.models.release import Release
+from app.models.user import User
 from app.models.requirement import Requirement
 from app.models.test_run import TestRun
 from app.models.work_item import WorkItem
@@ -267,7 +268,7 @@ async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
         try:
             updated = await change_work_item_status(
                 db,
-                _SystemActor(),
+                cast(User, _SystemActor()),
                 item_id,
                 status,
                 work_item=item,
