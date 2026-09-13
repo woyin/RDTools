@@ -103,6 +103,13 @@ class AgentRunStep(BaseModelMixin, Base):
     observation: Mapped[str | None] = mapped_column(Text, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # --- R10: resumable checkpoints ---
+    # read_only | idempotent_write | external_unsafe
+    classification: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # intent_recorded (tool not yet executed) | completed | failed |
+    # needs_verification (external outcome unknown — must not replay).
+    step_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
     run = relationship("AgentRun", back_populates="steps")
 
 

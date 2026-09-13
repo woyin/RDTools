@@ -118,7 +118,36 @@ class AgentService:
         service = AIService(provider=provider, db=self.db, current_user=user)
         runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
 
+        # R10: persist the tool intent BEFORE execution; _persist then marks
+        # the same row completed/failed. Read-only/idempotent tools can be
+        # re-executed on recovery; external-unsafe ones need verification.
+        from app.execution.checkpoints import (
+            classify_tool,
+            complete_tool_intent,
+            record_tool_intent,
+        )
+
+        pending_intents: dict[int, uuid.UUID] = {}
+
+        async def _record_intent(index: int, tool_name: str, arguments: dict) -> None:
+            row_id = await record_tool_intent(
+                self.db, run_id=run.id, index=index,
+                tool=tool_name,
+                arguments_json=json.dumps(arguments, ensure_ascii=False),
+            )
+            pending_intents[index] = row_id
+
         async def _persist(step: AgentStep) -> None:
+            checkpoint_id = pending_intents.get(step.index)
+            if checkpoint_id is not None:
+                await complete_tool_intent(
+                    self.db,
+                    checkpoint_id,
+                    observation=step.observation,
+                    error=step.error,
+                )
+                run.step_count = step.index + 1
+                return
             self.db.add(
                 AgentRunStep(
                     run_id=run.id,
@@ -128,10 +157,14 @@ class AgentService:
                     arguments_json=json.dumps(step.arguments, ensure_ascii=False),
                     observation=step.observation,
                     error=step.error,
+                    classification=classify_tool(step.tool) if step.tool else None,
+                    step_status="failed" if step.error else "completed",
                 )
             )
             await self.db.flush()
             run.step_count = step.index + 1
+
+        runtime.intent_recorder = _record_intent
 
         try:
             # Drive the agent via the streaming generator (ADR-0001, Branch B).
@@ -379,7 +412,36 @@ class AgentService:
         from app.events.service import event_service
         channel = str(run.id)
 
+        # R10: persist the tool intent BEFORE execution; _persist then marks
+        # the same row completed/failed. Read-only/idempotent tools can be
+        # re-executed on recovery; external-unsafe ones need verification.
+        from app.execution.checkpoints import (
+            classify_tool,
+            complete_tool_intent,
+            record_tool_intent,
+        )
+
+        pending_intents: dict[int, uuid.UUID] = {}
+
+        async def _record_intent(index: int, tool_name: str, arguments: dict) -> None:
+            row_id = await record_tool_intent(
+                self.db, run_id=run.id, index=index,
+                tool=tool_name,
+                arguments_json=json.dumps(arguments, ensure_ascii=False),
+            )
+            pending_intents[index] = row_id
+
         async def _persist(step: AgentStep) -> None:
+            checkpoint_id = pending_intents.get(step.index)
+            if checkpoint_id is not None:
+                await complete_tool_intent(
+                    self.db,
+                    checkpoint_id,
+                    observation=step.observation,
+                    error=step.error,
+                )
+                run.step_count = step.index + 1
+                return
             self.db.add(
                 AgentRunStep(
                     run_id=run.id,
@@ -389,10 +451,14 @@ class AgentService:
                     arguments_json=json.dumps(step.arguments, ensure_ascii=False),
                     observation=step.observation,
                     error=step.error,
+                    classification=classify_tool(step.tool) if step.tool else None,
+                    step_status="failed" if step.error else "completed",
                 )
             )
             await self.db.flush()
             run.step_count = step.index + 1
+
+        runtime.intent_recorder = _record_intent
 
         try:
             final_answer = ""

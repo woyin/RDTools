@@ -104,6 +104,8 @@ class AgentRuntime:
     :class:`AIProvider` that implements ``chat_completion``.
     """
 
+    intent_recorder: Any | None = None
+
     SYSTEM_PROMPT = (
         "你是 RDTools 的自主研发助理 Agent。你可以通过调用工具来完成多步任务。\n"
         "每一轮你必须严格输出 **一个 JSON 对象**（不要输出 markdown 代码块，"
@@ -130,6 +132,9 @@ class AgentRuntime:
         self.provider = provider
         self.service = service or AIService(provider=provider)
         self.max_steps = max_steps
+        # R10: optional async (index, tool_name, arguments) hook persisting
+        # the tool intent BEFORE execution; the service binds a DB-backed one.
+        self.intent_recorder = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -289,7 +294,10 @@ class AgentRuntime:
                     tool, step.arguments, step, extra_payload=extra_payload,
                 )
 
-            # Execute tool.
+            # Execute tool. Persist the normalized intent first (R10) so a
+            # crash is resumable and never mistaken for an executed step.
+            if self.intent_recorder is not None:
+                await self.intent_recorder(index, tool.name, step.arguments)
             try:
                 observation = await call_tool(tool, self.service, step.arguments)
                 step.observation = observation

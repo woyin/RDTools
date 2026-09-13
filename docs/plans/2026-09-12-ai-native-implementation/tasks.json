@@ -1033,7 +1033,7 @@
     {
       "id": "R10",
       "title": "保存可恢复的 Agent 步骤检查点",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R07",
         "R08"

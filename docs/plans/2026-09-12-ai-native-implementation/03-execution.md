@@ -125,7 +125,7 @@
 
 ### R10 保存可恢复的 Agent 步骤检查点
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R07](03-execution.md#R07)、[R08](03-execution.md#R08)。
 - **修改范围：** backend/app/ai/agents/{runtime,service}.py；execution/checkpoints.py（新）；必要模型迁移；runtime 测试。
 - **实施内容：** 在调用前持久化规范化工具意图，在调用后保存结果、下一步骤及重建对话所需记录；定义 read-only/幂等写/不可安全重放分类；模型调用与外部工具调用分开记录。
