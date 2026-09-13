@@ -10,7 +10,8 @@ from app.models.api_key import ApiKey
 from app.models.ai_decision import AIDecisionEvent, AIDecisionType
 from app.models.ai_schedule import AIScheduleSuggestion
 from app.models.attachment import Attachment
-from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus
+from app.models.agent_run import AgentRun, AgentRunStep
+from app.models.agent_run import ContextBundle, AgentRunStatus
 from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunEvent, CodingAgentRunStatus
 from app.models.audit_log import AuditLog
 from app.models.approval import ApprovalEntityType, ApprovalRequest, ApprovalStatus
@@ -158,6 +159,7 @@ __all__ = [
     "Attachment",
     "AgentRun",
     "AgentRunStep",
+    "ContextBundle",
     "AgentRunStatus",
     "AssessmentDimension",
     "AssessmentRecord",

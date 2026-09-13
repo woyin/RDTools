@@ -10,7 +10,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -104,3 +104,39 @@ class AgentRunStep(BaseModelMixin, Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     run = relationship("AgentRun", back_populates="steps")
+
+
+class ContextBundle(BaseModelMixin, Base):
+    """Persisted task-context snapshot (R07).
+
+    One immutable snapshot of everything assembled for a run: source text,
+    related wiki/requirement material, repository baseline, acceptance
+    entries — each entry carrying a content digest and truncation notes.
+    Snapshots are historical evidence: they are never updated, only created,
+    so an old run keeps the exact inputs it was launched with. No secrets
+    (credentials, tokens) are ever stored here.
+    """
+
+    __tablename__ = "context_bundles"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
+    )
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id"), nullable=False
+    )
+    # Normalized entries: [{kind, ref, version, sha256, text, truncated,
+    # omitted_chars}]. Permission filtering happened before assembly.
+    bundle: Mapped[dict] = mapped_column(JSON, nullable=False)
+    # Digest over the canonical normalized entries: identical inputs produce
+    # identical input_hash, so two snapshots are comparable.
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    # Character budget actually applied and the size of the omitted overflow.
+    budget_chars: Mapped[int] = mapped_column(Integer, nullable=False)
+    omitted_chars: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Information the task needs but the project cannot provide yet.
+    missing: Mapped[list | None] = mapped_column(JSON, nullable=True)

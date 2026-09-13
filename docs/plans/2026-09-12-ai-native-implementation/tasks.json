@@ -976,7 +976,7 @@
     {
       "id": "R07",
       "title": "组装并保存任务上下文快照",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R03",
         "R05",
