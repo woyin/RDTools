@@ -669,7 +669,7 @@
     {
       "id": "D10",
       "title": "事项池接入持久 Intake 审阅",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D09"
       ],

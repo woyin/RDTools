@@ -262,6 +262,13 @@ export const portfoliosApi = {
   update: (id: Id, data: Data) => api.put(`/portfolios/${id}`, data),
 };
 
+export const intakeDraftsApi = {
+  create: (data: Data) => api.post('/work-items/intake/drafts', data),
+  list: (params: Params = {}) => api.get('/work-items/intake/drafts', { params }),
+  get: (draftId: Id) => api.get(`/work-items/intake/drafts/${draftId}`),
+  adopt: (draftId: Id, data?: Data) => api.post(`/work-items/intake/drafts/${draftId}/adopt`, data ?? {}),
+};
+
 export const workspaceApi = {
   summary: (params: Params = {}) => api.get('/workspace/summary', { params }),
 };

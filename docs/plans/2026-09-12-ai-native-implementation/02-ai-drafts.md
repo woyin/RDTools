@@ -125,7 +125,7 @@
 
 ### D10 事项池接入持久 Intake 审阅
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D09](02-ai-drafts.md#D09)。
 - **修改范围：** frontend/src/pages/WorkItems.tsx；frontend/src/api/client.ts；WorkItems 页面测试。
 - **实施内容：** 替换内部一键生成并写入为预览、编辑、采纳；可回到待处理草稿；示出原文出处、降级模式和待澄清问题。

@@ -179,6 +179,37 @@ async def create_intake_preview_draft(
     return AIDraftResponse.model_validate(draft)
 
 
+@router.get("/intake/drafts", response_model=list[AIDraftResponse])
+async def list_intake_preview_drafts(
+    project_id: uuid.UUID | None = None,
+    pending_only: bool = True,
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """待处理的 Intake 草稿（可回到审阅）。"""
+    from app.work_items.intake_draft import list_intake_drafts as _list_drafts
+
+    return await _list_drafts(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        project_id=project_id,
+        pending_only=pending_only,
+        limit=limit,
+    )
+
+
+@router.get("/intake/drafts/{draft_id}", response_model=AIDraftResponse)
+async def get_intake_preview_draft(
+    draft_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.intake_draft import get_intake_draft as _get_draft
+
+    return await _get_draft(db, WorkItemPrincipal.from_request(current_user), draft_id)
+
+
 @router.post("/intake/drafts/{draft_id}/adopt", response_model=WorkItemResponse)
 async def adopt_intake_preview_draft(
     draft_id: uuid.UUID,
@@ -189,6 +220,11 @@ async def adopt_intake_preview_draft(
     """采纳已审阅的 Intake 草稿：直接使用已审阅版本创建正式事项。"""
     from fastapi import HTTPException as _HTTPException
 
+    overrides = {
+        key: value
+        for key in ("title", "description", "type", "priority", "acceptance_criteria")
+        if (value := getattr(data, key, None)) is not None
+    }
     try:
         work_item = await adopt_intake_draft(
             db,
@@ -199,6 +235,7 @@ async def adopt_intake_preview_draft(
                 expected_revision=data.expected_revision,
                 operation_id=data.operation_id,
             ),
+            overrides=overrides,
         )
     except _HTTPException:
         raise

@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.drafts.adoption import decide_draft
 from app.ai.drafts.schemas import AIDraftCreate, AIDraftDecisionRequest
-from app.models.ai_draft import AIDraft, AIDraftKind
+from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
+from app.models.project import Project
 from app.work_items.access import WorkItemPrincipal
 from app.work_items.commands import create_work_item as create_work_item_command
 from app.work_items.schemas import WorkItemCreate
@@ -78,11 +79,73 @@ async def create_intake_draft(
     return draft
 
 
+async def list_intake_drafts(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    *,
+    project_id: uuid.UUID | None = None,
+    pending_only: bool = True,
+    limit: int = 50,
+) -> list[AIDraft]:
+    """Pending intake drafts the caller can resume reviewing."""
+    from sqlalchemy import or_, select
+
+    from app.models.team import ProjectMember
+    from app.models.user import UserRole
+
+    user = principal.user
+    conditions = [AIDraft.kind == AIDraftKind.intake.value]
+    if pending_only:
+        conditions.append(AIDraft.status == AIDraftStatus.pending.value)
+    if project_id is not None:
+        conditions.append(AIDraft.project_id == project_id)
+    if user.role != UserRole.admin.value:
+        member_of = select(ProjectMember.project_id).where(
+            ProjectMember.user_id == user.id
+        )
+        owned = select(Project.id).where(Project.owner_id == user.id)
+        conditions.append(
+            or_(AIDraft.project_id.in_(member_of), AIDraft.project_id.in_(owned))
+        )
+    if principal.scopes.restricts_projects():
+        conditions.append(AIDraft.project_id.in_(principal.scopes.projects))
+    stmt = (
+        select(AIDraft)
+        .where(*conditions)
+        .order_by(AIDraft.created_at.desc())
+        .limit(limit)
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def get_intake_draft(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft_id: uuid.UUID,
+) -> AIDraft:
+    draft = await db.get(AIDraft, draft_id)
+    if draft is None or draft.kind != AIDraftKind.intake.value:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="草稿不存在")
+    if principal.scopes.restricts_projects() and str(draft.project_id) not in (
+        principal.scopes.projects
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="草稿不存在")
+    from app.core.permissions import ensure_project_permission
+    from app.models.permission import PermissionAction, PermissionResource
+
+    await ensure_project_permission(
+        db, principal.user, draft.project_id,
+        PermissionResource.work_items, PermissionAction.view,
+    )
+    return draft
+
+
 async def adopt_intake_draft(
     db: AsyncSession,
     principal: WorkItemPrincipal,
     draft_id: uuid.UUID,
     request: AIDraftDecisionRequest,
+    overrides: dict | None = None,
 ) -> dict:
     """Adopt a reviewed intake draft through the shared decision protocol.
 
@@ -111,7 +174,13 @@ async def adopt_intake_draft(
     async def _formal_writer(db, principal, draft, request):
         from app.models.work_item import IntakeSource
 
-        payload = draft.payload
+        payload = dict(draft.payload)
+        # The reviewed version wins: user edits made in the UI override the
+        # stored suggestion fields without a second model call.
+        for key in ("title", "description", "type", "priority",
+                    "acceptance_criteria"):
+            if overrides and overrides.get(key) is not None:
+                payload[key] = overrides[key]
         create = WorkItemCreate(
             title=payload["title"],
             description=payload.get("description"),

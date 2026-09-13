@@ -1,7 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Bot, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, Send, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { workItemsApi } from '../api/client';
+import { intakeDraftsApi, workItemsApi } from '../api/client';
+
+type IntakeDraftSummary = {
+  id: string;
+  status: string;
+  payload?: {
+    title?: string;
+    description?: string;
+    raw_text?: string;
+    type?: string;
+    priority?: string;
+  };
+};
 import EmptyState from '../components/EmptyState';
 import { useWorkItemBrief } from '../features/work-item-brief/useWorkItemBrief';
 import { BriefEditor } from '../features/work-item-brief/BriefEditor';
@@ -76,6 +88,11 @@ export default function WorkItems() {
   const [view, setView] = useState('board');
   const [preview, setPreview] = useState<IntakePreview | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(true);
+  const [intakeError, setIntakeError] = useState('');
+  const [pendingDrafts, setPendingDrafts] = useState<IntakeDraftSummary[]>([]);
+  const [selectedDraft, setSelectedDraft] = useState<{
+    id: string; revision: number; reviewed: Record<string, string | undefined>;
+  } | null>(null);
   const autoCollapsed = useRef(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -106,8 +123,18 @@ export default function WorkItems() {
     }
   };
 
+  const loadPendingDrafts = async () => {
+    try {
+      const res = await intakeDraftsApi.list({ pending_only: true });
+      setPendingDrafts(res.data || []);
+    } catch {
+      setPendingDrafts([]); // never fabricate drafts
+    }
+  };
+
   useEffect(() => {
     load();
+    void loadPendingDrafts();
   }, []);
 
   // ?focus=<id> deep link: select that item once the list arrives.
@@ -176,25 +203,62 @@ export default function WorkItems() {
     }
   };
 
-  const confirmIntake = async () => {
+  // D10: the preview PERSISTS as an adoptable draft first, so the reviewed
+  // version survives refreshes; adoption creates the item without another
+  // model call.
+  const confirmIntake = async (reviewed?: {
+    title?: string;
+    description?: string;
+    type?: string;
+    priority?: string;
+    acceptance_criteria?: string;
+  }) => {
     if (!rawText.trim()) return;
     setLoading(true);
     try {
-      const res = await workItemsApi.intake({
+      const projectId = localStorage.getItem('selectedProjectId') || '';
+      const draftRes = await intakeDraftsApi.create({
+        project_id: projectId,
         raw_text: rawText,
         source_type: 'pasted_text',
         source_reference: '手动粘贴',
       });
-      const created = res.data.work_item;
-      setItems((current) => [created, ...current]);
-      setSelected(created);
+      const draft = draftRes.data;
+      setPendingDrafts((current) => [draft, ...current]);
+      setSelectedDraft({ id: draft.id, revision: draft.revision, reviewed: {
+        title: reviewed?.title ?? draft.payload?.title ?? '',
+        description: reviewed?.description ?? draft.payload?.description ?? '',
+        type: reviewed?.type ?? draft.payload?.type ?? 'task',
+        priority: reviewed?.priority ?? draft.payload?.priority ?? 'medium',
+        acceptance_criteria:
+          reviewed?.acceptance_criteria ?? draft.payload?.acceptance_criteria ?? '',
+      } });
+      await adoptDraft(draft);
     } catch {
-      const created = buildLocalItem(rawText, preview);
-      setItems((current) => [created, ...current]);
-      setSelected(created);
+      setIntakeError('整理结果保存失败，原文已保留，请重试');
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const adoptDraft = async (draft: { id: string; revision: number }, reviewed?: Record<string, string | undefined>) => {
+    setLoading(true);
+    try {
+      const res = await intakeDraftsApi.adopt(draft.id, {
+        expected_revision: draft.revision,
+        operation_id: `ui-${draft.id}-${Date.now()}`,
+        ...(reviewed?.title ? { title: reviewed.title } : {}),
+      });
+      const created = res.data;
+      setItems((current) => current.some((i) => i.id === created.id) ? current : [created, ...current]);
+      setSelected(created);
       setRawText('');
       setPreview(null);
+      setSelectedDraft(null);
+      setIntakeError('');
+    } catch {
+      setIntakeError('采纳失败，草稿仍保留在待处理列表');
+    } finally {
       setLoading(false);
     }
   };
@@ -212,6 +276,39 @@ export default function WorkItems() {
 
   return (
     <div className="space-y-5">
+      {intakeError && (
+        <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" data-testid="intake-error">
+          {intakeError}
+        </div>
+      )}
+
+      {pendingDrafts.length > 0 && (
+        <div className="rounded-lg border border-indigo-100 bg-indigo-50 p-4" data-testid="intake-pending">
+          <div className="text-sm font-medium text-indigo-700 mb-2">
+            {pendingDrafts.length} 份 AI 整理草稿待确认
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {pendingDrafts.map((draft) => (
+              <button
+                key={draft.id}
+                data-testid={`intake-draft-${draft.id}`}
+                onClick={() => setSelectedDraft({
+                  id: draft.id,
+                  revision: 1,
+                  reviewed: {
+                    title: draft.payload?.title ?? '',
+                    description: draft.payload?.description ?? '',
+                  },
+                })}
+                className="bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-lg text-xs hover:bg-indigo-100"
+              >
+                {draft.payload?.title || '未命名草稿'} · 继续审阅
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">事项池</h1>

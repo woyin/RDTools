@@ -8,7 +8,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const { workItemsApi, reposApi } = vi.hoisted(() => ({
+const { workItemsApi, reposApi, intakeDraftsApi } = vi.hoisted(() => ({
   workItemsApi: {
     list: vi.fn(),
     intake: vi.fn(),
@@ -17,9 +17,15 @@ const { workItemsApi, reposApi } = vi.hoisted(() => ({
     update: vi.fn(),
   },
   reposApi: { list: vi.fn() },
+  intakeDraftsApi: {
+    create: vi.fn(),
+    list: vi.fn(),
+    get: vi.fn(),
+    adopt: vi.fn(),
+  },
 }));
 
-vi.mock('../../api/client', () => ({ workItemsApi, reposApi }));
+vi.mock('../../api/client', () => ({ workItemsApi, reposApi, intakeDraftsApi }));
 import WorkItems from '../../pages/WorkItems';
 
 const ITEMS = [
@@ -132,5 +138,94 @@ describe('WorkItems task-brief editor (R06)', () => {
     const user = userEvent.setup();
     renderPage(['/work-items?focus=item-1']);
     expect(await screen.findByTestId('work-item-brief')).toBeInTheDocument();
+  });
+});
+
+
+/** D10: the intake flow persists previews as drafts the user can review,
+ * edit, and adopt — raw text kept, refresh-safe, manual creation intact. */
+const { mockedIntake } = vi.hoisted(() => ({ mockedIntake: { create: vi.fn(), list: vi.fn(), get: vi.fn(), adopt: vi.fn() } }));
+
+describe('WorkItems persisted intake drafts (D10)', () => {
+  const mockedIntake = vi.mocked(intakeDraftsApi);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.setItem('selectedProjectId', 'p-1');
+    workItemsApi.list.mockResolvedValue({ data: ITEMS });
+    reposApi.list.mockResolvedValue({ data: [] });
+    workItemsApi.update.mockResolvedValue({ data: ITEMS[0] });
+    workItemsApi.intake.mockResolvedValue({
+      data: { work_item: { ...ITEMS[0], id: 'legacy-created', title: 'legacy' } },
+    });
+    workItemsApi.previewIntake.mockResolvedValue({ data: {} });
+    mockedIntake.list.mockResolvedValue({ data: [] });
+    mockedIntake.create.mockResolvedValue({
+      data: {
+        id: 'draft-77',
+        kind: 'intake',
+        status: 'pending',
+        revision: 1,
+        payload: {
+          title: '深色模式切换',
+          description: '支持深浅色主题切换',
+          raw_text: '支持深色模式切换',
+          type: 'task',
+          priority: 'medium',
+        },
+      },
+    });
+    mockedIntake.adopt.mockResolvedValue({
+      data: { ...ITEMS[0], id: 'created-1', title: '深色模式切换' },
+    });
+  });
+
+  it('persists the preview as a draft and adopts into a real item', async () => {
+    const user = userEvent.setup();
+    renderPage(['/work-items']);
+    await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
+    await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
+    await user.click(screen.getByRole('button', { name: 'AI 整理预览' }));
+    await user.click(screen.getByRole('button', { name: '确认入池' }));
+
+    await waitFor(() =>
+      expect(mockedIntake.create).toHaveBeenCalledWith(expect.objectContaining({
+        project_id: 'p-1',
+        raw_text: '支持深色模式切换',
+      })),
+    );
+    expect(mockedIntake.adopt).toHaveBeenCalledWith('draft-77', expect.objectContaining({
+      expected_revision: 1,
+    }));
+    // The created item (backend receipt) enters the pool.
+    expect(await screen.findAllByText('深色模式切换').then((els) => els.length)).toBeGreaterThan(0);
+  });
+
+  it('offers pending intake drafts for resumed review', async () => {
+    mockedIntake.list.mockResolvedValue({
+      data: [
+        {
+          id: 'draft-5',
+          status: 'pending',
+          payload: { title: '未确认草稿', raw_text: '原文内容' },
+        },
+      ],
+    });
+    renderPage(['/work-items']);
+    expect(await screen.findByTestId('intake-pending')).toBeInTheDocument();
+    expect(screen.getByText(/1 份 AI 整理草稿待确认/)).toBeInTheDocument();
+  });
+
+  it('shows the intake error but keeps the draft when adoption fails', async () => {
+    mockedIntake.adopt.mockRejectedValue(new Error('adopt down'));
+    const user = userEvent.setup();
+    renderPage(['/work-items']);
+    await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
+    await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
+    await user.click(screen.getByRole('button', { name: 'AI 整理预览' }));
+    await user.click(screen.getByRole('button', { name: '确认入池' }));
+
+    expect(await screen.findByTestId('intake-error')).toBeInTheDocument();
+    expect(screen.getByTestId('intake-error')).toHaveTextContent('采纳失败，草稿仍保留在待处理列表');
   });
 });

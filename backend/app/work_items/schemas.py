@@ -224,3 +224,9 @@ class IntakeDraftCreate(BaseModel):
 class IntakeDraftAdoptRequest(BaseModel):
     expected_revision: int = Field(ge=1)
     operation_id: str | None = Field(default=None, max_length=100)
+    # Reviewed field edits: the reviewed version wins over the suggestion.
+    title: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+    type: str | None = None
+    priority: str | None = None
+    acceptance_criteria: str | None = None
