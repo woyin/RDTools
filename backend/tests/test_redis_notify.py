@@ -8,7 +8,6 @@ import json
 import uuid
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events import redis_notify
 from app.execution.events_stream import append_run_event, events_after_seq
@@ -85,7 +84,7 @@ async def test_redis_failure_falls_back_to_polling(db_session, monkeypatch):
 
     # Consumer still gets facts from the DB.
     run_id = uuid.uuid4()
-    event = await append_run_event(db_session, run_id=run_id, type="step", payload={})
+    await append_run_event(db_session, run_id=run_id, type="step", payload={})
     await db_session.commit()
     events = await events_after_seq(db_session, run_id=run_id)
     assert len(events) == 1
