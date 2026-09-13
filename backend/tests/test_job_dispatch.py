@@ -4,17 +4,12 @@ HTTP returns after committing run+job; a fresh session reads both; rollback
 leaves no job; the idempotency key prevents duplicate runs.
 """
 
-import json
-import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.execution_job import ExecutionJob, ExecutionJobAction
-from app.models.project import Project
-from app.models.user import User
 
 
 async def _client(app_instance):
