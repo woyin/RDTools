@@ -1,13 +1,11 @@
 """Tests for Import/Export API (CSV import/export/template)."""
 
-import io
 import uuid
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 from app.models.team import ProjectMember
 from app.models.work_item import WorkItem
 

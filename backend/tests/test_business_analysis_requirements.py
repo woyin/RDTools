@@ -2,7 +2,6 @@
 
 import httpx
 import pytest
-from sqlalchemy import select
 
 from app.models.requirement import Requirement
 from app.models.work_item import WorkItem

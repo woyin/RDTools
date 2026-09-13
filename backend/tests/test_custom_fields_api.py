@@ -5,7 +5,6 @@ import uuid
 import httpx
 import pytest
 
-from app.main import app
 
 
 async def _client(app_instance):

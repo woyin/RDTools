@@ -6,9 +6,6 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.core.database import get_db
-from app.core.deps import get_current_user
-from app.main import app
 
 
 @pytest_asyncio.fixture(autouse=True)

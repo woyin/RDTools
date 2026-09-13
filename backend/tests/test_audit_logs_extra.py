@@ -1,7 +1,6 @@
 """Extra audit-log tests: router query filters and service request capture."""
 
 import uuid
-from datetime import datetime
 from types import SimpleNamespace
 
 import httpx

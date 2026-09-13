@@ -6,7 +6,6 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 from app.models.security_level import SecurityLevel, WorkItemSecurityLevel
 from app.models.team import ProjectMember
 from app.models.work_item import WorkItem

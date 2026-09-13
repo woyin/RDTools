@@ -1,7 +1,7 @@
 """Tests for sprint velocity and burndown calculation."""
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 
 import pytest
 

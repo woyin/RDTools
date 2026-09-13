@@ -430,7 +430,6 @@ async def test_brief_fields_roundtrip_with_stable_acceptance_ids(
     item = await _owned_item(db_session, seed_user)
     original_revision = item.revision
     # The repository must live in the item's own project.
-    from app.models.repository import Repository as RepoModel
 
     repo.project_id = item.project_id
     await db_session.flush()

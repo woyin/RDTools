@@ -3,7 +3,6 @@
 import pytest
 import httpx
 
-from app.main import app
 
 
 @pytest.mark.asyncio
@@ -11,7 +10,6 @@ async def test_register_creates_user(
     db_session, app_client, seed_user, monkeypatch
 ):
     """Test register endpoint by mocking password hashing to avoid bcrypt compat issues."""
-    from app.auth import router as auth_router
 
     def mock_get_password_hash(password: str) -> str:
         return f"mock_hash_of_{password}"

@@ -33,7 +33,6 @@ from app.ai.providers.base import AIProvider
 from app.events.service import event_service
 from app.main import app
 from app.models.agent_run import AgentRun, AgentRunStep
-from app.models.user import User
 
 
 class ScriptedProvider(AIProvider):
@@ -70,11 +69,9 @@ async def _drive_service(db_session, seed_user, seed_project, *, goal, script):
     Mirrors ``AgentService._drive_existing_run`` but reuses the caller's
     session so the test can observe persisted state synchronously.
     """
-    from app.ai.service import AIService
     from app.models.agent_run import AgentRun as AR
-    from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus as ModelStatus
+    from app.models.agent_run import AgentRunStatus as ModelStatus
     from datetime import datetime, timezone
-    import uuid
 
     monkey_provider = ScriptedProvider(script)
 
@@ -121,7 +118,7 @@ async def test_slice_streams_steps_and_persists(db_session, seed_user, seed_proj
                 break
 
     # Pre-create the run row to know the channel, then drive it.
-    from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus as ModelStatus
+    from app.models.agent_run import AgentRun, AgentRunStatus as ModelStatus
     from datetime import datetime, timezone
     run = AgentRun(
         project_id=seed_project.id,
@@ -270,7 +267,7 @@ async def http_app(db_session, seed_user):
 @pytest.mark.asyncio
 async def test_slice_http_get_returns_run_and_steps(http_app, db_session, seed_user, seed_project):
     """GET /runs/{id} returns the persisted run + steps to the frontend."""
-    from app.models.agent_run import AgentRun, AgentRunStep, AgentRunStatus as ModelStatus
+    from app.models.agent_run import AgentRun, AgentRunStatus as ModelStatus
     from datetime import datetime, timezone
 
     run = AgentRun(
@@ -661,9 +658,8 @@ async def test_approval_carries_structured_diff_payload(db_session, seed_user, s
     """When the agent pauses at open_pr, the resulting ApprovalRequest carries
     a payload_json with the sandbox diff + changed_files so the Approvals UI
     can render the code changes the reviewer is approving."""
-    import uuid as _uuid
     from pathlib import Path
-    from app.ai.agents.code_tools import _WORKSPACE_ATTR, _git
+    from app.ai.agents.code_tools import _WORKSPACE_ATTR
     from app.ai.service import AIService
     from app.models.approval import ApprovalRequest
 
@@ -772,7 +768,6 @@ async def test_open_pr_injects_review_findings_into_approval(db_session, seed_us
         Finding(severity="info", file="note.py", line=0,
                 description="style nit", action="no-op"),
     ]
-    import app.ai.agents.runtime as runtime_mod
     async def _fake_review(svc, *, project_id, title, body):
         return injected_findings
     monkeypatch.setattr(

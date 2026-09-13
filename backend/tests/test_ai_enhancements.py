@@ -19,7 +19,6 @@ from sqlalchemy import select
 
 from app.ai.agents.tools import AGENT_TOOLS, get_tool
 from app.ai.service import AIService
-from app.main import app
 from app.models.project import Project
 from app.models.team import ProjectMember
 from app.models.user import User

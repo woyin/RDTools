@@ -6,7 +6,6 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 from app.models.requirement import Requirement
 from app.models.team import ProjectMember
 from app.models.test_case import TestCase

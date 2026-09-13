@@ -2,7 +2,6 @@
 
 import socket
 import uuid
-from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException

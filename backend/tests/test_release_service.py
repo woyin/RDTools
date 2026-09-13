@@ -11,9 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import app.models  # noqa: F401
 from app.core.database import Base
 from app.models.project import Project
-from app.models.release import Release
 from app.models.user import User
-from app.releases.schemas import ReleaseCreate, ReleaseItemCreate
+from app.releases.schemas import ReleaseCreate
 from app.releases.service import ReleaseService
 from tests.fixtures.models import create_test_project, create_test_user
 

@@ -6,7 +6,6 @@ import uuid
 import httpx
 import pytest
 
-from app.main import app
 from app.outbound_webhooks.service import OutboundWebhookService
 
 
@@ -96,7 +95,7 @@ async def test_outbound_webhook_crud(db_session, app_client, seed_project, monke
         assert r.status_code == 204
 
         # Confirm deleted
-        r = await c.get(f"/api/v1/outbound-webhooks/", params={"project_id": pid})
+        r = await c.get("/api/v1/outbound-webhooks/", params={"project_id": pid})
         assert r.status_code == 200
         assert not any(i["id"] == wh_id for i in r.json())
 

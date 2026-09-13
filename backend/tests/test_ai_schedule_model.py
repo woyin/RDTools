@@ -1,6 +1,5 @@
 """Tests for the AIScheduleSuggestion model."""
 
-import uuid
 
 import pytest
 from sqlalchemy import select

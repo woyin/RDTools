@@ -1,13 +1,11 @@
 """Integration management API tests."""
 
-import json
 import uuid
 
 import httpx
 import pytest
 
 from app.main import app
-from app.models.integration import Integration
 
 
 @pytest.fixture

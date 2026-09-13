@@ -7,7 +7,6 @@
 """
 
 import json
-import uuid
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -16,7 +15,6 @@ from httpx import ASGITransport, AsyncClient
 
 from app.ai.agents.tools import AGENT_TOOLS, get_tool
 from app.ai.service import AIService
-from app.main import app
 
 
 @pytest_asyncio.fixture

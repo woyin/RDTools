@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user
 from app.models.portfolio import Portfolio
-from app.models.team import Team, TeamMember
 from app.models.user import User, UserRole
 
 

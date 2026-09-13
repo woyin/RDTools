@@ -1,9 +1,7 @@
 """Bounded source and coding-agent response tests."""
 
 import subprocess
-import uuid
 
-import httpx
 import pytest
 
 from app.code_agent.router import _sanitize_event

@@ -1,6 +1,5 @@
 """Tests for password policy enforcement."""
 
-import pytest
 
 from app.core.password_policy import (
     PasswordPolicy,

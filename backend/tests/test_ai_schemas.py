@@ -1,7 +1,6 @@
 """Tests for AI Pydantic schema validation."""
 from __future__ import annotations
 
-import uuid
 
 import pytest
 from pydantic import ValidationError
@@ -15,27 +14,19 @@ from app.ai.schemas import (
     BrainstormRequest,
     ClarifyRequest,
     CodeReviewRequest,
-    CodeTraceabilityRequest,
     DecomposeRequest,
     DuplicateDetectionRequest,
     EstimateEffortRequest,
-    GenerateStoriesRequest,
     GenerateTestCaseRequest,
-    GenerateTestPlanRequest,
     ParseRequirementsRequest,
-    PredictCompletionRequest,
-    ReleaseReadinessRequest,
-    RetrospectiveRequest,
     SemanticSearchRequest,
     SmartAssignmentRequest,
     SplitRequest,
     StreamRequest,
     SummarizeRequest,
     SummarizeResponse,
-    SuggestScheduleRequest,
-    TestFailureAnalysisRequest,
 )
-from app.ai.agents.schemas import AgentRunRequest, AgentRunResponse, AgentStepOut
+from app.ai.agents.schemas import AgentRunRequest, AgentStepOut
 
 
 class TestAIRequestSchemas:

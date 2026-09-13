@@ -5,7 +5,6 @@ import uuid
 import httpx
 import pytest
 
-from app.main import app
 from app.core.deps import get_current_user
 from app.models.user import User
 

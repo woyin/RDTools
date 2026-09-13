@@ -3,8 +3,6 @@ import uuid
 
 import httpx
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.coding_agent_run import CodingAgentRun
 from app.models.project import Project

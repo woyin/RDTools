@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_users.agents import create_agent_identity, deactivate_agent_identity
 from app.models.api_key import ApiKey
-from app.models.project import Project
 from app.models.team import ProjectMember
 from app.models.user import User, UserRole
 

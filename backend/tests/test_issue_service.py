@@ -12,10 +12,10 @@ import app.models  # noqa: F401
 from app.core.database import Base
 from app.issues.schemas import IssueCreate
 from app.issues.service import IssueService
-from app.models.issue import Issue, IssuePriority, IssueStatus, IssueType
+from app.models.issue import IssuePriority, IssueType
 from app.models.project import Project
 from app.models.user import User
-from tests.fixtures.models import create_test_issue, create_test_project, create_test_user
+from tests.fixtures.models import create_test_project, create_test_user
 
 
 @pytest_asyncio.fixture

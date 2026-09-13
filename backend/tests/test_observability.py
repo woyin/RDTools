@@ -10,7 +10,6 @@ Covers:
 
 from __future__ import annotations
 
-import io
 import json
 import logging
 import time
@@ -20,13 +19,12 @@ import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.observability.logging import (
     RequestContext,
     StructuredJsonFormatter,
     get_correlation_id,
-    get_logger,
     get_request_id,
     get_user_id,
     set_user_id,

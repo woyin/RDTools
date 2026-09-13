@@ -1,6 +1,5 @@
 """Tests for quality trends metrics calculation."""
 
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest

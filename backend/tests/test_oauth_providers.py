@@ -13,8 +13,6 @@ from app.auth.oauth_helpers import (
     match_or_create_user,
 )
 from app.core.security import verify_token
-from app.main import app
-from app.models.user import User
 
 
 async def _client(app_instance):

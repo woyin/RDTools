@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.ai.providers import anthropic_provider
 from app.ai.providers.anthropic_provider import AnthropicProvider
 
 

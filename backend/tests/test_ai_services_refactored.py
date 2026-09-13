@@ -1,11 +1,8 @@
 """Tests for the refactored domain-specific AI services."""
 
-import json
 import uuid
-from unittest.mock import AsyncMock
 
 import pytest
-import pytest_asyncio
 
 from app.ai.providers.base import AIProvider
 from app.ai.services.base import BaseAIService, get_provider

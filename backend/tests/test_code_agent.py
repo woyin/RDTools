@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401
@@ -208,7 +207,6 @@ async def test_capture_changes_does_not_pollute_git_index(tmp_path):
     """Regression: _capture_changes must NOT stage intent-to-add (git add -N)
     on the repository — that would dirty the user's real index for a
     local-path repo. It must be read-only."""
-    import asyncio
     import subprocess as _sp
     from app.code_agent.service import CodeAgentService
 

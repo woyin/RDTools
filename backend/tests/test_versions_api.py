@@ -7,10 +7,9 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 from app.models.team import ProjectMember
 from app.models.version import ProjectVersion, VersionStatus, WorkItemVersion
-from app.models.work_item import WorkItem, WorkItemStatus
+from app.models.work_item import WorkItem
 
 
 @pytest_asyncio.fixture

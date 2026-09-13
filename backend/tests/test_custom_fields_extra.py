@@ -1,6 +1,5 @@
 """Extra custom-fields router tests: malformed JSON columns, update branches, value upsert."""
 
-import json
 import uuid
 
 import httpx

@@ -2,14 +2,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
 
 from app.models.approval import ApprovalRequest, ApprovalStatus
 from app.models.issue import Issue, IssueSeverity, IssueStatus
 from app.models.project import Project, ProjectStatus
 from app.models.release import Release
 from app.models.user import User
-from app.models.work_item import WorkItem
 
 
 def create_test_user(id: uuid.UUID | None = None, **overrides) -> User:

@@ -5,7 +5,6 @@ import uuid
 import httpx
 import pytest
 
-from app.main import app
 from app.models.requirement import Requirement
 from app.pm_assessment.service import PMAssessmentService
 

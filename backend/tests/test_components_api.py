@@ -1,12 +1,10 @@
 """Tests for Components API."""
 
-import uuid
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 from app.models.component import Component
 from app.models.user import User
 

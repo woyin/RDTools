@@ -6,7 +6,6 @@ import uuid
 import httpx
 import pytest
 
-from app.main import app
 
 
 async def _client(app_instance):
@@ -197,7 +196,6 @@ async def test_project_code_agent_run_no_repo(db_session, app_client, seed_proje
 
 @pytest.mark.asyncio
 async def test_project_list_and_detail_exclude_non_member_projects(db_session, app_client, seed_user):
-    from app.core.deps import get_current_user
     from app.models.project import Project
     from app.models.user import User
 

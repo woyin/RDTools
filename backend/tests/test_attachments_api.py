@@ -6,8 +6,6 @@ import uuid
 import httpx
 import pytest
 
-from app.main import app
-from app.models.user import UserRole
 
 
 async def _client(app_instance):

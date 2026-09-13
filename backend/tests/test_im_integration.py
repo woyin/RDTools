@@ -2,7 +2,6 @@
 
 import pytest
 
-from app.im_integration.schemas import IMCommand
 from app.im_integration.service import IMIntegrationService
 
 

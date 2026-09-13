@@ -8,7 +8,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.deps import get_current_user
-from app.models.project import Project
 from app.models.team import ProjectMember
 from app.models.user import User
 from app.models.wiki import WikiPage

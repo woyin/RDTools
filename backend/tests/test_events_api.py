@@ -1,12 +1,10 @@
 """Tests for Events API."""
 
-import uuid
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 
 
 @pytest_asyncio.fixture

@@ -1,6 +1,5 @@
 """Pagination and stable feed bounds for high-growth tables."""
 
-import uuid
 
 import httpx
 import pytest

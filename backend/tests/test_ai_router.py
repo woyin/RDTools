@@ -1,7 +1,6 @@
 """AI router endpoint tests with mock provider override."""
 
 import json
-import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient

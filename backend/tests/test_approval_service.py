@@ -12,10 +12,10 @@ import app.models  # noqa: F401
 from app.approvals.schemas import ApprovalCreate, ApprovalDecision
 from app.approvals.service import ApprovalService
 from app.core.database import Base
-from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.models.approval import ApprovalStatus
 from app.models.project import Project
 from app.models.user import User
-from tests.fixtures.models import create_test_approval, create_test_project, create_test_user
+from tests.fixtures.models import create_test_project, create_test_user
 
 
 @pytest_asyncio.fixture

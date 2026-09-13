@@ -13,7 +13,6 @@ async def _async_iter(items):
     for item in items:
         yield item
 
-import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

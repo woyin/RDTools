@@ -3,7 +3,6 @@
 import uuid
 
 import pytest
-import pytest_asyncio
 from fastapi import HTTPException
 
 from app.core.workflows import ensure_workflow_transition

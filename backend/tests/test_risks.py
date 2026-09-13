@@ -5,8 +5,6 @@ import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.providers.base import AIProvider
 from app.ai.service import AIService, get_ai_service

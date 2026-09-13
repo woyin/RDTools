@@ -16,7 +16,7 @@ from app.core.permissions import (
     invalidate_permission_cache,
 )
 from app.models.permission import PermissionAction, PermissionResource, RolePermission
-from app.models.team import MemberRole, ProjectMember, Team, TeamMember, TeamRole
+from app.models.team import ProjectMember, Team, TeamMember, TeamRole
 from app.models.user import User, UserRole
 
 

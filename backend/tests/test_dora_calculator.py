@@ -1,6 +1,5 @@
 """Tests for DORA metrics calculator."""
 
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest

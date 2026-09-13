@@ -83,7 +83,6 @@ def test_parse_jenkins_minimal(ci_service):
 
 @pytest.mark.asyncio
 async def test_handle_build_event_records_event(db_session):
-    import json
     import uuid
 
     from app.models.integration import Integration

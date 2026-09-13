@@ -1,6 +1,5 @@
 """Extra sprint-reports router tests: ValueError branches mapped to HTTP 404."""
 
-import uuid
 
 import httpx
 import pytest

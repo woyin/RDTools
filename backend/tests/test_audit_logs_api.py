@@ -6,7 +6,6 @@ import httpx
 import pytest
 
 from app.audit_logs.service import AuditService
-from app.main import app
 from app.models.user import User, UserRole
 
 
