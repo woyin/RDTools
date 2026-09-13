@@ -45,6 +45,7 @@ class SprintItemCreate(BaseModel):
     title: str
     description: str | None = None
     assignee_id: uuid.UUID | None = None
+    reviewer_id: uuid.UUID | None = None
     story_points: int | None = None
 
 
@@ -55,6 +56,7 @@ class SprintItemUpdate(BaseModel):
     assignee_id: uuid.UUID | None = None
     story_points: int | None = None
     work_item_id: uuid.UUID | None = None
+    reviewer_id: uuid.UUID | None = None
 
 
 class SprintItemResponse(BaseModel):
@@ -67,6 +69,7 @@ class SprintItemResponse(BaseModel):
     description: str | None = None
     status: SprintItemStatus
     assignee_id: uuid.UUID | None = None
+    reviewer_id: uuid.UUID | None = None
     story_points: int | None = None
     created_at: datetime
     updated_at: datetime

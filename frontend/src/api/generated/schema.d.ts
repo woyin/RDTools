@@ -4523,6 +4523,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Schedule Suggestion Endpoint
+         * @description 原子应用已审阅的排期建议（D12）：任一条目失败整份不生效。
+         */
+        post: operations["apply_schedule_suggestion_endpoint_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teams/": {
         parameters: {
             query?: never;
@@ -5619,6 +5639,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/intake/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Intake Preview Drafts
+         * @description 待处理的 Intake 草稿（可回到审阅）。
+         */
+        get: operations["list_intake_preview_drafts_api_v1_work_items_intake_drafts_get"];
+        put?: never;
+        /**
+         * Create Intake Preview Draft
+         * @description 持久化 AI 整理预览为可采纳草稿（不创建正式事项）。
+         */
+        post: operations["create_intake_preview_draft_api_v1_work_items_intake_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/intake/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Intake Preview Draft */
+        get: operations["get_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/intake/drafts/{draft_id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt Intake Preview Draft
+         * @description 采纳已审阅的 Intake 草稿：直接使用已审阅版本创建正式事项。
+         */
+        post: operations["adopt_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/intake/preview": {
         parameters: {
             query?: never;
@@ -5913,6 +5994,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIDraftResponse */
+        AIDraftResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Payload Schema Version */
+            payload_schema_version: number;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Revision */
+            revision: number;
+            /** Source Ref */
+            source_ref?: string | null;
+            status: components["schemas"]["AIDraftStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AIDraftStatus
+         * @enum {string}
+         */
+        AIDraftStatus: "pending" | "accepted" | "rejected";
         /** AIRequest */
         AIRequest: {
             /** Messages */
@@ -8170,6 +8297,42 @@ export interface components {
             source_url?: string | null;
             /** Team Id */
             team_id?: string | null;
+        };
+        /** IntakeDraftAdoptRequest */
+        IntakeDraftAdoptRequest: {
+            /** Acceptance Criteria */
+            acceptance_criteria?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Operation Id */
+            operation_id?: string | null;
+            /** Priority */
+            priority?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Type */
+            type?: string | null;
+        };
+        /**
+         * IntakeDraftCreate
+         * @description Persisted intake preview: raw source + project (D09).
+         */
+        IntakeDraftCreate: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Raw Text */
+            raw_text: string;
+            /** Source Reference */
+            source_reference?: string | null;
+            /** @default pasted_text */
+            source_type: components["schemas"]["IntakeSourceType"];
+            /** Source Url */
+            source_url?: string | null;
         };
         /** IntakeImportFailure */
         IntakeImportFailure: {
@@ -10507,6 +10670,8 @@ export interface components {
             item_type: components["schemas"]["SprintItemType"];
             /** Requirement Id */
             requirement_id?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
             /** Story Points */
             story_points?: number | null;
             /** Title */
@@ -10533,6 +10698,8 @@ export interface components {
             item_type: components["schemas"]["SprintItemType"];
             /** Requirement Id */
             requirement_id?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
             /**
              * Sprint Id
              * Format: uuid
@@ -10567,6 +10734,8 @@ export interface components {
             assignee_id?: string | null;
             /** Description */
             description?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
             status?: components["schemas"]["SprintItemStatus"] | null;
             /** Story Points */
             story_points?: number | null;
@@ -10679,6 +10848,8 @@ export interface components {
         SuggestScheduleRequest: {
             /** Project Id */
             project_id?: string | null;
+            /** Sprint Id */
+            sprint_id?: string | null;
         };
         /** SwimlaneCreate */
         SwimlaneCreate: {
@@ -23313,6 +23484,46 @@ export interface operations {
             };
         };
     };
+    apply_schedule_suggestion_endpoint_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprint_id: string;
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_teams_api_v1_teams__get: {
         parameters: {
             query?: {
@@ -26162,6 +26373,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntakeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_intake_preview_drafts_api_v1_work_items_intake_drafts_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                pending_only?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIDraftResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_intake_preview_draft_api_v1_work_items_intake_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeDraftCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeDraftAdoptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemResponse"];
                 };
             };
             /** @description Validation Error */

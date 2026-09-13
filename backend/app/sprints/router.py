@@ -173,6 +173,11 @@ async def add_sprint_item(
         PermissionResource.sprints, PermissionAction.edit,
     )
     await _validate_agent_assignee(db, sprint.project_id, data.assignee_id)
+    from app.sprints.assignments import ensure_reviewer_eligible
+
+    await ensure_reviewer_eligible(
+        db, project_id=sprint.project_id, reviewer_id=data.reviewer_id
+    )
     item = SprintItem(sprint_id=sprint_id, **data.model_dump())
     db.add(item)
     await db.flush()
@@ -244,6 +249,26 @@ async def update_sprint_item(
     update_data = data.model_dump(exclude_unset=True)
     if "assignee_id" in update_data:
         await _validate_agent_assignee(db, sprint.project_id, update_data["assignee_id"])
+    if "reviewer_id" in update_data:
+        from app.sprints.assignments import ensure_reviewer_eligible
+        from app.audit_logs.service import AuditService
+
+        await ensure_reviewer_eligible(
+            db, project_id=sprint.project_id, reviewer_id=update_data["reviewer_id"]
+        )
+        # Reviewer changes are audited (T02).
+        previous = item.reviewer_id
+        await AuditService.log_action(
+            db,
+            user_id=current_user.id,
+            action="sprint_item.reviewer_change",
+            entity_type="sprint_item",
+            entity_id=str(item.id),
+            changes={
+                "from": str(previous) if previous else None,
+                "to": str(update_data["reviewer_id"]) if update_data["reviewer_id"] else None,
+            },
+        )
     for field, value in update_data.items():
         setattr(item, field, value)
 

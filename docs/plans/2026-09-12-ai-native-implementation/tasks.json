@@ -1725,7 +1725,7 @@
     {
       "id": "T02",
       "title": "为计划增加独立的人工评审人",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D12"
       ],

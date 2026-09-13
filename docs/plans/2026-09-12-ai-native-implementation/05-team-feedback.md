@@ -21,7 +21,7 @@
 
 ### T02 为计划增加独立的人工评审人
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D12](02-ai-drafts.md#D12)。
 - **修改范围：** backend/app/models/sprint.py；sprints/{schemas,assignments,router}.py；Alembic 新迁移；指派测试。
 - **实施内容：** SprintItem 增加 reviewer_id，限定为有权限的人类成员；owner 仍在 WorkItem，assignee 可以是 human/agent；修改 reviewer 记录审计。

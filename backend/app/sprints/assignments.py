@@ -275,3 +275,43 @@ async def apply_schedule_suggestion(
     suggestion.accepted = True
     await db.flush()
     return {"created": created, "receipt_id": receipt.id}
+
+
+async def ensure_reviewer_eligible(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    reviewer_id: uuid.UUID | None,
+) -> None:
+    """Reviewers must be active HUMAN members (or the project owner).
+
+    Agents may execute sprint items but never review them; changing the
+    reviewer is audited by the caller.
+    """
+    if reviewer_id is None:
+        return
+    user = await db.get(User, reviewer_id)
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="评审人不存在或已停用",
+        )
+    if user.user_kind == UserKind.agent.value:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="评审人必须是人类成员",
+        )
+    project = await db.get(Project, project_id)
+    if project is not None and project.owner_id == reviewer_id:
+        return
+    member = await db.execute(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == reviewer_id,
+        )
+    )
+    if member.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="评审人必须是该项目成员",
+        )

@@ -2,6 +2,8 @@
 
 import uuid
 
+import httpx
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -234,3 +236,80 @@ async def test_executor_eligibility_rules(db_session):
         await ensure_executor_eligible(
             db_session, project_id=project.id, assignee_id=stopped.id
         )
+
+
+# --- T02: independent human reviewer on sprint items ---------------------------
+
+
+@pytest.mark.asyncio
+async def test_reviewer_rules_human_member_owner_only(db_session):
+    owner, project, sprint, item, suggestion = await _world(db_session)
+    from app.sprints.assignments import ensure_reviewer_eligible
+
+    # Project owner: eligible.
+    await ensure_reviewer_eligible(db_session, project_id=project.id, reviewer_id=owner.id)
+
+    # Agent: rejected even if a member.
+    agent = User(
+        username=f"rev-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+        user_kind=UserKind.agent.value,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+    from app.models.team import ProjectMember
+
+    db_session.add(ProjectMember(project_id=project.id, user_id=agent.id))
+    await db_session.flush()
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        await ensure_reviewer_eligible(db_session, project_id=project.id, reviewer_id=agent.id)
+    assert "人类成员" in exc.value.detail
+
+    # Cross-project human: rejected.
+    foreign = User(
+        username=f"fx-{uuid.uuid4().hex[:6]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(foreign)
+    await db_session.flush()
+    with pytest.raises(HTTPException):
+        await ensure_reviewer_eligible(db_session, project_id=project.id, reviewer_id=foreign.id)
+
+
+@pytest.mark.asyncio
+async def test_reviewer_change_via_endpoint_audited(db_session, app_client, seed_user, seed_project):
+    from app.models.sprint import Sprint as _Sprint
+    from app.models.sprint import SprintItem as _SI
+
+    sprint = _Sprint(project_id=seed_project.id, name="S", goal=None)
+    db_session.add(sprint)
+    await db_session.flush()
+    item = _SI(sprint_id=sprint.id, title="T", item_type="task")
+    db_session.add(item)
+    await db_session.commit()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://test"
+    ) as c:
+        r = await c.put(
+            f"/api/v1/sprints/{sprint.id}/items/{item.id}",
+            json={"reviewer_id": str(seed_user.id)},
+        )
+        assert r.status_code == 200, r.text
+        assert str(r.json()["reviewer_id"]) == str(seed_user.id)
+
+    from sqlalchemy import select as _select
+
+    from app.models.audit_log import AuditLog as _AL
+
+    entry = (
+        await db_session.execute(
+            _select(_AL).where(
+                _AL.action == "sprint_item.reviewer_change",
+                _AL.entity_id == str(item.id),
+            )
+        )
+    ).scalar_one()
+    assert entry.user_id == seed_user.id

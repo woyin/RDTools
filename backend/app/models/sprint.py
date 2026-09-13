@@ -84,8 +84,17 @@ class SprintItem(BaseModelMixin, Base):
     assignee_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=True, index=True
     )
+    # T02: an independent human reviewer; agents may execute but never review.
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("users.id"), nullable=True, index=True
+    )
     story_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     sprint: Mapped["Sprint"] = relationship(back_populates="items", lazy="selectin")
     work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
-    assignee: Mapped["User | None"] = relationship(lazy="selectin")
+    assignee: Mapped["User | None"] = relationship(
+        foreign_keys=[assignee_id], lazy="selectin"
+    )
+    reviewer: Mapped["User | None"] = relationship(
+        foreign_keys=[reviewer_id], lazy="selectin"
+    )
