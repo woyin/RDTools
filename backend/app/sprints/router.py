@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
+from app.work_items.access import WorkItemPrincipal
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.team import ProjectMember
@@ -177,6 +178,28 @@ async def add_sprint_item(
     await db.flush()
     await db.refresh(item)
     return item
+
+
+@router.post(
+    "/{sprint_id}/schedule-suggestions/{suggestion_id}/apply",
+    response_model=dict,
+)
+async def apply_schedule_suggestion_endpoint(
+    sprint_id: uuid.UUID,
+    suggestion_id: uuid.UUID,
+    request: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """原子应用已审阅的排期建议（D12）：任一条目失败整份不生效。"""
+    from app.sprints.assignments import apply_schedule_suggestion
+
+    return await apply_schedule_suggestion(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        suggestion_id,
+        {**request, "sprint_id": str(sprint_id)},
+    )
 
 
 @router.get("/{sprint_id}/items", response_model=list[SprintItemResponse])
