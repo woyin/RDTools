@@ -686,7 +686,7 @@
     {
       "id": "D11",
       "title": "持久化 AI 排期建议及输入版本",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D08"
       ],

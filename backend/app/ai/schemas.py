@@ -87,6 +87,7 @@ class AcceptanceReportRequest(BaseModel):
 
 class SuggestScheduleRequest(BaseModel):
     project_id: str | None = None
+    sprint_id: str | None = None
 
 
 class DetectRisksRequest(BaseModel):

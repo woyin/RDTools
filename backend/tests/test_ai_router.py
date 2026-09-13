@@ -153,15 +153,27 @@ async def test_acceptance_report_endpoint(app_client):
 
 
 @pytest.mark.asyncio
-async def test_suggest_schedule_endpoint(app_client):
+async def test_suggest_schedule_endpoint(db_session, app_client, seed_project, seed_user):
+
+    from app.ai.service import AIService
+
+    class _StubProvider(AIProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({"assignments": [], "risks": []})
+
+        async def stream_completion(self, messages, **kwargs):
+            yield ""
+
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=_StubProvider())
     async with AsyncClient(
         transport=ASGITransport(app=app_client), base_url="http://test"
     ) as client:
         resp = await client.post(
             "/api/v1/ai/suggest-schedule",
-            json={},
+            json={"project_id": str(seed_project.id)},
         )
     assert resp.status_code == 200
+    assert resp.json()["suggestion_id"]
 
 
 @pytest.mark.asyncio

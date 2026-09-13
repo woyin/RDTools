@@ -138,7 +138,7 @@
 
 ### D11 持久化 AI 排期建议及输入版本
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D08](02-ai-drafts.md#D08)。
 - **修改范围：** backend/app/ai/services/sprint_intelligence_service.py；models/ai_schedule.py；sprints/schemas.py、router.py；必要 Alembic 迁移。
 - **实施内容：** 基于现有 AIScheduleSuggestion 接通生成与查询；保存目标 sprint、候选事项版本、候选执行者和建议理由；使用共享草稿采纳元数据或明确关联，不创建重复建议实体。

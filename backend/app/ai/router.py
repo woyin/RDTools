@@ -271,7 +271,38 @@ async def suggest_schedule(
         )
 
     result = await ai_service.suggest_schedule(work_items_data, project_context or "")
-    return result
+    if not isinstance(result, dict):
+        result = {"raw_response": str(result)}
+
+    # D11: persist the suggestion (reviewable, sprint untouched) with the
+    # permission-filtered candidate set and its revisions.
+    from app.ai.schedule_drafts import (
+        collect_schedule_candidates,
+        save_schedule_suggestion,
+    )
+    from app.work_items.access import WorkItemPrincipal
+
+    sprint_id = (
+        uuid.UUID(request.sprint_id) if getattr(request, "sprint_id", None) else None
+    )
+    candidates = await collect_schedule_candidates(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        uuid.UUID(request.project_id) if request.project_id else uuid.uuid4(),
+        sprint_id=sprint_id,
+    )
+    provider = getattr(ai_service, "provider", None)
+    row = await save_schedule_suggestion(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        project_id=uuid.UUID(request.project_id),
+        sprint_id=sprint_id,
+        suggestion=result,
+        candidates=candidates,
+        generation_mode=type(provider).__name__ if provider else None,
+        generation_model=getattr(provider, "model", None),
+    )
+    return {"suggestion_id": str(row.id), "suggestion": result}
 
 
 @router.post("/detect-risks")
