@@ -89,7 +89,8 @@ from app.models.process import (
     ProcessStatus,
 )
 from app.models.project import Project, ProjectStatus
-from app.models.release import Release, ReleaseItem, ReleaseItemStatus, ReleaseStatus
+from app.models.release import Release
+from app.models.run_event import RunEvent
 from app.models.repository import Repository
 from app.models.requirement import (
     Requirement,
@@ -239,10 +240,14 @@ __all__ = [
     "ProcessStageType",
     "ProcessStatus",
     "Project",
+    "ProjectStatus",
+    "RunEvent",
     "ProjectMember",
     "ProjectStatus",
     "ProjectTeam",
     "Release",
+    "RunEvent",
+    "RunEvent",
     "ReleaseItem",
     "ReleaseItemStatus",
     "ReleaseStatus",
