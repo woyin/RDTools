@@ -147,3 +147,25 @@ class ContextBundle(BaseModelMixin, Base):
     omitted_chars: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Information the task needs but the project cannot provide yet.
     missing: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
+class ReviewRecord(BaseModelMixin, Base):
+    """One independent review pass bound to a persisted snapshot (P04).
+
+    review_status distinguishes "completed" (LLM answered, findings parsed)
+    from "failed" (LLM/parse error — the info fallback finding is NOT a
+    clean review) and "partial" (budget truncated coverage).
+    """
+
+    __tablename__ = "review_records"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("projects.id"), nullable=False, index=True
+    )
+    snapshot_ref: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    prompt_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    model_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    review_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    covered_files: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    omitted_files: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    findings: Mapped[list | None] = mapped_column(JSON, nullable=True)

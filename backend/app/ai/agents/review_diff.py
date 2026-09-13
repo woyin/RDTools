@@ -14,6 +14,8 @@ schedules review itself.
 from __future__ import annotations
 
 import logging
+import uuid
+from typing import Any
 
 from app.ai.agents.change_snapshot import capture_change_snapshot
 from app.ai.agents.code_tools import _resolve_project_workspace
@@ -25,6 +27,8 @@ from app.ai.agents.findings import (
 from app.ai.agents.tools import AIService
 
 logger = logging.getLogger("app.ai.agents.review_diff")
+
+PROMPT_VERSION = "review_diff.v1"
 
 
 async def run_independent_review(
@@ -44,26 +48,42 @@ async def run_independent_review(
     """
     workspace = await _resolve_project_workspace(svc, project_id)
 
-    # P01: the review is based on a COMPLETE change snapshot vs the clone's
-    # root — committed, staged, unstaged and untracked files alike. Display
-    # text may be truncated per file, but the manifest carries full-content
-    # digests.
+    # P01/P04: the review consumes a COMPLETE persisted snapshot — committed,
+    # staged, unstaged and untracked files alike. New files are never skipped
+    # for being unstaged. Display text may be truncated per file; the
+    # manifest carries full-content digests and drives Findings traceability.
     snapshot = await capture_change_snapshot(str(workspace))
+    snapshot_ref = f"snapshot:{snapshot.base_revision}:{snapshot.head_revision or 'no-head'}:{uuid.uuid4().hex[:8]}"
 
     if not snapshot.files:
-        # No changes to review — return empty list, open_pr handles the
-        # "nothing to PR" case itself.
         return []
+
+    # Segment by explicit budget: 15000 chars per segment, later segments
+    # noted as partial coverage.
+    BUDGET = 15000
+    segments: list[list[Any]] = []
+    current: list[Any] = []
+    used = 0
+    for entry in snapshot.files:
+        size = len(entry.display_text or "")
+        if current and used + size > BUDGET:
+            segments.append(current)
+            current, used = [], 0
+        current.append(entry)
+        used += size
+    if current:
+        segments.append(current)
 
     changed_files = "\n".join(
         f"{entry.change}: {entry.path}" for entry in snapshot.files
     )
-    diff_parts: list[str] = []
-    for entry in snapshot.files:
-        if entry.change == "deleted" or entry.binary or not entry.display_text:
-            continue
-        diff_parts.append(f"--- {entry.path}\n{entry.display_text}")
-    diff = "\n".join(diff_parts)[:20000]
+    covered = [e.path for e in snapshot.files]
+    partial = len(segments) > 1
+    segment_text = "\n\n".join(
+        f"--- {e.path}\n{e.display_text or ''}"
+        for e in segments[0]
+        if e.change != "deleted" and not e.binary and e.display_text
+    )
 
     system_msg = (
         FINDINGS_SCHEMA_INSTRUCTIONS
@@ -74,7 +94,8 @@ async def run_independent_review(
         f"变更标题: {title}\n"
         + (f"变更说明: {body}\n" if body else "")
         + f"变更文件:\n{changed_files}\n\n"
-        f"diff:\n```diff\n{diff}\n```\n"
+        + (f"变更内容（分段，可能不完整）:\n```\n{segment_text}\n```\n" if segment_text else "")
+        + ("注意：变更过大，本次仅覆盖部分文件（partial）。\n" if partial else "")
     )
     messages = [
         {"role": "system", "content": system_msg},
@@ -90,16 +111,53 @@ async def run_independent_review(
             action="ask-user", source="agent",
         )]
 
+    # Parse failures are structured: they mean "review incomplete", never
+    # "zero problems".
+    parse_failed = False
     try:
         raw = await provider.chat_completion(messages)
     except Exception as exc:  # noqa: BLE001
         logger.warning("review_diff: LLM call failed: %s", exc)
+        raw = ""
+        parse_failed = True
+
+    findings = [] if parse_failed else parse_findings_json(raw)
+    if not parse_failed and not findings:
+        # A parseable reply with zero findings is a genuine clean review.
+        pass
+
+    # Persist the review record bound to the snapshot (P04).
+    db = getattr(svc, "db", None)
+    if db is not None:
+        from app.models.agent_run import ReviewRecord
+
+        db.add(ReviewRecord(
+            project_id=uuid.UUID(project_id),
+            snapshot_ref=snapshot_ref,
+            prompt_version=PROMPT_VERSION,
+            model_name=getattr(provider, "model", None),
+            review_status=(
+                "failed" if parse_failed
+                else ("partial" if partial else "completed")
+            ),
+            covered_files=covered,
+            omitted_files=[
+                {"path": o.get("path"), "reason": o.get("reason")}
+                for o in snapshot.omitted
+            ],
+            findings=[f.model_dump() for f in findings],
+        ))
+        await db.flush()
+
+    if parse_failed:
         return [Finding(
             severity="info", file="", line=0,
-            description="review 失败（LLM 调用出错），请人工复核 diff。",
+            description="review 失败（LLM 调用/解析出错），请人工复核 diff。",
             action="ask-user", source="agent",
         )]
 
-    findings = parse_findings_json(raw)
-    logger.info("review_diff: %d findings for %s", len(findings), project_id)
+    if partial:
+        for f in findings:
+            f.snapshot_ref = snapshot_ref
+    logger.info("review_diff: %d findings for %s (partial=%s)", len(findings), project_id, partial)
     return findings

@@ -47,7 +47,7 @@
 
 ### P04 独立审查使用同一完整快照
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [P02](04-delivery.md#P02)。
 - **修改范围：** backend/app/ai/agents/review_diff.py、findings.py、runtime.py；审查测试。
 - **实施内容：** 独立审查只消费已持久化快照和审查规则；记录 covered_files、omitted_files、review status 和提示词/模型版本；大变更按明确预算分段；模型失败/解析失败用结构化状态。

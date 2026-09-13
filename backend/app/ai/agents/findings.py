@@ -42,6 +42,8 @@ class Finding(BaseModel):
     description: str
     action: Action = "ask-user"
     source: Source = "agent"
+    # P04: the persisted snapshot this finding refers to (traceability).
+    snapshot_ref: str | None = None
 
 
 FINDINGS_SCHEMA_INSTRUCTIONS = """\

@@ -761,3 +761,71 @@ async def test_drive_default_timeout_and_lost_row(svc, drive_env, monkeypatch):
     # Default timeout came from settings.
     from app.core.config import get_settings
     assert recorded["timeout"] == get_settings().code_agent.default_timeout_seconds
+
+
+# --- P04: reviews bound to persisted snapshots --------------------------------
+
+
+@pytest.mark.asyncio
+async def test_review_failure_persists_failed_record(db_session, svc, monkeypatch):
+    """LLM 失败产生结构化 failed 记录，而不是空 findings 冒充零问题。"""
+    async def _fake_resolve(s, pid):
+        return Path("/tmp/ws-review-fail")
+
+    monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
+    _patch_snapshot(monkeypatch, [_SnapFile("a.py", "modified", "+change")])
+
+    class _ExplodingProvider(AIProvider):
+        async def chat_completion(self, messages, **kwargs):
+            raise RuntimeError("LLM down")
+
+        async def stream_completion(self, messages, **kwargs):
+            yield ""
+
+    svc.provider = _ExplodingProvider()
+    findings = await review_mod.run_independent_review(svc, project_id=PID, title="t")
+    assert len(findings) == 1
+    assert "review 失败" in findings[0].description
+
+    from sqlalchemy import select as _select
+
+    from app.models.agent_run import ReviewRecord
+
+    records = (
+        await db_session.execute(_select(ReviewRecord))
+    ).scalars().all()
+    assert len(records) == 1
+    assert records[0].review_status == "failed"
+    assert records[0].covered_files == ["a.py"]
+
+
+@pytest.mark.asyncio
+async def test_clean_review_records_completed_with_snapshot_ref(db_session, svc, monkeypatch):
+    """可解析的零 findings 是真实通过：completed 记录 + findings 绑定快照。"""
+    reply = json.dumps({"findings": []})
+    async def _fake_resolve(s, pid):
+        return Path("/tmp/ws-review-clean")
+
+    monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
+    _patch_snapshot(monkeypatch, [
+        _SnapFile("a.py", "modified", "+new line"),
+        _SnapFile("b.py", "added", "new file"),
+    ])
+    svc.provider = _RecordingProvider(reply)
+
+    findings = await review_mod.run_independent_review(
+        svc, project_id=PID, title="t"
+    )
+    assert findings == []
+
+    from sqlalchemy import select as _select
+
+    from app.models.agent_run import ReviewRecord
+
+    records = (
+        await db_session.execute(_select(ReviewRecord))
+    ).scalars().all()
+    assert len(records) == 1
+    assert records[0].review_status == "completed"
+    assert sorted(records[0].covered_files) == ["a.py", "b.py"]
+    assert records[0].snapshot_ref.startswith("snapshot:")

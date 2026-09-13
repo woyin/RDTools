@@ -1406,7 +1406,7 @@
     {
       "id": "P04",
       "title": "独立审查使用同一完整快照",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "P02"
       ],
