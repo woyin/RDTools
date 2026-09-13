@@ -229,7 +229,7 @@
 
 ### R18 将定时任务改为受协调的持久调度
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R09](03-execution.md#R09)、[R13](03-execution.md#R13)。
 - **修改范围：** backend/app/main.py；scheduler/{snapshot,ai_health,workspace_sweeper}.py；execution/scheduler.py（新）；调度测试。
 - **实施内容：** 从每个 Web lifespan 启动任务改为独立调度进程；以 job kind+时间窗去重，进程租约协调；清理仅处理未被活 run/审批/发布回执引用的工作区。

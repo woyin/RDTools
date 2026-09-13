@@ -1190,7 +1190,7 @@
     {
       "id": "R18",
       "title": "将定时任务改为受协调的持久调度",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R09",
         "R13"
