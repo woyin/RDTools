@@ -21,7 +21,7 @@
 
 ### P02 持久化交付产物及归属
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [P01](04-delivery.md#P01)、[R02](03-execution.md#R02)。
 - **修改范围：** backend/app/models/delivery_artifact.py（新）；app/delivery/artifacts.py（新）；Alembic 新迁移；产物测试。
 - **实施内容：** 保存 artifact_id、project/work_item/run/attempt、来源快照、base/head 或 target_tree、hash、大小和存储引用；使用现有持久卷内受控路径；只读读取与授权关联。

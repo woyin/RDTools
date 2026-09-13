@@ -1367,7 +1367,7 @@
     {
       "id": "P02",
       "title": "持久化交付产物及归属",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "P01",
         "R02"
