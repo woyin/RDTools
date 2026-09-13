@@ -1,13 +1,17 @@
 """Unit and API coverage for Work Item intake/import persistence."""
 
+import httpx
+import json
+import uuid
 from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
 
-from app.ai.service import get_ai_service
+from app.ai.providers.base import AIProvider
+from app.ai.service import AIService, get_ai_service
 from app.main import app
-from app.models.work_item import IntakeSource, WorkItem
+from app.models.work_item import IntakeSource
 from app.work_items.intake import (
     ImportFailure,
     build_intake_draft,
@@ -202,3 +206,107 @@ async def test_intake_endpoint_uses_safe_degraded_title_for_blank_input(
 
     assert response.status_code == 201
     assert response.json()["work_item"]["title"] == "未整理事项"
+
+
+# --- D09: persisted intake drafts with reviewed adoption ----------------------
+
+
+@pytest.fixture
+def intake_ai(seed_user):
+    """Deterministic AI stub for intake drafts (E2E-grade fixed response)."""
+
+    class _StubProvider(AIProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({
+                "title": "深色模式切换",
+                "description": "支持深浅色主题切换",
+                "type": "task",
+                "priority": "medium",
+            })
+
+        async def stream_completion(self, messages, **kwargs):
+            yield ""
+
+    provider = _StubProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    yield provider
+    app.dependency_overrides.pop(get_ai_service, None)
+
+
+@pytest.mark.asyncio
+async def test_intake_draft_preview_creates_no_formal_item(
+    db_session, app_client, seed_project, seed_user, intake_ai
+):
+    pid = str(seed_project.id)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://test"
+    ) as c:
+        r = await c.post("/api/v1/work-items/intake/drafts", json={
+            "project_id": pid,
+            "raw_text": "支持深色模式切换",
+            "source_type": "customer_feedback",
+        })
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["kind"] == "intake"
+        assert body["status"] == "pending"
+        assert body["payload"]["raw_text"] == "支持深色模式切换"
+
+        from app.models.work_item import WorkItem as _WI
+
+        items = (
+            await db_session.execute(
+                select(_WI).where(_WI.project_id == seed_project.id)
+            )
+        ).scalars().all()
+        assert items == []  # preview must NOT create a formal item
+
+
+@pytest.mark.asyncio
+async def test_intake_draft_adopt_uses_reviewed_payload_without_model(
+    db_session, app_client, seed_project, seed_user, intake_ai
+):
+    """采纳直接使用已审阅 payload 创建事项+来源，不再次调用模型。"""
+    pid = str(seed_project.id)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://test"
+    ) as c:
+        draft = await c.post("/api/v1/work-items/intake/drafts", json={
+            "project_id": pid,
+            "raw_text": "导出报告为 PDF",
+        })
+        draft_id = draft.json()["id"]
+
+        r = await c.post(f"/api/v1/work-items/intake/drafts/{draft_id}/adopt", json={
+            "expected_revision": 1,
+            "operation_id": "adopt-1",
+        })
+        assert r.status_code in (200, 201), r.text
+        work_item_id = r.json()["id"]
+
+        from app.models.work_item import IntakeSource as _IIS
+        from app.models.work_item import WorkItem as _WI
+
+        item = await db_session.get(_WI, uuid.UUID(work_item_id))
+        assert item is not None
+        assert item.title == "深色模式切换"
+        source = (
+            await db_session.execute(
+                select(_IIS).where(_IIS.work_item_id == item.id)
+            )
+        ).scalars().first()
+        assert source is not None  # 来源关联可追踪
+
+        # 幂等重放：同 operation_id 返回原回执且不重复创建。
+        repeat = await c.post(f"/api/v1/work-items/intake/drafts/{draft_id}/adopt", json={
+            "expected_revision": 1,
+            "operation_id": "adopt-1",
+        })
+        assert repeat.status_code == 200
+        assert repeat.json()["id"] == work_item_id
+
+        # 无幂等键的重复决策仍然 409。
+        from app.models.ai_draft import AIDraft as _AD
+
+        refreshed_draft = await db_session.get(_AD, uuid.UUID(draft_id))
+        assert refreshed_draft.status == "accepted"

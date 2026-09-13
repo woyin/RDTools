@@ -650,7 +650,7 @@
     {
       "id": "D09",
       "title": "将 Intake 预览保存为可采纳草稿",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D08",
         "A06"

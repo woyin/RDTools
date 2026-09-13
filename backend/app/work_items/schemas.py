@@ -209,3 +209,18 @@ class BulkOperationResponse(BaseModel):
     updated: list[WorkItemResponse] = []
     deleted: list[uuid.UUID] = []
     errors: list[dict] = []
+
+
+class IntakeDraftCreate(BaseModel):
+    """Persisted intake preview: raw source + project (D09)."""
+
+    project_id: uuid.UUID
+    raw_text: str = Field(min_length=1)
+    source_type: IntakeSourceType = IntakeSourceType.pasted_text
+    source_url: str | None = None
+    source_reference: str | None = None
+
+
+class IntakeDraftAdoptRequest(BaseModel):
+    expected_revision: int = Field(ge=1)
+    operation_id: str | None = Field(default=None, max_length=100)

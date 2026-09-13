@@ -112,7 +112,7 @@
 
 ### D09 将 Intake 预览保存为可采纳草稿
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [D08](02-ai-drafts.md#D08)、[A06](01-foundation.md#A06)。
 - **修改范围：** backend/app/work_items/intake.py、router.py、schemas.py；backend/app/ai/drafts/；tests/test_work_item_intake.py。
 - **实施内容：** 新增持久预览和采纳路径；草稿保存原文/出处和候选条目，采纳直接使用已审阅版本；共享创建用例同事务写 WorkItem 和 IntakeSource，不再次调用模型。

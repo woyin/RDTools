@@ -21,7 +21,10 @@ from app.work_items.access import (
     visible_work_items_query,
 )
 from app.work_items import commands
+from app.ai.drafts.schemas import AIDraftDecisionRequest, AIDraftResponse
 from app.work_items.schemas import (
+    IntakeDraftAdoptRequest,
+    IntakeDraftCreate,
     BulkOperationRequest,
     BulkOperationResponse,
     BulkStatusUpdateRequest,
@@ -36,6 +39,7 @@ from app.work_items.schemas import (
     WorkItemStatusUpdate,
     WorkItemUpdate,
 )
+from app.work_items.intake_draft import adopt_intake_draft, create_intake_draft
 from app.work_items.service import clarify_raw_intake
 from app.work_items.intake import (
     build_intake_draft,
@@ -134,6 +138,74 @@ async def intake_work_item(
         ai_suggestion=suggestion,
         degraded=degraded,
     )
+
+
+@router.post(
+    "/intake/drafts",
+    response_model=AIDraftResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_intake_preview_draft(
+    data: IntakeDraftCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    """持久化 AI 整理预览为可采纳草稿（不创建正式事项）。"""
+    from app.core.permissions import ensure_project_permission
+    from app.models.permission import PermissionAction, PermissionResource
+
+    if data.project_id:
+        await ensure_project_permission(
+            db, current_user, data.project_id,
+            PermissionResource.work_items, PermissionAction.create,
+        )
+    suggestion, _degraded = await clarify_raw_intake(ai_service, data.raw_text)
+    if isinstance(suggestion, str):
+        suggestion = {"description": suggestion, "degraded": True}
+    provider = getattr(ai_service, "provider", None)
+    draft = await create_intake_draft(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        project_id=data.project_id,
+        raw_text=data.raw_text,
+        source_type=data.source_type.value,
+        source_url=data.source_url,
+        source_reference=data.source_reference,
+        suggestion=suggestion,
+        ai_generation_mode=type(provider).__name__ if provider else None,
+        ai_generation_model=getattr(provider, "model", None),
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.post("/intake/drafts/{draft_id}/adopt", response_model=WorkItemResponse)
+async def adopt_intake_preview_draft(
+    draft_id: uuid.UUID,
+    data: IntakeDraftAdoptRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """采纳已审阅的 Intake 草稿：直接使用已审阅版本创建正式事项。"""
+    from fastapi import HTTPException as _HTTPException
+
+    try:
+        work_item = await adopt_intake_draft(
+            db,
+            WorkItemPrincipal.from_request(current_user),
+            draft_id,
+            AIDraftDecisionRequest(
+                decision="accept",
+                expected_revision=data.expected_revision,
+                operation_id=data.operation_id,
+            ),
+        )
+    except _HTTPException:
+        raise
+    refreshed = await db.get(WorkItem, uuid.UUID(work_item["work_item_id"]))
+    if refreshed is None:
+        raise _HTTPException(status_code=500, detail="事项创建失败")
+    return refreshed
 
 
 @router.post("/intake/preview", response_model=IntakePreviewResponse)
