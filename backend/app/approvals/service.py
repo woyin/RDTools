@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService
@@ -99,25 +100,49 @@ class ApprovalService:
         )
         await self.db.refresh(approval)
 
-        # ADR-0002: if this approval gated an agent run and was approved,
-        # resume the suspended step in the background. The HTTP caller gets
-        # the decided approval immediately; resume failures land as
-        # run.status=failed with a structured error_code (decision 5).
+        # ADR-0002/R12: approval CAS + the resume job intent commit in the
+        # SAME transaction, so a process exit right after the decision still
+        # leaves the resume task durable. Duplicate approvals cannot enqueue
+        # twice (idempotency key on the approval id). Permission re-checks
+        # happen at execution time (worker), not enqueue time.
         if (
             new_status == ApprovalStatus.approved.value
             and approval.entity_type == ApprovalEntityType.custom.value
             and approval.entity_id is not None
         ):
-            import asyncio
-            from app.approvals.resume import resume_agent_run
-            loop = asyncio.get_running_loop()
-            loop.create_task(
-                resume_agent_run(
-                    run_id=approval.entity_id,
-                    approval_id=approval.id,
-                    user_id=current_user.id,
+            from app.models.execution_job import (
+                ExecutionJob,
+                ExecutionJobAction,
+                ExecutionJobStatus,
+            )
+
+            print("R12-REACHED", approval.entity_id, approval.project_id)
+            existing = await self.db.execute(
+                select(ExecutionJob).where(
+                    ExecutionJob.action == ExecutionJobAction.agent_run.value,
+                    ExecutionJob.idempotency_key
+                    == f"approval_resume:{approval.id}",
+                    ExecutionJob.status.notin_(
+                        [
+                            ExecutionJobStatus.succeeded.value,
+                            ExecutionJobStatus.failed.value,
+                        ]
+                    ),
                 )
             )
+            if existing.scalar_one_or_none() is None:
+                self.db.add(ExecutionJob(
+                    project_id=approval.project_id,
+                    action=ExecutionJobAction.agent_run.value,
+                    idempotency_key=f"approval_resume:{approval.id}",
+                    payload={
+                        "kind": "approval_resume",
+                        "run_id": str(approval.entity_id),
+                        "approval_id": str(approval.id),
+                        "user_id": str(current_user.id),
+                    },
+                ))
+                await self.db.flush()
 
         return approval
 

@@ -1072,7 +1072,7 @@
     {
       "id": "R12",
       "title": "将审批恢复意图与决定同事务写入",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R01",
         "R09",

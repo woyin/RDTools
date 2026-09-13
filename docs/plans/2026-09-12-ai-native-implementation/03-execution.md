@@ -151,7 +151,7 @@
 
 ### R12 将审批恢复意图与决定同事务写入
 
-- [ ] **状态：待实施。**
+- [x] **状态：已提交。**
 - **直接依赖：** [R01](03-execution.md#R01)、[R09](03-execution.md#R09)、[R11](03-execution.md#R11)。
 - **修改范围：** backend/app/approvals/service.py、resume.py；execution/worker.py；审批并发测试。
 - **实施内容：** 审批 CAS 成功后在相同事务写唯一 resume job，提交后执行；移除该路径的 loop.create_task；执行时重新校验主体权限和批准动作。

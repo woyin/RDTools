@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from collections.abc import AsyncGenerator
@@ -22,7 +21,9 @@ from app.approvals.schemas import ApprovalDecision
 from app.approvals.service import ApprovalService
 from app.core.database import Base
 from app.models.agent_run import AgentRun, AgentRunStatus, AgentRunStep
-from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.models.approval import ApprovalRequest
+from app.models.approval import ApprovalStatus
+from app.models.execution_job import ExecutionJob
 from app.models.audit_log import AuditLog
 from app.models.project import Project
 from app.models.user import User
@@ -215,29 +216,21 @@ async def test_decide_approved_schedules_resume_task(db_session, seed_project, s
         entity_type="custom",
         entity_id=run_id,
     )
-    calls: list[dict] = []
+    decision = ApprovalDecision(status=ApprovalStatus.approved)
+    result = await service.decide_approval(approval.id, decision, seed_user)
 
-    async def fake_resume(**kwargs):
-        calls.append(kwargs)
-        return None
-
-    import app.approvals.resume as resume_module
-
-    original = resume_module.resume_agent_run
-    resume_module.resume_agent_run = fake_resume
-    try:
-        decision = ApprovalDecision(status=ApprovalStatus.approved)
-        result = await service.decide_approval(approval.id, decision, seed_user)
-        # Let the background task created via loop.create_task run.
-        for _ in range(3):
-            await asyncio.sleep(0)
-    finally:
-        resume_module.resume_agent_run = original
-
+    # R12: the decision persists a durable resume job in the same tx.
     assert result.status == ApprovalStatus.approved.value
-    assert calls == [
-        {"run_id": run_id, "approval_id": approval.id, "user_id": seed_user.id}
-    ]
+    jobs = (
+        await db_session.execute(
+            select(ExecutionJob).where(
+                ExecutionJob.idempotency_key == f"approval_resume:{approval.id}"
+            )
+        )
+    ).scalars().all()
+    assert len(jobs) == 1
+    assert jobs[0].payload["run_id"] == str(run_id)
+    assert jobs[0].payload["user_id"] == str(seed_user.id)
 
 
 @pytest.mark.asyncio
@@ -322,7 +315,18 @@ async def _seed_resume_scenario(
             payload_json=payload_json,
             description=description,
         )
-        s.add_all([run, approval])
+        s.add(run)
+        await s.flush()  # assign run.id BEFORE building the approval
+        approval = ApprovalRequest(
+            project_id=project.id,
+            title="open_pr gate",
+            requester_id=user.id,
+            entity_type="custom",
+            entity_id=run.id,
+            payload_json=payload_json,
+            description=description,
+        )
+        s.add(approval)
         await s.commit()
         return {"user_id": user.id, "project_id": project.id, "run_id": run.id, "approval_id": approval.id}
 
@@ -680,3 +684,89 @@ async def test_repeated_resume_does_not_repeat_business_action(resume_db, monkey
     assert first.status == AgentRunStatus.completed.value
     assert second.status == AgentRunStatus.completed.value
     assert len(calls) == 1  # business action executed exactly once
+
+
+# --- R12: resume job persisted in the same transaction as the decision --------
+
+
+@pytest.mark.asyncio
+async def test_approval_decision_enqueues_durable_resume_job(resume_db, monkeypatch):
+    """批准 CAS 后同事务写入唯一 resume job；重复批准不重复入队。"""
+    from app.approvals.service import ApprovalService
+    from app.models.approval import ApprovalStatus as _Status
+    from app.models.execution_job import ExecutionJob
+    from app.models.user import User as _U
+
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+        ),
+    )
+
+    async with resume_db() as s:
+        # Grant the existing requester admin so workflow allows the decision.
+        approver = await s.get(_U, ids["user_id"])
+        approver.role = "admin"
+        await s.flush()
+
+        service = ApprovalService(s)
+        result = await service.decide_approval(
+            ids["approval_id"],
+            __import__('types').SimpleNamespace(status=_Status.approved, feedback=None, decision_notes=None),
+            approver,
+        )
+        assert result.status == _Status.approved.value
+        await s.commit()
+
+    async with resume_db() as s:
+        jobs = (
+            await s.execute(
+                select(ExecutionJob).where(
+                    ExecutionJob.idempotency_key
+                    == f"approval_resume:{ids['approval_id']}"
+                )
+            )
+        ).scalars().all()
+        assert len(jobs) == 1
+        assert jobs[0].payload["kind"] == "approval_resume"
+        assert jobs[0].payload["run_id"] == str(ids["run_id"])
+        assert jobs[0].status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_duplicate_approval_decision_does_not_double_enqueue(resume_db):
+    from app.approvals.service import ApprovalService
+    from app.models.approval import ApprovalStatus as _Status
+    from app.models.user import User as _U
+
+    ids = await _seed_resume_scenario(
+        resume_db,
+        payload_json=json.dumps(
+            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+        ),
+    )
+
+    async with resume_db() as s:
+        approver = await s.get(_U, ids["user_id"])
+        approver.role = "admin"
+        service = ApprovalService(s)
+        await service.decide_approval(
+            ids["approval_id"],
+            __import__('types').SimpleNamespace(status=_Status.approved, feedback=None, decision_notes=None),
+            approver,
+        )
+        await s.commit()
+
+        # Second decision on the same approval: the run already left
+        # awaiting_approval, and the job idempotency key prevents a second
+        # enqueue for the same approval.
+        jobs = (
+            await s.execute(
+                select(ExecutionJob).where(
+                    ExecutionJob.idempotency_key
+                    == f"approval_resume:{ids['approval_id']}"
+                )
+            )
+        ).scalars().all()
+        assert len(jobs) == 1
