@@ -725,7 +725,7 @@
     {
       "id": "D13",
       "title": "在计划页面审阅和采纳排期",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D12"
       ],

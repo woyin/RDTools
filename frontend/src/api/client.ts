@@ -160,6 +160,10 @@ export const sprintsApi = {
   getBoard: (id: Id) => api.get(`/sprints/${id}/board`),
   addItem: (id: Id, data: Data) => api.post(`/sprints/${id}/items`, data),
   updateItem: (sprintId: Id, itemId: Id, data: Data) => api.put(`/sprints/${sprintId}/items/${itemId}`, data),
+  getScheduleSuggestion: (sprintId: Id, suggestionId: Id) =>
+    api.get(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}`),
+  applyScheduleSuggestion: (sprintId: Id, suggestionId: Id, data: Data) =>
+    api.post(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}/apply`, data),
 };
 
 export const releasesApi = {
@@ -200,6 +204,7 @@ export const aiApi = {
   releaseRiskAssessment: (data: Data) => api.post('/ai/release/risk-assessment', data),
   workflowBottleneck: (data: Data) => api.post('/ai/workflow/bottleneck-analysis', data),
   workflowAutomation: (data: Data) => api.post('/ai/workflow/suggest-automation', data),
+  suggestSchedule: (data: Data) => api.post('/ai/suggest-schedule', data),
 };
 
 export const aiSdlcApi = {

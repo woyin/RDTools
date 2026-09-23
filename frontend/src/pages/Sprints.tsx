@@ -1,10 +1,36 @@
 import { useState, useEffect, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Zap, Plus, Calendar, Target, X, BarChart3 } from 'lucide-react';
-import { sprintsApi } from '../api/client';
+import {
+  Zap,
+  Plus,
+  Calendar,
+  Target,
+  X,
+  BarChart3,
+  Bot,
+  Sparkles,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  User,
+  Cpu,
+  RefreshCw,
+} from 'lucide-react';
+import { sprintsApi, aiApi } from '../api/client';
 
-type SprintItem = { id: number | string; title: string; status: string; assignee: string; type: string };
+export type SprintItem = {
+  id: number | string;
+  title: string;
+  status: string;
+  assignee: string;
+  type: string;
+  reviewer?: string;
+  work_item_id?: string | null;
+  work_item_status?: string | null;
+  work_item_owner_id?: string | null;
+  work_item_revision?: number | null;
+};
 
-type Sprint = {
+export type Sprint = {
   id: number | string;
   name: string;
   status: string;
@@ -12,6 +38,29 @@ type Sprint = {
   end_date: string;
   goal: string;
   items: SprintItem[];
+};
+
+export type SuggestedAssignment = {
+  item_id: string;
+  title: string;
+  assignee_id?: string | null;
+  assignee_name?: string | null;
+  assignee_kind?: 'human' | 'agent' | string;
+  item_type?: string;
+  reason?: string;
+  warnings?: string[];
+};
+
+export type ScheduleSuggestion = {
+  id: string;
+  project_id: string;
+  sprint_id?: string | null;
+  suggestion: {
+    items?: SuggestedAssignment[];
+    assignments?: SuggestedAssignment[];
+    candidate_versions?: Record<string, number>;
+    risks?: string[];
+  };
 };
 
 const mockSprints: Sprint[] = [
@@ -91,15 +140,28 @@ export default function Sprints() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newSprint, setNewSprint] = useState<NewSprint>({ name: '', start_date: '', end_date: '', goal: '' });
 
+  // D13: Schedule Suggestion Drawer State
+  const [showSuggestionDrawer, setShowSuggestionDrawer] = useState(false);
+  const [suggestion, setSuggestion] = useState<ScheduleSuggestion | null>(null);
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const [adopting, setAdopting] = useState(false);
+  const [suggestionError, setSuggestionError] = useState('');
+  const [conflictWarning, setConflictWarning] = useState(false);
+  const [adoptSuccess, setAdoptSuccess] = useState(false);
+
+  const currentProjectId = (localStorage.getItem('selectedProjectId') || undefined) as string | undefined;
+
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await sprintsApi.list((localStorage.getItem('selectedProjectId') || undefined) as string);
+        const res = await sprintsApi.list(currentProjectId);
         if (res.data?.length) setSprints(res.data);
-      } catch { /* keep mock sprints */ }
+      } catch {
+        /* keep mock sprints */
+      }
     };
     load();
-  }, []);
+  }, [currentProjectId]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -115,6 +177,94 @@ export default function Sprints() {
 
   const activeSprint = selectedSprint || sprints.find((s) => s.status === '进行中') || sprints[0];
 
+  const handleOpenSuggestions = async () => {
+    setShowSuggestionDrawer(true);
+    setSuggestionError('');
+    setConflictWarning(false);
+    setAdoptSuccess(false);
+
+    if (!suggestion && activeSprint && currentProjectId) {
+      setSuggestionLoading(true);
+      try {
+        const res = await aiApi.suggestSchedule({
+          project_id: currentProjectId,
+          sprint_id: String(activeSprint.id),
+        });
+        const sugId = res.data?.suggestion_id;
+        const payload = res.data?.suggestion || {};
+        setSuggestion({
+          id: sugId,
+          project_id: currentProjectId,
+          sprint_id: String(activeSprint.id),
+          suggestion: payload,
+        });
+      } catch (err) {
+        const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
+        setSuggestionError(typeof detail === 'string' ? detail : '生成排期建议失败');
+      } finally {
+        setSuggestionLoading(false);
+      }
+    }
+  };
+
+  const handleApplySuggestion = async () => {
+    if (!suggestion || !activeSprint) return;
+    setAdopting(true);
+    setSuggestionError('');
+    setConflictWarning(false);
+    setAdoptSuccess(false);
+
+    const assignments = suggestion.suggestion.assignments || suggestion.suggestion.items || [];
+    try {
+      await sprintsApi.applyScheduleSuggestion(String(activeSprint.id), suggestion.id, {
+        assignments,
+      });
+      setAdoptSuccess(true);
+      // Reload sprints to reflect new scheduled items
+      try {
+        const res = await sprintsApi.list(currentProjectId);
+        if (res.data?.length) setSprints(res.data);
+      } catch {
+        /* keep mock */
+      }
+    } catch (err: unknown) {
+      const resp = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response;
+      if (resp?.status === 409) {
+        setConflictWarning(true);
+        setSuggestionError('事项已被其他人更新，建议基于旧版本，请重新获取建议');
+      } else {
+        const detail = resp?.data?.detail;
+        setSuggestionError(typeof detail === 'string' ? detail : '采纳排期建议失败');
+      }
+    } finally {
+      setAdopting(false);
+    }
+  };
+
+  const handleRefreshSuggestion = async () => {
+    if (!activeSprint || !currentProjectId) return;
+    setSuggestionLoading(true);
+    setSuggestionError('');
+    setConflictWarning(false);
+    try {
+      const res = await aiApi.suggestSchedule({
+        project_id: currentProjectId,
+        sprint_id: String(activeSprint.id),
+      });
+      setSuggestion({
+        id: res.data?.suggestion_id,
+        project_id: currentProjectId,
+        sprint_id: String(activeSprint.id),
+        suggestion: res.data?.suggestion || {},
+      });
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
+      setSuggestionError(typeof detail === 'string' ? detail : '刷新排期建议失败');
+    } finally {
+      setSuggestionLoading(false);
+    }
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -123,11 +273,35 @@ export default function Sprints() {
           <p className="text-sm text-gray-500 mt-1">管理项目迭代和工作项</p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleOpenSuggestions}
+            className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 transition-colors"
+          >
+            <Sparkles className="w-4 h-4 text-indigo-600" />
+            AI 排期建议
+          </button>
           <div className="flex bg-gray-100 rounded-lg p-0.5">
-            <button onClick={() => setViewMode('list')} className={`px-3 py-1.5 text-sm rounded-md transition-colors ${viewMode === 'list' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500'}`}>列表</button>
-            <button onClick={() => setViewMode('board')} className={`px-3 py-1.5 text-sm rounded-md transition-colors ${viewMode === 'board' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500'}`}>看板</button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                viewMode === 'list' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500'
+              }`}
+            >
+              列表
+            </button>
+            <button
+              onClick={() => setViewMode('board')}
+              className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                viewMode === 'board' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500'
+              }`}
+            >
+              看板
+            </button>
           </div>
-          <button onClick={() => setShowCreateModal(true)} className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+          >
             <Plus className="w-4 h-4" />
             新建迭代
           </button>
@@ -157,6 +331,215 @@ export default function Sprints() {
           onSubmit={handleCreate}
         />
       )}
+
+      {/* D13: Schedule Suggestion Drawer */}
+      {showSuggestionDrawer && (
+        <ScheduleSuggestionDrawer
+          sprintName={activeSprint?.name || '当前迭代'}
+          suggestion={suggestion}
+          loading={suggestionLoading}
+          adopting={adopting}
+          error={suggestionError}
+          conflictWarning={conflictWarning}
+          adoptSuccess={adoptSuccess}
+          onClose={() => setShowSuggestionDrawer(false)}
+          onApply={handleApplySuggestion}
+          onRefresh={handleRefreshSuggestion}
+        />
+      )}
+    </div>
+  );
+}
+
+function ScheduleSuggestionDrawer({
+  sprintName,
+  suggestion,
+  loading,
+  adopting,
+  error,
+  conflictWarning,
+  adoptSuccess,
+  onClose,
+  onApply,
+  onRefresh,
+}: {
+  sprintName: string;
+  suggestion: ScheduleSuggestion | null;
+  loading: boolean;
+  adopting: boolean;
+  error: string;
+  conflictWarning: boolean;
+  adoptSuccess: boolean;
+  onClose: () => void;
+  onApply: () => void;
+  onRefresh: () => void;
+}) {
+  const assignments = suggestion?.suggestion.assignments || suggestion?.suggestion.items || [];
+  const versions = suggestion?.suggestion.candidate_versions || {};
+  const risks = suggestion?.suggestion.risks || [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" data-testid="schedule-suggestion-drawer">
+      <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+              <Bot className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-gray-900">AI 排期建议</h2>
+              <p className="text-xs text-gray-500">目标迭代：{sprintName}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          {loading ? (
+            <div className="flex min-h-[300px] flex-col items-center justify-center gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+              <p className="text-sm text-gray-500">正在生成基于事项版本与人机团队的排期方案...</p>
+            </div>
+          ) : (
+            <>
+              {error && (
+                <div className={`rounded-xl p-4 text-sm ${conflictWarning ? 'bg-amber-50 text-amber-900 border border-amber-200' : 'bg-red-50 text-red-700'}`}>
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className={`h-5 w-5 shrink-0 ${conflictWarning ? 'text-amber-600' : 'text-red-500'}`} />
+                    <div className="flex-1">
+                      <div className="font-medium">{conflictWarning ? '事项版本冲突' : '处理失败'}</div>
+                      <p className="mt-1 text-xs">{error}</p>
+                      {conflictWarning && (
+                        <button
+                          onClick={onRefresh}
+                          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          刷新并重新获取建议
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {adoptSuccess && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" data-testid="adopt-success-banner">
+                  <div className="flex items-center gap-2 font-medium">
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                    排期方案已成功原子采纳并生效！
+                  </div>
+                  <p className="mt-1 text-xs text-emerald-700">相关迭代条目已写入，事项负责人不受指派影响。</p>
+                </div>
+              )}
+
+              {risks.length > 0 && (
+                <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500">排期风险与负载提示</h4>
+                  <ul className="mt-2 space-y-1 text-xs text-gray-600">
+                    {risks.map((risk, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <span className="text-amber-500">•</span>
+                        <span>{risk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-gray-800">
+                    建议排期条目 ({assignments.length})
+                  </h3>
+                  <button
+                    onClick={onRefresh}
+                    disabled={loading || adopting}
+                    className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    重新生成
+                  </button>
+                </div>
+
+                {assignments.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-400">
+                    暂无可建议排期的事项
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {assignments.map((item, idx) => {
+                      const rev = versions[item.item_id];
+                      const isAgent = item.assignee_kind === 'agent';
+                      return (
+                        <div
+                          key={item.item_id || idx}
+                          className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+                          data-testid={`suggested-item-${item.item_id}`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                                  {item.item_type || 'task'}
+                                </span>
+                                {rev !== undefined && (
+                                  <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">
+                                    v{rev}
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="mt-1 text-sm font-medium text-gray-900">{item.title}</h4>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {isAgent ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-1 text-xs font-medium text-purple-700 border border-purple-200">
+                                  <Cpu className="h-3 w-3" /> Agent
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-200">
+                                  <User className="h-3 w-3" /> Human
+                                </span>
+                              )}
+                              <span className="text-xs font-medium text-gray-700">
+                                {item.assignee_name || (item.assignee_id ? '已指定' : '未分配')}
+                              </span>
+                            </div>
+                          </div>
+
+                          {item.reason && (
+                            <p className="mt-2 text-xs text-gray-500">{item.reason}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="border-t border-gray-100 bg-gray-50 px-6 py-4 flex items-center justify-between">
+          <button
+            onClick={onClose}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            取消
+          </button>
+          <button
+            onClick={onApply}
+            disabled={loading || adopting || assignments.length === 0 || conflictWarning || adoptSuccess}
+            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {adopting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            原子采纳排期
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -187,15 +570,12 @@ function SprintListItem({ sprint, isSelected, onSelect }: { sprint: Sprint; isSe
 
         <div className="flex items-center gap-2 mb-3">
           <Target className="w-4 h-4 text-gray-400" />
-          <p className="text-sm text-gray-500">{sprint.goal}</p>
+          <p className="text-xs text-gray-500 line-clamp-1">{sprint.goal || '暂无目标'}</p>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-500 rounded-full transition-all"
-              style={{ width: `${progress.percent}%` }}
-            />
+          <div className="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden">
+            <div className="bg-indigo-500 h-full rounded-full transition-all" style={{ width: `${progress.percent}%` }} />
           </div>
           <span className="text-xs text-gray-400">{progress.done}/{progress.total}</span>
         </div>
@@ -298,34 +678,70 @@ function CreateSprintModal({ newSprint, setNewSprint, onClose, onSubmit }: {
   onSubmit: (e: FormEvent) => void;
 }) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
-        <div className="flex items-center justify-between mb-5">
-          <h3 className="text-lg font-semibold text-gray-800">新建迭代</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-bold text-gray-800">新建迭代</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+            <X className="w-5 h-5" />
+          </button>
         </div>
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">迭代名称</label>
-            <input type="text" value={newSprint.name} onChange={(e) => setNewSprint({ ...newSprint, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" placeholder="如: Sprint 4" required />
+            <label className="block text-sm font-medium text-gray-700 mb-1">迭代名称 *</label>
+            <input
+              type="text"
+              required
+              value={newSprint.name}
+              onChange={(e) => setNewSprint({ ...newSprint, name: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+              placeholder="例如: Sprint 4 - 性能优化"
+            />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">开始日期</label>
-              <input type="date" value={newSprint.start_date} onChange={(e) => setNewSprint({ ...newSprint, start_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+              <input
+                type="date"
+                value={newSprint.start_date}
+                onChange={(e) => setNewSprint({ ...newSprint, start_date: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+              />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">结束日期</label>
-              <input type="date" value={newSprint.end_date} onChange={(e) => setNewSprint({ ...newSprint, end_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm" required />
+              <input
+                type="date"
+                value={newSprint.end_date}
+                onChange={(e) => setNewSprint({ ...newSprint, end_date: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+              />
             </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">迭代目标</label>
-            <textarea value={newSprint.goal} onChange={(e) => setNewSprint({ ...newSprint, goal: e.target.value })} rows={3} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" placeholder="本迭代要达成的目标" />
+            <textarea
+              value={newSprint.goal}
+              onChange={(e) => setNewSprint({ ...newSprint, goal: e.target.value })}
+              rows={3}
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-indigo-500 resize-none"
+              placeholder="简述本次迭代的主要目标..."
+            />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-            <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">创建</button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700"
+            >
+              创建
+            </button>
           </div>
         </form>
       </div>

@@ -220,6 +220,38 @@ async def add_sprint_item(
     return project_sprint_item_response(item)
 
 
+@router.get(
+    "/{sprint_id}/schedule-suggestions/{suggestion_id}",
+    response_model=dict,
+)
+async def get_schedule_suggestion_endpoint(
+    sprint_id: uuid.UUID,
+    suggestion_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取指定的 AI 排期建议详情（D13）。"""
+    from app.ai.schedule_drafts import get_schedule_suggestion
+
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.view,
+    )
+    row = await get_schedule_suggestion(
+        db, WorkItemPrincipal.from_request(current_user), suggestion_id
+    )
+    if row.sprint_id is not None and row.sprint_id != sprint_id:
+        raise HTTPException(status_code=404, detail="建议不属于该迭代")
+    return {
+        "id": str(row.id),
+        "project_id": str(row.project_id),
+        "sprint_id": str(row.sprint_id) if row.sprint_id else None,
+        "suggestion": row.suggestion,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
 @router.post(
     "/{sprint_id}/schedule-suggestions/{suggestion_id}/apply",
     response_model=dict,

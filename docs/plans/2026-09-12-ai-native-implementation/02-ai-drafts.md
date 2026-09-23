@@ -164,13 +164,13 @@
 
 ### D13 在计划页面审阅和采纳排期
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D12](02-ai-drafts.md#D12)。
 - **修改范围：** frontend/src/pages/Sprints.tsx；frontend/src/api/client.ts；Sprints 页面测试（新）。
 - **实施内容：** 提供建议预览、编辑执行者、风险解释、采纳与拒绝；发送输入版本；显示 human/agent 类型。
 - **验收条件：** 采纳前迭代列表不变化；失败不显示已排期；过期建议能够刷新；修改后采纳进入 modified 统计。
 - **原子提交与兼容边界：** 沿用人工排期流程；不引入新独立排期页面。
-- **验证：** `FE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `FE`；`npx vitest run src/__tests__/pages/Sprints.test.tsx`（3 项测试全部通过，覆盖 Human/Agent 身份标记与版本展示、原子采纳生效及 409 版本冲突友好拦截）。
 - **建议提交：** `feat(sprints): review and adopt AI schedule suggestions`。
 
 <a id="D14"></a>

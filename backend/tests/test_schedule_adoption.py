@@ -313,3 +313,34 @@ async def test_reviewer_change_via_endpoint_audited(db_session, app_client, seed
         )
     ).scalar_one()
     assert entry.user_id == seed_user.id
+
+
+@pytest.mark.asyncio
+async def test_get_schedule_suggestion_endpoint(db_session, app_client, seed_user, seed_project):
+    """D13: Retrieve schedule suggestion endpoint."""
+    from app.models.sprint import Sprint as _Sprint
+    from app.models.ai_schedule import AIScheduleSuggestion
+
+    sprint = _Sprint(project_id=seed_project.id, name="S-Sug", goal=None)
+    db_session.add(sprint)
+    await db_session.flush()
+
+    suggestion = AIScheduleSuggestion(
+        project_id=seed_project.id,
+        sprint_id=sprint.id,
+        suggested_by=seed_user.id,
+        suggestion={"items": []},
+    )
+    db_session.add(suggestion)
+    await db_session.commit()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://test"
+    ) as c:
+        r = await c.get(f"/api/v1/sprints/{sprint.id}/schedule-suggestions/{suggestion.id}")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["id"] == str(suggestion.id)
+        assert data["project_id"] == str(seed_project.id)
+        assert data["sprint_id"] == str(sprint.id)
+
