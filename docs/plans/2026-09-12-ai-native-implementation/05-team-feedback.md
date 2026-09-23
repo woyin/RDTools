@@ -47,13 +47,13 @@
 
 ### T04 保存人机容量与执行限制配置
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T01](05-team-feedback.md#T01)、[T02](05-team-feedback.md#T02)。
 - **修改范围：** backend/app/models/executor_capacity.py（新）；sprints/capacity.py（新）；schemas/router；Alembic 新迁移。
 - **实施内容：** 按项目/迭代保存人的可用时间、评审槽位以及 agent 并发、能力标签和运行预算；区分单位与生效窗口；规则修改有版本。
 - **验收条件：** 不能用 agent token 预算当人的工时；负数/跨项目配置拒绝；默认无配置时展示未知，不自动推断无限容量。
 - **原子提交与兼容边界：** 不改变现有 story_points 统计；参数暂由人设置。
-- **验证：** `BE` + `M` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `M` + `API`；`uv run pytest tests/test_capacity.py`（4 项测试全部通过，Alembic 迁移成功生成，验证人类工时/槽位配置、Agent 并发/Token 预算配置与跨成员类型冲突拦截）。
 - **建议提交：** `feat(planning): model human and agent capacity separately`。
 
 <a id="T05"></a>

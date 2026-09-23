@@ -22,6 +22,14 @@ from app.sprints.schemas import (
     SprintResponse,
     SprintUpdate,
 )
+from app.sprints.capacity_schemas import (
+    ExecutorCapacityBase,
+    ExecutorCapacityResponse,
+)
+from app.sprints.capacity import (
+    list_executor_capacities,
+    upsert_executor_capacity,
+)
 
 router = APIRouter(prefix="/sprints", tags=["迭代管理"])
 
@@ -272,6 +280,35 @@ async def apply_schedule_suggestion_endpoint(
         suggestion_id,
         {**request, "sprint_id": str(sprint_id)},
     )
+
+
+# --- Capacity endpoints (T04) ---
+
+
+@router.get("/projects/{project_id}/capacities", response_model=list[ExecutorCapacityResponse])
+async def list_capacities_endpoint(
+    project_id: uuid.UUID,
+    sprint_id: uuid.UUID | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.sprints, PermissionAction.view
+    )
+    return await list_executor_capacities(db, project_id, sprint_id=sprint_id)
+
+
+@router.put("/projects/{project_id}/capacities", response_model=ExecutorCapacityResponse)
+async def upsert_capacity_endpoint(
+    project_id: uuid.UUID,
+    data: ExecutorCapacityBase,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.sprints, PermissionAction.edit
+    )
+    return await upsert_executor_capacity(db, project_id, data)
 
 
 @router.get("/{sprint_id}/items", response_model=list[SprintItemResponse])

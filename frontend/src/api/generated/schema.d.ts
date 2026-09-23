@@ -4450,6 +4450,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sprints/projects/{project_id}/capacities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Capacities Endpoint */
+        get: operations["list_capacities_endpoint_api_v1_sprints_projects__project_id__capacities_get"];
+        /** Upsert Capacity Endpoint */
+        put: operations["upsert_capacity_endpoint_api_v1_sprints_projects__project_id__capacities_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sprints/projects/{project_id}/velocity": {
         parameters: {
             query?: never;
@@ -7298,6 +7316,11 @@ export interface components {
             /** Total Rows */
             total_rows: number;
         };
+        /**
+         * CapacityKind
+         * @enum {string}
+         */
+        CapacityKind: "human" | "agent";
         /** ClarifyRequest */
         ClarifyRequest: {
             /** Requirement Text */
@@ -8339,6 +8362,71 @@ export interface components {
             work_item?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** ExecutorCapacityBase */
+        ExecutorCapacityBase: {
+            /** Available Hours Per Day */
+            available_hours_per_day?: number | null;
+            /** @default human */
+            capacity_kind: components["schemas"]["CapacityKind"];
+            /** Max Concurrency */
+            max_concurrency?: number | null;
+            /** Max Review Slots */
+            max_review_slots?: number | null;
+            /** Sprint Id */
+            sprint_id?: string | null;
+            /** Timeout Seconds Budget */
+            timeout_seconds_budget?: number | null;
+            /** Token Budget */
+            token_budget?: number | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** ExecutorCapacityResponse */
+        ExecutorCapacityResponse: {
+            /** Available Hours Per Day */
+            available_hours_per_day?: number | null;
+            capacity_kind: components["schemas"]["CapacityKind"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
+            /** Max Review Slots */
+            max_review_slots?: number | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Revision */
+            revision: number;
+            /** Sprint Id */
+            sprint_id?: string | null;
+            /** Timeout Seconds Budget */
+            timeout_seconds_budget?: number | null;
+            /** Token Budget */
+            token_budget?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /** ExplainResultsRequest */
         ExplainResultsRequest: {
@@ -23611,6 +23699,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SprintResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_capacities_endpoint_api_v1_sprints_projects__project_id__capacities_get: {
+        parameters: {
+            query?: {
+                sprint_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutorCapacityResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_capacity_endpoint_api_v1_sprints_projects__project_id__capacities_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutorCapacityBase"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutorCapacityResponse"];
                 };
             };
             /** @description Validation Error */

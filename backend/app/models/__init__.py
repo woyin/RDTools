@@ -16,6 +16,7 @@ from app.models.agent_run import ReviewRecord, AgentRunStatus
 from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunEvent, CodingAgentRunStatus
 from app.models.audit_log import AuditLog
 from app.models.approval import ApprovalEntityType, ApprovalRequest, ApprovalStatus
+from app.models.executor_capacity import CapacityKind as CapacityKind, ExecutorCapacity as ExecutorCapacity
 from app.models.automation import (
     AutomationAction,
     AutomationRule,
