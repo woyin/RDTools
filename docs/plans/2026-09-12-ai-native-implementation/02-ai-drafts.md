@@ -190,13 +190,13 @@
 
 ### D15 采纳保存的 SDLC 版本
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D14](02-ai-drafts.md#D14)、[A06](01-foundation.md#A06)。
 - **修改范围：** backend/app/ai_sdlc/service.py、router.py；相关 SDLC 事务测试。
 - **实施内容：** 实现按 draft_id/revision 采纳；依赖校验、父子顺序及正式 WorkItem/Requirement/TestCase 写入在一个事务完成；复用事项创建和统一草稿回执。
 - **验收条件：** 正式记录与已编辑草稿一致；任何一条失败均无正式记录/台账残留；重试同键返回原 ID；不再按 raw_text 重建被审阅版本。
 - **原子提交与兼容边界：** 旧 apply 暂保留兼容路径，明确待 D18 退役；新路径与旧路径名称分开。
-- **验证：** `BE` + `PG` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `PG` + `API`；`uv run pytest tests/test_ai_sdlc_orchestrator.py`（15 项测试全部通过，验证原子事务写入、拓扑父子关联、统一草稿回执与幂等重放）。
 - **建议提交：** `feat(sdlc): adopt the exact reviewed plan revision`。
 
 <a id="D16"></a>

@@ -131,3 +131,19 @@ class SDLCPersistentDraftResponse(BaseModel):
     created_at: str | None = None
     updated_at: str | None = None
 
+
+# ---------------------------------------------------------------------------
+# D15: Adoption schemas
+# ---------------------------------------------------------------------------
+
+
+class SDLCDraftAdoptResponse(BaseModel):
+    draft_id: uuid.UUID
+    receipt_id: uuid.UUID | None = None
+    replayed: bool = False
+    decision: str = "accepted"
+    created_work_item_ids: list[uuid.UUID] = []
+    created_requirement_ids: list[uuid.UUID] = []
+    created_test_case_ids: list[uuid.UUID] = []
+
+

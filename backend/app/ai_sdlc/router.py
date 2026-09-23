@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai_sdlc.schemas import (
     AISDLCPlanResponse,
     AISDLCRequest,
+    SDLCDraftAdoptResponse,
     SDLCPersistentDraftCreate,
     SDLCPersistentDraftResponse,
     SDLCPersistentDraftUpdate,
 )
 from app.ai_sdlc.service import (
+    adopt_persistent_sdlc_draft,
     apply_sdlc_plan,
     build_sdlc_plan,
     create_persistent_sdlc_draft,
@@ -21,6 +23,7 @@ from app.ai_sdlc.service import (
     list_persistent_sdlc_drafts,
     update_persistent_sdlc_draft,
 )
+from app.ai.drafts.schemas import AIDraftDecisionRequest
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
@@ -99,6 +102,52 @@ async def list_sdlc_drafts_endpoint(
     principal = WorkItemPrincipal.from_request(current_user)
     drafts = await list_persistent_sdlc_drafts(db, principal, project_id=project_id)
     return [format_sdlc_draft_response(d) for d in drafts]
+
+
+@router.post(
+    "/drafts/{draft_id}/adopt",
+    response_model=SDLCDraftAdoptResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def adopt_sdlc_draft_endpoint(
+    draft_id: uuid.UUID,
+    body: AIDraftDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    principal = WorkItemPrincipal.from_request(current_user)
+    result = await adopt_persistent_sdlc_draft(db, principal, draft_id, body)
+
+    created_raw = result.get("created", [])
+    created_wi_ids: list[uuid.UUID] = []
+    created_req_ids: list[uuid.UUID] = []
+    created_tc_ids: list[uuid.UUID] = []
+
+    for item in created_raw:
+        if isinstance(item, dict):
+            kind = item.get("kind")
+            raw_id = item.get("id")
+            if raw_id:
+                uid = uuid.UUID(str(raw_id))
+                if kind == "work_item":
+                    created_wi_ids.append(uid)
+                elif kind == "requirement":
+                    created_req_ids.append(uid)
+                elif kind == "test_case":
+                    created_tc_ids.append(uid)
+        elif isinstance(item, (str, uuid.UUID)):
+            uid = uuid.UUID(str(item))
+            created_req_ids.append(uid)
+
+    return SDLCDraftAdoptResponse(
+        draft_id=draft_id,
+        receipt_id=result.get("receipt_id"),
+        replayed=bool(result.get("replayed")),
+        decision=body.decision,
+        created_work_item_ids=created_wi_ids,
+        created_requirement_ids=created_req_ids,
+        created_test_case_ids=created_tc_ids,
+    )
 
 
 @router.post("/apply", response_model=AISDLCPlanResponse, status_code=status.HTTP_201_CREATED)

@@ -166,6 +166,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-sdlc/drafts/{draft_id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt Sdlc Draft Endpoint */
+        post: operations["adopt_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts__draft_id__adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai-sdlc/preview": {
         parameters: {
             query?: never;
@@ -6055,6 +6072,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIDraftDecisionRequest */
+        AIDraftDecisionRequest: {
+            /** Decision */
+            decision: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Note */
+            note?: string | null;
+            /** Operation Id */
+            operation_id?: string | null;
+        };
         /** AIDraftResponse */
         AIDraftResponse: {
             /**
@@ -10510,6 +10538,41 @@ export interface components {
             /** Allowed */
             allowed: boolean;
         };
+        /** SDLCDraftAdoptResponse */
+        SDLCDraftAdoptResponse: {
+            /**
+             * Created Requirement Ids
+             * @default []
+             */
+            created_requirement_ids: string[];
+            /**
+             * Created Test Case Ids
+             * @default []
+             */
+            created_test_case_ids: string[];
+            /**
+             * Created Work Item Ids
+             * @default []
+             */
+            created_work_item_ids: string[];
+            /**
+             * Decision
+             * @default accepted
+             */
+            decision: string;
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /** Receipt Id */
+            receipt_id?: string | null;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+        };
         /** SDLCPersistentDraftCreate */
         SDLCPersistentDraftCreate: {
             /**
@@ -13480,6 +13543,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SDLCPersistentDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts__draft_id__adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIDraftDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SDLCDraftAdoptResponse"];
                 };
             };
             /** @description Validation Error */

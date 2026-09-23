@@ -339,3 +339,218 @@ async def test_update_sdlc_draft_rejects_invalid_types(app_client, seed_project)
         assert update_res.status_code == 422
         assert "无效的需求类型" in update_res.json()["detail"]
 
+
+# ---------------------------------------------------------------------------
+# D15: Adoption tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_adopt_persistent_sdlc_draft_success(db_session, app_client, seed_project):
+    """D15: Accept persistent SDLC draft creates WorkItems, Requirements and TestCases atomically."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "提升研发团队发布成功率，减少线上缺陷",
+            },
+        )
+        assert create_res.status_code == 201
+        draft = create_res.json()
+        draft_id = draft["draft_id"]
+
+        adopt_res = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "accept",
+                "expected_revision": 1,
+                "note": "经评审同意采纳",
+            },
+        )
+        assert adopt_res.status_code == 200
+        adopted = adopt_res.json()
+        assert adopted["draft_id"] == draft_id
+        assert adopted["receipt_id"] is not None
+        assert adopted["replayed"] is False
+        assert len(adopted["created_requirement_ids"]) == 4
+        assert len(adopted["created_work_item_ids"]) == 4
+        assert len(adopted["created_test_case_ids"]) >= 2
+
+    # Verify DB state
+    from app.models.ai_draft import AIDraft, AIDraftStatus
+    from app.models.draft_adoption import DraftAdoption
+
+    draft_row = await db_session.get(AIDraft, draft_id)
+    assert draft_row is not None
+    assert draft_row.status == AIDraftStatus.accepted.value
+    assert draft_row.revision == 2
+
+    receipt_result = await db_session.execute(
+        select(DraftAdoption).where(DraftAdoption.draft_id == draft_id)
+    )
+    receipt = receipt_result.scalar_one_or_none()
+    assert receipt is not None
+    assert receipt.decision is True
+
+    # Check Requirements hierarchy
+    reqs_res = await db_session.execute(
+        select(Requirement).where(Requirement.project_id == seed_project.id).order_by(Requirement.sort_order)
+    )
+    reqs = list(reqs_res.scalars().all())
+    assert len(reqs) == 4
+    assert reqs[1].parent_id == reqs[0].id
+    assert reqs[2].parent_id == reqs[1].id
+    assert reqs[3].parent_id == reqs[0].id
+
+    # Check WorkItems
+    wis_res = await db_session.execute(
+        select(WorkItem).where(WorkItem.project_id == seed_project.id)
+    )
+    wis = list(wis_res.scalars().all())
+    assert len(wis) == 4
+    for wi in wis:
+        assert wi.source_summary == "ai_sdlc_draft"
+
+    # Check TestCases linked
+    tcs_res = await db_session.execute(
+        select(test_case_models.TestCase).where(test_case_models.TestCase.project_id == seed_project.id)
+    )
+    tcs = list(tcs_res.scalars().all())
+    assert len(tcs) >= 2
+    for tc in tcs:
+        assert tc.ai_generated is True
+        assert tc.requirement_id == reqs[2].id
+
+
+@pytest.mark.asyncio
+async def test_adopt_persistent_sdlc_draft_reject(db_session, app_client, seed_project):
+    """D15: Rejecting SDLC draft marks it rejected and creates 0 formal records."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "过时的临时需求",
+            },
+        )
+        draft_id = create_res.json()["draft_id"]
+
+        adopt_res = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "reject",
+                "expected_revision": 1,
+                "note": "业务方向调整，不予采纳",
+            },
+        )
+        assert adopt_res.status_code == 200
+
+    from app.models.ai_draft import AIDraft, AIDraftStatus
+    draft_row = await db_session.get(AIDraft, draft_id)
+    assert draft_row is not None
+    assert draft_row.status == AIDraftStatus.rejected.value
+
+
+@pytest.mark.asyncio
+async def test_adopt_persistent_sdlc_draft_idempotent_replay(app_client, seed_project):
+    """D15: Same operation_id returns replayed receipt with same IDs."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "支付网关重试幂等性方案",
+            },
+        )
+        draft_id = create_res.json()["draft_id"]
+
+        op_id = "op-sdlc-replay-1"
+        res1 = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "accept",
+                "expected_revision": 1,
+                "operation_id": op_id,
+            },
+        )
+        assert res1.status_code == 200
+        data1 = res1.json()
+        assert data1["replayed"] is False
+
+        # Replay identical request
+        res2 = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "accept",
+                "expected_revision": 1,
+                "operation_id": op_id,
+            },
+        )
+        assert res2.status_code == 200
+        data2 = res2.json()
+        assert data2["replayed"] is True
+        assert data2["receipt_id"] == data1["receipt_id"]
+
+
+@pytest.mark.asyncio
+async def test_adopt_persistent_sdlc_draft_replay_conflict_with_different_hash(app_client, seed_project):
+    """D15: Replaying same operation_id with different payload returns 409 Conflict."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "会员积分体系改造",
+            },
+        )
+        draft_id = create_res.json()["draft_id"]
+
+        op_id = "op-sdlc-conflict-1"
+        res1 = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "accept",
+                "expected_revision": 1,
+                "operation_id": op_id,
+                "note": "最初备注",
+            },
+        )
+        assert res1.status_code == 200
+
+        res2 = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "accept",
+                "expected_revision": 1,
+                "operation_id": op_id,
+                "note": "修改后的冲突备注",
+            },
+        )
+        assert res2.status_code == 409
+        assert "操作 ID 已被其他请求使用" in res2.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_adopt_persistent_sdlc_draft_rejects_stale_revision(app_client, seed_project):
+    """D15: Stale expected revision returns 409 Conflict."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "订单自动取消机制",
+            },
+        )
+        draft_id = create_res.json()["draft_id"]
+
+        adopt_res = await c.post(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+            json={
+                "decision": "accept",
+                "expected_revision": 99,  # Stale
+            },
+        )
+        assert adopt_res.status_code == 409
+
+

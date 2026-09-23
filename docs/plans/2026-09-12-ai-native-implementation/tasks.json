@@ -760,7 +760,7 @@
     {
       "id": "D15",
       "title": "采纳保存的 SDLC 版本",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D14",
         "A06"

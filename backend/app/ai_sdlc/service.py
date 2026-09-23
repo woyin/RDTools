@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +26,8 @@ from app.ai_sdlc.schemas import (
     VALID_REQUIREMENT_TYPES,
     VALID_TEST_CASE_TYPES,
 )
-from app.ai.drafts.schemas import AIDraftCreate
+from app.ai.drafts.adoption import decide_draft
+from app.ai.drafts.schemas import AIDraftCreate, AIDraftDecisionRequest
 from app.core.permissions import ensure_project_permission
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
 from app.models.permission import PermissionAction, PermissionResource
@@ -33,8 +35,10 @@ from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.test_case import TestCase
 from app.models.user import User
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemPriority, WorkItemStatus, WorkItemType
 from app.work_items.access import WorkItemPrincipal
+from app.work_items.commands import create_work_item as create_work_item_command
+from app.work_items.schemas import WorkItemCreate
 
 
 def _first_clause(text: str) -> str:
@@ -543,4 +547,164 @@ async def list_persistent_sdlc_drafts(
 
     result = await db.execute(stmt)
     return list(result.scalars().all())
+
+
+# ---------------------------------------------------------------------------
+# D15: Adoption Implementation
+# ---------------------------------------------------------------------------
+
+
+def _tags_for_dict(req: dict) -> str:
+    return ", ".join([
+        f"value:{req.get('value_outcome', '')}",
+        f"metric:{req.get('value_metric', '')}",
+        f"persona:{req.get('stakeholder', '')}",
+        f"requirement_type:{req.get('type', '')}",
+    ])
+
+
+async def _write_formal_sdlc_records(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+) -> list[dict[str, Any]]:
+    payload = draft.payload or {}
+    requirements: list[dict] = payload.get("requirements", [])
+    test_cases: list[dict] = payload.get("test_cases", [])
+
+    validate_sdlc_draft_graph(requirements, test_cases)
+
+    # Topological creation: parents before children
+    remaining = list(enumerate(requirements))
+    item_to_entities: dict[str, tuple[WorkItem, Requirement]] = {}
+    created_work_items: list[WorkItem] = []
+    created_requirements: list[Requirement] = []
+
+    while remaining:
+        progress = False
+        next_remaining = []
+        for index, req in remaining:
+            parent_item_id = req.get("parent_item_id")
+            if parent_item_id is not None and parent_item_id not in item_to_entities:
+                next_remaining.append((index, req))
+                continue
+
+            parent_req_id = item_to_entities[parent_item_id][1].id if parent_item_id else None
+            parent_wi_id = item_to_entities[parent_item_id][0].id if parent_item_id else None
+
+            prio = req.get("priority", "medium")
+            try:
+                wi_prio = WorkItemPriority(prio)
+            except ValueError:
+                wi_prio = WorkItemPriority.medium
+
+            wi_create = WorkItemCreate(
+                title=req["title"],
+                description=req.get("description"),
+                type=WorkItemType.requirement,
+                status=WorkItemStatus.needs_triage,
+                priority=wi_prio,
+                project_id=draft.project_id,
+                parent_id=parent_wi_id,
+                acceptance_criteria=req.get("acceptance_criteria"),
+                tags=_tags_for_dict(req),
+                source_summary="ai_sdlc_draft",
+            )
+            work_item = await create_work_item_command(
+                db, principal, wi_create, entrypoint="ai_sdlc_adoption"
+            )
+
+            requirement = Requirement(
+                project_id=draft.project_id,
+                parent_id=parent_req_id,
+                work_item_id=work_item.id,
+                title=req["title"],
+                description=req.get("description", ""),
+                type=req["type"],
+                priority=req.get("priority", "medium"),
+                reporter_id=principal.user.id,
+                acceptance_criteria=req.get("acceptance_criteria"),
+                business_value=req.get("business_value"),
+                value_outcome=req.get("value_outcome"),
+                value_metric=req.get("value_metric"),
+                stakeholder=req.get("stakeholder"),
+                sort_order=index,
+            )
+            db.add(requirement)
+            await db.flush()
+            await db.refresh(requirement)
+
+            item_to_entities[req["item_id"]] = (work_item, requirement)
+            created_work_items.append(work_item)
+            created_requirements.append(requirement)
+            progress = True
+
+        if not progress and next_remaining:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=422, detail="需求层级无法按拓扑序构建")
+        remaining = next_remaining
+
+    created_test_cases: list[TestCase] = []
+    for tc in test_cases:
+        req_ref = tc["requirement_item_id"]
+        target_wi, target_req = item_to_entities[req_ref]
+        test_case = TestCase(
+            project_id=draft.project_id,
+            requirement_id=target_req.id,
+            work_item_id=target_wi.id,
+            title=tc["title"],
+            description=tc.get("description", ""),
+            steps=tc.get("steps", ""),
+            expected_result=tc.get("expected_result", ""),
+            priority=tc.get("priority", "medium"),
+            type=tc.get("type", "functional"),
+            ai_generated=True,
+        )
+        db.add(test_case)
+        await db.flush()
+        await db.refresh(test_case)
+        created_test_cases.append(test_case)
+
+    records: list[dict[str, Any]] = []
+    for wi in created_work_items:
+        records.append({"kind": "work_item", "id": str(wi.id)})
+    for req in created_requirements:
+        records.append({"kind": "requirement", "id": str(req.id)})
+    for tc in created_test_cases:
+        records.append({"kind": "test_case", "id": str(tc.id)})
+    return records
+
+
+async def adopt_persistent_sdlc_draft(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft_id: uuid.UUID,
+    request: AIDraftDecisionRequest,
+) -> dict[str, Any]:
+    """Adopt or reject a persistent SDLC draft (D15)."""
+    from fastapi import HTTPException
+
+    draft = await db.get(AIDraft, draft_id)
+    if draft is None or draft.kind != AIDraftKind.sdlc.value:
+        raise HTTPException(status_code=404, detail="SDLC 草稿不存在")
+
+    if request.decision == "accept":
+        await ensure_project_permission(
+            db, principal.user, draft.project_id, PermissionResource.requirements, PermissionAction.create
+        )
+        await ensure_project_permission(
+            db, principal.user, draft.project_id, PermissionResource.work_items, PermissionAction.create
+        )
+
+    async def _formal_writer(db_sess, princ, d, req):
+        return await _write_formal_sdlc_records(db_sess, princ, d)
+
+    result = await decide_draft(
+        db,
+        principal,
+        draft_id,
+        request,
+        formal_writer=_formal_writer,
+    )
+    return result
 
