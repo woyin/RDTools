@@ -1,8 +1,9 @@
 """Test run router: runs, results, defect back-link, AI summary draft."""
 
 import uuid
+from pydantic import BaseModel, Field
 
-from fastapi import HTTPException, APIRouter, Body, Depends, status
+from fastapi import HTTPException, APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService, get_ai_service
@@ -219,7 +220,7 @@ async def summarize_test_run(
     service: TestRunService = Depends(get_test_run_service),
     ai_service: AIService = Depends(get_ai_service),
 ):
-    """Generate a quality summary as an AI Draft.
+    """Generate a quality summary as a persisted AI Draft (D17).
 
     The summary is NOT written to the run; adopt it via
     POST /{run_id}/summary/adopt after human review.
@@ -232,14 +233,26 @@ async def summarize_test_run(
         PermissionResource.testing,
         PermissionAction.view,
     )
-    summary = await service.draft_summary(run_id, request, ai_service)
-    return {"run_id": run_id, "summary": summary, "adopted": False}
+    result = await service.draft_summary(run_id, request, ai_service, current_user=current_user)
+    return {
+        "run_id": run_id,
+        "summary": result["summary"],
+        "draft_id": result["draft_id"],
+        "revision": result["revision"],
+        "adopted": False,
+    }
+
+
+class AdoptSummaryRequest(BaseModel):
+    summary: str = Field(min_length=1)
+    draft_id: uuid.UUID | None = None
+    expected_revision: int | None = None
 
 
 @router.post("/{run_id}/summary/adopt", response_model=TestRunResponse)
 async def adopt_test_run_summary(
     run_id: uuid.UUID,
-    summary: str = Body(..., embed=True, min_length=1),
+    body: AdoptSummaryRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     service: TestRunService = Depends(get_test_run_service),
@@ -252,4 +265,10 @@ async def adopt_test_run_summary(
         PermissionResource.testing,
         PermissionAction.edit,
     )
-    return await service.adopt_summary(run_id, summary)
+    return await service.adopt_summary(
+        run_id,
+        body.summary,
+        draft_id=body.draft_id,
+        expected_revision=body.expected_revision,
+        current_user=current_user,
+    )

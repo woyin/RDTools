@@ -19,6 +19,8 @@ _KIND_SCHEMAS: dict[AIDraftKind, list[str]] = {
     AIDraftKind.intake: ["title"],
     AIDraftKind.schedule: ["items"],
     AIDraftKind.sdlc: ["requirements"],
+    AIDraftKind.test_summary: ["summary"],
+    AIDraftKind.defect_analysis: ["analysis"],
 }
 
 

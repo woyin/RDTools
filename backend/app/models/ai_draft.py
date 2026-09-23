@@ -25,6 +25,8 @@ class AIDraftKind(str, enum.Enum):
     intake = "intake"
     schedule = "schedule"
     sdlc = "sdlc"
+    test_summary = "test_summary"
+    defect_analysis = "defect_analysis"
 
 
 class AIDraftStatus(str, enum.Enum):

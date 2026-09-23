@@ -797,7 +797,7 @@
     {
       "id": "D17",
       "title": "将测试总结保存为可审阅草稿",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D08",
         "A27"

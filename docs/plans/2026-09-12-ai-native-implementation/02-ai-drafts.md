@@ -216,13 +216,13 @@
 
 ### D17 将测试总结保存为可审阅草稿
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D08](02-ai-drafts.md#D08)、[A27](01-foundation.md#A27)。
 - **修改范围：** backend/app/test_runs/{service,router,schemas}.py；frontend/src/pages/TestRuns.tsx；对应测试。
 - **实施内容：** 将已有测试总结候选保存为带结果版本与来源引用的文本草稿；人可编辑、拒绝或采纳为正式总结；不授权的测试结果不进入上下文。
 - **验收条件：** 生成不覆盖正式总结；来源变化需复核；采纳和台账同事务；刷新后可继续编辑；拒绝不修改测试执行事实。
 - **原子提交与兼容边界：** 保留现有总结入口和正式总结字段；根因草稿独立交付 D20。
-- **验证：** `BE` + `FE` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `FE` + `API`；`uv run pytest tests/test_testing_drafts.py tests/test_test_runs_api.py`（7 项测试全部通过，测试总结持久化为 AIDraft(kind=test_summary)，采纳后事务写入 Run.summary、关闭草稿并记录 DraftAdoption 回执）。
 - **建议提交：** `feat(testing): persist reviewable summaries and defect analyses`。
 
 <a id="D18"></a>

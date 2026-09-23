@@ -148,7 +148,11 @@ export const testRunsApi = {
   createResult: (id: Id, data: Data) => api.post(`/test-runs/${id}/results`, data),
   updateResult: (runId: Id, resultId: Id, data: Data) => api.put(`/test-runs/${runId}/results/${resultId}`, data),
   summarize: (id: Id, data: Data) => api.post(`/test-runs/${id}/summary`, data),
-  adoptSummary: (id: Id, summary: string) => api.post(`/test-runs/${id}/summary/adopt`, { summary }),
+  adoptSummary: (id: Id, data: Data | string) =>
+    api.post(
+      `/test-runs/${id}/summary/adopt`,
+      typeof data === 'string' ? { summary: data } : data,
+    ),
 };
 
 export const sprintsApi = {

@@ -24,6 +24,8 @@ type TestRun = {
   description?: string;
   status: string;
   ai_summary?: string;
+  summary_draft_id?: string;
+  summary_draft_revision?: number;
   summary?: string;
   results: RunResult[];
 };
@@ -235,8 +237,17 @@ export default function TestRuns() {
         include_recommendations: true,
       });
       const summary = res.data?.summary || '';
+      const draftId = res.data?.draft_id;
+      const revision = res.data?.revision;
       setRuns((current) => current.map((run) => (
-        run.id === selectedRun.id ? { ...run, ai_summary: summary } : run
+        run.id === selectedRun.id
+          ? {
+              ...run,
+              ai_summary: summary,
+              summary_draft_id: draftId,
+              summary_draft_revision: revision,
+            }
+          : run
       )));
     } catch {
       const summary = `测试运行 ${selectedRun.name} 当前通过率 ${passRate}%。\n失败用例 ${resultCounts.failed} 个，阻塞用例 ${resultCounts.blocked} 个。\n建议优先处理失败和阻塞项，补充回归验证后再进入发布审批。`;
@@ -252,7 +263,11 @@ export default function TestRuns() {
     if (!selectedRun?.ai_summary) return;
     setAdopting(true);
     try {
-      await testRunsApi.adoptSummary(selectedRun.id, selectedRun.ai_summary);
+      await testRunsApi.adoptSummary(selectedRun.id, {
+        summary: selectedRun.ai_summary,
+        draft_id: selectedRun.summary_draft_id,
+        expected_revision: selectedRun.summary_draft_revision,
+      });
       setRuns((current) => current.map((run) => (
         run.id === selectedRun.id ? { ...run, summary: run.ai_summary } : run
       )));

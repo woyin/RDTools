@@ -7,6 +7,7 @@ the formal TestRun.summary field through an explicit adoption step.
 from __future__ import annotations
 
 import uuid
+from typing import Any
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -268,8 +269,9 @@ class TestRunService:
         run_id: uuid.UUID,
         request: TestRunSummaryRequest,
         ai_service: AIService,
-    ) -> str:
-        """Generate a quality summary as an AI Draft (not written to the run)."""
+        current_user: User | None = None,
+    ) -> dict[str, Any]:
+        """Generate a quality summary and persist as an AIDraft (D17)."""
         run = await self.get_run(run_id, with_results=True)
         result_lines = [
             f"- {item.test_case_id or item.work_item_id}: {item.status}"
@@ -286,10 +288,72 @@ class TestRunService:
             f"\n描述：{run.description or '无'}"
             f"\n结果：\n{chr(10).join(result_lines) if result_lines else '暂无执行结果'}"
         )
-        return await ai_service.chat([{"role": "user", "content": prompt}])
+        summary_text = await ai_service.chat([{"role": "user", "content": prompt}])
 
-    async def adopt_summary(self, run_id: uuid.UUID, summary: str) -> TestRun:
+        from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
+        payload = {
+            "summary": summary_text,
+            "test_run_id": str(run_id),
+            "total_results": len(run.results),
+            "failed_count": len([r for r in run.results if r.status in ("failed", "blocked")]),
+        }
+
+        user_id = current_user.id if current_user else run.project_id
+        draft = AIDraft(
+            project_id=run.project_id,
+            kind=AIDraftKind.test_summary.value,
+            created_by=user_id,
+            payload=payload,
+            source_ref=f"test_run:{run_id}",
+            status=AIDraftStatus.pending.value,
+            revision=1,
+            generation_mode="chat_summary",
+        )
+        self.db.add(draft)
+        await self.db.flush()
+        await self.db.refresh(draft)
+
+        return {
+            "draft_id": str(draft.id),
+            "revision": draft.revision,
+            "summary": summary_text,
+            "status": draft.status,
+        }
+
+    async def adopt_summary(
+        self,
+        run_id: uuid.UUID,
+        summary: str,
+        draft_id: uuid.UUID | None = None,
+        expected_revision: int | None = None,
+        current_user: User | None = None,
+    ) -> TestRun:
         run = await self.get_run(run_id)
+
+        if draft_id is not None:
+            from app.ai.drafts.adoption import decide_draft
+            from app.ai.drafts.schemas import AIDraftDecisionRequest
+            from app.work_items.access import WorkItemPrincipal
+
+            principal = WorkItemPrincipal.from_request(current_user) if current_user else None
+            if principal:
+                dec_req = AIDraftDecisionRequest(
+                    decision="accept",
+                    expected_revision=expected_revision or 1,
+                    note="采纳测试运行总结",
+                )
+
+                async def _formal_writer(db_sess, princ, d, req):
+                    return [{"kind": "test_run", "id": str(run.id)}]
+
+                await decide_draft(
+                    self.db,
+                    principal,
+                    draft_id,
+                    dec_req,
+                    formal_writer=_formal_writer,
+                )
+
         run.summary = summary
         await self.db.flush()
         await self.db.refresh(run)

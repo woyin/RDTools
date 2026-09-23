@@ -5032,7 +5032,7 @@ export interface paths {
         put?: never;
         /**
          * Summarize Test Run
-         * @description Generate a quality summary as an AI Draft.
+         * @description Generate a quality summary as a persisted AI Draft (D17).
          *
          *     The summary is NOT written to the run; adopt it via
          *     POST /{run_id}/summary/adopt after human review.
@@ -6378,6 +6378,15 @@ export interface components {
             is_active?: boolean | null;
             role?: components["schemas"]["UserRole"] | null;
         };
+        /** AdoptSummaryRequest */
+        AdoptSummaryRequest: {
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Summary */
+            summary: string;
+        };
         /** AgentDeactivateRequest */
         AgentDeactivateRequest: {
             /** Reason */
@@ -7010,11 +7019,6 @@ export interface components {
             show_lead_time?: boolean | null;
             /** Show Throughput */
             show_throughput?: boolean | null;
-        };
-        /** Body_adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post */
-        Body_adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post: {
-            /** Summary */
-            summary: string;
         };
         /** Body_csv_import_api_v1_import_export_csv_import_post */
         Body_csv_import_api_v1_import_export_csv_import_post: {
@@ -25264,7 +25268,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_adopt_test_run_summary_api_v1_test_runs__run_id__summary_adopt_post"];
+                "application/json": components["schemas"]["AdoptSummaryRequest"];
             };
         };
         responses: {
