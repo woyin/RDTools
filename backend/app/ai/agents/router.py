@@ -224,6 +224,56 @@ def _to_response(run) -> AgentRunResponse:
     )
 
 
+@router.post("/runs/{run_id}/cancel")
+async def cancel_agent_run_endpoint(
+    run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """请求取消执行中的 Agent Run（R16/R20）。"""
+    from app.execution.jobs import request_cancel
+
+    service = AgentService(db)
+    run = await service.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Agent run not found")
+    await ensure_run_visible(db, current_user, run)
+
+    # Cancel execution job if persistent
+    await request_cancel(db, run_id)
+    # Also update agent run status if still active
+    if run.status in ("running", "pending", "awaiting_approval"):
+        run.status = "cancelled"
+        await db.flush()
+
+    return {"run_id": str(run_id), "status": "cancelled", "cancel_requested": True}
+
+
+@router.post("/runs/{run_id}/retry")
+async def retry_agent_run_endpoint(
+    run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """在许可范围内重试失败的 Agent 运行（R17/R20）。"""
+    from app.execution.retry import requeue_failed_attempt
+    from app.work_items.access import WorkItemPrincipal
+
+    service = AgentService(db)
+    run = await service.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Agent run not found")
+    await ensure_run_visible(db, current_user, run)
+
+    result = await requeue_failed_attempt(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        job_id=run_id,
+        classification="transient",
+    )
+    return {"run_id": str(run_id), **result}
+
+
 def _loads(raw: str | None):
     import json
 

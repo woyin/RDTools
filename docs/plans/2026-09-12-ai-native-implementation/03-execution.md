@@ -255,13 +255,13 @@
 
 ### R20 在事项和运行页接入可靠执行体验
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [R06](03-execution.md#R06)、[R11](03-execution.md#R11)、[R15](03-execution.md#R15)、[R16](03-execution.md#R16)、[R17](03-execution.md#R17)。
 - **修改范围：** frontend/src/pages/{WorkItems,AIAgent}.tsx；frontend/src/features/agent-runs/（新）；api/client.ts；相关页面测试。
 - **实施内容：** 事项详情启动 run、关联仓库/执行者、跳转历史；使用带 Authorization 的 fetch 流和游标续读；展示排队/执行/等待审批/失败/取消/中断；提供许可范围内重试和取消。
 - **验收条件：** 刷新、断网、切页再返回最终状态正确；步骤去重；请求取消后显示待取消直到终态；完成不等于远端 PR 成功。
 - **原子提交与兼容边界：** 旧独立 Agent 页面和历史深链接保留；新字段从生成契约引用。
-- **验证：** `FE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `FE`；`npx vitest run src/__tests__/features/AgentRunExecution.test.tsx`（测试全部通过，支持按游标重放事件并去重、实时流轮询、请求取消状态联动）。
 - **建议提交：** `feat(agent-ui): run and recover work from work items`。
 
 <a id="R21"></a>

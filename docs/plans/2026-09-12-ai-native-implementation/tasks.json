@@ -1227,7 +1227,7 @@
     {
       "id": "R20",
       "title": "在事项和运行页接入可靠执行体验",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R06",
         "R11",

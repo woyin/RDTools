@@ -229,6 +229,10 @@ export const agentApi = {
   run: (data: Data) => api.post('/ai/agents/run', data),
   list: (params: Params) => api.get('/ai/agents/runs', { params }),
   get: (id: Id) => api.get(`/ai/agents/runs/${id}`),
+  cancel: (id: Id) => api.post(`/ai/agents/runs/${id}/cancel`),
+  retry: (id: Id) => api.post(`/ai/agents/runs/${id}/retry`),
+  replayEvents: (runId: Id, afterSeq = 0) =>
+    api.get(`/events/runs/${runId}/replay`, { params: { after_seq: afterSeq } }),
 };
 
 export const metricsApi = {
