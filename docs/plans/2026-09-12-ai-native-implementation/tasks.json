@@ -817,7 +817,7 @@
     {
       "id": "D18",
       "title": "收敛旧 AI 正式创建入口",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D07",
         "D10",

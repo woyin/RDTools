@@ -107,13 +107,14 @@ async def create_work_item(
     )
 
 
-@router.post("/intake", response_model=IntakeResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/intake", response_model=IntakeResponse, status_code=status.HTTP_201_CREATED, deprecated=True)
 async def intake_work_item(
     data: IntakeCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
+    """旧直接入池端点（已弃用，D18 阶段迁移）：请优先改用可审阅草稿流 POST /work-items/intake/drafts 及 POST /work-items/intake/drafts/{id}/adopt。"""
     if data.project_id:
         await ensure_project_permission(
             db, current_user, data.project_id,

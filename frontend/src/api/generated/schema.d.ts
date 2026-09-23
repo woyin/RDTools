@@ -122,7 +122,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Apply Sdlc Plan Endpoint */
+        /**
+         * Apply Sdlc Plan Endpoint
+         * @deprecated
+         * @description 旧 raw_text apply 接口（已弃用，D18 阶段迁移）：请改用版本化草稿流 POST /ai-sdlc/drafts 及 POST /ai-sdlc/drafts/{id}/adopt。
+         */
         post: operations["apply_sdlc_plan_endpoint_api_v1_ai_sdlc_apply_post"];
         delete?: never;
         options?: never;
@@ -5729,7 +5733,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Intake Work Item */
+        /**
+         * Intake Work Item
+         * @deprecated
+         * @description 旧直接入池端点（已弃用，D18 阶段迁移）：请优先改用可审阅草稿流 POST /work-items/intake/drafts 及 POST /work-items/intake/drafts/{id}/adopt。
+         */
         post: operations["intake_work_item_api_v1_work_items_intake_post"];
         delete?: never;
         options?: never;

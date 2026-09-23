@@ -150,12 +150,13 @@ async def adopt_sdlc_draft_endpoint(
     )
 
 
-@router.post("/apply", response_model=AISDLCPlanResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/apply", response_model=AISDLCPlanResponse, status_code=status.HTTP_201_CREATED, deprecated=True)
 async def apply_sdlc_plan_endpoint(
     request: AISDLCRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """旧 raw_text apply 接口（已弃用，D18 阶段迁移）：请改用版本化草稿流 POST /ai-sdlc/drafts 及 POST /ai-sdlc/drafts/{id}/adopt。"""
     await ensure_project_permission(
         db, current_user, request.project_id, PermissionResource.projects, PermissionAction.edit
     )

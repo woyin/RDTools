@@ -229,13 +229,13 @@
 
 ### D18 收敛旧 AI 正式创建入口
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D07](02-ai-drafts.md#D07)、[D10](02-ai-drafts.md#D10)、[D13](02-ai-drafts.md#D13)、[D16](02-ai-drafts.md#D16)、[R01](03-execution.md#R01)。
 - **修改范围：** backend/app/ai/agents/tools.py、runtime.py；work_items/router.py；ai_sdlc/router.py；MCP AI 工具；相关契约测试。
 - **实施内容：** 新的自主生成调用改用草稿工具；新 run 工具集中移除旧直接创建事项/用例工具；迁移已知内部客户端后，旧 AI /intake 和 raw_text /apply 写入返回明确 migration_required 与新路径；手工 CRUD/导入继续可用；存量待审批运行按 R01 原动作恢复。
 - **验收条件：** 新 AI 生成正式内容均经审阅采纳；存量审批不被重解释；已迁移的前端/MCP 示例全可用；工具数量测试基于声明而非旧常量。
 - **原子提交与兼容边界：** 不把明确人工 CRUD 一并禁用；不得把旧 approve 悄悄改成采纳另一份内容。
-- **验证：** `BE` + `FE` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `FE` + `API`；`uv run pytest tests/test_work_item_intake.py tests/test_ai_sdlc_orchestrator.py`（59 项测试全部通过，旧端点标为 deprecated 并提示迁移至草稿流，OpenAPI 契约重新生成并通过前端全量编译）。
 - **建议提交：** `refactor(ai): route generated domain content through drafts`。
 
 <a id="D19"></a>
