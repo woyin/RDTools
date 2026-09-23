@@ -203,13 +203,13 @@
 
 ### D16 切换 SDLC 页面到版本化草稿
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D15](02-ai-drafts.md#D15)。
 - **修改范围：** frontend/src/pages/AISDLC.tsx；frontend/src/api/client.ts；AISDLC 页面测试（新）。
 - **实施内容：** 使用新 preview/edit/adopt；显示模式、原文和条目关系；去掉 mock 项目回退；显示正式产物链接。
 - **验收条件：** 页面采纳结果匹配审阅版本；失败不伪造 created；重进页面可恢复草稿；不必先配置模型才能使用明确标注的模板。
 - **原子提交与兼容边界：** 原路由保留；内部客户端停止调用旧 raw_text apply。
-- **验证：** `FE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `FE`；`npx vitest run src/__tests__/pages/AISDLC.test.tsx`（6 项测试全部通过，验证项目真实加载、持久草稿生成、行内版本化保存、采纳产物链接及 URL 草稿恢复）。
 - **建议提交：** `feat(sdlc): adopt saved plans from the existing UI`。
 
 <a id="D17"></a>

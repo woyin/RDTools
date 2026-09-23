@@ -203,7 +203,12 @@ export const aiApi = {
 };
 
 export const aiSdlcApi = {
-  preview: (data: Data) => api.post('/ai-sdlc/preview', data),
+  preview: (data: Data, params?: Params) => api.post('/ai-sdlc/preview', data, { params }),
+  createDraft: (data: Data) => api.post('/ai-sdlc/drafts', data),
+  getDraft: (draftId: Id) => api.get(`/ai-sdlc/drafts/${draftId}`),
+  updateDraft: (draftId: Id, data: Data) => api.put(`/ai-sdlc/drafts/${draftId}`, data),
+  adoptDraft: (draftId: Id, data: Data) => api.post(`/ai-sdlc/drafts/${draftId}/adopt`, data),
+  listDrafts: (params?: Params) => api.get('/ai-sdlc/drafts', { params }),
   apply: (data: Data) => api.post('/ai-sdlc/apply', data),
 };
 

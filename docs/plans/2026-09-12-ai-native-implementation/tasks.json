@@ -780,7 +780,7 @@
     {
       "id": "D16",
       "title": "切换 SDLC 页面到版本化草稿",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D15"
       ],
