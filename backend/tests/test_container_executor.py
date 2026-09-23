@@ -62,3 +62,29 @@ def test_build_docker_run_args_enforces_isolation_boundaries():
     assert "custom-sandbox:v1" in cli
     assert "claude" in cli
     assert "--acp" in cli
+
+
+def test_build_docker_run_args_enforces_resource_and_network_limits():
+    """R23: Container executor bounds CPU, memory, pids and network mode."""
+    run_id = uuid.uuid4()
+    executor = ContainerExecutor(
+        cpus=1.5,
+        memory="2g",
+        pids_limit=150,
+        network="none",
+    )
+    executor.run_id = run_id
+    executor.attempt = 1
+
+    cli = executor.build_docker_run_args(
+        workspace_path="/tmp/test-workspace-456",
+        command="claude",
+        args=[],
+        env={},
+    )
+
+    assert "--cpus=1.5" in cli
+    assert "--memory=2g" in cli
+    assert "--pids-limit=150" in cli
+    assert "--network=none" in cli
+

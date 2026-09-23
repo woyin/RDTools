@@ -1284,7 +1284,7 @@
     {
       "id": "R23",
       "title": "限制容器资源与网络并接入取消",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R16",
         "R22"

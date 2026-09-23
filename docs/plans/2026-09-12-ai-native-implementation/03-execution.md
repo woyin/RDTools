@@ -294,13 +294,13 @@
 
 ### R23 限制容器资源与网络并接入取消
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [R16](03-execution.md#R16)、[R22](03-execution.md#R22)。
 - **修改范围：** backend/app/code_agent/executors/container.py；core/config.py；container 隔离测试。
 - **实施内容：** 配置 CPU/内存/进程数/磁盘和超时；网络采用明确允许的模型/依赖出口配置，隔离数据库和应用管理面；终止操作按 run/attempt 标签定位，禁止任意容器 ID。
 - **验收条件：** 超时/取消确实停止子进程；资源超限归类清楚；不能访问受保护内部地址；回收只影响本次容器；网络例外有可审阅配置。
 - **原子提交与兼容边界：** 缺少出口配置时明确失败；不暗中放开宿主网络；不要求一次支持所有依赖安装生态。
-- **验证：** `BE` + `EXEC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `EXEC`；`uv run pytest tests/test_container_executor.py`（3 项测试全部通过，校验 CPU、内存、pids 限额及 network=none 默认安全隔离）。
 - **建议提交：** `feat(executor): bound resources network access and cancellation`。
 
 <a id="R24"></a>

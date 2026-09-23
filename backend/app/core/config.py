@@ -131,6 +131,15 @@ class ACPAgentConfig(BaseModel):
     allowed_env_keys: list[str] = []
 
 
+class ContainerIsolationConfig(BaseModel):
+    """Container resource quotas, network egress limits and lifecycle constraints (R23)."""
+    cpu_limit: float = 2.0
+    memory_limit: str = "4g"
+    pids_limit: int = 200
+    network_mode: str = "none"  # "none" | "restricted" | "bridge"
+    allowed_egress_hosts: list[str] = ["api.anthropic.com", "api.openai.com"]
+
+
 class CodeAgentConfig(BaseModel):
     """Configuration for invoking external coding agents (ACP)."""
     enabled: bool = False
@@ -143,6 +152,7 @@ class CodeAgentConfig(BaseModel):
         "claude-code": ACPAgentConfig()
     }
     default_agent: str = "claude-code"
+    container: ContainerIsolationConfig = ContainerIsolationConfig()
 
     # ADR-0002 TTL sweeper: how long to keep a run's workspace on disk.
     # approval_window: time to keep a run awaiting approval (so the user

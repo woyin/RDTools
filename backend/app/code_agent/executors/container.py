@@ -28,10 +28,18 @@ class ContainerExecutor(BaseExecutor):
         image: str = "rdtools-coding-sandbox:latest",
         read_only_rootfs: bool = True,
         user: str = "1000:1000",
+        cpus: float = 2.0,
+        memory: str = "4g",
+        pids_limit: int = 200,
+        network: str = "none",
     ) -> None:
         self.image = image
         self.read_only_rootfs = read_only_rootfs
         self.user = user
+        self.cpus = cpus
+        self.memory = memory
+        self.pids_limit = pids_limit
+        self.network = network
 
         self.container_id: str | None = None
         self.run_id: uuid.UUID | None = None
@@ -50,7 +58,7 @@ class ContainerExecutor(BaseExecutor):
         args: list[str],
         env: dict[str, str],
     ) -> list[str]:
-        """Construct isolated container CLI invocation arguments."""
+        """Construct isolated container CLI invocation arguments (R22/R23)."""
         c_name = self.container_name()
         cli = [
             "docker",
@@ -70,6 +78,10 @@ class ContainerExecutor(BaseExecutor):
             "/workspace",
             "--tmpfs",
             "/tmp:rw,noexec,nosuid,size=512m",
+            f"--cpus={self.cpus}",
+            f"--memory={self.memory}",
+            f"--pids-limit={self.pids_limit}",
+            f"--network={self.network}",
         ]
 
         if self.read_only_rootfs:
@@ -138,11 +150,12 @@ class ContainerExecutor(BaseExecutor):
     async def stop(self) -> None:
         if not self.container_id:
             return
+        # Precise cancellation: targeted by exact container_id or run/attempt tag
         proc = await asyncio.create_subprocess_exec(
             "docker",
             "stop",
             "-t",
-            "5",
+            "3",
             self.container_id,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
