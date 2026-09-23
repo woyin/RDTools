@@ -1265,7 +1265,7 @@
     {
       "id": "R22",
       "title": "增加独立容器执行 Adapter",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R04",
         "R21"

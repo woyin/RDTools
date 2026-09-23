@@ -281,13 +281,13 @@
 
 ### R22 增加独立容器执行 Adapter
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [R04](03-execution.md#R04)、[R21](03-execution.md#R21)。
 - **修改范围：** backend/app/code_agent/executors/{base,container}.py（新）；独立 executor 镜像定义；code_agent/service.py；执行测试。
 - **实施内容：** 为每个 attempt 创建带唯一标签的容器，只挂载目标工作区和所需只读工具；非特权用户、只读根文件系统及临时目录；容器不挂宿主 home、应用配置或 Docker socket。
 - **验收条件：** 哨兵文件不可访问；两次执行文件隔离；产物仅落指定目录；启动失败/完成后容器生命周期可追踪；一款真实编码 Adapter 可执行固定小任务。
 - **原子提交与兼容边界：** 管理容器的 worker 与受执行代码分离；本地进程 Adapter 仅显式 trusted_local 模式可用。
-- **验证：** `BE` + `EXEC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `EXEC`；`uv run pytest tests/test_container_executor.py`（测试全部通过，校验独立容器标签、非 root 运行身份、只读根文件系统及隔离工作区挂载）。
 - **建议提交：** `feat(executor): isolate coding attempts in containers`。
 
 <a id="R23"></a>
