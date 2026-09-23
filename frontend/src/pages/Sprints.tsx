@@ -5,7 +5,6 @@ import {
   Calendar,
   Target,
   X,
-  BarChart3,
   Bot,
   Sparkles,
   Loader2,
@@ -14,8 +13,10 @@ import {
   User,
   Cpu,
   RefreshCw,
+  Gauge,
+  ShieldCheck,
 } from 'lucide-react';
-import { sprintsApi, aiApi } from '../api/client';
+import { sprintsApi, aiApi, teamsApi } from '../api/client';
 
 export type SprintItem = {
   id: number | string;
@@ -24,6 +25,7 @@ export type SprintItem = {
   assignee: string;
   type: string;
   reviewer?: string;
+  reviewer_id?: string | null;
   work_item_id?: string | null;
   work_item_status?: string | null;
   work_item_owner_id?: string | null;
@@ -60,6 +62,31 @@ export type ScheduleSuggestion = {
     assignments?: SuggestedAssignment[];
     candidate_versions?: Record<string, number>;
     risks?: string[];
+  };
+};
+
+export type ExecutorCapacityRecord = {
+  id: string;
+  project_id: string;
+  sprint_id?: string | null;
+  user_id: string;
+  capacity_kind: 'human' | 'agent';
+  available_hours_per_day?: number | null;
+  max_review_slots?: number | null;
+  max_concurrency?: number | null;
+  token_budget?: number | null;
+  timeout_seconds_budget?: number | null;
+  revision: number;
+};
+
+export type ProjectMemberItem = {
+  id: string;
+  user_id: string;
+  role: string;
+  user?: {
+    id: string;
+    username: string;
+    user_kind?: string;
   };
 };
 
@@ -149,6 +176,11 @@ export default function Sprints() {
   const [conflictWarning, setConflictWarning] = useState(false);
   const [adoptSuccess, setAdoptSuccess] = useState(false);
 
+  // T05: Capacity & Reviewer State
+  const [capacities, setCapacities] = useState<ExecutorCapacityRecord[]>([]);
+  const [projectMembers, setProjectMembers] = useState<ProjectMemberItem[]>([]);
+  const [updatingReviewerItemId, setUpdatingReviewerItemId] = useState<string | number | null>(null);
+
   const currentProjectId = (localStorage.getItem('selectedProjectId') || undefined) as string | undefined;
 
   useEffect(() => {
@@ -161,6 +193,26 @@ export default function Sprints() {
       }
     };
     load();
+  }, [currentProjectId]);
+
+  // Load capacities and project members for T05
+  useEffect(() => {
+    if (!currentProjectId) return;
+    const loadTeamData = async () => {
+      try {
+        const capRes = await sprintsApi.listCapacities(currentProjectId);
+        if (capRes.data) setCapacities(capRes.data);
+      } catch {
+        /* ignore */
+      }
+      try {
+        const memRes = await teamsApi.listMembers(currentProjectId);
+        if (memRes.data) setProjectMembers(memRes.data);
+      } catch {
+        /* ignore */
+      }
+    };
+    loadTeamData();
   }, [currentProjectId]);
 
   const handleCreate = async (e: FormEvent) => {
@@ -265,6 +317,40 @@ export default function Sprints() {
     }
   };
 
+  const handleUpdateReviewer = async (item: SprintItem, reviewerId: string) => {
+    if (!activeSprint) return;
+    setUpdatingReviewerItemId(item.id);
+    try {
+      await sprintsApi.updateItem(String(activeSprint.id), String(item.id), {
+        reviewer_id: reviewerId || null,
+      });
+      // Update local item
+      const reviewerObj = projectMembers.find((m) => m.user_id === reviewerId || m.user?.id === reviewerId);
+      const reviewerName = reviewerObj?.user?.username || '未指定';
+      setSprints((currSprints) =>
+        currSprints.map((s) =>
+          s.id === activeSprint.id
+            ? {
+                ...s,
+                items: (s.items || []).map((i) =>
+                  i.id === item.id ? { ...i, reviewer_id: reviewerId, reviewer: reviewerName } : i
+                ),
+              }
+            : s
+        )
+      );
+    } catch {
+      /* ignore */
+    } finally {
+      setUpdatingReviewerItemId(null);
+    }
+  };
+
+  // Only human members can be reviewers (T02/T05)
+  const humanReviewerCandidates = projectMembers.filter(
+    (m) => m.user?.user_kind !== 'agent'
+  );
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -308,6 +394,9 @@ export default function Sprints() {
         </div>
       </div>
 
+      {/* T05: Capacity overview bar */}
+      <CapacityOverviewBar capacities={capacities} />
+
       {viewMode === 'list' ? (
         <div className="space-y-4">
           {sprints.map((sprint) => (
@@ -316,6 +405,9 @@ export default function Sprints() {
               sprint={sprint}
               isSelected={selectedSprint?.id === sprint.id}
               onSelect={() => setSelectedSprint(sprint)}
+              humanReviewers={humanReviewerCandidates}
+              onUpdateReviewer={handleUpdateReviewer}
+              updatingReviewerItemId={updatingReviewerItemId}
             />
           ))}
         </div>
@@ -347,6 +439,58 @@ export default function Sprints() {
           onRefresh={handleRefreshSuggestion}
         />
       )}
+    </div>
+  );
+}
+
+function CapacityOverviewBar({ capacities }: { capacities: ExecutorCapacityRecord[] }) {
+  if (capacities.length === 0) return null;
+
+  const humanCaps = capacities.filter((c) => c.capacity_kind === 'human');
+  const agentCaps = capacities.filter((c) => c.capacity_kind === 'agent');
+
+  const totalHumanHours = humanCaps.reduce((sum, c) => sum + (c.available_hours_per_day || 0), 0);
+  const totalReviewSlots = humanCaps.reduce((sum, c) => sum + (c.max_review_slots || 0), 0);
+  const totalAgentConcurrency = agentCaps.reduce((sum, c) => sum + (c.max_concurrency || 0), 0);
+  const totalTokenBudget = agentCaps.reduce((sum, c) => sum + (c.token_budget || 0), 0);
+
+  return (
+    <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="capacity-overview-bar">
+      <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+        <div className="flex items-center justify-between text-xs text-blue-700">
+          <span className="flex items-center gap-1 font-medium"><User className="h-3.5 w-3.5" /> 人类总工时</span>
+          <Gauge className="h-3.5 w-3.5" />
+        </div>
+        <div className="mt-2 text-lg font-bold text-blue-900">{totalHumanHours}h <span className="text-xs font-normal text-blue-600">/天</span></div>
+        <p className="mt-1 text-[11px] text-blue-600">团队共 {humanCaps.length} 名人类成员</p>
+      </div>
+
+      <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+        <div className="flex items-center justify-between text-xs text-indigo-700">
+          <span className="flex items-center gap-1 font-medium"><ShieldCheck className="h-3.5 w-3.5" /> 评审可用槽位</span>
+          <ShieldCheck className="h-3.5 w-3.5" />
+        </div>
+        <div className="mt-2 text-lg font-bold text-indigo-900">{totalReviewSlots} <span className="text-xs font-normal text-indigo-600">slots</span></div>
+        <p className="mt-1 text-[11px] text-indigo-600">独立评审人最大并行评审容量</p>
+      </div>
+
+      <div className="rounded-xl border border-purple-100 bg-purple-50/60 p-4">
+        <div className="flex items-center justify-between text-xs text-purple-700">
+          <span className="flex items-center gap-1 font-medium"><Cpu className="h-3.5 w-3.5" /> Agent 并发上限</span>
+          <Cpu className="h-3.5 w-3.5" />
+        </div>
+        <div className="mt-2 text-lg font-bold text-purple-900">{totalAgentConcurrency} <span className="text-xs font-normal text-purple-600">concurrency</span></div>
+        <p className="mt-1 text-[11px] text-purple-600">已配置 {agentCaps.length} 款编码 Agent</p>
+      </div>
+
+      <div className="rounded-xl border border-cyan-100 bg-cyan-50/60 p-4">
+        <div className="flex items-center justify-between text-xs text-cyan-700">
+          <span className="flex items-center gap-1 font-medium"><Sparkles className="h-3.5 w-3.5" /> Agent Token 预算</span>
+          <Sparkles className="h-3.5 w-3.5" />
+        </div>
+        <div className="mt-2 text-lg font-bold text-cyan-900">{(totalTokenBudget / 1000).toFixed(0)}k <span className="text-xs font-normal text-cyan-600">tokens</span></div>
+        <p className="mt-1 text-[11px] text-cyan-600">防失控总配额保护</p>
+      </div>
     </div>
   );
 }
@@ -544,7 +688,21 @@ function ScheduleSuggestionDrawer({
   );
 }
 
-function SprintListItem({ sprint, isSelected, onSelect }: { sprint: Sprint; isSelected: boolean; onSelect: () => void }) {
+function SprintListItem({
+  sprint,
+  isSelected,
+  onSelect,
+  humanReviewers,
+  onUpdateReviewer,
+  updatingReviewerItemId,
+}: {
+  sprint: Sprint;
+  isSelected: boolean;
+  onSelect: () => void;
+  humanReviewers: ProjectMemberItem[];
+  onUpdateReviewer: (item: SprintItem, reviewerId: string) => void;
+  updatingReviewerItemId: string | number | null;
+}) {
   const progress = computeProgress(sprint);
   return (
     <div
@@ -583,10 +741,16 @@ function SprintListItem({ sprint, isSelected, onSelect }: { sprint: Sprint; isSe
 
       {isSelected && sprint.items?.length > 0 && (
         <div className="border-t border-gray-100 p-5">
-          <h4 className="text-sm font-medium text-gray-700 mb-3">工作项</h4>
+          <h4 className="text-sm font-medium text-gray-700 mb-3">工作项与独立评审人配置 (T05)</h4>
           <div className="space-y-2">
             {sprint.items.map((item) => (
-              <SprintItemRow key={item.id} item={item} />
+              <SprintItemRow
+                key={item.id}
+                item={item}
+                humanReviewers={humanReviewers}
+                onUpdateReviewer={onUpdateReviewer}
+                isUpdating={updatingReviewerItemId === item.id}
+              />
             ))}
           </div>
         </div>
@@ -595,15 +759,54 @@ function SprintListItem({ sprint, isSelected, onSelect }: { sprint: Sprint; isSe
   );
 }
 
-function SprintItemRow({ item }: { item: SprintItem }) {
+function SprintItemRow({
+  item,
+  humanReviewers,
+  onUpdateReviewer,
+  isUpdating,
+}: {
+  item: SprintItem;
+  humanReviewers: ProjectMemberItem[];
+  onUpdateReviewer: (item: SprintItem, reviewerId: string) => void;
+  isUpdating: boolean;
+}) {
   return (
     <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-1">
         <span className={`text-xs px-1.5 py-0.5 rounded ${itemTypeColors[item.type] || 'bg-gray-100 text-gray-600'}`}>{item.type}</span>
         <span className="text-sm text-gray-800">{item.title}</span>
       </div>
-      <div className="flex items-center gap-3">
-        <span className="text-xs text-gray-400">{item.assignee}</span>
+
+      <div className="flex items-center gap-4">
+        {/* Executor */}
+        <div className="flex items-center gap-1.5 text-xs text-gray-600">
+          <span className="text-gray-400">执行者:</span>
+          <span className="font-medium text-gray-700">{item.assignee || '未分配'}</span>
+        </div>
+
+        {/* Independent Reviewer Selection (T05) */}
+        <div className="flex items-center gap-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
+          <span className="text-gray-400">评审人:</span>
+          {humanReviewers.length > 0 ? (
+            <select
+              value={item.reviewer_id || ''}
+              onChange={(e) => onUpdateReviewer(item, e.target.value)}
+              disabled={isUpdating}
+              className="rounded border border-gray-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
+              aria-label={`评审人-${item.id}`}
+            >
+              <option value="">未指定</option>
+              {humanReviewers.map((m) => (
+                <option key={m.user_id || m.user?.id} value={m.user_id || m.user?.id}>
+                  {m.user?.username || m.user_id}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="text-gray-500">{item.reviewer || '未指定'}</span>
+          )}
+        </div>
+
         <span className={`text-xs px-2 py-0.5 rounded-full ${itemStatusClass(item.status)}`}>{item.status}</span>
       </div>
     </div>

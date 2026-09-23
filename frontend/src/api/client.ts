@@ -168,6 +168,10 @@ export const sprintsApi = {
     api.get(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}`),
   applyScheduleSuggestion: (sprintId: Id, suggestionId: Id, data: Data) =>
     api.post(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}/apply`, data),
+  listCapacities: (projectId: Id, sprintId?: Id) =>
+    api.get(`/sprints/projects/${projectId}/capacities`, { params: { sprint_id: sprintId } }),
+  upsertCapacity: (projectId: Id, data: Data) =>
+    api.put(`/sprints/projects/${projectId}/capacities`, data),
 };
 
 export const releasesApi = {

@@ -1,5 +1,5 @@
-/** D13: Sprints page tests — AI schedule suggestion preview,
- * human vs agent executor tags, conflict handling, and atomic adoption.
+/** D13 & T05: Sprints page tests — AI schedule suggestion review and adoption,
+ * mixed-team capacity overview display, and independent reviewer assignment.
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
@@ -8,22 +8,29 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import Sprints from '../../pages/Sprints';
-import { sprintsApi, aiApi } from '../../api/client';
+import { sprintsApi, aiApi, teamsApi } from '../../api/client';
 
 vi.mock('../../api/client', () => ({
   sprintsApi: {
     list: vi.fn(),
     create: vi.fn(),
+    updateItem: vi.fn(),
     applyScheduleSuggestion: vi.fn(),
     getScheduleSuggestion: vi.fn(),
+    listCapacities: vi.fn(),
+    upsertCapacity: vi.fn(),
   },
   aiApi: {
     suggestSchedule: vi.fn(),
+  },
+  teamsApi: {
+    listMembers: vi.fn(),
   },
 }));
 
 const mockedSprints = vi.mocked(sprintsApi);
 const mockedAi = vi.mocked(aiApi);
+const mockedTeams = vi.mocked(teamsApi);
 
 function response<T>(data: T): AxiosResponse<T> {
   return { data } as unknown as AxiosResponse<T>;
@@ -38,8 +45,51 @@ const SAMPLE_SPRINTS = [
     end_date: '2026-09-14',
     goal: '交付排期与执行能力',
     items: [
-      { id: 'item-101', title: '已有排期任务', status: '进行中', assignee: '张工', type: '需求' },
+      {
+        id: 'item-101',
+        title: '已有排期任务',
+        status: '进行中',
+        assignee: '张工',
+        type: '需求',
+        reviewer_id: null,
+      },
     ],
+  },
+];
+
+const SAMPLE_CAPACITIES = [
+  {
+    id: 'cap-1',
+    project_id: 'proj-123',
+    user_id: 'user-human-1',
+    capacity_kind: 'human',
+    available_hours_per_day: 7.5,
+    max_review_slots: 3,
+    revision: 1,
+  },
+  {
+    id: 'cap-2',
+    project_id: 'proj-123',
+    user_id: 'user-agent-1',
+    capacity_kind: 'agent',
+    max_concurrency: 4,
+    token_budget: 150000,
+    revision: 1,
+  },
+];
+
+const SAMPLE_MEMBERS = [
+  {
+    id: 'mem-1',
+    user_id: 'user-human-1',
+    role: 'developer',
+    user: { id: 'user-human-1', username: '李工程师', user_kind: 'human' },
+  },
+  {
+    id: 'mem-2',
+    user_id: 'user-agent-1',
+    role: 'developer',
+    user: { id: 'user-agent-1', username: 'Claude Code Agent', user_kind: 'agent' },
   },
 ];
 
@@ -86,9 +136,11 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedSprints.list.mockResolvedValue(response(SAMPLE_SPRINTS));
+  mockedSprints.listCapacities.mockResolvedValue(response(SAMPLE_CAPACITIES as never));
+  mockedTeams.listMembers.mockResolvedValue(response(SAMPLE_MEMBERS as never));
 });
 
-describe('Sprints page schedule suggestion review and adoption (D13)', () => {
+describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () => {
   it('opens suggestion drawer and displays human vs agent executor tags and versions', async () => {
     mockedAi.suggestSchedule.mockResolvedValue(response(SAMPLE_SUGGESTION_RESPONSE));
     const user = userEvent.setup();
@@ -115,6 +167,48 @@ describe('Sprints page schedule suggestion review and adoption (D13)', () => {
       expect(screen.getByText('v3')).toBeInTheDocument();
       expect(screen.getByText('v1')).toBeInTheDocument();
       expect(screen.getByText(/高并发阶段/)).toBeInTheDocument();
+    });
+  });
+
+  it('renders mixed-team capacity overview bar with human and agent separation (T05)', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByTestId('capacity-overview-bar')).toBeInTheDocument();
+      expect(screen.getByText(/人类总工时/)).toBeInTheDocument();
+      expect(screen.getByText('7.5h')).toBeInTheDocument();
+      expect(screen.getByText('3')).toBeInTheDocument(); // review slots
+      expect(screen.getByText(/Agent 并发上限/)).toBeInTheDocument();
+      expect(screen.getByText('4')).toBeInTheDocument(); // concurrency
+      expect(screen.getByText('150k')).toBeInTheDocument(); // token budget
+    });
+  });
+
+  it('allows selecting human members as independent reviewer and calls updateItem (T05)', async () => {
+    mockedSprints.updateItem.mockResolvedValue(response({ id: 'item-101' }));
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => screen.getByText('Sprint 1 - 核心功能'));
+    // Click sprint item to expand items
+    await user.click(screen.getByText('Sprint 1 - 核心功能'));
+
+    await waitFor(() => screen.getByText('已有排期任务'));
+
+    const reviewerSelect = screen.getByLabelText('评审人-item-101');
+    expect(reviewerSelect).toBeInTheDocument();
+
+    // Ensure human member李工程师 is an option, but Claude Code Agent is NOT an option (agents cannot review)
+    expect(screen.getByRole('option', { name: '李工程师' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Claude Code Agent' })).not.toBeInTheDocument();
+
+    await user.selectOptions(reviewerSelect, 'user-human-1');
+
+    await waitFor(() => {
+      expect(mockedSprints.updateItem).toHaveBeenCalledWith(
+        'sprint-1',
+        'item-101',
+        { reviewer_id: 'user-human-1' },
+      );
     });
   });
 

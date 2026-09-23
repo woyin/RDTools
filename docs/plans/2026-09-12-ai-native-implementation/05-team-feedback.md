@@ -60,13 +60,13 @@
 
 ### T05 在计划界面配置执行者、评审人和容量
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T03](05-team-feedback.md#T03)、[T04](05-team-feedback.md#T04)、[D13](02-ai-drafts.md#D13)。
 - **修改范围：** frontend/src/pages/Sprints.tsx、TeamManagement.tsx；api/client.ts；相关页面测试。
 - **实施内容：** 同屏区分 owner/assignee/reviewer；显示 human/agent；配置容量与并发；排期建议可见风险，人工确认后才变更。
 - **验收条件：** 角色标签不混淆；超容量显示依据；未配置显示未知；保存失败不修改本地已生效状态。
 - **原子提交与兼容边界：** 不新建另一份团队成员列表；数据来自现有成员出口。
-- **验证：** `FE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `FE`；`npx vitest run src/__tests__/pages/Sprints.test.tsx`（5 项测试全部通过，渲染人机分离的容量水位栏、支持独立评审人人类成员过滤与指派更新）。
 - **建议提交：** `feat(planning-ui): manage mixed-team assignments and capacity`。
 
 <a id="T06"></a>

@@ -1783,7 +1783,7 @@
     {
       "id": "T05",
       "title": "在计划界面配置执行者、评审人和容量",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "T03",
         "T04",
