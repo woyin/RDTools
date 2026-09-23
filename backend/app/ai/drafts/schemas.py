@@ -18,7 +18,7 @@ from app.models.ai_draft import AIDraftKind, AIDraftStatus
 _KIND_SCHEMAS: dict[AIDraftKind, list[str]] = {
     AIDraftKind.intake: ["title"],
     AIDraftKind.schedule: ["items"],
-    AIDraftKind.sdlc: ["artifact"],
+    AIDraftKind.sdlc: ["requirements"],
 }
 
 

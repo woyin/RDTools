@@ -13,12 +13,28 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai_sdlc.schemas import AISDLCPlanResponse, AISDLCRequest, AISDLCRequirementDraft, AISDLCTestCaseDraft
+from app.ai_sdlc.schemas import (
+    AISDLCPlanResponse,
+    AISDLCRequest,
+    AISDLCRequirementDraft,
+    AISDLCTestCaseDraft,
+    SDLCPersistentDraftResponse,
+    SDLCPersistentDraftUpdate,
+    SDLCRequirementDraftItem,
+    SDLCTestCaseDraftItem,
+    VALID_REQUIREMENT_TYPES,
+    VALID_TEST_CASE_TYPES,
+)
+from app.ai.drafts.schemas import AIDraftCreate
+from app.core.permissions import ensure_project_permission
+from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.test_case import TestCase
 from app.models.user import User
 from app.models.work_item import WorkItem
+from app.work_items.access import WorkItemPrincipal
 
 
 def _first_clause(text: str) -> str:
@@ -238,3 +254,293 @@ async def apply_sdlc_plan(db: AsyncSession, current_user: User, request: AISDLCR
     plan.created_work_item_ids = created_work_item_ids
     plan.created_test_case_ids = created_test_case_ids
     return plan
+
+
+# ---------------------------------------------------------------------------
+# D14: Persistent SDLC Draft Implementation
+# ---------------------------------------------------------------------------
+
+
+def validate_sdlc_draft_graph(
+    requirements: list[dict], test_cases: list[dict]
+) -> None:
+    """Validate hierarchy, reference integrity, and types in an SDLC draft."""
+    from fastapi import HTTPException
+
+    if not requirements:
+        raise HTTPException(status_code=422, detail="SDLC 草稿至少需要一个需求条目")
+
+    req_ids: set[str] = set()
+    parent_map: dict[str, str | None] = {}
+
+    for req in requirements:
+        item_id = req.get("item_id")
+        if not item_id or not isinstance(item_id, str):
+            raise HTTPException(status_code=422, detail="需求条目缺少有效的 item_id")
+        if item_id in req_ids:
+            raise HTTPException(status_code=422, detail=f"需求条目 ID 重复: {item_id}")
+        req_ids.add(item_id)
+
+        req_type = req.get("type")
+        if req_type not in VALID_REQUIREMENT_TYPES:
+            raise HTTPException(status_code=422, detail=f"无效的需求类型: {req_type}")
+
+        parent_map[item_id] = req.get("parent_item_id")
+
+    # Check dangling parent_item_id
+    for item_id, parent_id in parent_map.items():
+        if parent_id is not None:
+            if parent_id not in req_ids:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"需求 '{item_id}' 引用了不存在的父需求: {parent_id}",
+                )
+            if parent_id == item_id:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"需求 '{item_id}' 不能将自身作为父需求",
+                )
+
+    # Check for cycles
+    for item_id in req_ids:
+        visited: set[str] = set()
+        curr: str | None = item_id
+        while curr is not None:
+            if curr in visited:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"需求父子关系中检测到循环依赖: 涉及 {curr}",
+                )
+            visited.add(curr)
+            curr = parent_map.get(curr)
+
+    # Check test cases
+    tc_ids: set[str] = set()
+    for tc in test_cases:
+        tc_id = tc.get("item_id")
+        if not tc_id or not isinstance(tc_id, str):
+            raise HTTPException(status_code=422, detail="测试用例缺少有效的 item_id")
+        if tc_id in tc_ids:
+            raise HTTPException(status_code=422, detail=f"测试用例 ID 重复: {tc_id}")
+        tc_ids.add(tc_id)
+
+        tc_type = tc.get("type")
+        if tc_type not in VALID_TEST_CASE_TYPES:
+            raise HTTPException(status_code=422, detail=f"无效的测试用例类型: {tc_type}")
+
+        req_ref = tc.get("requirement_item_id")
+        if not req_ref or req_ref not in req_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=f"测试用例 '{tc.get('title')}' 关联了不存在的需求: {req_ref}",
+            )
+
+
+def format_sdlc_draft_response(draft: AIDraft) -> SDLCPersistentDraftResponse:
+    payload = draft.payload or {}
+    requirements = [
+        SDLCRequirementDraftItem(**r) for r in payload.get("requirements", [])
+    ]
+    test_cases = [
+        SDLCTestCaseDraftItem(**t) for t in payload.get("test_cases", [])
+    ]
+    return SDLCPersistentDraftResponse(
+        draft_id=draft.id,
+        project_id=draft.project_id,
+        kind=draft.kind,
+        status=draft.status,
+        revision=draft.revision,
+        generation_mode=draft.generation_mode or "deterministic_template",
+        generation_model=draft.generation_model,
+        raw_text=payload.get("raw_text", ""),
+        value_outcome=payload.get("value_outcome", ""),
+        value_metric=payload.get("value_metric", ""),
+        stakeholder=payload.get("stakeholder", ""),
+        business_value=payload.get("business_value", ""),
+        requirements=requirements,
+        test_cases=test_cases,
+        created_at=draft.created_at.isoformat() if draft.created_at else None,
+        updated_at=draft.updated_at.isoformat() if draft.updated_at else None,
+    )
+
+
+async def create_persistent_sdlc_draft(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    project_id: uuid.UUID,
+    raw_text: str,
+) -> AIDraft:
+    """Create a new versioned, persistent SDLC draft (D14)."""
+    await ensure_project_exists(db, project_id)
+    await ensure_project_permission(
+        db, principal.user, project_id, PermissionResource.requirements, PermissionAction.create
+    )
+
+    plan = build_sdlc_plan(AISDLCRequest(project_id=project_id, raw_text=raw_text))
+
+    normalized_reqs: list[dict] = []
+    for i, req in enumerate(plan.requirements):
+        item_id = f"req-{i + 1}"
+        parent_item_id = f"req-{req.parent_index + 1}" if req.parent_index is not None else None
+        normalized_reqs.append({
+            "item_id": item_id,
+            "title": req.title,
+            "description": req.description,
+            "type": req.type,
+            "priority": req.priority,
+            "parent_item_id": parent_item_id,
+            "business_value": req.business_value,
+            "value_outcome": req.value_outcome,
+            "value_metric": req.value_metric,
+            "stakeholder": req.stakeholder,
+            "acceptance_criteria": req.acceptance_criteria,
+        })
+
+    normalized_tcs: list[dict] = []
+    for j, tc in enumerate(plan.test_cases):
+        item_id = f"tc-{j + 1}"
+        req_ref = f"req-{tc.requirement_index + 1}"
+        normalized_tcs.append({
+            "item_id": item_id,
+            "title": tc.title,
+            "description": tc.description,
+            "steps": tc.steps,
+            "expected_result": tc.expected_result,
+            "priority": tc.priority,
+            "type": tc.type,
+            "requirement_item_id": req_ref,
+        })
+
+    validate_sdlc_draft_graph(normalized_reqs, normalized_tcs)
+
+    payload = {
+        "raw_text": plan.raw_text,
+        "value_outcome": plan.value_outcome,
+        "value_metric": plan.value_metric,
+        "stakeholder": plan.stakeholder,
+        "business_value": plan.business_value,
+        "requirements": normalized_reqs,
+        "test_cases": normalized_tcs,
+    }
+
+    create = AIDraftCreate(
+        kind=AIDraftKind.sdlc,
+        project_id=project_id,
+        payload=payload,
+        generation_mode="deterministic_template",
+        generation_model="template:deterministic_v1",
+        prompt_version="v1",
+    )
+    create.validate_payload()
+
+    draft = AIDraft(
+        project_id=project_id,
+        kind=AIDraftKind.sdlc.value,
+        created_by=principal.user.id,
+        payload=payload,
+        generation_mode="deterministic_template",
+        generation_model="template:deterministic_v1",
+        prompt_version="v1",
+        revision=1,
+        status=AIDraftStatus.pending.value,
+    )
+    db.add(draft)
+    await db.flush()
+    await db.refresh(draft)
+    return draft
+
+
+async def get_persistent_sdlc_draft(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft_id: uuid.UUID,
+) -> AIDraft:
+    """Retrieve an SDLC draft by ID with permission checks."""
+    from fastapi import HTTPException
+
+    draft = await db.get(AIDraft, draft_id)
+    if draft is None or draft.kind != AIDraftKind.sdlc.value:
+        raise HTTPException(status_code=404, detail="SDLC 草稿不存在")
+
+    await ensure_project_permission(
+        db, principal.user, draft.project_id, PermissionResource.requirements, PermissionAction.view
+    )
+    return draft
+
+
+async def update_persistent_sdlc_draft(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft_id: uuid.UUID,
+    update_data: SDLCPersistentDraftUpdate,
+) -> AIDraft:
+    """Update requirements and test cases in an SDLC draft with optimistic concurrency."""
+    from fastapi import HTTPException
+
+    draft = await db.get(AIDraft, draft_id)
+    if draft is None or draft.kind != AIDraftKind.sdlc.value:
+        raise HTTPException(status_code=404, detail="SDLC 草稿不存在")
+
+    await ensure_project_permission(
+        db, principal.user, draft.project_id, PermissionResource.requirements, PermissionAction.edit
+    )
+
+    if draft.status != AIDraftStatus.pending.value:
+        raise HTTPException(status_code=409, detail="草稿已被处理，不能修改")
+
+    if draft.revision != update_data.expected_revision:
+        raise HTTPException(
+            status_code=409,
+            detail=f"草稿版本冲突：当前版本为 {draft.revision}，提交版本为 {update_data.expected_revision}",
+        )
+
+    req_dicts = [r.model_dump() for r in update_data.requirements]
+    tc_dicts = [t.model_dump() for t in update_data.test_cases]
+
+    validate_sdlc_draft_graph(req_dicts, tc_dicts)
+
+    current_payload = dict(draft.payload or {})
+    current_payload["requirements"] = req_dicts
+    current_payload["test_cases"] = tc_dicts
+    if update_data.value_outcome is not None:
+        current_payload["value_outcome"] = update_data.value_outcome
+    if update_data.value_metric is not None:
+        current_payload["value_metric"] = update_data.value_metric
+    if update_data.stakeholder is not None:
+        current_payload["stakeholder"] = update_data.stakeholder
+    if update_data.business_value is not None:
+        current_payload["business_value"] = update_data.business_value
+
+    draft.payload = current_payload
+    draft.revision += 1
+    db.add(draft)
+    await db.flush()
+    await db.refresh(draft)
+    return draft
+
+
+async def list_persistent_sdlc_drafts(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    project_id: uuid.UUID | None = None,
+    limit: int = 50,
+) -> list[AIDraft]:
+    """List pending SDLC drafts for a project."""
+    stmt = (
+        select(AIDraft)
+        .where(
+            AIDraft.kind == AIDraftKind.sdlc.value,
+            AIDraft.status == AIDraftStatus.pending.value,
+        )
+        .order_by(AIDraft.created_at.desc())
+        .limit(limit)
+    )
+    if project_id is not None:
+        stmt = stmt.where(AIDraft.project_id == project_id)
+        await ensure_project_permission(
+            db, principal.user, project_id, PermissionResource.requirements, PermissionAction.view
+        )
+
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+

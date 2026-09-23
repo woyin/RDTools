@@ -177,13 +177,13 @@
 
 ### D14 保存 SDLC 模板草稿和人工编辑
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D08](02-ai-drafts.md#D08)。
 - **修改范围：** backend/app/ai_sdlc/{schemas,service,router}.py；backend/app/ai/drafts/；tests/test_ai_sdlc_orchestrator.py。
 - **实施内容：** preview 通过增量接口返回持久 draft_id/revision/generation_mode；支持编辑需求与测试条目；条目关系由临时索引规范化为稳定条目 ID，校验父子关系无环。
 - **验收条件：** 明确 deterministic_template 模式；不同输入不会覆盖同一草稿；保存后刷新可读；悬空引用/环/无效类型拒绝。
 - **原子提交与兼容边界：** 旧 preview 继续返回其原形；新界面启用持久接口。
-- **验证：** `BE` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `API`；`uv run pytest tests/test_ai_sdlc_orchestrator.py`（10 项测试全部通过，覆盖持久草稿创建、并发版本校验、环引用与悬空引用拦截）。
 - **建议提交：** `feat(sdlc): persist editable planning drafts`。
 
 <a id="D15"></a>

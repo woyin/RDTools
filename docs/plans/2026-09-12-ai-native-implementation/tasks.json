@@ -742,7 +742,7 @@
     {
       "id": "D14",
       "title": "保存 SDLC 模板草稿和人工编辑",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D08"
       ],

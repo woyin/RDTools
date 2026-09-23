@@ -130,6 +130,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-sdlc/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sdlc Drafts Endpoint */
+        get: operations["list_sdlc_drafts_endpoint_api_v1_ai_sdlc_drafts_get"];
+        put?: never;
+        /** Create Sdlc Draft Endpoint */
+        post: operations["create_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-sdlc/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sdlc Draft Endpoint */
+        get: operations["get_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts__draft_id__get"];
+        /** Update Sdlc Draft Endpoint */
+        put: operations["update_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts__draft_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai-sdlc/preview": {
         parameters: {
             query?: never;
@@ -1789,6 +1825,31 @@ export interface paths {
          *     Usage: `EventSource('/api/v1/events/projects/{project_id}/stream')`
          */
         get: operations["stream_events_api_v1_events_projects__project_id__stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/runs/{run_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Replay Run Events
+         * @description Authorized cursor replay of a run's durable event stream (R15).
+         *
+         *     Returns {events: [...], last_seq, has_more}; events carry stable seq as
+         *     the event ID so clients dedupe and resume with after_seq/Last-Event-ID.
+         *     An over-old cursor is signaled via has_more + earliest_seq so the client
+         *     re-fetches the state snapshot instead of replaying from scratch.
+         */
+        get: operations["replay_run_events_api_v1_events_runs__run_id__replay_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6076,6 +6137,10 @@ export interface components {
              * @default []
              */
             created_work_item_ids: string[];
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Generation Mode */
+            generation_mode?: string | null;
             /**
              * Project Id
              * Format: uuid
@@ -6085,6 +6150,8 @@ export interface components {
             raw_text: string;
             /** Requirements */
             requirements: components["schemas"]["AISDLCRequirementDraft"][];
+            /** Revision */
+            revision?: number | null;
             /** Stakeholder */
             stakeholder: string;
             /** Test Cases */
@@ -10443,6 +10510,160 @@ export interface components {
             /** Allowed */
             allowed: boolean;
         };
+        /** SDLCPersistentDraftCreate */
+        SDLCPersistentDraftCreate: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Raw Text */
+            raw_text: string;
+        };
+        /** SDLCPersistentDraftResponse */
+        SDLCPersistentDraftResponse: {
+            /** Business Value */
+            business_value: string;
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /** Generation Mode */
+            generation_mode: string;
+            /** Generation Model */
+            generation_model?: string | null;
+            /**
+             * Kind
+             * @default sdlc
+             */
+            kind: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Raw Text */
+            raw_text: string;
+            /** Requirements */
+            requirements: components["schemas"]["SDLCRequirementDraftItem"][];
+            /** Revision */
+            revision: number;
+            /** Stakeholder */
+            stakeholder: string;
+            /** Status */
+            status: string;
+            /** Test Cases */
+            test_cases: components["schemas"]["SDLCTestCaseDraftItem"][];
+            /** Updated At */
+            updated_at?: string | null;
+            /** Value Metric */
+            value_metric: string;
+            /** Value Outcome */
+            value_outcome: string;
+        };
+        /** SDLCPersistentDraftUpdate */
+        SDLCPersistentDraftUpdate: {
+            /** Business Value */
+            business_value?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Requirements */
+            requirements: components["schemas"]["SDLCRequirementDraftItem"][];
+            /** Stakeholder */
+            stakeholder?: string | null;
+            /** Test Cases */
+            test_cases: components["schemas"]["SDLCTestCaseDraftItem"][];
+            /** Value Metric */
+            value_metric?: string | null;
+            /** Value Outcome */
+            value_outcome?: string | null;
+        };
+        /** SDLCRequirementDraftItem */
+        SDLCRequirementDraftItem: {
+            /**
+             * Acceptance Criteria
+             * @default
+             */
+            acceptance_criteria: string;
+            /**
+             * Business Value
+             * @default
+             */
+            business_value: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Item Id */
+            item_id: string;
+            /** Parent Item Id */
+            parent_item_id?: string | null;
+            /**
+             * Priority
+             * @default medium
+             */
+            priority: string;
+            /**
+             * Stakeholder
+             * @default
+             */
+            stakeholder: string;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @default solution_functional
+             */
+            type: string;
+            /**
+             * Value Metric
+             * @default
+             */
+            value_metric: string;
+            /**
+             * Value Outcome
+             * @default
+             */
+            value_outcome: string;
+        };
+        /** SDLCTestCaseDraftItem */
+        SDLCTestCaseDraftItem: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Expected Result
+             * @default
+             */
+            expected_result: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Priority
+             * @default medium
+             */
+            priority: string;
+            /** Requirement Item Id */
+            requirement_item_id: string;
+            /**
+             * Steps
+             * @default
+             */
+            steps: string;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @default functional
+             */
+            type: string;
+        };
         /** SavedFilterCreate */
         SavedFilterCreate: {
             /** Conditions */
@@ -13142,9 +13363,142 @@ export interface operations {
             };
         };
     };
-    preview_sdlc_plan_api_v1_ai_sdlc_preview_post: {
+    list_sdlc_drafts_endpoint_api_v1_ai_sdlc_drafts_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SDLCPersistentDraftResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts_post: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SDLCPersistentDraftCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SDLCPersistentDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts__draft_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SDLCPersistentDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_sdlc_draft_endpoint_api_v1_ai_sdlc_drafts__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SDLCPersistentDraftUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SDLCPersistentDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_sdlc_plan_api_v1_ai_sdlc_preview_post: {
+        parameters: {
+            query?: {
+                /** @description 是否同时生成可持久化保存的草稿 */
+                persist?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16596,6 +16950,40 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_run_events_api_v1_events_runs__run_id__replay_get: {
+        parameters: {
+            query?: {
+                after_seq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
             };
             cookie?: never;
         };

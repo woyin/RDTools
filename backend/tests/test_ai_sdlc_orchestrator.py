@@ -82,3 +82,260 @@ async def test_ai_sdlc_apply_persists_requirements_work_items_tests_and_value_ma
     outcome = next(node for node in value_map.json()["nodes"] if node["type"] == "outcome")
     assert outcome["ba_type_counts"]["business"] == 1
     assert outcome["ba_type_counts"]["solution_functional"] == 1
+
+
+# ---------------------------------------------------------------------------
+# D14: Persistent SDLC draft tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_ai_sdlc_preview_with_persist_creates_persistent_draft(app_client, seed_project):
+    """D14: preview with persist=true creates a persistent AIDraft record."""
+    async with await _client(app_client) as c:
+        response = await c.post(
+            "/api/v1/ai-sdlc/preview?persist=true",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "提升研发团队发布成功率，减少线上缺陷",
+            },
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["draft_id"] is not None
+    assert body["revision"] == 1
+    assert body["generation_mode"] == "deterministic_template"
+
+
+@pytest.mark.asyncio
+async def test_create_and_get_persistent_sdlc_draft(app_client, seed_project):
+    """D14: create persistent draft with stable item IDs and read it back."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "提升移动端转化率，优化注册与首单结算路径",
+            },
+        )
+        assert create_res.status_code == 201
+        created = create_res.json()
+        draft_id = created["draft_id"]
+        assert created["revision"] == 1
+        assert created["status"] == "pending"
+        assert created["generation_mode"] == "deterministic_template"
+        assert len(created["requirements"]) == 4
+        # Verify stable item IDs
+        assert created["requirements"][0]["item_id"] == "req-1"
+        assert created["requirements"][1]["parent_item_id"] == "req-1"
+        assert created["test_cases"][0]["requirement_item_id"] == "req-3"
+
+        # Read back
+        get_res = await c.get(f"/api/v1/ai-sdlc/drafts/{draft_id}")
+        assert get_res.status_code == 200
+        fetched = get_res.json()
+        assert fetched["draft_id"] == draft_id
+        assert fetched["raw_text"] == "提升移动端转化率，优化注册与首单结算路径"
+        assert fetched["requirements"] == created["requirements"]
+
+
+@pytest.mark.asyncio
+async def test_different_inputs_produce_distinct_drafts_without_overwrite(app_client, seed_project):
+    """D14: Different inputs create distinct drafts and do not overwrite each other."""
+    async with await _client(app_client) as c:
+        res1 = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "功能需求 A: 增加多因素认证",
+            },
+        )
+        res2 = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "功能需求 B: 支持微信扫码登录",
+            },
+        )
+
+    assert res1.status_code == 201
+    assert res2.status_code == 201
+    d1 = res1.json()
+    d2 = res2.json()
+    assert d1["draft_id"] != d2["draft_id"]
+    assert d1["raw_text"] != d2["raw_text"]
+
+
+@pytest.mark.asyncio
+async def test_update_sdlc_draft_persists_edits_and_increments_revision(app_client, seed_project):
+    """D14: Updating draft fields persists human edits and increments revision."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "提高客服回复效率，建立自动工单分流",
+            },
+        )
+        draft = create_res.json()
+        draft_id = draft["draft_id"]
+
+        # Edit requirement title
+        reqs = draft["requirements"]
+        reqs[0]["title"] = "人工修订：客服业务目标 2.0"
+        tcs = draft["test_cases"]
+
+        update_res = await c.put(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "requirements": reqs,
+                "test_cases": tcs,
+                "value_outcome": "客服效率大幅提升",
+            },
+        )
+        assert update_res.status_code == 200
+        updated = update_res.json()
+        assert updated["revision"] == 2
+        assert updated["requirements"][0]["title"] == "人工修订：客服业务目标 2.0"
+        assert updated["value_outcome"] == "客服效率大幅提升"
+
+        # Read back to ensure persistence
+        get_res = await c.get(f"/api/v1/ai-sdlc/drafts/{draft_id}")
+        assert get_res.status_code == 200
+        assert get_res.json()["revision"] == 2
+        assert get_res.json()["requirements"][0]["title"] == "人工修订：客服业务目标 2.0"
+
+
+@pytest.mark.asyncio
+async def test_update_sdlc_draft_rejects_stale_revision(app_client, seed_project):
+    """D14: Stale revision in update results in 409 Conflict."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "支持自动化测试报告导出",
+            },
+        )
+        draft = create_res.json()
+        draft_id = draft["draft_id"]
+
+        update_res = await c.put(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}",
+            json={
+                "expected_revision": 99,  # Stale!
+                "requirements": draft["requirements"],
+                "test_cases": draft["test_cases"],
+            },
+        )
+        assert update_res.status_code == 409
+        assert "版本冲突" in update_res.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_update_sdlc_draft_rejects_cycles(app_client, seed_project):
+    """D14: Cycle in parent-child hierarchy is rejected with 422."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "提升报表性能",
+            },
+        )
+        draft = create_res.json()
+        draft_id = draft["draft_id"]
+
+        reqs = draft["requirements"]
+        # Introduce cycle: req-1 -> req-2 -> req-1
+        reqs[0]["parent_item_id"] = "req-2"
+        reqs[1]["parent_item_id"] = "req-1"
+
+        update_res = await c.put(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "requirements": reqs,
+                "test_cases": draft["test_cases"],
+            },
+        )
+        assert update_res.status_code == 422
+        assert "循环依赖" in update_res.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_update_sdlc_draft_rejects_dangling_references(app_client, seed_project):
+    """D14: Dangling parent or test case references are rejected with 422."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "安全审计日志导出",
+            },
+        )
+        draft = create_res.json()
+        draft_id = draft["draft_id"]
+
+        # Dangling requirement parent
+        reqs = list(draft["requirements"])
+        reqs[0]["parent_item_id"] = "non-existent-req-999"
+
+        update_res = await c.put(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "requirements": reqs,
+                "test_cases": draft["test_cases"],
+            },
+        )
+        assert update_res.status_code == 422
+        assert "不存在的父需求" in update_res.json()["detail"]
+
+        # Dangling test case requirement
+        reqs[0]["parent_item_id"] = None
+        tcs = list(draft["test_cases"])
+        tcs[0]["requirement_item_id"] = "non-existent-req-888"
+
+        update_res2 = await c.put(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "requirements": reqs,
+                "test_cases": tcs,
+            },
+        )
+        assert update_res2.status_code == 422
+        assert "不存在的需求" in update_res2.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_update_sdlc_draft_rejects_invalid_types(app_client, seed_project):
+    """D14: Invalid requirement or test case types are rejected with 422."""
+    async with await _client(app_client) as c:
+        create_res = await c.post(
+            "/api/v1/ai-sdlc/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "raw_text": "系统设置重构",
+            },
+        )
+        draft = create_res.json()
+        draft_id = draft["draft_id"]
+
+        reqs = list(draft["requirements"])
+        reqs[0]["type"] = "invalid_req_type"
+
+        update_res = await c.put(
+            f"/api/v1/ai-sdlc/drafts/{draft_id}",
+            json={
+                "expected_revision": 1,
+                "requirements": reqs,
+                "test_cases": draft["test_cases"],
+            },
+        )
+        assert update_res.status_code == 422
+        assert "无效的需求类型" in update_res.json()["detail"]
+
