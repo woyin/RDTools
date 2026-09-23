@@ -11001,6 +11001,12 @@ export interface components {
             updated_at: string;
             /** Work Item Id */
             work_item_id?: string | null;
+            /** Work Item Owner Id */
+            work_item_owner_id?: string | null;
+            /** Work Item Revision */
+            work_item_revision?: number | null;
+            /** Work Item Status */
+            work_item_status?: string | null;
         };
         /**
          * SprintItemStatus

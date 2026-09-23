@@ -34,13 +34,13 @@
 
 ### T03 明确计划条目与事项的字段归属
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T02](05-team-feedback.md#T02)、[A07](01-foundation.md#A07)。
 - **修改范围：** backend/app/sprints/assignments.py、router.py；work_items/commands.py；CONTEXT.md；对应回归测试。
 - **实施内容：** 已关联事项的业务标题/验收/交付状态归 WorkItem；SprintItem 保留排期状态与执行者；定义单向投影及冲突处理；阻止双向更新循环。
 - **验收条件：** 人工更新事项后计划展示一致；计划执行者变化不改 owner；两种状态映射不把计划 done 直接解释成已发布。
 - **原子提交与兼容边界：** 无关联的历史 SprintItem 保留原行为；不强制全量合表/回填。
-- **验证：** `BE` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `API`；`uv run pytest tests/test_sprints_api.py tests/test_schedule_adoption.py`（15 项测试全部通过，验证事项标题单向投影、执行者变更不影响事项 owner、计划 done 不直接发布及无关联历史条目独立性）。
 - **建议提交：** `fix(planning): preserve work item and sprint field ownership`。
 
 <a id="T04"></a>

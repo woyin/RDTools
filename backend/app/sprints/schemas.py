@@ -71,6 +71,10 @@ class SprintItemResponse(BaseModel):
     assignee_id: uuid.UUID | None = None
     reviewer_id: uuid.UUID | None = None
     story_points: int | None = None
+    # T03: projected fields from linked work item
+    work_item_status: str | None = None
+    work_item_owner_id: uuid.UUID | None = None
+    work_item_revision: int | None = None
     created_at: datetime
     updated_at: datetime
 

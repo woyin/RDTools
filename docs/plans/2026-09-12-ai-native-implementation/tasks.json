@@ -1744,7 +1744,7 @@
     {
       "id": "T03",
       "title": "明确计划条目与事项的字段归属",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "T02",
         "A07"

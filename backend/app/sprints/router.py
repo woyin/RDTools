@@ -156,6 +156,41 @@ async def _validate_agent_assignee(
 # --- Sprint Items ---
 
 
+def project_sprint_item_response(item: SprintItem) -> SprintItemResponse:
+    """T03: Project authoritative business fields from WorkItem when linked."""
+    title = item.title
+    description = item.description
+    wi_status = None
+    wi_owner_id = None
+    wi_rev = None
+
+    if item.work_item is not None:
+        title = item.work_item.title
+        description = item.work_item.description
+        wi_status = item.work_item.status
+        wi_owner_id = item.work_item.owner_id
+        wi_rev = item.work_item.revision
+
+    return SprintItemResponse(
+        id=item.id,
+        sprint_id=item.sprint_id,
+        requirement_id=item.requirement_id,
+        work_item_id=item.work_item_id,
+        item_type=item.item_type,
+        title=title,
+        description=description,
+        status=item.status,
+        assignee_id=item.assignee_id,
+        reviewer_id=item.reviewer_id,
+        story_points=item.story_points,
+        work_item_status=wi_status,
+        work_item_owner_id=wi_owner_id,
+        work_item_revision=wi_rev,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+    )
+
+
 @router.post(
     "/{sprint_id}/items",
     response_model=SprintItemResponse,
@@ -182,7 +217,7 @@ async def add_sprint_item(
     db.add(item)
     await db.flush()
     await db.refresh(item)
-    return item
+    return project_sprint_item_response(item)
 
 
 @router.post(
@@ -221,7 +256,8 @@ async def list_sprint_items(
     result = await db.execute(
         select(SprintItem).where(SprintItem.sprint_id == sprint_id)
     )
-    return result.scalars().all()
+    items = result.scalars().all()
+    return [project_sprint_item_response(item) for item in items]
 
 
 @router.put("/{sprint_id}/items/{item_id}", response_model=SprintItemResponse)
@@ -270,11 +306,15 @@ async def update_sprint_item(
             },
         )
     for field, value in update_data.items():
+        if item.work_item_id is not None and field in ("title", "description"):
+            # T03: Authoritative business title/description belongs to WorkItem.
+            # SprintItem does not overwrite or diverge from WorkItem.
+            continue
         setattr(item, field, value)
 
     await db.flush()
     await db.refresh(item)
-    return item
+    return project_sprint_item_response(item)
 
 
 @router.delete("/{sprint_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -321,7 +361,7 @@ async def get_board(
 
     board: dict[str, list] = {s.value: [] for s in SprintItemStatus}
     for item in items:
-        board[item.status].append(SprintItemResponse.model_validate(item))
+        board[item.status].append(project_sprint_item_response(item))
 
     return {"sprint_id": sprint_id, "board": board}
 
