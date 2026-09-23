@@ -268,13 +268,13 @@
 
 ### R21 收敛编码执行的环境变量
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [R04](03-execution.md#R04)。
 - **修改范围：** backend/app/code_agent/acp_client.py；core/config.py；相关 ACP 测试；部署文档。
 - **实施内容：** 以显式允许列表构建子进程环境；区分模型访问凭据和代码发布凭据；不继承应用数据库/JWT/管理密钥；检测配置缺项而不打印秘密。
 - **验收条件：** 设置宿主敏感哨兵变量后子进程不可读；合法模型凭据能按配置注入；日志/异常不包含密钥。
 - **原子提交与兼容边界：** 保持可信本地开发模式可显式配置必要 PATH 等变量；不把删 origin 当作凭据隔离。
-- **验证：** `BE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE`；`uv run pytest tests/test_acp_client.py tests/test_code_agent.py`（48 项测试全部通过，哨兵变量隔离验证通过）。
 - **建议提交：** `fix(executor): pass only explicitly allowed environment variables`。
 
 <a id="R22"></a>

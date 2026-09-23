@@ -47,6 +47,109 @@ logger = get_logger("app.code_agent.acp_client")
 
 ACP_PROTOCOL_VERSION = "1"
 
+# Safe host environment keys permitted to be inherited into the child process.
+ALLOWED_HOST_ENV_KEYS: frozenset[str] = frozenset({
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "PATHEXT",
+    "TERM",
+    "TZ",
+})
+
+# Model access credentials that may be inherited from host if present, or injected.
+ALLOWED_MODEL_ENV_KEYS: frozenset[str] = frozenset({
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_BASE_URL",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "GEMINI_API_KEY",
+    "MISTRAL_API_KEY",
+    "OLLAMA_HOST",
+})
+
+# Sensitive keys that must NEVER be passed to coding agent child processes.
+FORBIDDEN_CONFIG_KEYS: frozenset[str] = frozenset({
+    "SECRET_KEY",
+    "DATABASE_URL",
+    "JWT_SECRET",
+    "ADMIN_TOKEN",
+    "REDIS_URL",
+    "POSTGRES_PASSWORD",
+    "RDTOOLS_APP_SECRET_KEY",
+    "RDTOOLS_JWT_SECRET",
+    "RDTOOLS_ADMIN_PASSWORD",
+})
+
+FORBIDDEN_KEY_PATTERNS: tuple[str, ...] = (
+    "SECRET_KEY",
+    "JWT_SECRET",
+    "DATABASE_URL",
+    "POSTGRES_PASSWORD",
+    "REDIS_URL",
+    "ADMIN_PASSWORD",
+    "ADMIN_TOKEN",
+)
+
+
+def is_forbidden_env_key(key: str) -> bool:
+    """Check if an environment variable key is considered sensitive application infrastructure."""
+    upper = key.upper()
+    if upper in FORBIDDEN_CONFIG_KEYS:
+        return True
+    return any(pattern in upper for pattern in FORBIDDEN_KEY_PATTERNS)
+
+
+def build_safe_process_env(
+    configured_env: dict[str, str] | None = None,
+    *,
+    extra_allowed_keys: list[str] | set[str] | None = None,
+    inherit_host: bool = True,
+) -> dict[str, str]:
+    """Construct a clean, minimal environment dictionary for child process execution (R21).
+
+    - Strips host application database, JWT, admin tokens and RDTools secrets.
+    - Limits host inheritance to an explicit allowlist (PATH, HOME, etc.) plus
+      optional model credentials or explicitly allowed keys.
+    - Merges configured agent-specific environment variables, rejecting forbidden keys
+      without leaking secret values in exceptions or logs.
+    """
+    safe_env: dict[str, str] = {}
+
+    if inherit_host:
+        allowed_keys = set(ALLOWED_HOST_ENV_KEYS) | set(ALLOWED_MODEL_ENV_KEYS)
+        if extra_allowed_keys:
+            allowed_keys |= set(extra_allowed_keys)
+
+        for key in allowed_keys:
+            if is_forbidden_env_key(key):
+                continue
+            val = os.environ.get(key)
+            if val is not None:
+                safe_env[key] = val
+
+    if configured_env:
+        for key, val in configured_env.items():
+            if is_forbidden_env_key(key):
+                # Detect forbidden configuration without leaking any secret values!
+                raise ValueError(
+                    f"Forbidden environment variable '{key}' cannot be passed to coding agent process"
+                )
+            safe_env[key] = val
+
+    return safe_env
+
 
 @dataclass
 class ACPEvent:
@@ -68,10 +171,17 @@ class ACPError(RuntimeError):
 class _StdioACP:
     """Drive a coding agent over stdio (newline-delimited JSON-RPC)."""
 
-    def __init__(self, command: str, args: list[str], env: dict[str, str]) -> None:
+    def __init__(
+        self,
+        command: str,
+        args: list[str],
+        env: dict[str, str],
+        *,
+        allowed_env_keys: list[str] | None = None,
+    ) -> None:
         self._command = command
         self._args = list(args)
-        self._env = {**os.environ, **env}
+        self._env = build_safe_process_env(env, extra_allowed_keys=allowed_env_keys)
         self._proc: asyncio.subprocess.Process | None = None
         self._next_id = 0
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
@@ -273,7 +383,13 @@ class ACPClient:
         transport = agent_cfg.transport
         self = cls(transport)
         if transport == "stdio":
-            self._impl = _StdioACP(agent_cfg.command, agent_cfg.args, agent_cfg.env)
+            allowed_keys = getattr(agent_cfg, "allowed_env_keys", None)
+            self._impl = _StdioACP(
+                agent_cfg.command,
+                agent_cfg.args,
+                agent_cfg.env,
+                allowed_env_keys=allowed_keys,
+            )
         elif transport == "sse":
             self._impl = _SSEACP(agent_cfg.url, agent_cfg.env)
         else:

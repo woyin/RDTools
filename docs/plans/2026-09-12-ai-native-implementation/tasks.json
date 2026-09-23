@@ -705,7 +705,7 @@
     {
       "id": "D12",
       "title": "按已审阅建议原子应用排期",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D11",
         "A07"
@@ -1052,7 +1052,7 @@
     {
       "id": "R11",
       "title": "将新 Agent 启动切换为提交后执行",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R04",
         "R09",
@@ -1092,7 +1092,7 @@
     {
       "id": "R13",
       "title": "处理 worker 中断与运行恢复分类",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R10",
         "R11",
@@ -1112,7 +1112,7 @@
     {
       "id": "R14",
       "title": "建立可持久续读的运行事件",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R11"
       ],
@@ -1209,7 +1209,7 @@
     {
       "id": "R19",
       "title": "补共享事件通知通道",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R14"
       ],
@@ -1248,7 +1248,7 @@
     {
       "id": "R21",
       "title": "收敛编码执行的环境变量",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "R04"
       ],

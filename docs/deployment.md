@@ -270,6 +270,15 @@ ai:
       model: "llama3"
 ```
 
+### 4.4 Coding Agent 进程环境变量收敛与安全 (R21)
+
+ACP 驱动的编码子进程启动时实施严格的环境变量白名单与敏感信息隔离：
+
+- **禁止继承基础设施密钥**：宿主机的 `DATABASE_URL`、`SECRET_KEY`、`JWT_SECRET`、`ADMIN_TOKEN`、`POSTGRES_*`、`REDIS_*` 及 `RDTOOLS_*` 安全密钥均被屏蔽，防止受执行代码通过环境泄露应用凭据。
+- **显式白名单继承**：默认仅继承运行时必需的基础系统环境变量（如 `PATH`、`HOME`、`USER`、`LANG`、`TMPDIR` 等）及受控模型访问凭据（`ANTHROPIC_API_KEY`、`OPENAI_API_KEY` 等）。
+- **代码发布凭据隔离**：Git 发布凭据（如 `GITHUB_TOKEN`）与模型访问凭据严格分离，不盲目注入编码执行环境。
+- **可信本地扩展**：在 `code_agent.agents.<name>.allowed_env_keys` 中可配置显式允许继承的额外环境变量；敏感密钥即便配置在白名单或显式 `env` 中亦会被拦截拒绝，且异常与日志绝不打印密钥明文。
+
 ---
 
 ## 5. 文件存储

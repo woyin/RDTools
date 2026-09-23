@@ -670,3 +670,99 @@ def test_normalize_event_unwraps_jsonrpc_params_envelope() -> None:
     evt = _normalize_event(raw)
     assert evt.kind == "diff"
     assert evt.payload == {"patch": "+x"}
+
+
+# ---------------------------------------------------------------------------
+# R21: safe process environment isolation
+# ---------------------------------------------------------------------------
+
+
+def test_build_safe_process_env_strips_host_database_and_secret_sentinels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R21: Host database, JWT, admin tokens and arbitrary sensitive vars are not inherited."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://app:secret@db:5432/rdtools")
+    monkeypatch.setenv("SECRET_KEY", "super-sensitive-jwt-signing-secret")
+    monkeypatch.setenv("JWT_SECRET", "another-jwt-secret")
+    monkeypatch.setenv("ADMIN_TOKEN", "admin-master-bearer-token")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "dbpassword123")
+    monkeypatch.setenv("RDTOOLS_APP_SECRET_KEY", "app-secret-12345")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_publish_credential_do_not_leak")
+    monkeypatch.setenv("MY_RANDOM_HOST_SECRET", "hidden-secret")
+    monkeypatch.setenv("PATH", "/usr/local/bin:/usr/bin:/bin")
+
+    safe_env = acp_mod.build_safe_process_env()
+
+    assert "PATH" in safe_env
+    assert "DATABASE_URL" not in safe_env
+    assert "SECRET_KEY" not in safe_env
+    assert "JWT_SECRET" not in safe_env
+    assert "ADMIN_TOKEN" not in safe_env
+    assert "POSTGRES_PASSWORD" not in safe_env
+    assert "RDTOOLS_APP_SECRET_KEY" not in safe_env
+    assert "GITHUB_TOKEN" not in safe_env
+    assert "MY_RANDOM_HOST_SECRET" not in safe_env
+
+
+def test_build_safe_process_env_inherits_allowed_system_and_model_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R21: Model access credentials and essential execution variables can be inherited."""
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setenv("HOME", "/home/developer")
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key-12345")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-proj-test-key-67890")
+
+    safe_env = acp_mod.build_safe_process_env()
+
+    assert safe_env["PATH"] == "/usr/bin:/bin"
+    assert safe_env["HOME"] == "/home/developer"
+    assert safe_env["LANG"] == "en_US.UTF-8"
+    assert safe_env["ANTHROPIC_API_KEY"] == "sk-ant-test-key-12345"
+    assert safe_env["OPENAI_API_KEY"] == "sk-proj-test-key-67890"
+
+
+def test_build_safe_process_env_respects_extra_allowed_keys_for_trusted_local(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R21: Trusted local mode can explicitly allow additional harmless host variables."""
+    monkeypatch.setenv("CUSTOM_TOOL_ROOT", "/opt/custom_tools")
+    monkeypatch.setenv("DATABASE_URL", "postgres://leak:me@localhost/db")
+
+    safe_env = acp_mod.build_safe_process_env(
+        extra_allowed_keys=["CUSTOM_TOOL_ROOT", "DATABASE_URL"]
+    )
+
+    assert safe_env.get("CUSTOM_TOOL_ROOT") == "/opt/custom_tools"
+    # Even if explicitly listed in extra_allowed_keys, forbidden database secrets are rejected!
+    assert "DATABASE_URL" not in safe_env
+
+
+def test_build_safe_process_env_rejects_forbidden_configured_secrets_without_leaking_value() -> None:
+    """R21: Explicit configuration cannot inject forbidden infrastructure secrets, and exceptions never print the secret value."""
+    secret_value = "super_classified_password_xyz999"
+    with pytest.raises(ValueError) as excinfo:
+        acp_mod.build_safe_process_env(
+            configured_env={"DATABASE_URL": secret_value}
+        )
+
+    err_msg = str(excinfo.value)
+    assert "DATABASE_URL" in err_msg
+    assert secret_value not in err_msg  # Never leaks secret in message!
+
+
+def test_stdio_acp_forwards_safe_env_to_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R21: _StdioACP builds child env using safe process environment."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost/db")
+    monkeypatch.setenv("PATH", "/bin:/usr/bin")
+    stdio = _StdioACP(
+        "agent",
+        ["--acp"],
+        {"AGENT_SPECIFIC_VAR": "value1"},
+        allowed_env_keys=["SOME_EXTRA_VAR"],
+    )
+    assert "DATABASE_URL" not in stdio._env
+    assert stdio._env.get("PATH") == "/bin:/usr/bin"
+    assert stdio._env.get("AGENT_SPECIFIC_VAR") == "value1"
+

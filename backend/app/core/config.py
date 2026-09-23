@@ -127,6 +127,8 @@ class ACPAgentConfig(BaseModel):
     # Cap hint (tokens) forwarded to the agent; 0 = let agent decide.
     max_tokens: int = 0
     enabled: bool = False
+    # Additional host environment variable names explicitly permitted in trusted local execution.
+    allowed_env_keys: list[str] = []
 
 
 class CodeAgentConfig(BaseModel):
