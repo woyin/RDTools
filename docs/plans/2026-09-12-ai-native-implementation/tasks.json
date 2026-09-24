@@ -2277,7 +2277,7 @@
     {
       "id": "D20",
       "title": "为缺陷根因提供有来源的候选分析",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D08",
         "A27"
