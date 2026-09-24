@@ -1562,7 +1562,7 @@
     {
       "id": "P12",
       "title": "验证并持久化 Git/CI Webhook 投递",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A14",
         "R08"

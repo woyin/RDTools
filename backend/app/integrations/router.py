@@ -274,6 +274,25 @@ async def receive_webhook(
         raise HTTPException(status_code=403, detail="Webhook token 验证失败")
 
     payload = await request.json()
+
+    # P12: Verify and deduplicate external delivery events
+    from app.delivery.webhooks import extract_delivery_id, extract_event_type, deduplicate_and_record_delivery
+
+    delivery_id = extract_delivery_id(request, payload)
+    event_type = extract_event_type(request, payload)
+
+    if delivery_id:
+        duplicated, _event_row = await deduplicate_and_record_delivery(
+            db, integration, delivery_id, event_type, payload
+        )
+        if duplicated:
+            return {
+                "status": "ok",
+                "duplicated": True,
+                "replayed": True,
+                "message": f"Webhook delivery {delivery_id} already processed",
+            }
+
     handlers = {
         IntegrationType.github.value: _handle_git_webhook,
         IntegrationType.gitlab.value: _handle_git_webhook,

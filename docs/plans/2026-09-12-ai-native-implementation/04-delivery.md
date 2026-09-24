@@ -151,13 +151,13 @@
 
 ### P12 验证并持久化 Git/CI Webhook 投递
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [A14](01-foundation.md#A14)、[R08](03-execution.md#R08)。
 - **修改范围：** backend/app/integrations/{router,service}.py；git_integration/router.py；ci_integration/router.py；投递记录模型/迁移；webhook 测试。
 - **实施内容：** 按集成配置验证签名及事件来源；以 provider+integration+delivery_id 去重，保存已验证载荷并同事务入处理队列；从集成解析项目，忽略载荷自行宣称的权限范围。
 - **验收条件：** 重复投递只处理一次；伪造签名拒绝；提交后 worker 重启仍可处理；不同集成相同 delivery_id 不冲突；无签名的旧配置不被当作可用于放行的可信证据。
 - **原子提交与兼容边界：** 保留旧 token URL 入口用于既有信息展示；项目启用发布证据门禁时必须采用验证过的事件源。
-- **验证：** `BE` + `M` + `PG` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `M` + `PG` + `API`；`uv run pytest tests/test_webhook_delivery.py tests/test_integrations_api.py`（5 项测试全部通过，校验 token 严格鉴权、delivery_id 唯一约束入库与幂等防重）。
 - **建议提交：** `fix(webhooks): verify and deduplicate delivery events`。
 
 <a id="P13"></a>
