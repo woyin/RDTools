@@ -125,13 +125,13 @@
 
 ### T10 保存 AI 调用用量和价格口径
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D02](02-ai-drafts.md#D02)、[R02](03-execution.md#R02)。
 - **修改范围：** backend/app/models/ai_usage.py（新）；ai/usage.py（新）；Alembic 新迁移；用量测试。
 - **实施内容：** 定义唯一 call_id、project/work_item/run/attempt/draft、provider/model/prompt revision、输入输出 token、cached token、耗时、价格版本、费用与 measurement_status；允许费用未知。
 - **验收条件：** 同一调用只入账一次；父 run 不重复累加子 run 已计调用；未知与零区分；金额使用精确类型；价格变更不重写旧估值。
 - **原子提交与兼容边界：** 不录提示词全文或密钥；先建存储和记录 Interface，既有 provider 返回字符串保持兼容。
-- **验证：** `BE` + `M`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `M`；`uv run pytest tests/test_ai_usage.py`（3 项测试全部通过，校验 Decimal 精度费用核算、本地模型零成本与 call_id 幂等防重入账）。
 - **建议提交：** `feat(ai-usage): persist attributable usage and cost records`。
 
 <a id="T11"></a>

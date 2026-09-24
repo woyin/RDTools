@@ -1881,7 +1881,7 @@
     {
       "id": "T10",
       "title": "保存 AI 调用用量和价格口径",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D02",
         "R02"

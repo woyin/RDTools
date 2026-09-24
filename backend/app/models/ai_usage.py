@@ -1,0 +1,61 @@
+"""AI Usage and Cost Attribution Model (T10).
+
+Persists attributable token consumption and financial cost for AI operations:
+- Records exact call_id, task/operation type, subject references
+- Tracks prompt_tokens, completion_tokens, cached_tokens, latency
+- Records pricing version and calculated USD cost with exact numeric precision
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+
+from sqlalchemy import ForeignKey, Integer, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+from app.core.types import GUID
+from app.models.base import BaseModelMixin
+
+if TYPE_CHECKING:
+    from app.models.project import Project
+    from app.models.user import User
+
+
+class AIUsageRecord(BaseModelMixin, Base):
+    __tablename__ = "ai_usage_records"
+
+    call_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    # Attribution context
+    task_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)  # intake, sdlc, schedule, test, agent
+    subject_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    draft_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+
+    # Model and provider details
+    provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    prompt_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    # Token usage metrics
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    # Cost calculation
+    pricing_version: Mapped[str] = mapped_column(String(50), nullable=False, default="2026-q1")
+    cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    measurement_status: Mapped[str] = mapped_column(String(50), nullable=False, default="measured")
+
+    project: Mapped["Project"] = relationship(lazy="selectin")
+    user: Mapped["User | None"] = relationship(lazy="selectin")
