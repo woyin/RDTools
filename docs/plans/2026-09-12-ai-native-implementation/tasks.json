@@ -2132,7 +2132,7 @@
     {
       "id": "T23",
       "title": "建立可版本化的真实任务评测集",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A01"
       ],

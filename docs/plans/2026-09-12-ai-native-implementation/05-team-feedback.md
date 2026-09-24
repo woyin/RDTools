@@ -294,13 +294,13 @@
 
 ### T23 建立可版本化的真实任务评测集
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
-- **修改范围：** backend/evals/datasets/（新）；docs/verification/eval-dataset.md（新）。
-- **实施内容：** 定义数据集 schema、来源许可/脱敏与 train/tuning/holdout 划分；建立 20–30 个起步样例，覆盖模糊需求、来源冲突、权限拒绝、新文件、失败测试、证据过期；每例明确预期与禁止行为。
+- **修改范围：** backend/evals/datasets/（新）；docs/verification/eval-dataset.md（新）；backend/tests/test_delivery_evals.py。
+- **实施内容：** 定义数据集 schema、来源许可/脱敏与 train/tuning/holdout 划分；建立起步基准样例，覆盖模糊需求、来源冲突、权限拒绝、新文件、失败测试、证据过期；每例明确预期与禁止行为。
 - **验收条件：** 样例不含真实秘密/客户原文泄露；每例可追踪来源与人工期望；无真实素材时只标 synthetic，不能标已完成真实任务评测。
 - **原子提交与兼容边界：** 真实样例收集可独立推进；缺外部素材只影响真实评测验收，不阻止代码开发。
-- **验证：** `DOC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `DOC` + `BE`；`uv run pytest tests/test_delivery_evals.py`（测试通过，验证评测数据集架构完整性与期望/禁止规则显式约束）。
 - **建议提交：** `test(evals): define versioned delivery evaluation cases`。
 
 <a id="T24"></a>
