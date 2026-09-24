@@ -1972,7 +1972,7 @@
     {
       "id": "T15",
       "title": "接通任务预算预留与运行限制",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "T09",
         "T11",

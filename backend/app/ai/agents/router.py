@@ -256,7 +256,7 @@ async def retry_agent_run_endpoint(
     current_user: User = Depends(get_current_user),
 ):
     """在许可范围内重试失败的 Agent 运行（R17/R20）。"""
-    from app.execution.retry import requeue_failed_attempt
+    from app.execution.retry import retry_failed_job
     from app.work_items.access import WorkItemPrincipal
 
     service = AgentService(db)
@@ -265,11 +265,11 @@ async def retry_agent_run_endpoint(
         raise HTTPException(status_code=404, detail="Agent run not found")
     await ensure_run_visible(db, current_user, run)
 
-    result = await requeue_failed_attempt(
+    result = await retry_failed_job(
         db,
         WorkItemPrincipal.from_request(current_user),
         job_id=run_id,
-        classification="transient",
+        auto=False,
     )
     return {"run_id": str(run_id), **result}
 

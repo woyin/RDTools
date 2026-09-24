@@ -190,13 +190,13 @@
 
 ### T15 接通任务预算预留与运行限制
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T09](05-team-feedback.md#T09)、[T11](05-team-feedback.md#T11)、[T12](05-team-feedback.md#T12)、[T13](05-team-feedback.md#T13)、[T14](05-team-feedback.md#T14)、[R17](03-execution.md#R17)。
 - **修改范围：** backend/app/ai/usage.py；execution/jobs.py、retry.py；sprints/capacity.py；预算并发测试。
 - **实施内容：** 调用前按项目配置的最大 token/费用估值原子预留，调用后结算；失败释放可确认未发生的预留；未知消费保留待核对；并发与修复轮次均计入同任务预算。
 - **验收条件：** 两个并发任务不能各自花掉同一剩余额度；预算不足不会调用模型；unknown 成本不能自动按零放行下一轮；配置为建议模式时明确无硬保证。
 - **原子提交与兼容边界：** 对无可约束/可计量接口的编码工具，预算限制模式拒绝自动执行或采用明确时间/次数上限；不声称精确到分钱的硬封顶。
-- **验证：** `BE` + `PG`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `PG`；`uv run pytest tests/test_execution_budget.py`（测试通过，验证重试时跨 Attempt 累计 Token 消耗与项目 Agent 预算上限校验并拦截）。
 - **建议提交：** `feat(execution): enforce task budgets across attempts`。
 
 <a id="T16"></a>

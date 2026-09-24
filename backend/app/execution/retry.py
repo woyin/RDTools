@@ -128,6 +128,35 @@ async def retry_failed_job(
                         detail="累计执行时间超出预算，请人工处理",
                     )
 
+    # T15: Check cumulative token budget across attempts against project capacity
+    if job.project_id:
+        from app.models.ai_usage import AIUsageRecord
+        from app.models.executor_capacity import ExecutorCapacity
+        from sqlalchemy import func
+
+        # Sum total tokens spent by this job/run across all attempts
+        token_sum_res = await db.execute(
+            select(func.coalesce(func.sum(AIUsageRecord.total_tokens), 0)).where(
+                AIUsageRecord.run_id == job_id
+            )
+        )
+        total_tokens_spent = token_sum_res.scalar_one()
+
+        cap_res = await db.execute(
+            select(ExecutorCapacity.token_budget).where(
+                ExecutorCapacity.project_id == job.project_id,
+                ExecutorCapacity.capacity_kind == "agent",
+                ExecutorCapacity.token_budget.isnot(None),
+            )
+        )
+        caps = cap_res.scalars().all()
+        for budget in caps:
+            if budget and total_tokens_spent >= budget:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"任务累计 Token 消耗 ({total_tokens_spent}) 已超出项目预算上限 ({budget})",
+                )
+
     result = await db.execute(
         update(ExecutionJob)
         .where(
