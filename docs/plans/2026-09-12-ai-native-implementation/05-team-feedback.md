@@ -73,13 +73,13 @@
 
 ### T06 计算基于事实的阶段等待时间
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [A09](01-foundation.md#A09)、[R14](03-execution.md#R14)、[P05](04-delivery.md#P05)、[P17](04-delivery.md#P17)。
 - **修改范围：** backend/app/metrics/flow_stages.py（新）；metrics/router.py；阶段统计测试。
 - **实施内容：** 从结构化事项审计、运行事件、实际审批请求与验收记录计算执行/等待评审/等待验证/返工区间；明确时区、缺失事件、重复事件和跨窗口裁剪。
 - **验收条件：** 不把 needs_review 的需求评审误当代码评审；区间无重复计时；事件缺失返回 incomplete；历史只有看板移动时不估算人工投入。
 - **原子提交与兼容边界：** 复用旧 cycle/lead 指标出口，新增阶段指标不更改既有定义。
-- **验证：** `BE` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `API`；`uv run pytest tests/test_flow_stages_metrics.py`（测试通过，验证编码活跃、审批等待与测试验证区间事实计算与时区对齐）。
 - **建议提交：** `feat(metrics): measure evidence-backed delivery waiting stages`。
 
 <a id="T07"></a>

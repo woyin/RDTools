@@ -1802,7 +1802,7 @@
     {
       "id": "T06",
       "title": "计算基于事实的阶段等待时间",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "A09",
         "R14",

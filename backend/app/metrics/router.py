@@ -345,6 +345,18 @@ async def get_project_dashboard(
 
 from app.metrics.git_metrics import GitMetricsCalculator  # noqa: E402
 from app.metrics.cicd_metrics import CICDMetricsCalculator  # noqa: E402
+from app.metrics.flow_stages import FlowStagesCalculator  # noqa: E402
+
+
+@router.get("/work-items/{work_item_id}/flow-stages")
+async def get_work_item_flow_stages(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """Get evidence-backed flow stage durations and waiting times (T06)."""
+    calc = FlowStagesCalculator(db)
+    return await calc.calculate_work_item_stages(work_item_id)
 
 
 @router.get("/projects/{project_id}/git-metrics")
