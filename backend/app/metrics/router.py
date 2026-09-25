@@ -387,3 +387,28 @@ async def get_cicd_metrics(
     )
     calc = CICDMetricsCalculator(db)
     return await calc.calculate(project_id, days=days)
+
+
+# ---------------------------------------------------------------------------
+# M06 (R33): AI-era efficiency metrics
+# ---------------------------------------------------------------------------
+
+from app.metrics.ai_efficiency import AIEfficiencyCalculator  # noqa: E402
+
+
+@router.get("/projects/{project_id}/ai-efficiency")
+async def get_ai_efficiency_metrics(
+    project_id: uuid.UUID,
+    days: int = Query(90, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """AI-era efficiency: autonomy rate, first-pass rate, human bottleneck.
+
+    Replaces story points for hybrid human-agent teams (M06).
+    """
+    await ensure_project_permission(
+        db, _user, project_id, PermissionResource.projects, PermissionAction.view
+    )
+    calc = AIEfficiencyCalculator(db)
+    return await calc.summary(project_id, days=days)
