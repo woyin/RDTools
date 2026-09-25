@@ -3,8 +3,6 @@
 import uuid
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.executable_spec import ExecutableSpec, SpecStatus
 from app.models.project import Project
