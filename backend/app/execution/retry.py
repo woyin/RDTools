@@ -95,6 +95,13 @@ async def retry_failed_job(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"错误类别 {failure_class} 不支持自动重试",
         )
+    # E10: task-level circuit breaker — hard cost/attempt limits apply even
+    # when the project has no capacity row configured. Runs BEFORE the auto
+    # retry cap so the frozen state is distinguishable (429 vs 409).
+    from app.execution.circuit_breaker import check_task_circuit_breaker
+
+    await check_task_circuit_breaker(db, job)
+
     if auto and job.attempt_count >= MAX_AUTO_ATTEMPTS:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
