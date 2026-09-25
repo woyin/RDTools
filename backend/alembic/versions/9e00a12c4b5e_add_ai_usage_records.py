@@ -43,9 +43,9 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ondelete='CASCADE'),
         sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='SET NULL'),
         sa.PrimaryKeyConstraint('id'),
-        sa.UniqueConstraint('call_id', name='uq_ai_usage_records_call_id'),
     )
-    op.create_index('ix_ai_usage_records_call_id', 'ai_usage_records', ['call_id'])
+    op.create_index('ix_ai_usage_records_call_id', 'ai_usage_records', ['call_id'], unique=True)
+    op.create_index('ix_ai_usage_records_subject_id', 'ai_usage_records', ['subject_id'])
     op.create_index('ix_ai_usage_records_project_id', 'ai_usage_records', ['project_id'])
     op.create_index('ix_ai_usage_records_user_id', 'ai_usage_records', ['user_id'])
     op.create_index('ix_ai_usage_records_task_type', 'ai_usage_records', ['task_type'])
@@ -54,6 +54,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index('ix_ai_usage_records_subject_id', table_name='ai_usage_records')
     op.drop_index('ix_ai_usage_records_draft_id', table_name='ai_usage_records')
     op.drop_index('ix_ai_usage_records_run_id', table_name='ai_usage_records')
     op.drop_index('ix_ai_usage_records_task_type', table_name='ai_usage_records')

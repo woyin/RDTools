@@ -33,13 +33,13 @@ class ExecutorCapacity(BaseModelMixin, Base):
     __tablename__ = "executor_capacities"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id"), nullable=False, index=True
+        GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     sprint_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("sprints.id"), nullable=True, index=True
+        GUID(), ForeignKey("sprints.id", ondelete="CASCADE"), nullable=True, index=True
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False, index=True
+        GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     capacity_kind: Mapped[str] = mapped_column(
         String(50), nullable=False, default=CapacityKind.human.value
