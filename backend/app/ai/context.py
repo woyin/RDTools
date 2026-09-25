@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.knowledge.learned_constraints import get_context_constraints
 from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem
 from app.models.work_item import WorkItem
@@ -91,7 +92,6 @@ class AIContextManager:
     async def _build_context(
         self, db: AsyncSession, project_id: uuid.UUID
     ) -> dict[str, Any]:
-        # Work items
         wi_result = await db.execute(
             select(WorkItem).where(WorkItem.project_id == project_id)
         )
@@ -118,7 +118,7 @@ class AIContextManager:
         for req in requirements:
             req_status_counts[req.status] = req_status_counts.get(req.status, 0) + 1
 
-        return {
+        ctx = {
             "project_id": str(project_id),
             "work_items": [
                 {
@@ -162,7 +162,9 @@ class AIContextManager:
                 "requirement_status_counts": req_status_counts,
             },
         }
-
+        # Learned constraints (K01): human rejection feedback as hard rules.
+        ctx["learned_constraints"] = await get_context_constraints(db, project_id)
+        return ctx
 
 # Module-level singleton
 ai_context_manager = AIContextManager()
