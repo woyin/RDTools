@@ -425,11 +425,9 @@ class TestRequestTimingMiddleware:
 
     def test_metrics_recorded_after_request(self):
         # Use a fresh collector-like by checking the global one increments
-        before_count = len(metrics_collector.http_requests_total._values)
         app = _build_test_app()
         with TestClient(app) as client:
             client.get("/ok")
-        after_count = len(metrics_collector.http_requests_total._values)
         # At least one new label set should exist (may merge with existing)
         # More reliable: check the export contains our endpoint
         output = metrics_collector.export_prometheus()

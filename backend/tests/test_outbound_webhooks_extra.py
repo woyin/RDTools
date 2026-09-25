@@ -356,8 +356,7 @@ async def test_deliver_webhook_retries_on_transport_exception(
     def _raise(url, headers):
         raise httpx.ConnectError("dns failure")
 
-    calls = _install_fake_client(monkeypatch, _raise
-    )
+    _install_fake_client(monkeypatch, _raise)
     webhook = _make_webhook(seed_project.id)
     db_session.add(webhook)
     await db_session.flush()

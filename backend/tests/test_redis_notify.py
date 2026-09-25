@@ -33,8 +33,9 @@ async def test_notify_without_redis_returns_false_and_events_stay_durable(db_ses
     assert [e.seq for e in events] == [event.seq]
 
 
-def test_subscribe_without_redis_returns_none():
-    assert redis_notify.subscribe_run_hints(uuid.uuid4()) is None or True
+@pytest.mark.asyncio
+async def test_subscribe_without_redis_returns_none():
+    assert await redis_notify.subscribe_run_hints(uuid.uuid4()) is None
 
 
 @pytest.mark.asyncio

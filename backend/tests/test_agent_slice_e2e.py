@@ -100,7 +100,6 @@ async def _drive_service(db_session, seed_user, seed_project, *, goal, script):
         )
     finally:
         svc_mod._get_provider = original_get
-        code_tools_mod._resolve_project_workspace = original_resolve
     await db_session.commit()
     return run
 
@@ -563,7 +562,7 @@ async def test_sweeper_auto_rejects_stale_pending(db_session, seed_user, seed_pr
     )
 
     _patch_session(monkeypatch, db_session)
-    stats = await sweep_workspaces()
+    await sweep_workspaces()
     await db_session.refresh(run)
     await db_session.refresh(approval)
     assert run.status == ModelStatus.failed.value

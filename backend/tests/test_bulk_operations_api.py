@@ -140,10 +140,10 @@ async def test_get_children(db_session, app_client, seed_project):
         parent_id = r.json()["id"]
 
         # Create children
-        r1 = await c.post("/api/v1/work-items/", json={
+        await c.post("/api/v1/work-items/", json={
             "title": "Child 1", "project_id": pid, "parent_id": parent_id,
         })
-        r2 = await c.post("/api/v1/work-items/", json={
+        await c.post("/api/v1/work-items/", json={
             "title": "Child 2", "project_id": pid, "parent_id": parent_id,
         })
 

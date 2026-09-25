@@ -22,7 +22,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.sprint import Sprint, SprintStatus
-from app.sprints.schemas import SprintCreate, SprintResponse, SprintUpdate
+from app.sprints.schemas import SprintResponse
 
 
 @mcp.tool()

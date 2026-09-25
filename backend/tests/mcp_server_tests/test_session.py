@@ -39,7 +39,7 @@ async def test_get_db_session():
 async def test_get_db_session_rollback_on_exception():
     """get_db_session 在异常时应执行 rollback 并重新抛出。"""
     with pytest.raises(ValueError, match="test error"):
-        async with get_db_session() as db:
+        async with get_db_session():
             raise ValueError("test error")
 
 

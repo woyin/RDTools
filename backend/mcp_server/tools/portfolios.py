@@ -19,7 +19,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.portfolio import Portfolio
-from app.portfolios.schemas import PortfolioCreate, PortfolioResponse, PortfolioUpdate
+from app.portfolios.schemas import PortfolioResponse
 
 
 @mcp.tool()

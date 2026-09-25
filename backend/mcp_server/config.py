@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Any, ClassVar
+from typing import Any
 
 from pydantic import BaseModel
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource

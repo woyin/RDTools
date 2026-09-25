@@ -3,7 +3,6 @@
 提供问题的增删改查能力，支持按项目、状态、优先级和严重程度筛选。
 """
 
-import json
 import uuid
 from typing import Any
 
@@ -20,7 +19,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.issue import Issue
-from app.issues.schemas import IssueCreate, IssueResponse, IssueUpdate
+from app.issues.schemas import IssueResponse
 
 
 @mcp.tool()

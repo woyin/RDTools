@@ -19,7 +19,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.integration import Integration
-from app.integrations.schemas import IntegrationCreate, IntegrationResponse
+from app.integrations.schemas import IntegrationResponse
 
 
 @mcp.tool()

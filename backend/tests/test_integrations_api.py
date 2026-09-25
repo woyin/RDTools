@@ -79,7 +79,6 @@ async def test_create_and_list_integration(db_session, app_client, seed_project)
 
 @pytest.mark.asyncio
 async def test_webhook_receiver_validates_token(db_session, app_client, seed_project):
-    pid = str(seed_project.id)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app_client),
         base_url="http://testserver",

@@ -7,13 +7,10 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
 from mcp_server.tools._helpers import (
-    format_error,
-    format_item,
     get_entity_or_error,
     list_with_filters,
     parse_filters,

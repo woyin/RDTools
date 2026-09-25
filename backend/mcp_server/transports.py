@@ -5,8 +5,7 @@ with pure-ASGI auth middleware (avoids BaseHTTPMiddleware overhead).
 """
 
 from starlette.applications import Starlette
-from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 from starlette.routing import Mount
 
 from app.core.execution_context import (

@@ -22,7 +22,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.release import Release, ReleaseStatus
-from app.releases.schemas import ReleaseCreate, ReleaseResponse, ReleaseUpdate
+from app.releases.schemas import ReleaseResponse
 
 
 @mcp.tool()
@@ -185,7 +185,7 @@ async def generate_release_notes(release_id: str) -> str:
         result = await db.execute(stmt)
         item = result.scalar_one_or_none()
         if item is None:
-            return format_error(f"未找到 Release", "id", release_id)
+            return format_error("未找到 Release", "id", release_id)
 
         # 构建发布上下文
         context_parts = [

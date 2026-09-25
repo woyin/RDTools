@@ -19,7 +19,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.project import Project
-from app.projects.schemas import ProjectCreate, ProjectResponse, ProjectUpdate
+from app.projects.schemas import ProjectResponse
 
 
 @mcp.tool()

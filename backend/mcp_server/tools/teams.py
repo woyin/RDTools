@@ -23,12 +23,10 @@ from mcp_server.tools._helpers import (
     update_and_respond,
 )
 
-from app.models.team import Team, TeamMember, TeamRole
+from app.models.team import Team, TeamMember
 from app.teams.schemas import (
-    TeamCreate,
     TeamMemberResponse,
     TeamResponse,
-    TeamUpdate,
 )
 
 

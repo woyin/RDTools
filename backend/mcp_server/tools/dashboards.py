@@ -3,7 +3,6 @@
 提供仪表盘的查询、创建和更新能力。
 """
 
-import json
 import uuid
 from typing import Any
 
@@ -19,7 +18,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.dashboard import Dashboard
-from app.dashboards.schemas import DashboardCreate, DashboardResponse, DashboardUpdate
+from app.dashboards.schemas import DashboardResponse
 
 
 @mcp.tool()

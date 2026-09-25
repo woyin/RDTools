@@ -15,14 +15,11 @@ from mcp_server.session import get_db_session, get_current_user
 from mcp_server.tools._helpers import (
     create_and_respond,
     delete_and_respond,
-    format_item,
-    get_entity_or_error,
-    list_with_filters,
     update_and_respond,
 )
 
 from app.models.comment import Comment
-from app.comments.schemas import CommentCreate, CommentResponse
+from app.comments.schemas import CommentResponse
 
 
 @mcp.tool()

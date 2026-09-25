@@ -19,7 +19,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.test_case import TestCase
-from app.testing.schemas import TestCaseCreate, TestCaseResponse, TestCaseUpdate
+from app.testing.schemas import TestCaseResponse
 
 
 @mcp.tool()

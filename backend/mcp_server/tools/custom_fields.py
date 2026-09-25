@@ -18,7 +18,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.custom_field import CustomField
-from app.custom_fields.schemas import CustomFieldCreate, CustomFieldResponse, CustomFieldUpdate
+from app.custom_fields.schemas import CustomFieldResponse
 
 
 @mcp.tool()

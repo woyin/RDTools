@@ -19,7 +19,7 @@ from mcp_server.tools._helpers import (
 )
 
 from app.models.test_run import TestRun
-from app.test_runs.schemas import TestRunCreate, TestRunResponse, TestRunUpdate
+from app.test_runs.schemas import TestRunResponse
 
 
 @mcp.tool()

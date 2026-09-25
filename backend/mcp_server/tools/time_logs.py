@@ -13,12 +13,10 @@ from mcp_server.server import mcp
 from mcp_server.session import get_db_session, get_current_user
 from mcp_server.tools._helpers import (
     create_and_respond,
-    format_item,
-    get_entity_or_error,
 )
 
 from app.models.time_log import TimeLog
-from app.time_logs.schemas import TimeLogCreate, TimeLogResponse
+from app.time_logs.schemas import TimeLogResponse
 
 
 @mcp.tool()

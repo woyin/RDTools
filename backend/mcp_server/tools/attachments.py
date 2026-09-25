@@ -110,7 +110,6 @@ async def upload_attachment(
 from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
 from mcp_server.tool_policy import register_policy as _register_policy
 
-from app.models.attachment import Attachment as _Attachment
 
 _register_policy("list_attachments", _ToolPolicy(
     resource="attachments", action="view", project_source="parent", collection=True))

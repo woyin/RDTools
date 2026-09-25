@@ -5,13 +5,12 @@
 
 import json
 import uuid
-from typing import Any
 
 from sqlalchemy import func, select
 
 from mcp_server.server import mcp
 from mcp_server.session import get_db_session
-from mcp_server.tools._helpers import format_error, format_list
+from mcp_server.tools._helpers import format_error
 
 from app.models.sprint_snapshot import SprintSnapshot
 from app.models.issue import Issue
@@ -77,7 +76,6 @@ async def export_defect_report(
         date_from: 起始日期（可选，格式 YYYY-MM-DD）
         date_to: 结束日期（可选，格式 YYYY-MM-DD）
     """
-    from sqlalchemy import case, literal_column
 
     async with get_db_session() as db:
         base_filter = [Issue.project_id == uuid.UUID(project_id)]

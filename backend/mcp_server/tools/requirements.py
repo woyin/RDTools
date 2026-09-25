@@ -3,7 +3,6 @@
 提供需求的增删改查能力，支持按项目、状态、优先级和类型筛选。
 """
 
-import json
 import uuid
 from typing import Any
 
@@ -21,9 +20,7 @@ from mcp_server.tools._helpers import (
 
 from app.models.requirement import Requirement
 from app.requirements.schemas import (
-    RequirementCreate,
     RequirementResponse,
-    RequirementUpdate,
 )
 
 
