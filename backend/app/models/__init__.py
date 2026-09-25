@@ -123,6 +123,11 @@ from app.models.team import (
 from app.models.test_case import TestCase, TestCasePriority, TestCaseStatus, TestCaseType
 from app.models.ai_draft import AIDraft
 from app.models.delivery_artifact import DeliveryArtifact
+from app.models.executable_spec import (
+    AssertionType as AssertionType,
+    ExecutableSpec as ExecutableSpec,
+    SpecStatus as SpecStatus,
+)
 from app.models.draft_adoption import DraftAdoption
 from app.models.execution_job import ExecutionAttempt, ExecutionJob
 from app.models.test_case_draft import TestCaseDraft
