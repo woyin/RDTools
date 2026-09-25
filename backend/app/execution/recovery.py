@@ -17,7 +17,7 @@ the recorded checkpoints to decide the next state:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -95,7 +95,7 @@ async def recover_expired_jobs(
     live_session_alive: bool = False,
 ) -> list[dict[str, Any]]:
     """Scan expired-lease jobs and classify each one. Read-only scan."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     jobs = (
         await db.execute(
             select(ExecutionJob).where(
@@ -148,7 +148,7 @@ async def requeue_expired_job(
     """
     from sqlalchemy import update
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     result = await db.execute(
         update(ExecutionJob)
         .where(
@@ -164,8 +164,9 @@ async def requeue_expired_job(
             lease_owner=None,
             lease_token=None,
             lease_expires_at=None,
-            available_at=datetime.utcnow() + timedelta(seconds=backoff_seconds),
+            available_at=datetime.now(timezone.utc) + timedelta(seconds=backoff_seconds),
         )
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
     return result.scalar_one_or_none() is not None

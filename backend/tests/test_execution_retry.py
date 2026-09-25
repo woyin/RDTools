@@ -1,7 +1,7 @@
 """Bounded retry policy tests (R17)."""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
@@ -116,7 +116,7 @@ async def test_cancelled_job_never_auto_retries(db_session):
 @pytest.mark.asyncio
 async def test_cumulative_time_budget_blocks_auto_retry(db_session):
     owner, job = await _failed_job(db_session, error_code="tool_timeout")
-    long_ago = datetime.utcnow() - timedelta(minutes=60)
+    long_ago = datetime.now(timezone.utc) - timedelta(minutes=60)
     db_session.add(ExecutionAttempt(
         job_id=job.id, attempt=1, lease_token=uuid.uuid4(),
         lease_owner="w", status="failed",

@@ -11,7 +11,7 @@ receipts (reusing the existing sweeper rule).
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
@@ -31,7 +31,7 @@ SCHEDULED_KINDS = {
 
 def daily_idempotency_key(kind: str, day: date | None = None) -> str:
     """Deterministic key: one job per kind per day."""
-    day = day or datetime.utcnow().date()
+    day = day or datetime.now(timezone.utc).date()
     return f"{kind}:{day.isoformat()}"
 
 
@@ -94,7 +94,7 @@ async def catch_up_missed_days(
     Never replays unbounded history: at most ``window_days`` back from today.
     """
     results: dict[str, list[date]] = {}
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     for kind in kinds:
         filled: list[date] = []
         for offset in range(window_days, 0, -1):

@@ -15,7 +15,7 @@ editing the task brief requires a NEW run instead.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -167,7 +167,7 @@ async def retry_failed_job(
             status=ExecutionJobStatus.pending.value,
             error_code=None,
             error_detail=None,
-            available_at=datetime.utcnow() + timedelta(seconds=backoff_seconds),
+            available_at=datetime.now(timezone.utc) + timedelta(seconds=backoff_seconds),
         )
         .returning(ExecutionJob.id)
     )

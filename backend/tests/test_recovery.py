@@ -1,7 +1,7 @@
 """Recovery classification tests (R13)."""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -107,7 +107,7 @@ async def _seed_expired_job(db: AsyncSession, with_checkpoints: bool = True):
         payload={},
         status=ExecutionJobStatus.running.value,
         lease_owner="dead-worker",
-        lease_expires_at=datetime(2020, 1, 1),  # long expired (naive = DB clock)
+        lease_expires_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
         attempt_count=1,
     )
     db.add(job)
@@ -157,7 +157,7 @@ async def test_requeue_only_touches_expired_jobs(db_session):
         payload={},
         status=ExecutionJobStatus.running.value,
         lease_owner="live-worker",
-        lease_expires_at=datetime.utcnow() + timedelta(hours=1),
+        lease_expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
     )
     db_session.add(live)
     await db_session.flush()
@@ -193,7 +193,7 @@ async def test_running_job_cancel_flagged_and_event_recorded(db_session):
 
     job = await _seed_expired_job(db_session, with_checkpoints=False)
     job.status = ExecutionJobStatus.running.value
-    job.lease_expires_at = datetime.utcnow() + timedelta(hours=1)
+    job.lease_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
     await db_session.commit()
 
     assert await request_cancel(db_session, job.id) is True
