@@ -259,6 +259,8 @@ export const metricsApi = {
   // Phase 4: Git and CI/CD integration
   gitMetrics: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/git-metrics`, { params: { days } }),
   cicdMetrics: (projectId: Id, days = 30) => api.get(`/metrics/projects/${projectId}/cicd-metrics`, { params: { days } }),
+  // M06/F05: AI-era efficiency (autonomy, first-pass, bottleneck)
+  aiEfficiency: (projectId: Id, days = 90) => api.get(`/metrics/projects/${projectId}/ai-efficiency`, { params: { days } }),
 };
 
 export const eventsApi = {
