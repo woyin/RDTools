@@ -4,7 +4,6 @@ import uuid
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.execution.circuit_breaker import (
@@ -20,7 +19,6 @@ from app.models.ai_usage import AIUsageRecord
 from app.models.execution_job import ExecutionJobStatus
 from app.models.project import Project
 from app.models.user import User
-from app.models.work_item import WorkItem
 from app.models.execution_job import ExecutionJob, ExecutionJobAction
 from app.work_items.access import WorkItemPrincipal
 

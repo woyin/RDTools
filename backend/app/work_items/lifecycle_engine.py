@@ -43,6 +43,7 @@ class LifecycleEvent(str, Enum):
 #: backwards or across an unrelated branch; unmatched hops are no-ops.
 EVENT_TARGETS: dict[LifecycleEvent, dict[str, str]] = {
     LifecycleEvent.agent_run_started: {
+        WorkItemStatus.needs_triage.value: WorkItemStatus.in_progress.value,
         WorkItemStatus.ready_for_planning.value: WorkItemStatus.in_progress.value,
         WorkItemStatus.needs_review.value: WorkItemStatus.in_progress.value,
     },
