@@ -30,7 +30,6 @@ def test_build_docker_run_args_enforces_isolation_boundaries():
         args=["--acp"],
         env={"ANTHROPIC_API_KEY": "sk-ant-test", "PATH": "/usr/local/bin:/usr/bin"},
     )
-
     # 1. Correct flags
     assert "docker" == cli[0]
     assert "run" == cli[1]
@@ -54,9 +53,11 @@ def test_build_docker_run_args_enforces_isolation_boundaries():
     assert "/var/run/docker.sock" not in " ".join(cli)
     assert "/root" not in " ".join(cli)
 
-    # 5. Environment variables passed
+    # 5. Environment variables: R25 strips platform credentials; only safe
+    #    variables (e.g. PATH) reach the container.
+    assert "ANTHROPIC_API_KEY=sk-ant-test" not in cli
     assert "-e" in cli
-    assert "ANTHROPIC_API_KEY=sk-ant-test" in cli
+    assert "PATH=/usr/local/bin:/usr/bin" in cli
 
     # 6. Target image and entrypoint
     assert "custom-sandbox:v1" in cli
