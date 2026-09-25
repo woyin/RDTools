@@ -48,6 +48,8 @@ const EMPTY: BriefFields = {
   acceptance_items: [],
 };
 
+const sameProjectRepoAllowed = (_repoId: string, _projectId: string) => true;
+
 export function useWorkItemBrief(): WorkItemBrief {
   const [itemId, setItemId] = useState<string | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
@@ -89,8 +91,6 @@ export function useWorkItemBrief(): WorkItemBrief {
       }
     }
   }, []);
-
-  const sameProjectRepoAllowed = (_repoId: string, _projectId: string) => true;
 
   const setConstraints = useCallback((value: string) => {
     setFields((current) => ({ ...current, execution_constraints: value }));

@@ -65,19 +65,6 @@ const priorityLabels: Record<string, string> = {
   low: 'P3',
 };
 
-function buildLocalItem(rawText: string, preview: IntakePreview | null): WorkItem {
-  const suggestion = preview?.ai_suggestion || {};
-  return {
-    id: `local-${Date.now()}`,
-    title: suggestion.title || rawText.trim().split('\n')[0].slice(0, 120),
-    description: suggestion.description || rawText,
-    type: suggestion.type || 'task',
-    status: 'needs_triage',
-    priority: suggestion.priority || 'medium',
-    acceptance_criteria: suggestion.acceptance_criteria || '',
-  };
-}
-
 export default function WorkItems() {
   const [items, setItems] = useState<WorkItem[]>([]);
   const [rawText, setRawText] = useState('');
@@ -90,7 +77,7 @@ export default function WorkItems() {
   const [intakeOpen, setIntakeOpen] = useState(true);
   const [intakeError, setIntakeError] = useState('');
   const [pendingDrafts, setPendingDrafts] = useState<IntakeDraftSummary[]>([]);
-  const [selectedDraft, setSelectedDraft] = useState<{
+  const [_selectedDraft, setSelectedDraft] = useState<{
     id: string; revision: number; reviewed: Record<string, string | undefined>;
   } | null>(null);
   const autoCollapsed = useRef(false);

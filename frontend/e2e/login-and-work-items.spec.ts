@@ -3,7 +3,7 @@
  * token bootstraps the browser session (rate-limit friendly for the
  * short E2E window). */
 import { expect, test } from '@playwright/test';
-import { backendBaseUrl, loginViaApi, seededAdmin } from './fixtures/auth';
+import { backendBaseUrl, loginViaApi } from './fixtures/auth';
 
 test('admin logs in and reads the seeded work item', async ({ page, request }) => {
   const token = await loginViaApi(request);

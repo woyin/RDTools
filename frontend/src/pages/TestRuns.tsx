@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Circle, Clock3, FlaskConical, Plus, X, type LucideIcon } from 'lucide-react';
 import { projectsApi, testCasesApi, testRunsApi } from '../api/client';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { normalizeRun } from '../utils/normalize';
 
 type Project = { id: string; name: string; key?: string };
@@ -149,7 +149,7 @@ export default function TestRuns() {
       }
     };
     loadData();
-  }, [selectedProjectId]);
+  }, [selectedProjectId, searchParams]);
 
   const selectedRun = useMemo(
     () => runs.find((run) => run.id === selectedRunId) || runs[0],

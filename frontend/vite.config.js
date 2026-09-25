@@ -20,6 +20,28 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/react-router/') ||
+            id.includes('node_modules/react-router-dom/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/recharts/')) {
+            return 'vendor-charts';
+          }
+          if (id.includes('node_modules/lucide-react/')) {
+            return 'vendor-icons';
+          }
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     // Give jsdom a non-opaque origin so browser storage is available under
@@ -28,6 +50,7 @@ export default defineConfig({
       jsdom: { url: 'http://localhost/' },
     },
     globals: true,
+    include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
     setupFiles: './src/test/setup.ts',
     css: true,
     coverage: {

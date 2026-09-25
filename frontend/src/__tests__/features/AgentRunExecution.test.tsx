@@ -2,7 +2,7 @@
  * cursor recovery, polling deduplication, and cancellation affordance.
  */
 
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { AxiosResponse } from 'axios';

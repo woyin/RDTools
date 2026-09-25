@@ -135,7 +135,6 @@ describe('WorkItems task-brief editor (R06)', () => {
   });
 
   it('?focus= opens the item detail directly', async () => {
-    const user = userEvent.setup();
     renderPage(['/work-items?focus=item-1']);
     expect(await screen.findByTestId('work-item-brief')).toBeInTheDocument();
   });
@@ -144,8 +143,6 @@ describe('WorkItems task-brief editor (R06)', () => {
 
 /** D10: the intake flow persists previews as drafts the user can review,
  * edit, and adopt — raw text kept, refresh-safe, manual creation intact. */
-const { mockedIntake } = vi.hoisted(() => ({ mockedIntake: { create: vi.fn(), list: vi.fn(), get: vi.fn(), adopt: vi.fn() } }));
-
 describe('WorkItems persisted intake drafts (D10)', () => {
   const mockedIntake = vi.mocked(intakeDraftsApi);
 
