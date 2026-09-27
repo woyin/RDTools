@@ -3,7 +3,7 @@
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, model_validator
 from pydantic_settings import (
@@ -133,6 +133,7 @@ class ACPAgentConfig(BaseModel):
 
 class ContainerIsolationConfig(BaseModel):
     """Container resource quotas, network egress limits and lifecycle constraints (R23)."""
+    image: str = "rdtools-coding-sandbox:0.1.0"
     cpu_limit: float = 2.0
     memory_limit: str = "4g"
     pids_limit: int = 200
@@ -143,6 +144,7 @@ class ContainerIsolationConfig(BaseModel):
 class CodeAgentConfig(BaseModel):
     """Configuration for invoking external coding agents (ACP)."""
     enabled: bool = False
+    executor_mode: Literal["trusted_local", "container"] = "trusted_local"
     # Where cloned repositories / working copies live on the server.
     workspace_root: str = "./code_agent_workspaces"
     # Hard ceiling for a single coding-agent run (seconds).
@@ -215,6 +217,10 @@ _PROD_SAFETY_CHECKS: tuple[tuple[Any, str], ...] = (
     ),
     (lambda s: not s.database.url.startswith("sqlite"), "database.url must use PostgreSQL"),
     (lambda s: not s.ai.stub_responses, "ai.stub_responses is test-only and must be disabled"),
+    (
+        lambda s: not s.code_agent.enabled or s.code_agent.executor_mode == "container",
+        "code_agent.executor_mode must be container when coding agents are enabled",
+    ),
     (lambda s: not s.auth.allow_registration, "auth.allow_registration must be false"),
     (
         lambda s: bool(s.app.cors_origins)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import uuid
 
 import httpx
 import pytest
@@ -240,6 +241,16 @@ async def test_stdio_read_loop_dispatches_responses_and_events() -> None:
 
 
 @pytest.mark.asyncio
+async def test_stdio_process_exit_rejects_pending_protocol_request() -> None:
+    transport = _StdioACP("agent", [], {})
+    transport._proc = _FakeProc(stdout=_ScriptedStream([]))
+    reader = asyncio.create_task(transport._read_loop())
+    with pytest.raises(ACPError, match="exited before responding"):
+        await asyncio.wait_for(transport.request("initialize"), timeout=1)
+    await asyncio.wait_for(reader, timeout=1)
+
+
+@pytest.mark.asyncio
 async def test_stdio_read_loop_swallows_reader_exception() -> None:
     """A broken reader must not crash the loop; consumers still get EOF."""
     transport = _StdioACP("agent", [], {})
@@ -463,6 +474,58 @@ def test_for_agent_resolves_stdio_and_sse_transports() -> None:
     assert client.transport == "sse"
     assert isinstance(client._impl, _SSEACP)
     assert client._impl._url == "https://agent.example.com"  # trailing slash stripped
+
+
+def test_container_executor_is_selected_explicitly(monkeypatch, tmp_path) -> None:
+    from app.code_agent.executors.container import ContainerExecutor
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings.code_agent, "executor_mode", "container")
+    monkeypatch.setattr(settings.code_agent.container, "image", "sandbox:test")
+    client = ACPClient.for_agent(
+        _AgentCfg("stdio", command="python3", args=["agent.py"]),
+        run_id=uuid.uuid4(), attempt=3, workspace_path=str(tmp_path),
+    )
+    assert isinstance(client._impl, _StdioACP)
+    assert isinstance(client._impl._executor, ContainerExecutor)
+    assert client._impl._executor.image == "sandbox:test"
+    assert client._impl._attempt == 3
+
+
+def test_container_executor_rejects_sse_without_fallback(monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings().code_agent, "executor_mode", "container")
+    with pytest.raises(ValueError, match="only supports ACP stdio"):
+        ACPClient.for_agent(_AgentCfg("sse", url="https://agent.example.com"))
+
+
+@pytest.mark.asyncio
+async def test_container_start_error_never_falls_back_to_host_process(monkeypatch, tmp_path):
+    from app.code_agent.executors.container import ContainerExecutor
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings().code_agent, "executor_mode", "container")
+
+    async def fail_container_start(self, **kwargs):
+        raise RuntimeError("container unavailable")
+
+    local_starts = []
+
+    async def unexpected_local_start(*args, **kwargs):
+        local_starts.append(args)
+        raise AssertionError("host process fallback was attempted")
+
+    monkeypatch.setattr(ContainerExecutor, "start", fail_container_start)
+    monkeypatch.setattr(acp_mod.asyncio, "create_subprocess_exec", unexpected_local_start)
+    client = ACPClient.for_agent(
+        _AgentCfg("stdio", command="host-agent"),
+        run_id=uuid.uuid4(), attempt=1, workspace_path=str(tmp_path),
+    )
+    with pytest.raises(RuntimeError, match="container unavailable"):
+        await client.__aenter__()
+    assert local_starts == []
 
 
 @pytest.mark.asyncio
@@ -765,4 +828,3 @@ def test_stdio_acp_forwards_safe_env_to_process(monkeypatch: pytest.MonkeyPatch)
     assert "DATABASE_URL" not in stdio._env
     assert stdio._env.get("PATH") == "/bin:/usr/bin"
     assert stdio._env.get("AGENT_SPECIFIC_VAR") == "value1"
-

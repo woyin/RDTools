@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from pathlib import Path
 
 from app.code_agent.executors.base import BaseExecutor
 
@@ -80,6 +81,10 @@ class ContainerExecutor(BaseExecutor):
         self.run_id: uuid.UUID | None = None
         self.attempt: int = 1
         self._proc: asyncio.subprocess.Process | None = None
+
+    @property
+    def stdio_process(self) -> asyncio.subprocess.Process | None:
+        return self._proc
 
     @classmethod
     def is_forbidden_container_env_key(cls, key: str) -> bool:
@@ -155,11 +160,16 @@ class ContainerExecutor(BaseExecutor):
         """Construct isolated container CLI invocation arguments (R22/R23)."""
         c_name = self.container_name()
         env = self.filter_container_env(env)
+        # Never copy host paths into the container's search path or home.
+        env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
+        env["HOME"] = "/home/coder"
+        env["TMPDIR"] = "/tmp"
         env.update(self.build_proxy_env())
         cli = [
             "docker",
             "run",
             "-d",  # detach
+            "-i",  # keep the ACP stdin stream open for docker attach
             "--name",
             c_name,
             "--label",
@@ -177,6 +187,8 @@ class ContainerExecutor(BaseExecutor):
             f"--cpus={self.cpus}",
             f"--memory={self.memory}",
             f"--pids-limit={self.pids_limit}",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
             *self.build_network_args(),
         ]
 
@@ -204,6 +216,9 @@ class ContainerExecutor(BaseExecutor):
     ) -> None:
         self.run_id = run_id
         self.attempt = attempt
+        workspace_path = str(Path(workspace_path).expanduser().resolve(strict=True))
+        if not Path(workspace_path).is_dir():
+            raise ValueError("container workspace must be an existing directory")
 
         cmd_args = self.build_docker_run_args(
             workspace_path=workspace_path,
@@ -215,21 +230,34 @@ class ContainerExecutor(BaseExecutor):
         logger.info("Spawning container for run %s attempt %d", run_id, attempt)
         # Execute container launch
         proc = await asyncio.create_subprocess_exec(
-            cmd_args[0],
-            *cmd_args[1:],
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            cmd_args[0], *cmd_args[1:],
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         stdout, stderr = await proc.communicate()
         if proc.returncode != 0:
-            err_msg = stderr.decode(errors="replace").strip()
-            raise RuntimeError(f"Failed to spawn container: {err_msg}")
+            # Docker errors are not copied into persisted run data; they may
+            # contain host-specific paths and configuration details.
+            raise RuntimeError(f"Failed to spawn container ({proc.returncode})")
 
         self.container_id = stdout.decode().strip()
+        if not self.container_id:
+            raise RuntimeError("Docker returned no container identity")
+        try:
+            self._proc = await asyncio.create_subprocess_exec(
+                "docker", "attach", "--sig-proxy=false", self.container_id,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except Exception:
+            await self.cleanup()
+            raise
 
     async def wait(self) -> int:
+        if self._proc is not None:
+            await self._proc.wait()
         if not self.container_id:
-            return 0
+            return self._proc.returncode if self._proc and self._proc.returncode is not None else 0
         proc = await asyncio.create_subprocess_exec(
             "docker",
             "wait",
@@ -238,10 +266,12 @@ class ContainerExecutor(BaseExecutor):
             stderr=asyncio.subprocess.PIPE,
         )
         stdout, _ = await proc.communicate()
+        if proc.returncode != 0:
+            raise RuntimeError(f"Could not read container exit status ({proc.returncode})")
         try:
             return int(stdout.decode().strip())
-        except ValueError:
-            return 1
+        except ValueError as exc:
+            raise RuntimeError("Docker returned an invalid container exit status") from exc
 
     async def stop(self) -> None:
         if not self.container_id:
@@ -257,6 +287,12 @@ class ContainerExecutor(BaseExecutor):
             stderr=asyncio.subprocess.PIPE,
         )
         await proc.communicate()
+        if self._proc is not None and self._proc.returncode is None:
+            try:
+                await asyncio.wait_for(self._proc.wait(), timeout=5)
+            except TimeoutError:
+                self._proc.kill()
+                await self._proc.wait()
 
     async def kill(self) -> None:
         if not self.container_id:
@@ -269,17 +305,24 @@ class ContainerExecutor(BaseExecutor):
             stderr=asyncio.subprocess.PIPE,
         )
         await proc.communicate()
+        if self._proc is not None and self._proc.returncode is None:
+            try:
+                await asyncio.wait_for(self._proc.wait(), timeout=5)
+            except TimeoutError:
+                self._proc.kill()
+                await self._proc.wait()
 
     async def cleanup(self) -> None:
-        if not self.container_id:
-            return
-        proc = await asyncio.create_subprocess_exec(
-            "docker",
-            "rm",
-            "-f",
-            self.container_id,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        await proc.communicate()
-        self.container_id = None
+        try:
+            if self.container_id:
+                proc = await asyncio.create_subprocess_exec(
+                    "docker", "rm", "-f", self.container_id,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                )
+                await proc.communicate()
+        finally:
+            if self._proc is not None and self._proc.returncode is None:
+                self._proc.kill()
+                await self._proc.wait()
+            self._proc = None
+            self.container_id = None

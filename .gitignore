@@ -52,6 +52,7 @@ backend/uploads/
 
 # Code agent per-run workspace clones
 backend/code_agent_workspaces/
+backend/.container-test-workspaces/
 
 # Local agent skill scaffolding (per-user tooling, not product code)
 .agents/

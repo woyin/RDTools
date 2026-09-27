@@ -1,7 +1,21 @@
 """Tests for R22: container executor isolation and CLI construction."""
 
 import uuid
+import pytest
+
+from app.core.config import CodeAgentConfig
 from app.code_agent.executors.container import ContainerExecutor
+
+
+@pytest.mark.parametrize("mode", ["container", "trusted_local"])
+def test_executor_mode_is_an_explicit_code_agent_setting(mode):
+    config = CodeAgentConfig(executor_mode=mode)
+    assert config.executor_mode == mode
+
+
+def test_unknown_executor_mode_is_rejected():
+    with pytest.raises(ValueError):
+        CodeAgentConfig(executor_mode="implicit_fallback")
 
 
 def test_container_name_and_labels_tagged_with_run_and_attempt():
@@ -57,7 +71,8 @@ def test_build_docker_run_args_enforces_isolation_boundaries():
     #    variables (e.g. PATH) reach the container.
     assert "ANTHROPIC_API_KEY=sk-ant-test" not in cli
     assert "-e" in cli
-    assert "PATH=/usr/local/bin:/usr/bin" in cli
+    assert "PATH=/usr/local/bin:/usr/bin:/bin" in cli
+    assert "HOME=/home/coder" in cli
 
     # 6. Target image and entrypoint
     assert "custom-sandbox:v1" in cli
@@ -88,4 +103,3 @@ def test_build_docker_run_args_enforces_resource_and_network_limits():
     assert "--memory=2g" in cli
     assert "--pids-limit=150" in cli
     assert "--network=none" in cli
-

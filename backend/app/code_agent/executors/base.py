@@ -8,11 +8,17 @@ Separates the process management of coding agent attempts into interchangeable a
 from __future__ import annotations
 
 import abc
+import asyncio
 import uuid
 
 
 class BaseExecutor(abc.ABC):
     """Abstract interface managing the lifecycle of an isolated coding attempt."""
+
+    @property
+    def stdio_process(self) -> asyncio.subprocess.Process | None:
+        """Interactive protocol stream when the executor exposes one."""
+        return None
 
     @abc.abstractmethod
     async def start(

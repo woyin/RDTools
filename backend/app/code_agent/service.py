@@ -493,7 +493,7 @@ class CodeAgentService:
             await asyncio.wait_for(
                 self._run_agent_once(
                     self.db, run, None, agent_cfg, run.prompt,
-                    str(attempt_workspace), lease=lease,
+                    str(attempt_workspace), lease=lease, attempt_number=attempt.attempt,
                 ),
                 timeout=run.timeout_seconds or self._settings.default_timeout_seconds,
             )
@@ -522,8 +522,11 @@ class CodeAgentService:
         prompt: str,
         workspace: str,
         lease=None,
+        attempt_number: int = 1,
     ) -> None:
-        async with ACPClient.for_agent(agent_cfg) as client:
+        async with ACPClient.for_agent(
+            agent_cfg, run_id=run.id, attempt=attempt_number, workspace_path=workspace,
+        ) as client:
             if live:
                 live.client = client
             await client.initialize()

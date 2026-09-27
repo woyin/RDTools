@@ -178,25 +178,51 @@ class _StdioACP:
         env: dict[str, str],
         *,
         allowed_env_keys: list[str] | None = None,
+        executor=None,
+        run_id: uuid.UUID | None = None,
+        attempt: int = 1,
+        workspace_path: str | None = None,
     ) -> None:
         self._command = command
         self._args = list(args)
         self._env = build_safe_process_env(env, extra_allowed_keys=allowed_env_keys)
+        self._executor = executor
+        self._run_id = run_id
+        self._attempt = attempt
+        self._workspace_path = workspace_path
         self._proc: asyncio.subprocess.Process | None = None
+        self._exit_code: int | None = None
+        self._transport_error: str | None = None
         self._next_id = 0
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
         self._reader_task: asyncio.Task[None] | None = None
         self._event_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
     async def start(self) -> None:
-        self._proc = await asyncio.create_subprocess_exec(
-            self._command,
-            *self._args,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=self._env,
-        )
+        if self._executor is not None:
+            if self._run_id is None or self._workspace_path is None or self._attempt < 1:
+                raise ACPError("container ACP requires a run, attempt, and workspace")
+            await self._executor.start(
+                run_id=self._run_id,
+                attempt=self._attempt,
+                workspace_path=self._workspace_path,
+                command=self._command,
+                args=self._args,
+                env=self._env,
+            )
+            self._proc = self._executor.stdio_process
+            if self._proc is None:
+                await self._executor.cleanup()
+                raise ACPError("container executor did not expose its ACP stream")
+        else:
+            self._proc = await asyncio.create_subprocess_exec(
+                self._command,
+                *self._args,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=self._env,
+            )
         self._reader_task = asyncio.create_task(self._read_loop())
         # Drain stderr to logs so it does not block the agent.
         asyncio.create_task(self._drain_stderr())
@@ -226,8 +252,24 @@ class _StdioACP:
                     continue
                 await self._dispatch(msg)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("stdio reader failed: %s", exc)
+            logger.warning("stdio reader failed (%s)", type(exc).__name__)
         finally:
+            try:
+                if self._executor is not None:
+                    self._exit_code = await self._executor.wait()
+                elif self._proc is not None:
+                    self._exit_code = await self._proc.wait()
+                if self._exit_code != 0:
+                    self._transport_error = f"ACP process exited with code {self._exit_code}"
+            except Exception as exc:  # noqa: BLE001
+                self._transport_error = f"ACP process exit status unavailable ({type(exc).__name__})"
+            exit_error = self._transport_error or (
+                f"ACP process exited before responding (code {self._exit_code})"
+            )
+            for future in self._pending.values():
+                if not future.done():
+                    future.set_exception(ACPError(exit_error))
+            self._pending.clear()
             # Signal end-of-stream to any prompt consumer.
             await self._event_queue.put(None)
 
@@ -275,10 +317,30 @@ class _StdioACP:
         while True:
             item = await self._event_queue.get()
             if item is None:
+                if self._transport_error:
+                    raise ACPError(self._transport_error)
                 return
             yield item
 
     async def close(self) -> None:
+        if self._executor is not None:
+            if self._proc and self._proc.stdin and not self._proc.stdin.is_closing():
+                self._proc.stdin.close()
+            if self._reader_task is not None and not self._reader_task.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=3)
+                except TimeoutError:
+                    await self._executor.stop()
+                    try:
+                        await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=5)
+                    except TimeoutError:
+                        await self._executor.kill()
+                        self._reader_task.cancel()
+                        await asyncio.gather(self._reader_task, return_exceptions=True)
+            elif self._proc is not None and self._proc.returncode is None:
+                await self._executor.stop()
+            await self._executor.cleanup()
+            return
         if self._reader_task:
             self._reader_task.cancel()
         if self._proc:
@@ -379,18 +441,46 @@ class ACPClient:
         self.transport = transport
 
     @classmethod
-    def for_agent(cls, agent_cfg: Any) -> "ACPClient":
+    def for_agent(
+        cls, agent_cfg: Any, *, run_id: uuid.UUID | None = None,
+        attempt: int = 1, workspace_path: str | None = None,
+    ) -> "ACPClient":
         transport = agent_cfg.transport
         self = cls(transport)
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        executor_mode = settings.code_agent.executor_mode
         if transport == "stdio":
             allowed_keys = getattr(agent_cfg, "allowed_env_keys", None)
+            executor = None
+            if executor_mode == "container":
+                from app.code_agent.executors.container import ContainerExecutor
+
+                isolation = settings.code_agent.container
+                executor = ContainerExecutor(
+                    image=isolation.image,
+                    cpus=isolation.cpu_limit,
+                    memory=isolation.memory_limit,
+                    pids_limit=isolation.pids_limit,
+                    network=isolation.network_mode,
+                    allowed_egress_hosts=isolation.allowed_egress_hosts,
+                )
+            elif executor_mode != "trusted_local":
+                raise ValueError(f"unknown coding-agent executor mode: {executor_mode}")
             self._impl = _StdioACP(
                 agent_cfg.command,
                 agent_cfg.args,
                 agent_cfg.env,
                 allowed_env_keys=allowed_keys,
+                executor=executor,
+                run_id=run_id,
+                attempt=attempt,
+                workspace_path=workspace_path,
             )
         elif transport == "sse":
+            if executor_mode == "container":
+                raise ValueError("container executor only supports ACP stdio transport")
             self._impl = _SSEACP(agent_cfg.url, agent_cfg.env)
         else:
             raise ValueError(f"unknown ACP transport: {transport}")
@@ -427,11 +517,16 @@ class ACPClient:
         else:
             await self._impl.notify("session/prompt", params)
             raw_stream = self._impl.events()
+        completed = False
         async for raw in raw_stream:
             evt = _normalize_event(raw)
             yield evt
             if evt.kind == "done":
+                completed = True
                 return
+        if not completed:
+            exit_code = self._impl._exit_code if isinstance(self._impl, _StdioACP) else None
+            raise ACPError(f"ACP stream ended without a done event (exit code {exit_code})")
 
     async def cancel(self, session_id: str) -> None:
         try:

@@ -21,6 +21,13 @@ def test_production_validator_accepts_safe_config():
     assert _prod_settings().validate_production_safety() is not None
 
 
+def test_production_code_agent_requires_explicit_container_execution():
+    s = _prod_settings()
+    s.code_agent.enabled = True
+    s.code_agent.executor_mode = "container"
+    assert s.validate_production_safety() is s
+
+
 def test_dev_config_skips_validation():
     s = Settings()
     s.app.environment = "development"
@@ -34,6 +41,7 @@ def test_dev_config_skips_validation():
         (lambda s: setattr(s.app, "secret_key", "short"), "app.secret_key"),
         (lambda s: setattr(s.auth, "jwt_secret", "short"), "auth.jwt_secret"),
         (lambda s: setattr(s.database, "url", "sqlite+aiosqlite:///./prod.db"), "database.url"),
+        (lambda s: setattr(s.code_agent, "enabled", True), "code_agent.executor_mode"),
         (lambda s: setattr(s.auth, "allow_registration", True), "allow_registration"),
         (lambda s: setattr(s.app, "cors_origins", ["*"]), "cors_origins"),
         (lambda s: setattr(s.app, "cors_origins", []), "cors_origins"),
