@@ -1935,7 +1935,7 @@
     {
       "id": "T13",
       "title": "记录 Google Provider 的实际用量",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "T10",
         "T11"

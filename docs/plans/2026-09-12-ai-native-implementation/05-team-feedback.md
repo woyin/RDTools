@@ -172,7 +172,7 @@
 
 ### T13 记录 Google Provider 的实际用量
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T10](05-team-feedback.md#T10)、[T11](05-team-feedback.md#T11)。
 - **修改范围：** backend/app/ai/providers/google_provider.py；对应 provider 测试。
 - **实施内容：** 映射该 Provider 的实际 usage 响应到公共记录，保留额外口径信息；在流式最终事件收集并去重。
@@ -180,6 +180,10 @@
 - **原子提交与兼容边界：** 只增加观察，不做模型迁移。
 - **验证：** `BE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `feat(ai-usage): capture Google completion usage`。
+- **完成提交：** `3a64ebe feat(ai-usage): capture Google completion usage`。非流式和流式都只在调用结束时通知一次；每个请求生成独立 `call_id`，流式重复 usage 快照逐字段覆盖，不累加。保留 served model、response ID、缓存量、思考/工具 token 和 modality 明细。
+- **字段依据：** [Gemini Generate Content API reference](https://ai.google.dev/api/generate-content) 将 `promptTokenCount` 定义为包含缓存内容的有效提示总量，`cachedContentTokenCount` 是子集，`totalTokenCount` 作为 provider 报告总量保留。
+- **验证记录：** `cd backend && uv run --frozen pytest tests/test_openai_provider.py tests/test_anthropic_provider.py tests/test_google_provider.py tests/test_ai_providers.py tests/test_ai_providers_extra.py tests/test_ai_usage.py tests/test_live_evals.py -q`：80 passed；`ruff check app tests`、`pyright app scripts evals` 和 `git diff --check` 通过。
+- **验证边界：** 本任务用固定 JSON/SSE 响应验证映射与去重；当前 `.env` 提供的是 OpenAI-compatible endpoint，没有使用 Google 凭据进行真实调用。
 
 <a id="T14"></a>
 
