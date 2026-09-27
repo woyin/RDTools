@@ -131,7 +131,7 @@
 - **实施内容：** 定义唯一 call_id、project/work_item/run/attempt/draft、provider/model/prompt revision、输入输出 token、cached token、耗时、价格版本、费用与 measurement_status；允许费用未知。
 - **验收条件：** 同一调用只入账一次；父 run 不重复累加子 run 已计调用；未知与零区分；金额使用精确类型；价格变更不重写旧估值。
 - **原子提交与兼容边界：** 不录提示词全文或密钥；先建存储和记录 Interface，既有 provider 返回字符串保持兼容。
-- **验证：** `BE` + `M`；`uv run pytest tests/test_ai_usage.py`（3 项测试全部通过，校验 Decimal 精度费用核算、本地模型零成本与 call_id 幂等防重入账）。
+- **验证：** `BE` + `M`；`uv run pytest tests/test_ai_usage.py`（3 项测试全部通过，校验 Decimal 精度费用核算、未知费用与 call_id 幂等防重入账）。
 - **建议提交：** `feat(ai-usage): persist attributable usage and cost records`。
 
 <a id="T11"></a>
@@ -189,14 +189,17 @@
 
 ### T14 处理本地模型与编码 Agent 用量
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T10](05-team-feedback.md#T10)、[T11](05-team-feedback.md#T11)、[R14](03-execution.md#R14)。
 - **修改范围：** backend/app/ai/providers/local_provider.py；code_agent/acp_client.py、service.py；相关用量测试。
-- **实施内容：** 本地模型有实际计数则记录，无计数标未知；ACP 用量事件关联 child run/attempt，并标上游报告口径；不把父摘要再次记为模型消费。
+- **实施内容：** 本地 Provider 通过可选 observer 采集兼容 API 实际返回的 token、缓存量、request ID、模型、耗时和状态，原有字符串/流式文本接口不变；缺失 usage 字段保持 unknown，只有 observer 启用时才为流式请求要求 usage。ACP 仅接受 `session/update` 的结构化 `usage_update`，每个 child coding run/attempt 写一条累计费用快照，attempt/job 与 child run 关联；ACP `used/size` 按上下文占用口径留在事件中，不冒充输入/输出 token。没有费用事件、非 USD 或无效金额都保留 unknown，不解析普通消息或父摘要中的金额。
 - **验收条件：** 子运行成本不被重复汇总；本地未计费不等于无资源成本；Agent 不报告费用时保留 unknown；伪造普通文本不当作已验证用量。
 - **原子提交与兼容边界：** 本地硬件费用与 API 费用分列；不添加完整主机成本监控。
-- **验证：** `BE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE`；`cd backend && uv run --frozen pytest tests/test_ai_usage.py tests/test_ai_providers_extra.py tests/test_acp_client.py tests/test_code_agent.py tests/test_execution_budget.py tests/test_task_circuit_breaker.py -q`：88 passed；`ruff check app tests`、`pyright app scripts evals` 与 `git diff --check` 通过。worker 回归验证两次累计 USD 快照只更新一条 attempt 记录，普通文本中的伪造金额不影响费用；无 usage 仍落 unknown 记录。
 - **建议提交：** `feat(ai-usage): account for local models and coding runs`。
+- **完成提交：** `979fbea feat(ai-usage): account for local models and coding runs`。移除本地模型“零美元”价格，将金额字段的 Python 类型对齐 Numeric/Decimal；本地流式 usage 只在 observer 启用时请求并在结束时观察一次。ACP 费用记录保留一条 attempt 级累计快照，父摘要不重复入账。
+- **字段依据：** ACP [`UsageUpdate`](https://agentclientprotocol.github.io/typescript-sdk/types/UsageUpdate.html) 的 `used/size` 是会话上下文用量/窗口；[`Cost`](https://agentclientprotocol.github.io/typescript-sdk/types/Cost.html) 是可选累计会话费用。本地 provider 复用 OpenAI-compatible usage 字段，不推算未返回的 token。
+- **计量边界：** 本地硬件和运行时间成本不在 API 费用中估算；ACP 只有报告 USD 累计金额时才记录 `cost_usd`，token 数量仍为 unknown。
 
 <a id="T15"></a>
 

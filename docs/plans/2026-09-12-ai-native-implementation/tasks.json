@@ -1953,7 +1953,7 @@
     {
       "id": "T14",
       "title": "处理本地模型与编码 Agent 用量",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "T10",
         "T11",
