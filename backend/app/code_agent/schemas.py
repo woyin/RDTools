@@ -17,6 +17,9 @@ class CodingAgentRunRequest(BaseModel):
     timeout_seconds: int | None = Field(
         None, ge=60, le=14400, description="超时（秒）。留空取配置默认值。"
     )
+    operation_id: uuid.UUID | None = Field(
+        None, description="可选幂等操作键，用于请求重放去重"
+    )
 
 
 class CodingAgentRunEventOut(BaseModel):

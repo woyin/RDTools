@@ -27,6 +27,7 @@ Responsibilities
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -34,7 +35,8 @@ from typing import Any
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,6 +51,7 @@ from app.models.coding_agent_run import (
 )
 from app.models.repository import Repository
 from app.models.user import User
+from app.models.execution_job import ExecutionJob, ExecutionJobAction
 
 logger = get_logger("app.code_agent.service")
 
@@ -91,6 +94,9 @@ class CodeAgentService:
         name = name or self._settings.default_agent
         agent = self._settings.agents.get(name)
         if agent is None:
+            agent = next((configured for configured in self._settings.agents.values()
+                          if configured.name == name), None)
+        if agent is None:
             raise CodeAgentError(f"未配置的 coding agent: {name}")
         if not agent.enabled:
             raise CodeAgentError(f"coding agent '{name}' 已被禁用")
@@ -108,6 +114,7 @@ class CodeAgentService:
         project_id: uuid.UUID | None = None,
         timeout_seconds: int | None = None,
         work_item_id: uuid.UUID | None = None,
+        operation_id: uuid.UUID | None = None,
     ) -> CodingAgentRun:
         agent_cfg = self._resolve_agent(agent_name)
         repo = await self.db.get(Repository, repository_id)
@@ -117,10 +124,34 @@ class CodeAgentService:
             raise CodeAgentError("project_id 与仓库所属项目不一致")
         project_id = repo.project_id
 
+        durable = get_settings().execution.job_dispatch
+        if durable and project_id is None:
+            raise CodeAgentError("持久编码任务必须关联项目")
+        timeout = timeout_seconds or self._settings.default_timeout_seconds
+        input_hash = self._coding_input_hash(
+            repository_id=repo.id, project_id=project_id, user_id=user.id,
+            work_item_id=work_item_id, prompt=prompt, agent_name=agent_cfg.name,
+            timeout_seconds=timeout,
+        )
+        idempotency_key = (
+            f"coding_op:{hashlib.sha256(f'{user.id}:{operation_id}'.encode()).hexdigest()}"
+            if operation_id is not None else None
+        )
+        if durable and idempotency_key:
+            existing_job = await self.db.scalar(select(ExecutionJob).where(
+                ExecutionJob.action == ExecutionJobAction.coding_run.value,
+                ExecutionJob.idempotency_key == idempotency_key,
+            ))
+            if existing_job is not None:
+                if (existing_job.payload or {}).get("input_hash") != input_hash:
+                    raise CodeAgentError("相同 operation_id 已用于不同的编码输入")
+                existing_run = await self.db.get(CodingAgentRun, existing_job.coding_run_id)
+                if existing_run is None:
+                    raise CodeAgentError("已有编码任务缺少运行关联")
+                return existing_run
+
         workspace = await self._prepare_workspace(repo)
         base_revision = await self._git_rev(workspace)
-
-        timeout = timeout_seconds or self._settings.default_timeout_seconds
 
         run = CodingAgentRun(
             repository_id=repo.id,
@@ -138,10 +169,56 @@ class CodeAgentService:
         await self.db.flush()
         run_id = run.id
 
+        if durable:
+            self.db.add(ExecutionJob(
+                project_id=project_id,
+                coding_run_id=run_id,
+                lineage_status="bound",
+                action=ExecutionJobAction.coding_run.value,
+                idempotency_key=idempotency_key or f"coding_run:{run_id}",
+                payload={
+                    "kind": "coding_run", "coding_run_id": str(run_id),
+                    "user_id": str(user.id), "input_hash": input_hash,
+                },
+            ))
+            try:
+                await self.db.flush()
+            except IntegrityError:
+                await self.db.rollback()
+                if idempotency_key is None:
+                    raise
+                import shutil
+                shutil.rmtree(workspace, ignore_errors=True)
+                existing_job = await self.db.scalar(select(ExecutionJob).where(
+                    ExecutionJob.action == ExecutionJobAction.coding_run.value,
+                    ExecutionJob.idempotency_key == idempotency_key,
+                ))
+                if existing_job is None or (existing_job.payload or {}).get("input_hash") != input_hash:
+                    raise CodeAgentError("相同 operation_id 已用于不同的编码输入")
+                existing_run = await self.db.get(CodingAgentRun, existing_job.coding_run_id)
+                if existing_run is None:
+                    raise CodeAgentError("已有编码任务缺少运行关联")
+                return existing_run
+            return run
+
         # Detach: run in background, return immediately.
         task = asyncio.create_task(self._execute(run_id, agent_cfg, prompt, str(workspace), timeout))
         _LIVE_RUNS[run_id] = _LiveRun(task=task, session_id=None)
         return run
+
+    @staticmethod
+    def _coding_input_hash(
+        *, repository_id: uuid.UUID, project_id: uuid.UUID | None,
+        user_id: uuid.UUID, work_item_id: uuid.UUID | None, prompt: str,
+        agent_name: str, timeout_seconds: int,
+    ) -> str:
+        payload = json.dumps({
+            "schema": 1, "repository_id": str(repository_id),
+            "project_id": str(project_id) if project_id else None,
+            "user_id": str(user_id), "work_item_id": str(work_item_id) if work_item_id else None,
+            "prompt": prompt, "agent_name": agent_name, "timeout_seconds": timeout_seconds,
+        }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode()).hexdigest()
 
     async def start_run_internal(
         self,
@@ -155,6 +232,7 @@ class CodeAgentService:
         parent_run_id: uuid.UUID | None = None,
         workspace_path: str | None = None,
         mode: str = "detached",
+        operation_id: uuid.UUID | None = None,
     ) -> CodingAgentRun:
         """R04: internal interface for business-agent delegation.
 
@@ -171,6 +249,11 @@ class CodeAgentService:
         repo = await self.db.get(Repository, repository_id)
         if repo is None:
             raise CodeAgentError(f"仓库不存在: {repository_id}")
+        durable = mode == "durable"
+        if durable and not get_settings().execution.job_dispatch:
+            raise CodeAgentError("持久编码派发尚未启用")
+        if durable and (repo.project_id is None or parent_run_id is None or operation_id is None):
+            raise CodeAgentError("持久委托缺少项目、父运行或操作键")
 
         if workspace_path is not None:
             from pathlib import Path
@@ -180,6 +263,26 @@ class CodeAgentService:
             workspace = await self._prepare_workspace(repo)
         base_revision = await self._git_rev(workspace)
         timeout = timeout_seconds or self._settings.default_timeout_seconds
+        input_hash = self._coding_input_hash(
+            repository_id=repo.id, project_id=repo.project_id, user_id=user.id,
+            work_item_id=work_item_id, prompt=prompt, agent_name=agent_cfg.name,
+            timeout_seconds=timeout,
+        )
+        idempotency_key = (
+            f"coding_delegate:{parent_run_id}:{operation_id}" if durable else None
+        )
+        if idempotency_key:
+            existing_job = await self.db.scalar(select(ExecutionJob).where(
+                ExecutionJob.action == ExecutionJobAction.coding_run.value,
+                ExecutionJob.idempotency_key == idempotency_key,
+            ))
+            if existing_job is not None:
+                if (existing_job.payload or {}).get("input_hash") != input_hash:
+                    raise CodeAgentError("相同父运行步骤已用于不同的编码输入")
+                existing_run = await self.db.get(CodingAgentRun, existing_job.coding_run_id)
+                if existing_run is None:
+                    raise CodeAgentError("已有委托缺少编码运行关联")
+                return existing_run
 
         run = CodingAgentRun(
             repository_id=repo.id,
@@ -197,6 +300,23 @@ class CodeAgentService:
         self.db.add(run)
         await self.db.flush()
         run_id = run.id
+
+        if durable:
+            self.db.add(ExecutionJob(
+                project_id=repo.project_id,
+                coding_run_id=run.id,
+                lineage_status="bound",
+                action=ExecutionJobAction.coding_run.value,
+                idempotency_key=idempotency_key,
+                payload={
+                    "kind": "coding_run", "coding_run_id": str(run.id),
+                    "user_id": str(user.id), "input_hash": input_hash,
+                    "parent_run_id": str(parent_run_id),
+                    "operation_id": str(operation_id),
+                },
+            ))
+            await self.db.flush()
+            return run
 
         if mode == "inline":
             # Commit the run intent BEFORE the execution session starts, or
@@ -329,6 +449,70 @@ class CodeAgentService:
                 except Exception:
                     pass
 
+    async def run_durable(
+        self, *, run_id: uuid.UUID, lease,
+    ) -> CodingAgentRun:
+        """Execute one leased coding attempt in a fresh, recorded workspace."""
+        from app.models.execution_job import ExecutionAttempt, ExecutionJob
+
+        run = await self.db.get(CodingAgentRun, run_id, populate_existing=True)
+        if run is None:
+            raise CodeAgentError("编码运行不存在")
+        job = await self.db.get(ExecutionJob, lease.job_id, populate_existing=True)
+        attempt = await self.db.scalar(select(ExecutionAttempt).where(
+            ExecutionAttempt.job_id == lease.job_id,
+            ExecutionAttempt.lease_token == lease.token,
+        ))
+        if (job is None or job.coding_run_id != run.id or attempt is None
+                or attempt.attempt != job.attempt_count):
+            raise CodeAgentError("编码运行与执行尝试关联无效")
+        stage = "resolve_agent"
+        agent_cfg = self._resolve_agent(run.agent_name)
+        seed = Path(run.workspace_path)
+        attempt_workspace = seed.parent / f"{run.id}-attempt-{attempt.attempt}"
+        attempt.workspace_path = str(attempt_workspace)
+
+        stage = "fence_attempt_start"
+        await lease.ensure_current(self.db, lock=True)
+        run.status = CodingAgentRunStatus.running.value
+        run.started_at = datetime.now(UTC).replace(tzinfo=None)
+        stage = "commit_attempt_start"
+        try:
+            await self.db.commit()
+        except Exception as exc:  # noqa: BLE001
+            from sqlalchemy.exc import DBAPIError
+            if isinstance(exc, DBAPIError):
+                raise CodeAgentError(f"coding_attempt_{stage}:{type(exc).__name__}") from None
+            raise
+        stage = "prepare_attempt_workspace"
+        try:
+            if not attempt_workspace.exists():
+                import shutil
+                shutil.copytree(seed, attempt_workspace)
+            stage = "run_acp"
+            await asyncio.wait_for(
+                self._run_agent_once(
+                    self.db, run, None, agent_cfg, run.prompt,
+                    str(attempt_workspace), lease=lease,
+                ),
+                timeout=run.timeout_seconds or self._settings.default_timeout_seconds,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            from sqlalchemy.exc import DBAPIError
+            if isinstance(exc, DBAPIError):
+                raise CodeAgentError(f"coding_attempt_{stage}:{type(exc).__name__}") from None
+            await lease.ensure_current(self.db, lock=True)
+            run.status = (CodingAgentRunStatus.timed_out.value
+                          if isinstance(exc, TimeoutError)
+                          else CodingAgentRunStatus.failed.value)
+            run.error = ("运行超时" if isinstance(exc, TimeoutError)
+                         else f"{stage}:{type(exc).__name__}")[:4000]
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            await self.db.commit()
+        return run
+
     async def _run_agent_once(
         self,
         session: AsyncSession,
@@ -337,6 +521,7 @@ class CodeAgentService:
         agent_cfg,
         prompt: str,
         workspace: str,
+        lease=None,
     ) -> None:
         async with ACPClient.for_agent(agent_cfg) as client:
             if live:
@@ -346,23 +531,36 @@ class CodeAgentService:
             if live:
                 live.session_id = session_id
 
-            seq = 0
+            seq = int(await session.scalar(
+                select(func.coalesce(func.max(CodingAgentRunEvent.seq), 0)).where(
+                    CodingAgentRunEvent.run_id == run.id,
+                )
+            ) or 0)
             async for event in client.prompt(
                 session_id, prompt, max_tokens=agent_cfg.max_tokens
             ):
                 if live and live.cancelled:
                     raise asyncio.CancelledError()
                 seq += 1
+                if lease is not None:
+                    await lease.ensure_current(session, lock=True)
                 await self._persist_event(session, run, seq, event)
+                if lease is not None:
+                    await session.commit()
                 if event.kind == "done":
                     run.summary = (event.payload.get("text") or "")[:10000]
                     break
 
         # Capture changes after the agent finishes.
         diff, changed = await self._capture_changes(Path(workspace), run.base_revision)
+        if lease is not None:
+            await lease.ensure_current(session, lock=True)
         run.diff = diff
         run.changed_files = json.dumps(changed, ensure_ascii=False) if changed else None
         run.status = CodingAgentRunStatus.completed.value
+        if lease is not None:
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            await session.commit()
 
     async def _persist_event(
         self, session: AsyncSession, run: CodingAgentRun, seq: int, event: ACPEvent

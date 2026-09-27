@@ -17,6 +17,7 @@ Per ADR-0001:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid as _uuid
 from typing import Any
@@ -56,6 +57,86 @@ async def _drive_impl(
     from app.code_agent.service import CodeAgentService
 
     code_svc = CodeAgentService(db=svc.db)
+    execution_context = getattr(svc, "_execution_context", None)
+    if execution_context is not None:
+        from app.execution.jobs import DEFAULT_MAX_CONCURRENT_PER_WORKER, claim_due_job
+        from app.execution.worker import AgentJobRunner
+        from app.models.agent_run import AgentRunStep
+        from app.models.execution_job import ExecutionAttempt, ExecutionJob
+
+        parent_run_id = execution_context["run_id"]
+        operation_id = execution_context["operation_id"]
+        run = await code_svc.start_run_internal(
+            user=svc.current_user,
+            repository_id=repo_row.id,
+            prompt=prompt,
+            agent_name=agent_name,
+            timeout_seconds=timeout_seconds,
+            work_item_id=execution_context.get("work_item_id"),
+            parent_run_id=parent_run_id,
+            operation_id=operation_id,
+            workspace_path=str(workspace),
+            mode="durable",
+        )
+        child_job = await svc.db.scalar(_select(ExecutionJob).where(
+            ExecutionJob.coding_run_id == run.id,
+        ))
+        if child_job is None:
+            raise CodeAgentError("持久编码委托缺少执行任务")
+        parent_step = await svc.db.scalar(_select(AgentRunStep).where(
+            AgentRunStep.run_id == parent_run_id,
+            AgentRunStep.operation_id == operation_id,
+        ))
+        if parent_step is None:
+            raise CodeAgentError("持久编码委托缺少父步骤")
+        parent_step.classification = "durable_child_job"
+        parent_step.effect_receipt = {
+            "version": 1, "kind": "coding_run_job", "entity_id": str(run.id),
+            "job_id": str(child_job.id), "input_hash": parent_step.input_hash,
+        }
+        # Commit the child outbox row and replay receipt together before a
+        # worker can observe and execute the child task.
+        await svc.db.commit()
+
+        lease = execution_context["lease"]
+        claimed = await claim_due_job(
+            svc.db, worker_id=lease.worker_id, job_id=child_job.id,
+            max_concurrent=DEFAULT_MAX_CONCURRENT_PER_WORKER + 1,
+        )
+        if claimed is not None:
+            child_token = claimed.lease_token
+            if child_token is None:
+                raise CodeAgentError("编码委托领取后没有租约令牌")
+            await svc.db.commit()
+        else:
+            child_token = None
+            await svc.db.rollback()
+        if child_token is not None:
+            if CodeAgentService._session_factory is not None:
+                child_sessions = CodeAgentService._session_factory
+            else:
+                from app.core.database import async_session as child_sessions
+            await AgentJobRunner(child_sessions).execute(
+                job_id=child_job.id, lease_token=child_token, worker_id=lease.worker_id,
+            )
+        timeout = timeout_seconds or code_svc._settings.default_timeout_seconds
+        for _ in range(max(timeout * 10, 10)):
+            await svc.db.refresh(run)
+            await svc.db.refresh(child_job)
+            if child_job.status in {"succeeded", "failed", "cancelled"}:
+                break
+            await asyncio.sleep(0.1)
+        changed_files = json.loads(run.changed_files) if run.changed_files else []
+        latest_workspace = await svc.db.scalar(_select(ExecutionAttempt.workspace_path).where(
+            ExecutionAttempt.job_id == child_job.id,
+        ).order_by(ExecutionAttempt.attempt.desc()).limit(1))
+        return {
+            "coding_agent_run_id": str(run.id), "status": run.status,
+            "summary": run.summary, "diff": run.diff,
+            "changed_files": changed_files, "error": run.error,
+            "workspace_path": latest_workspace or run.workspace_path,
+        }
+
     run = await code_svc.start_run_internal(
         user=svc.current_user,
         repository_id=repo_row.id,

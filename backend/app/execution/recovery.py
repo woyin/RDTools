@@ -16,6 +16,7 @@ the recorded checkpoints to decide the next state:
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, timedelta
@@ -29,11 +30,13 @@ from app.execution.checkpoints import (
     STATUS_STARTED,
     STATUS_NEEDS_VERIFICATION,
     CLASSIFICATION_IDEMPOTENT,
+    CLASSIFICATION_DURABLE_CHILD,
     CLASSIFICATION_READ_ONLY,
     CLASSIFICATION_UNSAFE,
     IDEMPOTENT_WRITE_TOOLS,
     READ_ONLY_TOOLS,
     replayable_intent,
+    tool_input_hash,
 )
 from app.models.agent_run import AgentRun, AgentRunStep
 from app.models.execution_job import (
@@ -44,6 +47,7 @@ from app.models.execution_job import (
 from app.execution.input_identity import agent_input_hash
 from app.execution.input_identity import approval_resume_input_hash
 from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.models.coding_agent_run import CodingAgentRun
 from app.execution.retry import MAX_AUTO_ATTEMPTS, MAX_CUMULATIVE_SECONDS
 
 RECOVERY_RESUMABLE = "resumable"
@@ -93,6 +97,77 @@ async def _matches_recorded_input(db: AsyncSession, job: ExecutionJob, run: Agen
         repository_id=run.repository_id, user_id=run.user_id,
     )
     return run.input_version == payload.get("input_hash") == expected
+
+
+def _matches_coding_input(job: ExecutionJob, run: CodingAgentRun) -> bool:
+    from app.code_agent.service import CodeAgentService
+    from app.core.config import get_settings
+
+    payload = job.payload or {}
+    if (
+        job.action != "coding_run" or job.lineage_status != "bound"
+        or job.coding_run_id != run.id or job.project_id != run.project_id
+        or run.project_id is None or run.repository_id is None
+        or payload.get("kind") != "coding_run"
+        or payload.get("coding_run_id") != str(run.id)
+        or payload.get("user_id") != str(run.user_id)
+    ):
+        return False
+    expected = CodeAgentService._coding_input_hash(
+        repository_id=run.repository_id, project_id=run.project_id,
+        user_id=run.user_id, work_item_id=run.work_item_id, prompt=run.prompt,
+        agent_name=run.agent_name,
+        timeout_seconds=(run.timeout_seconds or get_settings().code_agent.default_timeout_seconds),
+    )
+    return payload.get("input_hash") == expected
+
+
+async def _coding_child_replay_receipt(
+    db: AsyncSession, parent: AgentRun, step: AgentRunStep,
+) -> dict[str, Any] | None:
+    """Prove a coding delegate can be replayed through its idempotent outbox."""
+    if (step.tool != "drive_coding_agent" or step.operation_id is None
+            or not step.arguments_json or not step.input_hash):
+        return None
+    try:
+        arguments = json.loads(step.arguments_json)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(arguments, dict):
+        return None
+    expected_hash = tool_input_hash(step.tool, arguments)
+    if expected_hash != step.input_hash:
+        return None
+    key = f"coding_delegate:{parent.id}:{step.operation_id}"
+    child_job = await db.scalar(select(ExecutionJob).where(
+        ExecutionJob.action == "coding_run", ExecutionJob.idempotency_key == key,
+    ))
+    if child_job is None:
+        return {
+            "version": 1, "kind": "coding_run_job", "state": "not_enqueued",
+            "input_hash": step.input_hash,
+        }
+    if child_job.coding_run_id is None or child_job.project_id != parent.project_id:
+        return None
+    child_run = await db.get(CodingAgentRun, child_job.coding_run_id)
+    if (
+        child_run is None or child_run.parent_run_id != parent.id
+        or not _matches_coding_input(child_job, child_run)
+        or child_run.project_id != parent.project_id or child_run.user_id != parent.user_id
+        or child_run.prompt != arguments.get("prompt")
+        or str(child_run.project_id) != str(arguments.get("project_id"))
+        or (arguments.get("agent_name") and child_run.agent_name != arguments.get("agent_name"))
+    ):
+        return None
+    payload = child_job.payload or {}
+    if (payload.get("parent_run_id") != str(parent.id)
+            or payload.get("operation_id") != str(step.operation_id)):
+        return None
+    return {
+        "version": 1, "kind": "coding_run_job", "state": "enqueued",
+        "entity_id": str(child_run.id), "job_id": str(child_job.id),
+        "input_hash": step.input_hash,
+    }
 
 
 async def _attempt_time_exhausted(db: AsyncSession, job: ExecutionJob, now) -> bool:
@@ -147,7 +222,8 @@ def classify_recovery(
         if step_status != STATUS_INTENT:
             continue
         if classification == CLASSIFICATION_READ_ONLY or (
-            classification == CLASSIFICATION_IDEMPOTENT and index in replayable_write_indices
+            classification in {CLASSIFICATION_IDEMPOTENT, CLASSIFICATION_DURABLE_CHILD}
+            and index in replayable_write_indices
         ):
             pending.append({"index": index, "action": "re_execute"})
         else:
@@ -206,6 +282,13 @@ async def recover_expired_jobs(
         checkpoint_statuses = []
         for step in steps:
             classification, status = step.classification, step.step_status
+            if status in {STATUS_STARTED, STATUS_NEEDS_VERIFICATION} and step.tool == "drive_coding_agent":
+                parent = await db.get(AgentRun, run_id, populate_existing=True) if run_id else None
+                receipt = await _coding_child_replay_receipt(db, parent, step) if parent else None
+                if receipt is not None:
+                    step.classification = classification = CLASSIFICATION_DURABLE_CHILD
+                    step.effect_receipt = receipt
+                    step.step_status = status = STATUS_INTENT
             proof = replayable_intent(step)
             if status == STATUS_INTENT:
                 if classification == CLASSIFICATION_READ_ONLY and (step.tool not in READ_ONLY_TOOLS or not proof):
@@ -215,10 +298,17 @@ async def recover_expired_jobs(
                         replayable_writes.add(step.index)
                     else:
                         classification = CLASSIFICATION_UNSAFE
+                elif classification == CLASSIFICATION_DURABLE_CHILD:
+                    if proof:
+                        replayable_writes.add(step.index)
+                    else:
+                        classification = CLASSIFICATION_UNSAFE
             elif status == "completed" and classification == CLASSIFICATION_IDEMPOTENT:
                 receipt = step.effect_receipt or {}
                 if not proof or receipt.get("input_hash") != step.input_hash or not receipt.get("entity_id"):
                     status = STATUS_NEEDS_VERIFICATION
+            elif status == "completed" and classification == CLASSIFICATION_DURABLE_CHILD and not proof:
+                status = STATUS_NEEDS_VERIFICATION
             elif status in {"failed", None} and step.tool:
                 status = STATUS_NEEDS_VERIFICATION
             checkpoint_statuses.append((step.index, classification, status))
@@ -235,6 +325,15 @@ async def recover_expired_jobs(
         elif job.cancel_requested and not live_session_alive:
             outcome, error_code = "cancelled", "cancelled"
             verdict = {"recovery": "cancelled", "action": "reuse_recorded_result", "pending_intents": []}
+        elif not live_session_alive and job.coding_run_id:
+            coding_run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
+            coding_outcomes = {"completed": "succeeded", "failed": "failed", "cancelled": "cancelled"}
+            if coding_run is not None and coding_run.status in coding_outcomes:
+                outcome = coding_outcomes[coding_run.status]
+                error_code = None if outcome == "succeeded" else "coding_run_failed"
+                error_detail = coding_run.error if outcome == "failed" else None
+                verdict = {"recovery": RECOVERY_COMPLETED if outcome == "succeeded" else outcome,
+                           "action": "reuse_recorded_result", "pending_intents": []}
         elif not live_session_alive and run_id:
             run = await db.get(AgentRun, run_id, populate_existing=True)
             outcomes = {"completed": "succeeded", "awaiting_approval": "awaiting_approval",
@@ -249,10 +348,17 @@ async def recover_expired_jobs(
                 verdict = {"recovery": RECOVERY_COMPLETED if outcome == "succeeded" else outcome,
                            "action": "reuse_recorded_result", "pending_intents": []}
         if outcome is None and not live_session_alive and verdict["action"] == "start_new_attempt":
-            run = await db.get(AgentRun, run_id, populate_existing=True) if run_id else None
-            if run is None or not await _matches_recorded_input(db, job, run):
-                error_code = "input_mismatch"
-            elif job.attempt_count >= MAX_AUTO_ATTEMPTS or await _attempt_time_exhausted(db, job, now):
+            if job.coding_run_id is not None:
+                run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
+                if run is None or not _matches_coding_input(job, run):
+                    error_code = "input_mismatch"
+            else:
+                run = await db.get(AgentRun, run_id, populate_existing=True) if run_id else None
+                if run is None or not await _matches_recorded_input(db, job, run):
+                    error_code = "input_mismatch"
+            if (error_code is None and
+                    (job.attempt_count >= MAX_AUTO_ATTEMPTS
+                     or await _attempt_time_exhausted(db, job, now))):
                 error_code = "retry_exhausted"
             if error_code is not None:
                 outcome = "failed"
@@ -302,7 +408,7 @@ async def requeue_expired_job(
             ExecutionJob.id == job_id,
             ExecutionJob.lease_token == old_token,
             ExecutionJob.lineage_status == "bound",
-            ExecutionJob.agent_run_id.isnot(None),
+            (ExecutionJob.agent_run_id.isnot(None) | ExecutionJob.coding_run_id.isnot(None)),
             ExecutionJob.cancel_requested.is_(False),
             ExecutionJob.status.in_(
                 [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
@@ -322,6 +428,12 @@ async def requeue_expired_job(
     )
     if result.scalar_one_or_none() is None:
         return False
+    if job.coding_run_id is not None:
+        coding_run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
+        if coding_run is not None:
+            coding_run.status = "pending"
+            coding_run.error = None
+            coding_run.finished_at = None
     await db.execute(update(ExecutionAttempt).where(
         ExecutionAttempt.job_id == job_id, ExecutionAttempt.lease_token == old_token,
         ExecutionAttempt.finished_at.is_(None),

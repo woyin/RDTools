@@ -21,13 +21,20 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401
-from app.code_agent.service import CodeAgentService, _LIVE_RUNS
+from app.code_agent.service import CodeAgentError, CodeAgentService, _LIVE_RUNS
 from app.core.config import ACPAgentConfig, CodeAgentConfig, get_settings
 from app.core.database import Base
 from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunStatus
 from app.models.project import Project
 from app.models.repository import Repository
 from app.models.user import User
+from app.models.execution_job import ExecutionJob
+from app.models.execution_job import ExecutionAttempt
+from sqlalchemy import select
+from app.execution.worker import run_worker_poll_once
+from app.execution.jobs import claim_due_job
+from app.execution.recovery import requeue_expired_job
+import shutil
 
 
 def _make_git_repo() -> Path:
@@ -169,6 +176,144 @@ async def test_local_dir_run_completes_with_diff(engine, db, user, local_repo):
     evts = run.events or []
     kinds = [e.kind for e in evts]
     assert "done" in kinds, kinds
+
+
+@pytest.mark.asyncio
+async def test_durable_dispatch_persists_run_and_job_without_local_task(db, user, local_repo, monkeypatch):
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    operation_id = uuid.uuid4()
+    run = await CodeAgentService(db).start_run(
+        user=user, repository_id=local_repo.id, prompt="durable request",
+        operation_id=operation_id,
+    )
+    repeated = await CodeAgentService(db).start_run(
+        user=user, repository_id=local_repo.id, prompt="durable request",
+        operation_id=operation_id,
+    )
+    assert repeated.id == run.id
+    with pytest.raises(CodeAgentError, match="不同的编码输入"):
+        await CodeAgentService(db).start_run(
+            user=user, repository_id=local_repo.id, prompt="changed request",
+            operation_id=operation_id,
+        )
+    assert run.status == "pending"
+    assert run.id not in _LIVE_RUNS
+    job = await db.scalar(select(ExecutionJob).where(ExecutionJob.coding_run_id == run.id))
+    assert job is not None
+    assert job.action == "coding_run"
+    assert job.lineage_status == "bound"
+    await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_durable_coding_http_request_is_claimed_and_executed(
+    engine, db, user, local_repo, monkeypatch,
+):
+    import httpx
+
+    from app.core.database import get_db
+    from app.core.deps import get_current_user
+    from app.main import app
+
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+
+    async def override_db():
+        yield db
+
+    async def override_user():
+        return user
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = override_user
+    operation_id = uuid.uuid4()
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver",
+        ) as client:
+            response = await client.post("/api/v1/code-agent/runs", json={
+                "repository_id": str(local_repo.id),
+                "prompt": "add a file",
+                "operation_id": str(operation_id),
+            })
+        assert response.status_code == 201, response.text
+        run_id = uuid.UUID(response.json()["id"])
+        job = await db.scalar(select(ExecutionJob).where(
+            ExecutionJob.coding_run_id == run_id,
+        ))
+        assert job is not None and job.status == "pending"
+        assert run_id not in _LIVE_RUNS
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    assert await run_worker_poll_once(session_factory, "http-coding-worker") == 1
+    async with session_factory() as reader:
+        run = await reader.get(CodingAgentRun, run_id)
+        job = await reader.scalar(select(ExecutionJob).where(
+            ExecutionJob.coding_run_id == run_id,
+        ))
+        assert run is not None and run.status == "completed"
+        assert job is not None and job.status == "succeeded"
+
+
+@pytest.mark.asyncio
+async def test_worker_executes_durable_coding_job_in_attempt_workspace(engine, db, user, local_repo, monkeypatch):
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    run = await CodeAgentService(db).start_run(
+        user=user, repository_id=local_repo.id, prompt="add a file",
+    )
+    seed_workspace = Path(run.workspace_path)
+    await db.commit()
+    assert await run_worker_poll_once(async_sessionmaker(engine, expire_on_commit=False), "coding-worker") == 1
+    async with async_sessionmaker(engine, expire_on_commit=False)() as reader:
+        persisted_run = await reader.get(CodingAgentRun, run.id)
+        job = await reader.scalar(select(ExecutionJob).where(ExecutionJob.coding_run_id == run.id))
+        attempt = await reader.scalar(select(ExecutionAttempt).where(ExecutionAttempt.job_id == job.id))
+        assert job.status == "succeeded", (job.error_code, job.error_detail, persisted_run.error)
+        assert persisted_run.status == "completed"
+        assert attempt.workspace_path != str(seed_workspace)
+        assert Path(attempt.workspace_path).is_dir()
+        assert '"new_file.py"' in (persisted_run.changed_files or "")
+
+
+@pytest.mark.asyncio
+async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir(
+    engine, db, user, local_repo, monkeypatch,
+):
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    run = await CodeAgentService(db).start_run(
+        user=user, repository_id=local_repo.id, prompt="add a file",
+    )
+    seed = Path(run.workspace_path)
+    job = await db.scalar(select(ExecutionJob).where(ExecutionJob.coding_run_id == run.id))
+    first = await claim_due_job(db, worker_id="crashed-coder", lease_seconds=-1)
+    first_path = seed.parent / f"{run.id}-attempt-1"
+    shutil.copytree(seed, first_path)
+    (first_path / "preserved.txt").write_text("interrupted workspace")
+    first_attempt = await db.scalar(select(ExecutionAttempt).where(
+        ExecutionAttempt.job_id == job.id,
+        ExecutionAttempt.lease_token == first.lease_token,
+    ))
+    first_attempt.workspace_path = str(first_path)
+    run.status = "running"
+    await db.commit()
+
+    assert await requeue_expired_job(db, job_id=job.id, backoff_seconds=0)
+    await db.commit()
+    assert await run_worker_poll_once(async_sessionmaker(engine, expire_on_commit=False), "replacement-coder") == 1
+    async with async_sessionmaker(engine, expire_on_commit=False)() as reader:
+        attempts = list(await reader.scalars(select(ExecutionAttempt).where(
+            ExecutionAttempt.job_id == job.id,
+        ).order_by(ExecutionAttempt.attempt)))
+        persisted_run = await reader.get(CodingAgentRun, run.id)
+        persisted_job = await reader.get(ExecutionJob, job.id)
+        assert persisted_job.status == "succeeded" and persisted_job.attempt_count == 2
+        assert attempts[0].workspace_path == str(first_path)
+        assert Path(attempts[0].workspace_path).joinpath("preserved.txt").read_text() == "interrupted workspace"
+        assert attempts[1].workspace_path != attempts[0].workspace_path
+        assert Path(attempts[1].workspace_path).is_dir()
+        assert persisted_run.status == "completed"
 
 
 @pytest.mark.asyncio

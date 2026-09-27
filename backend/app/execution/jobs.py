@@ -109,6 +109,7 @@ async def claim_due_job(
     worker_id: str,
     lease_seconds: int = DEFAULT_LEASE_SECONDS,
     action: ExecutionJobAction | None = None,
+    job_id: uuid.UUID | None = None,
     max_concurrent: int = DEFAULT_MAX_CONCURRENT_PER_WORKER,
 ) -> ExecutionJob | None:
     """Atomically claim one due job for ``worker_id``.
@@ -131,6 +132,8 @@ async def claim_due_job(
         ExecutionJob.cancel_requested.is_(False),
         ExecutionJob.available_at <= now,
     ]
+    if job_id is not None:
+        conditions.append(ExecutionJob.id == job_id)
     if action is not None:
         conditions.append(ExecutionJob.action == action.value)
 
@@ -180,7 +183,7 @@ async def claim_due_job(
     )
     db.add(attempt)
     await db.flush()
-    return await db.get(ExecutionJob, candidate)
+    return await db.get(ExecutionJob, candidate, populate_existing=True)
 
 
 async def heartbeat(

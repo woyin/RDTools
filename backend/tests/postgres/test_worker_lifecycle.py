@@ -141,7 +141,7 @@ async def test_lost_lease_cancels_a_blocked_model_call(pg_session_factory, monke
 
 
 @pytest.mark.asyncio
-async def test_durable_worker_cannot_escape_into_unmanaged_coding(pg_session_factory, monkeypatch):
+async def test_durable_worker_rejects_cross_project_coding_request(pg_session_factory, monkeypatch):
     run_id = await enqueue(pg_session_factory, monkeypatch)
     provider = BlockedProvider({"action": {"tool": "drive_coding_agent", "arguments": {
         "project_id": str(uuid.uuid4()), "prompt": "must use managed coding",
@@ -152,7 +152,7 @@ async def test_durable_worker_cannot_escape_into_unmanaged_coding(pg_session_fac
     async with pg_session_factory() as db:
         run = await db.get(AgentRun, run_id)
         assert run.status == "failed"
-        assert run.error_code == "coding_dispatch_unavailable"
+        assert run.error_code == "operation_scope_mismatch"
 
 
 @pytest.mark.asyncio

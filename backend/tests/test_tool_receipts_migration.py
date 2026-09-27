@@ -34,3 +34,21 @@ def test_completed_attempt_lineage_cannot_be_downgraded_away(tmp_path):
     denied = alembic(database, "downgrade", "d47a61be209f")
     assert denied.returncode != 0
     assert "cannot discard completed tool attempt lineage" in denied.stderr
+
+
+def test_coding_attempt_workspace_migration_round_trips_empty_schema(tmp_path):
+    database = tmp_path / "coding-attempt-workspace.db"
+    upgraded = alembic(database, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    with sqlite3.connect(database) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(execution_attempts)")}
+        assert "workspace_path" in columns
+    downgraded = alembic(database, "downgrade", "e8d6179f2a43")
+    assert downgraded.returncode == 0, downgraded.stderr
+    with sqlite3.connect(database) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(execution_attempts)")}
+        assert "workspace_path" not in columns
+    restored = alembic(database, "upgrade", "head")
+    assert restored.returncode == 0, restored.stderr
+    checked = alembic(database, "check")
+    assert checked.returncode == 0, checked.stdout + checked.stderr

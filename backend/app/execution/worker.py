@@ -86,6 +86,14 @@ class AgentJobRunner:
                 await db.commit()
                 return
 
+            if job.action == "coding_run":
+                await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
+                await db.commit()
+                await self._execute_coding_once(
+                    db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                )
+                return
+
             from app.ai.agents.errors import AgentError
             from app.ai.agents.service import AgentService
             from app.models.user import User
@@ -174,6 +182,82 @@ class AgentJobRunner:
                 db, job_id=job_id, lease_token=lease_token,
                 worker_id=worker_id, outcome=outcome,
                 error_code=error_code, error_detail=error_detail,
+            )
+            await db.commit()
+
+    async def _execute_coding_once(
+        self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        from app.execution import jobs as job_ops
+        from app.models.coding_agent_run import CodingAgentRun
+        from app.models.execution_job import ExecutionJobStatus
+        from app.models.user import User
+        from app.core.config import get_settings
+        from app.code_agent.service import CodeAgentService
+
+        payload = job.payload or {}
+        stage = "validate_coding_job"
+        try:
+            if job.coding_run_id is None or payload.get("kind") != "coding_run":
+                raise ValueError("invalid coding job lineage")
+            run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
+            if run is None or payload.get("coding_run_id") != str(run.id):
+                raise ValueError("coding run missing or mismatched")
+            if str(run.project_id) != str(job.project_id) or payload.get("user_id") != str(run.user_id):
+                raise ValueError("coding job scope mismatch")
+            user = await db.get(User, run.user_id, populate_existing=True)
+            if user is None or not user.is_active:
+                raise ValueError("coding run initiator missing or inactive")
+            expected_hash = CodeAgentService._coding_input_hash(
+                repository_id=run.repository_id,
+                project_id=run.project_id,
+                user_id=run.user_id,
+                work_item_id=run.work_item_id,
+                prompt=run.prompt,
+                agent_name=run.agent_name,
+                timeout_seconds=(run.timeout_seconds
+                                 or get_settings().code_agent.default_timeout_seconds),
+            )
+            if payload.get("input_hash") != expected_hash:
+                raise ValueError("coding input mismatch")
+            stage = "run_coding_attempt"
+            run = await CodeAgentService(db).run_durable(
+                run_id=run.id,
+                lease=job_ops.JobLease(job_id, lease_token, worker_id),
+            )
+            succeeded = run.status == "completed"
+            await job_ops.complete_job(
+                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                outcome=(ExecutionJobStatus.succeeded if succeeded else ExecutionJobStatus.failed),
+                error_code=None if succeeded else "coding_run_failed",
+                error_detail=None if succeeded else (run.error or run.status),
+            )
+            await db.commit()
+        except job_ops.JobLeaseError:
+            await db.rollback()
+            raise
+        except Exception as exc:  # noqa: BLE001
+            await db.rollback()
+            detail = type(exc).__name__
+            from sqlalchemy.exc import DBAPIError
+            if isinstance(exc, DBAPIError):
+                original = getattr(exc, "orig", None)
+                sqlstate = getattr(original, "sqlstate", None)
+                constraint = getattr(getattr(original, "diag", None), "constraint_name", None)
+                detail = "/".join(part for part in (detail, sqlstate, constraint) if part)
+            elif type(exc).__name__ == "CodeAgentError" and str(exc).startswith("coding_attempt_"):
+                detail = str(exc)
+            failed_run = await db.get(CodingAgentRun, job.coding_run_id) if job.coding_run_id else None
+            if failed_run is not None and failed_run.status in {"pending", "running"}:
+                from datetime import UTC, datetime
+
+                failed_run.status = "failed"
+                failed_run.error = "编码任务执行失败"
+                failed_run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            await job_ops.complete_job(
+                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                succeeded=False, error_code="coding_run_failed",
+                error_detail=f"{stage}:{detail}",
             )
             await db.commit()
 

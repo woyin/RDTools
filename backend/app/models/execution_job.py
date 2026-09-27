@@ -148,5 +148,6 @@ class ExecutionAttempt(BaseModelMixin, Base):
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    workspace_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
     job = relationship("ExecutionJob", back_populates="attempts")

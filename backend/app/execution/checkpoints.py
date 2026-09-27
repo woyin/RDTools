@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
 CLASSIFICATION_READ_ONLY = "read_only"
 CLASSIFICATION_IDEMPOTENT = "idempotent_write"
+CLASSIFICATION_DURABLE_CHILD = "durable_child_job"
 CLASSIFICATION_UNSAFE = "external_unsafe"
 
 STATUS_INTENT = "intent_recorded"
@@ -102,6 +103,12 @@ def replayable_intent(step: AgentRunStep) -> bool:
         step.classification == CLASSIFICATION_READ_ONLY and step.tool in READ_ONLY_TOOLS
     ) or (
         step.classification == CLASSIFICATION_IDEMPOTENT and step.tool in IDEMPOTENT_WRITE_TOOLS
+    ) or (
+        step.classification == CLASSIFICATION_DURABLE_CHILD
+        and step.tool == "drive_coding_agent"
+        and isinstance(step.effect_receipt, dict)
+        and step.effect_receipt.get("kind") == "coding_run_job"
+        and step.effect_receipt.get("input_hash") == step.input_hash
     )
 
 
@@ -218,16 +225,48 @@ async def execute_checkpointed_tool(
             await before_effect()
         if lease is not None:
             await lease.ensure_current(db)
-        async with db.begin_nested():
+        if tool.name == "drive_coding_agent" and getattr(service, "_execution_context", None):
             effect_dispatched = True
             observation = await call_tool(tool, service, arguments)
             if lease is not None:
                 await lease.ensure_current(db, lock=True)
-            payload = None
-            try:
-                payload = json.loads(observation)
-            except (ValueError, TypeError):
-                pass
+        else:
+            async with db.begin_nested():
+                effect_dispatched = True
+                observation = await call_tool(tool, service, arguments)
+                if lease is not None:
+                    await lease.ensure_current(db, lock=True)
+                payload = None
+                try:
+                    payload = json.loads(observation)
+                except (ValueError, TypeError):
+                    pass
+                failed = isinstance(payload, dict) and "error" in payload
+                if lease is not None:
+                    from app.models.execution_job import ExecutionAttempt
+                    step.effect_attempt_id = await db.scalar(select(ExecutionAttempt.id).where(
+                        ExecutionAttempt.job_id == lease.job_id,
+                        ExecutionAttempt.lease_token == lease.token,
+                    ))
+                    if step.effect_attempt_id is None:
+                        raise CheckpointError("operation_attempt_missing", "结果缺少有效执行尝试。")
+                if step.classification == CLASSIFICATION_IDEMPOTENT and not failed:
+                    if not isinstance(payload, dict) or payload.get("created") is not True or not payload.get("id"):
+                        raise CheckpointError("effect_receipt_invalid", "创建操作未返回有效回执。")
+                    from app.models.work_item import WorkItem
+                    from app.models.test_case import TestCase
+                    entity_model = WorkItem if tool.name == "create_work_item" else TestCase
+                    entity = await db.get(entity_model, uuid.UUID(str(payload["id"])))
+                    if entity is None or (run.project_id is not None and entity.project_id != run.project_id):
+                        raise CheckpointError("effect_receipt_invalid", "操作回执没有对应的项目内实体。")
+                    step.effect_receipt = {
+                        "version": 1, "entity_type": "work_item" if tool.name == "create_work_item" else "test_case",
+                        "entity_id": str(payload["id"]), "input_hash": step.input_hash,
+                    }
+                await complete_tool_intent(db, checkpoint_id, observation=observation,
+                                           error="tool_error" if failed else None)
+        if tool.name == "drive_coding_agent" and getattr(service, "_execution_context", None):
+            payload = json.loads(observation) if isinstance(observation, str) else None
             failed = isinstance(payload, dict) and "error" in payload
             if lease is not None:
                 from app.models.execution_job import ExecutionAttempt
@@ -237,21 +276,10 @@ async def execute_checkpointed_tool(
                 ))
                 if step.effect_attempt_id is None:
                     raise CheckpointError("operation_attempt_missing", "结果缺少有效执行尝试。")
-            if step.classification == CLASSIFICATION_IDEMPOTENT and not failed:
-                if not isinstance(payload, dict) or payload.get("created") is not True or not payload.get("id"):
-                    raise CheckpointError("effect_receipt_invalid", "创建操作未返回有效回执。")
-                from app.models.work_item import WorkItem
-                from app.models.test_case import TestCase
-                entity_model = WorkItem if tool.name == "create_work_item" else TestCase
-                entity = await db.get(entity_model, uuid.UUID(str(payload["id"])))
-                if entity is None or (run.project_id is not None and entity.project_id != run.project_id):
-                    raise CheckpointError("effect_receipt_invalid", "操作回执没有对应的项目内实体。")
-                step.effect_receipt = {
-                    "version": 1, "entity_type": "work_item" if tool.name == "create_work_item" else "test_case",
-                    "entity_id": str(payload["id"]), "input_hash": step.input_hash,
-                }
-            await complete_tool_intent(db, checkpoint_id, observation=observation,
-                                       error="tool_error" if failed else None)
+            await complete_tool_intent(
+                db, checkpoint_id, observation=observation,
+                error="tool_error" if failed else None,
+            )
     except DBAPIError:
         # A database/connection fault is not a tool verdict. The savepoint
         # rolls back local effects; the previously committed intent survives.
@@ -328,11 +356,12 @@ async def plan_resume(db: AsyncSession, run_id: uuid.UUID) -> dict:
         if step.step_status in (STATUS_COMPLETED, STATUS_FAILED,
                                 STATUS_NEEDS_VERIFICATION, STATUS_STARTED):
             verified_write = (
-                step.classification != CLASSIFICATION_IDEMPOTENT
+                step.classification not in {CLASSIFICATION_IDEMPOTENT, CLASSIFICATION_DURABLE_CHILD}
                 or (replayable_intent(step)
                     and isinstance(step.effect_receipt, dict)
                     and step.effect_receipt.get("input_hash") == step.input_hash
-                    and bool(step.effect_receipt.get("entity_id")))
+                    and (step.classification == CLASSIFICATION_DURABLE_CHILD
+                         or bool(step.effect_receipt.get("entity_id"))))
             )
             actions.append({
                 "index": step.index,

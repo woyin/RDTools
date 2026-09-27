@@ -91,14 +91,24 @@ class AgentService:
         executed_indices: set[int] = set()
 
         async def execute(index, tool, arguments):
-            if lease is not None and tool.name == "drive_coding_agent":
-                await lease.ensure_current(self.db, lock=True)
-                raise CheckpointError("coding_dispatch_unavailable", "受管编码执行尚未启用。")
             executed_indices.add(index)
-            return await execute_checkpointed_tool(
-                self.db, run_id=run.id, index=index, tool=tool,
-                arguments=arguments, service=service, lease=lease,
-            )
+            if lease is not None and tool.name == "drive_coding_agent":
+                service._execution_context = {
+                    "run_id": run.id,
+                    "operation_id": uuid.uuid5(run.id, f"step:{index}"),
+                    "lease": lease,
+                    "work_item_id": run.work_item_id,
+                }
+            try:
+                return await execute_checkpointed_tool(
+                    self.db, run_id=run.id, index=index, tool=tool,
+                    arguments=arguments, service=service, lease=lease,
+                    operation_id=(uuid.uuid5(run.id, f"step:{index}")
+                                  if lease is not None else None),
+                )
+            finally:
+                if hasattr(service, "_execution_context"):
+                    delattr(service, "_execution_context")
 
         async def persist(step: AgentStep):
             if lease is not None:

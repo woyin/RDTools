@@ -114,6 +114,16 @@ async def retry_failed_job(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="运行含未对账的工具效果，不能通过重试重新执行。",
             )
+    elif job.coding_run_id is not None:
+        from app.execution.recovery import _matches_coding_input
+        from app.models.coding_agent_run import CodingAgentRun
+
+        run = await db.get(CodingAgentRun, job.coding_run_id)
+        if run is None or not _matches_coding_input(job, run):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="原编码任务输入不匹配，不能重试；请重新发起运行。",
+            )
 
     failure_class = classify_failure(job.error_code)
     if auto and failure_class != "transient":

@@ -7514,6 +7514,11 @@ export interface components {
              */
             agent_name?: string | null;
             /**
+             * Operation Id
+             * @description 可选幂等操作键，用于请求重放去重
+             */
+            operation_id?: string | null;
+            /**
              * Project Id
              * @description 关联项目（可选，用于审计归属）
              */
