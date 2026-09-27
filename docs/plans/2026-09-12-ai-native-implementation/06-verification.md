@@ -1,8 +1,24 @@
 # 跨模块验证、真实验收与发布准备
 
-返回 [实施计划总览](README.md)。本清单共 7 项，全部为待实施；执行前阅读总览中的提交规则与验证标记。
+返回 [实施计划总览](README.md)。本清单共 7 项：O01/O02 已提交，O03–O07 待实施。下方另附 I05 的补充回归证据，不计入 O 任务数量。
 
 编号表达归属，实际顺序由依赖决定。例如 T01 是身份接入基础，需要提前于 R03；不能把文件顺序当作依赖顺序。
+
+## I05：运行输入、worker 授权与检索范围回归（2026-09-27）
+
+本轮集成验证固定三个边界：创建/重试必须沿用当时保存的事项快照；worker 在工具或 ACP 执行前重新求当前身份、key scope 与项目权限的交集；上下文检索先限制项目范围，事项文字不能扩大允许动作。
+
+测试覆盖 Agent 和 CodeAgent 的创建及重试输入、key scope 在运行中收窄、审批等待期间撤销 key、CodeAgent 在 key 撤销后不读取冻结事项或启动 ACP，以及 scope 外项目在读取 Wiki 前被拒绝。测试只用固定响应和 mock ACP，不代表真实模型质量验收。
+
+在 `backend/` 下重复执行以下命令，可验证这些关键边界：
+
+```bash
+uv run --frozen pytest -m ai_native_event -q
+```
+
+2026-09-27 记录：该命令连续两次各 **17 passed, 2770 deselected**。完整受影响文件集 `tests/test_context_bundle.py tests/test_execution_context.py tests/test_worker_dispatch.py tests/test_code_agent.py tests/test_execution_retry.py` 为 **79 passed**；新增 `tests/test_frozen_run_migration.py` 再通过，六个目标文件合计 **80 passed**。迁移测试从当前父 revision `ad6d0209c56b` 的最小 schema 出发，升级、降级并再次升级；同时断言两张 run 表的快照字段、索引和外键。`ruff check`、`compileall` 与 `git diff --check` 通过，Alembic 只有单一 head `fa17b30182ce`。实现提交：`c7ebb5a`。
+
+迁移验证边界：空 SQLite 数据库的完整历史链在既有 `ad6d0209c56b` revision 尝试删除字段默认值时触发 SQLite 不支持的 `ALTER COLUMN ... DROP DEFAULT`，因此本轮没有把完整 SQLite 链或 PostgreSQL migration gate 标为通过。I05 迁移回归从该父 revision 直接测试新增迁移，真实 PostgreSQL 验收仍未完成。
 
 <a id="O01"></a>
 
@@ -94,5 +110,3 @@
 - **原子提交与兼容边界：** 这是运营验证任务，不承诺预设提效百分比；没有观察窗口时保持待验收。
 - **验证：** `LIVE` + `DOC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `docs(outcomes): assess mixed-team delivery results`。
-
-
