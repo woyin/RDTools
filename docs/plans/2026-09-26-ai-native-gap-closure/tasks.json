@@ -703,6 +703,7 @@
         "AN-R10"
       ],
       "scope": [
+        "backend/pyproject.toml",
         "backend/app/execution/events_stream.py",
         "backend/app/ai/agents/service.py",
         "backend/app/approvals/resume.py",
@@ -732,6 +733,7 @@
           "EXEC"
         ],
         "tests": [
+          "uv run --frozen pytest -m ai_native_event -q（AgentService、CodeAgent 实际 ACP 入口、事件回放 API、回滚不广播）",
           "test_run_event_production.py",
           "test_run_event_replay.py",
           "test_run_events.py",
@@ -747,6 +749,7 @@
       "suggested_commit": "feat(execution): emit durable events from real run transitions",
       "implementation": {
         "commit_sha": "dfb84630a7b63626e744f5580648675b07070c21",
+        "verification_commit_sha": "50669f653a354f960d9ba5169832c0ac894f4644",
         "evidence": "execution-log.md",
         "state": "committed",
         "live_acceptance": false

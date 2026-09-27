@@ -232,3 +232,15 @@ Intake 草稿现在由 PO agent 一次生成完整候选简报，持久保存意
 验证：后端 Intake、PO、AI Draft adoption、规约、AI 生命周期及 CodeAgent/Agent API 定向集合 **155 passed**（21.72 秒）；真实 PostgreSQL `tests/postgres/test_ai_draft_adoption.py` 与 `tests/postgres/test_migrations.py` **7 passed**（10.05 秒），包括迁移检查及历史回执回填。Ruff 通过；Pyright 为 0 errors / 0 warnings；Alembic 唯一 head 为 `ad6d0209c56b`。前端 OpenAPI 类型重新生成，typecheck、lint、build 通过。`git diff --check` 通过。完整后端全量未运行。
 
 代码提交 `05aa3ae77cd2ef8792821cf3721609fecf86cc43 feat(intake): persist reviewable clarification and spec drafts`。本项自动化与本地 PostgreSQL 验收 verified；本提交未重跑 `.env` 的真实模型评测，模型质量、生产部署和 LIVE 交付没有验收。累计 **19/56 项 verified、37 项 todo**。
+
+## AN-R11 验证补充：可重复的持久事件边界套件
+
+用户确认后，将已有事件行为用例统一标记为 `ai_native_event`，不复制测试实现。覆盖 AgentService 实际 run 的持久/广播顺序、CodeAgentService 经 ACP mock 子进程实际执行、跨 session 的事件回放 API 与权限/分页，以及数据库 rollback 后不广播。另包含 CodeAgent 重试后的 attempt 连续游标。可从 `backend/` 重复运行：
+
+```bash
+uv run --frozen pytest -m ai_native_event -q
+```
+
+连续两次运行均为 **9 passed, 2765 deselected**（2.92 秒、2.74 秒）。这组回归固定使用测试数据库、脚本化 Agent provider 和 mock ACP 子进程；不访问外部模型或 Docker，也不替代 PostgreSQL 并发门禁及真实模型质量评测。
+
+测试套件提交 `50669f653a354f960d9ba5169832c0ac894f4644 test(execution): add repeatable AI Native event regression subset`。计划总量与完成计数不变：19/56 verified、37 todo。
