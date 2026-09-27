@@ -218,14 +218,17 @@
 
 ### T16 提供按项目和批次的 AI 决策指标
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [D18](02-ai-drafts.md#D18)、[T10](05-team-feedback.md#T10)。
 - **修改范围：** backend/app/ai/decisions.py；ai/metrics.py、router.py（新或现有域内）；指标测试。
-- **实施内容：** 补项目范围与草稿生成/决定时间关联；计算 accepted/modified/rejected/pending、决策时延和样本数；按生成批次、任务类型与提示词版本比较，定义分母。
+- **实施内容：** `GET /api/v1/ai/decision-metrics?project_id=...` 校验项目查看权限。新决策台账保存 project、draft 生成时间、任务类型、prompt version 和 generation batch；当前以单个持久化 draft 作为一个 generation batch。汇总按项目筛选并按 subject 去重；从三类草稿表读取 pending；没有 project-linked 决策事件的旧关闭草稿单列 unclassified，不回填猜测。
 - **验收条件：** 未知历史 subject 不泄露其他项目；pending 不混入已决策采纳率；同一草稿重试回执不重复计数；无样本返回 null 与 count=0。
 - **原子提交与兼容边界：** 历史没有来源关联的数据单列 unclassified，不猜测回填。
-- **验证：** `BE` + `API`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `API`；`cd backend && uv run --frozen pytest tests/test_ai_decision_ledger.py tests/test_ai_decision_metrics_migration.py tests/test_ai_draft_adoption.py tests/test_schedule_adoption.py tests/test_test_case_drafts.py tests/test_testing_drafts.py tests/test_schedule_suggestions.py tests/test_ai_router.py -q`：68 passed；`ruff check app tests`、`pyright app scripts evals`、`git diff --check` 通过；新迁移从直接父版本升级/降级通过，并确认旧记录元数据保持 NULL。
+- **指标口径：** 采用率 = `(accepted + modified) / (accepted + modified + rejected)`；pending 不进入采用率分母。决策率分母是 `decision_count + pending_count`。时延只使用同时具有 `generated_at` 和 `decided_at` 且非负的样本，并返回 mean、P50 与样本数；分母或样本数为 0 时比率/时延为 `null`。无 project 的旧台账不参与项目结果，避免跨项目归属推断。
 - **建议提交：** `feat(ai-metrics): report scoped adoption outcomes and latency`。
+- **完成提交：** `cdb1c14 feat(ai-metrics): report scoped adoption outcomes and latency`。
+- **完整升级限制：** 本地 SQLite 从空库升级到 head 时会先在既有 `20260704_0011` 迁移失败：`ALTER TABLE work_items ALTER COLUMN clarification_questions DROP DEFAULT`。本任务迁移已通过从直接父版本的独立升级、降级测试；该历史 SQLite 兼容问题未在本任务中改动。
 
 <a id="T17"></a>
 

@@ -1995,7 +1995,7 @@
     {
       "id": "T16",
       "title": "提供按项目和批次的 AI 决策指标",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D18",
         "T10"
