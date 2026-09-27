@@ -325,14 +325,16 @@
 
 ### T24 实现提示词与模型版本的评测回放
 
-- [ ] **状态：待实施。**
+- [x] **状态：代码与可重复离线验证已提交；真实模型质量仍待人工验收。**
 - **直接依赖：** [T23](05-team-feedback.md#T23)、[D18](02-ai-drafts.md#D18)、[T16](05-team-feedback.md#T16)。
-- **修改范围：** backend/evals/{runner,scoring,report}.py（新）；scripts/run_ai_evals.py（新）；测试与文档。
-- **实施内容：** 调用实际草稿/分析 Interface，固定版本和输入；确定性约束用程序验证，内容质量按人工 rubric；生成逐例结果、成本和总体样本数；CI 使用固定响应，真实模型运行单独显式触发。
+- **修改范围：** backend/evals/{runner,graders,provider,config}.py；backend/evals/datasets/；backend/tests/test_live_evals.py；docs/verification/eval-dataset.md。
+- **实施内容：** 通过实际草稿/分析入口回放版本化合成输入；固定响应进入普通 CI，真实模型调用须显式 `--live` 并受调用数、输出 token 和超时限制。报告逐例保留失败/超时/限额结果，脱敏密钥，并固定数据集、配置模型、服务模型、提示词、grader 与源文件指纹。程序断言和 `ai-native-human-v1` 人工复核分栏记录；自动通过的 trial 保持人工复核 `pending`。
 - **验收条件：** 同一数据版本可复现程序行为；失败/超时/未知都有结果；不会把模型自评分当唯一验收；真实调用受预算限制，报告不记录密钥。
 - **原子提交与兼容边界：** 不将网络真实模型设为每个普通提交的必过门禁。
-- **验证：** `BE` + `DOC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `BE` + `DOC`；`cd backend && uv run --frozen pytest tests/test_live_evals.py -q`：16 passed；`ruff check evals tests/test_live_evals.py`、`pyright app scripts evals`、`git diff --check` 通过。新回归断言报告中的数据集/模型/提示词/grader 版本和人工复核状态，固定响应不访问网络。
 - **建议提交：** `feat(evals): replay AI tasks and report quality regressions`。
+- **实现提交：** `5a53175` 提供实际入口回放、预算、脱敏报告与固定响应基线；`7573e8d` 增补显式版本清单和人工复核状态。
+- **验收边界：** 真实模型历史调用曾遇网关 500/503，后续限额重试超时；详见[真实模型执行记录](../../verification/2026-09-27-ai-native-model-evaluation.md)。当前完成的是可重复评测工具，不代表真实模型质量通过，也没有声称已完成样例人工评分。
 
 <a id="T25"></a>
 
