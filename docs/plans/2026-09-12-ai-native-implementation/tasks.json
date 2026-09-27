@@ -2169,7 +2169,7 @@
     {
       "id": "T25",
       "title": "建立上下文与检索召回基准",
-      "status": "todo",
+      "status": "waiting_external",
       "depends_on": [
         "R07",
         "T23"

@@ -332,7 +332,7 @@
 
 ### T25 建立上下文与检索召回基准
 
-- [ ] **状态：待实施。**
+- [ ] **状态：等待脱敏真实问题与资料版本样本。**
 - **直接依赖：** [R07](03-execution.md#R07)、[T23](05-team-feedback.md#T23)。
 - **修改范围：** backend/evals/datasets/retrieval/（新）；search/service.py；检索评测脚本（新）。
 - **实施内容：** 以真实问题标注应召回资料/版本，测量 recall@k、引用正确性、权限泄露和响应时延；比较现有 keyword/hybrid 路径，输出明确缺口与触发索引建设的条件。
@@ -340,6 +340,9 @@
 - **原子提交与兼容边界：** 本任务只建立基准和必要正确性修正；持久向量索引另立有证据的后续任务。
 - **验证：** `BE` + `DOC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `test(retrieval): benchmark task context recall and provenance`。
+- **已提交实现：** `119fb06` 为搜索结果增加来源版本并按项目限制评论召回；`0e74c99` 增加 API 跨项目隔离回归；`4bab7eb` 增加离线数据集与 benchmark runner。
+- **合成基线：** [检索召回基线报告](../../verification/retrieval-baseline-2026-09-28.md)。7 条资料/2 个项目/5 条查询下，keyword 与 embedding-disabled hybrid 回退的 mean recall@k 均为 0.75，同义表达为 0；来源身份/版本覆盖率均为 1.0，权限泄露为 0。`uv run --frozen pytest tests/test_retrieval_benchmark.py tests/test_search_api.py tests/test_search_service.py tests/test_context_bundle.py -q`：42 passed。
+- **剩余外部输入：** 当前查询均为 synthetic。取得授权脱敏的真实查询、应召回资料及其版本标注前，不把此基线称为真实业务效果，也不据此决定持久向量索引。
 
 <a id="T26"></a>
 
