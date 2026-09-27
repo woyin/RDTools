@@ -472,7 +472,7 @@
       "id": "AN-R07",
       "title": "将编码运行纳入持久执行任务",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G01",
         "G02"
@@ -486,9 +486,21 @@
       "scope": [
         "backend/app/code_agent/service.py",
         "backend/app/code_agent/router.py",
+        "backend/app/code_agent/schemas.py",
         "backend/app/execution/worker.py",
+        "backend/app/execution/jobs.py",
+        "backend/app/execution/checkpoints.py",
+        "backend/app/execution/recovery.py",
+        "backend/app/execution/retry.py",
         "backend/app/ai/agents/drive_coding_agent.py",
-        "backend/tests/test_code_agent.py"
+        "backend/app/ai/agents/service.py",
+        "backend/app/models/execution_job.py",
+        "backend/alembic/versions/f2a3b4c5d6e7_attempt_workspace.py",
+        "backend/tests/test_code_agent.py",
+        "backend/tests/test_tool_receipts_migration.py",
+        "backend/tests/postgres/test_code_agent_worker.py",
+        "backend/tests/postgres/test_worker_lifecycle.py",
+        "frontend/src/api/generated/schema.d.ts"
       ],
       "design": "注册 coding_run handler；CodingAgentRun 与 Job 原子创建；父 run 委托等待持久子任务结果，禁止依赖 _LIVE_RUNS 的存在。每 attempt 使用独立工作区，保留中断现场。",
       "acceptance": [
@@ -509,7 +521,13 @@
         ]
       },
       "rollback": "只禁用新 coding 派发；在途任务保留 worker，legacy 记录只读兼容。",
-      "suggested_commit": "feat(code-agent): execute coding runs through durable jobs"
+    "suggested_commit": "feat(code-agent): execute coding runs through durable jobs",
+    "implementation": {
+      "commit_sha": "c5a277a",
+      "evidence": "execution-log.md",
+      "state": "committed",
+      "live_acceptance": false
+    }
     },
     {
       "id": "AN-R08",

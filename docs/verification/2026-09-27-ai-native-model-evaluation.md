@@ -48,3 +48,7 @@
 本轮实际 PostgreSQL + worker 子进程退出检查：2 passed（4.29 秒），验证真实 HTTP Provider 在排空/超时退出过程中的兼容性；没有将继承的完整 42 项结果重新标成本轮全量执行。
 
 运行范围授权文件单独复核：4 passed、1 warning（0.57 秒），同一 aiosqlite 线程清理警告可独立复现，仍待原异步运行测试的生命周期清理修正。本次未改动该文件或将警告屏蔽。
+
+## 用户要求重试（2026-09-27）
+
+从同一 `.env` 再次运行限额 1 次的真实模型冒烟：`uv run --frozen python -m evals.runner --live --env-file ../.env --trials 1 --max-calls 1 --max-output-tokens 256 --timeout-seconds 30`。唯一实际请求在 30 秒超时；PO-001 标为 `provider_error`，其余 6 条因调用上限标为 `limited`。7 条都未评估业务质量，usage 与费用未知；报告保存在被 Git 忽略的 `backend/evals/results/retry-20260927-r07.json` 和 `.md`。该结果没有替代原 21 次基准，也没有切换模型或重试隐藏请求。

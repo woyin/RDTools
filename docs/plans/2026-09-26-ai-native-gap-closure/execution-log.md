@@ -144,3 +144,17 @@ AN-R05 已加入操作键、输入摘要、job/attempt 关联、创建副作用�
 最终验证：PostgreSQL 全套 80 passed（110.69 秒），包含审批过期恢复、动作篡改、租约竞态和跨 attempt 回执；SQLite 定向恢复/重试/checkpoint/worker 42 passed（7.74 秒），后续输入校验补丁对应定向 33 passed（5.55 秒）；迁移历史测试 3 passed（11.10 秒）。后端全量 2624 passed、80 skipped、1 warning（234.17 秒）；80 项 PG 测试以显式 URL 独立执行，未把 skip 视为通过。全量后追加的普通 pending 任务输入指纹检查、人工重试原输入检查和类型收窄已由最终定向与完整 PG 覆盖。警告来自既有 aiosqlite 测试连接线程在 event loop 关闭后回调，未归因于本项，也未宣称已修复。Pyright 0 errors / 0 warnings、Ruff、编译及空库升级 + Alembic check 通过，唯一 head 为 e8d6179f2a43。R06 是代码与自动测试 verified，非 LIVE 验收。
 
 累计 11/56 verified、45 todo。前 9 项保存在 `5c45188` 检查点；R05 收尾和 R06 实现在 `b0f6869`，本条 SHA 回填另以文档提交保存。没有 LIVE 验收。
+
+## AN-R07：持久编码任务与隔离 attempt（verified）
+
+启用 `execution.job_dispatch` 时，编码请求在同一事务创建 CodingAgentRun 和 coding_run Job；`operation_id` 对同一用户去重，同键异输入拒绝。Web 请求不依赖 `_LIVE_RUNS`。worker 校验发起人、项目、运行关联和原输入摘要，再以带租约的独立 session 执行 ACP。父 Agent 的 `drive_coding_agent` 通过幂等 child job 派发；子任务 outbox 与父步骤回执原子提交，父运行可等待另一 worker 的持久结果。恢复能够确认既有子任务并安全重放，重复委托不会新增 run。
+
+每个执行 attempt 在提交租约后记录独立 workspace 路径，运行在该目录中；过期 attempt 的现场保留，下一 attempt 使用新目录。新增 `execution_attempts.workspace_path` 迁移，并保留既有 coding run 响应结构。HTTP 测试发现创建端点响应曾因懒加载 `run.events` 返回 500；端点现在在提交后显式加载事件，HTTP→job→worker 用例实际通过。跨项目委托仍在调用前失败并有 PG 回归覆盖。
+
+本轮验证：`test_code_agent.py + test_execution_retry.py + test_worker_dispatch.py` 40 passed；真实 PostgreSQL 全套 81 passed（223.55 秒），包括父子委托、重复键、恢复、租约与迁移；迁移 SQLite 3 passed。Ruff、Pyright（0 errors / 0 warnings）、编译、前端 typecheck、diff 检查通过；Alembic 唯一 head 为 `f2a3b4c5d6e7`。代码提交 `c5a277a`。未运行完整后端全量，也没有容器、LIVE 编码或生产交付验收。
+
+## 用户要求重试模型（2026-09-27）
+
+同一 `.env` 的真实模型限额冒烟只发出 1 次请求，30 秒后超时；其余 6 个 trial 记录为限额未运行。7 个 trial 全部未评估业务质量，usage 与费用未知。独立报告和完整状态见[模型评测尝试](../../verification/2026-09-27-ai-native-model-evaluation.md)。
+
+累计 12/56 项 verified、44 项 todo。R07 已按任务单独提交；实际模型与受管编码的 LIVE 验收均未通过。

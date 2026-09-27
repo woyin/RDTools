@@ -159,13 +159,13 @@
 
 ## AN-R07 将编码运行纳入持久执行任务
 
-- **优先级/差距**：P0；G01、G02。状态：`todo`。
+- **优先级/差距**：P0；G01、G02。状态：`verified`。
 - **直接依赖**：[AN-R01](01-foundation-execution.md#an-r01)、[AN-R03](01-foundation-execution.md#an-r03)、[AN-R05](01-foundation-execution.md#an-r05)、[AN-R06](01-foundation-execution.md#an-r06)。
 - **建议提交**：`feat(code-agent): execute coding runs through durable jobs`。
-- **修改范围**：`backend/app/code_agent/service.py`；`backend/app/code_agent/router.py`；`backend/app/execution/worker.py`；`backend/app/ai/agents/drive_coding_agent.py`；`backend/tests/test_code_agent.py`。
+- **修改范围**：`backend/app/code_agent/service.py`；`backend/app/code_agent/router.py`；`backend/app/code_agent/schemas.py`；`backend/app/execution/worker.py`；`backend/app/execution/jobs.py`；`backend/app/execution/checkpoints.py`；`backend/app/execution/recovery.py`；`backend/app/execution/retry.py`；`backend/app/ai/agents/drive_coding_agent.py`；`backend/app/ai/agents/service.py`；`backend/app/models/execution_job.py`；`backend/alembic/versions/f2a3b4c5d6e7_attempt_workspace.py（新）`；`backend/tests/test_code_agent.py`；`backend/tests/test_tool_receipts_migration.py`；`backend/tests/postgres/test_code_agent_worker.py（新）`；`backend/tests/postgres/test_worker_lifecycle.py`；`frontend/src/api/generated/schema.d.ts`。
 - **实现与兼容**：注册 coding_run handler；CodingAgentRun 与 Job 原子创建；父 run 委托等待持久子任务结果，禁止依赖 _LIVE_RUNS 的存在。每 attempt 使用独立工作区，保留中断现场。
 - **验收**：1）Web 退出后编码任务仍可由 worker 领取；2）父子 run 与工作项/仓库一致；3）相同委托只创建一个子 run；4）两个 attempt 不写同一工作目录。
-- **验证**：`BE`、`API`、`PG`；编码委托 HTTP→job→worker 集成测试；独立 session 父子运行/恢复测试。
+- **验证**：`BE`、`API`、`PG`；HTTP→job→worker 集成测试；独立 session 父子运行/恢复测试；SQLite 目标组合 40 passed，PostgreSQL 全套 81 passed，迁移 3 passed；Ruff、Pyright、编译、前端 typecheck 通过。Git：`c5a277a`。
 - **回退/停用**：只禁用新 coding 派发；在途任务保留 worker，legacy 记录只读兼容。
 
 <a id="an-r08"></a>
