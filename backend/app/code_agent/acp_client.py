@@ -458,6 +458,7 @@ class ACPClient:
                 from app.code_agent.executors.container import ContainerExecutor
 
                 isolation = settings.code_agent.container
+                model = settings.ai.providers.openai
                 executor = ContainerExecutor(
                     image=isolation.image,
                     cpus=isolation.cpu_limit,
@@ -465,6 +466,16 @@ class ACPClient:
                     pids_limit=isolation.pids_limit,
                     network=isolation.network_mode,
                     allowed_egress_hosts=isolation.allowed_egress_hosts,
+                    proxy_image=isolation.proxy_image,
+                    model_upstream_base_url=(
+                        model.api_base if isolation.network_mode == "restricted" else None
+                    ),
+                    model_upstream_api_key=(
+                        model.api_key if isolation.network_mode == "restricted" else None
+                    ),
+                    model_name=model.model if isolation.network_mode == "restricted" else None,
+                    egress_network=isolation.egress_network,
+                    credential_ttl_seconds=isolation.credential_ttl_seconds,
                 )
             elif executor_mode != "trusted_local":
                 raise ValueError(f"unknown coding-agent executor mode: {executor_mode}")

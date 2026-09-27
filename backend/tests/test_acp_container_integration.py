@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -47,6 +48,24 @@ def sandbox_image() -> str:
     )
     if built.returncode != 0:
         pytest.fail(f"sandbox image build failed: {built.stderr[-2000:]}")
+    yield image
+    subprocess.run(["docker", "image", "rm", "--force", image],
+                   capture_output=True, timeout=30)
+
+
+@pytest.fixture(scope="module")
+def proxy_image() -> str:
+    if os.environ.get("RDTOOLS_RUN_CONTAINER_TESTS") != "1":
+        pytest.skip("set RDTOOLS_RUN_CONTAINER_TESTS=1 to build/run the sandbox image")
+    backend = Path(__file__).resolve().parents[1]
+    image = f"rdtools-model-proxy:test-{uuid.uuid4().hex[:10]}"
+    built = subprocess.run(
+        ["docker", "build", "--tag", image, "--file", str(backend / "sandbox/ModelProxy.Dockerfile"),
+         str(backend)],
+        capture_output=True, text=True, timeout=300,
+    )
+    if built.returncode != 0:
+        pytest.fail(f"model proxy image build failed: {built.stderr[-2000:]}")
     yield image
     subprocess.run(["docker", "image", "rm", "--force", image],
                    capture_output=True, timeout=30)
@@ -156,6 +175,106 @@ async def test_container_reports_exit_code_and_stops_timeout(sandbox_image, bind
         assert exit_code != 0
     finally:
         await timeout_executor.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_restricted_attempt_reaches_only_controlled_model_proxy(
+    sandbox_image, proxy_image, bindable_workspace,
+):
+    workspace = bindable_workspace / "restricted-attempt"
+    workspace.mkdir()
+    platform_secret_hash = hashlib.sha256(b"platform-model-secret").hexdigest()
+    (workspace / "probe.py").write_text(
+        "import hashlib, json, os, socket, urllib.request\n"
+        "def blocked(host, port):\n"
+        "    try:\n"
+        "        socket.create_connection((host, port), timeout=0.8).close()\n"
+        "        return False\n"
+        "    except OSError:\n"
+        "        return True\n"
+        "request = urllib.request.Request(\n"
+        "    os.environ['OPENAI_BASE_URL'] + '/chat/completions',\n"
+        "    data=b'{\"model\":\"probe-model\",\"stream\":true}',\n"
+        "    headers={'Authorization':'Bearer ' + os.environ['OPENAI_API_KEY'],\n"
+        "             'Content-Type':'application/json'}, method='POST')\n"
+        "with urllib.request.urlopen(request, timeout=5) as response:\n"
+        "    model_response = response.read().decode()\n"
+        "result = {\n"
+        "    'model_response_ok': 'data: [DONE]' in model_response and 'ok' in model_response,\n"
+        "    'public_ip_blocked': blocked('1.1.1.1', 443),\n"
+        "    'host_database_blocked': blocked('host.docker.internal', 55432),\n"
+        "    'metadata_blocked': blocked('169.254.169.254', 80),\n"
+        f"    'platform_key_in_environment': any(hashlib.sha256(v.encode()).hexdigest() == '{platform_secret_hash}' for v in os.environ.values()),\n"
+        "}\n"
+        "open('network-probe.json', 'w').write(json.dumps(result))\n"
+    )
+    executor = ContainerExecutor(
+        image=sandbox_image,
+        network="restricted",
+        allowed_egress_hosts=["api.openai.com"],
+        proxy_image=proxy_image,
+        model_upstream_base_url="https://api.openai.com/v1",
+        model_upstream_api_key="platform-model-secret",
+        model_name="probe-model",
+        credential_ttl_seconds=60,
+        proxy_test_response=True,
+    )
+    saved_proxy_id = None
+    saved_network_name = None
+    saved_secret_directory = None
+    try:
+        await executor.start(
+            run_id=uuid.uuid4(), attempt=1, workspace_path=str(workspace),
+            command="python3", args=["probe.py"], env={},
+        )
+        saved_proxy_id = executor.proxy_container_id
+        saved_network_name = executor.network_name
+        saved_secret_directory = executor._secret_directory
+        exit_code = await asyncio.wait_for(executor.wait(), timeout=20)
+        if exit_code != 0:
+            logs = subprocess.run(
+                ["docker", "logs", executor.container_id], capture_output=True,
+                text=True, timeout=10,
+            )
+            proxy_logs = subprocess.run(
+                ["docker", "logs", executor.proxy_container_id], capture_output=True,
+                text=True, timeout=10,
+            )
+            pytest.fail(
+                f"restricted probe exited {exit_code}; coding={logs.stdout + logs.stderr!r}; "
+                f"proxy={proxy_logs.stdout + proxy_logs.stderr!r}"
+            )
+        probe = json.loads((workspace / "network-probe.json").read_text())
+        assert probe == {
+            "model_response_ok": True,
+            "public_ip_blocked": True,
+            "host_database_blocked": True,
+            "metadata_blocked": True,
+            "platform_key_in_environment": False,
+        }
+        for container_id in (executor.container_id, executor.proxy_container_id):
+            inspected = subprocess.run(
+                ["docker", "inspect", container_id], capture_output=True, text=True, timeout=10,
+            )
+            assert inspected.returncode == 0
+            assert "platform-model-secret" not in inspected.stdout
+        logs = subprocess.run(
+            ["docker", "logs", saved_proxy_id], capture_output=True, text=True, timeout=10,
+        )
+        assert "platform-model-secret" not in logs.stdout + logs.stderr
+        assert all(
+            "platform-model-secret" not in path.read_text(errors="ignore")
+            for path in workspace.rglob("*") if path.is_file()
+        )
+    finally:
+        await executor.cleanup()
+    assert saved_secret_directory is not None and not saved_secret_directory.exists()
+    assert saved_network_name is not None
+    network = subprocess.run(
+        ["docker", "network", "inspect", saved_network_name],
+        capture_output=True, timeout=10,
+    )
+    assert network.returncode != 0
 
 
 @pytest.mark.asyncio

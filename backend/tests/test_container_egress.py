@@ -1,4 +1,4 @@
-"""Container egress whitelist and env stripping tests (R25)."""
+"""Container egress confinement and ephemeral model credential tests (R25)."""
 
 import uuid
 
@@ -26,30 +26,35 @@ def test_default_network_is_fully_offline():
     executor = _executor()
     assert executor.network == "none"
     assert "--network=none" in _args(executor)
-    # No proxy env in offline mode.
     assert not executor.build_proxy_env()
 
 
-def test_restricted_mode_requires_egress_proxy():
-    with pytest.raises(ValueError, match="egress_proxy_url"):
-        _executor(network="restricted").build_network_args()
+def test_restricted_mode_requires_attempt_scoped_network():
+    executor = _executor(network="restricted")
+    with pytest.raises(ValueError, match="network must be created"):
+        executor.build_network_args()
 
 
-def test_restricted_mode_builds_allowlist_proxy_env():
-    executor = _executor(
-        network="restricted",
-        allowed_egress_hosts=["api.anthropic.com", "pypi.org"],
-        egress_proxy_url="http://egress-proxy:3128",
-    )
-    assert executor.build_network_args() == ["--network=restricted"]
-    proxy_env = executor.build_proxy_env()
-    assert proxy_env["HTTPS_PROXY"] == "http://egress-proxy:3128"
-    assert "api.anthropic.com" in proxy_env["NO_PROXY"]
-    assert "pypi.org" in proxy_env["NO_PROXY"]
+def test_restricted_mode_exposes_only_ephemeral_model_credential():
+    executor = _executor(network="restricted", model_name="test-model")
+    executor.network_name = "rdtools-attempt-a81d"
+    executor._attempt_token = "attempt-only-token"
+    executor.model_upstream_api_key = "platform-model-secret"
+
+    assert executor.build_network_args() == ["--network=rdtools-attempt-a81d"]
+    assert executor.build_proxy_env() == {
+        "OPENAI_BASE_URL": "http://model-proxy:8080/v1",
+        "OPENAI_API_BASE": "http://model-proxy:8080/v1",
+        "OPENAI_API_KEY": "attempt-only-token",
+        "OPENAI_MODEL": "test-model",
+    }
     args = _args(executor)
     joined = " ".join(args)
-    assert "HTTPS_PROXY=http://egress-proxy:3128" in joined
-    assert "NO_PROXY=" in joined and "api.anthropic.com" in joined
+    assert "--network=rdtools-attempt-a81d" in joined
+    assert "OPENAI_API_KEY=attempt-only-token" in joined
+    assert "platform-model-secret" not in joined
+    assert "HTTP_PROXY=" not in joined
+    assert "NO_PROXY=" not in joined
 
 
 def test_unknown_network_mode_rejected():
@@ -72,10 +77,12 @@ def test_forbidden_env_variables_never_reach_container():
     }
     filtered = executor.filter_container_env(env)
     assert set(filtered) == {"PATH", "LANG"}
-    # Args carry only safe variables.
     args = _args(executor, env)
     joined = " ".join(args)
-    for secret in ("sk-leak", "sk-ant-leak", "jwt-leak", "aws-leak", "postgres://leak", "token-leak", "pw-leak"):
+    for secret in (
+        "sk-leak", "sk-ant-leak", "jwt-leak", "aws-leak", "postgres://leak",
+        "token-leak", "pw-leak",
+    ):
         assert secret not in joined
 
 
@@ -87,8 +94,7 @@ def test_forbidden_key_check_is_case_insensitive_and_pattern_based():
 
 
 def test_isolation_boundaries_still_enforced():
-    executor = _executor()
-    joined = " ".join(_args(executor))
+    joined = " ".join(_args(_executor()))
     assert "--read-only" in joined
     assert "--user" in joined and "1000:1000" in joined
     assert "/workspace:rw" in joined

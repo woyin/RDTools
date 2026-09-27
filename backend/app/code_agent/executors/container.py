@@ -6,15 +6,19 @@ Uses container specifications:
 - Runs with read-only rootfs and separate /tmp tmpfs mount.
 - Enforces non-root user (UID 1000).
 - Cleans up containers upon attempt completion.
-- R25 egress governance: default network ``none``; ``restricted`` mode routes
-  HTTP(S) through an explicit egress proxy allowlist (per-host), and the
-  container environment is stripped of secret-bearing variables.
+- R25 egress governance: default network ``none``; ``restricted`` mode puts
+  the coding container on an attempt-specific internal network with a model
+  credential sidecar, and strips platform credentials from its environment.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import secrets
+import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -63,7 +67,13 @@ class ContainerExecutor(BaseExecutor):
         pids_limit: int = 200,
         network: str = "none",
         allowed_egress_hosts: list[str] | None = None,
-        egress_proxy_url: str | None = None,
+        proxy_image: str = "rdtools-model-proxy:0.1.0",
+        model_upstream_base_url: str | None = None,
+        model_upstream_api_key: str | None = None,
+        model_name: str | None = None,
+        egress_network: str = "rdtools-sandbox-egress",
+        credential_ttl_seconds: int = 1800,
+        proxy_test_response: bool = False,
     ) -> None:
         self.image = image
         self.read_only_rootfs = read_only_rootfs
@@ -75,12 +85,27 @@ class ContainerExecutor(BaseExecutor):
             raise ValueError(f"unsupported container network mode: {network!r}")
         self.network = network
         self.allowed_egress_hosts = list(allowed_egress_hosts or [])
-        self.egress_proxy_url = egress_proxy_url
+        self.proxy_image = proxy_image
+        self.model_upstream_base_url = model_upstream_base_url
+        self.model_upstream_api_key = model_upstream_api_key
+        self.model_name = model_name or ""
+        self.egress_network = egress_network
+        self.credential_ttl_seconds = credential_ttl_seconds
+        self.proxy_test_response = proxy_test_response
 
         self.container_id: str | None = None
+        self.proxy_container_id: str | None = None
+        self.network_name: str | None = None
         self.run_id: uuid.UUID | None = None
         self.attempt: int = 1
         self._proc: asyncio.subprocess.Process | None = None
+        self._attempt_token: str | None = None
+        self._expires_at: float | None = None
+        self._secret_file: Path | None = None
+        self._secret_directory: Path | None = None
+
+        if credential_ttl_seconds <= 0:
+            raise ValueError("model proxy credential TTL must be positive")
 
     @property
     def stdio_process(self) -> asyncio.subprocess.Process | None:
@@ -112,37 +137,22 @@ class ContainerExecutor(BaseExecutor):
         return safe
 
     def build_network_args(self) -> list[str]:
-        """R25 egress governance args.
-
-        - ``none`` (default): fully offline — no DNS, no routes.
-        - ``restricted``: dedicated internal network; all HTTP(S) egress must
-          pass the configured allowlist proxy. The proxy URL and a NO_PROXY
-          list of internal hosts are injected as environment variables in
-          :meth:`build_docker_run_args`, so direct connections to non-allowed
-          hosts fail closed.
-        - ``bridge``: explicit opt-in for trusted local development.
-        """
-        if self.network == "restricted" and not self.egress_proxy_url:
-            raise ValueError(
-                "restricted network mode requires an egress_proxy_url "
-                "so that only allowlisted hosts are reachable"
-            )
+        """Select a network whose routes match the configured trust boundary."""
+        if self.network == "restricted":
+            if not self.network_name:
+                raise ValueError("restricted network must be created before the coding container")
+            return [f"--network={self.network_name}"]
         return [f"--network={self.network}"]
 
     def build_proxy_env(self) -> dict[str, str]:
-        """Proxy environment injected in restricted mode (allowlist per host)."""
-        if self.network != "restricted":
+        """Expose only the short-lived attempt credential to the coding process."""
+        if self.network != "restricted" or self._attempt_token is None:
             return {}
-        no_proxy = ",".join(
-            ["localhost", "127.0.0.1", ".svc", "*.internal", *self.allowed_egress_hosts]
-        )
         return {
-            "HTTP_PROXY": self.egress_proxy_url or "",
-            "HTTPS_PROXY": self.egress_proxy_url or "",
-            "NO_PROXY": no_proxy,
-            "http_proxy": self.egress_proxy_url or "",
-            "https_proxy": self.egress_proxy_url or "",
-            "no_proxy": no_proxy,
+            "OPENAI_BASE_URL": "http://model-proxy:8080/v1",
+            "OPENAI_API_BASE": "http://model-proxy:8080/v1",
+            "OPENAI_API_KEY": self._attempt_token,
+            "OPENAI_MODEL": self.model_name,
         }
 
     def container_name(self) -> str:
@@ -164,7 +174,7 @@ class ContainerExecutor(BaseExecutor):
         env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
         env["HOME"] = "/home/coder"
         env["TMPDIR"] = "/tmp"
-        env.update(self.build_proxy_env())
+        env.update({key: value for key, value in self.build_proxy_env().items() if value})
         cli = [
             "docker",
             "run",
@@ -220,29 +230,23 @@ class ContainerExecutor(BaseExecutor):
         if not Path(workspace_path).is_dir():
             raise ValueError("container workspace must be an existing directory")
 
-        cmd_args = self.build_docker_run_args(
-            workspace_path=workspace_path,
-            command=command,
-            args=args,
-            env=env,
-        )
-
-        logger.info("Spawning container for run %s attempt %d", run_id, attempt)
-        # Execute container launch
-        proc = await asyncio.create_subprocess_exec(
-            cmd_args[0], *cmd_args[1:],
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await proc.communicate()
-        if proc.returncode != 0:
-            # Docker errors are not copied into persisted run data; they may
-            # contain host-specific paths and configuration details.
-            raise RuntimeError(f"Failed to spawn container ({proc.returncode})")
-
-        self.container_id = stdout.decode().strip()
-        if not self.container_id:
-            raise RuntimeError("Docker returned no container identity")
         try:
+            if self.network == "restricted":
+                await self._start_model_proxy(workspace_path)
+
+            cmd_args = self.build_docker_run_args(
+                workspace_path=workspace_path,
+                command=command,
+                args=args,
+                env=env,
+            )
+
+            logger.info("Spawning container for run %s attempt %d", run_id, attempt)
+            stdout = await self._docker(*cmd_args[1:])
+            self.container_id = stdout.strip()
+            if not self.container_id:
+                raise RuntimeError("Docker returned no container identity")
+
             self._proc = await asyncio.create_subprocess_exec(
                 "docker", "attach", "--sig-proxy=false", self.container_id,
                 stdin=asyncio.subprocess.PIPE,
@@ -250,8 +254,122 @@ class ContainerExecutor(BaseExecutor):
                 stderr=asyncio.subprocess.PIPE,
             )
         except Exception:
-            await self.cleanup()
+            try:
+                await self.cleanup()
+            except Exception as cleanup_error:  # noqa: BLE001
+                logger.error(
+                    "cleanup after container startup failed (%s)",
+                    type(cleanup_error).__name__,
+                )
             raise
+
+    async def _docker(self, *args: str, check: bool = True) -> str:
+        """Run Docker without exposing daemon diagnostics or injected values."""
+        proc = await asyncio.create_subprocess_exec(
+            "docker", *args,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await proc.communicate()
+        if check and proc.returncode != 0:
+            raise RuntimeError(f"Docker operation failed ({proc.returncode})")
+        return stdout.decode(errors="replace")
+
+    async def _ensure_egress_network(self) -> None:
+        inspect = await self._docker("network", "inspect", self.egress_network, check=False)
+        details_list = json.loads(inspect or "[]")
+        if details_list:
+            details = details_list[0]
+            if details.get("Internal"):
+                raise RuntimeError("model egress network must allow external routing")
+            return
+
+        await self._docker(
+            "network", "create", "--driver", "bridge", "--attachable", self.egress_network,
+            check=False,
+        )
+        inspect = await self._docker("network", "inspect", self.egress_network, check=False)
+        details_list = json.loads(inspect or "[]")
+        if not details_list:
+            raise RuntimeError("could not prepare model egress network")
+        details = details_list[0]
+        if details.get("Internal"):
+            raise RuntimeError("model egress network must allow external routing")
+
+    async def _start_model_proxy(self, workspace_path: str) -> None:
+        """Create an attempt-scoped proxy and private coding-agent network."""
+        from app.code_agent.model_proxy import validate_upstream_base_url
+
+        if not self.model_upstream_base_url or not self.model_upstream_api_key:
+            raise ValueError("restricted model access requires an upstream URL and API key")
+        run_id = self.run_id
+        if run_id is None:
+            raise RuntimeError("restricted model proxy requires a coding run identity")
+        validate_upstream_base_url(
+            self.model_upstream_base_url, set(self.allowed_egress_hosts),
+        )
+        if not self.model_name:
+            raise ValueError("restricted model access requires a model name")
+
+        self._attempt_token = secrets.token_urlsafe(32)
+        self._expires_at = time.time() + self.credential_ttl_seconds
+        self.network_name = (
+            f"rdtools-a-{run_id.hex[:20]}-{self.attempt}-{secrets.token_hex(3)}"
+        )
+        proxy_name = f"rdtools-proxy-{run_id.hex[:16]}-{self.attempt}-{secrets.token_hex(3)}"
+
+        await self._ensure_egress_network()
+        await self._docker(
+            "network", "create", "--driver", "bridge", "--internal", self.network_name,
+        )
+
+        secret_directory = Path(tempfile.mkdtemp(
+            prefix=".rdtools-model-proxy-", dir=Path(workspace_path).parent,
+        ))
+        self._secret_directory = secret_directory
+        self._secret_file = secret_directory / "upstream-key"
+        self._secret_file.write_text(self.model_upstream_api_key, encoding="utf-8")
+        # Docker mounts the file itself into a non-root sidecar. The containing
+        # directory stays host-private and is not part of the coding workspace.
+        self._secret_file.chmod(0o444)
+
+        args = [
+            "run", "--detach", "--name", proxy_name,
+            "--label", f"rdtools.run_id={self.run_id}",
+            "--label", f"rdtools.attempt={self.attempt}",
+            "--user", "1000:1000",
+            "--read-only",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
+            "--cpus=0.5", "--memory=256m", "--pids-limit=32",
+            "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--network", self.egress_network,
+            "--mount",
+            f"type=bind,src={self._secret_file.resolve()},dst=/run/secrets/model_api_key,readonly",
+            "--env", f"MODEL_PROXY_UPSTREAM_BASE_URL={self.model_upstream_base_url}",
+            "--env", f"MODEL_PROXY_ALLOWED_HOSTS={','.join(sorted(self.allowed_egress_hosts))}",
+            "--env", f"MODEL_PROXY_ATTEMPT_TOKEN={self._attempt_token}",
+            "--env", f"MODEL_PROXY_EXPIRES_AT={self._expires_at}",
+        ]
+        if self.proxy_test_response:
+            args.extend(["--env", "MODEL_PROXY_TEST_RESPONSE=1"])
+        args.append(self.proxy_image)
+        self.proxy_container_id = (await self._docker(*args)).strip()
+        if not self.proxy_container_id:
+            raise RuntimeError("Docker returned no model proxy identity")
+        await self._docker(
+            "network", "connect", "--alias", "model-proxy",
+            self.network_name, self.proxy_container_id,
+        )
+        for _ in range(50):
+            ready = await self._docker(
+                "exec", self.proxy_container_id, "python3", "-c",
+                "import socket; s=socket.create_connection(('127.0.0.1',8080),.2); s.close(); print('ready')",
+                check=False,
+            )
+            if ready.strip() == "ready":
+                return
+            await asyncio.sleep(0.1)
+        raise RuntimeError("model proxy failed its readiness check")
 
     async def wait(self) -> int:
         if self._proc is not None:
@@ -313,16 +431,52 @@ class ContainerExecutor(BaseExecutor):
                 await self._proc.wait()
 
     async def cleanup(self) -> None:
-        try:
-            if self.container_id:
-                proc = await asyncio.create_subprocess_exec(
-                    "docker", "rm", "-f", self.container_id,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                )
-                await proc.communicate()
-        finally:
-            if self._proc is not None and self._proc.returncode is None:
+        for container_id in (self.container_id, self.proxy_container_id):
+            if container_id:
+                try:
+                    await self._docker("rm", "-f", container_id, check=False)
+                except Exception as docker_error:  # noqa: BLE001
+                    logger.warning(
+                        "container cleanup failed (%s)", type(docker_error).__name__,
+                    )
+        if self._proc is not None and self._proc.returncode is None:
+            try:
                 self._proc.kill()
                 await self._proc.wait()
-            self._proc = None
-            self.container_id = None
+            except ProcessLookupError:
+                pass
+        self._proc = None
+        self.container_id = None
+        self.proxy_container_id = None
+        secret_cleanup_error: OSError | None = None
+        if self._secret_file:
+            try:
+                self._secret_file.unlink(missing_ok=True)
+            except OSError as secret_error:
+                secret_cleanup_error = secret_error
+                logger.error(
+                    "could not remove temporary model credential (%s)",
+                    type(secret_error).__name__,
+                )
+        if self._secret_directory:
+            try:
+                self._secret_directory.rmdir()
+            except OSError as directory_error:
+                logger.error(
+                    "could not remove temporary model credential directory (%s)",
+                    type(directory_error).__name__,
+                )
+        if self.network_name:
+            try:
+                await self._docker("network", "rm", self.network_name, check=False)
+            except Exception as docker_error:  # noqa: BLE001
+                logger.warning(
+                    "attempt network cleanup failed (%s)", type(docker_error).__name__,
+                )
+        self.network_name = None
+        self._attempt_token = None
+        self._expires_at = None
+        self._secret_file = None
+        self._secret_directory = None
+        if secret_cleanup_error:
+            raise RuntimeError("could not remove temporary model credential") from secret_cleanup_error

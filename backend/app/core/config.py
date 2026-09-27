@@ -134,11 +134,16 @@ class ACPAgentConfig(BaseModel):
 class ContainerIsolationConfig(BaseModel):
     """Container resource quotas, network egress limits and lifecycle constraints (R23)."""
     image: str = "rdtools-coding-sandbox:0.1.0"
+    proxy_image: str = "rdtools-model-proxy:0.1.0"
     cpu_limit: float = 2.0
     memory_limit: str = "4g"
     pids_limit: int = 200
-    network_mode: str = "none"  # "none" | "restricted" | "bridge"
-    allowed_egress_hosts: list[str] = ["api.anthropic.com", "api.openai.com"]
+    network_mode: Literal["none", "restricted", "bridge"] = "none"
+    allowed_egress_hosts: list[str] = [
+        "api.anthropic.com", "api.openai.com", "gateway.example.invalid",
+    ]
+    egress_network: str = "rdtools-sandbox-egress"
+    credential_ttl_seconds: int = 1800
 
 
 class CodeAgentConfig(BaseModel):
@@ -220,6 +225,15 @@ _PROD_SAFETY_CHECKS: tuple[tuple[Any, str], ...] = (
     (
         lambda s: not s.code_agent.enabled or s.code_agent.executor_mode == "container",
         "code_agent.executor_mode must be container when coding agents are enabled",
+    ),
+    (
+        lambda s: not s.code_agent.enabled
+        or s.code_agent.container.network_mode == "restricted",
+        "code_agent.container.network_mode must be restricted when coding agents are enabled",
+    ),
+    (
+        lambda s: s._restricted_agent_model_is_configured(),
+        "coding agents require a configured allowlisted HTTPS OpenAI-compatible provider",
     ),
     (lambda s: not s.auth.allow_registration, "auth.allow_registration must be false"),
     (
@@ -304,6 +318,23 @@ class Settings(BaseSettings):
                 "worker support is tracked separately."
             )
         return self
+
+    def _restricted_agent_model_is_configured(self) -> bool:
+        if not self.code_agent.enabled:
+            return True
+        provider = self.ai.providers.openai
+        if not provider.api_key or not provider.model:
+            return False
+        from app.code_agent.model_proxy import validate_upstream_base_url
+
+        try:
+            validate_upstream_base_url(
+                provider.api_base,
+                set(self.code_agent.container.allowed_egress_hosts),
+            )
+        except ValueError:
+            return False
+        return True
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":

@@ -25,6 +25,8 @@ def test_production_code_agent_requires_explicit_container_execution():
     s = _prod_settings()
     s.code_agent.enabled = True
     s.code_agent.executor_mode = "container"
+    s.code_agent.container.network_mode = "restricted"
+    s.ai.providers.openai.api_key = "test-model-key"
     assert s.validate_production_safety() is s
 
 
@@ -51,6 +53,24 @@ def test_production_validator_rejects_unsafe(mutate, expected):
     s = _prod_settings()
     mutate(s)
     with pytest.raises(ValueError, match=expected):
+        s.validate_production_safety()
+
+
+def test_production_code_agent_rejects_unrestricted_container_network():
+    s = _prod_settings()
+    s.code_agent.enabled = True
+    s.code_agent.executor_mode = "container"
+    s.code_agent.container.network_mode = "bridge"
+    with pytest.raises(ValueError, match="network_mode must be restricted"):
+        s.validate_production_safety()
+
+
+def test_production_code_agent_requires_allowlisted_model_credentials():
+    s = _prod_settings()
+    s.code_agent.enabled = True
+    s.code_agent.executor_mode = "container"
+    s.code_agent.container.network_mode = "restricted"
+    with pytest.raises(ValueError, match="configured allowlisted HTTPS"):
         s.validate_production_safety()
 
 
