@@ -242,14 +242,14 @@
 
 ### D19 验证草稿采纳跨页面主链
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成（2026-09-28）。**
 - **直接依赖：** [D07](02-ai-drafts.md#D07)、[D10](02-ai-drafts.md#D10)、[D13](02-ai-drafts.md#D13)、[D16](02-ai-drafts.md#D16)、[D17](02-ai-drafts.md#D17)、[D18](02-ai-drafts.md#D18)、[O01](06-verification.md#O01)、[D20](02-ai-drafts.md#D20)。
-- **修改范围：** frontend/e2e/ai-drafts.spec.ts（新）；backend/tests/postgres/test_draft_adoption.py（新）。
-- **实施内容：** 通过真实前后端与固定模型响应运行生成、刷新、编辑、选择采纳、拒绝、冲突和故障重试；并发验收用 PostgreSQL 独立连接执行。
-- **验收条件：** 所有产物 ID 可从新请求读回；没有重复正式记录或遗漏台账；旧客户端兼容窗口按约定验证。
-- **原子提交与兼容边界：** 只新增跨模块回归证据；不把固定模型响应结果称为真实模型质量验收。
-- **验证：** `BE` + `PG` + `E2E`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
-- **建议提交：** `test(drafts): verify end-to-end reviewed adoption flows`。
+- **修改范围：** 新增 frontend/e2e/ai-drafts.spec.ts、backend/tests/postgres/test_draft_adoption.py；更新 frontend/e2e/main-delivery-chain.spec.ts、frontend/src/pages/TestCases.tsx、test-drafts 审阅组件与测试、work-item-brief/IntakeDraftReview.tsx、backend/scripts/e2e_bootstrap.py。
+- **实施内容：** Playwright 用真实前后端和固定响应覆盖生成、刷新恢复、保存失败后重试、工作台跨页恢复、采纳回执重放、冲突重载与拒绝；PostgreSQL 用独立连接并发采纳并核对正式事项、来源、回执、决策事件和指标；兼容缺少 `operation_id` 的旧用例客户端。修复拒绝成功后仍显示待决策控件、AI 需求选择器标签不可访问，以及 PO 审阅保存把服务端来源字段 `origin` 发入严格请求的问题。浏览器行为栈用 `Base.metadata.create_all()` 初始化当前 ORM schema；Alembic 历史链不由该行为测试代替。
+- **验收条件：** 3 个真实浏览器场景通过；正式用例采纳的重复请求返回相同回执与 ID，指标只增加一次；PostgreSQL 3 个用例通过并确认并发只产生一份正式事项、采纳回执、来源和决策事件；旧客户端省略 `operation_id` 仍可采纳。
+- **原子提交与兼容边界：** 将 PO 审阅请求中的来源归属留给服务端按 `rule_id` 恢复；不放宽严格 schema。固定模型响应只验证程序行为，不代表真实模型质量验收。SQLite 行为栈不作为迁移链验证。
+- **验证：** 在 `frontend/` 运行 `E2E_BACKEND_PORT=8000 E2E_STATE_DIR=/tmp/rdtools-e2e-d19 npm run test:e2e -- e2e/ai-drafts.spec.ts e2e/main-delivery-chain.spec.ts`，结果 **3 passed**；`npm run typecheck` 通过，`npm run test -- src/__tests__/pages/TestCases.test.tsx` 为 **6 passed**。在 `backend/` 运行 `uv run --frozen pytest tests/test_ai_draft_adoption.py tests/test_testing_drafts.py -q` 为 **8 passed**，针对一次性 PostgreSQL 17 执行 `RDTOOLS_TEST_POSTGRES_URL=... uv run --frozen pytest tests/postgres/test_draft_adoption.py -q` 为 **3 passed**；Ruff、Pyright、`git diff --check` 通过。
+- **实现提交：** `bee113d`（PO 审阅请求契约与 O02 主链）、`941a211`（拒绝回执 UI）、`1f73256`（隔离栈浏览器与 PostgreSQL 回归）。
 
 <a id="D20"></a>
 
@@ -263,4 +263,3 @@
 - **原子提交与兼容边界：** 复用现有缺陷展示与草稿机制；不另外建设故障管理系统。
 - **验证：** `BE` + `FE` + `API`；`uv run pytest tests/test_defect_root_cause.py`（测试通过，验证事实与假设分离、草稿生成不改动工作项状态，以及审阅确认后原子采纳并写入审计回执）。
 - **建议提交：** `feat(defects): review evidence-linked root cause drafts`。
-

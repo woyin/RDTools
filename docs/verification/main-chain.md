@@ -1,6 +1,6 @@
 # 研发主链验证记录（O02）
 
-日期：2026-09-13。对应任务：O02（依赖 A20/A22/A23/A25/A26/A27/D07/O01）。
+日期：2026-09-13；2026-09-28 更新浏览器主链。对应任务：O02（依赖 A20/A22/A23/A25/A26/A27/D07/O01），补充 D19 的草稿审阅回归。
 
 ## 1. 自动化覆盖（固定 AI 响应，真实前后端）
 
@@ -10,7 +10,7 @@
 
 | 步骤 | 入口 | 断言 |
 |---|---|---|
-| 1. 事项来源 | WorkItems 粘贴整理（AI 预览→确认入池） | 事项卡片可见 |
+| 1. 事项来源 | WorkItems 粘贴整理→持久 PO 草稿→保存审阅版本→采纳 | 草稿进入 v2；采纳返回的事项可见 |
 | 2. 人工排期 | 事项详情状态按钮 推进到 ready_for_planning | 刷新后仍在；后端状态一致 |
 | 3. 测试草稿 | /test-cases?draft_id= 深链接载入审阅面板 | 采纳回执：已采纳 1 条用例 |
 | 4. 测试失败 | API 创建执行+失败结果（create_bug_on_failure） | 生成缺陷并回链 |
@@ -19,6 +19,10 @@
 | 7. 追溯闭环 | GET /test-runs/by-defect/{bug} | 反查来源执行 ID 一致 |
 
 运行方式：`cd frontend && npm run test:e2e`（需先 `npx playwright install chromium`）。
+
+D19 定向复跑命令：
+`E2E_BACKEND_PORT=8000 E2E_STATE_DIR=/tmp/rdtools-e2e-d19 npm run test:e2e -- e2e/ai-drafts.spec.ts e2e/main-delivery-chain.spec.ts`。
+2026-09-28 在一次性 SQLite 行为栈上 **3 passed**。该启动器通过 `Base.metadata.create_all()` 使用当前 ORM schema；它验证应用行为，不验证 Alembic 历史迁移。
 
 ## 2. 手工验收清单（真实模型路径，LIVE 前置）
 

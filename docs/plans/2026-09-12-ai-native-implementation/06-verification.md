@@ -29,7 +29,7 @@ uv run --frozen pytest -m ai_native_event -q
 - [x] **状态：已提交。**
 - **直接依赖：** [A01](01-foundation.md#A01)。
 - **修改范围：** frontend/playwright.config.ts（新）；frontend/e2e/fixtures/（新）；package.json、package-lock.json；后端测试启动入口；CI。
-- **实施内容：** 为独立测试数据库启动真实前后端；通过测试专用配置注入固定 AI 响应，生产配置不得启用；创建隔离用户/项目；提供 test:e2e 命令和失败截图/trace。
+- **实施内容：** 为独立测试数据库启动真实前后端；通过测试专用配置注入固定 AI 响应，生产配置不得启用；创建隔离用户/项目；提供 test:e2e 命令和失败截图/trace。浏览器行为栈用当前 ORM metadata 建表，Alembic 历史迁移由单独迁移门禁验证。
 - **验收条件：** 最小登录→事项读取用例通过；测试环境不访问业务数据库/真实模型；失败保留可诊断材料；测试入口无法被生产配置误开。
 - **原子提交与兼容边界：** 新增测试基础，不替换现有 Vitest/pytest；浏览器依赖版本在实施时核实并锁定。
 - **验证：** `BE` + `FE` + `E2E` + `OPS`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
@@ -47,6 +47,8 @@ uv run --frozen pytest -m ai_native_event -q
 - **原子提交与兼容边界：** 可在完整 Agent 运行和 SDLC 扩展完成前交付；这里不要求真实模型/远端 PR。
 - **验证：** `E2E` + `FULL`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `test(delivery): verify the daily development lifecycle`。
+
+2026-09-28 复跑：D19 更新了 O02 的事项入口为“持久 PO 草稿→保存审阅版本→采纳”，`ai-drafts.spec.ts` 的 2 个场景与 `main-delivery-chain.spec.ts` 合跑 **3 passed**；覆盖从采纳响应取正式事项 ID，避免误选隔离栈的种子/其他用例事项。
 
 <a id="O03"></a>
 

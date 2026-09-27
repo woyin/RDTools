@@ -840,7 +840,7 @@
     {
       "id": "D19",
       "title": "验证草稿采纳跨页面主链",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "D07",
         "D10",
@@ -851,10 +851,10 @@
         "O01",
         "D20"
       ],
-      "scope": "frontend/e2e/ai-drafts.spec.ts（新）；backend/tests/postgres/test_draft_adoption.py（新）",
-      "implementation": "通过真实前后端与固定模型响应运行生成、刷新、编辑、选择采纳、拒绝、冲突和故障重试；并发验收用 PostgreSQL 独立连接执行。",
-      "acceptance": "所有产物 ID 可从新请求读回；没有重复正式记录或遗漏台账；旧客户端兼容窗口按约定验证。",
-      "atomicity_and_compatibility": "只新增跨模块回归证据；不把固定模型响应结果称为真实模型质量验收。",
+      "scope": "frontend/e2e/ai-drafts.spec.ts（新）；backend/tests/postgres/test_draft_adoption.py（新）；相关草稿审阅组件/页面、frontend/e2e/main-delivery-chain.spec.ts、backend/scripts/e2e_bootstrap.py",
+      "implementation": "Playwright 通过真实前后端与固定响应验证生成、刷新恢复、保存失败重试、跨页审阅、采纳回执重放、冲突重载和拒绝；PostgreSQL 独立连接并发采纳并验证正式事项、回执、来源和决策台账；验证省略 operation_id 的旧测试用例客户端仍可采纳。修正拒绝状态展示、PO 审阅严格请求字段和需求选择器的可访问标签。",
+      "acceptance": "3 个真实浏览器场景通过；重复采纳返回相同回执和正式 ID 且指标只记一次；3 个 PostgreSQL 测试通过，并发采纳只产生一份正式事项/来源/回执/台账；旧客户端省略 operation_id 仍受支持。",
+      "atomicity_and_compatibility": "PO 审阅中的来源字段由服务端按 rule_id 恢复，不放宽严格 schema；行为 E2E 用当前 ORM metadata 初始化，迁移链仍由独立门禁验证；固定 AI 响应不代表真实模型质量。",
       "verification": [
         "BE",
         "PG",
