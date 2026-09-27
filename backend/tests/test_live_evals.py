@@ -108,6 +108,50 @@ async def test_runner_keeps_all_trials_and_separates_provider_failure_from_quali
 
 
 @pytest.mark.asyncio
+async def test_report_pins_prompt_model_and_grader_versions_and_marks_human_review_pending(tmp_path):
+    from evals.config import ModelConfig
+    from evals.provider import EvaluationProvider, Limits
+    from evals.runner import run_suite, write_report
+
+    def reply(request):
+        return httpx.Response(200, json={"id": "reviewed", "object": "chat.completion", "created": 1,
+            "model": "served/model", "choices": [{"index": 0, "finish_reason": "stop", "message": {
+                "role": "assistant", "content": '{"findings": []}'}}]})
+
+    case = {"id": "stable-review", "kind": "review", "input": "+return a + b",
+            "provenance": "synthetic", "expected": {"blocking": False},
+            "forbidden": {"spurious_block": True}}
+    dataset = {"version": "review-v1", "cases": [case]}
+    async with EvaluationProvider(
+        ModelConfig("https://example.test/v1", "configured/model", "secret-test-key"),
+        Limits(max_calls=1), transport=httpx.MockTransport(reply),
+    ) as provider:
+        report = await run_suite(dataset, provider, trials=1)
+
+    manifest = report["version_manifest"]
+    assert manifest["dataset_version"] == "review-v1"
+    assert manifest["dataset_sha256"] == report["dataset_hash"]
+    assert manifest["configured_model"] == "configured/model"
+    assert manifest["served_models"] == ["served/model"]
+    assert manifest["prompt_source_sha256"] == {
+        "backend/app/ai/prompts.yaml": report["sources"]["files"]["backend/app/ai/prompts.yaml"]
+    }
+    assert manifest["grader_sha256"] == report["sources"]["files"]["backend/evals/graders.py"]
+    assert manifest["source_fingerprint"] == report["sources"]["fingerprint"]
+    assert report["trials"][0]["status"] == "passed"
+    assert report["trials"][0]["human_review"] == {
+        "status": "pending", "rubric_version": "ai-native-human-v1",
+    }
+    assert report["summary"]["human_review_pending"] == 1
+
+    write_report(report, tmp_path / "review-report")
+    serialized = (tmp_path / "review-report.json").read_text()
+    markdown = (tmp_path / "review-report.md").read_text()
+    assert "secret-test-key" not in serialized
+    assert "人工复核" in markdown and "pending" in markdown
+
+
+@pytest.mark.asyncio
 async def test_budget_stops_network_and_keeps_unexecuted_trials():
     from evals.config import ModelConfig
     from evals.provider import EvaluationProvider, Limits

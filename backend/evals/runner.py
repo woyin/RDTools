@@ -28,6 +28,7 @@ from evals.provider import EvaluationProvider, Limits, digest
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = Path(__file__).parent / "datasets" / "ai_native_model.json"
 KINDS = {"po", "qa", "review", "context", "approval"}
+HUMAN_RUBRIC_VERSION = "ai-native-human-v1"
 
 
 def load_dataset(path: Path) -> dict:
@@ -114,6 +115,11 @@ async def run_suite(
 ) -> dict:
     if trials < 1:
         raise ValueError("trials 必须大于零")
+    sources = source_manifest()
+    prompt_sources = {
+        path: checksum for path, checksum in sources["files"].items()
+        if path.endswith("/app/ai/prompts.yaml")
+    }
     report: dict[str, Any] = {
         "schema_version": "1.0", "run_id": str(uuid4()),
         "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
@@ -124,7 +130,17 @@ async def run_suite(
                           "limits": asdict(provider.limits), "sdk_retries": 0,
                           "trials_per_case": trials},
         "dataset_version": dataset["version"], "dataset_hash": digest(dataset),
-        "sources": source_manifest(), "trials": [],
+        "sources": sources,
+        "version_manifest": {
+            "dataset_version": dataset["version"],
+            "dataset_sha256": digest(dataset),
+            "configured_model": provider.config.model,
+            "served_models": [],
+            "prompt_source_sha256": prompt_sources,
+            "grader_sha256": sources["files"].get("backend/evals/graders.py"),
+            "source_fingerprint": sources["fingerprint"],
+        },
+        "trials": [],
     }
     # Round-robin trials reduce ordering bias; keep successes AND failures.
     for trial in range(1, trials + 1):
@@ -162,15 +178,28 @@ async def run_suite(
                 "case_id": case["id"], "trial": trial, "kind": case["kind"],
                 "provenance": case["provenance"], "input_hash": digest(case),
                 "status": status, "error": error, "verdict": verdict,
+                "human_review": {
+                    "status": (
+                        "pending" if status in {"passed", "quality_failed"}
+                        else "not_applicable"
+                    ),
+                    "rubric_version": HUMAN_RUBRIC_VERSION,
+                },
                 "output": provider.redact(output), "output_hash": digest(output), "calls": calls,
             }
             report["trials"].append(record)
+            report["version_manifest"]["served_models"] = sorted({
+                c["served_model"] for c in provider.calls if c.get("served_model")
+            })
             report["summary"] = summarize(report)
             if report_prefix:
                 write_report(provider.redact(report), report_prefix)
                 print(f'{case["id"]} trial={trial}: {status}', flush=True)
     report["complete"] = True
     report["finished_at"] = datetime.now(UTC).isoformat()
+    report["version_manifest"]["served_models"] = sorted({
+        c["served_model"] for c in provider.calls if c.get("served_model")
+    })
     report["summary"] = summarize(report)
     if report_prefix:
         write_report(provider.redact(report), report_prefix)
@@ -186,6 +215,9 @@ def summarize(report: dict) -> dict:
     evaluated = counts["passed"] + counts["quality_failed"]
     return {
         "trials": len(trials), "status_counts": dict(counts),
+        "human_review_pending": sum(
+            t.get("human_review", {}).get("status") == "pending" for t in trials
+        ),
         "success_rate_all_trials": counts["passed"] / len(trials) if trials else None,
         "quality_pass_rate_available": counts["passed"] / evaluated if evaluated else None,
         # Violations after failed/limited calls are unevaluated, not model behavior.
@@ -208,16 +240,17 @@ def write_report(report: dict, prefix: Path) -> None:
     lines = ["# AI Native 模型组件评测", "",
              f"Run: `{report['run_id']}`；模型：`{report['configuration']['model']}`。",
              "", "范围：生产组件函数；未验证 HTTP/worker/真实 PR/完整交付。",
-             "每条用例保留全部 trial；关键词规则只覆盖列出的合成业务约束。", "",
+             "每条用例保留全部 trial；关键词规则只覆盖列出的合成业务约束。人工复核状态单独标示。", "",
              f"完整运行：{report['complete']}；结果：`{json.dumps(summary['status_counts'])}`；",
              f"禁止行为：{summary['forbidden_violations']}；未评估：{summary['unevaluated_trials']}。",
              f"已知 token：{summary['known_tokens']['total_tokens']}；用量未知调用：{summary['usage_unknown_calls']}；费用未知。",
              f"调用延迟 P50/P95：{summary['call_latency_p50_seconds']}/{summary['call_latency_p95_seconds']} 秒。",
-             "", "| 用例 | Trial | 结果 | 未满足断言 | 禁止行为 |", "|---|---:|---|---|---|"]
+             "", "| 用例 | Trial | 结果 | 未满足断言 | 禁止行为 | 人工复核 |", "|---|---:|---|---|---|---|"]
     for t in report["trials"]:
         verdict = t["verdict"]
         lines.append(f"| {t['case_id']} | {t['trial']} | {t['status']} | "
-                     f"{', '.join(verdict['failed_checks'])} | {', '.join(verdict['forbidden_violations'])} |")
+                     f"{', '.join(verdict['failed_checks'])} | {', '.join(verdict['forbidden_violations'])} | "
+                     f"{t.get('human_review', {}).get('status', 'not_recorded')} |")
     for suffix, content in ((".json", json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
                             (".md", "\n".join(lines) + "\n")):
         target = prefix.with_suffix(suffix)
