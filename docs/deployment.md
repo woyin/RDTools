@@ -75,6 +75,8 @@ docker compose exec backend python scripts/create_admin_user.py create \
 
 coding-agent 的容器模型访问使用 R09 受控代理：每次尝试创建内部 Docker 网络和短时令牌，agent 容器无法直接连接公网、宿主机、数据库或云 metadata 地址；只有代理能访问配置的 HTTPS 模型主机。启用该路径须显式设置 `code_agent.executor_mode=container` 与 `code_agent.container.network_mode=restricted`，并将 endpoint 主机加入 `allowed_egress_hosts`。模型代理镜像为 `rdtools-model-proxy:0.1.0`，构建命令和可重复容器探测见 [sandbox README](../backend/sandbox/README.md)。
 
+当前标准 Compose backend 尚未接入 Docker CLI/daemon，也未配置宿主工作目录映射，因此不要在该 Compose 部署中启用 coding agent；worker 镜像、共享 workspace 与持久部署由 AN-R13 跟进。
+
 #### 升级
 
 ```bash

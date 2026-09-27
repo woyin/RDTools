@@ -185,13 +185,14 @@
 
 ## AN-R09 实现不可绕过的出网限制与模型访问
 
-- **优先级/差距**：P0；G02。状态：`todo`。
+- **优先级/差距**：P0；G02。状态：`verified`（代码与自动测试；外部模型 LIVE 仍未通过）。
 - **直接依赖**：[AN-R08](01-foundation-execution.md#an-r08)。
-- **建议提交**：`feat(sandbox): enforce egress and broker model credentials`。
-- **修改范围**：`backend/app/code_agent/executors/container.py`；`backend/app/core/config.py`；`deploy/sandbox/（新网络与出口配置）`；`backend/tests/test_container_egress.py`。
+- **提交**：`feat(sandbox): broker attempt-scoped model egress`（`9982884`）。
+- **修改范围**：容器 executor、模型代理、sandbox 镜像、ACP/settings wiring、Compose Provider env 注入及可重复单测/容器探测。
 - **实现与兼容**：使用独立 internal 网络和受控出口代理/模型凭据代理，使容器唯一允许出口在网络层受约束；容器使用 attempt 绑定短时凭据，不得到平台长效密钥。去掉 internal/allowed hosts 的 NO_PROXY 绕行，拒绝任意代理和 bridge 生产模式；首款 Provider 流式访问需可用。
 - **验收**：1）允许模型端点可实际访问受控测试服务；2）忽略代理变量后直连公网/宿主/DB/metadata 均失败；3）DNS/重定向到私网、过期凭据和跨 attempt 凭据被拒；4）进程/日志/产物不含平台密钥。
-- **验证**：`BE`、`EXEC`、`OPS`；test_container_egress.py + 真实网络探针（包含自建不遵循 HTTP_PROXY 的客户端）。
+- **验证**：`test_container_egress.py + test_model_proxy.py + test_config_production.py + test_acp_client.py + test_container_executor.py` 为 77 passed；`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run --frozen --extra dev pytest -q tests/test_acp_container_integration.py` 为 4 passed（21.58 秒），实际 Docker 网络探针验证受控 SSE、直连公网/宿主数据库/metadata 均失败及密钥不入容器环境/日志/产物；Ruff、Pyright 0 errors / 0 warnings、compileall、Compose 配置解析与 `git diff --check` 通过。
+- **验证边界**：`.env` 的模型调用曾在 30 秒超时，本次代理测试使用本地受控响应，未通过真实外部模型的端到端验收。Compose 当前只负责注入 Provider 配置；Docker CLI/daemon 和容器化 worker 的宿主目录映射留给 AN-R13。
 - **回退/停用**：关闭联网编码；保留离线检查，不回退到开放网络。
 
 <a id="an-r10"></a>

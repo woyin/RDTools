@@ -1,7 +1,7 @@
 # 实施记录
 
-基线：`672c3298acea06fe694f9639e7b280101ac3f717`。实施日期：2026-09-26。
-用户已授权根据本计划开发。以下是工作区实现与实际验证记录；目前没有创建 Git 提交，`commit_sha` 为 null。原分析报告是基线快照，不随实现改写历史结论。
+基线：`672c3298acea06fe694f9639e7b280101ac3f717`。实施日期：2026-09-26 起。
+用户已授权根据本计划开发。以下按任务记录实际实现、验证和提交；原分析报告是基线快照，不随实现改写历史结论。
 
 ## M0：纠正事实与规约版本
 
@@ -170,3 +170,17 @@ AN-R05 已加入操作键、输入摘要、job/attempt 关联、创建副作用�
 代码单项提交 `f4305ca`。容器测试要求显式设置 `RDTOOLS_RUN_CONTAINER_TESTS=1`，默认后端回归不依赖 Docker；临时容器与测试镜像在 fixture teardown 中删除。
 
 累计 13/56 项 verified、43 项 todo。R08 的代码和容器集成已验证；受控模型出口、worker 部署、取消、真实发布链、团队价值与 LIVE 交付仍未验收。
+
+## AN-R09：attempt 隔离的受控模型出口（verified）
+
+restricted 模式下，executor 为每个 coding attempt 创建唯一 Docker `--internal` 网络和独立模型代理 sidecar。编码容器只连接内部网络，代理同时连接内部网与外部 egress bridge，并以 `model-proxy` 别名提供 OpenAI-compatible HTTP API。代理只转发到显式 allowlist 内的 HTTPS origin；每次连接重新解析 DNS，拒绝任一非公网地址，连接锁定解析 IP 并用原域名完成 TLS SNI，禁止跟随 upstream redirect。请求路由只接受 `/v1/*`，大小、读取和响应时间受限，支持真实 chunked SSE 转发。
+
+平台 Provider key 不进入 coding 容器环境、参数、日志或 workspace；executor 写入 attempt 旁受限目录中的临时文件，由只读 bind mount 交给非 root 代理，代理退出后删除。coding 容器只收到高熵、过期且 attempt 绑定的代理令牌。模型 upstream URL、Key 和 model 从 OpenAI-compatible Provider config 接入；Compose 现将 `CPA_BASE_URL`、`CPA_API_KEY`、单个 `CPA_MODELS` 注入应用。生产中启用 coding agent 时必须选择 `network_mode=restricted`，并要求已配置且 allowlist 命中的 HTTPS Provider。
+
+测试覆盖 allowlist/scheme/URL 凭据与参数拒绝、private DNS、私网 redirect、expired/cross-attempt credential、跨界环境清理，以及真实代理请求的 chunked SSE。实际 Docker 探针通过受控测试模型返回 SSE；绕开任何代理变量的 raw socket 对 `1.1.1.1:443`、`host.docker.internal:55432` 与 `169.254.169.254:80` 均连接失败。探针同时检查编码容器环境、容器 inspect、代理日志和 workspace 产物中不含平台模型 Key。
+
+本轮验证：策略/config/ACP 目标组合 77 passed；`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run --frozen --extra dev pytest -q tests/test_acp_container_integration.py` 为 4 passed（21.58 秒）；Ruff、Pyright（0 errors / 0 warnings）、compileall、Compose 配置解析和 diff 检查通过。Compose env 映射解析确认 endpoint host 为 `gateway.example.invalid`、model 为 `cline-pass/deepseek-v4.1-flash`，Key 已注入但未打印其值。实际 upstream 模型调用复用此前 `.env` 限额冒烟证据：30 秒超时，故不把测试响应算作 LIVE 模型验收。Compose backend 尚未提供 Docker CLI/daemon 和 host workspace path mapping；AN-R13 负责生产 worker 与持久部署。
+
+代码提交 `9982884`。R09 自动化与本地真实容器网络 acceptance verified，外部模型及生产容器部署未验收。
+
+累计 14/56 项 verified、42 项 todo。R09 的自动网络隔离与模型代理已通过测试；外部模型 LIVE、容器化 worker 部署、取消和交付仍未验收。
