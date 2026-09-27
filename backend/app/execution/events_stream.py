@@ -11,14 +11,28 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from app.models.run_event import RunEvent
 
 # Payload keys never persisted (defense in depth; callers should not
 # include them in the first place).
 _SENSITIVE_KEYS = {"token", "lease_token", "password", "api_key", "secret", "credential"}
+_PENDING_RUN_EVENT_MESSAGES = "rdtools_pending_run_event_messages"
+
+
+@event.listens_for(Session, "after_rollback")
+def _discard_rolled_back_run_event_messages(session: Session) -> None:
+    """Never carry a notification for a row that did not commit."""
+    session.info.pop(_PENDING_RUN_EVENT_MESSAGES, None)
+
+
+@event.listens_for(Session, "after_commit")
+def _discard_committed_run_event_messages(session: Session) -> None:
+    """Direct commits persist events but intentionally do not publish them."""
+    session.info.pop(_PENDING_RUN_EVENT_MESSAGES, None)
 
 
 def sanitize_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -55,7 +69,36 @@ async def append_run_event(
     )
     db.add(event)
     await db.flush()
+    db.sync_session.info.setdefault(_PENDING_RUN_EVENT_MESSAGES, []).append(
+        run_event_message(event)
+    )
     return event
+
+
+def run_event_message(event: RunEvent) -> dict[str, Any]:
+    """Build the live/replay-compatible notification for one durable event."""
+    payload = dict(event.payload or {})
+    return {
+        **payload,
+        "id": event.seq,
+        "seq": event.seq,
+        "run_id": str(event.run_id),
+        "attempt": event.attempt,
+        "type": event.type,
+        "payload": payload,
+    }
+
+
+async def commit_and_publish_run_events(db: AsyncSession) -> None:
+    """Commit state and its events before sending ephemeral notifications."""
+    messages = list(db.sync_session.info.get(_PENDING_RUN_EVENT_MESSAGES, []))
+    await db.commit()
+    if not messages:
+        return
+    from app.events.service import event_service
+
+    for message in messages:
+        await event_service.broadcast(message["run_id"], message)
 
 
 async def events_after_seq(

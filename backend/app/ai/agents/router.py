@@ -24,6 +24,7 @@ from app.ai.agents.service import AgentService
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
+from app.execution.events_stream import commit_and_publish_run_events
 
 router = APIRouter(prefix="/ai/agents", tags=["AI Agent"])
 
@@ -246,7 +247,7 @@ async def cancel_agent_run_endpoint(
             PermissionResource.code_agent, PermissionAction.edit,
         )
     run = await service.cancel_run(run_id, current_user)
-    await db.commit()
+    await commit_and_publish_run_events(db)
     outcome_requested = bool(getattr(run, "cancel_requested", False))
     status_value = (
         "cancel_requested"

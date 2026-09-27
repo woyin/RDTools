@@ -63,7 +63,9 @@ class AgentJobRunner:
                             await self._complete_cancellation(
                                 db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                             )
-                            await db.commit()
+                            from app.execution.events_stream import commit_and_publish_run_events
+
+                            await commit_and_publish_run_events(db)
                         return
                     raise
             elif cancellation.done():
@@ -75,7 +77,9 @@ class AgentJobRunner:
                         await self._complete_cancellation(
                             db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                         )
-                        await db.commit()
+                        from app.execution.events_stream import commit_and_publish_run_events
+
+                        await commit_and_publish_run_events(db)
                 else:
                     raise JobLeaseError(job_id, "execution cancellation monitor stopped")
             else:
@@ -198,7 +202,9 @@ class AgentJobRunner:
                 await self._complete_cancellation(
                     db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 )
-                await db.commit()
+                from app.execution.events_stream import commit_and_publish_run_events
+
+                await commit_and_publish_run_events(db)
                 return
 
             if job.action == "coding_run":
@@ -369,12 +375,21 @@ class AgentJobRunner:
                 failed_run.status = "failed"
                 failed_run.error = "编码任务执行失败"
                 failed_run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+                from app.execution.events_stream import append_run_event
+
+                await append_run_event(
+                    db, run_id=failed_run.id, type="error",
+                    payload={"status": failed_run.status, "error": failed_run.error},
+                    attempt=max(1, job.attempt_count),
+                )
             await job_ops.complete_job(
                 db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 succeeded=False, error_code="coding_run_failed",
                 error_detail=f"{stage}:{detail}",
             )
-            await db.commit()
+            from app.execution.events_stream import commit_and_publish_run_events
+
+            await commit_and_publish_run_events(db)
 
 
 async def run_worker_poll_once(

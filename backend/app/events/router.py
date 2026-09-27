@@ -16,7 +16,7 @@ from app.models.user import User
 from app.models.permission import PermissionAction, PermissionResource
 
 from app.events.service import event_service
-from app.execution.events_stream import events_after_seq
+from app.execution.events_stream import events_after_seq, run_event_message
 
 router = APIRouter(prefix="/events", tags=["实时事件"])
 
@@ -41,23 +41,22 @@ async def replay_run_events(
     from fastapi import HTTPException
 
     run = await AgentService(db).get_run(run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail="Agent run not found")
-    await ensure_run_visible(db, current_user, run)
+    if run is not None:
+        await ensure_run_visible(db, current_user, run)
+    else:
+        from app.code_agent.router import _authorize_run
+        from app.code_agent.service import CodeAgentError, CodeAgentService
+
+        try:
+            coding_run = await CodeAgentService(db).get_run(run_id)
+        except CodeAgentError:
+            raise HTTPException(status_code=404, detail="Run not found") from None
+        await _authorize_run(db, current_user, coding_run)
 
     events = await events_after_seq(db, run_id=run_id, after_seq=after_seq, limit=limit)
     has_more = len(events) == limit
     return {
-        "events": [
-            {
-                "id": e.seq,
-                "seq": e.seq,
-                "type": e.type,
-                "payload": e.payload,
-                "attempt": e.attempt,
-            }
-            for e in events
-        ],
+        "events": [run_event_message(event) for event in events],
         "last_seq": events[-1].seq if events else after_seq,
         "has_more": has_more,
         "earliest_seq": events[0].seq if events else None,

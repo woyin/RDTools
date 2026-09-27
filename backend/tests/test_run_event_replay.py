@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.execution.events_stream import append_run_event
 from app.models.agent_run import AgentRun, AgentRunStatus
+from app.models.coding_agent_run import CodingAgentRun
 from app.models.project import Project
 from app.models.user import User
 
@@ -97,3 +98,59 @@ async def test_replay_unknown_run_is_404(db_session, app_client, seed_user):
     async with await _client(app_client) as c:
         r = await c.get(f"/api/v1/events/runs/{uuid.uuid4()}/replay")
     assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_replay_supports_owned_coding_agent_run(db_session, app_client, seed_user, seed_project):
+    run = CodingAgentRun(
+        project_id=seed_project.id,
+        user_id=seed_user.id,
+        agent_name="mock",
+        prompt="replay ACP events",
+        workspace_path="/tmp/replay-workspace",
+        status="completed",
+    )
+    db_session.add(run)
+    await db_session.flush()
+    await append_run_event(
+        db_session, run_id=run.id, type="done", payload={"status": "completed"},
+    )
+    await db_session.commit()
+
+    async with await _client(app_client) as c:
+        response = await c.get(f"/api/v1/events/runs/{run.id}/replay")
+    assert response.status_code == 200
+    assert [event["type"] for event in response.json()["events"]] == ["done"]
+
+
+@pytest.mark.asyncio
+async def test_replay_denies_unrelated_coding_agent_project(
+    db_session, app_client, seed_user,
+):
+    owner = User(
+        username=f"coding-{uuid.uuid4().hex[:8]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(owner)
+    await db_session.flush()
+    project = Project(
+        name=f"Coding-{uuid.uuid4().hex[:6]}",
+        key=f"C{uuid.uuid4().hex[:5].upper()}",
+        owner_id=owner.id,
+    )
+    db_session.add(project)
+    await db_session.flush()
+    run = CodingAgentRun(
+        project_id=project.id,
+        user_id=owner.id,
+        agent_name="mock",
+        prompt="private coding task",
+        workspace_path="/tmp/private-coding-workspace",
+        status="completed",
+    )
+    db_session.add(run)
+    await db_session.commit()
+
+    async with await _client(app_client) as c:
+        response = await c.get(f"/api/v1/events/runs/{run.id}/replay")
+    assert response.status_code == 403

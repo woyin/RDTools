@@ -34,6 +34,7 @@ from sqlalchemy import select
 from app.execution.worker import run_worker_poll_once
 from app.execution.jobs import claim_due_job
 from app.execution.recovery import requeue_expired_job
+from app.execution.events_stream import append_run_event, events_after_seq
 import shutil
 
 
@@ -176,6 +177,13 @@ async def test_local_dir_run_completes_with_diff(engine, db, user, local_repo):
     evts = run.events or []
     kinds = [e.kind for e in evts]
     assert "done" in kinds, kinds
+    durable_events = await events_after_seq(db, run_id=run.id)
+    event_types = [event.type for event in durable_events]
+    assert event_types[:2] == ["queued", "started"]
+    assert event_types[-1] == "done"
+    assert all(event_type == "step" for event_type in event_types[2:-1])
+    assert [event.seq for event in durable_events] == list(range(1, len(durable_events) + 1))
+    assert all(event.attempt == 1 for event in durable_events)
 
 
 @pytest.mark.asyncio
@@ -297,6 +305,9 @@ async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir
     ))
     first_attempt.workspace_path = str(first_path)
     run.status = "running"
+    await append_run_event(
+        db, run_id=run.id, type="started", payload={"status": "running"}, attempt=1,
+    )
     await db.commit()
 
     assert await requeue_expired_job(db, job_id=job.id, backoff_seconds=0)
@@ -314,6 +325,12 @@ async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir
         assert attempts[1].workspace_path != attempts[0].workspace_path
         assert Path(attempts[1].workspace_path).is_dir()
         assert persisted_run.status == "completed"
+        durable_events = await events_after_seq(reader, run_id=run.id)
+        assert [event.seq for event in durable_events] == list(
+            range(1, len(durable_events) + 1)
+        )
+        assert any(event.type == "started" and event.attempt == 1 for event in durable_events)
+        assert any(event.type == "started" and event.attempt == 2 for event in durable_events)
 
 
 @pytest.mark.asyncio

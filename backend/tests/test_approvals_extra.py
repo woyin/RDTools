@@ -21,6 +21,7 @@ from app.approvals.resume import _parse_open_pr_args, resume_agent_run
 from app.approvals.schemas import ApprovalDecision
 from app.approvals.service import ApprovalService
 from app.core.database import Base
+from app.execution.events_stream import events_after_seq
 from app.models.agent_run import AgentRun, AgentRunStatus, AgentRunStep
 from app.models.approval import ApprovalRequest
 from app.models.approval import ApprovalStatus
@@ -483,6 +484,9 @@ async def test_resume_success_with_structured_payload(resume_db, monkeypatch):
         assert steps[0].tool == "open_pr"
         audits = (await s.execute(select(AuditLog))).scalars().all()
         assert any(a.action == "agent.run.resume" for a in audits)
+        events = await events_after_seq(s, run_id=ids["run_id"])
+        assert [event.type for event in events] == ["resumed", "step", "done"]
+        assert [event.seq for event in events] == [1, 2, 3]
 
 
 @pytest.mark.asyncio

@@ -168,6 +168,12 @@ class CodeAgentService:
         self.db.add(run)
         await self.db.flush()
         run_id = run.id
+        from app.execution.events_stream import append_run_event
+
+        await append_run_event(
+            self.db, run_id=run_id, type="queued", payload={"status": run.status},
+            attempt=1,
+        )
 
         if durable:
             self.db.add(ExecutionJob(
@@ -201,6 +207,10 @@ class CodeAgentService:
                 return existing_run
             return run
 
+        # Persist the run intent before its detached executor can load it.
+        from app.execution.events_stream import commit_and_publish_run_events
+
+        await commit_and_publish_run_events(self.db)
         # Detach: run in background, return immediately.
         task = asyncio.create_task(self._execute(run_id, agent_cfg, prompt, str(workspace), timeout))
         _LIVE_RUNS[run_id] = _LiveRun(task=task, session_id=None)
@@ -300,6 +310,12 @@ class CodeAgentService:
         self.db.add(run)
         await self.db.flush()
         run_id = run.id
+        from app.execution.events_stream import append_run_event
+
+        await append_run_event(
+            self.db, run_id=run_id, type="queued", payload={"status": run.status},
+            attempt=1,
+        )
 
         if durable:
             self.db.add(ExecutionJob(
@@ -318,10 +334,11 @@ class CodeAgentService:
             await self.db.flush()
             return run
 
-        if mode == "inline":
-            # Commit the run intent BEFORE the execution session starts, or
-            # it cannot see the row at all.
-            await self.db.commit()
+        # Commit the run intent BEFORE the execution session starts, or it
+        # cannot see the row at all. This also publishes the durable cursor.
+        from app.execution.events_stream import commit_and_publish_run_events
+
+        await commit_and_publish_run_events(self.db)
 
         task = asyncio.create_task(
             self._execute(run_id, agent_cfg, prompt, str(workspace), timeout)
@@ -397,6 +414,14 @@ class CodeAgentService:
             run.status = CodingAgentRunStatus.cancelled.value
             run.finished_at = datetime.now(UTC).replace(tzinfo=None)
             await self.db.flush()
+            if outcome == CancellationOutcome.not_found:
+                from app.execution.events_stream import append_run_event
+
+                await append_run_event(
+                    self.db, run_id=run.id, type="cancelled",
+                    payload={"phase": "legacy_process_stopped", "status": run.status},
+                    attempt=1,
+                )
         return run
 
     async def get_run(self, run_id: uuid.UUID) -> CodingAgentRun:
@@ -474,7 +499,15 @@ class CodeAgentService:
             try:
                 run.status = CodingAgentRunStatus.running.value
                 run.started_at = datetime.now(UTC)
-                await session.flush()
+                from app.execution.events_stream import (
+                    append_run_event, commit_and_publish_run_events,
+                )
+
+                await append_run_event(
+                    session, run_id=run.id, type="started",
+                    payload={"status": run.status}, attempt=1,
+                )
+                await commit_and_publish_run_events(session)
                 await asyncio.wait_for(
                     self._run_agent_once(session, run, live, agent_cfg, prompt, workspace),
                     timeout=timeout,
@@ -496,7 +529,21 @@ class CodeAgentService:
                 run.finished_at = datetime.now(UTC)
                 _LIVE_RUNS.pop(run_id, None)
                 try:
-                    await asyncio.shield(session.commit())
+                    if run.status != CodingAgentRunStatus.completed.value:
+                        from app.execution.events_stream import append_run_event
+
+                        event_type = (
+                            "cancelled" if run.status == CodingAgentRunStatus.cancelled.value
+                            else "timed_out" if run.status == CodingAgentRunStatus.timed_out.value
+                            else "error"
+                        )
+                        await append_run_event(
+                            session, run_id=run.id, type=event_type,
+                            payload={"status": run.status, "error": run.error}, attempt=1,
+                        )
+                    from app.execution.events_stream import commit_and_publish_run_events
+
+                    await asyncio.shield(commit_and_publish_run_events(session))
                 except Exception:
                     pass
 
@@ -527,9 +574,15 @@ class CodeAgentService:
         await lease.ensure_current(self.db, lock=True)
         run.status = CodingAgentRunStatus.running.value
         run.started_at = datetime.now(UTC).replace(tzinfo=None)
+        from app.execution.events_stream import append_run_event, commit_and_publish_run_events
+
+        await append_run_event(
+            self.db, run_id=run.id, type="started",
+            payload={"status": run.status}, attempt=attempt.attempt,
+        )
         stage = "commit_attempt_start"
         try:
-            await self.db.commit()
+            await commit_and_publish_run_events(self.db)
         except Exception as exc:  # noqa: BLE001
             from sqlalchemy.exc import DBAPIError
             if isinstance(exc, DBAPIError):
@@ -561,7 +614,14 @@ class CodeAgentService:
             run.error = ("运行超时" if isinstance(exc, TimeoutError)
                          else f"{stage}:{type(exc).__name__}")[:4000]
             run.finished_at = datetime.now(UTC).replace(tzinfo=None)
-            await self.db.commit()
+            await append_run_event(
+                self.db,
+                run_id=run.id,
+                type=("timed_out" if run.status == CodingAgentRunStatus.timed_out.value else "error"),
+                payload={"status": run.status, "error": run.error},
+                attempt=attempt.attempt,
+            )
+            await commit_and_publish_run_events(self.db)
         return run
 
     async def _run_agent_once(
@@ -599,8 +659,22 @@ class CodeAgentService:
                 if lease is not None:
                     await lease.ensure_current(session, lock=True)
                 await self._persist_event(session, run, seq, event)
-                if lease is not None:
-                    await session.commit()
+                from app.execution.events_stream import (
+                    append_run_event, commit_and_publish_run_events,
+                )
+                from app.execution.redaction import redact_execution_value
+
+                await append_run_event(
+                    session,
+                    run_id=run.id,
+                    type="step",
+                    payload={
+                        "source": "acp", "kind": event.kind,
+                        "payload": redact_execution_value(event.payload),
+                    },
+                    attempt=attempt_number,
+                )
+                await commit_and_publish_run_events(session)
                 if event.kind == "done":
                     run.summary = (event.payload.get("text") or "")[:10000]
                     break
@@ -612,9 +686,15 @@ class CodeAgentService:
         run.diff = diff
         run.changed_files = json.dumps(changed, ensure_ascii=False) if changed else None
         run.status = CodingAgentRunStatus.completed.value
-        if lease is not None:
-            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
-            await session.commit()
+        run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+        from app.execution.events_stream import append_run_event, commit_and_publish_run_events
+
+        await append_run_event(
+            session, run_id=run.id, type="done",
+            payload={"status": run.status, "summary": run.summary},
+            attempt=attempt_number,
+        )
+        await commit_and_publish_run_events(session)
 
     async def _persist_event(
         self, session: AsyncSession, run: CodingAgentRun, seq: int, event: ACPEvent

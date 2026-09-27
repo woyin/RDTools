@@ -86,7 +86,10 @@ class AgentService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    def _configure_checkpoints(self, run, service, runtime, *, lease: JobLease | None = None):
+    def _configure_checkpoints(
+        self, run, service, runtime, *, lease: JobLease | None = None,
+        attempt_number: int = 1,
+    ):
         """Share the same durable boundary across inline and worker execution."""
         from app.execution.checkpoints import CheckpointError, execute_checkpointed_tool
 
@@ -113,6 +116,8 @@ class AgentService:
                     delattr(service, "_execution_context")
 
         async def persist(step: AgentStep):
+            from app.execution.events_stream import append_run_event, commit_and_publish_run_events
+
             if lease is not None:
                 await lease.ensure_current(self.db, lock=True)
             if step.tool and redact_execution_value(step.arguments) != step.arguments:
@@ -128,7 +133,16 @@ class AgentService:
                                  else "failed" if step.error else "completed"),
                 ))
             run.step_count = max(run.step_count or 0, step.index + 1)
-            await self.db.commit()
+            step_message = _event_payload({
+                "type": "step", "step": step,
+                "final": step.tool is None and step.observation is not None,
+            })
+            await append_run_event(
+                self.db, run_id=run.id, type="step",
+                payload={key: value for key, value in step_message.items() if key != "type"},
+                attempt=attempt_number,
+            )
+            await commit_and_publish_run_events(self.db)
 
         runtime.tool_executor = execute
         return persist
@@ -174,22 +188,27 @@ class AgentService:
         service = AIService(provider=provider, db=self.db, current_user=user)
         runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
 
+        from app.execution.events_stream import append_run_event, commit_and_publish_run_events
+
+        await append_run_event(
+            self.db, run_id=run.id, type="started", payload={"status": run.status},
+            attempt=max(1, run.attempt),
+        )
+        await commit_and_publish_run_events(self.db)
+
         _persist = self._configure_checkpoints(run, service, runtime)
         channel = str(run.id)
 
         try:
             # Drive the agent via the streaming generator (ADR-0001, Branch B).
-            # Each event is broadcast on the run's EventStreamService channel so
-            # SSE subscribers see steps in real time.
-            from app.events.service import event_service
+            # _configure_checkpoints persists and publishes each step only
+            # after its transaction commits, preserving the replay cursor.
             channel = str(run.id)
             final_answer = ""
             final_status = ModelStatus.failed
             async for event in runtime.run_events(
                 goal=goal, context=context, on_step=_persist
             ):
-                # Broadcast a JSON-safe copy to SSE subscribers.
-                await event_service.broadcast(channel, _event_payload(event))
                 category, observation = _classify_step_event(event)
                 if category == "final":
                     final_answer = observation
@@ -219,7 +238,22 @@ class AgentService:
             entity_id=str(run.id),
             changes={"status": run.status},
         )
-        await self.db.flush()
+        terminal_type = (
+            "approval_required" if run.status == ModelStatus.awaiting_approval.value
+            else "done" if run.status == ModelStatus.completed.value else "error"
+        )
+        terminal_payload = {"status": run.status}
+        if run.answer is not None:
+            terminal_payload["answer"] = run.answer
+        if run.error_code is not None:
+            terminal_payload["error_code"] = run.error_code
+        if run.approval_request_id is not None:
+            terminal_payload["approval_request_id"] = str(run.approval_request_id)
+        await append_run_event(
+            self.db, run_id=run.id, type=terminal_type, payload=terminal_payload,
+            attempt=max(1, run.attempt),
+        )
+        await commit_and_publish_run_events(self.db)
         return run
 
     async def start_run_background(
@@ -307,19 +341,25 @@ class AgentService:
                     }:
                         run.status = ModelStatus.cancelled.value
                         run.finished_at = datetime.now(UTC).replace(tzinfo=None)
-                        from app.execution.events_stream import append_run_event
+                        from app.execution.events_stream import (
+                            append_run_event, commit_and_publish_run_events,
+                        )
 
                         await append_run_event(
                             bg_db, run_id=run_id, type="cancelled",
                             payload={"phase": "legacy_process_stopped"},
                         )
-                        await bg_db.commit()
+                        await commit_and_publish_run_events(bg_db)
                     raise
 
         # R11: when job dispatch is enabled, commit run + job in ONE
         # transaction and let the durable worker claim it. The legacy
         # in-process path stays for existing runs (never migrated).
         if durable:
+            from app.execution.events_stream import (
+                append_run_event, commit_and_publish_run_events,
+            )
+
             job = ExecutionJob(
                 project_id=project_id,
                 agent_run_id=run_id,
@@ -337,8 +377,12 @@ class AgentService:
                 },
             )
             self.db.add(job)
+            await append_run_event(
+                self.db, run_id=run_id, type="queued", payload={"status": run.status},
+                attempt=max(1, run.attempt),
+            )
             try:
-                await self.db.commit()
+                await commit_and_publish_run_events(self.db)
             except IntegrityError:
                 # A concurrent same-key request may have committed first. The
                 # rollback removes this candidate run as well as its job.
@@ -353,7 +397,15 @@ class AgentService:
         # Legacy in-process dispatch: schedule on the running loop. The loop
         # holds a strong reference via the task; ``_bg`` opens its own
         # session so it does not depend on the request's (now closing) one.
-        await self.db.commit()
+        from app.execution.events_stream import (
+            append_run_event, commit_and_publish_run_events,
+        )
+
+        await append_run_event(
+            self.db, run_id=run_id, type="queued", payload={"status": run.status},
+            attempt=max(1, run.attempt),
+        )
+        await commit_and_publish_run_events(self.db)
         loop = asyncio.get_running_loop()
         task = loop.create_task(_bg())
         _LIVE_AGENT_RUNS[run_id] = task
@@ -379,6 +431,7 @@ class AgentService:
         outcome = await request_run_cancel(
             self.db, run_id=run.id, action=ExecutionJobAction.agent_run,
         )
+        legacy_cancelled = False
         if outcome == CancellationOutcome.not_found:
             task = _LIVE_AGENT_RUNS.get(run.id)
             if task is not None:
@@ -390,12 +443,14 @@ class AgentService:
                     # the handler that normally persists its terminal state.
                     run.status = ModelStatus.cancelled.value
                     run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+                    legacy_cancelled = True
             elif run.execution_mode == "legacy" and run.status in {
                 ModelStatus.running.value, "pending", ModelStatus.awaiting_approval.value,
             }:
                 # No local legacy task means no process remains to stop.
                 run.status = ModelStatus.cancelled.value
                 run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+                legacy_cancelled = True
         elif outcome == CancellationOutcome.cancelled:
             run.status = ModelStatus.cancelled.value
             run.finished_at = datetime.now(UTC).replace(tzinfo=None)
@@ -403,6 +458,14 @@ class AgentService:
         setattr(run, "cancel_requested", outcome in {
             CancellationOutcome.cancel_requested, CancellationOutcome.cancelled,
         })
+        if legacy_cancelled:
+            from app.execution.events_stream import append_run_event
+
+            await append_run_event(
+                self.db, run_id=run.id, type="cancelled",
+                payload={"phase": "legacy_process_stopped", "status": run.status},
+                attempt=max(1, run.attempt),
+            )
         await self.db.flush()
         return run
 
@@ -486,8 +549,6 @@ class AgentService:
         lease: JobLease | None = None,
     ) -> None:
         """ADR-0002: create the ApprovalRequest and pause the run."""
-        from app.events.service import event_service
-
         workspace_path = await self._resolve_agent_workspace(service, caught)
         payload = self._approval_payload(caught, workspace_path)
         if workspace_path:
@@ -518,11 +579,6 @@ class AgentService:
             f"Agent 在调用工具 '{caught.tool.name}' 前暂停，已创建审批请求，"
             f"等待人工审批 (approval_id={approval.id})。"
         )
-        await event_service.broadcast(channel, {
-            "type": "approval_required",
-            "tool": caught.tool.name,
-            "approval_request_id": str(approval.id),
-        })
 
     async def _drive_existing_run(
         self,
@@ -539,23 +595,38 @@ class AgentService:
         run = await self.db.get(AgentRun, run_id)
         if run is None:
             return None  # type: ignore[return-value]
+        from app.execution.events_stream import (
+            append_run_event, commit_and_publish_run_events,
+        )
+
+        attempt_number = max(1, run.attempt)
         if lease is not None:
             await lease.ensure_current(self.db, lock=True)
             if run.status == ModelStatus.cancelled.value:
                 from app.ai.agents.errors import AgentError
 
                 raise AgentError("run_cancelled", "已取消的运行不能重新执行。")
-            run.status = ModelStatus.running.value
-            if run.started_at is None:
-                run.started_at = datetime.now(UTC).replace(tzinfo=None)
-            await self.db.commit()
+            from app.models.execution_job import ExecutionJob
+
+            attempt_number = max(1, await self.db.scalar(
+                select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
+            ) or run.attempt)
+        run.status = ModelStatus.running.value
+        if run.started_at is None:
+            run.started_at = datetime.now(UTC).replace(tzinfo=None)
+        await append_run_event(
+            self.db, run_id=run.id, type="started", payload={"status": run.status},
+            attempt=attempt_number,
+        )
+        await commit_and_publish_run_events(self.db)
+
+        if lease is not None:
             final_step = await self.db.scalar(select(AgentRunStep).where(
                 AgentRunStep.run_id == run.id,
             ).order_by(AgentRunStep.index.desc()).limit(1))
             if (final_step is not None and final_step.tool is None
                     and final_step.step_status == "completed"
                     and final_step.observation is not None):
-                from app.events.service import event_service
                 await lease.ensure_current(self.db, lock=True)
                 run.status = ModelStatus.completed.value
                 run.answer = final_step.observation
@@ -565,17 +636,24 @@ class AgentService:
                     entity_type="agent_run", entity_id=str(run.id),
                     changes={"status": run.status},
                 )
-                await self.db.commit()
-                await event_service.broadcast(str(run.id), {"type": "done", "status": run.status})
+                await append_run_event(
+                    self.db, run_id=run.id, type="done",
+                    payload={"status": run.status, "answer": run.answer},
+                    attempt=attempt_number,
+                )
+                await commit_and_publish_run_events(self.db)
                 return run
         provider = _get_provider()
         service = AIService(provider=provider, db=self.db, current_user=user)
         runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
-        from app.events.service import event_service
         channel = str(run.id)
 
-        _persist = self._configure_checkpoints(run, service, runtime, lease=lease)
+        _persist = self._configure_checkpoints(
+            run, service, runtime, lease=lease, attempt_number=attempt_number,
+        )
 
+        terminal_type = "done"
+        terminal_payload: dict[str, object] = {}
         try:
             history: list[AgentStep] = []
             if lease is not None:
@@ -612,7 +690,6 @@ class AgentService:
                 async for event in runtime.run_events(
                     goal=goal, context=context, on_step=_persist, resume_steps=history,
                 ):
-                    await event_service.broadcast(channel, _event_payload(event))
                     category, observation = _classify_step_event(event)
                     if category == "final":
                         final_answer = observation
@@ -631,6 +708,11 @@ class AgentService:
                 user=user,
                 channel=channel, lease=lease,
             )
+            terminal_type = "approval_required"
+            terminal_payload = {
+                "tool": caught.tool.name,
+                "approval_request_id": str(run.approval_request_id),
+            }
         except JobLeaseError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -640,10 +722,8 @@ class AgentService:
             run.status = ModelStatus.failed.value
             run.error_code = classified.code
             run.answer = redact_execution_text(classified.user_message)
-            await event_service.broadcast(
-                channel,
-                {"type": "error", "message": run.answer, "error_code": classified.code},
-            )
+            terminal_type = "error"
+            terminal_payload = {"message": run.answer or "", "error_code": classified.code}
         if lease is not None:
             await lease.ensure_current(self.db, lock=True)
         # Cancellation and lost leases propagate before any terminal writes.
@@ -658,8 +738,19 @@ class AgentService:
             entity_id=str(run.id),
             changes={"status": run.status},
         )
-        await self.db.commit()
-        await event_service.broadcast(channel, {"type": "done", "status": run.status})
+        terminal_payload = {"status": run.status, **terminal_payload}
+        if run.answer is not None and run.status != ModelStatus.awaiting_approval.value:
+            terminal_payload.setdefault("answer", run.answer)
+        await append_run_event(
+            self.db, run_id=run.id, type=terminal_type, payload=terminal_payload,
+            attempt=attempt_number,
+        )
+        if terminal_type == "approval_required":
+            await append_run_event(
+                self.db, run_id=run.id, type="done",
+                payload={"status": run.status}, attempt=attempt_number,
+            )
+        await commit_and_publish_run_events(self.db)
         return run
 
     # ------------------------------------------------------------------

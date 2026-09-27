@@ -139,7 +139,7 @@ async def _mark_failed(
     lease: JobLease | None = None,
 ) -> None:
     """Mark the run failed with a structured error code (ADR-0002)."""
-    from app.events.service import event_service
+    from app.execution.events_stream import append_run_event, commit_and_publish_run_events
 
     if lease is not None:
         await lease.ensure_current(session, lock=True)
@@ -147,8 +147,19 @@ async def _mark_failed(
     run.error_code = error_code
     run.answer = answer
     run.finished_at = datetime.now(UTC).replace(tzinfo=None)
-    await event_service.broadcast(channel, {"type": "error", "message": answer})
-    await session.commit()
+    attempt = max(1, run.attempt)
+    if lease is not None:
+        from app.models.execution_job import ExecutionJob
+
+        attempt = max(1, await session.scalar(
+            select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
+        ) or attempt)
+    await append_run_event(
+        session, run_id=run.id, type="error",
+        payload={"status": run.status, "message": answer, "error_code": error_code},
+        attempt=attempt,
+    )
+    await commit_and_publish_run_events(session)
 
 
 async def _seed_workspace_cache(
@@ -184,7 +195,6 @@ async def _execute_resumed_tool(
     a structured error result it is marked failed with a structured error
     code (ADR-0002 decision 5: approval stays approved).
     """
-    from app.events.service import event_service
     from app.execution.checkpoints import execute_checkpointed_tool
 
     try:
@@ -217,18 +227,6 @@ async def _execute_resumed_tool(
         else:
             run.status = AgentRunStatus.completed.value
             run.answer = observation
-        await event_service.broadcast(channel, {
-            "type": "step",
-            "final": True,
-            "step": {"tool": tool_name, "observation": observation},
-            "status": run.status,
-        })
-        if failed:
-            await event_service.broadcast(channel, {
-                "type": "error",
-                "message": run.answer,
-                "error_code": error_code,
-            })
     except JobLeaseError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -241,11 +239,6 @@ async def _execute_resumed_tool(
         run.status = AgentRunStatus.failed.value
         run.error_code = classified.code
         run.answer = redact_execution_text(classified.user_message)
-        await event_service.broadcast(channel, {
-            "type": "error",
-            "message": run.answer,
-            "error_code": classified.code,
-        })
     run.finished_at = datetime.now(UTC).replace(tzinfo=None)
 
 
@@ -325,7 +318,6 @@ async def resume_agent_run(
         logger.warning("resume: approval %s not found", approval_id)
         return None
 
-    from app.events.service import event_service
     channel = str(run.id)
 
     initiator = await _authorize_resume(session, run, approval, user_id)
@@ -402,12 +394,13 @@ async def resume_agent_run(
         await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
 
     run.status = AgentRunStatus.running.value
-    await event_service.broadcast(channel, {
-        "type": "resumed",
-        "approval_id": str(approval_id),
-        "tool": tool_name,
-    })
+    attempt = max(1, run.attempt)
+    if lease is not None:
+        from app.models.execution_job import ExecutionJob
 
+        attempt = max(1, await session.scalar(
+            select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
+        ) or attempt)
     await _execute_resumed_tool(
         session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
         before_effect=authorize_effect,
@@ -428,6 +421,36 @@ async def resume_agent_run(
             "tool": tool_name,
         },
     )
-    await session.commit()
-    await event_service.broadcast(channel, {"type": "done", "status": run.status})
+    terminal_type = "done" if run.status == AgentRunStatus.completed.value else "error"
+    terminal_payload = {"status": run.status}
+    if run.error_code:
+        terminal_payload["error_code"] = run.error_code
+    if run.answer is not None:
+        terminal_payload["answer"] = run.answer
+    from app.execution.events_stream import append_run_event, commit_and_publish_run_events
+    from app.execution.redaction import redact_execution_value
+
+    await append_run_event(
+        session, run_id=run.id, type="resumed",
+        payload={"approval_id": str(approval_id), "tool": tool_name},
+        attempt=attempt,
+    )
+    await append_run_event(
+        session, run_id=run.id, type="step",
+        payload={
+            "final": True,
+            "step": {
+                "tool": tool_name,
+                "arguments": redact_execution_value(arguments),
+                "observation": redact_execution_text(run.answer),
+            },
+            "status": run.status,
+        },
+        attempt=attempt,
+    )
+    await append_run_event(
+        session, run_id=run.id, type=terminal_type,
+        payload=terminal_payload, attempt=attempt,
+    )
+    await commit_and_publish_run_events(session)
     return run

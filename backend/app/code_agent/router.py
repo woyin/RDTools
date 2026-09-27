@@ -31,6 +31,7 @@ from app.models.permission import PermissionAction, PermissionResource
 from app.models.repository import Repository
 from app.models.work_item import WorkItem
 from app.models.user import User
+from app.execution.events_stream import commit_and_publish_run_events
 
 router = APIRouter(prefix="/code-agent", tags=["Coding Agent (ACP)"])
 
@@ -82,7 +83,7 @@ async def start_coding_run(
         )
     except CodeAgentError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
-    await db.commit()
+    await commit_and_publish_run_events(db)
     run = await service.get_run(run.id)
     return _to_response(run)
 
@@ -147,7 +148,7 @@ async def cancel_coding_run(
         run = await service.cancel_run(run_id, current_user)
     except CodeAgentError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
-    await db.commit()
+    await commit_and_publish_run_events(db)
     return _to_response(run)
 
 
