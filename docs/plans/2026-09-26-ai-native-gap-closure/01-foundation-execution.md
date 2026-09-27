@@ -172,13 +172,13 @@
 
 ## AN-R08 让实际 ACP 编码通过容器 Adapter 执行
 
-- **优先级/差距**：P0；G02。状态：`todo`。
+- **优先级/差距**：P0；G02。状态：`verified`。
 - **直接依赖**：[AN-R07](01-foundation-execution.md#an-r07)。
 - **建议提交**：`feat(executor): run ACP sessions inside isolated containers`。
-- **修改范围**：`backend/app/code_agent/acp_client.py`；`backend/app/code_agent/executors/base.py`；`backend/app/code_agent/executors/container.py`；`backend/app/code_agent/service.py`；`backend/app/core/config.py`；`backend/sandbox/Dockerfile（新）`。
+- **修改范围**：`.gitignore`；`backend/app/code_agent/acp_client.py`；`backend/app/code_agent/executors/base.py`；`backend/app/code_agent/executors/container.py`；`backend/app/code_agent/service.py`；`backend/app/core/config.py`；`backend/sandbox/Dockerfile（新）`；`backend/sandbox/README.md（新）`；`backend/tests/test_acp_client.py`；`backend/tests/test_config_production.py`；`backend/tests/test_container_executor.py`；`backend/tests/test_acp_container_integration.py（新）`。
 - **实现与兼容**：为 ACP stdio 提供容器 transport，保证双向协议和退出码/日志可读；不是 docker run 后只 wait。显式 executor 配置选择 container/trusted_local，受管模式要求 container；固定镜像版本、非 root、唯一 workspace、只读根、资源与磁盘约束。
 - **验收**：1）实际 mock ACP 子程序在容器完成一次工具往返；2）容器内无法读宿主哨兵或 socket；3）退出/超时有真实结果，workspace 产物归属正确；4）容器模式失败不静默退回宿主。
-- **验证**：`BE`、`EXEC`；test_container_executor.py；新增容器 ACP 往返及文件隔离集成测试。
+- **验证**：`BE`、`EXEC`；本地目标组合 73 passed，真实容器集成 3 passed（ACP 双向往返、文件隔离、退出码、停止超时及 durable worker）；真实 PostgreSQL coding worker 1 passed；Ruff、Pyright、编译通过。复跑：`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run pytest -q tests/test_acp_container_integration.py`。Git：`f4305ca`。
 - **回退/停用**：禁用新容器任务，保留已启动容器的精确取消与回收；trusted_local 仅显式开发环境。
 
 <a id="an-r09"></a>

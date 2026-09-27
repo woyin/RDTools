@@ -533,7 +533,7 @@
       "id": "AN-R08",
       "title": "让实际 ACP 编码通过容器 Adapter 执行",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G02"
       ],
@@ -541,12 +541,18 @@
         "AN-R07"
       ],
       "scope": [
+        ".gitignore",
         "backend/app/code_agent/acp_client.py",
         "backend/app/code_agent/executors/base.py",
         "backend/app/code_agent/executors/container.py",
         "backend/app/code_agent/service.py",
         "backend/app/core/config.py",
-        "backend/sandbox/Dockerfile（新）"
+        "backend/sandbox/Dockerfile",
+        "backend/sandbox/README.md",
+        "backend/tests/test_acp_client.py",
+        "backend/tests/test_config_production.py",
+        "backend/tests/test_container_executor.py",
+        "backend/tests/test_acp_container_integration.py"
       ],
       "design": "为 ACP stdio 提供容器 transport，保证双向协议和退出码/日志可读；不是 docker run 后只 wait。显式 executor 配置选择 container/trusted_local，受管模式要求 container；固定镜像版本、非 root、唯一 workspace、只读根、资源与磁盘约束。",
       "acceptance": [
@@ -566,7 +572,13 @@
         ]
       },
       "rollback": "禁用新容器任务，保留已启动容器的精确取消与回收；trusted_local 仅显式开发环境。",
-      "suggested_commit": "feat(executor): run ACP sessions inside isolated containers"
+    "suggested_commit": "feat(executor): run ACP sessions inside isolated containers",
+    "implementation": {
+      "commit_sha": "f4305ca",
+      "evidence": "execution-log.md",
+      "state": "committed",
+      "live_acceptance": false
+    }
     },
     {
       "id": "AN-R09",

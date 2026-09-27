@@ -158,3 +158,15 @@ AN-R05 已加入操作键、输入摘要、job/attempt 关联、创建副作用�
 同一 `.env` 的真实模型限额冒烟只发出 1 次请求，30 秒后超时；其余 6 个 trial 记录为限额未运行。7 个 trial 全部未评估业务质量，usage 与费用未知。独立报告和完整状态见[模型评测尝试](../../verification/2026-09-27-ai-native-model-evaluation.md)。
 
 累计 12/56 项 verified、44 项 todo。R07 已按任务单独提交；实际模型与受管编码的 LIVE 验收均未通过。
+
+## AN-R08：ACP stdio 容器执行器（verified）
+
+`ACPClient` 的 stdio 模式现在由明确配置的 `executor_mode` 选择 `trusted_local` 或 `container`。容器路径通过 `docker run -d -i` 创建带唯一 run/attempt 标签的隔离容器，再由 `docker attach` 建立同一 ACP JSON-RPC 的双向 stdin/stdout；JSON-RPC EOF 会解除未完成请求，不会永久挂起。容器状态用 `docker wait` 读取实际退出码。任务正常结束先关闭 ACP stdin 并限时收敛，超时/取消会停止并清理精确容器。容器启动失败直接失败，不调用宿主进程。
+
+容器只挂载 attempt workspace 到 `/workspace`，运行 UID 1000，根只读，`/tmp` 为 512 MiB tmpfs，限制 CPU、内存与 PID，丢弃 Linux capabilities 并启用 no-new-privileges。容器环境过滤 API/平台凭据并重设 PATH/HOME；默认网络为 none。生产环境启用 coding agent 时，Settings 要求 `executor_mode=container`。新增基于 Python 3.14.7 的版本化 sandbox 基础镜像；它提供 Python/Git 运行时，具体 ACP CLI 需在衍生镜像中安装并固定版本，见 sandbox README。受控模型出口与短时凭据由 R09 负责。
+
+实际 Docker 测试不是 mock executor：ACP agent 在容器内读写文件并回传工具/完成事件；容器无法读 workspace 外宿主哨兵，也看不到 Docker socket；单独命令的 exit 7 原样返回，限时停止会收敛为非零终态；durable worker 的完整编码运行在该 sandbox 完成，产物经宿主挂载回写。命令 `RDTOOLS_RUN_CONTAINER_TESTS=1 uv run pytest -q tests/test_acp_container_integration.py` 为 3 passed（21.95 秒）。ACP/config/executor/code-agent 目标组合 73 passed；实际 PG `test_code_agent_worker.py` 1 passed。Ruff、Pyright（0 errors / 0 warnings）、编译、diff 检查通过。未重跑完整 PG 或后端全量；本地 Docker 集成不代表远程生产部署，也没有实际外部编码模型 LIVE 验收。
+
+代码单项提交 `f4305ca`。容器测试要求显式设置 `RDTOOLS_RUN_CONTAINER_TESTS=1`，默认后端回归不依赖 Docker；临时容器与测试镜像在 fixture teardown 中删除。
+
+累计 13/56 项 verified、43 项 todo。R08 的代码和容器集成已验证；受控模型出口、worker 部署、取消、真实发布链、团队价值与 LIVE 交付仍未验收。
