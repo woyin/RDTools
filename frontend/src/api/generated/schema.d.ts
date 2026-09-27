@@ -1852,6 +1852,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/defect-analysis/root-cause-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Root Cause Draft Endpoint */
+        post: operations["create_root_cause_draft_endpoint_api_v1_defect_analysis_root_cause_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defect-analysis/root-cause-drafts/{draft_id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt Root Cause Draft Endpoint */
+        post: operations["adopt_root_cause_draft_endpoint_api_v1_defect_analysis_root_cause_drafts__draft_id__adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/projects/{project_id}/recent": {
         parameters: {
             query?: never;
@@ -2718,6 +2752,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metrics/projects/{project_id}/ai-efficiency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Efficiency Metrics
+         * @description AI-era efficiency: autonomy rate, first-pass rate, human bottleneck.
+         *
+         *     Replaces story points for hybrid human-agent teams (M06).
+         */
+        get: operations["get_ai_efficiency_metrics_api_v1_metrics_projects__project_id__ai_efficiency_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metrics/projects/{project_id}/anomalies": {
         parameters: {
             query?: never;
@@ -3090,6 +3146,26 @@ export interface paths {
          * @description Get cycle time for a single work item.
          */
         get: operations["get_cycle_time_api_v1_metrics_work_items__work_item_id__cycle_time_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metrics/work-items/{work_item_id}/flow-stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Work Item Flow Stages
+         * @description Get evidence-backed flow stage durations and waiting times (T06).
+         */
+        get: operations["get_work_item_flow_stages_api_v1_metrics_work_items__work_item_id__flow_stages_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6541,6 +6617,12 @@ export interface components {
              */
             context?: string | null;
             /**
+             * Execution Mode
+             * @default auto
+             * @enum {string}
+             */
+            execution_mode: "auto" | "durable";
+            /**
              * Goal
              * @description Agent 要完成的目标，例如：分析并拆解这条需求
              */
@@ -6550,6 +6632,11 @@ export interface components {
              * @default 8
              */
             max_steps: number;
+            /**
+             * Operation Id
+             * @description 持久执行的稳定请求键；同键异输入返回 409
+             */
+            operation_id?: string | null;
             /**
              * Project Id
              * @description 关联项目（可选，用于上下文与审计归属）
@@ -6584,6 +6671,11 @@ export interface components {
             created_at: string;
             /** Error Code */
             error_code?: string | null;
+            /**
+             * Execution Mode
+             * @default legacy
+             */
+            execution_mode: string;
             /** Executor User Id */
             executor_user_id?: string | null;
             /** Finished At */
@@ -8129,6 +8221,80 @@ export interface components {
              * @default 0
              */
             total_defects: number;
+        };
+        /** DefectRootCauseAdoptRequest */
+        DefectRootCauseAdoptRequest: {
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /**
+             * Expected Revision
+             * @default 1
+             */
+            expected_revision: number;
+            /**
+             * Remediation Plan
+             * @default
+             */
+            remediation_plan: string;
+            /** Root Cause */
+            root_cause: string;
+        };
+        /** DefectRootCauseDraftCreate */
+        DefectRootCauseDraftCreate: {
+            /**
+             * Logs
+             * @default
+             */
+            logs: string;
+            /**
+             * Steps To Reproduce
+             * @default
+             */
+            steps_to_reproduce: string;
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
+        };
+        /** DefectRootCauseDraftResponse */
+        DefectRootCauseDraftResponse: {
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /**
+             * Facts
+             * @default []
+             */
+            facts: string[];
+            /**
+             * Hypotheses
+             * @default []
+             */
+            hypotheses: string[];
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Remediation Plan */
+            remediation_plan: string;
+            /** Revision */
+            revision: number;
+            /** Root Cause */
+            root_cause: string;
+            /** Status */
+            status: string;
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
         };
         /**
          * DefectTrend
@@ -17235,6 +17401,76 @@ export interface operations {
             };
         };
     };
+    create_root_cause_draft_endpoint_api_v1_defect_analysis_root_cause_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefectRootCauseDraftCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectRootCauseDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_root_cause_draft_endpoint_api_v1_defect_analysis_root_cause_drafts__draft_id__adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefectRootCauseAdoptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_recent_events_api_v1_events_projects__project_id__recent_get: {
         parameters: {
             query?: {
@@ -19356,6 +19592,41 @@ export interface operations {
             };
         };
     };
+    get_ai_efficiency_metrics_api_v1_metrics_projects__project_id__ai_efficiency_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_anomalies_api_v1_metrics_projects__project_id__anomalies_get: {
         parameters: {
             query?: never;
@@ -19970,6 +20241,39 @@ export interface operations {
         };
     };
     get_cycle_time_api_v1_metrics_work_items__work_item_id__cycle_time_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_work_item_flow_stages_api_v1_metrics_work_items__work_item_id__flow_stages_get: {
         parameters: {
             query?: never;
             header?: never;

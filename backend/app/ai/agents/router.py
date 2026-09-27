@@ -88,6 +88,8 @@ async def start_agent_run(
     service = AgentService(db)
     run = await service.start_run_background(
         user=current_user,
+        operation_id=request.operation_id,
+        execution_mode=request.execution_mode,
         goal=request.goal,
         project_id=request.project_id,
         context=request.context,
@@ -208,6 +210,7 @@ def _to_response(run) -> AgentRunResponse:
         project_id=run.project_id,
         goal=run.goal,
         status=run.status,
+        execution_mode=run.execution_mode,
         answer=run.answer,
         step_count=run.step_count,
         approval_request_id=run.approval_request_id,

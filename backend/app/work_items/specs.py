@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import uuid
 from datetime import datetime, timezone
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationInfo, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.executable_spec import (
     AUTO_VERIFIABLE_ASSERTIONS,
+    SUPPORTED_AUTOMATED_ASSERTIONS,
     AssertionType,
     ExecutableSpec,
     SpecStatus,
@@ -42,7 +46,52 @@ def parse_gwt_text(text: str) -> dict[str, str]:
     return {"given_clause": "", "when_clause": "", "then_clause": cleaned}
 
 
+NonEmptyText = Annotated[str, StringConstraints(min_length=1)]
+
+
+class AssertionPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class UnitTestAssertion(AssertionPayload):
+    # References trusted project configuration; never a model-supplied command.
+    check_id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,100}$")]
+    test_ids: list[NonEmptyText] = Field(min_length=1)
+
+
+class APIContractAssertion(AssertionPayload):
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] = "GET"
+    path: Annotated[str, StringConstraints(pattern=r"^/([^/\\\s][^\\\s]*)?$")]
+    expected: int = Field(ge=100, le=599)
+
+
+class RegexOutputAssertion(AssertionPayload):
+    pattern: NonEmptyText
+
+    @field_validator("pattern")
+    @classmethod
+    def valid_pattern(cls, value: str) -> str:
+        try:
+            re.compile(value)
+        except re.error as exc:
+            raise ValueError("invalid assertion regex") from exc
+        return value
+
+
+class ManualObservationAssertion(AssertionPayload):
+    instructions: NonEmptyText
+
+
+_ASSERTION_SCHEMAS: dict[str, type[AssertionPayload]] = {
+    "unit_test": UnitTestAssertion,
+    "api_contract": APIContractAssertion,
+    "regex_output": RegexOutputAssertion,
+    "manual_observation": ManualObservationAssertion,
+}
+
+
 class ExecutableSpecCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     rule_id: uuid.UUID | None = None
     given_clause: str = ""
     when_clause: str = ""
@@ -50,9 +99,22 @@ class ExecutableSpecCreate(BaseModel):
     assertion_type: AssertionType = AssertionType.manual_observation
     assertion_payload: dict | None = None
     auto_verifiable: bool = False
+    verification_method: Literal["manual", "automated"] | None = None
+
+    @field_validator("assertion_payload")
+    @classmethod
+    def valid_payload(cls, value: dict | None, info: ValidationInfo) -> dict | None:
+        assertion_type = info.data.get("assertion_type")
+        if value is None or assertion_type is None:
+            return value
+        return _ASSERTION_SCHEMAS[assertion_type].model_validate(value).model_dump()
 
     def resolved_auto_verifiable(self) -> bool:
-        return self.auto_verifiable or self.assertion_type in AUTO_VERIFIABLE_ASSERTIONS
+        return (
+            self.verification_method != "manual"
+            and self.assertion_payload is not None
+            and self.assertion_type in SUPPORTED_AUTOMATED_ASSERTIONS
+        )
 
 
 class ExecutableSpecUpdate(BaseModel):
@@ -62,12 +124,17 @@ class ExecutableSpecUpdate(BaseModel):
     assertion_type: AssertionType | None = None
     assertion_payload: dict | None = None
     auto_verifiable: bool | None = None
+    verification_method: Literal["manual", "automated"] | None = None
 
 
 class ExecutableSpecResponse(BaseModel):
     id: uuid.UUID
     work_item_id: uuid.UUID
     rule_id: uuid.UUID
+    rule_version: int
+    content_hash: str | None
+    verification_method: str
+    verification_unavailable_reason: str | None
     given_clause: str
     when_clause: str
     then_clause: str
@@ -82,6 +149,10 @@ class ExecutableSpecResponse(BaseModel):
 
 def build_spec(work_item_id: uuid.UUID, data: ExecutableSpecCreate) -> ExecutableSpec:
     """Create a validated spec row (raises ValueError on invalid rules)."""
+    if (data.auto_verifiable or data.verification_method == "automated") and (
+        data.assertion_type not in AUTO_VERIFIABLE_ASSERTIONS
+    ):
+        raise ValueError("automatic verification requires a machine-readable assertion_type")
     spec = ExecutableSpec(
         work_item_id=work_item_id,
         rule_id=data.rule_id or uuid.uuid4(),
@@ -95,8 +166,24 @@ def build_spec(work_item_id: uuid.UUID, data: ExecutableSpecCreate) -> Executabl
         ),
         assertion_payload=data.assertion_payload,
         auto_verifiable=data.resolved_auto_verifiable(),
+        verification_method=data.verification_method or (
+            "automated" if data.assertion_type in AUTO_VERIFIABLE_ASSERTIONS else "manual"
+        ),
+        rule_version=1,
     )
     spec.validate()
+    # v1 trims only clause edges; internal whitespace and payload strings are
+    # significant. Sorted JSON keys ignore mapping order, never list order.
+    canonical = json.dumps({
+        "schema": 1,
+        "given": spec.given_clause,
+        "when": spec.when_clause,
+        "then": spec.then_clause,
+        "type": spec.assertion_type,
+        "payload": spec.assertion_payload,
+        "verification_method": spec.verification_method,
+    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    spec.content_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return spec
 
 
@@ -129,19 +216,17 @@ async def replace_specs_for_work_item(
         else:
             # Update in place; preserve verification state for rules that
             # carry over unchanged (S01 stable rule_id semantics).
-            unchanged = (
-                prior.then_clause == candidate.then_clause
-                and prior.given_clause == candidate.given_clause
-                and prior.when_clause == candidate.when_clause
-                and prior.assertion_type == candidate.assertion_type
-            )
+            unchanged = prior.content_hash == candidate.content_hash
             prior.given_clause = candidate.given_clause
             prior.when_clause = candidate.when_clause
             prior.then_clause = candidate.then_clause
             prior.assertion_type = candidate.assertion_type
             prior.assertion_payload = candidate.assertion_payload
             prior.auto_verifiable = candidate.auto_verifiable
+            prior.verification_method = candidate.verification_method
+            prior.content_hash = candidate.content_hash
             if not unchanged:
+                prior.rule_version += 1
                 prior.status = SpecStatus.unverified.value
                 prior.last_verified_at = None
             result.append(prior)
@@ -160,12 +245,16 @@ async def replace_specs_for_work_item(
 async def verify_spec(
     db: AsyncSession, spec_id: uuid.UUID, *, passed: bool
 ) -> ExecutableSpec | None:
-    """Record a verification outcome for one rule (manual or automated)."""
+    """Record a manual outcome; booleans cannot attest an automated check."""
     spec = await db.get(ExecutableSpec, spec_id)
     if spec is None:
         return None
+    if spec.verification_method != "manual":
+        raise ValueError("automatic verification requires a version-bound execution receipt")
+    if not spec.content_hash:
+        raise ValueError("legacy rule must be revalidated before verification")
     spec.status = SpecStatus.passed.value if passed else SpecStatus.failed.value
-    spec.last_verified_at = datetime.now(timezone.utc)
+    spec.last_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.flush()
     return spec
 
@@ -196,25 +285,27 @@ def parse_specs_from_payload(payload: list[dict] | list[str]) -> list[Executable
     for raw in payload:
         if isinstance(raw, str):
             clauses = parse_gwt_text(raw)
-            parsed.append(ExecutableSpecCreate(**clauses))
+            parsed.append(ExecutableSpecCreate.model_validate(clauses))
             continue
         if not isinstance(raw, dict):
             raise SpecValidationError(f"invalid spec entry: {raw!r}")
-        merged = {**parse_gwt_text(str(raw.get("text", "")))}
+        merged: dict[str, object] = {**parse_gwt_text(str(raw.get("text", "")))}
         for key in ("given_clause", "when_clause", "then_clause"):
             if raw.get(key):
                 merged[key] = str(raw[key])
         merged["assertion_type"] = raw.get("assertion_type", "manual_observation")
         merged["assertion_payload"] = raw.get("assertion_payload")
-        merged["auto_verifiable"] = bool(
-            raw.get("auto_verifiable", False)
-            or raw.get("assertion_type", "manual_observation") in AUTO_VERIFIABLE_ASSERTIONS
-        )
+        merged["auto_verifiable"] = raw.get("auto_verifiable", False)
+        merged["verification_method"] = raw.get("verification_method")
         if raw.get("rule_id"):
             merged["rule_id"] = raw["rule_id"]
-        parsed.append(ExecutableSpecCreate(**merged))
+        parsed.append(ExecutableSpecCreate.model_validate(merged))
     return parsed
 
 
 def spec_payload_valid(spec: ExecutableSpecCreate, *_: object) -> bool:
-    return bool(spec.then_clause.strip())
+    try:
+        build_spec(uuid.uuid4(), spec)
+    except ValueError:
+        return False
+    return True

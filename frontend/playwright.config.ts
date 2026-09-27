@@ -33,7 +33,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npx vite --port ${FRONTEND_PORT} --strictPort`,
+      command: `npx vite --host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort`,
       url: `http://127.0.0.1:${FRONTEND_PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

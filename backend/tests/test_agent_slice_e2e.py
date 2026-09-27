@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
 from collections.abc import AsyncGenerator
 from collections.abc import Iterable
 
@@ -347,7 +348,11 @@ async def test_resume_completes_run_when_open_pr_succeeds(db_session, seed_user,
         ),
         status=ApprovalStatus.approved.value, requester_id=seed_user.id,
     )
+    approval.approver_id = seed_user.id
+    approval.decided_at = datetime.now(UTC).replace(tzinfo=None)
     db_session.add(approval)
+    await db_session.flush()
+    run.approval_request_id = approval.id
     await db_session.commit()
 
     # Stub open_pr so resume does not touch the filesystem. The stub records
@@ -418,7 +423,11 @@ async def test_resume_prefers_structured_payload_over_text(db_session, seed_user
         }),
         status=ApprovalStatus.approved.value, requester_id=seed_user.id,
     )
+    approval.approver_id = seed_user.id
+    approval.decided_at = datetime.now(UTC).replace(tzinfo=None)
     db_session.add(approval)
+    await db_session.flush()
+    run.approval_request_id = approval.id
     await db_session.commit()
 
     captured = {}
@@ -465,7 +474,11 @@ async def test_resume_failure_sets_error_code(db_session, seed_user, seed_projec
         description='工具: open_pr\n参数: {"project_id": "' + str(seed_project.id) + '", "title": "t"}\n推理: x',
         status=ApprovalStatus.approved.value, requester_id=seed_user.id,
     )
+    approval.approver_id = seed_user.id
+    approval.decided_at = datetime.now(UTC).replace(tzinfo=None)
     db_session.add(approval)
+    await db_session.flush()
+    run.approval_request_id = approval.id
     await db_session.commit()
 
     await resume_agent_run(
@@ -599,7 +612,11 @@ async def test_resume_emits_resumed_event_and_audit_log(db_session, seed_user, s
         ),
         status=ApprovalStatus.approved.value, requester_id=seed_user.id,
     )
+    approval.approver_id = seed_user.id
+    approval.decided_at = datetime.now(UTC).replace(tzinfo=None)
     db_session.add(approval)
+    await db_session.flush()
+    run.approval_request_id = approval.id
     await db_session.commit()
 
     # Capture SSE events on the run's channel.
@@ -875,7 +892,7 @@ async def test_service_persists_findings_in_payload_json(db_session, seed_user, 
         }),
     ]
     provider = ScriptedProvider(script)
-    svc_mod._get_provider = lambda: provider
+    monkeypatch.setattr(svc_mod, "_get_provider", lambda: provider)
 
     run = AgentRun(
         project_id=seed_project.id, user_id=seed_user.id,

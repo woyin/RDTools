@@ -15,17 +15,20 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.agents.errors import classify_exception
-from app.ai.agents.tools import call_tool, get_tool
+from app.ai.agents.errors import AgentError, classify_exception
+from app.ai.agents.tools import get_tool
 from app.ai.service import AIService
 from app.audit_logs.service import AuditService
+from app.execution.jobs import JobLease, JobLeaseError
+from app.execution.redaction import redact_execution_text
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.agent_run import AgentRunStep
-from app.models.approval import ApprovalRequest
+from app.models.approval import ApprovalRequest, ApprovalStatus
 from app.models.user import User
 
 logger = logging.getLogger("app.approvals.resume")
@@ -62,7 +65,7 @@ def _parse_open_pr_args(description: str | None) -> dict:
             try:
                 return json.loads(payload)
             except json.JSONDecodeError:
-                logger.warning("resume: could not parse open_pr args: %r", payload)
+                logger.warning("resume: could not parse legacy open_pr arguments")
                 return {}
     return {}
 
@@ -132,14 +135,17 @@ async def _mark_failed(
     *,
     error_code: str,
     answer: str,
+    lease: JobLease | None = None,
 ) -> None:
     """Mark the run failed with a structured error code (ADR-0002)."""
     from app.events.service import event_service
 
+    if lease is not None:
+        await lease.ensure_current(session, lock=True)
     run.status = AgentRunStatus.failed.value
     run.error_code = error_code
     run.answer = answer
-    run.finished_at = datetime.now(UTC)
+    run.finished_at = datetime.now(UTC).replace(tzinfo=None)
     await event_service.broadcast(channel, {"type": "error", "message": answer})
     await session.commit()
 
@@ -168,6 +174,7 @@ async def _execute_resumed_tool(
     service: AIService,
     arguments: dict,
     approval_id: uuid.UUID,
+    lease: JobLease | None = None,
 ) -> None:
     """Re-run the approved tool and persist the resulting step.
 
@@ -176,23 +183,29 @@ async def _execute_resumed_tool(
     code (ADR-0002 decision 5: approval stays approved).
     """
     from app.events.service import event_service
+    from app.execution.checkpoints import execute_checkpointed_tool
 
     try:
-        raw_observation = await call_tool(tool, service, arguments)
-        observation, error_code, failed = _classify_result(tool_name, raw_observation)
-        next_index = (run.step_count or 0)
-        session.add(
-            AgentRunStep(
-                run_id=run.id,
-                index=next_index,
-                thought=(
-                    f"审批通过，恢复执行 {tool_name}（来自 approval {approval_id}）"
-                ),
-                tool=tool_name,
-                arguments_json=json.dumps(arguments, ensure_ascii=False),
-                observation=observation,
-            )
+        if lease is not None:
+            await lease.ensure_current(session)
+        operation_id = uuid.uuid5(run.id, f"approval:{approval_id}")
+        previous = await session.scalar(select(AgentRunStep).where(
+            AgentRunStep.run_id == run.id, AgentRunStep.operation_id == operation_id,
+        ))
+        next_index = previous.index if previous is not None else (run.step_count or 0)
+        raw_observation = await execute_checkpointed_tool(
+            session, run_id=run.id, index=next_index, operation_id=operation_id,
+            tool=tool, arguments=arguments, service=service, lease=lease,
         )
+        if lease is not None:
+            await lease.ensure_current(session, lock=True)
+        observation, error_code, failed = _classify_result(tool_name, raw_observation)
+        # Persist the truthful local-only marker in the same operation record.
+        checkpoint = await session.scalar(select(AgentRunStep).where(
+            AgentRunStep.run_id == run.id, AgentRunStep.operation_id == operation_id,
+        ))
+        if checkpoint is not None:
+            checkpoint.observation = redact_execution_text(observation)
         run.step_count = next_index + 1
         if failed:
             run.status = AgentRunStatus.failed.value
@@ -213,22 +226,24 @@ async def _execute_resumed_tool(
                 "message": run.answer,
                 "error_code": error_code,
             })
+    except JobLeaseError:
+        raise
     except Exception as exc:  # noqa: BLE001
+        if lease is not None:
+            await lease.ensure_current(session, lock=True)
         classified = classify_exception(exc)
-        logger.exception(
-            "resume: %s failed for run %s (code=%s)", tool_name, run.id, classified.code
+        logger.error(
+            "resume: %s failed for run %s (code=%s, type=%s)", tool_name, run.id, classified.code, type(exc).__name__
         )
         run.status = AgentRunStatus.failed.value
         run.error_code = classified.code
-        run.answer = classified.user_message
+        run.answer = redact_execution_text(classified.user_message)
         await event_service.broadcast(channel, {
             "type": "error",
-            "message": classified.user_message,
+            "message": run.answer,
             "error_code": classified.code,
         })
-    finally:
-        run.finished_at = datetime.now(UTC)
-        await event_service.broadcast(channel, {"type": "done", "status": run.status})
+    run.finished_at = datetime.now(UTC).replace(tzinfo=None)
 
 
 async def resume_agent_run(
@@ -236,97 +251,144 @@ async def resume_agent_run(
     run_id: uuid.UUID,
     approval_id: uuid.UUID,
     user_id: uuid.UUID,
+    session: AsyncSession | None = None,
+    lease: JobLease | None = None,
 ) -> AgentRun | None:
     """Re-run the paused approved step for an approved agent run."""
-    from app.core.database import async_session
-    async with async_session() as session:
-        run = await session.get(AgentRun, run_id)
-        if run is None:
-            logger.warning("resume: agent run %s not found", run_id)
-            return None
-        approval = await session.get(ApprovalRequest, approval_id)
-        if approval is None:
-            logger.warning("resume: approval %s not found", approval_id)
-            return None
-
-        from app.events.service import event_service
-        channel = str(run.id)
-
-        if run.status != AgentRunStatus.awaiting_approval.value:
-            logger.info(
-                "resume: run %s is status=%s, not awaiting_approval; skipping",
-                run_id, run.status,
+    if session is None:
+        from app.core.database import async_session
+        async with async_session() as owned_session:
+            return await resume_agent_run(
+                run_id=run_id, approval_id=approval_id, user_id=user_id,
+                session=owned_session, lease=lease,
             )
-            # Idempotency: a second resume attempt must not repeat the
-            # business action already executed by the first one.
-            return run
+    if lease is not None:
+        await lease.ensure_current(session)
+    # Serialize duplicate deliveries through the persisted run, including
+    # direct callers. A second PostgreSQL session observes the first result
+    # after the lock is released and cannot execute the business action again.
+    run = await session.scalar(select(AgentRun).where(AgentRun.id == run_id)
+                               .with_for_update(of=AgentRun).execution_options(populate_existing=True))
+    if run is None:
+        logger.warning("resume: agent run %s not found", run_id)
+        return None
+    approval = await session.scalar(select(ApprovalRequest).where(ApprovalRequest.id == approval_id)
+                                    .with_for_update(of=ApprovalRequest).execution_options(populate_existing=True))
+    if approval is None:
+        logger.warning("resume: approval %s not found", approval_id)
+        return None
 
-        tool_name, arguments = _extract_resume_action(approval)
-        if tool_name is None or arguments is None:
-            await _mark_failed(
-                session, run, channel,
-                error_code="missing_arguments",
-                answer="恢复执行失败：审批记录缺少可恢复的工具参数。",
-            )
-            return run
+    from app.events.service import event_service
+    channel = str(run.id)
 
-        tool = get_tool(tool_name)
-        if tool is None or tool_name not in RESUMABLE_TOOLS:
-            await _mark_failed(
-                session, run, channel,
-                error_code="unknown_tool",
-                answer=f"恢复执行失败：工具 {tool_name} 未登记为可恢复动作。",
-            )
-            return run
+    if (
+        approval.status != ApprovalStatus.approved.value
+        or approval.entity_type != "custom"
+        or approval.entity_id != run.id
+        or approval.project_id != run.project_id
+        or approval.requester_id != run.user_id
+        or run.approval_request_id != approval.id
+        or approval.approver_id != user_id
+        or approval.decided_at is None
+    ):
+        raise AgentError("approval_invalid", "审批尚未批准、已撤销或不再对应当前运行。")
 
-        missing = _missing_required_arguments(tool, arguments)
-        if missing:
-            await _mark_failed(
-                session, run, channel,
-                error_code="missing_arguments",
-                answer=f"恢复执行失败：{tool_name} 缺少参数 {missing}。",
-            )
-            return run
+    interrupted_operation = None
+    if run.status == AgentRunStatus.running.value:
+        interrupted_operation = await session.scalar(select(AgentRunStep.id).where(
+            AgentRunStep.run_id == run.id,
+            AgentRunStep.operation_id == uuid.uuid5(run.id, f"approval:{approval_id}"),
+        ))
+    if run.status != AgentRunStatus.awaiting_approval.value and interrupted_operation is None:
+        logger.info(
+            "resume: run %s is status=%s, not awaiting_approval; skipping",
+            run_id, run.status,
+        )
+        # Idempotency: a second resume attempt must not repeat the
+        # business action already executed by the first one.
+        return run
 
-        # Inject the persisted workspace so resume bypasses the in-memory cache.
-        from app.ai.service import AIService, _get_provider
-        provider = _get_provider()
-        user = await session.get(User, user_id)
-        if user is None:
-            await _mark_failed(
-                session, run, channel,
-                error_code="unknown",
-                answer="恢复执行失败：发起人不存在。",
-            )
-            return run
-        service = AIService(provider=provider, db=session, current_user=user)
+    from app.core.config import get_settings
+    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(
+        hours=get_settings().code_agent.approval_window_hours
+    )
+    created = run.created_at
+    if created.tzinfo is not None:
+        created = created.astimezone(UTC).replace(tzinfo=None)
+    if created < cutoff:
+        raise AgentError("approval_expired", "审批恢复窗口已过期，请重新发起运行。")
 
-        if run.workspace_path:
-            await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
+    tool_name, arguments = _extract_resume_action(approval)
+    if tool_name is None or arguments is None:
+        await _mark_failed(
+            session, run, channel, lease=lease,
+            error_code="missing_arguments",
+            answer="恢复执行失败：审批记录缺少可恢复的工具参数。",
+        )
+        return run
 
-        run.status = AgentRunStatus.running.value
-        await event_service.broadcast(channel, {
-            "type": "resumed",
+    tool = get_tool(tool_name)
+    if tool is None or tool_name not in RESUMABLE_TOOLS:
+        await _mark_failed(
+            session, run, channel, lease=lease,
+            error_code="unknown_tool",
+            answer=f"恢复执行失败：工具 {tool_name} 未登记为可恢复动作。",
+        )
+        return run
+
+    missing = _missing_required_arguments(tool, arguments)
+    if missing:
+        await _mark_failed(
+            session, run, channel, lease=lease,
+            error_code="missing_arguments",
+            answer=f"恢复执行失败：{tool_name} 缺少参数 {missing}。",
+        )
+        return run
+
+    # Inject the persisted workspace so resume bypasses the in-memory cache.
+    from app.ai.service import AIService, _get_provider
+    provider = _get_provider()
+    user = await session.get(User, user_id)
+    if user is None or not user.is_active:
+        raise AgentError("approval_invalid", "审批人不存在或已被禁用。")
+    from app.core.permissions import ensure_project_permission
+    from app.models.permission import PermissionAction, PermissionResource
+    await ensure_project_permission(session, user, run.project_id, PermissionResource.approvals, PermissionAction.approve)
+    initiator = await session.get(User, run.user_id)
+    if initiator is None or not initiator.is_active:
+        raise AgentError("initiator_missing", "运行发起人不存在或已被禁用。")
+    # Approval does not lend the approver's wider permissions to the agent.
+    service = AIService(provider=provider, db=session, current_user=initiator)
+
+    if run.workspace_path:
+        await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
+
+    run.status = AgentRunStatus.running.value
+    await event_service.broadcast(channel, {
+        "type": "resumed",
+        "approval_id": str(approval_id),
+        "tool": tool_name,
+    })
+
+    await _execute_resumed_tool(
+        session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
+    )
+
+    if lease is not None:
+        await lease.ensure_current(session, lock=True)
+    await AuditService.log_action(
+        session,
+        user_id=user_id,
+        action="agent.run.resume",
+        entity_type="agent_run",
+        entity_id=str(run.id),
+        changes={
+            "status": run.status,
+            "error_code": run.error_code,
             "approval_id": str(approval_id),
             "tool": tool_name,
-        })
-
-        await _execute_resumed_tool(
-            session, run, channel, tool_name, tool, service, arguments, approval_id
-        )
-
-        await AuditService.log_action(
-            session,
-            user_id=user_id,
-            action="agent.run.resume",
-            entity_type="agent_run",
-            entity_id=str(run.id),
-            changes={
-                "status": run.status,
-                "error_code": run.error_code,
-                "approval_id": str(approval_id),
-                "tool": tool_name,
-            },
-        )
-        await session.commit()
-        return run
+        },
+    )
+    await session.commit()
+    await event_service.broadcast(channel, {"type": "done", "status": run.status})
+    return run

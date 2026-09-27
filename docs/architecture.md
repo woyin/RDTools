@@ -1,5 +1,13 @@
 # Architecture & Design
 
+AI delivery capability status (2026-09-26, baseline `672c329`): domain models and
+independent review are present, but the durable worker, isolated coding executor,
+external PR publication, CI evidence, and work-item acceptance are not yet an
+accepted end-to-end workflow. `open_pr` currently creates a local sandbox commit;
+the lifecycle benchmark is a function-composition simulation, not a deployment test.
+See the [current gap evidence](plans/2026-09-26-ai-native-gap-closure/00-gap-analysis.md)
+and [implementation plan](plans/2026-09-26-ai-native-gap-closure/README.md).
+
 ## 1. Tech Stack
 
 | Layer | Technology |

@@ -15,8 +15,10 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -35,6 +37,7 @@ class ExecutionJobStatus(str, enum.Enum):
     pending = "pending"
     leased = "leased"
     running = "running"
+    awaiting_approval = "awaiting_approval"
     succeeded = "succeeded"
     failed = "failed"
     cancelled = "cancelled"
@@ -57,6 +60,20 @@ class ExecutionJob(BaseModelMixin, Base):
     __tablename__ = "execution_jobs"
     __table_args__ = (
         UniqueConstraint("action", "idempotency_key", name="uq_execution_job_intent"),
+        UniqueConstraint("id", "project_id", name="uq_execution_job_id_project"),
+        CheckConstraint("agent_run_id IS NULL OR coding_run_id IS NULL", name="ck_job_one_run_type"),
+        CheckConstraint(
+            "(lineage_status = 'bound' AND (agent_run_id IS NOT NULL OR coding_run_id IS NOT NULL)) "
+            "OR (lineage_status = 'legacy_unresolved' AND agent_run_id IS NULL AND coding_run_id IS NULL)",
+            name="ck_job_lineage_status",
+        ),
+        CheckConstraint(
+            "(agent_run_id IS NULL OR action = 'agent_run') "
+            "AND (coding_run_id IS NULL OR action = 'coding_run')",
+            name="ck_job_run_action",
+        ),
+        ForeignKeyConstraint(["agent_run_id", "project_id"], ["agent_runs.id", "agent_runs.project_id"], name="fk_job_agent_run_project"),
+        ForeignKeyConstraint(["coding_run_id", "project_id"], ["coding_agent_runs.id", "coding_agent_runs.project_id"], name="fk_job_coding_run_project"),
         Index("ix_execution_jobs_status_available", "status", "available_at"),
     )
 
@@ -66,6 +83,13 @@ class ExecutionJob(BaseModelMixin, Base):
     action: Mapped[str] = mapped_column(String(50), nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    agent_run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    coding_run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    lineage_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="legacy_unresolved", server_default="legacy_unresolved"
+    )
+    agent_run = relationship("AgentRun", back_populates="execution_jobs", viewonly=True, lazy="raise")
+    coding_run = relationship("CodingAgentRun", back_populates="execution_jobs", viewonly=True, lazy="raise")
 
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=ExecutionJobStatus.pending.value, index=True
@@ -110,6 +134,7 @@ class ExecutionAttempt(BaseModelMixin, Base):
     __tablename__ = "execution_attempts"
     __table_args__ = (
         UniqueConstraint("job_id", "attempt", name="uq_execution_attempt"),
+        UniqueConstraint("id", "job_id", name="uq_execution_attempt_id_job"),
     )
 
     job_id: Mapped[uuid.UUID] = mapped_column(

@@ -207,6 +207,7 @@ class _StubRunWithBrokenSteps:
         self.project_id = None
         self.goal = "g"
         self.status = "completed"
+        self.execution_mode = "legacy"
         self.answer = "a"
         self.step_count = 0
         self.approval_request_id = None

@@ -58,6 +58,8 @@ class ApprovalService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="审批决策状态无效")
 
         approval = await self._crud.get(approval_id)
+        if approval.status != ApprovalStatus.pending.value:
+            return approval
 
         await ensure_workflow_transition(
             self.db, current_user, approval.project_id,
@@ -82,7 +84,7 @@ class ApprovalService:
                 status=new_status,
                 decision_notes=data.decision_notes,
                 approver_id=current_user.id,
-                decided_at=datetime.now(UTC),
+                decided_at=datetime.now(UTC).replace(tzinfo=None),
             )
             .returning(_ApprovalRequest.id)
         )
@@ -110,13 +112,24 @@ class ApprovalService:
             and approval.entity_type == ApprovalEntityType.custom.value
             and approval.entity_id is not None
         ):
+            from app.models.agent_run import AgentRun, AgentRunStatus
             from app.models.execution_job import (
                 ExecutionJob,
                 ExecutionJobAction,
                 ExecutionJobStatus,
             )
 
-            print("R12-REACHED", approval.entity_id, approval.project_id)
+            linked_run = await self.db.scalar(select(AgentRun).where(
+                AgentRun.id == approval.entity_id,
+                AgentRun.project_id == approval.project_id,
+                AgentRun.approval_request_id == approval.id,
+                AgentRun.status == AgentRunStatus.awaiting_approval.value,
+            ))
+            if linked_run is None:
+                # A custom approval can refer to an ordinary business object.
+                # It is not an executable resume intent without run linkage.
+                return approval
+
             existing = await self.db.execute(
                 select(ExecutionJob).where(
                     ExecutionJob.action == ExecutionJobAction.agent_run.value,
@@ -133,6 +146,8 @@ class ApprovalService:
             if existing.scalar_one_or_none() is None:
                 self.db.add(ExecutionJob(
                     project_id=approval.project_id,
+                    agent_run_id=approval.entity_id,
+                    lineage_status="bound",
                     action=ExecutionJobAction.agent_run.value,
                     idempotency_key=f"approval_resume:{approval.id}",
                     payload={

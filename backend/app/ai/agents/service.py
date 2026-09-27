@@ -12,11 +12,15 @@ This is the glue layer between the HTTP router and the provider-agnostic
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 
+from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.runtime import (
@@ -28,6 +32,8 @@ from app.ai.agents.errors import classify_exception
 from app.ai.service import AIService, _get_provider
 from app.audit_logs.service import AuditService
 from app.core.observability.logging import get_logger
+from app.execution.jobs import JobLease, JobLeaseError
+from app.execution.redaction import redact_execution_text, redact_execution_value
 from app.models.agent_run import AgentRun, AgentRunStatus as ModelStatus, AgentRunStep
 from app.models.approval import ApprovalRequest, ApprovalStatus
 from app.models.user import User
@@ -44,11 +50,11 @@ def _event_payload(event: dict[str, object]) -> dict[str, object]:
             "type": etype,
             "step": {
                 "index": step.index,
-                "thought": step.thought,
+                "thought": "",
                 "tool": step.tool,
-                "arguments": step.arguments,
-                "observation": (step.observation or "")[:4000],
-                "error": step.error,
+                "arguments": redact_execution_value(step.arguments),
+                "observation": (redact_execution_text(step.observation) or "")[:4000],
+                "error": redact_execution_text(step.error),
                 "timestamp": step.timestamp,
             },
             "final": event.get("final", False),
@@ -57,7 +63,7 @@ def _event_payload(event: dict[str, object]) -> dict[str, object]:
         return {
             "type": etype,
             "tool": event.get("tool"),
-            "arguments": event.get("arguments"),
+            "arguments": redact_execution_value(event.get("arguments")),
         }
     return {"type": etype}
 
@@ -76,6 +82,43 @@ def _classify_step_event(event: dict[str, object]) -> tuple[str, str]:
 class AgentService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    def _configure_checkpoints(self, run, service, runtime, *, lease: JobLease | None = None):
+        """Share the same durable boundary across inline and worker execution."""
+        from app.execution.checkpoints import CheckpointError, execute_checkpointed_tool
+
+        executed_indices: set[int] = set()
+
+        async def execute(index, tool, arguments):
+            if lease is not None and tool.name == "drive_coding_agent":
+                await lease.ensure_current(self.db, lock=True)
+                raise CheckpointError("coding_dispatch_unavailable", "受管编码执行尚未启用。")
+            executed_indices.add(index)
+            return await execute_checkpointed_tool(
+                self.db, run_id=run.id, index=index, tool=tool,
+                arguments=arguments, service=service, lease=lease,
+            )
+
+        async def persist(step: AgentStep):
+            if lease is not None:
+                await lease.ensure_current(self.db, lock=True)
+            if step.tool and redact_execution_value(step.arguments) != step.arguments:
+                raise CheckpointError("unsafe_tool_arguments", "工具参数包含凭据或内部推理，请移除后重试。")
+            if step.index not in executed_indices:
+                # Approval proposals/final answers have no executed tool effect.
+                # Do not retain model reasoning in the persisted transcript.
+                self.db.add(AgentRunStep(
+                    run_id=run.id, index=step.index, tool=step.tool,
+                    arguments_json=json.dumps(redact_execution_value(step.arguments), ensure_ascii=False),
+                    observation=redact_execution_text(step.observation), error=redact_execution_text(step.error),
+                    step_status=("awaiting_approval" if step.error == "awaiting_approval"
+                                 else "failed" if step.error else "completed"),
+                ))
+            run.step_count = max(run.step_count or 0, step.index + 1)
+            await self.db.commit()
+
+        runtime.tool_executor = execute
+        return persist
 
     # ------------------------------------------------------------------
     # Run execution
@@ -100,7 +143,7 @@ class AgentService:
             work_item_id=work_item_id,
             repository_id=repository_id,
             status=ModelStatus.running.value,
-            started_at=datetime.now(UTC),
+            started_at=datetime.now(UTC).replace(tzinfo=None),
         )
         self.db.add(run)
         await self.db.flush()
@@ -118,53 +161,8 @@ class AgentService:
         service = AIService(provider=provider, db=self.db, current_user=user)
         runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
 
-        # R10: persist the tool intent BEFORE execution; _persist then marks
-        # the same row completed/failed. Read-only/idempotent tools can be
-        # re-executed on recovery; external-unsafe ones need verification.
-        from app.execution.checkpoints import (
-            classify_tool,
-            complete_tool_intent,
-            record_tool_intent,
-        )
-
-        pending_intents: dict[int, uuid.UUID] = {}
-
-        async def _record_intent(index: int, tool_name: str, arguments: dict) -> None:
-            row_id = await record_tool_intent(
-                self.db, run_id=run.id, index=index,
-                tool=tool_name,
-                arguments_json=json.dumps(arguments, ensure_ascii=False),
-            )
-            pending_intents[index] = row_id
-
-        async def _persist(step: AgentStep) -> None:
-            checkpoint_id = pending_intents.get(step.index)
-            if checkpoint_id is not None:
-                await complete_tool_intent(
-                    self.db,
-                    checkpoint_id,
-                    observation=step.observation,
-                    error=step.error,
-                )
-                run.step_count = step.index + 1
-                return
-            self.db.add(
-                AgentRunStep(
-                    run_id=run.id,
-                    index=step.index,
-                    thought=step.thought,
-                    tool=step.tool,
-                    arguments_json=json.dumps(step.arguments, ensure_ascii=False),
-                    observation=step.observation,
-                    error=step.error,
-                    classification=classify_tool(step.tool) if step.tool else None,
-                    step_status="failed" if step.error else "completed",
-                )
-            )
-            await self.db.flush()
-            run.step_count = step.index + 1
-
-        runtime.intent_recorder = _record_intent
+        _persist = self._configure_checkpoints(run, service, runtime)
+        channel = str(run.id)
 
         try:
             # Drive the agent via the streaming generator (ADR-0001, Branch B).
@@ -187,37 +185,18 @@ class AgentService:
                     final_status = ModelStatus.failed
                     final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value
-            run.answer = final_answer
+            run.answer = redact_execution_text(final_answer)
         except ApprovalRequired as caught:
-            # A mutating tool requires human approval: persist the pending
-            # step, create an ApprovalRequest, and pause the run.
-            approval = ApprovalRequest(
-                project_id=project_id,
-                entity_type="custom",
-                title=f"Agent 审批: 调用 {caught.tool.name}",
-                description=(
-                    f"工具: {caught.tool.name}\n"
-                    f"参数: {json.dumps(caught.arguments, ensure_ascii=False)}\n"
-                    f"推理: {caught.step.thought}"
-                ),
-                status=ApprovalStatus.pending.value,
-                requester_id=user.id,
-                ai_review=caught.step.thought,
-            )
-            self.db.add(approval)
-            await self.db.flush()
-            run.status = ModelStatus.awaiting_approval.value
-            run.approval_request_id = approval.id
-            run.answer = (
-                f"Agent 在调用工具 '{caught.tool.name}' 前暂停，已创建审批请求，"
-                f"等待人工审批 (approval_id={approval.id})。"
+            await self._pause_for_approval(
+                run=run, service=service, caught=caught, project_id=project_id,
+                user=user, channel=channel,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.exception("agent run %s failed", run.id)
+            logger.error("agent run %s failed (%s)", run.id, type(exc).__name__)
             run.status = ModelStatus.failed.value
-            run.answer = f"Agent 执行失败：{exc}"
+            run.answer = f"Agent 执行失败（{type(exc).__name__}）"
         finally:
-            run.finished_at = datetime.now(UTC)
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
 
         await AuditService.log_action(
             self.db,
@@ -235,6 +214,8 @@ class AgentService:
         *,
         user: User,
         goal: str,
+        operation_id: str | None = None,
+        execution_mode: Literal["auto", "durable"] = "auto",
         project_id: uuid.UUID | None = None,
         context: str | None = None,
         max_steps: int = 8,
@@ -249,6 +230,35 @@ class AgentService:
         channel.
         """
         from app.core.database import async_session
+        from app.core.config import get_settings
+        from app.models.execution_job import ExecutionJob, ExecutionJobAction
+
+        dispatch_enabled = get_settings().execution.job_dispatch
+        requires_durable = execution_mode == "durable" or operation_id is not None
+        has_delivery_reference = work_item_id is not None or repository_id is not None
+        if project_id is None and (requires_durable or (dispatch_enabled and has_delivery_reference)):
+            raise HTTPException(422, "受管执行必须指定 project_id")
+        if requires_durable and not dispatch_enabled:
+            raise HTTPException(503, "持久执行尚未启用")
+        # Preserve project-less exploratory runs as the explicitly marked
+        # legacy mode; they never become jobs with a made-up project.
+        durable = dispatch_enabled and project_id is not None
+        goal = goal.strip()
+        context = (context or "").strip() or None
+        normalized = {
+            "schema": 1, "goal": goal, "context": context, "max_steps": max_steps,
+            "project_id": str(project_id) if project_id else None,
+            "work_item_id": str(work_item_id) if work_item_id else None,
+            "repository_id": str(repository_id) if repository_id else None,
+            "user_id": str(user.id),
+        }
+        input_hash = hashlib.sha256(json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        operation_key = None
+        if operation_id is not None and durable:
+            operation_key = "agent_op:" + hashlib.sha256(f"{user.id}:{operation_id}".encode()).hexdigest()
+            existing = await self._find_dispatched_operation(operation_key, input_hash)
+            if existing is not None:
+                return existing
 
         run = AgentRun(
             project_id=project_id,
@@ -257,18 +267,15 @@ class AgentService:
             context=context,
             work_item_id=work_item_id,
             repository_id=repository_id,
+            input_version=input_hash,
+            execution_mode="durable" if durable else "legacy",
             status=ModelStatus.running.value,
-            started_at=datetime.now(UTC),
+            started_at=datetime.now(UTC).replace(tzinfo=None),
         )
         self.db.add(run)
         await self.db.flush()
         run_id = run.id
         user_id = user.id
-
-        # Commit the run row so the background task (using its own session)
-        # can see it. Without this the request session's rollback-on-exit
-        # would undo the insert, and _drive_existing_run would not find it.
-        await self.db.commit()
 
         async def _bg() -> None:
             # Detached background work — must use its own engine-backed
@@ -286,16 +293,15 @@ class AgentService:
         # R11: when job dispatch is enabled, commit run + job in ONE
         # transaction and let the durable worker claim it. The legacy
         # in-process path stays for existing runs (never migrated).
-        from app.core.config import get_settings
-
-        if get_settings().execution.job_dispatch:
-            from app.models.execution_job import ExecutionJob, ExecutionJobAction
-
+        if durable:
             job = ExecutionJob(
                 project_id=project_id,
+                agent_run_id=run_id,
+                lineage_status="bound",
                 action=ExecutionJobAction.agent_run.value,
-                idempotency_key=f"agent_run:{run_id}",
+                idempotency_key=operation_key or f"agent_run:{run_id}",
                 payload={
+                    "input_hash": input_hash,
                     "run_id": str(run_id),
                     "goal": goal,
                     "project_id": str(project_id) if project_id else None,
@@ -305,15 +311,42 @@ class AgentService:
                 },
             )
             self.db.add(job)
-            await self.db.commit()
+            try:
+                await self.db.commit()
+            except IntegrityError:
+                # A concurrent same-key request may have committed first. The
+                # rollback removes this candidate run as well as its job.
+                await self.db.rollback()
+                if operation_key:
+                    existing = await self._find_dispatched_operation(operation_key, input_hash)
+                    if existing is not None:
+                        return existing
+                raise
             return run
 
         # Legacy in-process dispatch: schedule on the running loop. The loop
         # holds a strong reference via the task; ``_bg`` opens its own
         # session so it does not depend on the request's (now closing) one.
+        await self.db.commit()
         import asyncio
         loop = asyncio.get_running_loop()
         loop.create_task(_bg())
+        return run
+
+    async def _find_dispatched_operation(self, key: str, input_hash: str) -> AgentRun | None:
+        from app.models.execution_job import ExecutionJob, ExecutionJobAction
+
+        job = await self.db.scalar(select(ExecutionJob).where(
+            ExecutionJob.action == ExecutionJobAction.agent_run.value,
+            ExecutionJob.idempotency_key == key,
+        ))
+        if job is None:
+            return None
+        if (job.payload or {}).get("input_hash") != input_hash:
+            raise HTTPException(409, "相同 operation_id 已用于不同的运行输入")
+        run = await self.db.get(AgentRun, job.agent_run_id) if job.agent_run_id else None
+        if run is None:
+            raise HTTPException(409, "已有请求缺少可确认的运行关联，请核对原任务")
         return run
 
     async def _resolve_agent_workspace(self, service: AIService, caught: ApprovalRequired) -> str | None:
@@ -360,14 +393,13 @@ class AgentService:
         payload: dict = {
             "tool": caught.tool.name,
             "arguments": caught.arguments,
-            "thought": caught.step.thought,
         }
         # ADR-0001 Branch F (Q3a): merge structured findings from the
         # injected review_diff pass (carried on ApprovalRequired) into
         # the payload so the Approvals UI can render a Findings panel.
         if getattr(caught, "extra_payload", None):
             payload.update(caught.extra_payload)
-        return payload
+        return redact_execution_value(payload)
 
     async def _pause_for_approval(
         self,
@@ -378,6 +410,7 @@ class AgentService:
         project_id: uuid.UUID | None,
         user: User,
         channel: str,
+        lease: JobLease | None = None,
     ) -> None:
         """ADR-0002: create the ApprovalRequest and pause the run."""
         from app.events.service import event_service
@@ -386,6 +419,8 @@ class AgentService:
         payload = self._approval_payload(caught, workspace_path)
         if workspace_path:
             payload.update(await self._pending_change_payload(workspace_path))
+        if lease is not None:
+            await lease.ensure_current(self.db, lock=True)
         approval = ApprovalRequest(
             project_id=project_id,
             entity_type="custom",
@@ -393,13 +428,12 @@ class AgentService:
             title=f"Agent 审批: 调用 {caught.tool.name}",
             description=(
                 f"工具: {caught.tool.name}\n"
-                f"参数: {json.dumps(caught.arguments, ensure_ascii=False)}\n"
-                f"推理: {caught.step.thought}"
+                f"参数: {json.dumps(redact_execution_value(caught.arguments), ensure_ascii=False)}"
             ),
             payload_json=json.dumps(payload, ensure_ascii=False),
             status=ApprovalStatus.pending.value,
             requester_id=user.id,
-            ai_review=caught.step.thought,
+            ai_review=None,
         )
         self.db.add(approval)
         await self.db.flush()
@@ -426,6 +460,7 @@ class AgentService:
         project_id: uuid.UUID | None,
         context: str | None,
         max_steps: int,
+        lease: JobLease | None = None,
     ) -> AgentRun:
         """Drive an already-created run row to completion (background path)."""
         run = await self.db.get(AgentRun, run_id)
@@ -437,53 +472,7 @@ class AgentService:
         from app.events.service import event_service
         channel = str(run.id)
 
-        # R10: persist the tool intent BEFORE execution; _persist then marks
-        # the same row completed/failed. Read-only/idempotent tools can be
-        # re-executed on recovery; external-unsafe ones need verification.
-        from app.execution.checkpoints import (
-            classify_tool,
-            complete_tool_intent,
-            record_tool_intent,
-        )
-
-        pending_intents: dict[int, uuid.UUID] = {}
-
-        async def _record_intent(index: int, tool_name: str, arguments: dict) -> None:
-            row_id = await record_tool_intent(
-                self.db, run_id=run.id, index=index,
-                tool=tool_name,
-                arguments_json=json.dumps(arguments, ensure_ascii=False),
-            )
-            pending_intents[index] = row_id
-
-        async def _persist(step: AgentStep) -> None:
-            checkpoint_id = pending_intents.get(step.index)
-            if checkpoint_id is not None:
-                await complete_tool_intent(
-                    self.db,
-                    checkpoint_id,
-                    observation=step.observation,
-                    error=step.error,
-                )
-                run.step_count = step.index + 1
-                return
-            self.db.add(
-                AgentRunStep(
-                    run_id=run.id,
-                    index=step.index,
-                    thought=step.thought,
-                    tool=step.tool,
-                    arguments_json=json.dumps(step.arguments, ensure_ascii=False),
-                    observation=step.observation,
-                    error=step.error,
-                    classification=classify_tool(step.tool) if step.tool else None,
-                    step_status="failed" if step.error else "completed",
-                )
-            )
-            await self.db.flush()
-            run.step_count = step.index + 1
-
-        runtime.intent_recorder = _record_intent
+        _persist = self._configure_checkpoints(run, service, runtime, lease=lease)
 
         try:
             final_answer = ""
@@ -500,7 +489,7 @@ class AgentService:
                     final_status = ModelStatus.failed
                     final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value
-            run.answer = final_answer
+            run.answer = redact_execution_text(final_answer)
         except ApprovalRequired as caught:
             await self._pause_for_approval(
                 run=run,
@@ -508,27 +497,26 @@ class AgentService:
                 caught=caught,
                 project_id=project_id,
                 user=user,
-                channel=channel,
+                channel=channel, lease=lease,
             )
+        except JobLeaseError:
+            raise
         except Exception as exc:  # noqa: BLE001
             # ADR-0002: classify into a stable error_code + Chinese message.
             classified = classify_exception(exc)
-            logger.exception("agent run %s failed (code=%s)", run.id, classified.code)
+            logger.error("agent run %s failed (code=%s, type=%s)", run.id, classified.code, type(exc).__name__)
             run.status = ModelStatus.failed.value
             run.error_code = classified.code
-            run.answer = classified.user_message
+            run.answer = redact_execution_text(classified.user_message)
             await event_service.broadcast(
                 channel,
-                {"type": "error", "message": classified.user_message, "error_code": classified.code},
+                {"type": "error", "message": run.answer, "error_code": classified.code},
             )
-        finally:
-            # ADR-0002: awaiting_approval is a pause, not a finish — leave
-            # finished_at null so queries for "in-flight" runs include it.
-            # The background task still returns (and emits `done` so the SSE
-            # stream closes cleanly); resume reopens the loop on approval.
-            if run.status != ModelStatus.awaiting_approval.value:
-                run.finished_at = datetime.now(UTC)
-            await event_service.broadcast(channel, {"type": "done", "status": run.status})
+        if lease is not None:
+            await lease.ensure_current(self.db, lock=True)
+        # Cancellation and lost leases propagate before any terminal writes.
+        if run.status != ModelStatus.awaiting_approval.value:
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
 
         await AuditService.log_action(
             self.db,
@@ -539,6 +527,7 @@ class AgentService:
             changes={"status": run.status},
         )
         await self.db.commit()
+        await event_service.broadcast(channel, {"type": "done", "status": run.status})
         return run
 
     # ------------------------------------------------------------------

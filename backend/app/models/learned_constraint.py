@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.types import GUID
-from app.models.base import BaseModelMixin
+from app.models.base import TimezoneAwareModelMixin
 
 
 class ConstraintCategory(str, enum.Enum):
@@ -31,7 +31,7 @@ class ConstraintStatus(str, enum.Enum):
     archived = "archived"
 
 
-class LearnedConstraint(BaseModelMixin, Base):
+class LearnedConstraint(TimezoneAwareModelMixin, Base):
     """One durable project rule distilled from human rejection feedback."""
 
     __tablename__ = "project_learned_constraints"

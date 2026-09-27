@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -208,7 +209,11 @@ async def test_decide_twice_returns_current_state(db_session, seed_project, seed
 @pytest.mark.asyncio
 async def test_decide_approved_schedules_resume_task(db_session, seed_project, seed_user):
     service = ApprovalService(db_session)
-    run_id = uuid.uuid4()
+    run = AgentRun(project_id=seed_project.id, user_id=seed_user.id,
+                   goal="approved action", status="awaiting_approval")
+    db_session.add(run)
+    await db_session.flush()
+    run_id = run.id
     approval = await _create_approval(
         db_session,
         seed_project.id,
@@ -216,6 +221,8 @@ async def test_decide_approved_schedules_resume_task(db_session, seed_project, s
         entity_type="custom",
         entity_id=run_id,
     )
+    run.approval_request_id = approval.id
+    await db_session.flush()
     decision = ApprovalDecision(status=ApprovalStatus.approved)
     result = await service.decide_approval(approval.id, decision, seed_user)
 
@@ -231,6 +238,17 @@ async def test_decide_approved_schedules_resume_task(db_session, seed_project, s
     assert len(jobs) == 1
     assert jobs[0].payload["run_id"] == str(run_id)
     assert jobs[0].payload["user_id"] == str(seed_user.id)
+
+
+@pytest.mark.asyncio
+async def test_custom_approval_without_a_linked_run_does_not_enqueue(db_session, seed_project, seed_user):
+    approval = await _create_approval(db_session, seed_project.id, seed_user.id,
+                                     entity_type="custom", entity_id=uuid.uuid4())
+    result = await ApprovalService(db_session).decide_approval(
+        approval.id, ApprovalDecision(status=ApprovalStatus.approved), seed_user,
+    )
+    assert result.status == "approved"
+    assert list(await db_session.scalars(select(ExecutionJob))) == []
 
 
 @pytest.mark.asyncio
@@ -287,12 +305,15 @@ async def _seed_resume_scenario(
     workspace_path: str | None = None,
     payload_json: str | None = None,
     description: str | None = None,
+    approval_status: str = ApprovalStatus.approved.value,
+    project_id: uuid.UUID | None = None,
 ):
     async with factory() as s:
         user = User(username=f"agent-{uuid.uuid4().hex[:6]}", email=f"{uuid.uuid4().hex[:8]}@a.test")
         s.add(user)
         await s.flush()
         project = Project(
+            id=project_id or uuid.uuid4(),
             name="Agent Project",
             key=f"A{uuid.uuid4().hex[:5].upper()}",
             owner_id=user.id,
@@ -306,15 +327,6 @@ async def _seed_resume_scenario(
             status=run_status,
             workspace_path=workspace_path,
         )
-        approval = ApprovalRequest(
-            project_id=project.id,
-            title="open_pr gate",
-            requester_id=user.id,
-            entity_type="custom",
-            entity_id=run.id,
-            payload_json=payload_json,
-            description=description,
-        )
         s.add(run)
         await s.flush()  # assign run.id BEFORE building the approval
         approval = ApprovalRequest(
@@ -323,10 +335,15 @@ async def _seed_resume_scenario(
             requester_id=user.id,
             entity_type="custom",
             entity_id=run.id,
-            payload_json=payload_json,
+            payload_json=payload_json.replace("__PROJECT_ID__", str(project.id)) if payload_json else None,
             description=description,
+            status=approval_status,
+            approver_id=user.id,
+            decided_at=datetime.now(UTC).replace(tzinfo=None),
         )
         s.add(approval)
+        await s.flush()
+        run.approval_request_id = approval.id
         await s.commit()
         return {"user_id": user.id, "project_id": project.id, "run_id": run.id, "approval_id": approval.id}
 
@@ -364,7 +381,7 @@ async def test_resume_tool_not_registered_fails_run(resume_db, monkeypatch):
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4())}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__"}}
         ),
     )
     monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: None)
@@ -394,17 +411,20 @@ async def test_resume_user_not_found_fails(resume_db, monkeypatch):
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4())}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__"}}
         ),
     )
     monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
     monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
-    result = await resume_agent_run(
-        run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=uuid.uuid4()
-    )
-    assert result.status == AgentRunStatus.failed.value
-    assert result.error_code == "unknown"
-    assert "发起人不存在" in result.answer
+    from app.ai.agents.errors import AgentError
+    with pytest.raises(AgentError) as caught:
+        await resume_agent_run(
+            run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=uuid.uuid4()
+        )
+    assert caught.value.code == "approval_invalid"
+    async with resume_db() as db:
+        run = await db.get(AgentRun, ids["run_id"])
+        assert run.status == AgentRunStatus.awaiting_approval.value
 
 
 class _FakeAIService:
@@ -422,6 +442,7 @@ async def test_resume_success_with_structured_payload(resume_db, monkeypatch):
     ids = await _seed_resume_scenario(
         resume_db,
         workspace_path="/tmp/sandbox-clone",
+        project_id=argument_project_id,
         payload_json=json.dumps(
             {
                 "tool": "open_pr",
@@ -440,7 +461,10 @@ async def test_resume_success_with_structured_payload(resume_db, monkeypatch):
         captured["arguments"] = arguments
         return "PR 已创建：https://example.test/pr/1"
 
-    monkeypatch.setattr("app.approvals.resume.call_tool", fake_call_tool)
+    from app.ai.agents.tools import AgentTool
+    adapter = AgentTool(name="open_pr", description="Controlled external effect",
+                        parameters={}, run=lambda svc, args: fake_call_tool(None, svc, args))
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: adapter)
 
     result = await resume_agent_run(
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
@@ -467,6 +491,7 @@ async def test_resume_uses_description_fallback_args(resume_db, monkeypatch):
     ids = await _seed_resume_scenario(
         resume_db,
         description=f'工具: open_pr\n参数: {{"project_id": "{project_ref}"}}\n推理: go',
+        project_id=uuid.UUID(project_ref),
     )
     monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
     monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
@@ -478,7 +503,10 @@ async def test_resume_uses_description_fallback_args(resume_db, monkeypatch):
         captured["arguments"] = arguments
         return "done"
 
-    monkeypatch.setattr("app.approvals.resume.call_tool", fake_call_tool)
+    from app.ai.agents.tools import AgentTool
+    adapter = AgentTool(name="open_pr", description="Controlled external effect",
+                        parameters={}, run=lambda svc, args: fake_call_tool(None, svc, args))
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: adapter)
 
     result = await resume_agent_run(
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
@@ -492,7 +520,7 @@ async def test_resume_tool_exception_marks_failed(resume_db, monkeypatch):
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4())}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__"}}
         ),
     )
     monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
@@ -502,7 +530,10 @@ async def test_resume_tool_exception_marks_failed(resume_db, monkeypatch):
     async def exploding_call_tool(tool, service, arguments):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr("app.approvals.resume.call_tool", exploding_call_tool)
+    from app.ai.agents.tools import AgentTool
+    adapter = AgentTool(name="open_pr", description="Controlled external failure",
+                        parameters={}, run=lambda svc, args: exploding_call_tool(None, svc, args))
+    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: adapter)
 
     result = await resume_agent_run(
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
@@ -525,33 +556,18 @@ async def test_resume_approved_create_work_item_does_not_call_open_pr(
         payload_json=json.dumps(
             {
                 "tool": "create_work_item",
-                "arguments": {"project_id": str(uuid.uuid4()), "title": "From approval"},
+                "arguments": {"project_id": "__PROJECT_ID__", "title": "From approval"},
             }
         ),
     )
-    invoked = []
-
-    class _StubTool:
-        requires_approval = True
-        name = "create_work_item"
-        parameters = {"type": "object", "required": ["project_id", "title"]}
-
-        async def run(self, svc, args):
-            invoked.append(args)
-            return json.dumps({"id": "wi-1", "created": True})
-
-    monkeypatch.setattr(
-        "app.approvals.resume.get_tool", lambda name: _StubTool() if name == "create_work_item" else None
-    )
-    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
-    monkeypatch.setattr("app.approvals.resume.AIService", _FakeAIService)
+    from app.ai.providers.e2e_stub import E2EStubProvider
+    monkeypatch.setattr("app.ai.service._get_provider", lambda: E2EStubProvider())
 
     result = await resume_agent_run(
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
     )
     assert result.status == AgentRunStatus.completed.value
-    assert len(invoked) == 1  # create_work_item ran exactly once
-    assert invoked[0]["title"] == "From approval"
+    assert json.loads(result.answer)["title"] == "From approval"
     # The persisted step records the ACTUAL resumed tool.
     from sqlalchemy import select
 
@@ -587,7 +603,7 @@ async def test_resume_error_tool_result_fails_run_not_completes(resume_db, monke
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
         ),
     )
 
@@ -620,7 +636,7 @@ async def test_resume_open_pr_success_is_marked_local_only(resume_db, monkeypatc
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
         ),
     )
 
@@ -657,7 +673,7 @@ async def test_repeated_resume_does_not_repeat_business_action(resume_db, monkey
     ids = await _seed_resume_scenario(
         resume_db,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
         ),
     )
     calls = []
@@ -699,8 +715,9 @@ async def test_approval_decision_enqueues_durable_resume_job(resume_db, monkeypa
 
     ids = await _seed_resume_scenario(
         resume_db,
+        approval_status=ApprovalStatus.pending.value,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
         ),
     )
 
@@ -742,8 +759,9 @@ async def test_duplicate_approval_decision_does_not_double_enqueue(resume_db):
 
     ids = await _seed_resume_scenario(
         resume_db,
+        approval_status=ApprovalStatus.pending.value,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": str(uuid.uuid4()), "title": "t"}}
+            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
         ),
     )
 

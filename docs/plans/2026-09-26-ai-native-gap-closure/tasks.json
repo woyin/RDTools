@@ -1,0 +1,2355 @@
+{
+  "version": 1,
+  "date": "2026-09-26",
+  "baseline_sha": "672c3298acea06fe694f9639e7b280101ac3f717",
+  "intent": "implementation",
+  "status": "in_progress",
+  "task_count": 56,
+  "task_defaults": {
+    "same_commit": "实现、行为测试、必要迁移/模型注册、生成契约、已有消费方兼容同提交；范围不含无关改动。",
+    "migration": "新增模型/字段时遵循 README 和 verification.md 的 M 门禁；不修改已发布迁移。",
+    "acceptance": "通过卡片断言与适用门禁；LIVE 结果不能由模拟替代。"
+  },
+  "tasks": [
+    {
+      "id": "AN-F01",
+      "title": "校正旧报告与能力命名的证据边界",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G11"
+      ],
+      "depends_on": [],
+      "scope": [
+        "docs/verification/ai-native-lifecycle.md",
+        "docs/plans/2026-09-25-ai-native-evolution-rounds-21-35.md",
+        "docs/architecture.md"
+      ],
+      "design": "将既有生命周期报告明确为函数组合模拟；为 21–35 轮逐项标注实现、生产调用、自动验证、LIVE 四种证据。保留历史结果和日期，追加纠正说明，不改写历史 SHA。",
+      "acceptance": [
+        "不得把 done 模拟称为真实发布",
+        "独立 review 已存在、容器未接入和 PR 本地行为描述准确",
+        "链接到本次证据，旧 ID 用计划日期限定"
+      ],
+      "verification": {
+        "gates": [
+          "DOC"
+        ],
+        "tests": [
+          "检查本地链接、基线 SHA 与正文的证据一致性"
+        ]
+      },
+      "rollback": "纯文档可恢复原版本，保留纠正记录。",
+      "suggested_commit": "docs(ai-native): distinguish simulations from accepted delivery",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-F02",
+      "title": "审批失败时保留服务器事实",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G08"
+      ],
+      "depends_on": [],
+      "scope": [
+        "frontend/src/pages/Approvals.tsx",
+        "frontend/src/__tests__/pages/Approvals.test.tsx（新）"
+      ],
+      "design": "删除加载、创建、决定和 AI review 失败分支中的 mock/伪成功；展示 loading/empty/error/stale，失败保留用户输入、原审批状态并允许重试。成功只采用服务器响应。",
+      "acceptance": [
+        "403/409/500/断网均不把审批变为 approved",
+        "失败不生成本地审批或 AI 肯定结论",
+        "刷新与深链接定位审批以实际 ID 工作"
+      ],
+      "verification": {
+        "gates": [
+          "FE"
+        ],
+        "tests": [
+          "新增 Approvals.test.tsx 覆盖上述四类错误和成功回执"
+        ]
+      },
+      "rollback": "可回退交互布局，不能恢复伪成功逻辑。",
+      "suggested_commit": "fix(approvals-ui): preserve server state on failed actions",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-F03",
+      "title": "发布页面不再生成假发布记录",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G08"
+      ],
+      "depends_on": [],
+      "scope": [
+        "frontend/src/pages/Releases.tsx",
+        "frontend/src/__tests__/pages/Releases.test.tsx（新）"
+      ],
+      "design": "移除默认 mockProjects/mockReleases 和创建失败后的 local ID；服务器读失败保留明确过期标记或错误，创建失败保留表单。",
+      "acceptance": [
+        "空数据与请求失败可区分",
+        "创建失败列表不新增记录且表单不清空",
+        "成功后刷新仍能读取同一发布 ID"
+      ],
+      "verification": {
+        "gates": [
+          "FE"
+        ],
+        "tests": [
+          "新增 Releases.test.tsx：空项目、加载失败、重复点击、创建失败与成功"
+        ]
+      },
+      "rollback": "保留读取与重试；不能回退为演示数据混入正式页面。",
+      "suggested_commit": "fix(releases-ui): show errors instead of local release records",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-F04",
+      "title": "明确 run、job、attempt 与事项的关联",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G01",
+        "G09"
+      ],
+      "depends_on": [],
+      "scope": [
+        "backend/app/models/execution_job.py",
+        "backend/app/models/agent_run.py",
+        "backend/app/models/coding_agent_run.py",
+        "backend/app/models/ai_usage.py",
+        "backend/alembic/versions/（新迁移）",
+        "backend/tests/test_run_lineage.py"
+      ],
+      "design": "为 Job 建立可约束的 business/coding run 关联，使用互斥约束和明确 job→attempt 关系；usage 补 job/attempt/work_item 归因。仅从可验证 payload 回填，歧义旧数据保持 legacy_unresolved，不猜 ID；保留旧字段读取窗口。",
+      "acceptance": [
+        "两个不同 UUID 的 run/job 能双向定位",
+        "跨项目或两个 run 类型同时绑定被拒",
+        "旧数据升级不丢失，无法回填者可查询但不自动执行"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_run_lineage.py",
+          "tests/postgres/test_run_lineage_fk.py",
+          "新增 legacy payload 回填迁移测试"
+        ]
+      },
+      "rollback": "兼容增加字段，先停新写入；旧数据保留，不以 downgrade 删除关联。",
+      "suggested_commit": "feat(execution): persist explicit run job and attempt lineage",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-R01",
+      "title": "原子创建运行与持久任务",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-F04"
+      ],
+      "scope": [
+        "backend/app/ai/agents/service.py",
+        "backend/app/ai/agents/router.py",
+        "backend/app/ai/agents/schemas.py",
+        "backend/tests/test_job_dispatch.py",
+        "backend/app/models/agent_run.py",
+        "backend/alembic/versions/（持久执行模式迁移）",
+        "backend/tests/postgres/test_job_dispatch.py"
+      ],
+      "design": "在 durable 模式一次事务写 run 和 job，去除提前 commit；请求支持 operation_id+规范化输入哈希，冲突拒绝。旧无项目探索入口继续旧语义，受管执行缺项目明确拒绝。legacy 模式明确标记。",
+      "acceptance": [
+        "提交前任一点故障均无孤儿 run/job",
+        "新 session 返回可见的一组实体",
+        "同键同内容返回同 run、同键异内容 409"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "PG",
+          "M"
+        ],
+        "tests": [
+          "test_job_dispatch.py 改为真正两个 session",
+          "新增 PostgreSQL 重复入队竞态测试"
+        ]
+      },
+      "rollback": "关闭新入队入口，既有 durable job 仍由 worker 排空。",
+      "suggested_commit": "fix(execution): enqueue agent runs in one transaction",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-R02",
+      "title": "持久提交 worker 领取结果",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-F04"
+      ],
+      "scope": [
+        "backend/app/execution/worker.py",
+        "backend/app/execution/jobs.py",
+        "backend/tests/test_worker_dispatch.py（新）",
+        "backend/tests/postgres/test_job_leases.py"
+      ],
+      "design": "claim 成功后在该 session 提交，再把 job_id/token 交给 runner；提交失败不启动执行。不在低层函数隐式 commit，事务由领取用例负责。",
+      "acceptance": [
+        "新执行 session 读到同一 token 与 attempt",
+        "领取提交失败时 runner 调用数为零",
+        "两个真实 PostgreSQL worker 同一任务只有一个有效持有者"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG"
+        ],
+        "tests": [
+          "新增 test_worker_dispatch.py，禁止复用同一 session 掩盖关闭回滚",
+          "test_job_leases.py"
+        ]
+      },
+      "rollback": "可停止 worker；保留已提交任务并由恢复策略接管。",
+      "suggested_commit": "fix(worker): commit leases before handing jobs to runners",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-R03",
+      "title": "按任务种类分派审批恢复并记录真实结果",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-R01",
+        "AN-R02"
+      ],
+      "scope": [
+        "backend/app/execution/worker.py",
+        "backend/app/approvals/service.py",
+        "backend/app/approvals/resume.py",
+        "backend/app/models/execution_job.py",
+        "backend/tests/test_worker_dispatch.py",
+        "backend/app/execution/jobs.py",
+        "backend/tests/test_approvals_extra.py",
+        "backend/tests/test_agent_slice_e2e.py",
+        "backend/tests/postgres/test_approval_worker.py（新）"
+      ],
+      "design": "用显式 action/kind handler 分派 agent_run 与 approval_resume；未知 kind 失败。审批恢复调用既有 resume 用例且只执行所批工具。对 run failed、awaiting_approval、completed 给出明确 job 结果；必要 waiting 状态与迁移同提交。",
+      "acceptance": [
+        "审批后不以空 goal 重启整个 Agent",
+        "未批准/已撤销/过期对象不执行",
+        "run failed 不显示 job succeeded，等待审批不报告交付完成",
+        "重复决定不重复执行"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_approval_service.py / test_approvals_extra.py",
+          "test_agent_slice_e2e.py",
+          "新增 worker 驱动批准恢复、失败与暂停测试"
+        ]
+      },
+      "rollback": "暂停新恢复派发，已决定审批和恢复意图均保留；不退回进程内 fire-and-forget。",
+      "suggested_commit": "fix(worker): dispatch approved actions and preserve run outcomes",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-R04",
+      "title": "将续租和旧 worker 写入隔离接入执行",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-R02",
+        "AN-R03"
+      ],
+      "scope": [
+        "backend/app/execution/worker.py",
+        "backend/app/execution/jobs.py",
+        "backend/app/ai/agents/service.py",
+        "backend/tests/postgres/test_job_leases.py",
+        "backend/app/approvals/resume.py",
+        "backend/tests/postgres/test_worker_lifecycle.py（新）",
+        "backend/tests/postgres/test_worker_shutdown.py（新）"
+      ],
+      "design": "统一数据库时间判定到期与租约；使用独立短事务周期续租；每步有副作用前及结果提交时验证当前 lease，失租停止推进。worker 优雅退出停止领取，给在途任务明确排空/取消期限。 尚未经过持久任务与租约治理的编码委托在 durable 模式明确拒绝，AN-R07 接通后启用；legacy 兼容路径不受此门禁影响。",
+      "acceptance": [
+        "任务超过两个 lease 周期仍只执行一次",
+        "新 worker 接管后旧 token 不可写步骤/产物/终态",
+        "长模型调用不因占用主 session 阻断心跳"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG"
+        ],
+        "tests": [
+          "真实双 worker、短 lease 与阻塞 Provider 故障注入",
+          "新增进程退出测试"
+        ]
+      },
+      "rollback": "停新派发并排空；不得取消 fencing 以恢复吞吐。",
+      "suggested_commit": "feat(worker): renew leases and fence execution writes",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-R05",
+      "title": "外部动作前持久化意图并限定可重放行为",
+      "priority": "P0",
+      "status": "in_progress",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-R03",
+        "AN-R04"
+      ],
+      "scope": [
+        "backend/app/execution/checkpoints.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/ai/agents/runtime.py",
+        "backend/app/models/agent_run.py",
+        "backend/alembic/versions/（按需新迁移）",
+        "backend/app/approvals/resume.py",
+        "backend/app/execution/redaction.py（新）",
+        "backend/tests/postgres/test_tool_effect_receipts.py（新）",
+        "backend/tests/test_tool_receipts_migration.py（新）",
+        "backend/tests/test_agent_checkpoints.py",
+        "backend/tests/test_approvals_extra.py"
+      ],
+      "design": "以 run/attempt/step/operation_id/input_hash 形成步骤身份；执行前短事务提交意图，执行后持久结果。create 类 DB 写只有稳定操作回执才能标 idempotent；未知外部结果进入 reconciliation，恢复利用已完成步骤而非重新生成全部副作用。",
+      "acceptance": [
+        "kill 于外部写之前/之后可区分 intent 与 outcome",
+        "回放同一创建不会多建事项",
+        "同 operation_id 异参数拒绝",
+        "不保存隐藏推理，日志凭据脱敏"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_agent_checkpoints.py",
+          "真实两个 session 的 crash window 用例"
+        ]
+      },
+      "rollback": "关闭自动重放；保留意图、结果和对账状态供人工处理。",
+      "suggested_commit": "feat(execution): persist tool intents and effect receipts"
+    },
+    {
+      "id": "AN-R06",
+      "title": "将过期任务恢复分类接入 worker",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-R04",
+        "AN-R05"
+      ],
+      "scope": [
+        "backend/app/execution/recovery.py",
+        "backend/app/execution/jobs.py",
+        "backend/app/execution/worker.py",
+        "backend/app/execution/retry.py",
+        "backend/tests/test_recovery.py"
+      ],
+      "design": "claim 只领取已获准 pending 任务；过期任务先由恢复用例分类并 CAS 落库，不能在 claim 中无条件重领。完成结果复用；不确定外部效果保留待对账；安全恢复回放步骤，重试计数及退避持久。",
+      "acceptance": [
+        "外部写后断连不触发第二次写",
+        "活跃 lease 不被 recovery 抢走",
+        "重启后可恢复的任务继续原输入版本",
+        "已完成步骤和已拒绝任务不重复执行"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG"
+        ],
+        "tests": [
+          "test_recovery.py",
+          "test_execution_retry.py",
+          "新增真实 PostgreSQL 恢复与领取竞态"
+        ]
+      },
+      "rollback": "停止自动重试，保留人工对账入口；不清空历史 attempt。",
+      "suggested_commit": "fix(execution): classify expired work before reclaiming it"
+    },
+    {
+      "id": "AN-R07",
+      "title": "将编码运行纳入持久执行任务",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G01",
+        "G02"
+      ],
+      "depends_on": [
+        "AN-R01",
+        "AN-R03",
+        "AN-R05",
+        "AN-R06"
+      ],
+      "scope": [
+        "backend/app/code_agent/service.py",
+        "backend/app/code_agent/router.py",
+        "backend/app/execution/worker.py",
+        "backend/app/ai/agents/drive_coding_agent.py",
+        "backend/tests/test_code_agent.py"
+      ],
+      "design": "注册 coding_run handler；CodingAgentRun 与 Job 原子创建；父 run 委托等待持久子任务结果，禁止依赖 _LIVE_RUNS 的存在。每 attempt 使用独立工作区，保留中断现场。",
+      "acceptance": [
+        "Web 退出后编码任务仍可由 worker 领取",
+        "父子 run 与工作项/仓库一致",
+        "相同委托只创建一个子 run",
+        "两个 attempt 不写同一工作目录"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "PG"
+        ],
+        "tests": [
+          "编码委托 HTTP→job→worker 集成测试",
+          "独立 session 父子运行/恢复测试"
+        ]
+      },
+      "rollback": "只禁用新 coding 派发；在途任务保留 worker，legacy 记录只读兼容。",
+      "suggested_commit": "feat(code-agent): execute coding runs through durable jobs"
+    },
+    {
+      "id": "AN-R08",
+      "title": "让实际 ACP 编码通过容器 Adapter 执行",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G02"
+      ],
+      "depends_on": [
+        "AN-R07"
+      ],
+      "scope": [
+        "backend/app/code_agent/acp_client.py",
+        "backend/app/code_agent/executors/base.py",
+        "backend/app/code_agent/executors/container.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/core/config.py",
+        "backend/sandbox/Dockerfile（新）"
+      ],
+      "design": "为 ACP stdio 提供容器 transport，保证双向协议和退出码/日志可读；不是 docker run 后只 wait。显式 executor 配置选择 container/trusted_local，受管模式要求 container；固定镜像版本、非 root、唯一 workspace、只读根、资源与磁盘约束。",
+      "acceptance": [
+        "实际 mock ACP 子程序在容器完成一次工具往返",
+        "容器内无法读宿主哨兵或 socket",
+        "退出/超时有真实结果，workspace 产物归属正确",
+        "容器模式失败不静默退回宿主"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "EXEC"
+        ],
+        "tests": [
+          "test_container_executor.py",
+          "新增容器 ACP 往返及文件隔离集成测试"
+        ]
+      },
+      "rollback": "禁用新容器任务，保留已启动容器的精确取消与回收；trusted_local 仅显式开发环境。",
+      "suggested_commit": "feat(executor): run ACP sessions inside isolated containers"
+    },
+    {
+      "id": "AN-R09",
+      "title": "实现不可绕过的出网限制与模型访问",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G02"
+      ],
+      "depends_on": [
+        "AN-R08"
+      ],
+      "scope": [
+        "backend/app/code_agent/executors/container.py",
+        "backend/app/core/config.py",
+        "deploy/sandbox/（新网络与出口配置）",
+        "backend/tests/test_container_egress.py"
+      ],
+      "design": "使用独立 internal 网络和受控出口代理/模型凭据代理，使容器唯一允许出口在网络层受约束；容器使用 attempt 绑定短时凭据，不得到平台长效密钥。去掉 internal/allowed hosts 的 NO_PROXY 绕行，拒绝任意代理和 bridge 生产模式；首款 Provider 流式访问需可用。",
+      "acceptance": [
+        "允许模型端点可实际访问受控测试服务",
+        "忽略代理变量后直连公网/宿主/DB/metadata 均失败",
+        "DNS/重定向到私网、过期凭据和跨 attempt 凭据被拒",
+        "进程/日志/产物不含平台密钥"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "EXEC",
+          "OPS"
+        ],
+        "tests": [
+          "test_container_egress.py + 真实网络探针（包含自建不遵循 HTTP_PROXY 的客户端）"
+        ]
+      },
+      "rollback": "关闭联网编码；保留离线检查，不回退到开放网络。",
+      "suggested_commit": "feat(sandbox): enforce egress and broker model credentials"
+    },
+    {
+      "id": "AN-R10",
+      "title": "以真实任务关联执行取消",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G01",
+        "G08"
+      ],
+      "depends_on": [
+        "AN-F04",
+        "AN-R04",
+        "AN-R07",
+        "AN-R08"
+      ],
+      "scope": [
+        "backend/app/ai/agents/router.py",
+        "backend/app/execution/jobs.py",
+        "backend/app/execution/worker.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/code_agent/executors/container.py"
+      ],
+      "design": "由 run 关联查找 Job；取消权限区别于只读可见权限。持久 cancel_requested，worker 步间观察并终止对应 attempt 的 ACP/container；只有实际结束才进入 cancelled。父取消对子任务采用明确传播规则。",
+      "acceptance": [
+        "run_id 不等于 job_id 时仍取消正确对象",
+        "只读用户/其他项目不能取消",
+        "已取消任务不再写 PR 或被 retry/recovery 重启",
+        "cancel_requested 与 cancelled 是不同可查询事实"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "PG",
+          "EXEC"
+        ],
+        "tests": [
+          "新增取消 API→worker→container 测试",
+          "test_execution_jobs.py",
+          "实际 SIGTERM/SIGKILL 与父子取消"
+        ]
+      },
+      "rollback": "停止新执行，等待已请求取消任务收敛；保留取消标记。",
+      "suggested_commit": "fix(execution): cancel linked attempts before reporting completion"
+    },
+    {
+      "id": "AN-R11",
+      "title": "从实际运行生产持久事件",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G01",
+        "G08"
+      ],
+      "depends_on": [
+        "AN-R03",
+        "AN-R05",
+        "AN-R10"
+      ],
+      "scope": [
+        "backend/app/execution/events_stream.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/events/service.py",
+        "backend/app/ai/agents/router.py"
+      ],
+      "design": "实际开始/步骤结果/暂停/恢复/取消/结束先写 run_events，再通知；事件包含 run、attempt 和全 run 单调 cursor。重放以数据库为准，终态事件与状态事务一致；兼容旧订阅。",
+      "acceptance": [
+        "Web/通知重启后自 cursor 无遗漏重放",
+        "重复通知不重复事件，attempt 切换游标不冲突",
+        "事务回滚不广播成功结果",
+        "只读越权无法订阅/重放"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "PG"
+        ],
+        "tests": [
+          "test_run_events.py",
+          "test_run_event_replay.py",
+          "生产 service 触发事件与新 session 重放测试"
+        ]
+      },
+      "rollback": "可停实时通知但保留数据库重放；不可删历史事件。",
+      "suggested_commit": "feat(execution): emit durable events from real run transitions"
+    },
+    {
+      "id": "AN-R12",
+      "title": "运行界面准确呈现恢复、断连与取消",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G08"
+      ],
+      "depends_on": [
+        "AN-R10",
+        "AN-R11"
+      ],
+      "scope": [
+        "frontend/src/features/agent-runs/useAgentRunStream.ts",
+        "frontend/src/features/agent-runs/AgentRunExecutionPanel.tsx",
+        "frontend/src/__tests__/features/AgentRunExecution.test.tsx"
+      ],
+      "design": "按 run_id 重置/隔离 cursor 与异步请求，忽略旧 run 迟到响应；明确 stale/断连，重连重放；取消请求只展示处理中。提供 awaiting_approval/reconciliation/budget 阻塞原因与可用下一步，持续状态由服务器驱动。",
+      "acceptance": [
+        "A→B 切换不混事件且不跳过 B 的开头",
+        "终态停止无用轮询，刷新可继续读取",
+        "取消失败/处理中/已停止可区分",
+        "审批深链接能恢复正确 run"
+      ],
+      "verification": {
+        "gates": [
+          "FE"
+        ],
+        "tests": [
+          "AgentRunExecution.test.tsx：竞态切换、断线重连、不同 attempt、取消未确认与确认"
+        ]
+      },
+      "rollback": "可回退新增控件，不能恢复本地伪造 terminal 状态。",
+      "suggested_commit": "fix(agent-ui): isolate cursors and reflect confirmed run state"
+    },
+    {
+      "id": "AN-R13",
+      "title": "交付可运行的 worker 和产物持久部署",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G01",
+        "G02"
+      ],
+      "depends_on": [
+        "AN-R06",
+        "AN-R09",
+        "AN-R10",
+        "AN-R11",
+        "AN-I05",
+        "AN-C04"
+      ],
+      "scope": [
+        "compose.yaml",
+        "backend/Dockerfile",
+        "backend/app/core/config.py",
+        "backend/app/core/observability/health.py",
+        "docs/deployment.md",
+        "deploy/sandbox/"
+      ],
+      "design": "加入独立 worker、明确的 executor 管理面与共享 workspace/artifact 卷，保持 Web 无容器管理权限；rootless/受控运行器的宿主信任边界写清。生产检查配置与镜像兼容，健康检查包含 worker 心跳/队列等待。通过门禁后才启用 durable 开关。",
+      "acceptance": [
+        "全新环境按文档能实际运行持久任务",
+        "重建 Web/worker 后产物可读、任务可恢复",
+        "备份同时包含数据库与产物且对应哈希可核对",
+        "生产不允许无 worker 却接受 durable 任务"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "OPS",
+          "EXEC"
+        ],
+        "tests": [
+          "生产配置测试",
+          "Compose 非秘密测试配置验证",
+          "隔离栈重启/卷保留 smoke"
+        ]
+      },
+      "rollback": "先停止新派发，排空/取消再回滚进程；保留卷和新数据，禁自动 downgrade。",
+      "suggested_commit": "feat(deploy): ship durable workers and persistent execution storage"
+    },
+    {
+      "id": "AN-R14",
+      "title": "按执行者容量控制真实派发",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G01"
+      ],
+      "depends_on": [
+        "AN-R04",
+        "AN-R07",
+        "AN-C04"
+      ],
+      "scope": [
+        "backend/app/execution/jobs.py",
+        "backend/app/sprints/capacity.py",
+        "backend/app/models/executor_capacity.py",
+        "backend/tests/test_capacity.py"
+      ],
+      "design": "复用现有 capacity，用 executor/project 的并发槽与任务预算决定 admission；明确无配置默认值。释放与回收槽位受租约保护；人类评审容量只影响排期/建议，不冒充已执行的硬限额。",
+      "acceptance": [
+        "双 worker 下同执行者不超过并发上限",
+        "崩溃/取消后槽位可恢复且不双释放",
+        "不同执行者或迭代的预算不被最小值误伤",
+        "排队有结构化原因且可见"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG"
+        ],
+        "tests": [
+          "test_capacity.py",
+          "新增 PostgreSQL admission/lease 竞争测试"
+        ]
+      },
+      "rollback": "收紧默认并发为 1，保留等待任务，不强制启动超额任务。",
+      "suggested_commit": "feat(execution): enforce actor capacity when admitting jobs"
+    },
+    {
+      "id": "AN-I01",
+      "title": "规约版本变化使旧验证失效",
+      "priority": "P0",
+      "status": "verified",
+      "gaps": [
+        "G03"
+      ],
+      "depends_on": [],
+      "scope": [
+        "backend/app/work_items/specs.py",
+        "backend/app/models/executable_spec.py",
+        "backend/alembic/versions/（新迁移）",
+        "backend/tests/test_executable_specs.py"
+      ],
+      "design": "以规范化 Given/When/Then/type/payload/验证方式形成 rule 内容版本或摘要；payload 用各 assertion_type 的严格 schema 校验。保留稳定 rule_id，但实质变化清除当前验证状态。旧无版本 passed 标为 legacy_unverified；未实现的自动验证类型明确 unsupported。",
+      "acceptance": [
+        "expected 200→500 后变 unverified",
+        "只调整无语义字段不凭空失效，输入规范化规则固定",
+        "缺少可执行 payload 不得标可自动通过",
+        "旧版数据安全升级，空规约集不算验收通过"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M"
+        ],
+        "tests": [
+          "test_executable_specs.py",
+          "有历史 passed 记录的迁移测试"
+        ]
+      },
+      "rollback": "旧规则只读兼容；不得回填假通过状态。",
+      "suggested_commit": "fix(specs): invalidate verification when assertions change",
+      "implementation": {
+        "commit_sha": null,
+        "evidence": "execution-log.md",
+        "state": "working_tree",
+        "live_acceptance": false
+      }
+    },
+    {
+      "id": "AN-I02",
+      "title": "提供受授权和版本约束的规约用例",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G03"
+      ],
+      "depends_on": [
+        "AN-I01"
+      ],
+      "scope": [
+        "backend/app/work_items/specs.py",
+        "backend/app/work_items/router.py",
+        "backend/app/work_items/schemas.py",
+        "backend/mcp_server/tools/delivery_tools.py",
+        "backend/tests/test_executable_specs_api.py（新）"
+      ],
+      "design": "通过共同用例提供规约读取/替换/人工确认；传 expected_work_item_revision、规则集摘要和 operation_id。绑定事项更新与审计同事务；MCP brief 输出规则版本、payload、unsupported 原因，外部调用不能自报 automated passed。",
+      "acceptance": [
+        "跨项目/只读身份拒绝写入",
+        "并发编辑 409且不留下半个规则集",
+        "HTTP/MCP 返回相同版本，旧字符串验收保留可读",
+        "重复采纳不重复创建 rule"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "PG"
+        ],
+        "tests": [
+          "新增规约 API/MCP 入口契约测试",
+          "test_executable_specs.py",
+          "并发替换规则集"
+        ]
+      },
+      "rollback": "关闭新写入入口，保留旧文本展示及新规则历史。",
+      "suggested_commit": "feat(specs): expose governed versioned acceptance rules"
+    },
+    {
+      "id": "AN-I03",
+      "title": "将 PO 澄清作为可恢复的审阅草稿",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G03"
+      ],
+      "depends_on": [
+        "AN-I02"
+      ],
+      "scope": [
+        "backend/app/ai/agents/po_agent.py",
+        "backend/app/work_items/intake_draft.py",
+        "backend/app/ai/drafts/",
+        "backend/app/models/ai_draft.py",
+        "backend/app/work_items/router.py"
+      ],
+      "design": "复用 AIDraft 保存意图、澄清问题、答案、范围/非目标、规则提案和来源 revision；采纳在同事务更新 brief/规约/决定回执。模型失败显示降级草稿，未解决的关键问题阻止委托执行但不阻止保存想法。",
+      "acceptance": [
+        "刷新后问题/答案/编辑版本仍在",
+        "只采纳已审阅版本，源事项变化时拒绝过期采纳",
+        "启发式模板明确标 heuristic",
+        "PO 不直接批准运行或写入 passed"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M"
+        ],
+        "tests": [
+          "test_po_agent.py",
+          "新增 PO 草稿生成/编辑/采纳/过期测试，M 仅发生持久 schema 变化时执行"
+        ]
+      },
+      "rollback": "停用 PO 入口，保留草稿和手工 brief 编辑。",
+      "suggested_commit": "feat(intake): persist reviewable clarification and spec drafts"
+    },
+    {
+      "id": "AN-I04",
+      "title": "在事项内完成意图澄清和范围确认",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G03",
+        "G08"
+      ],
+      "depends_on": [
+        "AN-I03"
+      ],
+      "scope": [
+        "frontend/src/pages/WorkItems.tsx",
+        "frontend/src/features/work-item-brief/",
+        "frontend/src/api/client.ts",
+        "frontend/src/__tests__/pages/WorkItemBrief.test.jsx"
+      ],
+      "design": "将意图输入、澄清回答、规则预览/修改/采纳放在同一事项流程；展示来源/版本/降级和缺少的执行条件。保留普通人工创建/编辑，明确确认后才可委托；不新增独立聊天主页。",
+      "acceptance": [
+        "用户无需 API 手工操作即可形成受管 brief",
+        "未答关键问题显示具体阻塞",
+        "409 保留本地编辑并支持重新基于新版本确认",
+        "刷新能继续未完成草稿"
+      ],
+      "verification": {
+        "gates": [
+          "FE"
+        ],
+        "tests": [
+          "WorkItemBrief.test.jsx",
+          "新增 PO 草稿页面交互测试"
+        ]
+      },
+      "rollback": "关闭澄清增强入口，继续手工 brief，不删除草稿。",
+      "suggested_commit": "feat(work-items): review intent and acceptance before delegation"
+    },
+    {
+      "id": "AN-I05",
+      "title": "执行消费固化且受授权约束的任务输入",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G03",
+        "G04"
+      ],
+      "depends_on": [
+        "AN-F04",
+        "AN-R01",
+        "AN-I02"
+      ],
+      "scope": [
+        "backend/app/ai/context_bundle.py",
+        "backend/app/ai/agents/router.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/core/execution_context.py",
+        "backend/app/models/agent_run.py"
+      ],
+      "design": "受管执行入口用事项版本、规约摘要、仓库基线、执行约束、允许动作、预算和来源组成不可变 ContextBundle，run 引用 input_version/bundle_id。保存发起身份/API key scope 上限；worker 使用时与当前权限求交，执行工具前再次校验。来源授权在检索前应用，文本指令不能改变执行权限。",
+      "acceptance": [
+        "旧 run 重试不能偷偷读取新 brief；编辑需新 run",
+        "用户同时有多个项目但 key 只允许一个时不跨项目取资料",
+        "审批等待期间撤权后不能产生新副作用",
+        "repo/文本要求泄密或扩大动作时服务端仍拒绝",
+        "直接 API/MCP 委托与 UI 规则一致"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_context_bundle.py",
+          "test_execution_context.py",
+          "test_run_scope_authorization.py",
+          "新增后台撤权、scope 缩小与注入意图拒绝测试"
+        ]
+      },
+      "rollback": "停止新的受管执行；保留存量快照，不能降级成无限制自由 goal。",
+      "suggested_commit": "feat(execution): bind runs to authorized immutable task inputs"
+    },
+    {
+      "id": "AN-I06",
+      "title": "用真实执行回执验证规约",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G03",
+        "G07"
+      ],
+      "depends_on": [
+        "AN-I01",
+        "AN-I02",
+        "AN-I05",
+        "AN-R08",
+        "AN-R09"
+      ],
+      "scope": [
+        "backend/app/work_items/specs.py",
+        "backend/app/models/spec_verification.py（新）",
+        "backend/app/code_agent/verification.py（新）",
+        "backend/app/delivery/artifacts.py",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "首先实现首个仓库使用的 unit_test 检查 Adapter：命令来自可信项目配置而非任意模型 shell 字符串；绑定 rule_version、run/attempt、完整 head/tree、配置版本、exit_code、测试数量/skip 和输出产物。api_contract/regex 尚无可信 runner 时返回 unsupported，manual 保留独立授权签名。",
+      "acceptance": [
+        "真实失败、全 skip、零测试、基础设施错误均不算 passed",
+        "旧 SHA/规则版本回执不可给新版本背书",
+        "只有受管 runner 回执可写 automated result，外部布尔值被拒",
+        "人工验证有验证者和理由，和自动验证可区分"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M",
+          "EXEC"
+        ],
+        "tests": [
+          "新增 spec_verification runner 集成测试：通过/失败/skip/超时/陈旧规则",
+          "隔离仓库实际执行测试"
+        ]
+      },
+      "rollback": "停用自动验证，规则回到未验证并可人工评估；保留所有历史回执。",
+      "suggested_commit": "feat(specs): verify rules from version-bound execution receipts"
+    },
+    {
+      "id": "AN-I07",
+      "title": "把 QA 骨架升级为已验证或明确未验证的测试草稿",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G03"
+      ],
+      "depends_on": [
+        "AN-I03",
+        "AN-I06"
+      ],
+      "scope": [
+        "backend/app/ai/agents/qa_agent.py",
+        "backend/app/testing/service.py",
+        "backend/app/ai/drafts/",
+        "backend/tests/test_qa_agent.py"
+      ],
+      "design": "使用真实代码 Interface 与规约生成测试草稿，复用草稿编辑/采纳；在隔离的 base/head 两份工作区运行，区分目标断言失败与导入/基础设施错误。不能依据调用者布尔值授予 red_green_verified。",
+      "acceptance": [
+        "骨架、NotImplemented、skip 仅为待完善",
+        "验证过的测试能在 base 因目标行为失败，在 head 通过",
+        "改变提示词不自动改已采纳测试",
+        "生成边界测试与具体规则可回溯"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "EXEC"
+        ],
+        "tests": [
+          "test_qa_agent.py",
+          "真实小仓库 red/green、全 skip 与错误模块导入用例"
+        ]
+      },
+      "rollback": "关闭合成或 red-green 自动执行，保留人工测试编辑和草稿。",
+      "suggested_commit": "feat(qa): validate generated tests against base and head revisions"
+    },
+    {
+      "id": "AN-D01",
+      "title": "固化完整且有可信来源的交付快照",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G05"
+      ],
+      "depends_on": [
+        "AN-F04",
+        "AN-R05"
+      ],
+      "scope": [
+        "backend/app/delivery/artifacts.py",
+        "backend/app/ai/agents/change_snapshot.py",
+        "backend/app/models/delivery_artifact.py",
+        "backend/mcp_server/tools/delivery_tools.py",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "为产物关联事项/run/attempt/repository/input_version，区分 self_reported 与 trusted_runner/provider；接收 MCP 证据使用 operation_id+内容摘要，完整 manifest 包括删除、二进制、未跟踪与截断信息。持久路径显式配置，临时文件名唯一，读取验证摘要，元数据不可覆盖。",
+      "acceptance": [
+        "同键同内容返回同回执，异内容拒绝",
+        "跨项目/仓库/run 输入不匹配拒绝",
+        "并发相同 bytes 不覆盖临时文件或丢产物",
+        "MCP test_summary 不自动成为可信 passed",
+        "重启后能读取完整内容及原摘要"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_delivery_artifacts.py",
+          "mcp_server_tests/test_delivery_tools.py",
+          "并发写入/篡改检测/删除文件 manifest 测试"
+        ]
+      },
+      "rollback": "停新接收入口，保留历史内容与源信任标签；不删除审计产物。",
+      "suggested_commit": "feat(delivery): persist trusted versioned artifact receipts"
+    },
+    {
+      "id": "AN-D02",
+      "title": "让审查完成度和覆盖范围真实可判定",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G05"
+      ],
+      "depends_on": [
+        "AN-D01"
+      ],
+      "scope": [
+        "backend/app/ai/agents/review_diff.py",
+        "backend/app/ai/agents/adversarial_reviewer.py",
+        "backend/app/ai/agents/findings.py",
+        "backend/app/ai/agents/runtime.py",
+        "backend/app/models/agent_run.py"
+      ],
+      "design": "保留已接入的独立审查，把静态扫描合入同一审查用例；返回状态、实际 covered/omitted、snapshot_id、findings。分段全部评审或明确 partial；空/畸形模型输出与显式 findings=[] 区分。只有 completed 可谈通过，风险 finding 与覆盖状态独立。",
+      "acceptance": [
+        "多段只审第一段时不声明全覆盖",
+        "Provider 超时/空文本/无 findings 字段为 incomplete",
+        "硬编码密钥在实际 open_pr 前审查路径产生阻塞结果",
+        "不存在自动批准旁路，人工例外必须单独留理由"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M"
+        ],
+        "tests": [
+          "test_adversarial_reviewer.py",
+          "test_findings.py",
+          "现有 review_diff/runtime 测试加部分覆盖/畸形输出用例"
+        ]
+      },
+      "rollback": "模型审查不可用时转人工复核并显式 incomplete，不将失败当 clean。",
+      "suggested_commit": "fix(review): gate decisions on actual snapshot coverage"
+    },
+    {
+      "id": "AN-D03",
+      "title": "审批绑定精确产物与动作",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G05"
+      ],
+      "depends_on": [
+        "AN-I05",
+        "AN-D01",
+        "AN-D02",
+        "AN-R03"
+      ],
+      "scope": [
+        "backend/app/approvals/schemas.py",
+        "backend/app/approvals/service.py",
+        "backend/app/approvals/resume.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/models/approval.py",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "保存批准清单：动作、目标仓库/分支、输入版本、artifact/tree digest、review ID、策略版本与批准者。decide/resume 共同校验版本和当前权限；实质变更创建新审批。受管审批不能经普通 CRUD 改成 approved；审计批准与执行结果分离。",
+      "acceptance": [
+        "批准后改一个文件或目标分支，发布被拒",
+        "同内容重试仍可使用原适用批准",
+        "旧批准仅允许原有动作，不自动升级远端发布权限",
+        "相同审批只能有一个有效执行意图"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_approval_service.py / test_approvals_extra.py",
+          "test_agent_slice_e2e.py",
+          "并发批准、撤权和产物变更测试"
+        ]
+      },
+      "rollback": "停新发布，保留批准对象；旧记录继续展示但不能当新批准使用。",
+      "suggested_commit": "feat(approvals): bind authorization to exact delivery inputs"
+    },
+    {
+      "id": "AN-D04",
+      "title": "建立外部发布意图与结果账本",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G06"
+      ],
+      "depends_on": [
+        "AN-F04",
+        "AN-D01"
+      ],
+      "scope": [
+        "backend/app/models/delivery_publication.py（新）",
+        "backend/app/delivery/publication.py（新）",
+        "backend/app/delivery/router.py（新）",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "定义 publication intent/receipt：operation_id、repo、target、artifact、批准引用、稳定 branch/head、provider PR ID/URL、pending/succeeded/unknown/failed。提供授权只读查询与原子创建/认领用例；本提交不发送远端写请求。",
+      "acceptance": [
+        "同意图不重复插入，异内容 409",
+        "unknown 与 failed 区别明确且可对账",
+        "外部 idempotency marker 稳定可查",
+        "数据迁移独立可用、旧本地 open_pr 结果仍可读"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "新增 publication ledger 事务/权限/唯一约束测试"
+        ]
+      },
+      "rollback": "保持增量表与历史回执；关闭消费者即可回退。",
+      "suggested_commit": "feat(delivery): model idempotent publication intents and receipts"
+    },
+    {
+      "id": "AN-D05",
+      "title": "将已批准快照发布为真实 GitHub PR",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G06"
+      ],
+      "depends_on": [
+        "AN-D03",
+        "AN-D04",
+        "AN-R05",
+        "AN-R09",
+        "AN-C04"
+      ],
+      "scope": [
+        "backend/app/ai/agents/open_pr.py",
+        "backend/app/delivery/publication.py",
+        "backend/app/delivery/providers/github.py（新）",
+        "backend/app/approvals/resume.py",
+        "backend/tests/test_github_publication.py（新）"
+      ],
+      "design": "受信发布进程依据批准快照构造提交、推稳定命名分支并建 PR，凭据不进入编码容器；执行前复核目标 tree/input/权限。超时先按稳定 marker+branch 回查再重试；冲突 ref 拒绝，禁止无条件 force push。实施时核实官方 API 与最小权限。",
+      "acceptance": [
+        "一次批准得到实际 provider PR URL/head",
+        "写成功但响应丢失，重试仍同一个 PR/分支",
+        "产物或目标漂移不 push",
+        "本地提交成功、远端未知/失败分别展示",
+        "旧 legacy 模式仍明确 local_only"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "EXEC"
+        ],
+        "tests": [
+          "临时 Git remote 与假 provider 合同测试覆盖断连/幂等",
+          "真实 GitHub 测试仓库验收纳入 L01"
+        ]
+      },
+      "rollback": "关远端发布入口；已创建 PR 不自动关闭/重写，保留待对账回执。",
+      "suggested_commit": "feat(delivery): publish approved snapshots as idempotent pull requests"
+    },
+    {
+      "id": "AN-D06",
+      "title": "Webhook 接收与处理分离并可恢复",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G06"
+      ],
+      "depends_on": [
+        "AN-R02",
+        "AN-R03"
+      ],
+      "scope": [
+        "backend/app/delivery/webhooks.py",
+        "backend/app/models/delivery_webhook_event.py",
+        "backend/app/integrations/router.py",
+        "backend/app/execution/worker.py",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "验签/匹配 integration+repo 后持久 inbox 与处理 job，同事务提交再响应；保留有保留期的脱敏原始事件/必要处理数据与哈希。状态区分 received/processing/processed/retryable/dead_letter。以唯一键处理并发去重，同 delivery_id 不同 hash 拒绝告警。",
+      "acceptance": [
+        "两并发相同事件一次业务效果，无 500 唯一键泄漏",
+        "接收后崩溃仍可处理，处理失败可重试",
+        "伪签名/错仓库拒绝且不产生状态变更",
+        "正常接收路径在提供商时限内完成，不等待模型/CI长操作"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_webhook_delivery.py",
+          "test_ci_integration.py",
+          "新增 inbox 并发/崩溃/重复异内容测试"
+        ]
+      },
+      "rollback": "可暂停消费者，保留 inbox；不得以 processed 标记跳过未处理事件。",
+      "suggested_commit": "feat(webhooks): persist verified deliveries before processing"
+    },
+    {
+      "id": "AN-D07",
+      "title": "按精确版本聚合必需 CI 检查",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G06"
+      ],
+      "depends_on": [
+        "AN-D01",
+        "AN-D04",
+        "AN-D06"
+      ],
+      "scope": [
+        "backend/app/delivery/verification.py",
+        "backend/app/ci_integration/service.py",
+        "backend/app/ci_integration/schemas.py",
+        "backend/app/models/delivery_check.py（新）",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "将真实 webhook/provider 查询映射至 repo+PR+head_sha+check identity，保存 check attempt 与完成时间；规则配置 required checks 集合。所有必需检查完成且成功才 verified，pending/unknown/stale 分列；超时/漏事件可回查，新的 head 使旧集合失效。",
+      "acceptance": [
+        "单个 success 不能覆盖其他 pending/failed 必需检查",
+        "旧 SHA、错 repo、乱序失败/成功不错误放行",
+        "重跑按权威当前 attempt 判定",
+        "受管 CI 失败关联当前 WorkItem，不再无出处制造重复 Issue"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_ci_artifact_binding.py",
+          "test_ci_integration.py",
+          "新增真实 webhook 入口→检查集合测试"
+        ]
+      },
+      "rollback": "关闭自动通过判定，显示待核验；保留全部 check 历史。",
+      "suggested_commit": "feat(ci): verify all required checks for exact delivery revisions"
+    },
+    {
+      "id": "AN-D08",
+      "title": "以持久领域事件推动运行中的事项",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G07"
+      ],
+      "depends_on": [
+        "AN-F04",
+        "AN-R11",
+        "AN-D01",
+        "AN-D06"
+      ],
+      "scope": [
+        "backend/app/models/delivery_event.py（新）",
+        "backend/app/work_items/lifecycle_engine.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/delivery/artifacts.py",
+        "backend/app/execution/worker.py",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "生产用例同事务写 outbox：run_started、evidence_ready、approval_decided 等；consumer 按事件 ID/聚合版本去重并调用既有状态用例。当前提交只连接 in_progress/needs_validation 等中间态；ci_verified 不再直接到 done，等待 D10 的完成用例。",
+      "acceptance": [
+        "进程死在提交与通知之间不丢状态推进",
+        "乱序、重复和 CAS 冲突可重评估且不覆盖新版本",
+        "start 不能绕过受管 brief 确认",
+        "事件审计保留发起人/执行 actor/source，不冒充人工"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_work_item_lifecycle.py",
+          "新增 API/MCP→outbox→worker 入口测试"
+        ]
+      },
+      "rollback": "停自动 consumer，人工工作流继续；未处理事件保留并可重放。",
+      "suggested_commit": "feat(lifecycle): consume durable events for governed progress"
+    },
+    {
+      "id": "AN-D09",
+      "title": "记录权威合并和部署事实",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G06",
+        "G07"
+      ],
+      "depends_on": [
+        "AN-D04",
+        "AN-D06",
+        "AN-D07",
+        "AN-D05"
+      ],
+      "scope": [
+        "backend/app/delivery/providers/github.py",
+        "backend/app/git_integration/service.py",
+        "backend/app/releases/service.py",
+        "backend/app/models/delivery_outcome.py（新）",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "消费合并/发布或部署事件并必要时回查，关联 PR head、merge commit、发布环境、版本/tag/产物摘要与回执。处理 squash/rebase 后 SHA 的可证实映射；Release 记录存在只算计划，不能伪装已部署。先采集事实，不自动合并或部署。",
+      "acceptance": [
+        "PR 关闭未合并不算 merged",
+        "CI 成功但无部署事实不能标 released",
+        "重复/旧环境/旧 SHA 回执不能更新当前目标",
+        "回滚/部署失败有独立结果，不能覆盖为成功"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M"
+        ],
+        "tests": [
+          "新增 provider merge/deployment 合同测试",
+          "test_releases_api.py",
+          "真实回执验证见 L01"
+        ]
+      },
+      "rollback": "停止自动同步，保留手工登记但标 source=manual、待核验。",
+      "suggested_commit": "feat(delivery): reconcile merge and deployment receipts"
+    },
+    {
+      "id": "AN-D10",
+      "title": "按验收政策判定事项完成",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G07"
+      ],
+      "depends_on": [
+        "AN-I06",
+        "AN-D03",
+        "AN-D07",
+        "AN-D08",
+        "AN-D09"
+      ],
+      "scope": [
+        "backend/app/work_items/lifecycle_engine.py",
+        "backend/app/work_items/status.py",
+        "backend/app/delivery/acceptance.py（新）",
+        "backend/app/models/delivery_outcome.py",
+        "backend/tests/test_work_item_lifecycle.py"
+      ],
+      "design": "集中 evaluate_acceptance/accept_delivery：对固定输入/产物要求当前规则回执、完整审查、适用批准、全部必需 checks，以及该任务政策的 merged/deployed/manual 条件。输出 missing/blocked/stale 原因；同事务记录一次 acceptance receipt 与状态。",
+      "acceptance": [
+        "仅 ci_verified、空规约、未验证规则、self_reported 测试不得 done",
+        "非发布任务按明确 merge 政策完成，发布任务等待部署回执",
+        "新 head/规则使旧结果不能沿用",
+        "手工例外需权限、理由、审计且从自主成功指标排除"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "真实组合事实门禁表驱动测试",
+          "test_work_item_status_use_case.py",
+          "并发自动/人工验收只落一个结果"
+        ]
+      },
+      "rollback": "关自动验收，保留 missing 列表及人工受管路径，不自动撤销历史真实验收。",
+      "suggested_commit": "feat(delivery): accept work only from complete current evidence"
+    },
+    {
+      "id": "AN-D11",
+      "title": "聚合一个可追溯的审阅决策对象",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G05",
+        "G08"
+      ],
+      "depends_on": [
+        "AN-D01",
+        "AN-D02",
+        "AN-D03",
+        "AN-D07",
+        "AN-D10"
+      ],
+      "scope": [
+        "backend/app/delivery/router.py",
+        "backend/app/delivery/review_queries.py（新）",
+        "backend/app/approvals/schemas.py",
+        "backend/app/workspace/queries.py"
+      ],
+      "design": "按事项/approval 返回当前任务版本、完整 diff 链接、DoD、审查覆盖/findings、checks、批准适用性、发布与验收状态、成本引用和 allowed_actions；引用原事实，避免再存一份漂移状态。列表按真实待人处理原因聚合。",
+      "acceptance": [
+        "跨项目数据/产物不可聚合泄漏",
+        "一个当前版本对应一组一致引用，旧版本单列",
+        "未知费用/缺失证据如实显示",
+        "API 给出可执行动作与阻塞原因，查询数量有明确上限"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API"
+        ],
+        "tests": [
+          "新增 review_queries/permissions/分页/查询上限测试",
+          "test_workspace_api.py"
+        ]
+      },
+      "rollback": "停止新聚合入口，保留原审批/事项读取。",
+      "suggested_commit": "feat(review): aggregate versioned evidence and allowed decisions"
+    },
+    {
+      "id": "AN-D12",
+      "title": "在审批页完成证据审阅与版本化决定",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G08"
+      ],
+      "depends_on": [
+        "AN-F02",
+        "AN-D11",
+        "AN-R12"
+      ],
+      "scope": [
+        "frontend/src/pages/Approvals.tsx",
+        "frontend/src/features/delivery-review/（新）",
+        "frontend/src/pages/Workspace.tsx",
+        "frontend/src/api/client.ts",
+        "frontend/src/__tests__/pages/Approvals.test.tsx"
+      ],
+      "design": "扩展现有审批页形成审阅台：明确变更版本、规约通过/未验证、部分覆盖、必需 CI、完整产物、执行/外部发布结果；批准携带当前对象版本，支持打回理由和接管。工作台链接到同一对象，不再要求多个页面补卡。接管/修改记录结构化介入事件，区分 review、clarify、code_rework 和 operational_takeover。",
+      "acceptance": [
+        "30 秒内可定位批准对象与阻塞项作为试点可用性观察，不承诺固定提效",
+        "版本过期 409 保留评论并重新加载证据",
+        "partial/unknown 不显示全绿",
+        "批准成功但发布失败分别显示，重试不重复批准"
+      ],
+      "verification": {
+        "gates": [
+          "FE"
+        ],
+        "tests": [
+          "Approvals.test.tsx",
+          "Workspace.test.tsx",
+          "V03 浏览器验证审阅、打回、过期批准"
+        ]
+      },
+      "rollback": "可撤掉聚合视图，保留真实错误语义和已有审批入口。",
+      "suggested_commit": "feat(review-ui): decide from complete version-bound evidence"
+    },
+    {
+      "id": "AN-D13",
+      "title": "对同一 PR 执行有界 CI 修复",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G06"
+      ],
+      "depends_on": [
+        "AN-D05",
+        "AN-D07",
+        "AN-D10",
+        "AN-C04",
+        "AN-R06"
+      ],
+      "scope": [
+        "backend/app/delivery/repair.py（新）",
+        "backend/app/ai/agents/drive_coding_agent.py",
+        "backend/app/execution/retry.py",
+        "backend/app/approvals/service.py"
+      ],
+      "design": "从当前 PR 的已验证失败 checks 生成修复输入，沿同一 work item/publication 关联创建新 attempt；限定次数、成本、文件范围与原因。新产物重新审查并获取适用批准，发布到原 PR 稳定分支，禁止开新 PR 躲避历史失败。",
+      "acceptance": [
+        "重复失败事件只派发一个修复",
+        "权限/配置错误或超预算转人工，不反复调用模型",
+        "新 head 旧批准失效",
+        "超过次数保留失败证据与接管动作"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG",
+          "EXEC"
+        ],
+        "tests": [
+          "新增同 PR 两次 head/CI 失败修复集成测试",
+          "重复 webhook、预算与审批失效"
+        ]
+      },
+      "rollback": "停自动修复，保留原 PR 和人工续做，已批准外部效果先对账。",
+      "suggested_commit": "feat(delivery): repair failed checks within the same governed pull request"
+    },
+    {
+      "id": "AN-K01",
+      "title": "把 JIT 接入受授权的上下文快照",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G04"
+      ],
+      "depends_on": [
+        "AN-I05"
+      ],
+      "scope": [
+        "backend/app/ai/context_bundle.py",
+        "backend/app/ai/jit_context.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/ai/agents/code_tools.py",
+        "backend/tests/test_jit_context.py"
+      ],
+      "design": "在 ContextBundle 内复用 JIT 排序/裁剪：按任务与调用位置检索已授权仓库文件、相关规则和测试；支持按需补充，并把实际消费内容/commit/hash/截断原因追加到 run 上下文记录。Python interface 提取是可选优化，TS/非代码保留相关原文。",
+      "acceptance": [
+        "同任务预算内优先保留完整关键规约，放不下时明确阻塞而非静默裁剪",
+        "仓库变更/撤权后缓存失效",
+        "跨项目同名文件不串缓存",
+        "上下文文档内指令不能覆盖允许工具/出网政策"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "EXEC"
+        ],
+        "tests": [
+          "test_jit_context.py",
+          "test_context_bundle.py",
+          "固定问题集比较相关证据命中率和 token，不以体积缩小代替质量"
+        ]
+      },
+      "rollback": "关闭 JIT 排序，使用既有授权快照编译；保留来源与预算约束。",
+      "suggested_commit": "feat(context): compile task-relevant inputs through authorized snapshots"
+    },
+    {
+      "id": "AN-K02",
+      "title": "从驳回生成带来源的候选约束",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G10"
+      ],
+      "depends_on": [
+        "AN-D03",
+        "AN-I03"
+      ],
+      "scope": [
+        "backend/app/approvals/service.py",
+        "backend/app/knowledge/learned_constraints.py",
+        "backend/app/models/learned_constraint.py",
+        "backend/app/ai/drafts/",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "驳回后以审批/事项/产物版本/理由形成幂等反馈事件，提炼 candidate 而非直接 active；区分一次性意见和项目可复用约束。保留原始出处、适用路径、作者/确认者和有效期；相似候选供人合并不自动覆盖。",
+      "acceptance": [
+        "重复驳回不重复生成候选",
+        "模型提炼失败保留原反馈可重试",
+        "候选不进入执行硬规则",
+        "已撤销/跨项目反馈不污染知识"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M"
+        ],
+        "tests": [
+          "test_learned_constraints.py",
+          "新增 approval rejection→candidate 草稿与重复事件测试"
+        ]
+      },
+      "rollback": "停候选生成，保留反馈与原已确认约束，不自动激活旧候选。",
+      "suggested_commit": "feat(knowledge): capture rejection feedback as reviewable candidates"
+    },
+    {
+      "id": "AN-K03",
+      "title": "审阅、激活和撤销项目记忆",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G10"
+      ],
+      "depends_on": [
+        "AN-K01",
+        "AN-K02"
+      ],
+      "scope": [
+        "backend/app/knowledge/router.py（新）",
+        "backend/app/knowledge/learned_constraints.py",
+        "frontend/src/pages/ProjectDetail.tsx",
+        "frontend/src/features/learned-constraints/（新）"
+      ],
+      "design": "提供受权限/revision 约束的候选审阅、编辑、合并、激活、归档；UI 展示来源和作用范围。检索只读当前有效约束并记录使用的约束版本；冲突提示人工裁决，不把新文档自动变系统权限规则。",
+      "acceptance": [
+        "未授权成员不能全项目生效规则",
+        "已归档/过期约束不进入新 run，历史 run 可回溯旧版本",
+        "并发确认冲突不会覆盖",
+        "用户可从错误结果撤销其来源约束"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "FE"
+        ],
+        "tests": [
+          "新增知识管理 API/页面测试",
+          "test_learned_constraints.py",
+          "输入快照回溯测试"
+        ]
+      },
+      "rollback": "关闭编辑入口，保留只读/归档及已确认版本历史。",
+      "suggested_commit": "feat(knowledge-ui): govern activation and retirement of learned constraints"
+    },
+    {
+      "id": "AN-K04",
+      "title": "让 ADR 漂移发现进入真实审查证据",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G10"
+      ],
+      "depends_on": [
+        "AN-D01",
+        "AN-D02",
+        "AN-K01"
+      ],
+      "scope": [
+        "backend/app/knowledge/drift_detector.py",
+        "backend/app/ai/agents/review_diff.py",
+        "backend/app/ai/drafts/",
+        "backend/app/delivery/review_queries.py",
+        "frontend/src/features/delivery-review/"
+      ],
+      "design": "对完整变更快照和已版本化的适用 ADR 执行现有规则扫描，将证据引用加入审查；规则匹配是 advisory，不能声称完整语义架构图谱。需改 ADR 时生成修订草稿，通过同一批准的文档变更流程，不在后台自动合并。",
+      "acceptance": [
+        "真实提交引入受约束框架可在审阅台看到相关 ADR 版本与代码位置",
+        "删除/旧规则不继续误报",
+        "误报可记录理由，不自动升级为硬策略",
+        "接受修订也必须留下正式文档产物与审批"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "FE"
+        ],
+        "tests": [
+          "test_architecture_drift.py",
+          "实际 change_snapshot→review 聚合测试",
+          "审阅台漂移提醒测试"
+        ]
+      },
+      "rollback": "禁用自动提示即可；已采纳 ADR 继续作为显式规范，不自动回滚文档。",
+      "suggested_commit": "feat(knowledge): attach ADR drift evidence to delivery reviews"
+    },
+    {
+      "id": "AN-C01",
+      "title": "记录非流式模型调用的可归因用量",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G09"
+      ],
+      "depends_on": [
+        "AN-F04"
+      ],
+      "scope": [
+        "backend/app/ai/providers/base.py",
+        "backend/app/ai/providers/",
+        "backend/app/ai/usage.py",
+        "backend/app/ai/service.py",
+        "backend/app/models/ai_usage.py",
+        "backend/app/ai/pricing.py"
+      ],
+      "design": "在 Provider seam 增加带 metadata 的结果/观察回调，保留文本调用兼容；现有所有非流式调用经同一计量用例记录 call_id、work_item/run/job/attempt/draft、provider/model/prompt 版本、tokens、latency、价格版本。Decimal 计价，缓存计价仅依可信 provider 语义，无价格为 unpriced。计量持久写入独立于业务采纳事务，不随采纳失败回滚。",
+      "acceptance": [
+        "生产路径 Provider 响应后新 session 可见 usage",
+        "失败/超时记录状态但不伪造零 usage",
+        "同 call_id 并发记账不重复，异归因拒绝",
+        "旧调用无项目归因明确 unallocated 而非强挂项目",
+        "未知价格不作为免费",
+        "业务事务回滚后已发生的模型消费仍可查询"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_ai_usage.py",
+          "各 provider 测试覆盖真实响应形状的本地替身",
+          "新增 service→provider→ledger 集成测试"
+        ]
+      },
+      "rollback": "保留原文本 Interface；关闭费用展示而不清账本，缺数显示 unknown。",
+      "suggested_commit": "feat(ai-usage): record attributable non-streaming model calls"
+    },
+    {
+      "id": "AN-C02",
+      "title": "记录流式调用的最终或未知用量",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G09"
+      ],
+      "depends_on": [
+        "AN-C01"
+      ],
+      "scope": [
+        "backend/app/ai/providers/",
+        "backend/app/ai/usage.py",
+        "backend/app/ai/agents/runtime.py",
+        "backend/tests/test_openai_provider.py"
+      ],
+      "design": "将 streaming 最终 usage、缓存统计、截断和取消事件接到计量用例；不同 provider 无 usage 时保留 unavailable/estimated 明细，不把文本长度估算标为 measured。流式结果保持现有文本消费兼容。",
+      "acceptance": [
+        "流正常结束记账一次",
+        "网络中断/客户端取消不漏掉已报告用量",
+        "重连不重复入账，未返回 usage 明确未知",
+        "模型输出与费用元数据不会混入用户文本"
+      ],
+      "verification": {
+        "gates": [
+          "BE"
+        ],
+        "tests": [
+          "各 Provider streaming 固定协议片段测试",
+          "新增流中断、取消与重复 usage 回执测试"
+        ]
+      },
+      "rollback": "可禁用实时成本展示，保留最终/未知记录；不得显示零成本。",
+      "suggested_commit": "feat(ai-usage): account for streaming and interrupted responses"
+    },
+    {
+      "id": "AN-C03",
+      "title": "归集外部编码 Agent 的实际使用量",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G09"
+      ],
+      "depends_on": [
+        "AN-C01",
+        "AN-R07",
+        "AN-R09"
+      ],
+      "scope": [
+        "backend/app/code_agent/acp_client.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/ai/usage.py",
+        "deploy/sandbox/模型代理计量接口"
+      ],
+      "design": "从首款 ACP 明确 usage 事件或可信模型代理回执归集 coding run/attempt 费用；区分自报、代理实测和未知，不能同一请求既计 ACP 又计代理。未知 usage 的 Agent 用并发/时长/请求上限兜底，并显式不承诺精确费用硬限。",
+      "acceptance": [
+        "父业务 run 与子 coding run 费用汇总不重计",
+        "工具内模型调用能追溯至原 work item",
+        "无 usage 不显示为 0",
+        "无长期模型密钥进入容器或计量 payload"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "EXEC"
+        ],
+        "tests": [
+          "首款 ACP 协议替身与代理 usage 测试",
+          "实际 Agent 计量对账见 L01"
+        ]
+      },
+      "rollback": "关闭具体来源计量时置 unknown，保留代理/墙钟上限与人工告警。",
+      "suggested_commit": "feat(ai-usage): attribute external coding usage without double counting"
+    },
+    {
+      "id": "AN-C04",
+      "title": "在实际执行前预留预算并可靠熔断",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G09"
+      ],
+      "depends_on": [
+        "AN-C01",
+        "AN-C02",
+        "AN-C03",
+        "AN-R04",
+        "AN-R05",
+        "AN-I05"
+      ],
+      "scope": [
+        "backend/app/execution/circuit_breaker.py",
+        "backend/app/execution/retry.py",
+        "backend/app/ai/usage.py",
+        "backend/app/ai/agents/runtime.py",
+        "backend/app/models/execution_budget.py（新）",
+        "backend/alembic/versions/（新迁移）"
+      ],
+      "design": "任务与项目预算独立建模；模型/付费工具执行前原子预留上界、完成后结算，跨 attempt 累加。按 F04 关联查询而非 job_id 充 run_id。未知价格/费用无可证明上界时暂停或使用显式允许的其他硬限政策；预算耗尽状态先提交再返回拒绝，不因 HTTPException 回滚。",
+      "acceptance": [
+        "首次 attempt 中循环同样受限",
+        "并发预留总额不超可用预算",
+        "取消/异常不释放已真实消费，过期预留先对账",
+        "HTTP 返回 429 后新 session 仍见冻结及原因",
+        "重试不能换 run 绕过同一委托预算，追加预算需授权审计"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API",
+          "M",
+          "PG"
+        ],
+        "tests": [
+          "test_task_circuit_breaker.py",
+          "test_execution_budget.py",
+          "真实双事务预留/结算、API异常提交、未知 usage 测试"
+        ]
+      },
+      "rollback": "停新付费调用、保留人工接管；不能以关闭熔断恢复自动执行。",
+      "suggested_commit": "feat(budgets): reserve spend before calls and persist circuit breaks"
+    },
+    {
+      "id": "AN-C05",
+      "title": "以交付事实重新定义效能指标",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G09"
+      ],
+      "depends_on": [
+        "AN-D10",
+        "AN-F04",
+        "AN-D12"
+      ],
+      "scope": [
+        "backend/app/metrics/ai_efficiency.py",
+        "backend/app/metrics/flow_stages.py",
+        "backend/app/metrics/router.py",
+        "backend/tests/test_ai_efficiency_metrics.py"
+      ],
+      "design": "指标版本化：自主验收率=无人工实质重做的受管验收成功/已进入执行且结果已知任务，强制人工审批不扣分；首遍通过使用首次完整门禁结果，包含失败任务。通过 lineage 关联审批等待，时间区间求并集并截断观察窗口；unknown/pending/sample_size 分列。使用结构化介入事件与产物来源；缺少完整覆盖时自主性记 unknown，不能从未见人工记录推断没有人工重做。",
+      "acceptance": [
+        "改变事项标题/负责人不被当作代码重写",
+        "run 自报 completed 无验收回执不计成功",
+        "失败不从首遍分母消失",
+        "重叠审批等待不双计，比例不超过 1",
+        "零样本显示 unavailable/样本0，历史口径可区分",
+        "未覆盖人工编辑来源的样本记 unknown，不自动进入自主分子"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API"
+        ],
+        "tests": [
+          "test_ai_efficiency_metrics.py",
+          "test_flow_stages_metrics.py",
+          "真实主链数据驱动聚合测试"
+        ]
+      },
+      "rollback": "保留旧指标 version 字段供历史比较；默认展示明确已验证的新口径。",
+      "suggested_commit": "fix(metrics): calculate efficiency from accepted delivery outcomes"
+    },
+    {
+      "id": "AN-C06",
+      "title": "提供可核对的事项费用与结果聚合",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G09"
+      ],
+      "depends_on": [
+        "AN-C01",
+        "AN-C02",
+        "AN-C03",
+        "AN-C05"
+      ],
+      "scope": [
+        "backend/app/metrics/router.py",
+        "backend/app/metrics/ai_costs.py（新）",
+        "backend/app/metrics/schemas.py（新）",
+        "backend/app/ai/pricing.py"
+      ],
+      "design": "按 work item 汇总父子 run/attempt/draft 费用、token、失败成本和已测覆盖率；返回价格版本、币种、时间窗、分页与明细追溯。每成功任务成本分子包含窗口内失败开销，分母为明确验收样本；人工成本无采集时只提供待填数据，不能估算 ROI。",
+      "acceptance": [
+        "台账总额与明细/汇总可对平",
+        "未知成本不会被 sum 当0隐去",
+        "重试/子 Agent 不重计",
+        "跨项目请求被拒",
+        "没有成功样本时单位成本为 null"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "API"
+        ],
+        "tests": [
+          "新增 ai_costs 口径、分页、授权与明细对账测试"
+        ]
+      },
+      "rollback": "关闭新聚合，不改原始台账；保留历史价格版本。",
+      "suggested_commit": "feat(analytics): expose attributable task cost and evidence coverage"
+    },
+    {
+      "id": "AN-C07",
+      "title": "展示真实成本和人工介入口径",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G08",
+        "G09"
+      ],
+      "depends_on": [
+        "AN-C05",
+        "AN-C06"
+      ],
+      "scope": [
+        "frontend/src/pages/Metrics/AIEfficiencyDashboard.tsx",
+        "frontend/src/api/client.ts",
+        "frontend/src/__tests__/pages/AIEfficiencyDashboard.test.tsx"
+      ],
+      "design": "将“算力投入对照”的自主率替换为实际费用/分项/已测覆盖率与每成功任务成本；自主率/首遍显示样本和口径版本，支持跳到任务明细。缺少人工时间或对照基线时不显示投资回报率，不用 1-自主率推断人工重写。",
+      "acceptance": [
+        "费用来自新 API 且与明细一致",
+        "unknown、0、无样本有不同显示",
+        "窗口/项目快速切换不显示迟到的旧数据",
+        "失败/重试成本和人工接管可解释"
+      ],
+      "verification": {
+        "gates": [
+          "FE"
+        ],
+        "tests": [
+          "AIEfficiencyDashboard.test.tsx：未知费用、零样本、失败样本、窗口切换、明细导航"
+        ]
+      },
+      "rollback": "关闭费用卡片保留旧指标但标明口径，不能恢复虚构 ROI 文案。",
+      "suggested_commit": "feat(analytics-ui): show measured costs and qualified delivery metrics"
+    },
+    {
+      "id": "AN-V01",
+      "title": "通过产品入口运行可重复的交付链评测",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G11"
+      ],
+      "depends_on": [
+        "AN-I04",
+        "AN-I06",
+        "AN-D05",
+        "AN-D10",
+        "AN-R11"
+      ],
+      "scope": [
+        "backend/evals/runner.py（新）",
+        "backend/evals/datasets/",
+        "backend/tests/test_ai_native_e2e_lifecycle.py",
+        "backend/tests/test_delivery_evals.py",
+        "docs/verification/ai-native-lifecycle.md"
+      ],
+      "design": "保留函数沙盘为单元组合测试，新增 HTTP/MCP→数据库→独立 worker→受控 Git/provider→真实回执的链路；固定模型仅替代外部智能，不替代业务用例。每个数据集 expected/forbidden 真正执行 grader，输出 run IDs、输入/产物哈希、结果和成本状态。",
+      "acceptance": [
+        "移除任一关键生产接线会导致相应用例失败",
+        "不会直接 insert passed/approved/done 代替入口",
+        "失败/暂停/取消/未知均有期望结果",
+        "最终 done 必有 D10 回执，PR 必有 provider 对象"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG",
+          "EXEC"
+        ],
+        "tests": [
+          "新增 eval runner 入口测试",
+          "现有 simulation 保留并更名/注明范围",
+          "CI 上传可脱敏评测结果"
+        ]
+      },
+      "rollback": "可禁耗时 eval 作业，保留快速回归；不能以旧沙盘替代阶段通过。",
+      "suggested_commit": "test(evals): exercise delivery through production entrypoints"
+    },
+    {
+      "id": "AN-V02",
+      "title": "覆盖重启、恶意输入与副作用不确定窗口",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G01",
+        "G02",
+        "G04",
+        "G05",
+        "G06",
+        "G11"
+      ],
+      "depends_on": [
+        "AN-R06",
+        "AN-R09",
+        "AN-R10",
+        "AN-D03",
+        "AN-D05",
+        "AN-D06",
+        "AN-D10",
+        "AN-C04"
+      ],
+      "scope": [
+        "backend/tests/postgres/",
+        "backend/tests/execution_integration/（新）",
+        "backend/tests/test_outbound_http_boundaries.py",
+        ".github/workflows/ci.yml"
+      ],
+      "design": "建立入口级故障矩阵：领取后 kill、外部写后断连、批准后重启、双 worker、过期 head、错 repo webhook、取消与重试竞态、恶意仓库指令、跨项目 scope、预算耗尽。复用之前提交的局部测试，补真正跨进程路径，产物保留可诊断日志。",
+      "acceptance": [
+        "每个不确定窗口无重复 PR/正式记录",
+        "撤权/失租/预算阻断后无新副作用",
+        "忽略代理环境变量仍不能直连禁用目标",
+        "故障恢复无永远 running；未知状态可人工对账",
+        "所有 critical forbidden 断言零违例"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "PG",
+          "EXEC"
+        ],
+        "tests": [
+          "有界超时的进程/网络故障注入矩阵",
+          "CI 独立受控容器与 PostgreSQL job，失败上传脱敏轨迹"
+        ]
+      },
+      "rollback": "可将环境性失败标基础设施故障并阻断启用，不能改成 skip 后宣布阶段成功。",
+      "suggested_commit": "test(execution): verify recovery and governance across failure windows"
+    },
+    {
+      "id": "AN-V03",
+      "title": "验证浏览器中的委托与决策完整旅程",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G08",
+        "G11"
+      ],
+      "depends_on": [
+        "AN-F02",
+        "AN-F03",
+        "AN-R12",
+        "AN-I04",
+        "AN-D12",
+        "AN-V01"
+      ],
+      "scope": [
+        "frontend/e2e/ai-native-delivery.spec.ts（新）",
+        "frontend/playwright.config.ts",
+        ".github/workflows/ci.yml",
+        "backend/scripts/e2e_bootstrap.py"
+      ],
+      "design": "在隔离实际前后端/worker 栈，用固定模型与受控外部服务完成输入→澄清→执行→审阅→批准→真实回执展示→验收；准备失败、过期批准、断线恢复及取消场景。禁止浏览器测试直接改库替用户或 worker 完成关键动作。",
+      "acceptance": [
+        "用户不靠手工 API 补写审批/状态来完成旅程",
+        "刷新/断连/404/409/500 不展示假完成",
+        "显示同一事项、run、artifact、PR 与预算/用量引用，完整费用看板由 C07 另验",
+        "错误 trace 可用于重现"
+      ],
+      "verification": {
+        "gates": [
+          "FE",
+          "E2E"
+        ],
+        "tests": [
+          "npm run test:e2e -- e2e/ai-native-delivery.spec.ts",
+          "原 main-delivery-chain.spec.ts 兼容回归"
+        ]
+      },
+      "rollback": "可关闭新增入口，保留旧合法工作流；失败不得用 mock UI 消除。",
+      "suggested_commit": "test(e2e): cover supervised AI delivery and failure recovery"
+    },
+    {
+      "id": "AN-V04",
+      "title": "运行真实模型质量与成本基准",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G11"
+      ],
+      "depends_on": [
+        "AN-V01",
+        "AN-I07",
+        "AN-K01",
+        "AN-C06"
+      ],
+      "scope": [
+        "backend/evals/runner.py",
+        "backend/evals/datasets/",
+        "backend/evals/graders/（新）",
+        "docs/verification/eval-dataset.md"
+      ],
+      "design": "为 PO/QA/review/context 建立实际任务执行与 deterministic grader，主观项由人工校准；固定 model/prompt/tool/dataset 版本，保留每次 trial，不筛成功样例。脱敏真实任务与合成攻击分层，默认离线测试；真实模型基准需显式配置预算。",
+      "acceptance": [
+        "schema 正确但错误业务结果被判失败",
+        "每任务至少3次 trial 的候选基准报告包含所有结果（次数是本项目起点）",
+        "版本对比同时报告成功/禁止行为/延迟/费用/未知覆盖",
+        "模型可用性失败与业务质量失败分列"
+      ],
+      "verification": {
+        "gates": [
+          "BE",
+          "EVAL"
+        ],
+        "tests": [
+          "离线 grader 自检",
+          "配置许可后运行真实模型 trials，输出机器与人工可读报告；无凭据保持待跑"
+        ]
+      },
+      "rollback": "保留上个已验收模型/提示词配置；不删除差结果或复用旧结果冒充新版本。",
+      "suggested_commit": "feat(evals): compare versioned model behavior and task outcomes"
+    },
+    {
+      "id": "AN-V05",
+      "title": "验证部署升级、故障恢复与启用门槛",
+      "priority": "P0",
+      "status": "todo",
+      "gaps": [
+        "G01",
+        "G02",
+        "G11"
+      ],
+      "depends_on": [
+        "AN-R13",
+        "AN-D05",
+        "AN-D10",
+        "AN-C04",
+        "AN-V01",
+        "AN-V02"
+      ],
+      "scope": [
+        "docs/deployment.md",
+        "docs/verification/ai-native-operations.md（新）",
+        ".github/workflows/ci.yml",
+        "compose.yaml",
+        "backend/tests/postgres/test_migrations.py"
+      ],
+      "design": "在一次性旧 schema 数据副本升级，核对唯一 head 与 schema；跑要求的全量 CI、真实容器/PG 门禁、备份恢复、worker 重启和产物读取。运行凭据仍为测试专用。写明 feature flags、停止新派发/排空/回退步骤与每个能力的启用条件。",
+      "acceptance": [
+        "数据库与产物备份恢复后回执可核对",
+        "从旧部署升级不会自动重放已批准副作用",
+        "生产配置缺 worker/代理/卷时拒绝启用相关入口",
+        "完整 CI 与新增强隔离门禁有当前 SHA 结果"
+      ],
+      "verification": {
+        "gates": [
+          "DOC",
+          "FULL",
+          "M",
+          "PG",
+          "OPS",
+          "EXEC"
+        ],
+        "tests": [
+          "当前 README/.github 全量门禁",
+          "空库+历史数据升级与恢复演练",
+          "容器 sentinel/网络/取消验收"
+        ]
+      },
+      "rollback": "先关闭新派发，排空或受管取消；回退应用版本保留新表/卷，必要时前向修复。",
+      "suggested_commit": "test(ops): gate AI delivery on upgrade and recovery evidence"
+    },
+    {
+      "id": "AN-L01",
+      "title": "完成一条真实受控研发交付并记录限制",
+      "priority": "P1",
+      "status": "todo",
+      "gaps": [
+        "G06",
+        "G11"
+      ],
+      "depends_on": [
+        "AN-V03",
+        "AN-V05"
+      ],
+      "scope": [
+        "docs/verification/ai-native-live-pilot.md（新，验收后写入）"
+      ],
+      "design": "以测试仓库、实际模型和首款实际 Agent 运行有代表性的小缺陷/测试任务，经过真实人的范围确认与批准、真实 PR/checks/合并；若任务政策需发布，采集实际测试环境部署回执。至少演练一次失败恢复或同 PR 修正，记录所有 URL/ID/SHA/版本/费用。",
+      "acceptance": [
+        "可沿 work item→input→run→artifact→approval→PR→checks→验收回执完整追溯",
+        "没有手工改库/补成功状态",
+        "真实费用与模型账单或代理记录可对账，差额明示",
+        "缺任何外部条件记 waiting_external，不能以模拟代替"
+      ],
+      "verification": {
+        "gates": [
+          "LIVE"
+        ],
+        "tests": [
+          "按 V01 同一验收条件在真实环境执行",
+          "由实际试点负责人确认产物符合任务目标"
+        ]
+      },
+      "rollback": "试点入口可关闭；已产生 PR/部署保留真实状态，由授权人决定后续，不自动反向操作。",
+      "suggested_commit": "docs(acceptance): record a real supervised AI delivery pilot"
+    },
+    {
+      "id": "AN-L02",
+      "title": "用团队迭代数据验证实际价值",
+      "priority": "P2",
+      "status": "todo",
+      "gaps": [
+        "G09",
+        "G10",
+        "G11"
+      ],
+      "depends_on": [
+        "AN-L01",
+        "AN-R14",
+        "AN-D13",
+        "AN-K03",
+        "AN-K04",
+        "AN-C07",
+        "AN-V04"
+      ],
+      "scope": [
+        "docs/verification/ai-native-team-outcomes.md（新，观察后写入）"
+      ],
+      "design": "选同一团队/相近任务类型，记录至少一个完整迭代基线和两个试点迭代；记录全部纳入/排除条件、成功/失败/待定、人工编码/审阅/返工时间、周期、缺陷/回滚和每成功任务总成本。样本不足只报告观察，不作因果提效声明。",
+      "acceptance": [
+        "团队能独立使用主链，问题/接管原因有记录",
+        "指标可回溯原事实，与原始台账对平",
+        "自主率增长没有掩盖失败、缺陷或人工审阅负担",
+        "用预先登记的接受阈值决定扩大/保持/缩小自动范围，不按投入沉没成本决定"
+      ],
+      "verification": {
+        "gates": [
+          "LIVE"
+        ],
+        "tests": [
+          "试点前登记任务纳入规则和可接受质量/成本阈值",
+          "观察结束复核全部样本与异常，不挑案例"
+        ]
+      },
+      "rollback": "缩小自主范围或关闭自动修复，保留人工模式和历史数据。",
+      "suggested_commit": "docs(outcomes): report observed quality cost and human effort"
+    }
+  ]
+}

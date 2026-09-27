@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.types import GUID
-from app.models.base import BaseModelMixin
+from app.models.base import TimezoneAwareModelMixin
 
 if TYPE_CHECKING:
     from app.models.project import Project
@@ -29,7 +29,7 @@ class CapacityKind(str, enum.Enum):
     agent = "agent"
 
 
-class ExecutorCapacity(BaseModelMixin, Base):
+class ExecutorCapacity(TimezoneAwareModelMixin, Base):
     __tablename__ = "executor_capacities"
 
     project_id: Mapped[uuid.UUID] = mapped_column(

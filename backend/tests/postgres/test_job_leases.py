@@ -6,9 +6,11 @@ worker can never overwrite the new owner's result.
 """
 
 import uuid
+import asyncio
+from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.execution_job import (
@@ -22,6 +24,7 @@ from app.models.execution_job import (
 async def _enqueue(db: AsyncSession, count: int = 1) -> list[uuid.UUID]:
     from app.models.project import Project
     from app.models.user import User
+    from app.models.agent_run import AgentRun
 
     owner = User(
         username=f"jq-{uuid.uuid4().hex[:8]}",
@@ -38,8 +41,13 @@ async def _enqueue(db: AsyncSession, count: int = 1) -> list[uuid.UUID]:
     await db.flush()
     ids = []
     for index in range(count):
+        run = AgentRun(project_id=project.id, user_id=owner.id, goal=f"lease test {index}")
+        db.add(run)
+        await db.flush()
         job = ExecutionJob(
             project_id=project.id,
+            agent_run_id=run.id,
+            lineage_status="bound",
             action=ExecutionJobAction.agent_run.value,
             idempotency_key=f"intent-{uuid.uuid4().hex[:12]}",
             payload={"index": index},
@@ -54,6 +62,48 @@ async def _fetch_job(db: AsyncSession, job_id):
     from app.models.execution_job import ExecutionJob as EJ
 
     return await db.get(EJ, job_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("offset_hours", [-1, 1])
+async def test_worker_clock_skew_does_not_change_job_due_time_or_lease(pg_session, monkeypatch, offset_hours):
+    from app.execution import jobs
+
+    class SkewedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(hours=offset_hours)
+
+    await _enqueue(pg_session)
+    await pg_session.commit()
+    monkeypatch.setattr(jobs, "datetime", SkewedClock)
+    lease = await jobs.claim_due_job(pg_session, worker_id="skewed-worker")
+    assert lease is not None
+    await pg_session.commit()
+    database_now = await pg_session.scalar(select(func.clock_timestamp()))
+    assert 110 < (lease.lease_expires_at - database_now).total_seconds() <= 120
+    assert await jobs.claim_due_job(pg_session, worker_id="other-worker") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["heartbeat", "mark_running", "complete"])
+async def test_expired_lease_cannot_be_revived_or_write_an_outcome(pg_session, operation):
+    from app.execution import jobs
+
+    await _enqueue(pg_session)
+    await pg_session.commit()
+    lease = await jobs.claim_due_job(pg_session, worker_id="expired-worker", lease_seconds=-1)
+    await pg_session.commit()
+    if operation == "heartbeat":
+        assert not await jobs.heartbeat(pg_session, job_id=lease.id, lease_token=lease.lease_token,
+                                        worker_id="expired-worker")
+    else:
+        with pytest.raises(jobs.JobLeaseError):
+            if operation == "mark_running":
+                await jobs.mark_running(pg_session, job_id=lease.id, lease_token=lease.lease_token)
+            else:
+                await jobs.complete_job(pg_session, job_id=lease.id, lease_token=lease.lease_token,
+                                        worker_id="expired-worker", succeeded=True)
 
 
 @pytest.mark.asyncio
@@ -189,3 +239,32 @@ async def test_worker_concurrency_cap(pg_session, pg_session_factory):
     assert first is not None
     second = await claim_due_job(pg_session, worker_id="cap-worker", max_concurrent=1)
     assert second is None  # cap reached
+
+
+@pytest.mark.asyncio
+async def test_two_worker_pollers_execute_one_committed_claim(pg_session, pg_session_factory, monkeypatch):
+    from app.ai.agents.service import AgentService
+    from app.core.config import get_settings
+    from app.execution.worker import run_worker_poll_once
+    from app.models.project import Project
+    from app.models.user import User
+
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    monkeypatch.setattr(get_settings().ai, "stub_responses", True)
+    owner = User(username=f"poll-{uuid.uuid4().hex[:8]}", email=f"{uuid.uuid4().hex}@example.test")
+    pg_session.add(owner)
+    await pg_session.flush()
+    project = Project(name="poll", key=f"P{uuid.uuid4().hex[:8]}", owner_id=owner.id)
+    pg_session.add(project)
+    await pg_session.flush()
+    run = await AgentService(pg_session).start_run_background(user=owner, project_id=project.id, goal="offline worker probe", max_steps=1)
+    executed = await asyncio.gather(
+        run_worker_poll_once(pg_session_factory, "poll-a"),
+        run_worker_poll_once(pg_session_factory, "poll-b"),
+    )
+    assert sum(executed) == 1
+    async with pg_session_factory() as reader:
+        job = await reader.scalar(select(ExecutionJob).where(ExecutionJob.agent_run_id == run.id))
+        assert job.attempt_count == 1
+        assert len(job.attempts) == 1
+        assert job.attempts[0].finished_at is not None

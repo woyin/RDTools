@@ -11,7 +11,7 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.work_items.access import WorkItemPrincipal
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus
+from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintItemType
 from app.models.team import ProjectMember
 from app.models.user import User, UserKind
 from app.sprints.schemas import (
@@ -184,10 +184,10 @@ def project_sprint_item_response(item: SprintItem) -> SprintItemResponse:
         sprint_id=item.sprint_id,
         requirement_id=item.requirement_id,
         work_item_id=item.work_item_id,
-        item_type=item.item_type,
+        item_type=SprintItemType(item.item_type),
         title=title,
         description=description,
-        status=item.status,
+        status=SprintItemStatus(item.status),
         assignee_id=item.assignee_id,
         reviewer_id=item.reviewer_id,
         story_points=item.story_points,

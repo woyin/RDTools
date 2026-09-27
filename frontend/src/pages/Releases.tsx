@@ -27,19 +27,6 @@ interface ReleaseForm {
   risk_summary: string;
 }
 
-const mockProjects: Project[] = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
-const mockReleases: Release[] = [
-  {
-    id: 'release-1',
-    project_id: 'demo-project',
-    name: '内部试运行版本',
-    version: 'v0.1.0',
-    status: 'planning',
-    target_date: '2026-05-15',
-    risk_summary: '事项池和验证记录需要在发布前跑通。',
-  },
-];
-
 const statusLabels: Record<ReleaseStatus, string> = {
   planning: '规划中',
   in_progress: '准备中',
@@ -49,45 +36,85 @@ const statusLabels: Record<ReleaseStatus, string> = {
 };
 
 export default function Releases() {
-  const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState(mockProjects[0].id);
-  const [releases, setReleases] = useState<Release[]>(mockReleases);
-  const [workItems, setWorkItems] = useState<unknown[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [releases, setReleases] = useState<Release[]>([]);
+  const [workItems, setWorkItems] = useState<unknown[] | null>(null);
   const [form, setForm] = useState<ReleaseForm>({ name: '', version: '', target_date: '', risk_summary: '' });
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [projectError, setProjectError] = useState('');
+  const [listLoading, setListLoading] = useState(false);
+  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(null);
+  const listPending = !!selectedProjectId && (listLoading || loadedProjectId !== selectedProjectId);
+  const [listError, setListError] = useState('');
+  const [workItemsError, setWorkItemsError] = useState('');
+  const [projectReload, setProjectReload] = useState(0);
+  const [listReload, setListReload] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setProjectLoading(true);
+    setProjectError('');
     const loadProjects = async () => {
       try {
         const res = await projectsApi.list();
-        if (res.data?.length) {
-          setProjects(res.data);
-          setSelectedProjectId(res.data[0].id);
-        }
+        if (!active) return;
+        setProjects(res.data);
+        setSelectedProjectId(res.data[0]?.id ?? null);
       } catch {
-        setProjects(mockProjects);
+        if (active) setProjectError('项目加载失败，请重试');
+      } finally {
+        if (active) setProjectLoading(false);
       }
     };
-    loadProjects();
-  }, []);
+    void loadProjects();
+    return () => { active = false; };
+  }, [projectReload]);
 
   useEffect(() => {
     if (!selectedProjectId) return;
-    const load = async () => {
+    let active = true;
+    setListLoading(true);
+    setListError('');
+    setWorkItems(null);
+    setWorkItemsError('');
+    const loadReleases = async () => {
       try {
         const res = await releasesApi.list(selectedProjectId);
-        setReleases(res.data?.length ? res.data : []);
+        if (active) setReleases(res.data);
       } catch {
-        setReleases(mockReleases);
-      }
-      try {
-        const res = await workItemsApi.list({ project_id: selectedProjectId, status: 'done' });
-        setWorkItems(res.data || []);
-      } catch {
-        setWorkItems([]);
+        if (active) setListError('发布加载失败，请刷新重试');
+      } finally {
+        if (active) {
+          setLoadedProjectId(selectedProjectId);
+          setListLoading(false);
+        }
       }
     };
-    load();
-  }, [selectedProjectId]);
+    const loadWorkItems = async () => {
+      try {
+        const res = await workItemsApi.list({ project_id: selectedProjectId, status: 'done' });
+        if (active) setWorkItems(res.data);
+      } catch {
+        if (active) setWorkItemsError('完成事项加载失败，数量未知，请刷新重试');
+      }
+    };
+    void loadReleases();
+    void loadWorkItems();
+    return () => { active = false; };
+  }, [selectedProjectId, listReload]);
+
+  const changeProject = (projectId: string) => {
+    setLoadedProjectId(null);
+    setSelectedProjectId(projectId);
+    setReleases([]);
+    setWorkItems(null);
+    setListError('');
+    setWorkItemsError('');
+    setCreateError('');
+  };
 
   const stats = useMemo(() => ({
     total: releases.length,
@@ -97,7 +124,9 @@ export default function Releases() {
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selectedProjectId || !form.name || !form.version) return;
+    if (creating || listPending || projectLoading || projectError || !selectedProjectId || !form.name || !form.version) return;
+    setCreating(true);
+    setCreateError('');
     const payload = {
       project_id: selectedProjectId,
       name: form.name,
@@ -108,10 +137,12 @@ export default function Releases() {
     try {
       const res = await releasesApi.create(payload);
       setReleases((current) => [res.data, ...current]);
+      setForm({ name: '', version: '', target_date: '', risk_summary: '' });
     } catch {
-      setReleases((current) => [{ ...payload, id: `local-${Date.now()}`, status: 'planning' }, ...current]);
+      setCreateError('创建发布未确认，请保留内容并刷新核对后重试');
+    } finally {
+      setCreating(false);
     }
-    setForm({ name: '', version: '', target_date: '', risk_summary: '' });
   };
 
   return (
@@ -121,29 +152,47 @@ export default function Releases() {
           <h1 className="text-xl font-bold text-gray-800">发布</h1>
           <p className="mt-1 text-sm text-gray-500">把完成事项、验证状态、发布风险和发布说明串起来</p>
         </div>
+        <div className="flex items-center gap-2">
+        <button type="button" disabled={creating || projectLoading || listPending} onClick={() => {
+          setCreateError('');
+          if (projectError) setProjectReload((value) => value + 1);
+          else {
+            setListLoading(true);
+            setListReload((value) => value + 1);
+          }
+        }} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">刷新</button>
         <select
+          aria-label="项目"
+          disabled={creating || projectLoading}
           value={selectedProjectId || ''}
-          onChange={(event) => setSelectedProjectId(event.target.value)}
+          onChange={(event) => changeProject(event.target.value)}
           className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
         >
           {projects.map((project) => (
             <option key={project.id} value={project.id}>{project.name}</option>
           ))}
         </select>
+        </div>
       </div>
+
+      {(projectLoading || listPending) && <p role="status">加载中…</p>}
+      {projectError && <p role="alert" className="text-sm text-red-700">{projectError}</p>}
+      {listError && <p role="alert" className="text-sm text-red-700">{listError}{releases.length > 0 ? '（当前数据已过期）' : ''}</p>}
+      {workItemsError && <p role="alert" className="text-sm text-red-700">{workItemsError}</p>}
+      {!projectLoading && !projectError && projects.length === 0 && <p>暂无可用项目</p>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-gray-500"><Rocket className="h-4 w-4 text-indigo-500" />发布记录</div>
-          <p className="mt-3 text-2xl font-semibold text-gray-800">{stats.total}</p>
+          <p className="mt-3 text-2xl font-semibold text-gray-800">{selectedProjectId && !listPending && !listError ? stats.total : '—'}</p>
         </div>
         <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-gray-500"><ClipboardCheck className="h-4 w-4 text-emerald-500" />待发布</div>
-          <p className="mt-3 text-2xl font-semibold text-gray-800">{stats.ready}</p>
+          <p className="mt-3 text-2xl font-semibold text-gray-800">{selectedProjectId && !listPending && !listError ? stats.ready : '—'}</p>
         </div>
         <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-gray-500"><ShieldAlert className="h-4 w-4 text-amber-500" />可选完成事项</div>
-          <p className="mt-3 text-2xl font-semibold text-gray-800">{workItems.length}</p>
+          <p className="mt-3 text-2xl font-semibold text-gray-800">{workItems?.length ?? '—'}</p>
         </div>
       </div>
 
@@ -172,17 +221,19 @@ export default function Releases() {
           className="rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
           placeholder="风险摘要"
         />
-        <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+        <button disabled={creating || projectLoading || !!projectError || listPending || !selectedProjectId} className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
           <Plus className="h-4 w-4" />
-          新建
+          {creating ? '创建中…' : '新建'}
         </button>
       </form>
+      {createError && <p role="alert" className="text-sm text-red-700">{createError}</p>}
 
       <div className="rounded-lg border border-gray-100 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-5 py-4">
           <h2 className="font-semibold text-gray-800">发布列表</h2>
         </div>
         <div className="divide-y divide-gray-100">
+          {selectedProjectId && !projectLoading && !listPending && !listError && releases.length === 0 && <p className="px-5 py-4 text-sm text-gray-500">暂无发布记录</p>}
           {releases.map((release) => (
             <div key={release.id} className="grid grid-cols-1 gap-3 px-5 py-4 lg:grid-cols-[1fr_140px_140px_1fr]">
               <div>

@@ -135,6 +135,8 @@ class AgentRuntime:
         # R10: optional async (index, tool_name, arguments) hook persisting
         # the tool intent BEFORE execution; the service binds a DB-backed one.
         self.intent_recorder = None
+        # Application orchestration supplies a durable tool-effect boundary.
+        self.tool_executor: Any | None = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -299,11 +301,19 @@ class AgentRuntime:
             if self.intent_recorder is not None:
                 await self.intent_recorder(index, tool.name, step.arguments)
             try:
-                observation = await call_tool(tool, self.service, step.arguments)
+                if self.tool_executor is not None:
+                    observation = await self.tool_executor(index, tool, step.arguments)
+                else:
+                    observation = await call_tool(tool, self.service, step.arguments)
                 step.observation = observation
             except Exception as exc:  # noqa: BLE001
-                step.error = str(exc)
-                logger.warning("agent tool %s failed: %s", step.tool, exc)
+                from app.execution.jobs import JobLeaseError
+                from app.execution.checkpoints import CheckpointError
+                if isinstance(exc, (JobLeaseError, CheckpointError)):
+                    raise
+                from app.execution.redaction import redact_execution_text
+                step.error = redact_execution_text(str(exc))
+                logger.warning("agent tool %s failed (%s)", step.tool, type(exc).__name__)
 
             await self._record_step(steps, on_step, step)
             yield {"type": "step", "step": step}
@@ -377,7 +387,7 @@ class AgentRuntime:
             try:
                 return json.loads(match.group(0))
             except json.JSONDecodeError:
-                logger.debug("could not parse agent action: %s", raw[:200])
+                logger.debug("could not parse agent action")
         return {}
 
 

@@ -11,20 +11,25 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.types import GUID
-from app.models.base import BaseModelMixin
+from app.models.base import TimezoneAwareModelMixin
 
 if TYPE_CHECKING:
     from app.models.project import Project
     from app.models.user import User
 
 
-class AIUsageRecord(BaseModelMixin, Base):
+class AIUsageRecord(TimezoneAwareModelMixin, Base):
     __tablename__ = "ai_usage_records"
+    __table_args__ = (
+        ForeignKeyConstraint(["job_id", "project_id"], ["execution_jobs.id", "execution_jobs.project_id"], name="fk_usage_job_project"),
+        ForeignKeyConstraint(["attempt_id", "job_id"], ["execution_attempts.id", "execution_attempts.job_id"], name="fk_usage_attempt_job"),
+        CheckConstraint("attempt_id IS NULL OR job_id IS NOT NULL", name="ck_usage_attempt_requires_job"),
+    )
 
     call_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -38,6 +43,11 @@ class AIUsageRecord(BaseModelMixin, Base):
     task_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)  # intake, sdlc, schedule, test, agent
     subject_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    attempt_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     draft_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
 
     # Model and provider details

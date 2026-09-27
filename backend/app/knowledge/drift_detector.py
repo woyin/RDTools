@@ -31,6 +31,9 @@ class DriftRule:
     def matches(self, text: str) -> bool:
         return bool(self.pattern.search(text))
 
+    def excerpt_of(self, text: str) -> str:
+        return _excerpt_of(self, text)
+
 
 @dataclass(slots=True)
 class DriftWarning:
@@ -56,9 +59,6 @@ def _excerpt_of(self: DriftRule, text: str) -> str:
     start = max(text.rfind("\n", 0, match.start()) + 1, 0)
     end = text.find("\n", match.end())
     return text[start : end if end != -1 else len(text)].strip()[:200]
-
-
-DriftRule.excerpt_of = _excerpt_of  # type: ignore[method-assign]
 
 
 #: Framework/module adoptions that require an ADR decision before landing.

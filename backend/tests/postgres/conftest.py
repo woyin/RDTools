@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  # register all models on Base
@@ -75,6 +76,9 @@ async def pg_engine_empty():
     engine = create_async_engine(url, pool_pre_ping=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
+        # Alembic's own table is not part of application metadata. Keeping it
+        # would label a table-less database as already migrated.
+        await conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     yield engine
     await engine.dispose()
 

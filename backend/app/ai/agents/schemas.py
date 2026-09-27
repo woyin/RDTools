@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
 class AgentRunRequest(BaseModel):
+    operation_id: str | None = Field(None, min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9_.:-]+$", description="持久执行的稳定请求键；同键异输入返回 409")
+    execution_mode: Literal["auto", "durable"] = "auto"
     goal: str = Field(..., description="Agent 要完成的目标，例如：分析并拆解这条需求")
     project_id: uuid.UUID | None = Field(
         None, description="关联项目（可选，用于上下文与审计归属）"
@@ -37,6 +40,7 @@ class AgentRunResponse(BaseModel):
     project_id: uuid.UUID | None = None
     goal: str
     status: str
+    execution_mode: str = "legacy"
     answer: str | None = None
     step_count: int = 0
     approval_request_id: uuid.UUID | None = None

@@ -12,11 +12,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.types import GUID
-from app.models.base import BaseModelMixin
+from app.models.base import TimezoneAwareModelMixin
 from app.models.integration import Integration
 
 
-class DeliveryWebhookEvent(BaseModelMixin, Base):
+class DeliveryWebhookEvent(TimezoneAwareModelMixin, Base):
     __tablename__ = "delivery_webhook_events"
     __table_args__ = (
         UniqueConstraint("integration_id", "delivery_id", name="uq_delivery_webhook_events_id"),

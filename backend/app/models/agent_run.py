@@ -10,7 +10,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -28,6 +28,9 @@ class AgentRunStatus(str, enum.Enum):
 
 class AgentRun(BaseModelMixin, Base):
     __tablename__ = "agent_runs"
+    __table_args__ = (UniqueConstraint("id", "project_id", name="uq_agent_run_id_project"),)
+
+    execution_jobs = relationship("ExecutionJob", back_populates="agent_run", viewonly=True, lazy="raise")
 
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=True, index=True
@@ -36,6 +39,7 @@ class AgentRun(BaseModelMixin, Base):
         GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     goal: Mapped[str] = mapped_column(Text, nullable=False)
+    execution_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="legacy", server_default="legacy")
     context: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(50), default=AgentRunStatus.running.value, index=True
@@ -92,6 +96,12 @@ class AgentRun(BaseModelMixin, Base):
 
 class AgentRunStep(BaseModelMixin, Base):
     __tablename__ = "agent_run_steps"
+    __table_args__ = (
+        UniqueConstraint("run_id", "operation_id", name="uq_agent_step_operation"),
+        ForeignKeyConstraint(["attempt_id", "job_id"],
+                             ["execution_attempts.id", "execution_attempts.job_id"],
+                             name="fk_agent_step_attempt_job"),
+    )
 
     run_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("agent_runs.id", ondelete="CASCADE"), nullable=False, index=True
@@ -109,6 +119,15 @@ class AgentRunStep(BaseModelMixin, Base):
     # intent_recorded (tool not yet executed) | completed | failed |
     # needs_verification (external outcome unknown — must not replay).
     step_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Stable logical operation across attempts; NULL means legacy/unproven.
+    operation_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("execution_jobs.id"), nullable=True,
+    )
+    attempt_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    # A successful DB effect and this receipt commit in the same transaction.
+    effect_receipt: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     run = relationship("AgentRun", back_populates="steps")
 

@@ -90,25 +90,24 @@ asyncio.run(seed())
     child_env = dict(env)
     child_env["RDTOOLS_AI__STUB_RESPONSES"] = "true"
     child_env["RDTOOLS_APP__DEBUG"] = "false"
-    backend = subprocess.Popen(
-        [
-            sys.executable, "-m", "uvicorn", "app.main:app",
-            "--port", str(args.port),
-        ],
-        cwd=BACKEND_DIR, env=child_env,
-        stdout=open(state_dir / "backend.log", "w"),
-        stderr=subprocess.STDOUT,
-    )
-
     # 4. Persist the facts for Playwright fixtures/teardown.
     (state_dir / "e2e-state.json").write_text(json.dumps({
         "db_url": db_url,
         "port": args.port,
         "base_url": f"http://127.0.0.1:{args.port}",
-        "pid": backend.pid,
+        "pid": os.getpid(),
         "admin": {"username": "e2e-admin", "password": "e2e-password"},
     }, indent=2))
-    print(f"E2E backend on port {args.port}; state at {state_dir/'e2e-state.json'}")
+    print(f"E2E backend on port {args.port}; state at {state_dir/'e2e-state.json'}", flush=True)
+    # Playwright owns this process. Replacing it keeps the webServer alive and
+    # lets teardown stop the actual backend instead of leaving an orphan.
+    os.chdir(BACKEND_DIR)
+    with (state_dir / "backend.log").open("w") as log:
+        os.dup2(log.fileno(), 1)
+        os.dup2(log.fileno(), 2)
+    os.execvpe(sys.executable, [
+        sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(args.port),
+    ], child_env)
 
 
 if __name__ == "__main__":

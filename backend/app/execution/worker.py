@@ -19,6 +19,7 @@ import asyncio
 import uuid
 
 from app.core.observability.logging import get_logger
+from app.execution.jobs import DEFAULT_LEASE_SECONDS
 
 logger = get_logger("app.execution.worker")
 
@@ -28,12 +29,48 @@ POLL_INTERVAL_SECONDS = 1.0
 class AgentJobRunner:
     """Executes one claimed agent_run job in its own DB session."""
 
-    def __init__(self, session_factory):
+    def __init__(self, session_factory, *, lease_seconds: int = DEFAULT_LEASE_SECONDS):
         self._session_factory = session_factory
+        self._lease_seconds = lease_seconds
 
     async def execute(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
+        """Keep the lease alive independently of a model/tool transaction."""
+        if self._lease_seconds <= 0:
+            raise ValueError("worker lease_seconds must be positive")
+        execution = asyncio.create_task(self._execute_once(
+            job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        ))
+        renewal = asyncio.create_task(self._renew_lease(
+            job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        ))
+        try:
+            await asyncio.wait({execution, renewal}, return_when=asyncio.FIRST_COMPLETED)
+            if execution.done():
+                await execution
+            else:
+                # A renewal error or lost lease is fail-closed. Cancelling
+                # the execution unwinds its session and rolls back its work.
+                await renewal
+        finally:
+            execution.cancel()
+            renewal.cancel()
+            await asyncio.gather(execution, renewal, return_exceptions=True)
+
+    async def _renew_lease(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
+        from app.execution.jobs import JobLeaseError, heartbeat
+
+        while True:
+            await asyncio.sleep(self._lease_seconds / 3)
+            async with self._session_factory() as db:
+                renewed = await heartbeat(db, job_id=job_id, lease_token=lease_token,
+                                          worker_id=worker_id, extend_seconds=self._lease_seconds)
+                if not renewed:
+                    raise JobLeaseError(job_id, "lease lost during execution")
+                await db.commit()
+
+    async def _execute_once(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
         from app.execution import jobs as job_ops
-        from app.models.execution_job import ExecutionJob
+        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
 
         async with self._session_factory() as db:
             job = await db.get(ExecutionJob, job_id)
@@ -48,42 +85,50 @@ class AgentJobRunner:
                 await db.commit()
                 return
 
-            payload = job.payload or {}
-            goal = payload.get("goal", "")
-            project_id = payload.get("project_id")
-            context = payload.get("context")
-            max_steps = payload.get("max_steps", 8)
-            user_id = payload.get("user_id")
-
-            user = await db.get(__import__("app.models.user", fromlist=["User"]).User, uuid.UUID(user_id)) if user_id else None
-            if user is None:
-                await job_ops.complete_job(
-                    db, job_id=job_id, lease_token=lease_token,
-                    worker_id=worker_id, succeeded=False,
-                    error_code="initiator_missing", error_detail="发起人不存在",
-                )
-                await db.commit()
-                return
-
+            from app.ai.agents.errors import AgentError
             from app.ai.agents.service import AgentService
+            from app.models.user import User
 
-            service = AgentService(db)
             try:
                 await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
                 await db.commit()
-
-                # Drive the existing run row (created at enqueue time).
-                await service._drive_existing_run(
-                    run_id=uuid.UUID(payload["run_id"]),
-                    user=user,
-                    goal=goal,
-                    project_id=uuid.UUID(project_id) if project_id else None,
-                    context=context,
-                    max_steps=max_steps,
-                )
-                # Drive may raise ApprovalRequired internally — that pauses
-                # the run, it is not a job failure.
+                payload = job.payload or {}
+                kind = payload.get("kind", "agent_run")
+                if job.action != "agent_run" or job.agent_run_id is None:
+                    raise AgentError("unsupported_job_action", "任务类型或运行关联无效。")
+                if kind not in {"agent_run", "approval_resume"}:
+                    raise AgentError("unsupported_job_kind", "任务种类尚未支持。")
+                try:
+                    user_id = uuid.UUID(payload["user_id"])
+                    approval_id = uuid.UUID(payload["approval_id"]) if kind == "approval_resume" else None
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise AgentError("invalid_job_payload", "任务的身份或审批引用无效。") from exc
+                user = await db.get(User, user_id)
+                if user is None or not user.is_active:
+                    raise AgentError("initiator_missing", "发起人不存在或已被禁用。")
+                if kind == "approval_resume":
+                    from app.approvals.resume import resume_agent_run
+                    assert approval_id is not None
+                    run = await resume_agent_run(
+                        run_id=job.agent_run_id,
+                        approval_id=approval_id,
+                        user_id=user.id, session=db,
+                        lease=job_ops.JobLease(job_id, lease_token, worker_id),
+                    )
+                else:  # the validated agent_run kind
+                    run = await AgentService(db)._drive_existing_run(
+                        run_id=job.agent_run_id, user=user, goal=payload.get("goal", ""),
+                        project_id=job.project_id, context=payload.get("context"),
+                        max_steps=payload.get("max_steps", 8),
+                        lease=job_ops.JobLease(job_id, lease_token, worker_id),
+                    )
+            except job_ops.JobLeaseError:
+                await db.rollback()
+                raise
             except Exception as exc:  # noqa: BLE001
+                # A failed flush invalidates the transaction. Record the job
+                # failure only after discarding that transaction.
+                await db.rollback()
                 cancelled = False
                 async with self._session_factory() as check_db:
                     fresh = await check_db.get(ExecutionJob, job_id)
@@ -91,58 +136,120 @@ class AgentJobRunner:
                 await job_ops.complete_job(
                     db, job_id=job_id, lease_token=lease_token,
                     worker_id=worker_id, succeeded=False,
-                    error_code="cancelled" if cancelled else "execution_error",
+                    error_code="cancelled" if cancelled else getattr(exc, "code", "execution_error"),
                     error_detail=str(exc)[:2000],
                 )
                 await db.commit()
                 return
 
+            error_code = error_detail = None
+            if run is not None and run.status == "completed":
+                outcome = ExecutionJobStatus.succeeded
+            elif run is not None and run.status == "awaiting_approval":
+                outcome = ExecutionJobStatus.awaiting_approval
+            else:
+                outcome = ExecutionJobStatus.failed
+                error_code = (run.error_code if run is not None else None) or "run_failed"
+                error_detail = run.answer if run is not None else "运行记录不存在"
             await job_ops.complete_job(
                 db, job_id=job_id, lease_token=lease_token,
-                worker_id=worker_id, succeeded=True,
+                worker_id=worker_id, outcome=outcome,
+                error_code=error_code, error_detail=error_detail,
             )
             await db.commit()
 
 
-async def run_worker_poll_once(session_factory, worker_id: str) -> int:
+async def run_worker_poll_once(
+    session_factory, worker_id: str, *, lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    stop_event: asyncio.Event | None = None,
+) -> int:
     """Claim and execute up to the concurrency cap; returns jobs executed."""
     from app.execution import jobs as job_ops
 
     executed = 0
-    while True:
+    while stop_event is None or not stop_event.is_set():
         async with session_factory() as db:
-            job = await job_ops.claim_due_job(db, worker_id=worker_id)
+            job = await job_ops.claim_due_job(db, worker_id=worker_id, lease_seconds=lease_seconds)
             if job is None:
                 break
             job_id, token = job.id, job.lease_token
-        await AgentJobRunner(session_factory).execute(
+            if token is None:
+                raise RuntimeError("claimed job has no lease token")
+            # The runner opens a different session. Hand off only a durable
+            # lease; closing this session without commit would roll it back.
+            await db.commit()
+        await AgentJobRunner(session_factory, lease_seconds=lease_seconds).execute(
             job_id=job_id, lease_token=token, worker_id=worker_id,
         )
         executed += 1
     return executed
 
 
-async def worker_loop(session_factory, worker_id: str) -> None:
-    """Long-running claim loop."""
+async def worker_loop(
+    session_factory, worker_id: str, *, stop_event: asyncio.Event | None = None,
+    drain_timeout_seconds: float = 30,
+) -> None:
+    """Stop new claims on shutdown and bound the current execution's drain."""
+    stop = stop_event if stop_event is not None else asyncio.Event()
     logger.info("execution worker started: %s", worker_id)
-    while True:
+    while not stop.is_set():
+        polling = asyncio.create_task(run_worker_poll_once(session_factory, worker_id, stop_event=stop))
+        shutdown = asyncio.create_task(stop.wait())
+        delay = 0
         try:
-            executed = await run_worker_poll_once(session_factory, worker_id)
+            await asyncio.wait({polling, shutdown}, return_when=asyncio.FIRST_COMPLETED)
+            if stop.is_set():
+                try:
+                    await asyncio.wait_for(polling, timeout=drain_timeout_seconds)
+                except TimeoutError:
+                    logger.warning("worker drain deadline reached; unfinished leases remain recoverable")
+                return
+            executed = await polling
             if executed == 0:
-                await asyncio.sleep(POLL_INTERVAL_SECONDS)
+                delay = POLL_INTERVAL_SECONDS
         except Exception:  # noqa: BLE001
             logger.exception("worker poll failed; backing off")
-            await asyncio.sleep(5.0)
+            delay = 5.0
+        finally:
+            polling.cancel()
+            shutdown.cancel()
+            await asyncio.gather(polling, shutdown, return_exceptions=True)
+        if delay:
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=delay)
+            except TimeoutError:
+                pass
 
 
 def main() -> None:
     """Entry point: python -m app.execution.worker"""
-    import asyncio
+    import argparse
+    import signal
 
-    from app.core.database import async_session
+    from app.core.database import async_session, engine
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--drain-timeout", type=float, default=30,
+                        help="seconds to finish an in-flight job after SIGTERM/SIGINT")
+    args = parser.parse_args()
+    if args.drain_timeout < 0:
+        parser.error("--drain-timeout must be nonnegative")
     worker_id = f"worker-{uuid.uuid4().hex[:8]}"
-    asyncio.run(worker_loop(async_session, worker_id))
+
+    async def serve() -> None:
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, stop.set)
+        try:
+            await worker_loop(async_session, worker_id, stop_event=stop,
+                              drain_timeout_seconds=args.drain_timeout)
+        finally:
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                loop.remove_signal_handler(sig)
+            await engine.dispose()
+
+    asyncio.run(serve())
 
 
 if __name__ == "__main__":

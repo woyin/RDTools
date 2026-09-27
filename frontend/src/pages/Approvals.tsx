@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Bot, CheckCircle2, Clock3, FileCheck2, Plus, ShieldCheck, X, XCircle, type LucideIcon } from 'lucide-react';
 import { approvalsApi, projectsApi } from '../api/client';
+import { useSearchParams } from 'react-router-dom';
 
 type Finding = { severity?: string; action?: string; file?: string; line?: number; description?: string };
 
@@ -162,31 +163,6 @@ function AgentPayloadPanel({ payload }: { payload: unknown }) {
   );
 }
 
-const mockProjects: Project[] = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
-
-const mockApprovals: Approval[] = [
-  {
-    id: 'approval-1',
-    project_id: 'demo-project',
-    entity_type: 'release',
-    title: 'v1.0.0 发布上线审批',
-    description: '发布需求、Issue、测试执行与发布说明主流程。',
-    status: 'pending',
-    decision_notes: '',
-    ai_review: '',
-  },
-  {
-    id: 'approval-2',
-    project_id: 'demo-project',
-    entity_type: 'test_run',
-    title: 'v1.0 回归测试通过确认',
-    description: '确认失败用例清零后进入发布。',
-    status: 'approved',
-    decision_notes: '测试门禁通过。',
-    ai_review: '',
-  },
-];
-
 type StatusMeta = { label: string; icon: LucideIcon; className: string };
 const statusMeta: Record<string, StatusMeta> = {
   pending: { label: '待审批', icon: Clock3, className: 'bg-amber-100 text-amber-700 border-amber-200' },
@@ -206,13 +182,34 @@ const entityLabels: Record<string, string> = {
 
 type ApprovalForm = { entity_type: string; title: string; description: string };
 
+function failureMessage(error: unknown, fallback: string): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detail === 'string' ? `${fallback}：${detail}` : fallback;
+}
+
 export default function Approvals() {
-  const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(mockProjects[0].id);
-  const [approvals, setApprovals] = useState<Approval[]>(mockApprovals);
-  const [selectedApprovalId, setSelectedApprovalId] = useState<string | null>(mockApprovals[0].id);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get('approval_id');
+  const [linkedApproval, setLinkedApproval] = useState<Approval | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [selectedApprovalId, setSelectedApprovalId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [deciding, setDeciding] = useState(false);
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [listLoading, setListLoading] = useState(false);
+  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(null);
+  const listPending = !!selectedProjectId && (listLoading || loadedProjectId !== selectedProjectId);
+  const [projectError, setProjectError] = useState('');
+  const [listError, setListError] = useState('');
+  const [projectReload, setProjectReload] = useState(0);
+  const [listReload, setListReload] = useState(0);
+  const busy = creating || deciding || reviewing;
+
   const [form, setForm] = useState<ApprovalForm>({
     entity_type: 'release',
     title: '',
@@ -220,41 +217,84 @@ export default function Approvals() {
   });
 
   useEffect(() => {
-    const loadProjects = async () => {
+    let active = true;
+    setProjectLoading(true);
+    setProjectError('');
+    setLinkedApproval(null);
+    if (linkedId) {
+      setLoadedProjectId(null);
+      setApprovals([]);
+      setSelectedApprovalId(null);
+      setSelectedProjectId(null);
+    }
+    const load = async () => {
       try {
         const res = await projectsApi.list();
-        if (res.data?.length) {
-          setProjects(res.data);
-          setSelectedProjectId((current) => current || res.data[0].id);
+        const linked = linkedId ? (await approvalsApi.get(linkedId)).data as Approval : null;
+        if (!active) return;
+        setProjects(res.data || []);
+        if (linked) {
+          setLinkedApproval(linked);
+          setSelectedProjectId(linked.project_id);
+          setApprovals([linked]);
+          setSelectedApprovalId(linked.id);
+        } else {
+          setSelectedProjectId((current) => res.data?.some((p: Project) => p.id === current)
+            ? current : res.data?.[0]?.id ?? null);
         }
-      } catch {
-        setProjects(mockProjects);
+      } catch (error) {
+        if (active) setProjectError(failureMessage(error, linkedId ? '关联审批加载失败，请重试' : '项目加载失败，请重试'));
+      } finally {
+        if (active) setProjectLoading(false);
       }
     };
-    loadProjects();
-  }, []);
+    void load();
+    return () => { active = false; };
+  }, [projectReload, linkedId]);
 
   useEffect(() => {
     if (!selectedProjectId) return;
-
-    const loadApprovals = async () => {
+    let active = true;
+    setListLoading(true);
+    setListError('');
+    const load = async () => {
       try {
         const res = await approvalsApi.list({ project_id: selectedProjectId });
-        if (res.data?.length) {
-          setApprovals(res.data);
-          setSelectedApprovalId(res.data[0].id);
-        } else {
-          setApprovals([]);
-          setSelectedApprovalId(null);
+        const linked = linkedApproval ? (await approvalsApi.get(linkedApproval.id)).data as Approval : null;
+        if (!active) return;
+        const rows: Approval[] = res.data || [];
+        const items = linked && linked.project_id === selectedProjectId
+          ? [linked, ...rows.filter((a) => a.id !== linked.id)] : rows;
+        setApprovals(items);
+        setSelectedApprovalId((current) => items.some((a) => a.id === current)
+          ? current : items[0]?.id ?? null);
+      } catch (error) {
+        if (active) setListError(failureMessage(error, '审批加载失败，请刷新重试'));
+      } finally {
+        if (active) {
+          setLoadedProjectId(selectedProjectId);
+          setListLoading(false);
         }
-      } catch {
-        const filtered = mockApprovals.filter((approval) => String(approval.project_id) === String(selectedProjectId));
-        setApprovals(filtered.length ? filtered : mockApprovals);
-        setSelectedApprovalId((filtered[0] || mockApprovals[0]).id);
       }
     };
-    loadApprovals();
-  }, [selectedProjectId]);
+    void load();
+    return () => { active = false; };
+  }, [selectedProjectId, listReload, linkedApproval]);
+
+  const changeProject = (id: string) => {
+    setLoadedProjectId(null);
+    if (linkedId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('approval_id');
+      setSearchParams(next, { replace: true });
+    }
+    setLinkedApproval(null);
+    setApprovals([]);
+    setSelectedApprovalId(null);
+    setActionError('');
+    setListError('');
+    setSelectedProjectId(id);
+  };
 
   const selectedApproval = useMemo(
     () => approvals.find((approval) => approval.id === selectedApprovalId) || approvals[0],
@@ -271,44 +311,44 @@ export default function Approvals() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || projectLoading || listPending || projectError || !selectedProjectId) return;
+    setCreating(true);
+    setActionError('');
     const payload = { ...form, project_id: selectedProjectId };
     try {
       const res = await approvalsApi.create(payload);
-      setApprovals([res.data, ...approvals]);
+      setApprovals((current) => [res.data, ...current]);
       setSelectedApprovalId(res.data.id);
-    } catch {
-      const created: Approval = {
-        ...payload,
-        id: `approval-${Date.now()}`,
-        status: 'pending',
-        decision_notes: '',
-        ai_review: '',
-      };
-      setApprovals([created, ...approvals]);
-      setSelectedApprovalId(created.id);
+      setShowModal(false);
+      setForm({ entity_type: 'release', title: '', description: '' });
+    } catch (error) {
+      setActionError(failureMessage(error, '创建审批未确认，请保留内容并刷新核对后重试'));
+    } finally {
+      setCreating(false);
     }
-    setShowModal(false);
-    setForm({ entity_type: 'release', title: '', description: '' });
   };
 
   const decideLocal = async (status: string) => {
-    if (!selectedApproval) return;
+    if (!selectedApproval || busy || listPending || listError) return;
+    setDeciding(true);
+    setActionError('');
     const decision_notes = status === 'approved' ? '审批通过。' : '审批拒绝，需要补充材料。';
     try {
       const res = await approvalsApi.decide(selectedApproval.id, { status, decision_notes });
       setApprovals((current) => current.map((approval) => (
         approval.id === selectedApproval.id ? res.data : approval
       )));
-    } catch {
-      setApprovals((current) => current.map((approval) => (
-        approval.id === selectedApproval.id ? { ...approval, status, decision_notes } : approval
-      )));
+    } catch (error) {
+      setActionError(failureMessage(error, '审批决定未确认，请刷新后重试'));
+    } finally {
+      setDeciding(false);
     }
   };
 
   const handleAIReview = async () => {
-    if (!selectedApproval) return;
+    if (!selectedApproval || busy || listPending || listError) return;
     setReviewing(true);
+    setActionError('');
     try {
       const res = await approvalsApi.aiReview(selectedApproval.id, {
         include_risks: true,
@@ -318,11 +358,8 @@ export default function Approvals() {
       setApprovals((current) => current.map((approval) => (
         approval.id === selectedApproval.id ? { ...approval, ai_review } : approval
       )));
-    } catch {
-      const ai_review = `建议审批人重点确认：\n- ${entityLabels[selectedApproval.entity_type] || selectedApproval.entity_type} 范围是否清晰\n- 关联测试和风险是否完成闭环\n- 回滚、责任人和时间窗口是否明确\n\n当前建议：材料满足基础审查条件，但发布前仍需确认阻塞项清零。`;
-      setApprovals((current) => current.map((approval) => (
-        approval.id === selectedApproval.id ? { ...approval, ai_review } : approval
-      )));
+    } catch (error) {
+      setActionError(failureMessage(error, 'AI 审查失败，请重试'));
     } finally {
       setReviewing(false);
     }
@@ -330,6 +367,7 @@ export default function Approvals() {
 
   return (
     <div className="space-y-6">
+      {actionError && !showModal && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-gray-800">审批中心</h1>
@@ -338,15 +376,26 @@ export default function Approvals() {
         <div className="flex items-center gap-3">
           <select
             value={selectedProjectId || ''}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
+            aria-label="项目"
+            disabled={busy || projectLoading}
+            onChange={(e) => changeProject(e.target.value)}
             className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
           >
             {projects.map((project) => (
               <option key={project.id} value={project.id}>{project.name}</option>
             ))}
           </select>
+          <button type="button" disabled={busy || projectLoading || listPending} onClick={() => {
+            setActionError('');
+            if (projectError || (linkedApproval && !selectedProjectId)) setProjectReload((v) => v + 1);
+            else {
+              setListLoading(true);
+              setListReload((v) => v + 1);
+            }
+          }} className="rounded-lg border px-3 py-2 text-sm">刷新</button>
           <button
-            onClick={() => setShowModal(true)}
+            disabled={!selectedProjectId || busy || projectLoading || listPending || !!projectError}
+            onClick={() => { setActionError(''); setShowModal(true); }}
             className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
           >
             <Plus className="w-4 h-4" />
@@ -354,6 +403,12 @@ export default function Approvals() {
           </button>
         </div>
       </div>
+
+      {(projectLoading || listPending) && <p role="status">加载中…</p>}
+      {projectError && <p role="alert">{projectError}</p>}
+      {listError && <p role="alert">{approvals.length > 0 ? '数据已过期，' : ''}{listError}</p>}
+      {!projectLoading && !projectError && projects.length === 0 && <p>暂无可用项目</p>}
+      {!projectLoading && !listPending && !listError && selectedProjectId && approvals.length === 0 && <p>暂无审批</p>}
 
       <div className="grid grid-cols-4 gap-4">
         {Object.entries(statusMeta).map(([status, meta]) => {
@@ -364,7 +419,7 @@ export default function Approvals() {
                 <Icon className="w-4 h-4" />
                 {meta.label}
               </div>
-              <div className="mt-3 text-2xl font-bold text-gray-800">{counts[status] || 0}</div>
+              <div className="mt-3 text-2xl font-bold text-gray-800">{listPending || (listError && !approvals.length) || !selectedProjectId ? '—' : counts[status] || 0}</div>
             </div>
           );
         })}
@@ -378,7 +433,8 @@ export default function Approvals() {
             return (
               <button
                 key={approval.id}
-                onClick={() => setSelectedApprovalId(approval.id)}
+                disabled={busy}
+                onClick={() => { setActionError(''); setSelectedApprovalId(approval.id); }}
                 className={`w-full text-left bg-white rounded-lg border p-4 shadow-sm hover:shadow-md transition-all ${
                   isActive ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-gray-100'
                 }`}
@@ -397,7 +453,7 @@ export default function Approvals() {
           })}
         </div>
 
-        <ApprovalDetail selectedApproval={selectedApproval} onDecide={decideLocal} onAIReview={handleAIReview} reviewing={reviewing} />
+        <ApprovalDetail selectedApproval={selectedApproval} onDecide={decideLocal} onAIReview={handleAIReview} reviewing={reviewing} disabled={busy || projectLoading || listPending || Boolean(projectError || listError)} />
       </div>
 
       {showModal && (
@@ -405,8 +461,9 @@ export default function Approvals() {
           <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 p-6">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-semibold text-gray-800">发起审批</h3>
-              <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+              <button disabled={creating} aria-label="关闭审批表单" onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
             </div>
+            {actionError && <p role="alert" className="mb-3 text-sm text-red-700">{actionError}</p>}
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">审批类型</label>
@@ -423,8 +480,8 @@ export default function Approvals() {
                 <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm resize-none" />
               </div>
               <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
-                <button type="submit" className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">提交</button>
+                <button type="button" disabled={creating} onClick={() => setShowModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg">取消</button>
+                <button type="submit" disabled={creating} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">{creating ? '提交中…' : '提交'}</button>
               </div>
             </form>
           </div>
@@ -442,11 +499,12 @@ function ApprovalStatusBadge({ status }: { status: string }) {
   );
 }
 
-function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing }: {
+function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, disabled }: {
   selectedApproval: Approval | undefined;
   onDecide: (status: string) => void;
   onAIReview: () => void;
   reviewing: boolean;
+  disabled: boolean;
 }) {
   if (!selectedApproval) {
     return (
@@ -485,15 +543,15 @@ function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing }: {
         <AgentPayloadPanel payload={selectedApproval.payload} />
 
         <div className="flex gap-3">
-          <button onClick={() => onDecide('approved')} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">
+          <button disabled={disabled || selectedApproval.status !== 'pending'} onClick={() => onDecide('approved')} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">
             <CheckCircle2 className="w-4 h-4" />
             通过
           </button>
-          <button onClick={() => onDecide('rejected')} className="flex items-center gap-2 px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700">
+          <button disabled={disabled || selectedApproval.status !== 'pending'} onClick={() => onDecide('rejected')} className="flex items-center gap-2 px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700">
             <XCircle className="w-4 h-4" />
             拒绝
           </button>
-          <button onClick={onAIReview} disabled={reviewing} className="ml-auto flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60">
+          <button onClick={onAIReview} disabled={disabled} className="ml-auto flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60">
             <Bot className="w-4 h-4" />
             {reviewing ? '审查中...' : 'AI 审查'}
           </button>

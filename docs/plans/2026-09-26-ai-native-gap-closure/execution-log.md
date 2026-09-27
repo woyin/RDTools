@@ -1,0 +1,118 @@
+# 实施记录
+
+基线：`672c3298acea06fe694f9639e7b280101ac3f717`。实施日期：2026-09-26。
+用户已授权根据本计划开发。以下是工作区实现与实际验证记录；目前没有创建 Git 提交，`commit_sha` 为 null。原分析报告是基线快照，不随实现改写历史结论。
+
+## M0：纠正事实与规约版本
+
+| 任务 | 当前状态 | 已交付行为 | 验证与边界 |
+|---|---|---|---|
+| AN-F01 | verified | 校正生命周期沙盘、21–35 轮证据及架构能力说明，保留历史 SHA/日期 | 文档链接与任务状态检查；未声称真实发布 |
+| AN-F02 | verified | 审批读写失败不造记录或结论；保留表单；显示过期数据；按 approval_id 深链接读取目标；加载期间禁止可能被旧响应覆盖的创建 | Approvals.test.tsx：15 passed；网络/403/409/500、恢复、深链接与迟到读取 |
+| AN-F03 | verified | 发布页移除演示兜底；失败保留输入；未知数量不报零；重复提交防护；项目切换丢弃旧响应 | Releases.test.tsx：6 passed；成功记录刷新后保留 |
+| AN-I01 | verified | 规则内容摘要与递增版本；严格断言载荷；实质变更清除当前验证；历史 passed 改为 legacy_unverified；未实现自动验证明确 unsupported，布尔值不能授予自动通过 | 规约及迁移检查 23 passed；含空库、历史记录升级、Alembic check；人工授权入口和实际自动验证回执分别由 I02/I06 实现 |
+
+内容摘要 v1：仅修剪 Given/When/Then 两端空白，保留内部空白；JSON 对象键排序，数组顺序与字符串内容保持；包含 assertion_type、经严格 schema 补全默认值的 payload 和 verification_method。稳定 rule_id 不变，摘要变化才增加 rule_version。旧记录的原 payload 和验证时间保留供历史查看；无摘要的旧规则需重新校验后才能验证。
+
+自动断言载荷契约：unit_test 使用可信项目配置的 `check_id` 和非空 `test_ids`；api_contract 使用 HTTP `method`、相对 `path`、整数 `expected` 状态码；regex_output 使用合法 `pattern`；manual_observation 可附 `instructions`。载荷未知字段或错误类型被拒绝；缺载荷可保存为待完善规则，但不能自动验证。当前尚无可信执行回执 Adapter，全部自动类型均报告不可用。
+
+### 本次实际检查
+
+- 前端目标测试：20 passed；随后新增加载竞态测试，审批目标测试为 15 passed。此前同一实现的全量前端测试为 126 passed，新增测试未包含在该全量数字中。
+- 前端 typecheck、build、lint 通过。lint 曾与 Playwright 清理产物目录发生扫描竞态，现已排除生成的测试产物目录并重跑通过。
+- 后端全量：`uv run --frozen --extra dev python -m pytest -q`，2579 passed、17 skipped，197.67 秒。17 个 PostgreSQL 测试未提供 URL 时被跳过，不计作 PG 通过。
+- 后端规约/PO/QA/沙盘/MCP 消费方：39 passed；新增摘要稳定性测试后，规约及迁移目标集合 23 passed。
+- 编译与 Ruff 通过；修改的规约模块 Pyright 0 errors。全仓库 Pyright 的原有问题修正后为 0 errors、0 warnings。
+- 全量运行期间的其他模块门禁修正另以定向测试复核，不把先前导入的旧模块测试当作新代码证据。
+- 浏览器 E2E：2 passed（12.7 秒），覆盖登录与人工研发主链，使用固定 AI 响应。463 个本地链接/锚点、56 项任务图及 Markdown/JSON 状态检查通过。另行运行的 PostgreSQL 套件为 17 passed；F04 推进时发现迁移 fixture 残留版本表，修正后结果另记，不把旧迁移测试通过视作完整空库证据。没有 LIVE 验收。
+
+## 验证基础的必要修正
+
+在临时导出的原始 HEAD 上运行相同 Pyright，复现 **17 errors / 3 warnings**。规约解析的 10 个错误随 I01 修正；其余为 QA UUID 转字符串、恢复步骤的 Sequence 类型、worker 租约非空约束、架构检查动态方法的类型不可见、迭代响应枚举转换、Release 导出缺失。修正不改变已规划执行流程，租约提交问题仍由 R02 处理。
+
+重新生成 API 类型时发现基线未包含已有根因草稿与效率指标接口，已按现有 OpenAPI 补齐，前端 typecheck 通过。
+
+浏览器门禁首次在迁移和种子完成后报 webServer 提前退出。实际原因是启动脚本 Popen 后退出，留下 Uvicorn；已停止该次孤儿测试服务，改为 exec 替换进程，由 Playwright 管理启动与退出。Vite 显式绑定 127.0.0.1，与 Playwright 探针一致，消除本机 IPv6 localhost 导致的启动超时。建议作为单独的基础门禁提交：`fix(validation): restore type checks and own e2e server lifetime`，不将其记为 V05 全部完成。
+
+原默认 Docker/Colima 环境不可连接。为计划验证创建独立 `rdtools-tests` Colima profile，未切换默认 context，未挂载宿主目录；其中 `rdtools-plan-postgres` 只在 localhost:54329 暴露测试数据库。它用于迁移和后续并发任务验证，不是部署验收环境。
+
+## 后续顺序
+
+AN-F01–F04、AN-I01、AN-R01–R04 共 9 项已通过对应验证；下一项为 R05 的操作身份和持久副作用回执，然后按 R06 接通恢复分类。容器隔离、实际托管 PR、受管交付和团队效果没有真实验收证据。
+
+## AN-F04：显式运行关联（verified）
+
+新增 Job→业务或编码 run 的互斥关联及同项目复合外键；usage 增加 job/attempt/work_item 归因，attempt 必须属于该 job。生产入队点写入明确关联；claim 跳过 legacy_unresolved。迁移仅从同项目且无矛盾的 payload 回填，保留所有原 payload；已有新关联时拒绝丢失数据的 downgrade。
+
+已通过 SQLite 关联/入队/迁移检查及 PostgreSQL 约束和租约场景。最终完整 PG：22 passed（47.97 秒）；关联/入队/审批/恢复/重试消费方 72 passed；历史迁移与兼容降级 4 passed；全仓库 Pyright/Ruff 和编译通过。PG 迁移测试发现的 fixture 缺陷已修复：空库同时移除 Alembic 版本表，各用例独立升级，并追加 Alembic check，避免仅因旧 head 标签得到通过。
+
+实际 PostgreSQL Alembic check 进一步发现 5 张既有表的 timestamptz 与 BaseModelMixin 不一致。新增 TimezoneAwareModelMixin 并仅应用于这些已发布为带时区字段的表，保持物理数据类型和历史值；没有转换存量时间数据。PG 空库 upgrade/check 最终 3 passed，相关模型消费方 32 passed，SQLite 空库与 webhook 4 passed。
+
+## AN-R01：原子入队（verified）
+
+数据库触发器复现了 Job 插入失败后仍留下一条已提交 Run；已移除 durable 路径提前提交，Run+Job 同事务写入。HTTP operation_id 按发起人隔离，同键同规范化输入复用 run/job，同键异内容返回 409；真实 PG 双连接竞争和延迟到 commit 的失败注入 3 passed。明确请求 durable 必须有项目且开关启用；无项目探索保留 legacy，模式持久保存并由响应返回，为此扩展了该任务的模型/迁移及 M 门禁。
+
+真实 PG 入队首次还发现 AgentRun 的无时区 started_at 不接受带时区 Python 值；服务写入统一为 UTC 的无时区值，与既有 schema 一致。API 类型已生成；迁移与静态检查通过。第一批完整后端回归 2588 passed、27 skipped（213.24 秒），未提供 PG URL 的跳过不计作通过。两项 legacy HTTP 轮询测试改为文件数据库的独立连接：最小探针证明内存 SQLite StaticPool 的读 session 退出会回滚并发写 session 尚未提交的状态；原完成状态断言保持。
+
+## AN-R02：提交领取结果（verified）
+
+worker 将领取 Job/Attempt/租约的事务提交后才交给执行 session；提交失败不会打开执行 session。文件数据库跨 session 的执行与提交故障测试 2 passed；实际 PostgreSQL 两个 poller 竞争同一任务，合计执行一次，且仅有一个已结束的 attempt。第一批完整后端结果见 R01。
+
+## AN-R03：审批恢复与真实任务结果（verified）
+
+worker 按 action/kind 分派，approval_resume 直接执行持久审批中对应的工具，使用已建立的 run 关联；不以空 goal 重启模型。未知 kind、损坏引用、业务运行失败均保存明确失败。awaiting_approval 是独立 Job/Attempt 状态，暂停不报告成功。字段原为 String(20)，新增值无需 DDL；以空库迁移和 Alembic check 验证模型一致性。
+
+恢复用例锁定 run 和 approval，核对 approved、审批人、发起人、项目、双向关联与当前审批窗口；撤销、未批准、被新审批替代、过期请求不执行。审批人仍须有当前 approve 权限；工具使用原发起人身份，不能借审批人的更高权限执行。审批保持 approved 与工具失败是两个事实。普通 custom 审批没有运行关联时只完成审批，不误建任务。真实 PG 还发现决定时间与既有无时区列不兼容，写入已统一为 UTC 无时区值。
+
+原有 resume 测试的种子补齐真实已批准记录的状态、approver、decided_at 和 run 链接；决策测试仍从 pending 开始。没有放宽新的审批检查。另修正生命周期测试中未恢复的全局 Provider 替换，防止后续用例使用已耗尽的脚本响应。
+
+- R03 目标组合 69 passed；后增“原发起人撤权后，审批人更高权限不能代借”测试，worker 当前 12 passed。
+- R03 全量后端阶段快照：2598 passed、29 skipped（213.70 秒），包含当时已收集的 11 项 worker 测试；不包含随后新增的权限用例及 R04 时钟修复。它们另行定向复核，不把此数字冒充后改代码的全量结果。
+- 实际 PG 并发决定、重复恢复 2 passed；纳入 R04 时钟修复后的最终完整 PG 为 31 passed（33.98 秒），含空库 upgrade/check、历史升级、关联约束、队列/审批并发与偏移时钟。早一轮完整 PG 暴露时钟问题，记录在 R04，不把失败轮次算作通过。
+- 当前前端全量 127 passed（4.44 秒）；typecheck、lint、build 通过。两页新的加载状态检查避免 effect 启动前的一帧把旧读取当作已完成。
+- 尚无外部模型、远程 PR 或 LIVE 验收；未创建 Git 提交。
+
+## AN-R04：执行租约（verified）
+
+已先修正时间源：PostgreSQL 队列到期、续租、完成和取消时间使用数据库 clock_timestamp，避免与数据库默认 available_at 混用 worker 主机时间。实际测得测试 PG 比主机快约 14 毫秒，原租约套件可复现 5 failed/1 passed；前后偏移一小时的显式时钟注入也均失败。修复后完整租约文件 8 passed（8.85 秒）。SQLite 继续使用同一宿主 UTC 时钟。
+
+随后已接入独立事务心跳、每次意图/步骤/终态写入的租约检查及事务内写入锁。PG 时间比较统一由数据库执行；SQLite 同步 identity map 改用 fetch，避免 Python 对无时区读取值和带时区参数比较。租约过期后不能续租复活、进入 running 或记录完成。普通运行和审批恢复使用同一 JobLease；失租错误直接传播，不被业务异常捕获后伪装为成功/失败结果。步骤事务在短提交中释放 Job 锁，长模型调用不阻塞续租。
+
+实际 worker 进程处理 SIGTERM/SIGINT：先停领取，再给当前任务默认 30 秒排空，`--drain-timeout` 可调整。到期取消执行并回滚未提交事务，未完成租约保留给后续恢复，不伪造 terminal。实际子进程 + 本地 OpenAI 协议服务的限时完成/超时退出 2 passed（5.15 秒）。
+
+发现原 `drive_coding_agent` 会在独立 session 提交编码结果，无法继承当前租约。durable 模式在派发前以 coding_dispatch_unavailable 明确失败，待 AN-R07 接入持久编码任务后启用；legacy 行为保留。DeliveryArtifact 目前没有生产写入调用，后续 D01 的产物落库必须复用此租约边界，不能用本轮步骤测试冒充产物验收。
+
+R04 目标检查：PG 租约/长调用/接管/审批恢复/进程退出组合 21 passed（21.43 秒）；SQLite worker/执行任务/恢复/重试 33 passed（7.83 秒）；包含既有 Agent/审批消费方的组合 96 passed（10.60 秒）。静态检查与编译通过；最终完整 PG 已通过：42 passed（47.30 秒），含历史升级和 schema 检查；完整后端最终为 2599 passed、42 skipped（258.03 秒）。42 项 PG 跳过有前述显式测试 URL 下的单独通过结果；没有将跳过当通过。中断的副作用对账、恢复分类和重新派发由 R05/R06 继续完成，本项不代表这些能力已上线。
+
+R03 收尾补充：当前时钟修复后的 worker/执行任务/恢复/重试定向回归 33 passed（4.17 秒）；Pyright 0 errors/0 warnings、Ruff 和编译通过。当前实际前后端 E2E 2 passed（16.6 秒），仍是固定模型的登录及人工交付主链，不能替代 AN-V03 的受管 AI 完整旅程。已有 8 项 verified、R04 in_progress、47 项 todo；所有实现仍在工作区。
+
+### 下一项 AN-R05 的已确认接线点
+
+- 普通 durable 工具在 `_record_intent` 先受租约约束提交意图，步骤写入再提交；目前仍缺稳定 operation_id、输入摘要、attempt 关联和业务副作用回执。这些内容不能以“已有 checkpoint”代替。
+- 审批工具从 `resume_agent_run → _execute_resumed_tool` 执行，没有经过普通 runtime 的 intent_recorder；R05 必须覆盖此入口，不能只改普通工具循环。
+- 现有 create_work_item/create_test_case 被直接列为 idempotent_write，但尚无业务回执去重，需保守分类直到同事务回执与真实创建接通。
+- AgentRunStep 没有操作键或输入摘要字段，后续模型变更须在 c3187ad460e2 后新增迁移；旧步骤只保留历史读取，不凭旧 observation 猜回执。
+
+### 当前累计状态
+
+9/56 项 verified，47 项 todo。当前后端完整回归 2599 passed，实际 PostgreSQL 完整回归 42 passed；Pyright 0 errors/0 warnings、Ruff、编译、git diff --check 通过。前端代码自上次 127 项全量测试、typecheck/lint/build 与 2 项 E2E 后未修改，沿用该组证据。计划校验通过 56 项 ID/DAG/字段/范围/状态/提交标题一致性及 455 个本地链接/锚点；迁移唯一 head 为 c3187ad460e2。没有 Git 提交或 LIVE 验收。
+
+## 2026-09-27 用户追加：配置真实模型与可重复测试
+
+从 `.env` 读取 CPA 三项模型配置，经独立配置对象注入生产 OpenAI Provider；新增 `python -m evals.runner --live`、版本化 7 用例、deterministic graders、全部 trial 的 JSON/Markdown 报告及默认离线回归。数据均为合成；没有接入业务数据库或执行生成代码。实际模型暴露 CPA 的 `{success, data}` 响应包装不兼容，先复现再修正；失败响应日志仅留类型，避免泄露上游正文。
+
+使用 `cline-pass/deepseek-v4.1-flash` 发起首轮 3 trials/例，共 21 次：HTTP 500 一次、503 二十次，全部 provider_error，业务质量未评估。对照探测进一步确认 `auth_unavailable`；一次独立 `OK` 仅作为连通证据，不计业务通过。完整原始轮次及兼容修正前后的区别见[执行记录](../../verification/2026-09-27-ai-native-model-evaluation.md)。API Key 未进入归档，未自动换模型或挑选成功结果。
+
+本轮新增 15 项离线测试；与既有 Provider 组合 21 passed。后端全量 2614 passed、42 skipped、1 warning（203.19 秒）；全量后仅评测 forbidden 未评估展示修正由定向组合复核。新增 evals 纳入 Pyright/Ruff CI，当前静态检查、编译及 diff 检查通过。PG worker 子进程定向 2 passed（4.29 秒）；其余 PG 仍引用 R04 的历史通过证据。全量 aiosqlite 线程退出 warning 单独记录，不宣称无警告。
+
+这属于 AN-V04 的前置工作，不满足完整生产链、实际生成测试执行、检索/记忆与成本归因依赖。9/56 verified、47 todo 不变；下一轮真实基准需要该模型路由恢复或显式提供可用模型标识，随后运行同一命令保留新报告。详细复跑步骤见[评测指南](../../verification/eval-dataset.md)。未提交 Git。
+
+## 2026-09-27 按用户要求保存实施检查点
+
+真实模型评测及其离线回归已单独提交为 `5a53175`。本次用户要求“先 commit”，因此将剩余计划、前 9 项实现和进行中的 AN-R05 保存为 WIP 检查点；这不是 AN-R05 完成提交，也没有 LIVE 验收。当前任务状态为 9 verified、1 in_progress、46 todo。此前记录中的“工作区”与“未提交”描述保留为当时状态；本检查点所含实现由该 Git 提交固定，不把多任务快照解释为已完成逐项原子交付。
+
+AN-R05 已加入操作键、输入摘要、job/attempt 关联、创建副作用与回执同事务、未知外部结果禁止自动重放及敏感输出过滤。已有针对性验证：实际 PostgreSQL 回执/审批/worker 组合 17 passed；检查点与 SQLite 历史迁移组合 9 passed；Pyright/Ruff 通过。这些是提交前实施阶段的证据，不是本次重跑的全量结果。
+
+本次提交前重新执行两个已知失败用例，仍为 2 failed（1.04 秒）：`test_start_run_generic_exception_marks_failed` 仍期待原始异常正文，`test_drive_approval_with_cached_workspace` 仍期待保存 thought。两者尚未适配新的输出过滤契约；最近较广消费方回归为 129 passed、2 failed，AN-R05 之后尚未运行完整后端门禁。
+
+继续实施时还须核实并修正审批恢复的授权边界：持久化意图会提交事务并释放初始审批锁，应在真正执行副作用前重新确认当前批准和权限，补充并发验证。该项是代码分析发现的待验证风险，不能由已通过的回执测试代替。AN-R05 保持 in_progress，后续 AN-R06 及其他任务尚未交付。

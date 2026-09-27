@@ -17,6 +17,7 @@ the recorded checkpoints to decide the next state:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -111,7 +112,7 @@ async def recover_expired_jobs(
     results: list[dict[str, Any]] = []
     for job in jobs:
         run_id = (job.payload or {}).get("run_id")
-        steps: list[AgentRunStep] = []
+        steps: Sequence[AgentRunStep] = []
         if run_id:
             try:
                 steps = (

@@ -12,6 +12,7 @@ still works, but SKIP LOCKED concurrency is a PostgreSQL capability.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, update
@@ -36,7 +37,50 @@ class JobLeaseError(RuntimeError):
         super().__init__(message)
 
 
-def _now() -> datetime:
+@dataclass(frozen=True)
+class JobLease:
+    """Authority for one attempt, checked again at each persistence boundary."""
+
+    job_id: uuid.UUID
+    token: uuid.UUID
+    worker_id: str
+
+    async def ensure_current(self, db: AsyncSession, *, lock: bool = False) -> None:
+        # Never flush a pending stale result before acquiring its write fence.
+        with db.no_autoflush:
+            statement = select(
+                ExecutionJob.lease_token, ExecutionJob.lease_owner,
+                ExecutionJob.lease_expires_at, ExecutionJob.status,
+                ExecutionJob.cancel_requested,
+            ).where(ExecutionJob.id == self.job_id)
+            if lock:
+                statement = statement.with_for_update(of=ExecutionJob)
+            row = (await db.execute(statement)).one_or_none()
+            now = await database_now(db)
+        expiry = row.lease_expires_at if row is not None else None
+        if expiry is not None and expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=UTC)
+        if (
+            row is None or row.lease_token != self.token
+            or row.lease_owner != self.worker_id
+            or row.status not in {"leased", "running"}
+            or row.cancel_requested or expiry is None or expiry <= now
+        ):
+            raise JobLeaseError(self.job_id, "execution no longer owns a live lease")
+
+
+async def database_now(db: AsyncSession) -> datetime:
+    """Use the queue database's clock for due times and lease timestamps.
+
+    PostgreSQL defaults available_at on the database host. Comparing it to
+    a worker clock can delay a due job or prematurely expire a lease. SQLite
+    is embedded on the single worker host and uses that host's UTC clock.
+    """
+    if _supports_skip_locked(db):
+        value = await db.scalar(select(func.clock_timestamp()))
+        if value is None:
+            raise RuntimeError("database clock is unavailable")
+        return value
     return datetime.now(UTC)
 
 
@@ -78,8 +122,9 @@ async def claim_due_job(
     if active >= max_concurrent:
         return None
 
-    now = _now()
+    now = await database_now(db)
     conditions = [
+        ExecutionJob.lineage_status == "bound",
         or_(
             ExecutionJob.status == ExecutionJobStatus.pending.value,
             # Recovery policy: a job whose lease expired is claimable again.
@@ -113,6 +158,7 @@ async def claim_due_job(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == candidate,
+            ExecutionJob.lineage_status == "bound",
             or_(
                 ExecutionJob.status == ExecutionJobStatus.pending.value,
                 and_(
@@ -131,6 +177,7 @@ async def claim_due_job(
             lease_expires_at=now + timedelta(seconds=lease_seconds),
             attempt_count=ExecutionJob.attempt_count + 1,
         )
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id, ExecutionJob.attempt_count)
     )
     row = claim.first()
@@ -160,18 +207,21 @@ async def heartbeat(
     extend_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> bool:
     """Extend the lease; token-fenced. Returns False when the lease is lost."""
-    now = _now()
+    now = await database_now(db)
     result = await db.execute(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == job_id,
             ExecutionJob.lease_token == lease_token,
             ExecutionJob.lease_owner == worker_id,
+            ExecutionJob.lease_expires_at > now,
+            ExecutionJob.cancel_requested.is_(False),
             ExecutionJob.status.in_(
                 [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
             ),
         )
         .values(lease_expires_at=now + timedelta(seconds=extend_seconds))
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
     return result.scalar_one_or_none() is not None
@@ -184,16 +234,20 @@ async def mark_running(
     lease_token: uuid.UUID,
 ) -> None:
     """Fenced pending/leased -> running transition."""
+    now = await database_now(db)
     result = await db.execute(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == job_id,
             ExecutionJob.lease_token == lease_token,
+            ExecutionJob.lease_expires_at > now,
+            ExecutionJob.cancel_requested.is_(False),
             ExecutionJob.status.in_(
                 [ExecutionJobStatus.pending.value, ExecutionJobStatus.leased.value]
             ),
         )
         .values(status=ExecutionJobStatus.running.value)
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
     if result.scalar_one_or_none() is None:
@@ -206,21 +260,32 @@ async def complete_job(
     job_id: uuid.UUID,
     lease_token: uuid.UUID,
     worker_id: str,
-    succeeded: bool,
+    succeeded: bool | None = None,
+    outcome: ExecutionJobStatus | None = None,
     error_code: str | None = None,
     error_detail: str | None = None,
 ) -> None:
     """Fenced completion: a stale worker cannot overwrite the new result."""
-    now = _now()
-    status_value = (
-        ExecutionJobStatus.succeeded.value if succeeded else ExecutionJobStatus.failed.value
-    )
+    now = await database_now(db)
+    if outcome is None:
+        if succeeded is None:
+            raise ValueError("job completion requires an outcome")
+        outcome = ExecutionJobStatus.succeeded if succeeded else ExecutionJobStatus.failed
+    elif succeeded is not None:
+        raise ValueError("specify outcome or succeeded, not both")
+    if outcome not in {
+        ExecutionJobStatus.succeeded, ExecutionJobStatus.failed,
+        ExecutionJobStatus.cancelled, ExecutionJobStatus.awaiting_approval,
+    }:
+        raise ValueError("invalid job completion outcome")
+    status_value = outcome.value
     result = await db.execute(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == job_id,
             ExecutionJob.lease_token == lease_token,
             ExecutionJob.lease_owner == worker_id,
+            ExecutionJob.lease_expires_at > now,
             ExecutionJob.status.in_(
                 [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
             ),
@@ -230,6 +295,7 @@ async def complete_job(
             error_code=error_code,
             error_detail=error_detail,
         )
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
     if result.scalar_one_or_none() is None:
@@ -267,7 +333,7 @@ async def request_cancel(
     """
     from app.execution.events_stream import append_run_event
 
-    now = _now()
+    now = await database_now(db)
     # Cancel outright if still pending: never starts.
     pending = await db.execute(
         update(ExecutionJob)
@@ -280,6 +346,7 @@ async def request_cancel(
             cancel_requested=True,
             finished_cancel=now,
         )
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
     if pending.scalar_one_or_none() is not None:
@@ -306,6 +373,7 @@ async def request_cancel(
             ),
         )
         .values(cancel_requested=True)
+        .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
     cancelled = running.scalar_one_or_none() is not None

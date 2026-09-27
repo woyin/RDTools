@@ -12,7 +12,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -32,9 +32,12 @@ class CodingAgentRunStatus(str, enum.Enum):
 class CodingAgentRun(BaseModelMixin, Base):
     __tablename__ = "coding_agent_runs"
     __table_args__ = (
+        UniqueConstraint("id", "project_id", name="uq_coding_run_id_project"),
         Index("ix_coding_agent_runs_project_created", "project_id", "created_at"),
         Index("ix_coding_agent_runs_user_created", "user_id", "created_at"),
     )
+
+    execution_jobs = relationship("ExecutionJob", back_populates="coding_run", viewonly=True, lazy="raise")
 
     repository_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("repositories.id", ondelete="SET NULL"), nullable=True, index=True

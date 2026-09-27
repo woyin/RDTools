@@ -17,12 +17,23 @@ un-persisted model output is never mistaken for an executed step.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import DBAPIError
 
-from app.models.agent_run import AgentRunStep
+from app.ai.agents.errors import AgentError
+from app.models.agent_run import AgentRun, AgentRunStep
+from app.execution.redaction import redact_execution_text, redact_execution_value
+
+if TYPE_CHECKING:
+    from app.ai.agents.tools import AgentTool
+    from app.ai.service import AIService
+    from app.execution.jobs import JobLease
 
 CLASSIFICATION_READ_ONLY = "read_only"
 CLASSIFICATION_IDEMPOTENT = "idempotent_write"
@@ -32,6 +43,11 @@ STATUS_INTENT = "intent_recorded"
 STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 STATUS_NEEDS_VERIFICATION = "needs_verification"
+STATUS_STARTED = "effect_started"
+
+
+class CheckpointError(AgentError):
+    """Execution must stop before another tool can hide a receipt conflict."""
 
 # Tools whose re-execution is safe after a crash.
 READ_ONLY_TOOLS = {
@@ -41,23 +57,24 @@ READ_ONLY_TOOLS = {
     "suggest_assignment", "review_code_change", "link_code",
     "read_file", "list_tree", "list_commits", "get_file_content",
     "suggest_automations",
+    "clarify_requirement", "split_requirement", "analyze_requirement", "decompose_requirement",
+    "generate_acceptance_checklist", "suggest_automation_rules", "link_code_to_requirements",
+    "list_directory", "search_code", "git_log", "git_diff",
+    "get_git_status", "get_diff",
 }
 # DB-only writes: governed use cases make retries verifiable.
-IDEMPOTENT_WRITE_TOOLS = {
-    "create_work_item", "assign_work_item", "update_work_item_status",
-    "create_test_case", "plan_sprint", "create_requirement",
-}
+IDEMPOTENT_WRITE_TOOLS = {"create_work_item", "create_test_case"}
 # Anything touching the outside world with unknown outcomes.
 UNSAFE_TOOLS = {
     "open_pr", "drive_coding_agent",
 }
 
 
-def classify_tool(tool_name: str) -> str:
+def classify_tool(tool_name: str, *, receipt_managed: bool = False) -> str:
     """Conservative classification: unknown tools are external_unsafe."""
     if tool_name in READ_ONLY_TOOLS:
         return CLASSIFICATION_READ_ONLY
-    if tool_name in IDEMPOTENT_WRITE_TOOLS:
+    if receipt_managed and tool_name in IDEMPOTENT_WRITE_TOOLS:
         return CLASSIFICATION_IDEMPOTENT
     if tool_name in UNSAFE_TOOLS:
         return CLASSIFICATION_UNSAFE
@@ -71,19 +88,149 @@ async def record_tool_intent(
     index: int,
     tool: str,
     arguments_json: str,
+    operation_id: uuid.UUID | None = None,
+    lease: JobLease | None = None,
+    receipt_managed: bool = False,
 ) -> uuid.UUID:
     """Persist the normalized tool intent BEFORE the call; returns its row id."""
+    arguments = json.loads(arguments_json)
+    if redact_execution_value(arguments) != arguments:
+        raise CheckpointError("unsafe_tool_arguments", "工具参数包含凭据或内部推理，请移除后重试。")
+    normalized = json.dumps(arguments, ensure_ascii=False,
+                            sort_keys=True, separators=(",", ":"), allow_nan=False)
+    input_hash = hashlib.sha256((tool + "\n" + normalized).encode()).hexdigest()
+    job_id = attempt_id = None
+    if lease is not None:
+        from app.models.execution_job import ExecutionAttempt, ExecutionJob
+        await lease.ensure_current(db, lock=True)
+        job = await db.get(ExecutionJob, lease.job_id)
+        if job is None or job.agent_run_id != run_id:
+            raise CheckpointError("operation_scope_mismatch", "操作不属于当前运行。")
+        job_id = job.id
+        attempt_id = await db.scalar(select(ExecutionAttempt.id).where(
+            ExecutionAttempt.job_id == job.id, ExecutionAttempt.lease_token == lease.token,
+        ))
+        if attempt_id is None:
+            raise CheckpointError("operation_attempt_missing", "操作缺少有效执行尝试。")
+    if operation_id is not None:
+        # Serialize initial creation. The unique constraint also protects callers
+        # that did not use this API; a receipt can never fork for one operation.
+        await db.execute(select(AgentRun.id).where(AgentRun.id == run_id).with_for_update())
+        existing = await db.scalar(select(AgentRunStep).where(
+            AgentRunStep.run_id == run_id, AgentRunStep.operation_id == operation_id,
+        ).execution_options(populate_existing=True))
+        if existing is not None:
+            if existing.input_hash != input_hash or existing.tool != tool or existing.index != index:
+                raise CheckpointError("operation_conflict", "相同操作键不能使用不同参数或步骤。")
+            return existing.id
     step = AgentRunStep(
         run_id=run_id,
         index=index,
         tool=tool,
-        arguments_json=arguments_json,
-        classification=classify_tool(tool),
+        arguments_json=normalized,
+        classification=classify_tool(tool, receipt_managed=receipt_managed),
         step_status=STATUS_INTENT,
+        operation_id=operation_id,
+        input_hash=input_hash if operation_id else None,
+        job_id=job_id, attempt_id=attempt_id,
     )
     db.add(step)
     await db.flush()
     return step.id
+
+
+async def execute_checkpointed_tool(
+    db: AsyncSession, *, run_id: uuid.UUID, index: int, tool: AgentTool,
+    arguments: dict, service: AIService, operation_id: uuid.UUID | None = None,
+    lease: JobLease | None = None,
+) -> str:
+    """Commit intent first; commit DB creation and its receipt atomically.
+
+    Completed operations reuse the recorded observation. Unknown external
+    outcomes remain fenced for reconciliation; no automatic second write.
+    Callers own run/approval authorization; this boundary verifies actor/scope.
+    """
+    from app.ai.agents.tools import call_tool
+
+    run = await db.get(AgentRun, run_id)
+    if run is None or service.current_user is None or service.current_user.id != run.user_id:
+        raise CheckpointError("operation_actor_mismatch", "操作发起人与运行不一致。")
+    if run.project_id and arguments.get("project_id") and str(run.project_id) != arguments["project_id"]:
+        raise CheckpointError("operation_scope_mismatch", "操作不属于当前项目。")
+    operation_id = operation_id or uuid.uuid5(run_id, f"step:{index}")
+    checkpoint_id = await record_tool_intent(
+        db, run_id=run_id, index=index, tool=tool.name,
+        arguments_json=json.dumps(arguments, ensure_ascii=False), operation_id=operation_id,
+        lease=lease, receipt_managed=True,
+    )
+    await db.commit()
+    step = await db.scalar(select(AgentRunStep).where(AgentRunStep.id == checkpoint_id)
+                           .with_for_update().execution_options(populate_existing=True))
+    assert step is not None
+    if lease is not None:
+        await lease.ensure_current(db)
+    if step.step_status in {STATUS_COMPLETED, STATUS_FAILED}:
+        if step.step_status == STATUS_FAILED:
+            raise CheckpointError("operation_failed", "该操作已失败，不能自动重放。")
+        if step.classification == CLASSIFICATION_IDEMPOTENT and not step.effect_receipt:
+            raise CheckpointError("reconciliation_required", "已完成的创建缺少原子回执，需要人工对账。")
+        result = step.observation or ""
+        await db.commit()
+        return result
+    if step.step_status in {STATUS_STARTED, STATUS_NEEDS_VERIFICATION}:
+        await db.commit()
+        raise CheckpointError("reconciliation_required", "外部操作结果未知，需要人工对账。")
+    if step.classification == CLASSIFICATION_UNSAFE:
+        step.step_status = STATUS_STARTED
+        await db.commit()  # A crash from this point may have an external effect.
+    if lease is not None:
+        await lease.ensure_current(db, lock=step.classification == CLASSIFICATION_IDEMPOTENT)
+    try:
+        async with db.begin_nested():
+            observation = await call_tool(tool, service, arguments)
+            if lease is not None:
+                await lease.ensure_current(db, lock=True)
+            payload = None
+            try:
+                payload = json.loads(observation)
+            except (ValueError, TypeError):
+                pass
+            failed = isinstance(payload, dict) and "error" in payload
+            if step.classification == CLASSIFICATION_IDEMPOTENT and not failed:
+                if not isinstance(payload, dict) or payload.get("created") is not True or not payload.get("id"):
+                    raise CheckpointError("effect_receipt_invalid", "创建操作未返回有效回执。")
+                from app.models.work_item import WorkItem
+                from app.models.test_case import TestCase
+                entity_model = WorkItem if tool.name == "create_work_item" else TestCase
+                entity = await db.get(entity_model, uuid.UUID(str(payload["id"])))
+                if entity is None or (run.project_id is not None and entity.project_id != run.project_id):
+                    raise CheckpointError("effect_receipt_invalid", "操作回执没有对应的项目内实体。")
+                step.effect_receipt = {
+                    "version": 1, "entity_type": "work_item" if tool.name == "create_work_item" else "test_case",
+                    "entity_id": str(payload["id"]), "input_hash": step.input_hash,
+                }
+            await complete_tool_intent(db, checkpoint_id, observation=observation,
+                                       error="tool_error" if failed else None)
+    except DBAPIError:
+        # A database/connection fault is not a tool verdict. The savepoint
+        # rolls back local effects; the previously committed intent survives.
+        raise
+    except Exception as exc:
+        from app.execution.jobs import JobLeaseError
+        if isinstance(exc, JobLeaseError):
+            raise
+        if lease is not None:
+            await lease.ensure_current(db, lock=True)
+        await db.refresh(step)
+        step.step_status = (STATUS_NEEDS_VERIFICATION if step.classification == CLASSIFICATION_UNSAFE
+                            else STATUS_FAILED)
+        step.error = type(exc).__name__
+        await db.commit()
+        if isinstance(exc, AgentError):
+            raise CheckpointError(exc.code, redact_execution_text(exc.user_message) or "工具执行失败") from None
+        raise RuntimeError(f"工具执行失败（{type(exc).__name__}）") from None
+    await db.commit()
+    return redact_execution_text(observation) or ""
 
 
 async def complete_tool_intent(
@@ -97,8 +244,8 @@ async def complete_tool_intent(
     step = await db.get(AgentRunStep, checkpoint_id)
     if step is None:
         return
-    step.observation = observation
-    step.error = error
+    step.observation = redact_execution_text(observation)
+    step.error = redact_execution_text(error)
     step.step_status = STATUS_FAILED if error else STATUS_COMPLETED
     await db.flush()
 
@@ -114,7 +261,7 @@ async def mark_needs_verification(
     if step is None:
         return
     step.step_status = STATUS_NEEDS_VERIFICATION
-    step.error = note
+    step.error = redact_execution_text(note)
     await db.flush()
 
 
@@ -138,14 +285,18 @@ async def plan_resume(db: AsyncSession, run_id: uuid.UUID) -> dict:
     actions = []
     for step in steps:
         if step.step_status in (STATUS_COMPLETED, STATUS_FAILED,
-                                STATUS_NEEDS_VERIFICATION):
+                                STATUS_NEEDS_VERIFICATION, STATUS_STARTED):
             actions.append({
                 "index": step.index,
                 "tool": step.tool,
                 "action": "skip" if step.step_status == STATUS_COMPLETED else "needs_verification",
             })
         elif step.step_status == STATUS_INTENT:
-            if step.classification in (CLASSIFICATION_READ_ONLY, CLASSIFICATION_IDEMPOTENT):
+            if step.classification == CLASSIFICATION_READ_ONLY or (
+                step.classification == CLASSIFICATION_IDEMPOTENT
+                and step.operation_id is not None and step.input_hash is not None
+                and step.tool in IDEMPOTENT_WRITE_TOOLS
+            ):
                 actions.append({"index": step.index, "tool": step.tool, "action": "re_execute"})
             else:
                 actions.append({"index": step.index, "tool": step.tool, "action": "needs_verification"})

@@ -34,6 +34,8 @@ def test_empty_database_upgrades_to_single_head(pg_engine_empty):
     url = _url_from_env()
     result = _run_alembic(["upgrade", "head"], url)
     assert result.returncode == 0, result.stderr or result.stdout
+    checked = _run_alembic(["check"], url)
+    assert checked.returncode == 0, checked.stderr or checked.stdout
 
 
 def test_upgrade_is_idempotent_and_single_head(pg_engine_empty):
@@ -55,6 +57,8 @@ def test_current_revision_matches_head(pg_engine_empty):
     from sqlalchemy.ext.asyncio import create_async_engine
 
     url = _url_from_env()
+    upgraded = _run_alembic(["upgrade", "head"], url)
+    assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
 
     async def read_version():
         engine = create_async_engine(url)

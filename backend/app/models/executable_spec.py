@@ -10,12 +10,12 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, JSON, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.types import GUID
-from app.models.base import BaseModelMixin
+from app.models.base import TimezoneAwareModelMixin
 
 
 class AssertionType(str, enum.Enum):
@@ -27,6 +27,7 @@ class AssertionType(str, enum.Enum):
 
 class SpecStatus(str, enum.Enum):
     unverified = "unverified"
+    legacy_unverified = "legacy_unverified"
     passed = "passed"
     failed = "failed"
 
@@ -37,8 +38,12 @@ AUTO_VERIFIABLE_ASSERTIONS = {
     AssertionType.regex_output.value,
 }
 
+# Types describe desired assertions, not installed execution capability. Add a
+# type only when a trusted, version-bound receipt adapter exists (AN-I06).
+SUPPORTED_AUTOMATED_ASSERTIONS: frozenset[str] = frozenset()
 
-class ExecutableSpec(BaseModelMixin, Base):
+
+class ExecutableSpec(TimezoneAwareModelMixin, Base):
     """One machine-verifiable acceptance rule bound to a work item."""
 
     __tablename__ = "executable_specs"
@@ -52,6 +57,12 @@ class ExecutableSpec(BaseModelMixin, Base):
     )
     # Stable identifier reused across revisions of the same rule.
     rule_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False)
+    rule_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # Null only for legacy rows that have not been validated under the versioned contract.
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verification_method: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="manual", server_default="manual"
+    )
 
     given_clause: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     when_clause: Mapped[str] = mapped_column(String(500), nullable=False, default="")
@@ -68,6 +79,16 @@ class ExecutableSpec(BaseModelMixin, Base):
         String(20), nullable=False, default=SpecStatus.unverified.value
     )
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    @property
+    def verification_unavailable_reason(self) -> str | None:
+        if self.verification_method != "automated":
+            return None
+        if self.assertion_payload is None:
+            return "missing_assertion_payload"
+        if self.assertion_type not in SUPPORTED_AUTOMATED_ASSERTIONS:
+            return f"unsupported:{self.assertion_type}"
+        return None
 
     def validate(self) -> None:
         """A rule must declare a then-clause; auto-verifiable rules need a

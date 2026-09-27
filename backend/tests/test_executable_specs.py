@@ -22,6 +22,77 @@ from app.work_items.specs import (
 
 
 @pytest.mark.asyncio
+async def test_changed_assertion_invalidates_passed_rule(db_session, seed_project, seed_user):
+    item = WorkItem(project_id=seed_project.id, reporter_id=seed_user.id, title="Versioned rule")
+    db_session.add(item)
+    await db_session.flush()
+    rule_id = uuid.uuid4()
+    common = dict(rule_id=rule_id, then_clause="status matches", assertion_type="api_contract", verification_method="manual")
+    original = await replace_specs_for_work_item(db_session, item.id, [
+        ExecutableSpecCreate(**common, assertion_payload={"method": "GET", "path": "/health", "expected": 200})
+    ])
+    await verify_spec(db_session, original[0].id, passed=True)
+    original_hash = original[0].content_hash
+    changed = await replace_specs_for_work_item(db_session, item.id, [
+        ExecutableSpecCreate(**common, assertion_payload={"method": "GET", "path": "/health", "expected": 500})
+    ])
+    assert changed[0].rule_id == rule_id
+    assert changed[0].status == "unverified"
+    assert changed[0].last_verified_at is None
+    assert changed[0].content_hash != original_hash
+    assert changed[0].rule_version == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("payload", [None, {"pattern": "^ok$"}])
+async def test_unavailable_automatic_verification_cannot_pass(db_session, seed_project, seed_user, payload):
+    item = WorkItem(project_id=seed_project.id, reporter_id=seed_user.id, title="No runner")
+    db_session.add(item)
+    await db_session.flush()
+    rules = await replace_specs_for_work_item(db_session, item.id, [ExecutableSpecCreate(
+        then_clause="output is ok", assertion_type="regex_output", assertion_payload=payload,
+        auto_verifiable=True,
+    )])
+    assert rules[0].auto_verifiable is False
+    assert rules[0].verification_unavailable_reason == (
+        "missing_assertion_payload" if payload is None else "unsupported:regex_output"
+    )
+    with pytest.raises(ValueError, match="automatic verification requires"):
+        await verify_spec(db_session, rules[0].id, passed=True)
+    assert rules[0].status == "unverified"
+
+
+@pytest.mark.asyncio
+async def test_normalization_preserves_pass_but_verification_method_change_does_not(db_session, seed_project, seed_user):
+    item = WorkItem(project_id=seed_project.id, reporter_id=seed_user.id, title="Canonical rule")
+    db_session.add(item)
+    await db_session.flush()
+    rule_id = uuid.uuid4()
+    common = dict(rule_id=rule_id, assertion_type="api_contract")
+    original = await replace_specs_for_work_item(db_session, item.id, [ExecutableSpecCreate(
+        **common, then_clause="  status matches  ", verification_method="manual",
+        assertion_payload={"path": "/health", "expected": 200},
+    )])
+    await verify_spec(db_session, original[0].id, passed=True)
+    digest = original[0].content_hash
+    reordered = ExecutableSpecCreate(
+        **common, then_clause="status matches", verification_method="manual", auto_verifiable=True,
+        assertion_payload={"expected": 200, "method": "GET", "path": "/health"},
+    )
+    same = await replace_specs_for_work_item(db_session, item.id, [reordered])
+    assert same[0].status == "passed"
+    assert same[0].content_hash == digest
+    assert same[0].rule_version == 1
+    changed = await replace_specs_for_work_item(db_session, item.id, [
+        reordered.model_copy(update={"verification_method": "automated"})
+    ])
+    assert changed[0].status == "unverified"
+    assert changed[0].rule_version == 2
+    assert changed[0].content_hash != digest
+    assert changed[0].last_verified_at is None
+
+
+@pytest.mark.asyncio
 async def test_work_item_binds_multiple_rules_with_independent_status(db_session):
     owner = User(
         username=f"spec-{uuid.uuid4().hex[:8]}",
@@ -57,7 +128,8 @@ async def test_work_item_binds_multiple_rules_with_independent_status(db_session
                 when_clause="the user submits a valid form",
                 then_clause="the API returns 201",
                 assertion_type="api_contract",
-                auto_verifiable=True,
+                assertion_payload={"path": "/form", "expected": 201},
+                verification_method="manual",
             ),
             ExecutableSpecCreate(
                 given_clause="",
@@ -68,7 +140,7 @@ async def test_work_item_binds_multiple_rules_with_independent_status(db_session
     )
     await db_session.commit()
     assert len(created) == 2
-    assert created[0].auto_verifiable is True
+    assert created[0].auto_verifiable is False
     assert created[1].auto_verifiable is False
 
     # Independent verification of one rule.
@@ -92,12 +164,14 @@ async def test_work_item_binds_multiple_rules_with_independent_status(db_session
                 when_clause="the user submits a valid form",
                 then_clause="the API returns 201",
                 assertion_type="api_contract",
-                auto_verifiable=True,
+                assertion_payload={"expected": 201, "method": "GET", "path": "/form"},
+                verification_method="manual",
             ),
         ],
     )
     await db_session.commit()
     assert replaced[0].status == SpecStatus.passed.value
+    assert replaced[0].rule_version == 1
 
 
 def test_parse_gwt_text_handles_english_and_chinese():
@@ -133,12 +207,32 @@ def test_auto_verifiable_requires_machine_assertion():
         ),
     )
     spec.validate()
-    assert spec.auto_verifiable is True
+    assert spec.auto_verifiable is False
+    assert spec.verification_unavailable_reason == "unsupported:regex_output"
 
 
 def test_missing_then_clause_is_rejected():
     with pytest.raises(ValueError, match="then_clause"):
         build_spec(uuid.uuid4(), ExecutableSpecCreate(then_clause="   "))
+
+
+@pytest.mark.parametrize(("assertion_type", "payload"), [
+    ("api_contract", {"method": "GET", "path": "/health", "expected": "200"}),
+    ("api_contract", {"method": "GET", "path": "/health", "expected": True}),
+    ("api_contract", {"method": "GET", "path": "/health", "expected": 600}),
+    ("api_contract", {"method": "GET", "path": "https://example.test", "expected": 200}),
+    ("api_contract", {"expected": 200}),
+    ("regex_output", {"pattern": "["}),
+    ("regex_output", {"pattern": "ok", "command": "arbitrary shell"}),
+    ("unit_test", {"check_id": "pytest", "test_ids": []}),
+    ("unit_test", {"check_id": "pytest", "test_ids": [42]}),
+    ("manual_observation", {"passed": True}),
+])
+def test_assertion_payload_is_strictly_validated(assertion_type, payload):
+    with pytest.raises(ValueError):
+        build_spec(uuid.uuid4(), ExecutableSpecCreate(
+            then_clause="an outcome", assertion_type=assertion_type, assertion_payload=payload
+        ))
 
 
 def test_parse_specs_from_payload_accepts_strings_and_dicts():
@@ -154,7 +248,7 @@ def test_parse_specs_from_payload_accepts_strings_and_dicts():
     )
     assert len(parsed) == 2
     assert parsed[0].then_clause == "Z"
-    assert parsed[1].auto_verifiable is True
+    assert parsed[1].resolved_auto_verifiable() is False
     with pytest.raises(SpecValidationError):
         parse_specs_from_payload([42])
 
