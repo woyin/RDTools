@@ -69,3 +69,6 @@ code_agent:
       env: {}
       max_tokens: 0
       enabled: false
+
+delivery:
+  artifact_storage_root: "./uploads/delivery_artifacts"

@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.code_agent.acp_client import ACPClient, ACPError, ACPEvent
 from app.code_agent.schemas import AgentInfo
+from app.ai.agents.change_snapshot import capture_change_snapshot
 from app.core.config import get_settings
 from app.core.observability.logging import get_logger
 from app.models.coding_agent_run import (
@@ -875,10 +876,48 @@ class CodeAgentService:
 
         # Capture changes after the agent finishes.
         diff, changed = await self._capture_changes(Path(workspace), run.base_revision)
+        snapshot = await capture_change_snapshot(str(Path(workspace)), run.base_revision)
         if lease is not None:
             await lease.ensure_current(session, lock=True)
         run.diff = diff
         run.changed_files = json.dumps(changed, ensure_ascii=False) if changed else None
+
+        if run.project_id is not None:
+            from app.delivery.artifacts import content_tree_digest, store_artifact
+            from app.execution.authorization import authorize_coding_run
+            from app.work_items.access import WorkItemPrincipal
+
+            user, current_context = await authorize_coding_run(session, run)
+            snapshot_data = snapshot.to_dict()
+            snapshot_bytes = json.dumps(
+                snapshot_data,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+            await store_artifact(
+                session,
+                WorkItemPrincipal(user, current_context.scopes),
+                project_id=run.project_id,
+                work_item_id=run.work_item_id,
+                repository_id=run.repository_id,
+                run_id=run.id,
+                attempt_id=attempt_id,
+                attempt=attempt_number,
+                input_version=run.input_version,
+                content=snapshot_bytes,
+                kind="change_snapshot",
+                trust_source="trusted_runner",
+                operation_id=f"coding-snapshot:{run.id}:{attempt_number}",
+                base_revision=snapshot.base_revision or None,
+                head_revision=snapshot.head_revision,
+                target_tree=content_tree_digest(snapshot_data["files"]),
+                manifest=snapshot_data,
+            )
+            if lease is not None:
+                await lease.ensure_current(session, lock=True)
+
         run.status = CodingAgentRunStatus.completed.value
         run.finished_at = datetime.now(UTC).replace(tzinfo=None)
         from app.execution.events_stream import append_run_event, commit_and_publish_run_events

@@ -37,6 +37,7 @@ from app.models.user import User
 from app.models.work_item import WorkItem
 from app.models.execution_job import ExecutionJob
 from app.models.execution_job import ExecutionAttempt
+from app.models.delivery_artifact import DeliveryArtifact
 from sqlalchemy import select
 from app.execution.worker import run_worker_poll_once
 from app.execution.jobs import claim_due_job
@@ -150,7 +151,7 @@ async def local_repo(db: AsyncSession, project: Project) -> Repository:
 
 
 @pytest_asyncio.fixture(autouse=True)
-def enable_code_agent(monkeypatch, engine):
+def enable_code_agent(monkeypatch, engine, tmp_path):
     cfg = CodeAgentConfig(
         enabled=True,
         default_agent="mock",
@@ -164,6 +165,9 @@ def enable_code_agent(monkeypatch, engine):
     )
     settings = get_settings()
     monkeypatch.setattr(settings, "code_agent", cfg)
+    monkeypatch.setattr(
+        settings.delivery, "artifact_storage_root", str(tmp_path / "delivery-artifacts"),
+    )
     # Inject the file-based session factory so background tasks see the same data.
     factory = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(CodeAgentService, "_session_factory", factory)
@@ -204,6 +208,7 @@ async def test_disabled_rejects(db, user, local_repo, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_delivery
 async def test_local_dir_run_completes_with_diff(engine, db, user, local_repo):
     """Req 1+2: local directory config + ACP round-trip, diff captured."""
     svc = CodeAgentService(db)
@@ -215,6 +220,16 @@ async def test_local_dir_run_completes_with_diff(engine, db, user, local_repo):
     assert run.summary, run.summary
     assert run.diff and "README.md" in run.diff, run.diff
     assert '"new_file.py"' in (run.changed_files or ""), run.changed_files
+    artifact = await db.scalar(select(DeliveryArtifact).where(
+        DeliveryArtifact.run_id == run.id,
+    ))
+    assert artifact is not None
+    assert artifact.trust_source == "trusted_runner"
+    assert artifact.repository_id == local_repo.id
+    assert artifact.project_id == local_repo.project_id
+    assert artifact.input_version == run.input_version
+    assert artifact.manifest["files"]
+    assert "new_file.py" in {entry["path"] for entry in artifact.manifest["files"]}
     # events persisted
     evts = run.events or []
     kinds = [e.kind for e in evts]
@@ -308,6 +323,7 @@ async def test_durable_coding_http_request_is_claimed_and_executed(
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_delivery
 async def test_worker_executes_durable_coding_job_in_attempt_workspace(engine, db, user, local_repo, monkeypatch):
     monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
     run = await CodeAgentService(db).start_run(
@@ -320,11 +336,21 @@ async def test_worker_executes_durable_coding_job_in_attempt_workspace(engine, d
         persisted_run = await reader.get(CodingAgentRun, run.id)
         job = await reader.scalar(select(ExecutionJob).where(ExecutionJob.coding_run_id == run.id))
         attempt = await reader.scalar(select(ExecutionAttempt).where(ExecutionAttempt.job_id == job.id))
+        artifact = await reader.scalar(select(DeliveryArtifact).where(
+            DeliveryArtifact.run_id == run.id,
+        ))
         assert job.status == "succeeded", (job.error_code, job.error_detail, persisted_run.error)
         assert persisted_run.status == "completed"
         assert attempt.workspace_path != str(seed_workspace)
         assert Path(attempt.workspace_path).is_dir()
         assert '"new_file.py"' in (persisted_run.changed_files or "")
+        assert artifact is not None
+        assert artifact.trust_source == "trusted_runner"
+        assert artifact.attempt_id == attempt.id
+        assert artifact.attempt == attempt.attempt
+        assert artifact.work_item_id == persisted_run.work_item_id
+        assert artifact.repository_id == local_repo.id
+        assert artifact.input_version == persisted_run.input_version
         usage = await reader.scalar(select(AIUsageRecord).where(
             AIUsageRecord.subject_id == str(run.id),
         ))

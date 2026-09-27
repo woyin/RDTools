@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import JSON, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -26,6 +26,9 @@ class DeliveryArtifact(BaseModelMixin, Base):
     __tablename__ = "delivery_artifacts"
     __table_args__ = (
         Index("ix_delivery_artifacts_project_created", "project_id", "created_at"),
+        UniqueConstraint(
+            "created_by", "operation_id", name="uq_delivery_artifact_operation",
+        ),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -35,10 +38,29 @@ class DeliveryArtifact(BaseModelMixin, Base):
     run_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("coding_agent_runs.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    attempt_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("execution_attempts.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    repository_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("repositories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    input_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False
     )
+
+    # Provenance records who supplied the bytes; MCP/CLI claims remain
+    # self-reported and cannot be promoted to a trusted result by metadata.
+    trust_source: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="self_reported", server_default="self_reported",
+    )
+    operation_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    request_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     # What the evidence is: change_snapshot | diff | summary | log
     kind: Mapped[str] = mapped_column(String(50), nullable=False)

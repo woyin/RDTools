@@ -171,6 +171,12 @@ class CodeAgentConfig(BaseModel):
     terminal_observation_window_hours: int = 1
 
 
+class DeliveryConfig(BaseModel):
+    """Persistent storage for immutable delivery evidence."""
+
+    artifact_storage_root: str = "./uploads/delivery_artifacts"
+
+
 class ObservabilityConfig(BaseModel):
     """Configuration for observability features."""
     # Logging
@@ -253,6 +259,7 @@ class Settings(BaseSettings):
     events: EventsConfig = EventsConfig()
     execution: ExecutionConfig = ExecutionConfig()
     code_agent: CodeAgentConfig = CodeAgentConfig()
+    delivery: DeliveryConfig = DeliveryConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
 
     model_config = {

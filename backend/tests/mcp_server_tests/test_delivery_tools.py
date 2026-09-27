@@ -85,6 +85,7 @@ async def test_task_brief_includes_structured_dod(db_session, seed_user, seed_pr
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_delivery
 async def test_emit_evidence_creates_pending_review_artifact(db_session, seed_user, seed_project):
     from mcp_server.tools.delivery_tools import emit_delivery_evidence
 
@@ -95,11 +96,13 @@ async def test_emit_evidence_creates_pending_review_artifact(db_session, seed_us
         diff_content="diff --git a/x.py b/x.py\n+print('hi')\n",
         commit_hash="abc123def456",
         test_summary="3 passed",
+        operation_id="delivery-evidence-001",
     )
     payload = json.loads(result)
     assert payload["ok"] is True
     assert payload["artifact"]["head_revision"] == "abc123def456"
     assert payload["artifact"]["review_state"] == "pending_review"
+    artifact_id = payload["artifact"]["id"]
 
     spec = await db_session.get(type(item), item.id)  # keep session warm
     assert spec is not None
@@ -114,6 +117,32 @@ async def test_emit_evidence_creates_pending_review_artifact(db_session, seed_us
     assert len(rows) == 1
     assert rows[0].manifest["review_state"] == "pending_review"
     assert rows[0].manifest["source"] == "mcp"
+    assert rows[0].manifest["test_summary"] == "3 passed"
+    assert rows[0].manifest.get("passed") is not True
+    assert rows[0].trust_source == "self_reported"
+    assert rows[0].work_item_id == item.id
+    assert rows[0].operation_id == "delivery-evidence-001"
+
+    replay = json.loads(await emit_delivery_evidence(
+        work_item_id=str(item.id),
+        diff_content="diff --git a/x.py b/x.py\n+print('hi')\n",
+        commit_hash="abc123def456",
+        test_summary="3 passed",
+        operation_id="delivery-evidence-001",
+    ))
+    assert replay["ok"] is True
+    assert replay["artifact"]["id"] == artifact_id
+    assert len((await db_session.execute(select(DeliveryArtifact))).scalars().all()) == 1
+
+    conflict = json.loads(await emit_delivery_evidence(
+        work_item_id=str(item.id),
+        diff_content="different evidence",
+        commit_hash="abc123def456",
+        test_summary="3 passed",
+        operation_id="delivery-evidence-001",
+    ))
+    assert conflict["ok"] is False
+    assert conflict["status_code"] == 409
 
 
 @pytest.mark.asyncio
@@ -127,6 +156,7 @@ async def test_emit_evidence_requires_auth(db_session, seed_user, seed_project):
         work_item_id=str(item.id),
         diff_content="diff",
         commit_hash="deadbeef",
+        operation_id="unauthenticated-evidence",
     )
     assert "未认证" in result
 

@@ -5,6 +5,7 @@ task brief of a work item and push back change evidence that lands in the
 immutable DeliveryArtifact store with a pending-review marker.
 """
 
+import hashlib
 import json
 import uuid
 
@@ -228,6 +229,7 @@ async def emit_delivery_evidence(
     work_item_id: str,
     diff_content: str,
     commit_hash: str,
+    operation_id: str,
     test_summary: str = "",
     base_revision: str | None = None,
 ) -> str:
@@ -238,6 +240,7 @@ async def emit_delivery_evidence(
         work_item_id: 工作项 UUID
         diff_content: 完整 git diff 文本
         commit_hash: 变更所在提交 SHA
+        operation_id: 本次证据上报的稳定键；重试必须复用。
         test_summary: 测试执行结果摘要（可选）
         base_revision: 基线提交 SHA（可选）
     """
@@ -262,21 +265,39 @@ async def emit_delivery_evidence(
 
             return format_error("交付证据必须关联项目", "work_item_id", work_item_id)
 
-        artifact = await store_artifact(
-            db,
-            WorkItemPrincipal.from_request(user),
-            project_id=item.project_id,
-            content=diff_content.encode("utf-8"),
-            kind="change_snapshot",
-            base_revision=base_revision,
-            head_revision=commit_hash,
-            manifest={
-                "work_item_id": str(item.id),
-                "test_summary": test_summary,
-                "review_state": "pending_review",
-                "source": "mcp",
-            },
-        )
+        principal = WorkItemPrincipal.from_request(user)
+        spec_set = await read_executable_specs(db, principal, item.id)
+        input_version = hashlib.sha256(json.dumps({
+            "work_item_id": str(item.id),
+            "work_item_revision": spec_set.work_item_revision,
+            "rule_set_hash": spec_set.rule_set_hash,
+        }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        try:
+            artifact = await store_artifact(
+                db,
+                principal,
+                project_id=item.project_id,
+                work_item_id=item.id,
+                repository_id=item.target_repository_id,
+                input_version=input_version,
+                content=diff_content.encode("utf-8"),
+                kind="change_snapshot",
+                trust_source="self_reported",
+                operation_id=operation_id,
+                base_revision=base_revision,
+                head_revision=commit_hash,
+                manifest={
+                    "work_item_id": str(item.id),
+                    "work_item_revision": spec_set.work_item_revision,
+                    "rule_set_hash": spec_set.rule_set_hash,
+                    "test_summary": test_summary,
+                    "review_state": "pending_review",
+                    "source": "mcp",
+                },
+            )
+        except HTTPException as exc:
+            await db.rollback()
+            return _format_spec_mutation_error(str(exc.detail), exc.status_code)
         await db.commit()
         return json.dumps(
             {
@@ -287,6 +308,9 @@ async def emit_delivery_evidence(
                     "head_revision": artifact.head_revision,
                     "size_bytes": artifact.size_bytes,
                     "review_state": "pending_review",
+                    "operation_id": artifact.operation_id,
+                    "trust_source": artifact.trust_source,
+                    "input_version": artifact.input_version,
                 },
             },
             ensure_ascii=False,
