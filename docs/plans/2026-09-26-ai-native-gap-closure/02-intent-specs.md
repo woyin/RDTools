@@ -57,13 +57,13 @@
 
 ## AN-I04 在事项内完成意图澄清和范围确认
 
-- **优先级/差距**：P1；G03、G08。状态：`todo`。
+- **优先级/差距**：P1；G03、G08。状态：`verified`（代码与自动化；未做 LIVE 验收）。
 - **直接依赖**：[AN-I03](02-intent-specs.md#an-i03)。
 - **建议提交**：`feat(work-items): review intent and acceptance before delegation`。
-- **修改范围**：`frontend/src/pages/WorkItems.tsx`；`frontend/src/features/work-item-brief/`；`frontend/src/api/client.ts`；`frontend/src/__tests__/pages/WorkItemBrief.test.jsx`。
+- **修改范围**：`backend/app/ai/drafts/schemas.py`；`backend/tests/test_work_item_intake.py`；`frontend/src/pages/WorkItems.tsx`；`frontend/src/features/work-item-brief/`；`frontend/src/api/client.ts`；生成 API 类型；前端 API/WorkItemBrief 测试。
 - **实现与兼容**：将意图输入、澄清回答、规则预览/修改/采纳放在同一事项流程；展示来源/版本/降级和缺少的执行条件。保留普通人工创建/编辑，明确确认后才可委托；不新增独立聊天主页。
 - **验收**：1）用户无需 API 手工操作即可形成受管 brief；2）未答关键问题显示具体阻塞；3）409 保留本地编辑并支持重新基于新版本确认；4）刷新能继续未完成草稿。
-- **验证**：`FE`；WorkItemBrief.test.jsx；新增 PO 草稿页面交互测试。
+- **验证**：`FE`、`API`；前端 135 tests passed；后端 Intake/Agent/CodeAgent 相关定向集合 139 passed；lint、typecheck、build、OpenAPI 类型生成、Ruff、Pyright 与 diff 检查通过。未运行全量后端或 LIVE 验收，详情见实施记录。
 - **回退/停用**：关闭澄清增强入口，继续手工 brief，不删除草稿。
 
 <a id="an-i05"></a>

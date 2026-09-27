@@ -244,3 +244,11 @@ uv run --frozen pytest -m ai_native_event -q
 连续两次运行均为 **9 passed, 2765 deselected**（2.92 秒、2.74 秒）。这组回归固定使用测试数据库、脚本化 Agent provider 和 mock ACP 子进程；不访问外部模型或 Docker，也不替代 PostgreSQL 并发门禁及真实模型质量评测。
 
 测试套件提交 `50669f653a354f960d9ba5169832c0ac894f4644 test(execution): add repeatable AI Native event regression subset`。计划总量与完成计数不变：19/56 verified、37 todo。
+
+## AN-I04：在事项内完成意图澄清和范围确认（verified）
+
+事项列表中的 PO 整理入口现在创建持久草稿，并在同页显示可编辑的标题、类型、优先级、描述、意图/验收摘要、必答澄清问答、范围、非目标、边缘情况和 Given/When/Then 规则。PO/启发式建议保留来源 revision/hash、模型与 prompt 元信息及降级标记；规则采纳前始终保持人工验证。必须先保存完整审阅快照才能采纳；409 会保留本地编辑，用户可读取最新 revision 后再保存；刷新后可从待审阅列表恢复草稿。原有正式事项 brief 编辑器可以回答澄清问题，并显示尚未解决的问题阻塞。
+
+验证：前端全量 Vitest **135 passed / 25 files**；`npm run lint`、`npm run typecheck`、`npm run build` 与 API 类型生成通过。后端 Intake、Commands、Draft adoption、PO agent、AI lifecycle、spec 与 Agent/CodeAgent API 定向集合 **139 passed**；Ruff、Pyright（0 errors / 0 warnings）和 `git diff --check` 通过。未运行完整后端全量，也未做浏览器真实服务端、真实模型或生产 LIVE 验收。
+
+代码单项提交 `98f1b822aa8e2bacd4d0f0ad4eb404fa83ab05a8 feat(work-items): review intent and acceptance before delegation`。累计 **20/56 项 verified、36 项 todo**。

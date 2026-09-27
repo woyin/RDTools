@@ -1044,7 +1044,7 @@
       "id": "AN-I04",
       "title": "在事项内完成意图澄清和范围确认",
       "priority": "P1",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G03",
         "G08"
@@ -1053,9 +1053,13 @@
         "AN-I03"
       ],
       "scope": [
+        "backend/app/ai/drafts/schemas.py",
+        "backend/tests/test_work_item_intake.py",
         "frontend/src/pages/WorkItems.tsx",
         "frontend/src/features/work-item-brief/",
         "frontend/src/api/client.ts",
+        "frontend/src/api/generated/schema.d.ts",
+        "frontend/src/__tests__/api/client.test.js",
         "frontend/src/__tests__/pages/WorkItemBrief.test.jsx"
       ],
       "design": "将意图输入、澄清回答、规则预览/修改/采纳放在同一事项流程；展示来源/版本/降级和缺少的执行条件。保留普通人工创建/编辑，明确确认后才可委托；不新增独立聊天主页。",
@@ -1067,15 +1071,23 @@
       ],
       "verification": {
         "gates": [
-          "FE"
+          "FE",
+          "API"
         ],
         "tests": [
           "WorkItemBrief.test.jsx",
-          "新增 PO 草稿页面交互测试"
+          "新增 PO 草稿页面交互测试：创建、编辑保存、恢复、409 rebase、采纳失败保留草稿与事项澄清回答",
+          "test_work_item_intake.py"
         ]
       },
       "rollback": "关闭澄清增强入口，继续手工 brief，不删除草稿。",
-      "suggested_commit": "feat(work-items): review intent and acceptance before delegation"
+      "suggested_commit": "feat(work-items): review intent and acceptance before delegation",
+      "implementation": {
+        "commit_sha": "98f1b822aa8e2bacd4d0f0ad4eb404fa83ab05a8",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-I05",
