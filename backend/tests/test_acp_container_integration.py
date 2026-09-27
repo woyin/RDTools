@@ -23,7 +23,7 @@ from app.core.config import ACPAgentConfig, CodeAgentConfig, get_settings
 from app.core.database import Base
 from app.execution.worker import run_worker_poll_once
 from app.models.coding_agent_run import CodingAgentRun
-from app.models.execution_job import ExecutionJob
+from app.models.execution_job import ExecutionAttempt, ExecutionJob
 from app.models.project import Project
 from app.models.repository import Repository
 from app.models.user import User
@@ -352,4 +352,129 @@ async def test_durable_worker_runs_acp_agent_in_container(
             assert "README.md" in (run.diff or "")
             assert '"new_file.py"' in (run.changed_files or "")
     finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_durable_cancellation_stops_active_container_before_terminal_state(
+    sandbox_image, monkeypatch, bindable_workspace,
+):
+    db_path = bindable_workspace / "cancel-code-agent.sqlite"
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    workspace_root = bindable_workspace / "cancel-runs"
+    source = bindable_workspace / "cancel-source"
+    source.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
+    subprocess.run(["git", "config", "user.email", "cancel-test@example.test"],
+                   cwd=source, check=True)
+    subprocess.run(["git", "config", "user.name", "Cancel test"], cwd=source, check=True)
+    (source / "blocking_agent.py").write_text(
+        "import json, pathlib, sys, time\n"
+        "def send(value): print(json.dumps(value), flush=True)\n"
+        "for line in sys.stdin:\n"
+        "    message = json.loads(line)\n"
+        "    method = message.get('method')\n"
+        "    if method == 'initialize':\n"
+        "        send({'jsonrpc':'2.0','id':message['id'],'result':{'protocolVersion':'1'}})\n"
+        "    elif method == 'session/start':\n"
+        "        send({'jsonrpc':'2.0','id':message['id'],'result':{'sessionId':'blocking-session'}})\n"
+        "    elif method == 'session/prompt':\n"
+        "        pathlib.Path('agent-started').write_text('active')\n"
+        "        while True: time.sleep(0.1)\n"
+    )
+    subprocess.run(["git", "add", "."], cwd=source, check=True)
+    subprocess.run(["git", "commit", "-qm", "base"], cwd=source, check=True)
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "code_agent", CodeAgentConfig(
+        enabled=True,
+        executor_mode="container",
+        workspace_root=str(workspace_root),
+        default_timeout_seconds=60,
+        default_agent="blocker",
+        agents={"blocker": ACPAgentConfig(
+            name="blocker", transport="stdio", command="python3",
+            args=["blocking_agent.py"], enabled=True,
+        )},
+        container={"image": sandbox_image, "network_mode": "none"},
+    ))
+    monkeypatch.setattr(settings.execution, "job_dispatch", True)
+    monkeypatch.setattr(CodeAgentService, "_session_factory", sessions)
+    worker = None
+
+    try:
+        async with sessions() as db:
+            user = User(
+                username=f"cancel-{uuid.uuid4().hex[:8]}",
+                email=f"cancel-{uuid.uuid4().hex[:8]}@example.test",
+            )
+            db.add(user)
+            await db.flush()
+            project = Project(
+                name="Cancellation task", key=f"CA{uuid.uuid4().hex[:6].upper()}",
+                owner_id=user.id,
+            )
+            db.add(project)
+            await db.flush()
+            repository = Repository(
+                project_id=project.id, name="cancel-source", url="",
+                local_path=str(source), default_branch="main",
+            )
+            db.add(repository)
+            await db.commit()
+            user_id, repository_id = user.id, repository.id
+
+        async with sessions() as db:
+            user = await db.get(User, user_id)
+            run = await CodeAgentService(db).start_run(
+                user=user, repository_id=repository_id, prompt="wait until cancelled",
+            )
+            run_id = run.id
+            await db.commit()
+
+        attempt_workspace = Path(run.workspace_path).parent / f"{run.id}-attempt-1"
+        worker = asyncio.create_task(run_worker_poll_once(sessions, "cancel-worker"))
+        deadline = asyncio.get_running_loop().time() + 10
+        while not (attempt_workspace / "agent-started").exists():
+            if worker.done():
+                pytest.fail(f"worker exited before starting ACP ({worker.exception()!r})")
+            if asyncio.get_running_loop().time() >= deadline:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+                pytest.fail("container ACP agent did not start before cancellation probe")
+            await asyncio.sleep(0.05)
+
+        async with sessions() as db:
+            user = await db.get(User, user_id)
+            cancel_result = await CodeAgentService(db).cancel_run(run_id, user)
+            await db.commit()
+        assert cancel_result.status == "running"
+        assert cancel_result.cancel_requested is True
+        assert await asyncio.wait_for(worker, timeout=15) == 1
+
+        async with sessions() as db:
+            run = await db.get(CodingAgentRun, run_id)
+            job = await db.scalar(select(ExecutionJob).where(
+                ExecutionJob.coding_run_id == run_id,
+            ))
+            attempt = await db.scalar(select(ExecutionAttempt).where(
+                ExecutionAttempt.job_id == job.id,
+            ))
+            assert run.status == "cancelled"
+            assert job.status == "cancelled" and job.cancel_requested
+            assert job.finished_cancel is not None
+            assert attempt.status == "cancelled" and attempt.finished_at is not None
+
+        remaining = subprocess.run(
+            ["docker", "ps", "-a", "-q", "--filter", f"label=rdtools.run_id={run_id}"],
+            capture_output=True, text=True, timeout=10,
+        )
+        assert remaining.returncode == 0 and not remaining.stdout.strip()
+    finally:
+        if worker is not None and not worker.done():
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
         await engine.dispose()

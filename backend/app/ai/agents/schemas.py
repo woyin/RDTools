@@ -40,6 +40,7 @@ class AgentRunResponse(BaseModel):
     project_id: uuid.UUID | None = None
     goal: str
     status: str
+    cancel_requested: bool = False
     execution_mode: str = "legacy"
     answer: str | None = None
     step_count: int = 0

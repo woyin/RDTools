@@ -347,12 +347,37 @@ class CodeAgentService:
         if run is None:
             raise CodeAgentError("运行不存在")
         if run.user_id != user.id:
-            raise CodeAgentError("无权取消他人启动的运行")
-        if run.status not in {
-            CodingAgentRunStatus.pending.value,
-            CodingAgentRunStatus.running.value,
+            if run.project_id is None:
+                raise CodeAgentError("无权取消他人启动的运行")
+            from app.core.permissions import ensure_project_permission
+            from app.models.permission import PermissionAction, PermissionResource
+
+            await ensure_project_permission(
+                self.db, user, run.project_id,
+                PermissionResource.code_agent, PermissionAction.edit,
+            )
+        from app.execution.jobs import CancellationOutcome, request_run_cancel
+
+        outcome = await request_run_cancel(
+            self.db, run_id=run.id, action=ExecutionJobAction.coding_run,
+        )
+        if outcome == CancellationOutcome.cancelled:
+            run.status = CodingAgentRunStatus.cancelled.value
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            setattr(run, "cancel_requested", True)
+            await self.db.flush()
+            return run
+        if outcome == CancellationOutcome.cancel_requested:
+            setattr(run, "cancel_requested", True)
+            await self.db.flush()
+            return run
+        if outcome == CancellationOutcome.already_terminal:
+            await self.db.refresh(run)
+            return run
+        if outcome == CancellationOutcome.not_found and run.status not in {
+            CodingAgentRunStatus.pending.value, CodingAgentRunStatus.running.value,
         }:
-            return run  # already terminal
+            return run
 
         live = _LIVE_RUNS.get(run_id)
         if live:
@@ -360,10 +385,18 @@ class CodeAgentService:
             if live.session_id and live.client:
                 await live.client.cancel(live.session_id)
             live.task.cancel()
+            await asyncio.gather(live.task, return_exceptions=True)
+            await self.db.refresh(run)
 
-        run.status = CodingAgentRunStatus.cancelled.value
-        run.finished_at = datetime.now(UTC)
-        await self.db.flush()
+        if run.status in {
+            CodingAgentRunStatus.pending.value,
+            CodingAgentRunStatus.running.value,
+        }:
+            # Legacy execution has no durable job; absence of a live task
+            # means no local ACP process remains to stop.
+            run.status = CodingAgentRunStatus.cancelled.value
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            await self.db.flush()
         return run
 
     async def get_run(self, run_id: uuid.UUID) -> CodingAgentRun:
@@ -376,6 +409,7 @@ class CodeAgentService:
         run = result.scalar_one_or_none()
         if run is None:
             raise CodeAgentError("运行不存在")
+        await self._populate_cancel_requested([run])
         return run
 
     async def list_runs(
@@ -393,7 +427,24 @@ class CodeAgentService:
         if project_id is not None:
             stmt = stmt.where(CodingAgentRun.project_id == project_id)
         result = await self.db.execute(stmt)
-        return list(result.scalars().all())
+        runs = list(result.scalars().all())
+        await self._populate_cancel_requested(runs)
+        return runs
+
+    async def _populate_cancel_requested(self, runs: list[CodingAgentRun]) -> None:
+        if not runs:
+            return
+        rows = await self.db.execute(
+            select(ExecutionJob.coding_run_id, ExecutionJob.cancel_requested).where(
+                ExecutionJob.coding_run_id.in_({run.id for run in runs}),
+            )
+        )
+        flags: dict[uuid.UUID, bool] = {}
+        for run_id, requested in rows:
+            if run_id is not None:
+                flags[run_id] = flags.get(run_id, False) or bool(requested)
+        for run in runs:
+            setattr(run, "cancel_requested", flags.get(run.id, False))
 
     # ------------------------------------------------------------------
     # Background execution

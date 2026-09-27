@@ -141,6 +141,50 @@ async def test_lost_lease_cancels_a_blocked_model_call(pg_session_factory, monke
 
 
 @pytest.mark.asyncio
+async def test_cancel_request_stops_blocked_model_call_before_terminal_state(
+    pg_session_factory, monkeypatch,
+):
+    from app.execution.jobs import CancellationOutcome, request_run_cancel
+    from app.models.execution_job import ExecutionAttempt, ExecutionJobAction
+
+    run_id = await enqueue(pg_session_factory, monkeypatch)
+    provider = BlockedProvider()
+    monkeypatch.setattr("app.ai.agents.service._get_provider", lambda: provider)
+    worker = asyncio.create_task(
+        run_worker_poll_once(pg_session_factory, "cancel-worker", lease_seconds=30)
+    )
+    try:
+        await asyncio.wait_for(provider.entered.wait(), 3)
+        async with pg_session_factory() as db:
+            outcome = await request_run_cancel(
+                db, run_id=run_id, action=ExecutionJobAction.agent_run,
+            )
+            await db.commit()
+        assert outcome == CancellationOutcome.cancel_requested
+
+        assert await asyncio.wait_for(worker, 3) == 1
+        assert provider.cancelled.is_set()
+
+        async with pg_session_factory() as db:
+            run = await db.get(AgentRun, run_id)
+            job = await db.scalar(select(ExecutionJob).where(
+                ExecutionJob.agent_run_id == run_id,
+            ))
+            attempt = await db.scalar(select(ExecutionAttempt).where(
+                ExecutionAttempt.job_id == job.id,
+            ))
+            assert run.status == "cancelled"
+            assert job.status == "cancelled" and job.cancel_requested
+            assert job.finished_cancel is not None
+            assert attempt.status == "cancelled" and attempt.finished_at is not None
+    finally:
+        provider.release.set()
+        if not worker.done():
+            worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_durable_worker_rejects_cross_project_coding_request(pg_session_factory, monkeypatch):
     run_id = await enqueue(pg_session_factory, monkeypatch)
     provider = BlockedProvider({"action": {"tool": "drive_coding_agent", "arguments": {

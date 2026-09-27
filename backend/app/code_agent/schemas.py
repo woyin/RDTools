@@ -42,6 +42,7 @@ class CodingAgentRunResponse(BaseModel):
     prompt: str
     base_revision: str | None = None
     status: str
+    cancel_requested: bool = False
     summary: str | None = None
     diff: str | None = None
     changed_files: list[str] | None = None

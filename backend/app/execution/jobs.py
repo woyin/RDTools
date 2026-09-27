@@ -14,6 +14,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,15 @@ from app.models.execution_job import (
 
 DEFAULT_LEASE_SECONDS = 120
 DEFAULT_MAX_CONCURRENT_PER_WORKER = 4
+
+
+class CancellationOutcome(StrEnum):
+    """The durable state reached by a cancellation request."""
+
+    cancel_requested = "cancel_requested"
+    cancelled = "cancelled"
+    already_terminal = "already_terminal"
+    not_found = "not_found"
 
 
 class JobLeaseError(RuntimeError):
@@ -193,21 +203,24 @@ async def heartbeat(
     lease_token: uuid.UUID,
     worker_id: str,
     extend_seconds: int = DEFAULT_LEASE_SECONDS,
+    allow_cancel_requested: bool = False,
 ) -> bool:
     """Extend the lease; token-fenced. Returns False when the lease is lost."""
     now = await database_now(db)
+    conditions = [
+        ExecutionJob.id == job_id,
+        ExecutionJob.lease_token == lease_token,
+        ExecutionJob.lease_owner == worker_id,
+        ExecutionJob.lease_expires_at > now,
+        ExecutionJob.status.in_(
+            [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
+        ),
+    ]
+    if not allow_cancel_requested:
+        conditions.append(ExecutionJob.cancel_requested.is_(False))
     result = await db.execute(
         update(ExecutionJob)
-        .where(
-            ExecutionJob.id == job_id,
-            ExecutionJob.lease_token == lease_token,
-            ExecutionJob.lease_owner == worker_id,
-            ExecutionJob.lease_expires_at > now,
-            ExecutionJob.cancel_requested.is_(False),
-            ExecutionJob.status.in_(
-                [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
-            ),
-        )
+        .where(*conditions)
         .values(lease_expires_at=now + timedelta(seconds=extend_seconds))
         .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
@@ -252,6 +265,7 @@ async def complete_job(
     outcome: ExecutionJobStatus | None = None,
     error_code: str | None = None,
     error_detail: str | None = None,
+    allow_cancel_requested: bool = False,
 ) -> None:
     """Fenced completion: a stale worker cannot overwrite the new result."""
     now = await database_now(db)
@@ -267,21 +281,25 @@ async def complete_job(
     }:
         raise ValueError("invalid job completion outcome")
     status_value = outcome.value
+    conditions = [
+        ExecutionJob.id == job_id,
+        ExecutionJob.lease_token == lease_token,
+        ExecutionJob.lease_owner == worker_id,
+        ExecutionJob.lease_expires_at > now,
+        ExecutionJob.status.in_(
+            [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
+        ),
+    ]
+    if not allow_cancel_requested:
+        conditions.append(ExecutionJob.cancel_requested.is_(False))
     result = await db.execute(
         update(ExecutionJob)
-        .where(
-            ExecutionJob.id == job_id,
-            ExecutionJob.lease_token == lease_token,
-            ExecutionJob.lease_owner == worker_id,
-            ExecutionJob.lease_expires_at > now,
-            ExecutionJob.status.in_(
-                [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
-            ),
-        )
+        .where(*conditions)
         .values(
             status=status_value,
             error_code=error_code,
             error_detail=error_detail,
+            finished_cancel=now if outcome == ExecutionJobStatus.cancelled else None,
         )
         .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
@@ -310,65 +328,177 @@ async def request_cancel(
     db: AsyncSession,
     job_id: uuid.UUID,
     *,
+    run_id: uuid.UUID | None = None,
+    attempt: int = 1,
     run_event: bool = True,
-) -> bool:
-    """Cooperative cancellation: flag the job; the lease holder polls it.
+) -> CancellationOutcome:
+    """Cancel an unclaimed job or request cancellation from its lease holder.
 
-    Idempotent: repeated requests return True without side effects. Pending
-    jobs are cancelled outright (they never start); leased/running jobs get
-    the flag and the worker stops them between steps. A durable run event
-    records the request.
+    Pending and approval-waiting jobs are cancelled immediately because no
+    process owns them. Leased/running jobs retain their status until the
+    worker confirms that the actual process has stopped.
     """
     from app.execution.events_stream import append_run_event
 
+    run_id = run_id or job_id
     now = await database_now(db)
-    # Cancel outright if still pending: never starts.
-    pending = await db.execute(
-        update(ExecutionJob)
-        .where(
-            ExecutionJob.id == job_id,
-            ExecutionJob.status == ExecutionJobStatus.pending.value,
-        )
-        .values(
-            status=ExecutionJobStatus.cancelled.value,
-            cancel_requested=True,
-            finished_cancel=now,
-        )
-        .execution_options(synchronize_session="fetch")
-        .returning(ExecutionJob.id)
-    )
-    if pending.scalar_one_or_none() is not None:
-        if run_event:
-            await append_run_event(
-                db, run_id=job_id, type="cancelled",
-                payload={"phase": "pending"},
+    job = await db.get(ExecutionJob, job_id, populate_existing=True)
+    if job is None:
+        return CancellationOutcome.not_found
+
+    if job.status in {
+        ExecutionJobStatus.pending.value,
+        ExecutionJobStatus.awaiting_approval.value,
+    }:
+        # Cancel outright only if no lease holder owns process cleanup.
+        immediate = await db.execute(
+            update(ExecutionJob)
+            .where(
+                ExecutionJob.id == job_id,
+                ExecutionJob.status.in_([
+                    ExecutionJobStatus.pending.value,
+                    ExecutionJobStatus.awaiting_approval.value,
+                ]),
             )
-        await db.flush()
-        return True
-
-    # Running: flag for the lease holder to observe.
-    # Already cancelled: idempotent success.
-    already = await db.get(ExecutionJob, job_id)
-    if already is not None and already.status == ExecutionJobStatus.cancelled.value:
-        return True
-
-    running = await db.execute(
-        update(ExecutionJob)
-        .where(
-            ExecutionJob.id == job_id,
-            ExecutionJob.status.in_(
-                [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
-            ),
+            .values(
+                status=ExecutionJobStatus.cancelled.value,
+                cancel_requested=True,
+                finished_cancel=now,
+            )
+            .execution_options(synchronize_session="fetch")
+            .returning(ExecutionJob.id)
         )
-        .values(cancel_requested=True)
-        .execution_options(synchronize_session="fetch")
-        .returning(ExecutionJob.id)
+        if immediate.scalar_one_or_none() is not None:
+            if run_event:
+                await append_run_event(
+                    db, run_id=run_id, type="cancelled",
+                    payload={"phase": "before_execution"}, attempt=max(1, attempt),
+                )
+            await db.flush()
+            return CancellationOutcome.cancelled
+        job = await db.get(ExecutionJob, job_id, populate_existing=True)
+        if job is None:
+            return CancellationOutcome.not_found
+
+    if job.status in {
+        ExecutionJobStatus.leased.value,
+        ExecutionJobStatus.running.value,
+    }:
+        if job.cancel_requested:
+            return CancellationOutcome.cancel_requested
+        running = await db.execute(
+            update(ExecutionJob)
+            .where(
+                ExecutionJob.id == job_id,
+                ExecutionJob.status.in_([
+                    ExecutionJobStatus.leased.value,
+                    ExecutionJobStatus.running.value,
+                ]),
+                ExecutionJob.cancel_requested.is_(False),
+            )
+            .values(cancel_requested=True)
+            .execution_options(synchronize_session="fetch")
+            .returning(ExecutionJob.id)
+        )
+        if running.scalar_one_or_none() is not None:
+            if run_event:
+                await append_run_event(
+                    db, run_id=run_id, type="cancel_requested",
+                    payload={"phase": "running"}, attempt=max(1, attempt),
+                )
+            await db.flush()
+            return CancellationOutcome.cancel_requested
+
+    current = await db.get(ExecutionJob, job_id, populate_existing=True)
+    if current is None:
+        return CancellationOutcome.not_found
+    if current.status == ExecutionJobStatus.cancelled.value:
+        return CancellationOutcome.cancelled
+    if current.status in {
+        ExecutionJobStatus.leased.value,
+        ExecutionJobStatus.running.value,
+    } and current.cancel_requested:
+        return CancellationOutcome.cancel_requested
+    return CancellationOutcome.already_terminal
+
+
+async def request_run_cancel(
+    db: AsyncSession,
+    *,
+    run_id: uuid.UUID,
+    action: ExecutionJobAction,
+) -> CancellationOutcome:
+    """Resolve a business run to its distinct job ID, then cancel that job.
+
+    Cancelling an AgentRun also asks all active delegated coding jobs to stop.
+    Each child becomes ``cancelled`` only when its own worker confirms stop.
+    """
+    from app.models.coding_agent_run import CodingAgentRun
+
+    run_fk = (
+        ExecutionJob.agent_run_id
+        if action == ExecutionJobAction.agent_run
+        else ExecutionJob.coding_run_id
     )
-    cancelled = running.scalar_one_or_none() is not None
-    if cancelled and run_event:
-        await append_run_event(
-            db, run_id=job_id, type="cancel_requested",
-            payload={"phase": "running"},
-        )
-        await db.flush()
-    return cancelled
+    job = await db.scalar(
+        select(ExecutionJob)
+        .where(ExecutionJob.action == action.value, run_fk == run_id)
+        .order_by(ExecutionJob.created_at.desc())
+        .limit(1)
+    )
+    if job is None:
+        return CancellationOutcome.not_found
+    outcome = await request_cancel(
+        db, job.id, run_id=run_id, attempt=max(1, job.attempt_count),
+    )
+    if outcome == CancellationOutcome.cancelled:
+        await _finish_unstarted_run_cancel(db, run_id=run_id, action=action)
+    if action == ExecutionJobAction.agent_run and outcome in {
+        CancellationOutcome.cancel_requested, CancellationOutcome.cancelled,
+    }:
+        children = (await db.execute(
+            select(ExecutionJob.id, CodingAgentRun.id, ExecutionJob.attempt_count)
+            .join(CodingAgentRun, CodingAgentRun.id == ExecutionJob.coding_run_id)
+            .where(
+                CodingAgentRun.parent_run_id == run_id,
+                ExecutionJob.action == ExecutionJobAction.coding_run.value,
+                ExecutionJob.status.in_([
+                    ExecutionJobStatus.pending.value,
+                    ExecutionJobStatus.leased.value,
+                    ExecutionJobStatus.running.value,
+                    ExecutionJobStatus.awaiting_approval.value,
+                ]),
+            )
+        )).all()
+        for child_job_id, child_run_id, child_attempt in children:
+            child_outcome = await request_cancel(
+                db, child_job_id, run_id=child_run_id,
+                attempt=max(1, child_attempt),
+            )
+            if child_outcome == CancellationOutcome.cancelled:
+                await _finish_unstarted_run_cancel(
+                    db, run_id=child_run_id, action=ExecutionJobAction.coding_run,
+                )
+    return outcome
+
+
+async def _finish_unstarted_run_cancel(
+    db: AsyncSession, *, run_id: uuid.UUID, action: ExecutionJobAction,
+) -> None:
+    """Keep the business run terminal state aligned with an unclaimed job."""
+    now = (await database_now(db)).replace(tzinfo=None)
+    if action == ExecutionJobAction.agent_run:
+        from app.models.agent_run import AgentRun
+
+        run = await db.get(AgentRun, run_id, populate_existing=True)
+        if run is not None and run.status not in {"completed", "cancelled"}:
+            run.status = "cancelled"
+            run.finished_at = now
+        return
+
+    from app.models.coding_agent_run import CodingAgentRun
+
+    run = await db.get(CodingAgentRun, run_id, populate_existing=True)
+    if run is not None and run.status not in {"completed", "cancelled"}:
+        run.status = "cancelled"
+        run.finished_at = now

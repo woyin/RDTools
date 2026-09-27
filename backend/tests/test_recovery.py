@@ -187,14 +187,14 @@ async def test_requeue_only_touches_expired_jobs(db_session):
 
 @pytest.mark.asyncio
 async def test_pending_job_cancelled_outright_never_starts(db_session):
-    from app.execution.jobs import request_cancel
+    from app.execution.jobs import CancellationOutcome, request_cancel
 
     job = await _seed_expired_job(db_session, with_checkpoints=False)
     job.status = ExecutionJobStatus.pending.value
     job.lease_expires_at = None
     await db_session.commit()
 
-    assert await request_cancel(db_session, job.id) is True
+    assert await request_cancel(db_session, job.id) == CancellationOutcome.cancelled
     await db_session.commit()
 
     row = await db_session.get(ExecutionJob, job.id)
@@ -202,19 +202,20 @@ async def test_pending_job_cancelled_outright_never_starts(db_session):
     assert row.cancel_requested is True
 
     # Idempotent: repeated cancel still succeeds without error.
-    assert await request_cancel(db_session, job.id) is True
+    assert await request_cancel(db_session, job.id) == CancellationOutcome.cancelled
 
 
 @pytest.mark.asyncio
 async def test_running_job_cancel_flagged_and_event_recorded(db_session):
     from app.execution.events_stream import events_after_seq
+    from app.execution.jobs import CancellationOutcome
 
     job = await _seed_expired_job(db_session, with_checkpoints=False)
     job.status = ExecutionJobStatus.running.value
     job.lease_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
     await db_session.commit()
 
-    assert await request_cancel(db_session, job.id) is True
+    assert await request_cancel(db_session, job.id) == CancellationOutcome.cancel_requested
     await db_session.commit()
 
     row = await db_session.get(ExecutionJob, job.id)
@@ -223,3 +224,41 @@ async def test_running_job_cancel_flagged_and_event_recorded(db_session):
 
     events = await events_after_seq(db_session, run_id=job.id)
     assert any(e.type == "cancel_requested" for e in events)
+
+
+@pytest.mark.asyncio
+async def test_cancel_request_wins_completion_compare_and_set(db_session):
+    from app.execution.jobs import (
+        CancellationOutcome,
+        JobLeaseError,
+        complete_job,
+    )
+
+    job = await _seed_expired_job(db_session, with_checkpoints=False)
+    job_id = job.id
+    token = uuid.uuid4()
+    job.status = ExecutionJobStatus.running.value
+    job.lease_owner = "cancel-worker"
+    job.lease_token = token
+    job.lease_expires_at = datetime.now(timezone.utc) + timedelta(minutes=2)
+    await db_session.commit()
+
+    assert await request_cancel(db_session, job_id) == CancellationOutcome.cancel_requested
+    await db_session.commit()
+
+    with pytest.raises(JobLeaseError):
+        await complete_job(
+            db_session, job_id=job_id, lease_token=token,
+            worker_id="cancel-worker", succeeded=True,
+        )
+    await db_session.rollback()
+    assert await db_session.get(ExecutionJob, job_id) is not None
+
+    await complete_job(
+        db_session, job_id=job_id, lease_token=token,
+        worker_id="cancel-worker", outcome=ExecutionJobStatus.cancelled,
+        error_code="cancelled", allow_cancel_requested=True,
+    )
+    await db_session.commit()
+    row = await db_session.get(ExecutionJob, job_id)
+    assert row.status == ExecutionJobStatus.cancelled.value

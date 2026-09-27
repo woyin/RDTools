@@ -136,8 +136,12 @@ async def cancel_coding_run(
     except CodeAgentError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc))
     if existing.user_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "只能取消自己启动的运行")
-    await _authorize_run(db, current_user, existing)
+        if existing.project_id is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "无权取消该运行")
+        await ensure_project_permission(
+            db, current_user, existing.project_id,
+            PermissionResource.code_agent, PermissionAction.edit,
+        )
     service = CodeAgentService(db)
     try:
         run = await service.cancel_run(run_id, current_user)
@@ -186,6 +190,7 @@ def _to_response(run, include_details: bool = True) -> CodingAgentRunResponse:
         prompt=run.prompt if include_details else run.prompt[:500],
         base_revision=run.base_revision,
         status=run.status,
+        cancel_requested=bool(getattr(run, "cancel_requested", False)),
         summary=run.summary,
         diff=run.diff[:1_000_000] if include_details and run.diff else None,
         changed_files=_parse_changed_files(run.changed_files) if include_details else None,

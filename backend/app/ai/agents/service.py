@@ -12,6 +12,7 @@ This is the glue layer between the HTTP router and the provider-agnostic
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import uuid
@@ -40,6 +41,7 @@ from app.models.approval import ApprovalRequest, ApprovalStatus
 from app.models.user import User
 
 logger = get_logger("app.ai.agents.service")
+_LIVE_AGENT_RUNS: dict[uuid.UUID, asyncio.Task] = {}
 
 
 def _event_payload(event: dict[str, object]) -> dict[str, object]:
@@ -276,8 +278,8 @@ class AgentService:
             repository_id=repository_id,
             input_version=input_hash,
             execution_mode="durable" if durable else "legacy",
-            status=ModelStatus.running.value,
-            started_at=datetime.now(UTC).replace(tzinfo=None),
+            status=ModelStatus.running.value if not durable else "pending",
+            started_at=(None if durable else datetime.now(UTC).replace(tzinfo=None)),
         )
         self.db.add(run)
         await self.db.flush()
@@ -288,14 +290,31 @@ class AgentService:
             # Detached background work — must use its own engine-backed
             # session so async IO works outside the request's scope.
             async with async_session() as bg_db:
-                bg_service = AgentService(bg_db)
-                bg_user = await bg_db.get(User, user_id)
-                # Re-fetch the run row so this background task owns the same
-                # row (the request session is closed by now).
-                await bg_service._drive_existing_run(
-                    run_id=run_id, user=bg_user, goal=goal,
-                    project_id=project_id, context=context, max_steps=max_steps,
-                )
+                try:
+                    bg_service = AgentService(bg_db)
+                    bg_user = await bg_db.get(User, user_id)
+                    # Re-fetch the run row so this background task owns the same
+                    # row (the request session is closed by now).
+                    await bg_service._drive_existing_run(
+                        run_id=run_id, user=bg_user, goal=goal,
+                        project_id=project_id, context=context, max_steps=max_steps,
+                    )
+                except asyncio.CancelledError:
+                    await bg_db.rollback()
+                    run = await bg_db.get(AgentRun, run_id, populate_existing=True)
+                    if run is not None and run.status in {
+                        ModelStatus.running.value, "pending",
+                    }:
+                        run.status = ModelStatus.cancelled.value
+                        run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+                        from app.execution.events_stream import append_run_event
+
+                        await append_run_event(
+                            bg_db, run_id=run_id, type="cancelled",
+                            payload={"phase": "legacy_process_stopped"},
+                        )
+                        await bg_db.commit()
+                    raise
 
         # R11: when job dispatch is enabled, commit run + job in ONE
         # transaction and let the durable worker claim it. The legacy
@@ -335,9 +354,56 @@ class AgentService:
         # holds a strong reference via the task; ``_bg`` opens its own
         # session so it does not depend on the request's (now closing) one.
         await self.db.commit()
-        import asyncio
         loop = asyncio.get_running_loop()
-        loop.create_task(_bg())
+        task = loop.create_task(_bg())
+        _LIVE_AGENT_RUNS[run_id] = task
+        task.add_done_callback(
+            lambda completed: _LIVE_AGENT_RUNS.pop(run_id, None)
+            if _LIVE_AGENT_RUNS.get(run_id) is completed else None
+        )
+        return run
+
+    async def cancel_run(self, run_id: uuid.UUID, user: User) -> AgentRun:
+        """Request cancellation and report process completion separately."""
+        from app.execution.jobs import (
+            CancellationOutcome, request_run_cancel,
+        )
+        from app.models.execution_job import ExecutionJobAction
+
+        run = await self.get_run(run_id)
+        if run is None:
+            raise HTTPException(404, "Agent run not found")
+        if run.user_id != user.id and run.project_id is None:
+            raise HTTPException(403, "无权取消该运行")
+
+        outcome = await request_run_cancel(
+            self.db, run_id=run.id, action=ExecutionJobAction.agent_run,
+        )
+        if outcome == CancellationOutcome.not_found:
+            task = _LIVE_AGENT_RUNS.get(run.id)
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                await self.db.refresh(run, attribute_names=["status", "finished_at"])
+                if run.status in {ModelStatus.running.value, "pending"}:
+                    # The task can be cancelled before its coroutine reaches
+                    # the handler that normally persists its terminal state.
+                    run.status = ModelStatus.cancelled.value
+                    run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+            elif run.execution_mode == "legacy" and run.status in {
+                ModelStatus.running.value, "pending", ModelStatus.awaiting_approval.value,
+            }:
+                # No local legacy task means no process remains to stop.
+                run.status = ModelStatus.cancelled.value
+                run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+        elif outcome == CancellationOutcome.cancelled:
+            run.status = ModelStatus.cancelled.value
+            run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+
+        setattr(run, "cancel_requested", outcome in {
+            CancellationOutcome.cancel_requested, CancellationOutcome.cancelled,
+        })
+        await self.db.flush()
         return run
 
     async def _find_dispatched_operation(self, key: str, input_hash: str) -> AgentRun | None:
@@ -474,6 +540,15 @@ class AgentService:
         if run is None:
             return None  # type: ignore[return-value]
         if lease is not None:
+            await lease.ensure_current(self.db, lock=True)
+            if run.status == ModelStatus.cancelled.value:
+                from app.ai.agents.errors import AgentError
+
+                raise AgentError("run_cancelled", "已取消的运行不能重新执行。")
+            run.status = ModelStatus.running.value
+            if run.started_at is None:
+                run.started_at = datetime.now(UTC).replace(tzinfo=None)
+            await self.db.commit()
             final_step = await self.db.scalar(select(AgentRunStep).where(
                 AgentRunStep.run_id == run.id,
             ).order_by(AgentRunStep.index.desc()).limit(1))
@@ -595,7 +670,10 @@ class AgentService:
         result = await self.db.execute(
             select(AgentRun).where(AgentRun.id == run_id)
         )
-        return result.scalar_one_or_none()
+        run = result.scalar_one_or_none()
+        if run is not None:
+            await self._populate_cancel_requested([run])
+        return run
 
     async def list_runs(
         self,
@@ -610,4 +688,24 @@ class AgentService:
         if user_id is not None:
             stmt = stmt.where(AgentRun.user_id == user_id)
         result = await self.db.execute(stmt)
-        return list(result.scalars().all())
+        runs = list(result.scalars().all())
+        await self._populate_cancel_requested(runs)
+        return runs
+
+    async def _populate_cancel_requested(self, runs: list[AgentRun]) -> None:
+        if not runs:
+            return
+        from app.models.execution_job import ExecutionJob
+
+        run_ids = {run.id for run in runs}
+        rows = await self.db.execute(
+            select(ExecutionJob.agent_run_id, ExecutionJob.cancel_requested).where(
+                ExecutionJob.agent_run_id.in_(run_ids),
+            )
+        )
+        flags: dict[uuid.UUID, bool] = {}
+        for run_id, cancel_requested in rows:
+            if run_id is not None:
+                flags[run_id] = flags.get(run_id, False) or bool(cancel_requested)
+        for run in runs:
+            setattr(run, "cancel_requested", flags.get(run.id, False))

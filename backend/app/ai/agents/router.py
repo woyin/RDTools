@@ -210,6 +210,7 @@ def _to_response(run) -> AgentRunResponse:
         project_id=run.project_id,
         goal=run.goal,
         status=run.status,
+        cancel_requested=bool(getattr(run, "cancel_requested", False)),
         execution_mode=run.execution_mode,
         answer=run.answer,
         step_count=run.step_count,
@@ -234,22 +235,28 @@ async def cancel_agent_run_endpoint(
     current_user: User = Depends(get_current_user),
 ):
     """请求取消执行中的 Agent Run（R16/R20）。"""
-    from app.execution.jobs import request_cancel
-
     service = AgentService(db)
     run = await service.get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Agent run not found")
     await ensure_run_visible(db, current_user, run)
-
-    # Cancel execution job if persistent
-    await request_cancel(db, run_id)
-    # Also update agent run status if still active
-    if run.status in ("running", "pending", "awaiting_approval"):
-        run.status = "cancelled"
-        await db.flush()
-
-    return {"run_id": str(run_id), "status": "cancelled", "cancel_requested": True}
+    if run.user_id != current_user.id and run.project_id is not None:
+        await ensure_project_permission(
+            db, current_user, run.project_id,
+            PermissionResource.code_agent, PermissionAction.edit,
+        )
+    run = await service.cancel_run(run_id, current_user)
+    await db.commit()
+    outcome_requested = bool(getattr(run, "cancel_requested", False))
+    status_value = (
+        "cancel_requested"
+        if outcome_requested and run.status not in {"completed", "failed", "cancelled"}
+        else run.status
+    )
+    return {
+        "run_id": str(run_id), "status": status_value,
+        "cancel_requested": outcome_requested,
+    }
 
 
 @router.post("/runs/{run_id}/retry")
@@ -268,10 +275,22 @@ async def retry_agent_run_endpoint(
         raise HTTPException(status_code=404, detail="Agent run not found")
     await ensure_run_visible(db, current_user, run)
 
+    from sqlalchemy import select
+    from app.models.execution_job import ExecutionJob
+
+    job_id = await db.scalar(
+        select(ExecutionJob.id)
+        .where(ExecutionJob.agent_run_id == run.id)
+        .order_by(ExecutionJob.created_at.desc())
+        .limit(1)
+    )
+    if job_id is None:
+        raise HTTPException(status_code=409, detail="此运行没有可重试的持久任务")
+
     result = await retry_failed_job(
         db,
         WorkItemPrincipal.from_request(current_user),
-        job_id=run_id,
+        job_id=job_id,
         auto=False,
     )
     return {"run_id": str(run_id), **result}

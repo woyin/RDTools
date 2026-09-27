@@ -25,6 +25,7 @@ from app.execution.redaction import redact_execution_text
 logger = get_logger("app.execution.worker")
 
 POLL_INTERVAL_SECONDS = 1.0
+CANCEL_POLL_INTERVAL_SECONDS = 1.0
 
 
 class AgentJobRunner:
@@ -36,6 +37,8 @@ class AgentJobRunner:
 
     async def execute(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
         """Keep the lease alive independently of a model/tool transaction."""
+        from app.execution.jobs import JobLeaseError
+
         if self._lease_seconds <= 0:
             raise ValueError("worker lease_seconds must be positive")
         execution = asyncio.create_task(self._execute_once(
@@ -44,10 +47,37 @@ class AgentJobRunner:
         renewal = asyncio.create_task(self._renew_lease(
             job_id=job_id, lease_token=lease_token, worker_id=worker_id,
         ))
+        cancellation = asyncio.create_task(self._watch_cancellation(
+            job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        ))
         try:
-            await asyncio.wait({execution, renewal}, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(
+                {execution, renewal, cancellation}, return_when=asyncio.FIRST_COMPLETED,
+            )
             if execution.done():
-                await execution
+                try:
+                    await execution
+                except JobLeaseError:
+                    if await self._is_cancellation_requested(job_id, lease_token, worker_id):
+                        async with self._session_factory() as db:
+                            await self._complete_cancellation(
+                                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                            )
+                            await db.commit()
+                        return
+                    raise
+            elif cancellation.done():
+                requested = await cancellation
+                if requested:
+                    execution.cancel()
+                    await asyncio.gather(execution, return_exceptions=True)
+                    async with self._session_factory() as db:
+                        await self._complete_cancellation(
+                            db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                        )
+                        await db.commit()
+                else:
+                    raise JobLeaseError(job_id, "execution cancellation monitor stopped")
             else:
                 # A renewal error or lost lease is fail-closed. Cancelling
                 # the execution unwinds its session and rolls back its work.
@@ -55,7 +85,8 @@ class AgentJobRunner:
         finally:
             execution.cancel()
             renewal.cancel()
-            await asyncio.gather(execution, renewal, return_exceptions=True)
+            cancellation.cancel()
+            await asyncio.gather(execution, renewal, cancellation, return_exceptions=True)
 
     async def _renew_lease(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
         from app.execution.jobs import JobLeaseError, heartbeat
@@ -64,10 +95,96 @@ class AgentJobRunner:
             await asyncio.sleep(self._lease_seconds / 3)
             async with self._session_factory() as db:
                 renewed = await heartbeat(db, job_id=job_id, lease_token=lease_token,
-                                          worker_id=worker_id, extend_seconds=self._lease_seconds)
+                                          worker_id=worker_id, extend_seconds=self._lease_seconds,
+                                          allow_cancel_requested=True)
                 if not renewed:
                     raise JobLeaseError(job_id, "lease lost during execution")
                 await db.commit()
+
+    async def _watch_cancellation(
+        self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> bool:
+        from sqlalchemy import select
+
+        from app.execution.jobs import JobLeaseError
+        from app.models.execution_job import ExecutionJob
+
+        while True:
+            await asyncio.sleep(CANCEL_POLL_INTERVAL_SECONDS)
+            async with self._session_factory() as db:
+                row = (await db.execute(
+                    select(
+                        ExecutionJob.lease_token, ExecutionJob.lease_owner,
+                        ExecutionJob.status, ExecutionJob.cancel_requested,
+                    ).where(ExecutionJob.id == job_id)
+                )).one_or_none()
+            if (row is None or row.lease_token != lease_token
+                    or row.lease_owner != worker_id
+                    or row.status not in {"leased", "running"}):
+                raise JobLeaseError(job_id, "lease lost while watching cancellation")
+            if row.cancel_requested:
+                return True
+
+    async def _is_cancellation_requested(
+        self, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> bool:
+        from sqlalchemy import select
+
+        from app.models.execution_job import ExecutionJob
+
+        async with self._session_factory() as db:
+            row = (await db.execute(
+                select(
+                    ExecutionJob.lease_token, ExecutionJob.lease_owner,
+                    ExecutionJob.cancel_requested,
+                ).where(ExecutionJob.id == job_id)
+            )).one_or_none()
+        return bool(
+            row is not None and row.lease_token == lease_token
+            and row.lease_owner == worker_id and row.cancel_requested
+        )
+
+    async def _complete_cancellation(
+        self, db, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        """Persist terminal cancellation only after the attempt has unwound."""
+        from app.execution import jobs as job_ops
+        from app.execution.events_stream import append_run_event
+        from app.models.agent_run import AgentRun
+        from app.models.coding_agent_run import CodingAgentRun
+        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+
+        job = await db.get(ExecutionJob, job_id, populate_existing=True)
+        if (job is None or job.lease_token != lease_token
+                or job.lease_owner != worker_id or not job.cancel_requested):
+            raise job_ops.JobLeaseError(job_id, "cancelled attempt no longer owns the job")
+        if job.status not in {"leased", "running"}:
+            return
+
+        now = await job_ops.database_now(db)
+        run_id = job.agent_run_id or job.coding_run_id
+        if job.agent_run_id is not None:
+            run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
+            if run is not None and run.status in {"pending", "running", "awaiting_approval"}:
+                run.status = "cancelled"
+                run.finished_at = now.replace(tzinfo=None)
+        elif job.coding_run_id is not None:
+            run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
+            if run is not None and run.status in {"pending", "running"}:
+                run.status = "cancelled"
+                run.finished_at = now.replace(tzinfo=None)
+        if run_id is not None:
+            await append_run_event(
+                db, run_id=run_id, type="cancelled",
+                payload={"phase": "process_stopped", "job_id": str(job_id)},
+                attempt=max(1, job.attempt_count),
+            )
+        await job_ops.complete_job(
+            db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+            outcome=ExecutionJobStatus.cancelled, error_code="cancelled",
+            error_detail="execution stopped after cancellation request",
+            allow_cancel_requested=True,
+        )
 
     async def _execute_once(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
         from app.execution import jobs as job_ops
@@ -78,10 +195,8 @@ class AgentJobRunner:
             if job is None:
                 return
             if job.cancel_requested:
-                await job_ops.complete_job(
-                    db, job_id=job_id, lease_token=lease_token,
-                    worker_id=worker_id, succeeded=False,
-                    error_code="cancelled", error_detail="cancelled before start",
+                await self._complete_cancellation(
+                    db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 )
                 await db.commit()
                 return

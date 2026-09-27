@@ -89,6 +89,8 @@ def _install_fake_service(
         async def get_run(self, run_id):
             if get_run_exc is not None:
                 raise get_run_exc
+            if get_run_result is None and start_run_result is not None:
+                return start_run_result if start_run_result.id == run_id else None
             return get_run_result
 
         async def cancel_run(self, run_id, user):

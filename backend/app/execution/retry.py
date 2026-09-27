@@ -107,6 +107,7 @@ async def retry_failed_job(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="原任务输入不匹配，不能重试；请重新发起运行。",
             )
+        retry_run = run
 
         resume_plan = await plan_resume(db, job.agent_run_id)
         if any(action["action"] == "needs_verification" for action in resume_plan["actions"]):
@@ -124,6 +125,9 @@ async def retry_failed_job(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="原编码任务输入不匹配，不能重试；请重新发起运行。",
             )
+        retry_run = run
+    else:
+        retry_run = None
 
     failure_class = classify_failure(job.error_code)
     if auto and failure_class != "transient":
@@ -219,6 +223,9 @@ async def retry_failed_job(
             status_code=status.HTTP_409_CONFLICT,
             detail="任务已被其他操作处理",
         )
+    if retry_run is not None:
+        retry_run.status = "pending"
+        retry_run.finished_at = None
     await db.flush()
     return {
         "requeued": True,

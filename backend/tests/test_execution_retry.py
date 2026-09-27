@@ -85,6 +85,39 @@ async def test_transient_failure_can_auto_retry(db_session):
 
 
 @pytest.mark.asyncio
+async def test_requeued_agent_run_returns_to_pending_until_worker_starts(db_session):
+    owner, job = await _failed_job(db_session, error_code="tool_timeout")
+    run = AgentRun(
+        project_id=job.project_id, user_id=owner.id, goal="retry me",
+        execution_mode="durable", status="failed",
+    )
+    db_session.add(run)
+    await db_session.flush()
+    run.input_version = agent_input_hash(
+        goal=run.goal, context=None, max_steps=8, project_id=job.project_id,
+        work_item_id=None, repository_id=None, user_id=owner.id,
+    )
+    job.agent_run_id = run.id
+    job.lineage_status = "bound"
+    job.payload = {
+        "kind": "agent_run", "run_id": str(run.id),
+        "project_id": str(job.project_id), "user_id": str(owner.id),
+        "goal": run.goal, "context": None, "max_steps": 8,
+        "input_hash": run.input_version,
+    }
+    await db_session.flush()
+
+    await retry_failed_job(
+        db_session, WorkItemPrincipal(owner), job.id, auto=False, backoff_seconds=0,
+    )
+    await db_session.commit()
+
+    assert job.status == ExecutionJobStatus.pending.value
+    assert run.status == "pending"
+    assert run.finished_at is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("auto", [True, False])
 async def test_unreconciled_external_effect_cannot_be_retried(db_session, auto):
     owner, job = await _failed_job(db_session, error_code="reconciliation_required")
