@@ -212,3 +212,11 @@ Agent 与 CodeAgent 的实际运行生命周期现在写入统一的 `run_events
 可重复测试覆盖 A→B 切换与迟到响应、cursor 从 0 开始、重放失败后续读、attempt 1→2、终态停轮询、取消失败/等待确认/刷新确认终态、审批深链接以及 reconciliation/预算提示。前端全量 Vitest 132 passed（25 个测试文件）；`npm run typecheck`、`npm run lint`、`npm run build` 与 `git diff --check` 通过。测试用 mocked API 验证界面状态；没有把它表述为真实模型或生产 LIVE 验收。
 
 代码提交 `5b183ff925b866089b92ab0876855b23a10b086e fix(agent-ui): isolate cursors and reflect confirmed run state`。R12 的前端自动化验证 verified，浏览器真实服务端旅程、生产部署和 LIVE 验收未执行。累计 17/56 项 verified、39 项 todo。
+
+## AN-I02：提供受授权和版本约束的规约用例（verified）
+
+HTTP 与 MCP 共用版本化规约用例：读取时返回事项 revision、规则集摘要和兼容展示的旧验收文本；写入要求 expected revision、规则集摘要及稳定 operation_id。替换规则与事项 revision、审计日志和幂等回执在同一事务中提交；人工确认只接受 human 身份和 manual 规则，自动规则不能通过外部自报 passed。MCP 简报包含规则版本、内容摘要、断言 payload、验证方法与不可自动验证原因。写入受事项可见性和 edit 授权保护；陈旧版本、重复键异参返回冲突。
+
+固定测试覆盖公共 HTTP/MCP 契约、只读/跨项目权限、旧文本共存、重复调用回放、自动规则拒绝人工冒认及 stale revision 无部分写入。PostgreSQL 两连接并发测试证明竞争写入最多一个提交，同 operation_id 并发重试只留一份规则、审计与操作回执；事务提交边界通过 PG 检查。SQLite API/MCP/迁移目标集合 36 passed；PostgreSQL 规约并发与历史规约集合 3 passed，迁移集合 3 passed。Ruff、Pyright 0 errors/0 warnings、前端 typecheck/build、OpenAPI TS 类型生成及 Alembic 唯一 head 检查通过。专用临时测试 PostgreSQL 已关闭，不使用或触碰用户业务数据库。
+
+代码提交 `859f6a4374d780545f52006bb5eece09cb8221ca feat(specs): expose governed versioned acceptance rules`。本项自动化与本地 PostgreSQL 验收 verified；没有执行本项的真实模型 LIVE 调用或生产部署验收。累计 18/56 项 verified、38 项 todo。

@@ -924,7 +924,7 @@
       "id": "AN-I02",
       "title": "提供受授权和版本约束的规约用例",
       "priority": "P1",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G03"
       ],
@@ -936,7 +936,12 @@
         "backend/app/work_items/router.py",
         "backend/app/work_items/schemas.py",
         "backend/mcp_server/tools/delivery_tools.py",
-        "backend/tests/test_executable_specs_api.py（新）"
+        "backend/tests/test_executable_specs_api.py（新）",
+        "backend/app/work_items/spec_commands.py（新）",
+        "backend/app/models/work_item_spec_operation.py（新）",
+        "backend/alembic/versions/82912096c108_durable_work_item_spec_operation_.py（新）",
+        "backend/tests/postgres/test_executable_spec_commands.py（新）",
+        "frontend/src/api/generated/schema.d.ts"
       ],
       "design": "通过共同用例提供规约读取/替换/人工确认；传 expected_work_item_revision、规则集摘要和 operation_id。绑定事项更新与审计同事务；MCP brief 输出规则版本、payload、unsupported 原因，外部调用不能自报 automated passed。",
       "acceptance": [
@@ -949,16 +954,25 @@
         "gates": [
           "BE",
           "API",
-          "PG"
+          "MCP",
+          "PG",
+          "FE"
         ],
         "tests": [
-          "新增规约 API/MCP 入口契约测试",
-          "test_executable_specs.py",
-          "并发替换规则集"
+          "test_executable_specs_api.py、mcp_server_tests/test_delivery_tools.py 与 tool registration：36 passed",
+          "PostgreSQL test_executable_spec_commands.py、test_executable_specs.py：3 passed；覆盖并发版本冲突和相同 operation_id 重放",
+          "PostgreSQL test_migrations.py：3 passed；检查空库升级、迁移检查、重复升级与唯一 head",
+          "Ruff、Pyright、前端 typecheck/build、OpenAPI TypeScript 类型生成"
         ]
       },
       "rollback": "关闭新写入入口，保留旧文本展示及新规则历史。",
-      "suggested_commit": "feat(specs): expose governed versioned acceptance rules"
+      "suggested_commit": "feat(specs): expose governed versioned acceptance rules",
+      "implementation": {
+        "commit_sha": "859f6a4374d780545f52006bb5eece09cb8221ca",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-I03",
