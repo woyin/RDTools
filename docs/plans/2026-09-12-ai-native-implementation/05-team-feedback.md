@@ -155,7 +155,7 @@
 
 ### T12 记录 Anthropic Provider 的实际用量
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T10](05-team-feedback.md#T10)、[T11](05-team-feedback.md#T11)。
 - **修改范围：** backend/app/ai/providers/anthropic_provider.py；对应 provider 测试。
 - **实施内容：** 接入 T11 的用量观察 Interface；映射实际输入/输出和缓存相关字段，注明 provider 计量口径；失败和流式不制造虚构总量。
@@ -163,6 +163,10 @@
 - **原子提交与兼容边界：** 不在此任务优化提示词或切换默认模型。
 - **验证：** `BE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `feat(ai-usage): capture Anthropic completion usage`。
+- **完成提交：** `1e55892 feat(ai-usage): capture Anthropic completion usage`。接入 T11 的 observer，并为每次请求创建独立 `call_id`；缓存读写与缓存 TTL 细项保存在公共观察记录的 `provider_details` 中。只有 `input_tokens`、缓存创建和缓存读取三项均存在时才报告合计输入，流式 `message_delta` 的累计输出快照不求和。
+- **验证记录：** `cd backend && uv run --frozen pytest tests/test_openai_provider.py tests/test_anthropic_provider.py tests/test_ai_providers_extra.py -q`：42 passed；相关 Ruff、Pyright 和 `git diff --check` 通过。
+- **字段依据：** Anthropic [Messages API reference](https://platform.claude.com/docs/en/api/messages/create) 与[流式消息文档](https://platform.claude.com/docs/en/build-with-claude/streaming)；官方缓存文档说明总输入为 `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`，缓存写入字段还区分 5 分钟和 1 小时 TTL。
+- **验证边界：** 本任务使用固定 HTTP/SSE 响应验证字段映射和兼容性，没有使用真实 Anthropic 凭据。
 
 <a id="T13"></a>
 
