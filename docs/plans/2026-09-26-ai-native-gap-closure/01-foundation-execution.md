@@ -213,13 +213,13 @@
 
 ## AN-R11 从实际运行生产持久事件
 
-- **优先级/差距**：P1；G01、G08。状态：`todo`。
+- **优先级/差距**：P1；G01、G08。状态：`verified`（代码与自动测试；生产部署和外部模型 LIVE 未验收）。
 - **直接依赖**：[AN-R03](01-foundation-execution.md#an-r03)、[AN-R05](01-foundation-execution.md#an-r05)、[AN-R10](01-foundation-execution.md#an-r10)。
 - **建议提交**：`feat(execution): emit durable events from real run transitions`。
-- **修改范围**：`backend/app/execution/events_stream.py`；`backend/app/ai/agents/service.py`；`backend/app/code_agent/service.py`；`backend/app/events/service.py`；`backend/app/ai/agents/router.py`。
-- **实现与兼容**：实际开始/步骤结果/暂停/恢复/取消/结束先写 run_events，再通知；事件包含 run、attempt 和全 run 单调 cursor。重放以数据库为准，终态事件与状态事务一致；兼容旧订阅。
+- **修改范围**：`backend/app/execution/events_stream.py`；`backend/app/ai/agents/service.py`；`backend/app/approvals/resume.py`；`backend/app/code_agent/service.py`；`backend/app/events/router.py`；`backend/app/ai/agents/router.py`；`backend/app/code_agent/router.py`；`backend/app/execution/worker.py`；相应 service、replay、approval 和容器测试。
+- **实现与兼容**：Agent 与 ACP 编码运行的排队、开始、步骤、暂停、批准恢复、取消和终态现在进入 `run_events`。游标按整个 run 递增并标记 attempt；事务成功提交后才广播，回滚丢弃待发通知。重放 API 同时支持 Agent 与 CodeAgent，并沿用各自的运行可见权限；旧 SSE 消费者仍收到原事件字段并增加稳定 `id`/`seq`。
 - **验收**：1）Web/通知重启后自 cursor 无遗漏重放；2）重复通知不重复事件，attempt 切换游标不冲突；3）事务回滚不广播成功结果；4）只读越权无法订阅/重放。
-- **验证**：`BE`、`API`、`PG`；test_run_events.py；test_run_event_replay.py；生产 service 触发事件与新 session 重放测试。
+- **验证**：Agent 和 CodeAgent 真实 service 执行后可从新 session/API 按游标重放；覆盖 attempt 切换、审批恢复事件、越权回放拒绝和回滚不广播。73 个 SQLite/API/服务测试通过；PostgreSQL worker/编码/审批并发 12 个测试通过；ACP Docker 集成 5 个测试通过。Ruff、Pyright（0 errors / 0 warnings）、compileall 和 diff 检查通过。
 - **回退/停用**：可停实时通知但保留数据库重放；不可删历史事件。
 
 <a id="an-r12"></a>

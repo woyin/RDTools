@@ -692,7 +692,7 @@
       "id": "AN-R11",
       "title": "从实际运行生产持久事件",
       "priority": "P1",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G01",
         "G08"
@@ -705,9 +705,17 @@
       "scope": [
         "backend/app/execution/events_stream.py",
         "backend/app/ai/agents/service.py",
+        "backend/app/approvals/resume.py",
         "backend/app/code_agent/service.py",
-        "backend/app/events/service.py",
-        "backend/app/ai/agents/router.py"
+        "backend/app/events/router.py",
+        "backend/app/ai/agents/router.py",
+        "backend/app/code_agent/router.py",
+        "backend/app/execution/worker.py",
+        "backend/tests/test_run_event_production.py",
+        "backend/tests/test_run_event_replay.py",
+        "backend/tests/test_run_events.py",
+        "backend/tests/test_code_agent.py",
+        "backend/tests/test_approvals_extra.py"
       ],
       "design": "实际开始/步骤结果/暂停/恢复/取消/结束先写 run_events，再通知；事件包含 run、attempt 和全 run 单调 cursor。重放以数据库为准，终态事件与状态事务一致；兼容旧订阅。",
       "acceptance": [
@@ -720,16 +728,29 @@
         "gates": [
           "BE",
           "API",
-          "PG"
+          "PG",
+          "EXEC"
         ],
         "tests": [
-          "test_run_events.py",
+          "test_run_event_production.py",
           "test_run_event_replay.py",
-          "生产 service 触发事件与新 session 重放测试"
+          "test_run_events.py",
+          "test_code_agent.py",
+          "test_approvals_extra.py",
+          "tests/postgres/test_worker_lifecycle.py",
+          "tests/postgres/test_code_agent_worker.py",
+          "tests/postgres/test_approval_worker.py",
+          "test_acp_container_integration.py"
         ]
       },
       "rollback": "可停实时通知但保留数据库重放；不可删历史事件。",
-      "suggested_commit": "feat(execution): emit durable events from real run transitions"
+      "suggested_commit": "feat(execution): emit durable events from real run transitions",
+      "implementation": {
+        "commit_sha": "dfb84630a7b63626e744f5580648675b07070c21",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-R12",

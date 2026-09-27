@@ -196,3 +196,11 @@ worker 独立轮询取消标记，不依赖模型或 ACP 正好返回下一步�
 最终目标回归：取消 API、run/job 映射、父子传播、恢复、重试、worker dispatch 和 coding agent 消费方 82 passed（17.29 秒）；真实 PostgreSQL `test_worker_lifecycle.py` 7 passed（9.52 秒）；`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run --frozen --extra dev pytest -q tests/test_acp_container_integration.py` 5 passed（30.04 秒）。Pyright 为 0 errors / 0 warnings；Ruff、compileall 和 `git diff --check` 通过。未重跑完整后端或整个 PostgreSQL 集合。
 
 代码提交 `4a4c4c7 fix(execution): cancel linked attempts before reporting completion`；自动取消和真实容器验收 verified，生产部署及外部模型 LIVE 未验收。累计 15/56 项 verified、41 项 todo。
+
+## AN-R11：从实际运行生产持久事件（verified）
+
+Agent 与 CodeAgent 的实际运行生命周期现在写入统一的 `run_events`：排队/开始、Agent 步骤、ACP 事件、审批暂停与恢复、取消请求/确认、完成和失败。每个事件都携带 run-wide 单调 `seq` 与 `attempt`。广播发生在数据库提交后；回滚会清除待发布消息。审批恢复事件与恢复结果在同一终态事务提交，保留重复投递的行锁/幂等行为。旧 SSE 字段继续提供，并附带稳定游标。事件回放 API 支持 Agent 和 CodeAgent，沿用各自现有的运行可见权限。
+
+测试覆盖 AgentService 真实运行到新 session 的 API 游标重放、CodeAgent mock ACP 实际执行、attempt 1→2 的连续 cursor、审批恢复的 `resumed → step → done`、回滚不广播、cursor 分页和跨项目权限拒绝。最终定向 SQLite/API/service 集合 73 passed（8.16 秒）；PostgreSQL `test_worker_lifecycle.py`、`test_code_agent_worker.py`、`test_approval_worker.py` 12 passed（34.30 秒）；`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run pytest -q tests/test_acp_container_integration.py` 5 passed（38.00 秒）。Ruff 全部通过，Pyright 0 errors / 0 warnings，compileall 和 `git diff --check` 通过。PostgreSQL 并发审批恢复首次测试揭示 `resumed` 过早提交会让重复投递读取到中间态；事件提交已移到恢复终态事务，并复跑并发恢复测试通过。
+
+代码提交 `dfb84630a7b63626e744f5580648675b07070c21 feat(execution): emit durable events from real run transitions`。R11 的自动化与本地真实 ACP 容器验收 verified；生产通知基础设施、生产部署和外部模型 LIVE 未验收。累计 16/56 项 verified、40 项 todo。
