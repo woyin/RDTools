@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.context_bundle import build_task_context_bundle, save_context_bundle
 from app.models.agent_run import ContextBundle
+from app.models.permission import PermissionAction, PermissionResource, RolePermission
 from app.models.project import Project
+from app.models.team import MemberRole, ProjectMember
+from app.models.repository import Repository
+from app.models.test_run import TestRun as RunRecord
 from app.models.user import User
 from app.models.wiki import WikiPage, WikiSpace
 from app.models.work_item import WorkItem
@@ -55,6 +59,29 @@ async def _world(db_session: AsyncSession, *, with_wiki: bool = False):
     db_session.add(item)
     await db_session.flush()
     return owner, project, item, page
+
+
+async def _member_denied_resource(db_session, project, resource):
+    member = User(
+        username=f"ctx-member-{uuid.uuid4().hex[:8]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(member)
+    await db_session.flush()
+    db_session.add_all([
+        ProjectMember(
+            project_id=project.id, user_id=member.id, role=MemberRole.member.value,
+        ),
+        RolePermission(
+            project_id=project.id,
+            role=MemberRole.member.value,
+            resource=resource.value,
+            action=PermissionAction.view.value,
+            allowed=False,
+        ),
+    ])
+    await db_session.flush()
+    return member
 
 
 @pytest.mark.asyncio
@@ -110,6 +137,115 @@ async def test_bundle_rejects_out_of_scope_project_before_reading_material(db_se
         await build_task_context_bundle(db_session, principal, item)
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
+async def test_bundle_does_not_query_wiki_when_project_view_is_denied(db_session):
+    from sqlalchemy import event
+
+    owner, project, item, _ = await _world(db_session, with_wiki=True)
+    member = await _member_denied_resource(
+        db_session, project, PermissionResource.projects,
+    )
+
+    statements: list[str] = []
+    bind = db_session.sync_session.bind
+
+    def record_statement(_conn, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement.lower())
+
+    event.listen(bind, "before_cursor_execute", record_statement)
+    try:
+        bundle = await build_task_context_bundle(
+            db_session, WorkItemPrincipal(member), item,
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", record_statement)
+
+    assert not any(entry["kind"] == "wiki_page" for entry in bundle["entries"])
+    assert not any("from wiki_pages" in statement for statement in statements)
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
+async def test_bundle_does_not_query_repository_when_repository_view_is_denied(
+    db_session,
+):
+    from sqlalchemy import event
+
+    _owner, project, item, _ = await _world(db_session)
+    member = await _member_denied_resource(
+        db_session, project, PermissionResource.repositories,
+    )
+    repo = Repository(
+        project_id=project.id,
+        name="private-repository-name",
+        url="https://example.test/private.git",
+        default_branch="private-branch",
+    )
+    db_session.add(repo)
+    await db_session.flush()
+    item.target_repository_id = repo.id
+    await db_session.flush()
+
+    statements: list[str] = []
+    bind = db_session.sync_session.bind
+
+    def record_statement(_conn, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement.lower())
+
+    event.listen(bind, "before_cursor_execute", record_statement)
+    try:
+        bundle = await build_task_context_bundle(
+            db_session, WorkItemPrincipal(member), item,
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", record_statement)
+
+    assert bundle["task"]["repository"] is None
+    assert not any(entry["kind"] == "repository" for entry in bundle["entries"])
+    assert not any("from repositories" in statement for statement in statements)
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
+async def test_bundle_does_not_query_test_runs_when_testing_view_is_denied(
+    db_session,
+):
+    from sqlalchemy import event
+
+    _owner, project, item, _ = await _world(db_session)
+    member = await _member_denied_resource(
+        db_session, project, PermissionResource.testing,
+    )
+    db_session.add(RunRecord(
+        project_id=project.id,
+        work_item_id=item.id,
+        name="private test run",
+        status="failed",
+    ))
+    await db_session.flush()
+
+    statements: list[str] = []
+    bind = db_session.sync_session.bind
+
+    def record_statement(_conn, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement.lower())
+
+    event.listen(bind, "before_cursor_execute", record_statement)
+    try:
+        bundle = await build_task_context_bundle(
+            db_session, WorkItemPrincipal(member), item,
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", record_statement)
+
+    assert not any(entry["kind"] == "test_run" for entry in bundle["entries"])
+    assert not any("from test_runs" in statement for statement in statements)
 
 
 @pytest.mark.asyncio

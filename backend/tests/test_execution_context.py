@@ -226,6 +226,7 @@ async def test_empty_scope_key_authenticates_with_no_additional_restriction(
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_i05
 async def test_worker_scope_is_the_intersection_of_key_now_and_at_run_creation(
     db_session, seed_user,
 ):

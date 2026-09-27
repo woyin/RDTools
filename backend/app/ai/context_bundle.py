@@ -64,6 +64,24 @@ def _visible_project_condition(principal: WorkItemPrincipal):
     return and_(*conditions)
 
 
+async def _can_view_project_resource(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    project_id: uuid.UUID,
+    resource: PermissionResource,
+) -> bool:
+    """Check source-specific access before fetching material for a bundle."""
+    try:
+        await ensure_project_permission(
+            db, principal.user, project_id, resource, PermissionAction.view,
+        )
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        return False
+    return True
+
+
 def _work_item_snapshot(work_item: WorkItem) -> dict[str, Any]:
     return {
         "id": str(work_item.id),
@@ -233,7 +251,12 @@ async def build_task_context_bundle(
     )).scalars().all())
 
     repository_snapshot = None
-    if work_item.target_repository_id:
+    if (
+        work_item.target_repository_id
+        and await _can_view_project_resource(
+            db, principal, work_item.project_id, PermissionResource.repositories,
+        )
+    ):
         from app.models.repository import Repository
 
         repo = await db.get(Repository, work_item.target_repository_id)
@@ -273,55 +296,57 @@ async def build_task_context_bundle(
     budget = {"context_chars": budget_chars, **(execution_budget or {})}
 
     # 2. Project wiki pages (view-permission filtered, titles + digests).
-    wiki_condition = _visible_project_condition(principal)
-    wiki_stmt = (
-        select(WikiPage)
-        .join(WikiSpace, WikiPage.space_id == WikiSpace.id)
-        .where(WikiSpace.project_id == work_item.project_id)
-        .limit(10)
-    )
-    if wiki_condition is not None:
-        wiki_stmt = wiki_stmt.where(wiki_condition)
-    wiki_rows = (await db.execute(wiki_stmt)).scalars().all()
-    for page in wiki_rows:
-        _add(
-            "wiki_page",
-            str(page.id),
-            getattr(page, "revision", 1),
-            f"{page.title}\n{getattr(page, 'content', '') or ''}",
+    if await _can_view_project_resource(
+        db, principal, work_item.project_id, PermissionResource.projects,
+    ):
+        wiki_condition = _visible_project_condition(principal)
+        wiki_stmt = (
+            select(WikiPage)
+            .join(WikiSpace, WikiPage.space_id == WikiSpace.id)
+            .where(WikiSpace.project_id == work_item.project_id)
+            .limit(10)
         )
-
-    # 3. Repository baseline (reference only — never credentials).
-    if work_item.target_repository_id:
-        from app.models.repository import Repository
-
-        repo = await db.get(Repository, work_item.target_repository_id)
-        if repo is not None and repo.project_id == work_item.project_id:
+        if wiki_condition is not None:
+            wiki_stmt = wiki_stmt.where(wiki_condition)
+        wiki_rows = (await db.execute(wiki_stmt)).scalars().all()
+        for page in wiki_rows:
             _add(
-                "repository",
-                str(repo.id),
-                repo.default_branch,
-                f"{repo.name} {repo.default_branch}",
+                "wiki_page",
+                str(page.id),
+                getattr(page, "revision", 1),
+                f"{page.title}\n{getattr(page, 'content', '') or ''}",
             )
 
-    # 4. Related test runs.
-    from app.models.test_run import TestRun
-
-    run_rows = (
-        await db.execute(
-            select(TestRun)
-            .where(TestRun.work_item_id == work_item.id)
-            .order_by(TestRun.created_at.desc())
-            .limit(5)
-        )
-    ).scalars().all()
-    for run in run_rows:
+    # 3. Repository baseline (reference only — never credentials).
+    if repository_snapshot is not None:
         _add(
-            "test_run",
-            str(run.id),
-            run.status,
-            f"{run.name} · {run.status}",
+            "repository",
+            repository_snapshot["id"],
+            repository_snapshot["default_branch"],
+            f"{repository_snapshot['name']} {repository_snapshot['default_branch']}",
         )
+
+    # 4. Related test runs.
+    if await _can_view_project_resource(
+        db, principal, work_item.project_id, PermissionResource.testing,
+    ):
+        from app.models.test_run import TestRun
+
+        run_rows = (
+            await db.execute(
+                select(TestRun)
+                .where(TestRun.work_item_id == work_item.id)
+                .order_by(TestRun.created_at.desc())
+                .limit(5)
+            )
+        ).scalars().all()
+        for run in run_rows:
+            _add(
+                "test_run",
+                str(run.id),
+                run.status,
+                f"{run.name} · {run.status}",
+            )
 
     hash_material = {
         "schema_version": 1,
