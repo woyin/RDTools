@@ -55,13 +55,25 @@ def test_unknown_external_outcome_requires_reconciliation():
     assert verdict["pending_intents"][0]["reason"] == "external_outcome_unknown"
 
 
-def test_safe_pending_intents_are_resumable():
+def test_unproven_write_label_needs_reconciliation():
     verdict = classify_recovery(
         job_status="leased",
         checkpoint_statuses=[
             _ck(0, "read_only", STATUS_INTENT),
             _ck(1, "idempotent_write", STATUS_INTENT),
         ],
+    )
+    assert verdict["recovery"] == RECOVERY_RECONCILIATION
+
+
+def test_proven_safe_pending_intents_are_resumable():
+    verdict = classify_recovery(
+        job_status="leased",
+        checkpoint_statuses=[
+            _ck(0, "read_only", STATUS_INTENT),
+            _ck(1, "idempotent_write", STATUS_INTENT),
+        ],
+        replayable_write_indices=frozenset({1}),
     )
     assert verdict["recovery"] == RECOVERY_RESUMABLE
     assert verdict["action"] == "start_new_attempt"
@@ -85,6 +97,7 @@ def test_live_session_blocks_new_attempt():
 
 
 async def _seed_expired_job(db: AsyncSession, with_checkpoints: bool = True):
+    from app.execution.input_identity import agent_input_hash
     from app.models.project import Project
     from app.models.user import User
 
@@ -112,20 +125,25 @@ async def _seed_expired_job(db: AsyncSession, with_checkpoints: bool = True):
     )
     db.add(job)
     await db.flush()
-    run = None
+    digest = agent_input_hash(goal="g", context=None, max_steps=8,
+                              project_id=project.id, work_item_id=None,
+                              repository_id=None, user_id=owner.id)
+    run = AgentRun(
+        project_id=project.id, user_id=owner.id, goal="g",
+        execution_mode="durable", input_version=digest,
+        status=AgentRunStatus.running.value,
+    )
+    db.add(run)
+    await db.flush()
+    job.agent_run_id, job.lineage_status = run.id, "bound"
     if with_checkpoints:
-        run = AgentRun(
-            project_id=project.id, user_id=owner.id, goal="g",
-            status=AgentRunStatus.running.value,
-        )
-        db.add(run)
-        await db.flush()
         await record_tool_intent(
             db, run_id=run.id, index=0, tool="open_pr", arguments_json="{}"
         )
-    if run is not None:
-        job.payload = {"run_id": str(run.id)}
-        await db.flush()
+    job.payload = {"run_id": str(run.id), "goal": "g", "context": None,
+                   "project_id": str(project.id), "user_id": str(owner.id),
+                   "max_steps": 8, "input_hash": digest}
+    await db.flush()
     return job
 
 

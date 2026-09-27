@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.execution_job import (
@@ -125,17 +125,10 @@ async def claim_due_job(
     now = await database_now(db)
     conditions = [
         ExecutionJob.lineage_status == "bound",
-        or_(
-            ExecutionJob.status == ExecutionJobStatus.pending.value,
-            # Recovery policy: a job whose lease expired is claimable again.
-            and_(
-                ExecutionJob.status.in_(
-                    [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
-                ),
-                ExecutionJob.lease_expires_at.isnot(None),
-                ExecutionJob.lease_expires_at <= now,
-            ),
-        ),
+        # Expired work must first cross the recovery classifier. An expired
+        # lease by itself says nothing about whether its effects are replayable.
+        ExecutionJob.status == ExecutionJobStatus.pending.value,
+        ExecutionJob.cancel_requested.is_(False),
         ExecutionJob.available_at <= now,
     ]
     if action is not None:
@@ -159,16 +152,8 @@ async def claim_due_job(
         .where(
             ExecutionJob.id == candidate,
             ExecutionJob.lineage_status == "bound",
-            or_(
-                ExecutionJob.status == ExecutionJobStatus.pending.value,
-                and_(
-                    ExecutionJob.status.in_(
-                        [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
-                    ),
-                    ExecutionJob.lease_expires_at.isnot(None),
-                    ExecutionJob.lease_expires_at <= now,
-                ),
-            ),
+            ExecutionJob.status == ExecutionJobStatus.pending.value,
+            ExecutionJob.cancel_requested.is_(False),
         )
         .values(
             status=ExecutionJobStatus.leased.value,

@@ -98,15 +98,16 @@ async def test_resume_plan_reexecutes_safe_and_verifies_unsafe(db_session):
 
     # Step 0: read-only intent, no outcome (crashed) -> re-execute.
     await record_tool_intent(
-        db_session, run_id=run.id, index=0, tool="read_file", arguments_json="{}"
+        db_session, run_id=run.id, index=0, tool="read_file", arguments_json="{}",
+        operation_id=uuid.uuid4(),
     )
     # Step 1: open_pr intent, no outcome (crashed) -> needs_verification.
     await record_tool_intent(
         db_session, run_id=run.id, index=1, tool="open_pr", arguments_json="{}"
     )
-    # Step 2: completed write.
+    # Step 2: completed read.
     checkpoint2 = await record_tool_intent(
-        db_session, run_id=run.id, index=2, tool="create_work_item", arguments_json="{}"
+        db_session, run_id=run.id, index=2, tool="read_file", arguments_json="{}"
     )
     await complete_tool_intent(
         db_session, checkpoint2, observation="created", error=None

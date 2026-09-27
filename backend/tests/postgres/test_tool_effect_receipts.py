@@ -184,6 +184,85 @@ async def test_crash_before_receipt_commit_rolls_back_effect_but_keeps_intent(pg
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["revoked", "action", "initiator_disabled", "approver_disabled", "permission", "expired"])
+async def test_authorization_change_after_intent_commit_prevents_effect(pg_session_factory, pg_engine, monkeypatch, change):
+    from datetime import UTC, datetime
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.approvals.resume import resume_agent_run
+    from app.core.config import get_settings
+    from app.models.approval import ApprovalRequest
+
+    monkeypatch.setattr(get_settings().ai, "stub_responses", True)
+    run_id, user_id, project_id = await seed(pg_session_factory)
+    async with pg_session_factory() as db:
+        approver = User(username="approver", email="approver@example.test", role="admin")
+        db.add(approver)
+        await db.flush()
+        approver_id = approver.id
+        run = await db.get(AgentRun, run_id)
+        approval = ApprovalRequest(
+            project_id=project_id, requester_id=user_id, approver_id=approver_id,
+            entity_type="custom", entity_id=run_id, title="approved create", status="approved",
+            decided_at=datetime.now(UTC).replace(tzinfo=None),
+            payload_json=json.dumps({"tool": "create_work_item", "arguments": {
+                "title": "Must not be created", "project_id": str(project_id),
+            }}),
+        )
+        db.add(approval)
+        await db.flush()
+        run.status, run.approval_request_id = "awaiting_approval", approval.id
+        await db.commit()
+        approval_id = approval.id
+
+    committed, proceed = asyncio.Event(), asyncio.Event()
+
+    class PauseAfterCommit(AsyncSession):
+        """Fault injection at the real transaction boundary, after releasing locks."""
+        async def commit(self):
+            await super().commit()
+            if not committed.is_set():
+                committed.set()
+                await proceed.wait()
+
+    async def resume():
+        async with PauseAfterCommit(pg_engine, expire_on_commit=False) as db:
+            return await resume_agent_run(run_id=run_id, approval_id=approval_id, user_id=approver_id, session=db)
+
+    pending = asyncio.create_task(resume())
+    try:
+        await asyncio.wait_for(committed.wait(), 5)
+        async with pg_session_factory() as db:
+            step = await db.scalar(select(AgentRunStep).where(AgentRunStep.run_id == run_id))
+            assert step.step_status == "intent_recorded"
+            approval = await db.get(ApprovalRequest, approval_id)
+            if change == "revoked":
+                approval.status = "rejected"
+            elif change == "action":
+                payload = json.loads(approval.payload_json)
+                payload["arguments"]["title"] = "Changed after approval"
+                approval.payload_json = json.dumps(payload)
+            elif change in {"initiator_disabled", "approver_disabled"}:
+                principal = await db.get(User, user_id if change == "initiator_disabled" else approver_id)
+                principal.is_active = False
+            elif change == "permission":
+                approver = await db.get(User, approver_id)
+                approver.role = "developer"
+            else:
+                from datetime import timedelta
+                run = await db.get(AgentRun, run_id)
+                run.created_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=365)
+            await db.commit()
+        proceed.set()
+        result = await asyncio.wait_for(pending, 5)
+        assert result.status == "failed"
+        async with pg_session_factory() as db:
+            assert await db.scalar(select(func.count()).select_from(WorkItem)) == 0
+    finally:
+        proceed.set()
+        await asyncio.gather(pending, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_approval_restart_after_effect_commit_reuses_receipt(pg_session_factory, monkeypatch):
     from datetime import UTC, datetime
     from sqlalchemy import text

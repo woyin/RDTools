@@ -88,6 +88,32 @@ async def retry_failed_job(
             status_code=status.HTTP_409_CONFLICT,
             detail="已取消的任务不会自动重试",
         )
+    if job.error_code == "reconciliation_required":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="外部操作结果尚未对账，不能通过重试重新执行。",
+        )
+    if job.error_code in {"retry_exhausted", "input_mismatch"}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="原任务输入不匹配或执行上限已满，请重新发起任务。")
+    if job.agent_run_id is not None:
+        from app.execution.checkpoints import plan_resume
+        from app.execution.recovery import _matches_recorded_input
+        from app.models.agent_run import AgentRun
+
+        run = await db.get(AgentRun, job.agent_run_id)
+        if run is None or not await _matches_recorded_input(db, job, run):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="原任务输入不匹配，不能重试；请重新发起运行。",
+            )
+
+        resume_plan = await plan_resume(db, job.agent_run_id)
+        if any(action["action"] == "needs_verification" for action in resume_plan["actions"]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="运行含未对账的工具效果，不能通过重试重新执行。",
+            )
 
     failure_class = classify_failure(job.error_code)
     if auto and failure_class != "transient":

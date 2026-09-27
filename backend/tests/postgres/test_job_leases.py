@@ -22,6 +22,7 @@ from app.models.execution_job import (
 
 
 async def _enqueue(db: AsyncSession, count: int = 1) -> list[uuid.UUID]:
+    from app.execution.input_identity import agent_input_hash
     from app.models.project import Project
     from app.models.user import User
     from app.models.agent_run import AgentRun
@@ -41,7 +42,12 @@ async def _enqueue(db: AsyncSession, count: int = 1) -> list[uuid.UUID]:
     await db.flush()
     ids = []
     for index in range(count):
-        run = AgentRun(project_id=project.id, user_id=owner.id, goal=f"lease test {index}")
+        goal = f"lease test {index}"
+        digest = agent_input_hash(goal=goal, context=None, max_steps=8,
+                                  project_id=project.id, work_item_id=None,
+                                  repository_id=None, user_id=owner.id)
+        run = AgentRun(project_id=project.id, user_id=owner.id, goal=goal,
+                       execution_mode="durable", input_version=digest)
         db.add(run)
         await db.flush()
         job = ExecutionJob(
@@ -50,7 +56,9 @@ async def _enqueue(db: AsyncSession, count: int = 1) -> list[uuid.UUID]:
             lineage_status="bound",
             action=ExecutionJobAction.agent_run.value,
             idempotency_key=f"intent-{uuid.uuid4().hex[:12]}",
-            payload={"index": index},
+            payload={"index": index, "run_id": str(run.id), "goal": goal,
+                     "context": None, "project_id": str(project.id),
+                     "user_id": str(owner.id), "max_steps": 8, "input_hash": digest},
         )
         db.add(job)
         ids.append(job)
@@ -146,8 +154,11 @@ async def test_stale_worker_cannot_overwrite_new_result(pg_session, pg_session_f
     stale_token = lease_a.lease_token
     await pg_session.commit()
 
-    # Recovery policy: the expired job is claimable again by worker B.
+    # Recovery must explicitly classify/requeue before B may claim.
+    from app.execution.recovery import requeue_expired_job
     async with pg_session_factory() as worker_b:
+        assert await requeue_expired_job(worker_b, job_id=job_ids[0], backoff_seconds=0)
+        await worker_b.commit()
         lease_b = await claim_due_job(worker_b, worker_id="worker-b")
         await worker_b.commit()
     assert lease_b.id == job_ids[0]
@@ -204,6 +215,7 @@ async def test_heartbeat_extends_only_for_token_owner(pg_session, pg_session_fac
 @pytest.mark.asyncio
 async def test_expired_lease_reclaimed_increments_attempts(pg_session, pg_session_factory):
     from app.execution.jobs import claim_due_job
+    from app.execution.recovery import requeue_expired_job
 
     job_ids = await _enqueue(pg_session, 1)
     await pg_session.commit()
@@ -213,6 +225,8 @@ async def test_expired_lease_reclaimed_increments_attempts(pg_session, pg_sessio
     assert first.attempt_count == 1
 
     async with pg_session_factory() as worker_b:
+        assert await requeue_expired_job(worker_b, job_id=job_ids[0], backoff_seconds=0)
+        await worker_b.commit()
         second = await claim_due_job(worker_b, worker_id="worker-b")
         await worker_b.commit()
     assert second is not None

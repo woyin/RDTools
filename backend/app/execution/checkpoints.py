@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -81,6 +82,29 @@ def classify_tool(tool_name: str, *, receipt_managed: bool = False) -> str:
     return CLASSIFICATION_UNSAFE
 
 
+def tool_input_hash(tool: str, arguments: dict) -> str:
+    normalized = json.dumps(arguments, ensure_ascii=False,
+                            sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256((tool + "\n" + normalized).encode()).hexdigest()
+
+
+def replayable_intent(step: AgentRunStep) -> bool:
+    """Require persisted identity and a registered replay-safe tool."""
+    if not (step.tool and step.operation_id and step.input_hash and step.arguments_json):
+        return False
+    try:
+        arguments = json.loads(step.arguments_json)
+        if not isinstance(arguments, dict) or tool_input_hash(step.tool, arguments) != step.input_hash:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return (
+        step.classification == CLASSIFICATION_READ_ONLY and step.tool in READ_ONLY_TOOLS
+    ) or (
+        step.classification == CLASSIFICATION_IDEMPOTENT and step.tool in IDEMPOTENT_WRITE_TOOLS
+    )
+
+
 async def record_tool_intent(
     db: AsyncSession,
     *,
@@ -98,7 +122,7 @@ async def record_tool_intent(
         raise CheckpointError("unsafe_tool_arguments", "工具参数包含凭据或内部推理，请移除后重试。")
     normalized = json.dumps(arguments, ensure_ascii=False,
                             sort_keys=True, separators=(",", ":"), allow_nan=False)
-    input_hash = hashlib.sha256((tool + "\n" + normalized).encode()).hexdigest()
+    input_hash = tool_input_hash(tool, arguments)
     job_id = attempt_id = None
     if lease is not None:
         from app.models.execution_job import ExecutionAttempt, ExecutionJob
@@ -143,6 +167,7 @@ async def execute_checkpointed_tool(
     db: AsyncSession, *, run_id: uuid.UUID, index: int, tool: AgentTool,
     arguments: dict, service: AIService, operation_id: uuid.UUID | None = None,
     lease: JobLease | None = None,
+    before_effect: Callable[[], Awaitable[None]] | None = None,
 ) -> str:
     """Commit intent first; commit DB creation and its receipt atomically.
 
@@ -185,8 +210,16 @@ async def execute_checkpointed_tool(
         await db.commit()  # A crash from this point may have an external effect.
     if lease is not None:
         await lease.ensure_current(db, lock=step.classification == CLASSIFICATION_IDEMPOTENT)
+    effect_dispatched = False
     try:
+        # Intent/start commits release authorization locks. Reacquire and
+        # validate them in the effect transaction, not in the earlier one.
+        if before_effect is not None:
+            await before_effect()
+        if lease is not None:
+            await lease.ensure_current(db)
         async with db.begin_nested():
+            effect_dispatched = True
             observation = await call_tool(tool, service, arguments)
             if lease is not None:
                 await lease.ensure_current(db, lock=True)
@@ -196,6 +229,14 @@ async def execute_checkpointed_tool(
             except (ValueError, TypeError):
                 pass
             failed = isinstance(payload, dict) and "error" in payload
+            if lease is not None:
+                from app.models.execution_job import ExecutionAttempt
+                step.effect_attempt_id = await db.scalar(select(ExecutionAttempt.id).where(
+                    ExecutionAttempt.job_id == lease.job_id,
+                    ExecutionAttempt.lease_token == lease.token,
+                ))
+                if step.effect_attempt_id is None:
+                    raise CheckpointError("operation_attempt_missing", "结果缺少有效执行尝试。")
             if step.classification == CLASSIFICATION_IDEMPOTENT and not failed:
                 if not isinstance(payload, dict) or payload.get("created") is not True or not payload.get("id"):
                     raise CheckpointError("effect_receipt_invalid", "创建操作未返回有效回执。")
@@ -222,7 +263,7 @@ async def execute_checkpointed_tool(
         if lease is not None:
             await lease.ensure_current(db, lock=True)
         await db.refresh(step)
-        step.step_status = (STATUS_NEEDS_VERIFICATION if step.classification == CLASSIFICATION_UNSAFE
+        step.step_status = (STATUS_NEEDS_VERIFICATION if effect_dispatched and step.classification == CLASSIFICATION_UNSAFE
                             else STATUS_FAILED)
         step.error = type(exc).__name__
         await db.commit()
@@ -286,17 +327,21 @@ async def plan_resume(db: AsyncSession, run_id: uuid.UUID) -> dict:
     for step in steps:
         if step.step_status in (STATUS_COMPLETED, STATUS_FAILED,
                                 STATUS_NEEDS_VERIFICATION, STATUS_STARTED):
+            verified_write = (
+                step.classification != CLASSIFICATION_IDEMPOTENT
+                or (replayable_intent(step)
+                    and isinstance(step.effect_receipt, dict)
+                    and step.effect_receipt.get("input_hash") == step.input_hash
+                    and bool(step.effect_receipt.get("entity_id")))
+            )
             actions.append({
                 "index": step.index,
                 "tool": step.tool,
-                "action": "skip" if step.step_status == STATUS_COMPLETED else "needs_verification",
+                "action": "skip" if step.step_status == STATUS_COMPLETED and verified_write
+                          else "needs_verification",
             })
         elif step.step_status == STATUS_INTENT:
-            if step.classification == CLASSIFICATION_READ_ONLY or (
-                step.classification == CLASSIFICATION_IDEMPOTENT
-                and step.operation_id is not None and step.input_hash is not None
-                and step.tool in IDEMPOTENT_WRITE_TOOLS
-            ):
+            if replayable_intent(step):
                 actions.append({"index": step.index, "tool": step.tool, "action": "re_execute"})
             else:
                 actions.append({"index": step.index, "tool": step.tool, "action": "needs_verification"})

@@ -57,5 +57,12 @@ def test_legacy_payload_backfill_preserves_ambiguous_rows_and_blocks_lossy_downg
     rejected = alembic(path, "downgrade", "e19a42cf730b")
     assert rejected.returncode != 0
     assert "cannot discard persisted execution lineage" in rejected.stderr
+    # SQLite may have committed earlier, lossless batch downgrades before
+    # reaching the protected lineage migration. Restore head before checking
+    # metadata; the guard promises to preserve lineage, not transactional DDL.
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT agent_run_id, lineage_status FROM execution_jobs WHERE id = ?", (ids[0],)).fetchone() == (run.hex, "bound")
+    restored = alembic(path, "upgrade", "head")
+    assert restored.returncode == 0, restored.stderr
     checked = alembic(path, "check")
     assert checked.returncode == 0, checked.stdout + checked.stderr

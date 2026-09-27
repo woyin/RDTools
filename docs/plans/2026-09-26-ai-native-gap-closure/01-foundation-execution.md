@@ -133,10 +133,10 @@
 
 ## AN-R05 外部动作前持久化意图并限定可重放行为
 
-- **优先级/差距**：P0；G01。状态：`in_progress`。
+- **优先级/差距**：P0；G01。状态：`verified`。
 - **直接依赖**：[AN-R03](01-foundation-execution.md#an-r03)、[AN-R04](01-foundation-execution.md#an-r04)。
 - **建议提交**：`feat(execution): persist tool intents and effect receipts`。
-- **修改范围**：`backend/app/execution/checkpoints.py`；`backend/app/ai/agents/service.py`；`backend/app/ai/agents/runtime.py`；`backend/app/models/agent_run.py`；`backend/alembic/versions/（按需新迁移）`；`backend/app/approvals/resume.py`；`backend/app/execution/redaction.py（新）`；`backend/tests/postgres/test_tool_effect_receipts.py（新）`；`backend/tests/test_tool_receipts_migration.py（新）`；`backend/tests/test_agent_checkpoints.py`；`backend/tests/test_approvals_extra.py`。
+- **修改范围**：`backend/app/execution/checkpoints.py`；`backend/app/ai/agents/service.py`；`backend/app/ai/agents/runtime.py`；`backend/app/models/agent_run.py`；`backend/alembic/versions/（按需新迁移）`；`backend/app/approvals/resume.py`；`backend/app/execution/redaction.py（新）`；`backend/tests/postgres/test_tool_effect_receipts.py（新）`；`backend/tests/test_tool_receipts_migration.py（新）`；`backend/tests/test_agent_checkpoints.py`；`backend/tests/test_approvals_extra.py`；`backend/app/execution/worker.py`；`backend/tests/test_worker_dispatch.py`；`backend/tests/test_ai_agents_service_extra.py`；`backend/tests/test_ai_agents_runtime_extra.py`；`backend/tests/test_job_lineage_migration.py`。
 - **实现与兼容**：以 run/attempt/step/operation_id/input_hash 形成步骤身份；执行前短事务提交意图，执行后持久结果。create 类 DB 写只有稳定操作回执才能标 idempotent；未知外部结果进入 reconciliation，恢复利用已完成步骤而非重新生成全部副作用。
 - **验收**：1）kill 于外部写之前/之后可区分 intent 与 outcome；2）回放同一创建不会多建事项；3）同 operation_id 异参数拒绝；4）不保存隐藏推理，日志凭据脱敏。
 - **验证**：`BE`、`M`、`PG`；test_agent_checkpoints.py；真实两个 session 的 crash window 用例。
@@ -146,10 +146,10 @@
 
 ## AN-R06 将过期任务恢复分类接入 worker
 
-- **优先级/差距**：P0；G01。状态：`todo`。
+- **优先级/差距**：P0；G01。状态：`verified`。
 - **直接依赖**：[AN-R04](01-foundation-execution.md#an-r04)、[AN-R05](01-foundation-execution.md#an-r05)。
 - **建议提交**：`fix(execution): classify expired work before reclaiming it`。
-- **修改范围**：`backend/app/execution/recovery.py`；`backend/app/execution/jobs.py`；`backend/app/execution/worker.py`；`backend/app/execution/retry.py`；`backend/tests/test_recovery.py`。
+- **修改范围**：`backend/app/execution/recovery.py`；`backend/app/execution/jobs.py`；`backend/app/execution/worker.py`；`backend/app/execution/retry.py`；`backend/app/execution/input_identity.py（新）`；`backend/app/execution/checkpoints.py`；`backend/app/approvals/service.py`；`backend/app/models/agent_run.py`；`backend/alembic/versions/e8d6179f2a43_tool_effect_attempt.py（新）`；`backend/tests/test_recovery.py`；`backend/tests/postgres/test_recovery_claims.py（新）`；`backend/tests/postgres/test_approval_worker.py`；`backend/tests/postgres/test_job_leases.py`；`backend/tests/test_execution_retry.py`；`backend/tests/test_agent_checkpoints.py`；`backend/tests/test_worker_dispatch.py`；`backend/tests/test_tool_receipts_migration.py`；`backend/app/ai/agents/service.py`；`backend/app/ai/agents/runtime.py`。
 - **实现与兼容**：claim 只领取已获准 pending 任务；过期任务先由恢复用例分类并 CAS 落库，不能在 claim 中无条件重领。完成结果复用；不确定外部效果保留待对账；安全恢复回放步骤，重试计数及退避持久。
 - **验收**：1）外部写后断连不触发第二次写；2）活跃 lease 不被 recovery 抢走；3）重启后可恢复的任务继续原输入版本；4）已完成步骤和已拒绝任务不重复执行。
 - **验证**：`BE`、`PG`；test_recovery.py；test_execution_retry.py；新增真实 PostgreSQL 恢复与领取竞态。

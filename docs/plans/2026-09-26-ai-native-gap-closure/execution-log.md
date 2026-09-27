@@ -116,3 +116,31 @@ AN-R05 已加入操作键、输入摘要、job/attempt 关联、创建副作用�
 本次提交前重新执行两个已知失败用例，仍为 2 failed（1.04 秒）：`test_start_run_generic_exception_marks_failed` 仍期待原始异常正文，`test_drive_approval_with_cached_workspace` 仍期待保存 thought。两者尚未适配新的输出过滤契约；最近较广消费方回归为 129 passed、2 failed，AN-R05 之后尚未运行完整后端门禁。
 
 继续实施时还须核实并修正审批恢复的授权边界：持久化意图会提交事务并释放初始审批锁，应在真正执行副作用前重新确认当前批准和权限，补充并发验证。该项是代码分析发现的待验证风险，不能由已通过的回执测试代替。AN-R05 保持 in_progress，后续 AN-R06 及其他任务尚未交付。
+
+## AN-R05：操作身份与副作用回执（verified）
+
+普通 Agent 与审批恢复共用持久工具入口。每个操作保存稳定 operation_id、规范化 input_hash 及发起它的 job/attempt；意图先提交，DB 创建与回执同事务提交，完成操作复用记录结果。同键异参数拒绝；外部执行开始后没有结果的步骤要求对账，不自动重放。旧步骤没有凭空回填操作身份或回执，迁移在已有新回执时拒绝有损降级。实际 SIGKILL 覆盖外部动作前、动作后及回执提交后三个窗口；外部动作由独立文件写入代表，不等于实际托管 PR 验收。
+
+两连接 PostgreSQL 故障注入已证明：意图提交后撤销审批，旧实现仍创建事项。修复后，在副作用事务内重新锁定并检查审批、动作、运行关联、有效期、发起人和审批人，同时清除跨事务权限缓存。撤销、参数变化、双方账号禁用、权限撤回及过期六种场景均阻止创建；重复批准与并发恢复仍只创建一次。
+
+凭据和模型内部推理在步骤、审批载荷、工具结果与事件边界过滤。故障注入分别复现并修正 worker 将数据库异常正文写入任务、审批 diff 原样保存凭据和独立审查错误日志带出凭据；未知异常只记录类型。旧消费方测试已经按不再保存 thought / 原始异常正文的契约更新。脱敏覆盖约定的结构化键、凭据格式和推理标签，不声称任意非结构化秘密都能被识别。
+
+本轮 PostgreSQL 全套 57 passed（91.29 秒），含创建去重、并发、崩溃窗口、批准恢复、租约和空库迁移。消费方组合 131 passed（22.10 秒）；worker 错误持久化修正后 13 passed（5.26 秒）；审批 diff / 审查日志最后修正后 Agent 消费方 54 passed（5.26 秒）。Pyright 0 errors / 0 warnings、Ruff、编译通过，Alembic 唯一 head 为 d47a61be209f。
+
+第一次全量后端为 2617 passed、1 failed、57 skipped、1 warning（271.18 秒）。唯一失败是旧 lineage 测试把 SQLite 的整个降级链当成事务：前面的无损降级已提交，再被保护迁移拒绝时数据库不再位于 head。现检查原关联仍保留，再恢复 head 后执行 Alembic check；两个历史迁移测试 2 passed（14.54 秒）。未改变生产迁移来迁就测试。全量中的既有 aiosqlite 线程退出警告仍在；最终全量复核结果另补。
+
+最终 R05 后端全量复核：`uv run --frozen --extra dev python -m pytest -q --tb=short`，2618 passed、57 skipped（515.54 秒），本次未出现线程退出警告，不能据此宣称其根因已修复。57 项跳过是未设置 PG URL 的测试，另有上述完整 PostgreSQL 57 passed。全量进程在 R06 开始前启动并收集、导入测试与生产模块；它证明 R05 收尾代码，不包含后来新增的 R06 测试或实现。R06 使用下述独立验证，尚未通过完整门禁。
+
+## AN-R06：分类后恢复过期任务（verified）
+
+已复现并修正 claim 直接领取过期工作、恢复分类漏掉 effect_started / needs_verification，以及重新排队绕过对账的路径。claim 现在只领取未取消的 pending；恢复扫描使用数据库时钟、行锁和 token/状态/到期条件 CAS，将不确定外部操作持久标记为 failed + reconciliation_required，关闭对应 attempt。直接 requeue 同样必须经过分类，已标记待对账的任务不能通过人工或自动 retry 绕过。
+
+已完成的 run、等待审批、失败和取消终态在恢复时写回 job，不启动第二个 attempt；安全排队保留原 payload，并关闭过期 attempt。实际两个恢复连接竞争同一任务只有一个成功，下一次领取使用新 token 且 attempt_count 递增。旧租约测试改为显式经过恢复入口，保留失租 worker 不可覆盖结果的断言。
+
+后续实现已把恢复扫描接入 worker 领取前的循环：安全任务保留原 payload、稳定操作键和输入版本，以指数退避启动新 attempt；完成的只读步骤复用为模型历史，持久安全写意图按原操作键补写原子回执，已保存的最终回答不再调用模型。步骤的 intent attempt 和实际完成 effect attempt 分别记录，新迁移不猜测回填旧数据。旧 idempotent 标签只有登记工具、真实参数哈希和操作键齐全才允许恢复，已完成写缺回执或外部结果未知时进入对账；人工重试也不能绕过未对账步骤。
+
+审批恢复使用独立输入指纹绑定已批准动作和运行范围；已批准、尚在 awaiting_approval 的恢复任务过期后可再次领取，动作变化则失败，不会被普通 Agent 的输入格式误判。旧版无指纹的审批恢复任务保守失败，需人工处理。初次派发也检查指纹，审批状态和权限仍由实际恢复用例重新核验。
+
+最终验证：PostgreSQL 全套 80 passed（110.69 秒），包含审批过期恢复、动作篡改、租约竞态和跨 attempt 回执；SQLite 定向恢复/重试/checkpoint/worker 42 passed（7.74 秒），后续输入校验补丁对应定向 33 passed（5.55 秒）；迁移历史测试 3 passed（11.10 秒）。后端全量 2624 passed、80 skipped、1 warning（234.17 秒）；80 项 PG 测试以显式 URL 独立执行，未把 skip 视为通过。全量后追加的普通 pending 任务输入指纹检查、人工重试原输入检查和类型收窄已由最终定向与完整 PG 覆盖。警告来自既有 aiosqlite 测试连接线程在 event loop 关闭后回调，未归因于本项，也未宣称已修复。Pyright 0 errors / 0 warnings、Ruff、编译及空库升级 + Alembic check 通过，唯一 head 为 e8d6179f2a43。R06 是代码与自动测试 verified，非 LIVE 验收。
+
+累计 11/56 verified、45 todo。前 9 项保存在 `5c45188` 检查点；R05 收尾和 R06 尚待本轮提交。没有 LIVE 验收。

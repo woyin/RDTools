@@ -20,6 +20,7 @@ import uuid
 
 from app.core.observability.logging import get_logger
 from app.execution.jobs import DEFAULT_LEASE_SECONDS
+from app.execution.redaction import redact_execution_text
 
 logger = get_logger("app.execution.worker")
 
@@ -108,7 +109,18 @@ class AgentJobRunner:
                     raise AgentError("initiator_missing", "发起人不存在或已被禁用。")
                 if kind == "approval_resume":
                     from app.approvals.resume import resume_agent_run
+                    from app.execution.recovery import _matches_recorded_input
+                    from app.models.agent_run import AgentRun
+                    from app.models.approval import ApprovalRequest
+
+                    recorded_run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
                     assert approval_id is not None
+                    recorded_approval = await db.get(ApprovalRequest, approval_id, populate_existing=True)
+                    if (recorded_run is not None and recorded_approval is not None
+                            and recorded_approval.status == "approved"
+                            and recorded_run.approval_request_id == recorded_approval.id
+                            and not await _matches_recorded_input(db, job, recorded_run)):
+                        raise AgentError("input_mismatch", "审批恢复任务的原始动作或范围已变化。")
                     run = await resume_agent_run(
                         run_id=job.agent_run_id,
                         approval_id=approval_id,
@@ -116,6 +128,12 @@ class AgentJobRunner:
                         lease=job_ops.JobLease(job_id, lease_token, worker_id),
                     )
                 else:  # the validated agent_run kind
+                    from app.execution.recovery import _matches_recorded_input
+                    from app.models.agent_run import AgentRun
+
+                    recorded_run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
+                    if recorded_run is None or not await _matches_recorded_input(db, job, recorded_run):
+                        raise AgentError("input_mismatch", "任务的原始输入已变化，请重新发起运行。")
                     run = await AgentService(db)._drive_existing_run(
                         run_id=job.agent_run_id, user=user, goal=payload.get("goal", ""),
                         project_id=job.project_id, context=payload.get("context"),
@@ -137,7 +155,8 @@ class AgentJobRunner:
                     db, job_id=job_id, lease_token=lease_token,
                     worker_id=worker_id, succeeded=False,
                     error_code="cancelled" if cancelled else getattr(exc, "code", "execution_error"),
-                    error_detail=str(exc)[:2000],
+                    error_detail=(redact_execution_text(exc.user_message) if isinstance(exc, AgentError)
+                                  else type(exc).__name__),
                 )
                 await db.commit()
                 return
@@ -165,6 +184,14 @@ async def run_worker_poll_once(
 ) -> int:
     """Claim and execute up to the concurrency cap; returns jobs executed."""
     from app.execution import jobs as job_ops
+    from app.execution.recovery import recover_expired_jobs, requeue_expired_job
+
+    async with session_factory() as recovery_db:
+        verdicts = await recover_expired_jobs(recovery_db)
+        for verdict in verdicts:
+            if verdict["action"] == "start_new_attempt":
+                await requeue_expired_job(recovery_db, job_id=uuid.UUID(verdict["job_id"]))
+        await recovery_db.commit()
 
     executed = 0
     while stop_event is None or not stop_event.is_set():
@@ -207,8 +234,8 @@ async def worker_loop(
             executed = await polling
             if executed == 0:
                 delay = POLL_INTERVAL_SECONDS
-        except Exception:  # noqa: BLE001
-            logger.exception("worker poll failed; backing off")
+        except Exception as exc:  # noqa: BLE001
+            logger.error("worker poll failed (%s); backing off", type(exc).__name__)
             delay = 5.0
         finally:
             polling.cancel()

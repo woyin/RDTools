@@ -18,20 +18,33 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.execution.checkpoints import (
     STATUS_INTENT,
+    STATUS_STARTED,
+    STATUS_NEEDS_VERIFICATION,
+    CLASSIFICATION_IDEMPOTENT,
+    CLASSIFICATION_READ_ONLY,
+    CLASSIFICATION_UNSAFE,
+    IDEMPOTENT_WRITE_TOOLS,
+    READ_ONLY_TOOLS,
+    replayable_intent,
 )
-from app.models.agent_run import AgentRunStep
+from app.models.agent_run import AgentRun, AgentRunStep
 from app.models.execution_job import (
+    ExecutionAttempt,
     ExecutionJob,
     ExecutionJobStatus,
 )
+from app.execution.input_identity import agent_input_hash
+from app.execution.input_identity import approval_resume_input_hash
+from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.execution.retry import MAX_AUTO_ATTEMPTS, MAX_CUMULATIVE_SECONDS
 
 RECOVERY_RESUMABLE = "resumable"
 RECOVERY_RECONCILIATION = "reconciliation_required"
@@ -39,11 +52,70 @@ RECOVERY_COMPLETED = "completed"
 RECOVERY_INTERRUPTED = "interrupted"
 
 
+async def _matches_recorded_input(db: AsyncSession, job: ExecutionJob, run: AgentRun) -> bool:
+    payload = job.payload or {}
+    if job.lineage_status != "bound" or run.execution_mode != "durable":
+        return False
+    if payload.get("kind") == "approval_resume":
+        approval_id = run.approval_request_id
+        approval = await db.get(ApprovalRequest, approval_id) if approval_id else None
+        return bool(
+            approval is not None
+            and approval.status == ApprovalStatus.approved.value
+            and approval.entity_type == "custom"
+            and approval.entity_id == run.id
+            and approval.project_id == run.project_id == job.project_id
+            and approval.requester_id == run.user_id
+            and approval.approver_id is not None
+            and approval.decided_at is not None
+            and job.agent_run_id == run.id
+            and job.idempotency_key == f"approval_resume:{approval.id}"
+            and payload.get("run_id") == str(run.id)
+            and payload.get("approval_id") == str(approval.id)
+            and payload.get("user_id") == str(approval.approver_id)
+            and payload.get("input_hash") == approval_resume_input_hash(run, approval)
+        )
+    if payload.get("kind", "agent_run") != "agent_run":
+        return False
+    if (job.agent_run_id != run.id or job.project_id != run.project_id
+            or payload.get("run_id") != str(run.id)
+            or payload.get("project_id") != str(job.project_id)
+            or payload.get("user_id") != str(run.user_id)
+            or payload.get("goal") != run.goal
+            or payload.get("context") != run.context):
+        return False
+    max_steps = payload.get("max_steps")
+    if not isinstance(max_steps, int) or isinstance(max_steps, bool):
+        return False
+    expected = agent_input_hash(
+        goal=run.goal, context=run.context, max_steps=max_steps,
+        project_id=run.project_id, work_item_id=run.work_item_id,
+        repository_id=run.repository_id, user_id=run.user_id,
+    )
+    return run.input_version == payload.get("input_hash") == expected
+
+
+async def _attempt_time_exhausted(db: AsyncSession, job: ExecutionJob, now) -> bool:
+    attempts = (await db.scalars(select(ExecutionAttempt).where(
+        ExecutionAttempt.job_id == job.id,
+    ))).all()
+    elapsed = 0.0
+    for attempt in attempts:
+        if attempt.started_at is None:
+            continue
+        start = attempt.started_at if attempt.started_at.tzinfo else attempt.started_at.replace(tzinfo=UTC)
+        end = attempt.finished_at or now
+        end = end if end.tzinfo else end.replace(tzinfo=UTC)
+        elapsed += max((end - start).total_seconds(), 0.0)
+    return elapsed >= MAX_CUMULATIVE_SECONDS
+
+
 def classify_recovery(
     *,
     job_status: str,
     checkpoint_statuses: list[tuple[int, str | None, str | None]],
     live_session_alive: bool = False,
+    replayable_write_indices: frozenset[int] = frozenset(),
 ) -> dict[str, Any]:
     """Classify one expired job from its checkpoint trail (pure function).
 
@@ -66,9 +138,17 @@ def classify_recovery(
 
     pending = []
     for index, classification, step_status in checkpoint_statuses:
+        if step_status in {STATUS_STARTED, STATUS_NEEDS_VERIFICATION}:
+            return {
+                "recovery": RECOVERY_RECONCILIATION,
+                "action": "human_verification",
+                "pending_intents": [{"index": index, "reason": "external_outcome_unknown"}],
+            }
         if step_status != STATUS_INTENT:
             continue
-        if classification in ("read_only", "idempotent_write"):
+        if classification == CLASSIFICATION_READ_ONLY or (
+            classification == CLASSIFICATION_IDEMPOTENT and index in replayable_write_indices
+        ):
             pending.append({"index": index, "action": "re_execute"})
         else:
             return {
@@ -94,44 +174,104 @@ async def recover_expired_jobs(
     db: AsyncSession,
     *,
     live_session_alive: bool = False,
+    job_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
-    """Scan expired-lease jobs and classify each one. Read-only scan."""
-    now = datetime.now(timezone.utc)
+    """Classify expired work and fence uncertain effects from future claims."""
+    from app.execution.jobs import database_now
+    now = await database_now(db)
     jobs = (
         await db.execute(
             select(ExecutionJob).where(
+                ExecutionJob.id == job_id if job_id is not None else true(),
                 ExecutionJob.status.in_(
                     [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
                 ),
                 ExecutionJob.lease_expires_at.isnot(None),
                 ExecutionJob.lease_expires_at <= now,
-            )
+            ).with_for_update(skip_locked=True)
         )
     ).scalars().all()
 
     results: list[dict[str, Any]] = []
     for job in jobs:
-        run_id = (job.payload or {}).get("run_id")
+        run_id = job.agent_run_id
         steps: Sequence[AgentRunStep] = []
         if run_id:
-            try:
-                steps = (
-                    await db.execute(
-                        select(AgentRunStep).where(
-                            AgentRunStep.run_id == uuid.UUID(run_id)
-                        )
-                    )
-                ).scalars().all()
-            except ValueError:
-                steps = []
-        checkpoint_statuses = [
-            (s.index, s.classification, s.step_status) for s in steps
-        ]
+            steps = (
+                await db.execute(
+                    select(AgentRunStep).where(AgentRunStep.run_id == run_id)
+                )
+            ).scalars().all()
+        replayable_writes: set[int] = set()
+        checkpoint_statuses = []
+        for step in steps:
+            classification, status = step.classification, step.step_status
+            proof = replayable_intent(step)
+            if status == STATUS_INTENT:
+                if classification == CLASSIFICATION_READ_ONLY and (step.tool not in READ_ONLY_TOOLS or not proof):
+                    classification = CLASSIFICATION_UNSAFE
+                elif classification == CLASSIFICATION_IDEMPOTENT:
+                    if step.tool in IDEMPOTENT_WRITE_TOOLS and proof:
+                        replayable_writes.add(step.index)
+                    else:
+                        classification = CLASSIFICATION_UNSAFE
+            elif status == "completed" and classification == CLASSIFICATION_IDEMPOTENT:
+                receipt = step.effect_receipt or {}
+                if not proof or receipt.get("input_hash") != step.input_hash or not receipt.get("entity_id"):
+                    status = STATUS_NEEDS_VERIFICATION
+            elif status in {"failed", None} and step.tool:
+                status = STATUS_NEEDS_VERIFICATION
+            checkpoint_statuses.append((step.index, classification, status))
         verdict = classify_recovery(
             job_status=job.status,
             checkpoint_statuses=checkpoint_statuses,
             live_session_alive=live_session_alive,
+            replayable_write_indices=frozenset(replayable_writes),
         )
+        outcome = error_code = error_detail = None
+        if verdict["recovery"] == RECOVERY_RECONCILIATION:
+            outcome, error_code = "failed", RECOVERY_RECONCILIATION
+            error_detail = "外部操作结果未知，需核实回执后再恢复。"
+        elif job.cancel_requested and not live_session_alive:
+            outcome, error_code = "cancelled", "cancelled"
+            verdict = {"recovery": "cancelled", "action": "reuse_recorded_result", "pending_intents": []}
+        elif not live_session_alive and run_id:
+            run = await db.get(AgentRun, run_id, populate_existing=True)
+            outcomes = {"completed": "succeeded", "awaiting_approval": "awaiting_approval",
+                        "failed": "failed", "cancelled": "cancelled"}
+            if run is not None and run.status in outcomes and not (
+                run.status == "awaiting_approval" and (job.payload or {}).get("kind") == "approval_resume"
+            ):
+                from app.execution.redaction import redact_execution_text
+                outcome = outcomes[run.status]
+                error_code = run.error_code if outcome == "failed" else None
+                error_detail = redact_execution_text(run.answer) if outcome == "failed" else None
+                verdict = {"recovery": RECOVERY_COMPLETED if outcome == "succeeded" else outcome,
+                           "action": "reuse_recorded_result", "pending_intents": []}
+        if outcome is None and not live_session_alive and verdict["action"] == "start_new_attempt":
+            run = await db.get(AgentRun, run_id, populate_existing=True) if run_id else None
+            if run is None or not await _matches_recorded_input(db, job, run):
+                error_code = "input_mismatch"
+            elif job.attempt_count >= MAX_AUTO_ATTEMPTS or await _attempt_time_exhausted(db, job, now):
+                error_code = "retry_exhausted"
+            if error_code is not None:
+                outcome = "failed"
+                verdict = {"recovery": error_code, "action": "human_verification", "pending_intents": []}
+        if outcome is not None:
+            # Re-read expiry/token in the mutation guard. A heartbeat or a
+            # concurrent recovery must never be overwritten by a stale scan.
+            changed = await db.scalar(update(ExecutionJob).where(
+                ExecutionJob.id == job.id,
+                ExecutionJob.status.in_(["leased", "running"]),
+                ExecutionJob.lease_token == job.lease_token,
+                ExecutionJob.lease_expires_at <= now,
+            ).values(status=outcome, error_code=error_code, error_detail=error_detail)
+              .execution_options(synchronize_session="fetch").returning(ExecutionJob.id))
+            if changed is not None:
+                await db.execute(update(ExecutionAttempt).where(
+                    ExecutionAttempt.job_id == job.id, ExecutionAttempt.lease_token == job.lease_token,
+                    ExecutionAttempt.finished_at.is_(None),
+                ).values(status=outcome, error_code=error_code, finished_at=now))
         results.append({"job_id": str(job.id), **verdict})
     return results
 
@@ -147,13 +287,23 @@ async def requeue_expired_job(
     Refuses when the job is not in an expired lease state, so a live
     worker's job is never stolen.
     """
-    from sqlalchemy import update
+    from app.execution.jobs import database_now
 
-    now = datetime.now(timezone.utc)
+    verdicts = await recover_expired_jobs(db, job_id=job_id)
+    if not verdicts or verdicts[0]["action"] != "start_new_attempt":
+        return False
+    job = await db.get(ExecutionJob, job_id)
+    assert job is not None
+    old_token = job.lease_token
+    now = await database_now(db)
     result = await db.execute(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == job_id,
+            ExecutionJob.lease_token == old_token,
+            ExecutionJob.lineage_status == "bound",
+            ExecutionJob.agent_run_id.isnot(None),
+            ExecutionJob.cancel_requested.is_(False),
             ExecutionJob.status.in_(
                 [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]
             ),
@@ -165,9 +315,15 @@ async def requeue_expired_job(
             lease_owner=None,
             lease_token=None,
             lease_expires_at=None,
-            available_at=datetime.now(timezone.utc) + timedelta(seconds=backoff_seconds),
+            available_at=now + timedelta(seconds=backoff_seconds * 2 ** max(job.attempt_count - 1, 0)),
         )
         .execution_options(synchronize_session="fetch")
         .returning(ExecutionJob.id)
     )
-    return result.scalar_one_or_none() is not None
+    if result.scalar_one_or_none() is None:
+        return False
+    await db.execute(update(ExecutionAttempt).where(
+        ExecutionAttempt.job_id == job_id, ExecutionAttempt.lease_token == old_token,
+        ExecutionAttempt.finished_at.is_(None),
+    ).values(status="failed", error_code="lease_expired", finished_at=now))
+    return True

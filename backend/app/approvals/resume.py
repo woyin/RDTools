@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -175,6 +176,7 @@ async def _execute_resumed_tool(
     arguments: dict,
     approval_id: uuid.UUID,
     lease: JobLease | None = None,
+    before_effect: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """Re-run the approved tool and persist the resulting step.
 
@@ -196,6 +198,7 @@ async def _execute_resumed_tool(
         raw_observation = await execute_checkpointed_tool(
             session, run_id=run.id, index=next_index, operation_id=operation_id,
             tool=tool, arguments=arguments, service=service, lease=lease,
+            before_effect=before_effect,
         )
         if lease is not None:
             await lease.ensure_current(session, lock=True)
@@ -246,6 +249,50 @@ async def _execute_resumed_tool(
     run.finished_at = datetime.now(UTC).replace(tzinfo=None)
 
 
+async def _authorize_resume(
+    session: AsyncSession, run: AgentRun, approval: ApprovalRequest, approver_id: uuid.UUID,
+) -> User:
+    """Check current approval and principals, bypassing prior transaction caches."""
+    from fastapi import HTTPException
+    from app.core.config import get_settings
+    from app.core.permissions import ensure_project_permission, invalidate_permission_cache
+    from app.models.permission import PermissionAction, PermissionResource
+
+    if (
+        approval.status != ApprovalStatus.approved.value
+        or approval.entity_type != "custom"
+        or approval.entity_id != run.id
+        or approval.project_id != run.project_id
+        or approval.requester_id != run.user_id
+        or run.approval_request_id != approval.id
+        or approval.approver_id != approver_id
+        or approval.decided_at is None
+    ):
+        raise AgentError("approval_invalid", "审批尚未批准、已撤销或不再对应当前运行。")
+    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(
+        hours=get_settings().code_agent.approval_window_hours
+    )
+    created = run.created_at
+    if created.tzinfo is not None:
+        created = created.astimezone(UTC).replace(tzinfo=None)
+    if created < cutoff:
+        raise AgentError("approval_expired", "审批恢复窗口已过期，请重新发起运行。")
+    user = await session.get(User, approver_id, populate_existing=True)
+    if user is None or not user.is_active:
+        raise AgentError("approval_invalid", "审批人不存在或已被禁用。")
+    invalidate_permission_cache(session)
+    try:
+        await ensure_project_permission(session, user, run.project_id, PermissionResource.approvals, PermissionAction.approve)
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        raise AgentError("approval_invalid", "审批人已无当前项目的审批权限。") from None
+    initiator = await session.get(User, run.user_id, populate_existing=True)
+    if initiator is None or not initiator.is_active:
+        raise AgentError("initiator_missing", "运行发起人不存在或已被禁用。")
+    return initiator
+
+
 async def resume_agent_run(
     *,
     run_id: uuid.UUID,
@@ -281,17 +328,7 @@ async def resume_agent_run(
     from app.events.service import event_service
     channel = str(run.id)
 
-    if (
-        approval.status != ApprovalStatus.approved.value
-        or approval.entity_type != "custom"
-        or approval.entity_id != run.id
-        or approval.project_id != run.project_id
-        or approval.requester_id != run.user_id
-        or run.approval_request_id != approval.id
-        or approval.approver_id != user_id
-        or approval.decided_at is None
-    ):
-        raise AgentError("approval_invalid", "审批尚未批准、已撤销或不再对应当前运行。")
+    initiator = await _authorize_resume(session, run, approval, user_id)
 
     interrupted_operation = None
     if run.status == AgentRunStatus.running.value:
@@ -307,16 +344,6 @@ async def resume_agent_run(
         # Idempotency: a second resume attempt must not repeat the
         # business action already executed by the first one.
         return run
-
-    from app.core.config import get_settings
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(
-        hours=get_settings().code_agent.approval_window_hours
-    )
-    created = run.created_at
-    if created.tzinfo is not None:
-        created = created.astimezone(UTC).replace(tzinfo=None)
-    if created < cutoff:
-        raise AgentError("approval_expired", "审批恢复窗口已过期，请重新发起运行。")
 
     tool_name, arguments = _extract_resume_action(approval)
     if tool_name is None or arguments is None:
@@ -348,17 +375,28 @@ async def resume_agent_run(
     # Inject the persisted workspace so resume bypasses the in-memory cache.
     from app.ai.service import AIService, _get_provider
     provider = _get_provider()
-    user = await session.get(User, user_id)
-    if user is None or not user.is_active:
-        raise AgentError("approval_invalid", "审批人不存在或已被禁用。")
-    from app.core.permissions import ensure_project_permission
-    from app.models.permission import PermissionAction, PermissionResource
-    await ensure_project_permission(session, user, run.project_id, PermissionResource.approvals, PermissionAction.approve)
-    initiator = await session.get(User, run.user_id)
-    if initiator is None or not initiator.is_active:
-        raise AgentError("initiator_missing", "运行发起人不存在或已被禁用。")
     # Approval does not lend the approver's wider permissions to the agent.
     service = AIService(provider=provider, db=session, current_user=initiator)
+
+    expected_scope = (run.project_id, run.user_id, run.workspace_path, approval.decided_at)
+    expected_action = json.dumps([tool_name, arguments], sort_keys=True, ensure_ascii=False)
+
+    async def authorize_effect() -> None:
+        # Hold these locks through the effect/receipt transaction. Approval
+        # may have changed after the intent transaction released its locks.
+        current_run = await session.scalar(select(AgentRun).where(AgentRun.id == run_id)
+                                           .with_for_update().execution_options(populate_existing=True))
+        current_approval = await session.scalar(select(ApprovalRequest).where(ApprovalRequest.id == approval_id)
+                                                .with_for_update().execution_options(populate_existing=True))
+        if current_run is None or current_approval is None:
+            raise AgentError("approval_invalid", "运行或审批记录已不存在。")
+        if (
+            current_run.status != AgentRunStatus.running.value
+            or (current_run.project_id, current_run.user_id, current_run.workspace_path, current_approval.decided_at) != expected_scope
+            or json.dumps(_extract_resume_action(current_approval), sort_keys=True, ensure_ascii=False) != expected_action
+        ):
+            raise AgentError("approval_invalid", "批准的动作或运行状态已变化，请重新审批。")
+        service.current_user = await _authorize_resume(session, current_run, current_approval, user_id)
 
     if run.workspace_path:
         await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
@@ -372,6 +410,7 @@ async def resume_agent_run(
 
     await _execute_resumed_tool(
         session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
+        before_effect=authorize_effect,
     )
 
     if lease is not None:

@@ -249,7 +249,8 @@ async def test_start_run_generic_exception_marks_failed(
     run = await service.start_run(user=seed_user, goal="g", max_steps=2)
     assert run.status == ModelStatus.failed.value
     assert "Agent 执行失败" in (run.answer or "")
-    assert "boom" in (run.answer or "")
+    assert "RuntimeError" in (run.answer or "")
+    assert "boom" not in (run.answer or "")
     assert run.finished_at is not None
 
 
@@ -334,7 +335,7 @@ async def test_drive_existing_run_budget_exhausted(
     assert result.finished_at is not None
 
 
-def _git_fake(monkeypatch, calls):
+def _git_fake(monkeypatch, calls, diff="cached-diff"):
     async def _fake_git(args, cwd):
         calls.append((tuple(args), cwd))
         if args[:1] == ["status"]:
@@ -342,7 +343,7 @@ def _git_fake(monkeypatch, calls):
         if args[:1] == ["add"]:
             return 0, "", ""
         if args[:1] == ["diff"]:
-            return 0, "cached-diff", ""
+            return 0, diff, ""
         return 0, "", ""
 
     monkeypatch.setattr(code_tools_mod, "_git", _fake_git)
@@ -381,7 +382,7 @@ async def test_drive_approval_with_cached_workspace(
     monkeypatch.setattr(svc_mod, "AIService", _factory)
 
     calls: list = []
-    _git_fake(monkeypatch, calls)
+    _git_fake(monkeypatch, calls, diff="cached-diff\npassword=private-diff-value")
     turn = _react(tool="open_pr", arguments={
         "project_id": str(seed_project.id), "title": "feat: 改动", "body": "说明",
     }, thought="准备提 PR")
@@ -407,12 +408,12 @@ async def test_drive_approval_with_cached_workspace(
     payload = json.loads(approval.payload_json)
     assert payload["tool"] == "open_pr"
     assert payload["changed_files"] == [" M app.py", "?? new.py"]
-    assert payload["diff"] == "cached-diff"
-    assert payload["thought"] == "准备提 PR"
+    assert payload["diff"] == "cached-diff\npassword=[REDACTED]"
+    assert "thought" not in payload
     assert len(payload["findings"]) == 1
     assert payload["findings"][0]["file"] == "f.py"
     assert payload["auto_approvable"] is False
-    assert approval.ai_review == "准备提 PR"
+    assert approval.ai_review is None
 
     # Git was invoked against the cached workspace (status / add / diff).
     assert {c[0][0] for c in calls} == {"status", "add", "diff"}

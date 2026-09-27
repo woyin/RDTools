@@ -113,6 +113,7 @@ class ApprovalService:
             and approval.entity_id is not None
         ):
             from app.models.agent_run import AgentRun, AgentRunStatus
+            from app.execution.input_identity import approval_resume_input_hash
             from app.models.execution_job import (
                 ExecutionJob,
                 ExecutionJobAction,
@@ -155,6 +156,7 @@ class ApprovalService:
                         "run_id": str(approval.entity_id),
                         "approval_id": str(approval.id),
                         "user_id": str(current_user.id),
+                        "input_hash": approval_resume_input_hash(linked_run, approval),
                     },
                 ))
                 await self.db.flush()

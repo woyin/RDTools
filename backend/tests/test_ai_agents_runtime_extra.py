@@ -270,12 +270,12 @@ async def test_run_events_approval_gate_non_open_pr(ai_service):
 
 
 @pytest.mark.asyncio
-async def test_run_events_open_pr_review_failure_fails_open(ai_service, monkeypatch):
+async def test_run_events_open_pr_review_failure_fails_open(ai_service, monkeypatch, caplog):
     """If the injected review_diff pass raises, the gate still pauses with a
     single info finding and auto_approvable=False."""
 
     async def _broken_review(svc, *, project_id, title, body):
-        raise RuntimeError("review blew up")
+        raise RuntimeError("review blew up: api_key=private-review-value")
 
     monkeypatch.setattr(
         "app.ai.agents.review_diff.run_independent_review", _broken_review
@@ -295,6 +295,7 @@ async def test_run_events_open_pr_review_failure_fails_open(ai_service, monkeypa
     assert len(payload["findings"]) == 1
     assert payload["findings"][0]["action"] == "ask-user"
     assert payload["findings"][0]["severity"] == "info"
+    assert "private-review-value" not in caplog.text
 
 
 @pytest.mark.asyncio

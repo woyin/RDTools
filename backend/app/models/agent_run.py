@@ -101,6 +101,9 @@ class AgentRunStep(BaseModelMixin, Base):
         ForeignKeyConstraint(["attempt_id", "job_id"],
                              ["execution_attempts.id", "execution_attempts.job_id"],
                              name="fk_agent_step_attempt_job"),
+        ForeignKeyConstraint(["effect_attempt_id", "job_id"],
+                             ["execution_attempts.id", "execution_attempts.job_id"],
+                             name="fk_agent_step_effect_attempt_job"),
     )
 
     run_id: Mapped[uuid.UUID] = mapped_column(
@@ -126,6 +129,8 @@ class AgentRunStep(BaseModelMixin, Base):
         GUID(), ForeignKey("execution_jobs.id"), nullable=True,
     )
     attempt_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    # The attempt that committed the result may differ from the intent's attempt.
+    effect_attempt_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     # A successful DB effect and this receipt commit in the same transaction.
     effect_receipt: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 

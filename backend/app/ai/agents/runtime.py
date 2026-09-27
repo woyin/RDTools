@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
@@ -201,7 +201,7 @@ class AgentRuntime:
                 "auto_approvable": all(f.action == "no-op" for f in findings),
             }
         except Exception as review_exc:  # noqa: BLE001
-            logger.warning("review_diff injection failed: %s", review_exc)
+            logger.warning("review_diff injection failed (%s)", type(review_exc).__name__)
             return {
                 "findings": [{
                     "severity": "info",
@@ -220,6 +220,7 @@ class AgentRuntime:
         *,
         context: str | None = None,
         on_step: Callable[..., Any] | None = None,
+        resume_steps: Sequence[AgentStep] = (),
     ) -> AsyncIterator[AgentEvent]:
         """Async generator yielding per-step events (ADR-0001, Branch B).
 
@@ -232,9 +233,19 @@ class AgentRuntime:
         the caller (service layer) can create the ApprovalRequest and pause.
         """
         messages: list[dict[str, str]] = self._seed_messages(goal, context)
-        steps: list[AgentStep] = []
+        steps: list[AgentStep] = list(resume_steps)
+        for saved in resume_steps:
+            if saved.tool:
+                messages.append({"role": "assistant", "content": json.dumps({
+                    "thought": "", "action": {"tool": saved.tool, "arguments": saved.arguments},
+                    "final": False,
+                }, ensure_ascii=False)})
+            messages.append({"role": "user", "content": (
+                f"已记录步骤 {saved.index} 的结果：\n{self._observation_text(saved)}"
+            )})
 
-        for index in range(self.max_steps):
+        start_index = max((saved.index for saved in resume_steps), default=-1) + 1
+        for index in range(start_index, self.max_steps):
             raw = await self.provider.chat_completion(
                 messages, temperature=0.2, max_tokens=1024
             )

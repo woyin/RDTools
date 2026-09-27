@@ -13,6 +13,7 @@ from app.execution.retry import (
     classify_failure,
     retry_failed_job,
 )
+from app.execution.input_identity import agent_input_hash
 from app.models.execution_job import (
     ExecutionAttempt,
     ExecutionJob,
@@ -20,6 +21,7 @@ from app.models.execution_job import (
     ExecutionJobStatus,
 )
 from app.models.project import Project
+from app.models.agent_run import AgentRun, AgentRunStep
 from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
 
@@ -80,6 +82,48 @@ async def test_transient_failure_can_auto_retry(db_session):
     row = await db_session.get(ExecutionJob, job.id)
     assert row.status == ExecutionJobStatus.pending.value
     assert row.available_at is not None  # backoff applied
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("auto", [True, False])
+async def test_unreconciled_external_effect_cannot_be_retried(db_session, auto):
+    owner, job = await _failed_job(db_session, error_code="reconciliation_required")
+    with pytest.raises(HTTPException) as rejected:
+        await retry_failed_job(db_session, WorkItemPrincipal(owner), job.id, auto=auto)
+    assert rejected.value.status_code == 409
+    assert "对账" in rejected.value.detail
+    assert job.status == "failed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("auto", [True, False])
+async def test_retry_refuses_unresolved_step_even_if_job_error_looks_transient(db_session, auto):
+    owner, job = await _failed_job(db_session, error_code="tool_timeout")
+    run = AgentRun(project_id=job.project_id, user_id=owner.id, goal="open a PR",
+                   execution_mode="durable")
+    db_session.add(run)
+    await db_session.flush()
+    job.agent_run_id = run.id
+    job.lineage_status = "bound"
+    run.input_version = agent_input_hash(
+        goal=run.goal, context=None, max_steps=4, project_id=job.project_id,
+        work_item_id=None, repository_id=None, user_id=owner.id,
+    )
+    job.payload = {
+        "kind": "agent_run", "run_id": str(run.id), "project_id": str(job.project_id),
+        "user_id": str(owner.id), "goal": run.goal, "context": None,
+        "max_steps": 4, "input_hash": run.input_version,
+    }
+    db_session.add(AgentRunStep(
+        run_id=run.id, index=0, tool="open_pr", classification="external_unsafe",
+        step_status="effect_started", operation_id=uuid.uuid4(), input_hash="a" * 64,
+    ))
+    await db_session.flush()
+    with pytest.raises(HTTPException) as rejected:
+        await retry_failed_job(db_session, WorkItemPrincipal(owner), job.id, auto=auto)
+    assert rejected.value.status_code == 409
+    assert "未对账" in rejected.value.detail
+    assert job.status == "failed"
 
 
 @pytest.mark.asyncio

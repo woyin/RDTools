@@ -124,6 +124,42 @@ async def test_failed_run_does_not_report_a_successful_job(queued_run):
 
 
 @pytest.mark.asyncio
+async def test_pending_job_rejects_changed_input_before_model_call(queued_run, monkeypatch):
+    _, sessions, job_id = queued_run
+
+    def fail_provider():
+        raise AssertionError("changed input must not reach the model")
+
+    monkeypatch.setattr("app.ai.agents.service._get_provider", fail_provider)
+    async with sessions() as db:
+        job = await db.get(ExecutionJob, job_id)
+        job.payload = {**job.payload, "goal": "different intent"}
+        await db.commit()
+    assert await run_worker_poll_once(sessions, "worker-a") == 1
+    async with sessions() as db:
+        job = await db.get(ExecutionJob, job_id)
+        assert job.status == "failed" and job.error_code == "input_mismatch"
+
+
+@pytest.mark.asyncio
+async def test_worker_database_failure_does_not_persist_credentials(queued_run, caplog):
+    from sqlalchemy import text
+
+    engine, sessions, job_id = queued_run
+    secret = "private-worker-error-value"
+    async with engine.begin() as connection:
+        await connection.execute(text("""CREATE TRIGGER reject_running BEFORE UPDATE ON execution_jobs
+            WHEN NEW.status = 'running'
+            BEGIN SELECT RAISE(ABORT, 'password=private-worker-error-value'); END"""))
+    assert await run_worker_poll_once(sessions, "failure-worker") == 1
+    async with sessions() as db:
+        job = await db.get(ExecutionJob, job_id)
+        assert job.status == "failed"
+        assert secret not in job.error_detail
+        assert secret not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_waiting_for_approval_is_neither_failure_nor_success(queued_run, monkeypatch):
     _, sessions, job_id = queued_run
     async with sessions() as reader:

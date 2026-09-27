@@ -33,6 +33,7 @@ from app.ai.service import AIService, _get_provider
 from app.audit_logs.service import AuditService
 from app.core.observability.logging import get_logger
 from app.execution.jobs import JobLease, JobLeaseError
+from app.execution.input_identity import agent_input_hash
 from app.execution.redaction import redact_execution_text, redact_execution_value
 from app.models.agent_run import AgentRun, AgentRunStatus as ModelStatus, AgentRunStep
 from app.models.approval import ApprovalRequest, ApprovalStatus
@@ -245,14 +246,10 @@ class AgentService:
         durable = dispatch_enabled and project_id is not None
         goal = goal.strip()
         context = (context or "").strip() or None
-        normalized = {
-            "schema": 1, "goal": goal, "context": context, "max_steps": max_steps,
-            "project_id": str(project_id) if project_id else None,
-            "work_item_id": str(work_item_id) if work_item_id else None,
-            "repository_id": str(repository_id) if repository_id else None,
-            "user_id": str(user.id),
-        }
-        input_hash = hashlib.sha256(json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        input_hash = agent_input_hash(
+            goal=goal, context=context, max_steps=max_steps, project_id=project_id,
+            work_item_id=work_item_id, repository_id=repository_id, user_id=user.id,
+        )
         operation_key = None
         if operation_id is not None and durable:
             operation_key = "agent_op:" + hashlib.sha256(f"{user.id}:{operation_id}".encode()).hexdigest()
@@ -430,7 +427,7 @@ class AgentService:
                 f"工具: {caught.tool.name}\n"
                 f"参数: {json.dumps(redact_execution_value(caught.arguments), ensure_ascii=False)}"
             ),
-            payload_json=json.dumps(payload, ensure_ascii=False),
+            payload_json=json.dumps(redact_execution_value(payload), ensure_ascii=False),
             status=ApprovalStatus.pending.value,
             requester_id=user.id,
             ai_review=None,
@@ -466,6 +463,26 @@ class AgentService:
         run = await self.db.get(AgentRun, run_id)
         if run is None:
             return None  # type: ignore[return-value]
+        if lease is not None:
+            final_step = await self.db.scalar(select(AgentRunStep).where(
+                AgentRunStep.run_id == run.id,
+            ).order_by(AgentRunStep.index.desc()).limit(1))
+            if (final_step is not None and final_step.tool is None
+                    and final_step.step_status == "completed"
+                    and final_step.observation is not None):
+                from app.events.service import event_service
+                await lease.ensure_current(self.db, lock=True)
+                run.status = ModelStatus.completed.value
+                run.answer = final_step.observation
+                run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+                await AuditService.log_action(
+                    self.db, user_id=user.id, action="agent.run.finish",
+                    entity_type="agent_run", entity_id=str(run.id),
+                    changes={"status": run.status},
+                )
+                await self.db.commit()
+                await event_service.broadcast(str(run.id), {"type": "done", "status": run.status})
+                return run
         provider = _get_provider()
         service = AIService(provider=provider, db=self.db, current_user=user)
         runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
@@ -475,19 +492,49 @@ class AgentService:
         _persist = self._configure_checkpoints(run, service, runtime, lease=lease)
 
         try:
+            history: list[AgentStep] = []
+            if lease is not None:
+                from app.ai.agents.tools import get_tool
+                from app.execution.checkpoints import (
+                    CheckpointError, execute_checkpointed_tool, replayable_intent,
+                )
+                saved = list(await self.db.scalars(select(AgentRunStep).where(
+                    AgentRunStep.run_id == run.id,
+                ).order_by(AgentRunStep.index)))
+                for row in saved:
+                    if row.step_status == "intent_recorded" and row.tool:
+                        tool = get_tool(row.tool)
+                        if tool is None or not replayable_intent(row):
+                            raise CheckpointError("reconciliation_required", "原步骤缺少可验证的操作身份。")
+                        await execute_checkpointed_tool(
+                            self.db, run_id=run.id, index=row.index, tool=tool,
+                            arguments=json.loads(row.arguments_json or "{}"), service=service,
+                            operation_id=row.operation_id, lease=lease,
+                        )
+                        await self.db.refresh(row)
+                    if row.tool and row.step_status != "completed":
+                        raise CheckpointError("reconciliation_required", "原步骤结果尚未确认。")
+                    history.append(AgentStep(
+                        index=row.index, thought="", tool=row.tool,
+                        arguments=json.loads(row.arguments_json or "{}"),
+                        observation=row.observation, error=row.error,
+                    ))
             final_answer = ""
             final_status = ModelStatus.failed
-            async for event in runtime.run_events(
-                goal=goal, context=context, on_step=_persist
-            ):
-                await event_service.broadcast(channel, _event_payload(event))
-                category, observation = _classify_step_event(event)
-                if category == "final":
-                    final_answer = observation
-                    final_status = ModelStatus.completed
-                elif category == "exhausted":
-                    final_status = ModelStatus.failed
-                    final_answer = "达到最大步数仍未完成。"
+            if history and history[-1].tool is None and history[-1].observation is not None:
+                final_answer, final_status = history[-1].observation, ModelStatus.completed
+            else:
+                async for event in runtime.run_events(
+                    goal=goal, context=context, on_step=_persist, resume_steps=history,
+                ):
+                    await event_service.broadcast(channel, _event_payload(event))
+                    category, observation = _classify_step_event(event)
+                    if category == "final":
+                        final_answer = observation
+                        final_status = ModelStatus.completed
+                    elif category == "exhausted":
+                        final_status = ModelStatus.failed
+                        final_answer = "达到最大步数仍未完成。"
             run.status = final_status.value
             run.answer = redact_execution_text(final_answer)
         except ApprovalRequired as caught:
