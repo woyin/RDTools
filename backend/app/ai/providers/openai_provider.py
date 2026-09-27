@@ -2,12 +2,17 @@
 
 import time
 from collections.abc import AsyncGenerator
-from typing import cast
+from typing import Literal, cast
 
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import (
+    AIProvider,
+    AIUsageObservation,
+    AIUsageObserver,
+    notify_usage_observer,
+)
 from app.core.config import OpenAIProviderConfig, get_settings
 from app.core.observability.logging import get_logger
 from app.core.observability.metrics import metrics_collector
@@ -15,9 +20,45 @@ from app.core.observability.metrics import metrics_collector
 logger = get_logger("app.ai.providers.openai")
 
 
+def _field(value, name: str):
+    if isinstance(value, dict):
+        return value.get(name)
+    return getattr(value, name, None)
+
+
+def _token_count(value) -> int | None:
+    return value if type(value) is int and value >= 0 else None
+
+
+def _usage_fields(response) -> tuple[int | None, int | None, int | None, int | None]:
+    usage = _field(response, "usage")
+    if usage is None:
+        extra = _field(response, "model_extra")
+        wrapped = _field(extra, "data")
+        usage = _field(wrapped, "usage")
+    if usage is None:
+        return None, None, None, None
+
+    prompt_tokens = _token_count(_field(usage, "prompt_tokens"))
+    completion_tokens = _token_count(_field(usage, "completion_tokens"))
+    total_tokens = _token_count(_field(usage, "total_tokens"))
+    prompt_details = _field(usage, "prompt_tokens_details")
+    cached_tokens = _token_count(_field(prompt_details, "cached_tokens"))
+    return prompt_tokens, completion_tokens, total_tokens, cached_tokens
+
+
+def _request_id(response) -> str | None:
+    value = _field(response, "id")
+    return value if isinstance(value, str) else None
+
+
 class OpenAIProvider(AIProvider):
     def __init__(
-        self, config: OpenAIProviderConfig | None = None, *, client: AsyncOpenAI | None = None,
+        self,
+        config: OpenAIProviderConfig | None = None,
+        *,
+        client: AsyncOpenAI | None = None,
+        usage_observer: AIUsageObserver | None = None,
     ) -> None:
         provider_cfg = config if config is not None else get_settings().ai.providers.openai
         self.client = client if client is not None else AsyncOpenAI(
@@ -26,13 +67,52 @@ class OpenAIProvider(AIProvider):
             timeout=120.0,
         )
         self.model = provider_cfg.model
+        self.usage_observer = usage_observer
+
+    async def _observe_usage(
+        self,
+        response,
+        *,
+        model: str,
+        status: Literal["success", "error", "incomplete"],
+        started_at: float,
+        request_id: str | None = None,
+    ) -> None:
+        prompt, completion, total, cached = _usage_fields(response)
+        if prompt is not None:
+            metrics_collector.ai_tokens_total.inc(
+                prompt, provider="openai", type="prompt",
+            )
+        if completion is not None:
+            metrics_collector.ai_tokens_total.inc(
+                completion, provider="openai", type="completion",
+            )
+        await notify_usage_observer(
+            self.usage_observer,
+            AIUsageObservation(
+                provider="openai",
+                model=model,
+                prompt_tokens=prompt,
+                completion_tokens=completion,
+                total_tokens=total,
+                cached_tokens=cached,
+                status=status,
+                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
+                request_id=request_id or _request_id(response),
+            ),
+            logger=logger,
+        )
 
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
         typed_messages = cast(list[ChatCompletionMessageParam], messages)
         t0 = time.perf_counter()
+        model = kwargs.get("model", self.model)
+        response = None
+        success = False
+        failed = False
         try:
             response = await self.client.chat.completions.create(
-                model=kwargs.get("model", self.model),
+                model=model,
                 messages=typed_messages,
                 temperature=kwargs.get("temperature", 0.7),
                 max_tokens=kwargs.get("max_tokens", 4096),
@@ -52,22 +132,22 @@ class OpenAIProvider(AIProvider):
                 provider="openai", operation="chat_completion", status="success",
             )
             result = response.choices[0].message.content or ""
-            # Track token usage
-            if hasattr(response, "usage") and response.usage:
-                metrics_collector.ai_tokens_total.inc(
-                    response.usage.prompt_tokens, provider="openai", type="prompt",
-                )
-                metrics_collector.ai_tokens_total.inc(
-                    response.usage.completion_tokens, provider="openai", type="completion",
-                )
+            success = True
             return result
         except Exception as exc:
+            failed = True
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="chat_completion", status="error",
             )
             logger.error("OpenAI chat_completion failed (%s)", type(exc).__name__)
             raise
         finally:
+            await self._observe_usage(
+                response,
+                model=model,
+                status="success" if success else ("error" if failed else "incomplete"),
+                started_at=t0,
+            )
             duration = time.perf_counter() - t0
             metrics_collector.ai_request_duration_seconds.observe(
                 duration, provider="openai", operation="chat_completion",
@@ -78,27 +158,56 @@ class OpenAIProvider(AIProvider):
     ) -> AsyncGenerator[str, None]:
         typed_messages = cast(list[ChatCompletionMessageParam], messages)
         t0 = time.perf_counter()
+        model = kwargs.get("model", self.model)
+        usage = None
+        request_id = None
+        completed = False
+        failed = False
         try:
+            stream_options = dict(kwargs.get("stream_options") or {})
+            if self.usage_observer is not None:
+                stream_options.setdefault("include_usage", True)
+            create_kwargs = {
+                "model": model,
+                "messages": typed_messages,
+                "temperature": kwargs.get("temperature", 0.7),
+                "max_tokens": kwargs.get("max_tokens", 4096),
+                "stream": True,
+            }
+            if stream_options:
+                create_kwargs["stream_options"] = stream_options
             stream = await self.client.chat.completions.create(
-                model=kwargs.get("model", self.model),
-                messages=typed_messages,
-                temperature=kwargs.get("temperature", 0.7),
-                max_tokens=kwargs.get("max_tokens", 4096),
-                stream=True,
+                **create_kwargs,
             )
             async for chunk in stream:
+                chunk_id = _request_id(chunk)
+                if chunk_id is not None:
+                    request_id = chunk_id
+                chunk_usage = _field(chunk, "usage")
+                if chunk_usage is not None:
+                    usage = chunk
                 if chunk.choices and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
+            completed = True
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="stream_completion", status="success",
             )
         except Exception as exc:
+            failed = True
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="stream_completion", status="error",
             )
             logger.error("OpenAI stream_completion failed (%s)", type(exc).__name__)
             raise
         finally:
+            if self.usage_observer is not None:
+                await self._observe_usage(
+                    usage,
+                    model=model,
+                    status="success" if completed else ("error" if failed else "incomplete"),
+                    started_at=t0,
+                    request_id=request_id,
+                )
             duration = time.perf_counter() - t0
             metrics_collector.ai_request_duration_seconds.observe(
                 duration, provider="openai", operation="stream_completion",

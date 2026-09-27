@@ -1,5 +1,7 @@
 """Tests for the OpenAI-compatible AI provider."""
 
+import asyncio
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -97,3 +99,190 @@ class TestOpenAIProvider:
         import asyncio
         vec = asyncio.run(provider.embedding("text"))
         assert vec == [0.1, 0.2, 0.3]
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_reports_provider_usage_without_changing_text(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        usage = SimpleNamespace(
+            prompt_tokens=11,
+            completion_tokens=7,
+            total_tokens=18,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=4),
+        )
+        response = SimpleNamespace(
+            model_extra={},
+            choices=[SimpleNamespace(message=SimpleNamespace(content="actual answer"))],
+            usage=usage,
+            id="chatcmpl-usage",
+        )
+        provider.client.chat.completions.create = AsyncMock(return_value=response)
+
+        result = await provider.chat_completion([{"role": "user", "content": "hi"}])
+
+        assert result == "actual answer"
+        assert len(observations) == 1
+        assert observations[0].provider == "openai"
+        assert observations[0].model == "gpt-test"
+        assert observations[0].request_id == "chatcmpl-usage"
+        assert observations[0].prompt_tokens == 11
+        assert observations[0].completion_tokens == 7
+        assert observations[0].total_tokens == 18
+        assert observations[0].cached_tokens == 4
+        assert observations[0].status == "success"
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_reports_missing_usage_as_unknown(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        response = SimpleNamespace(
+            model_extra={},
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+            usage=None,
+            id="chatcmpl-no-usage",
+        )
+        provider.client.chat.completions.create = AsyncMock(return_value=response)
+
+        assert await provider.chat_completion([{"role": "user", "content": "hi"}]) == "ok"
+
+        assert len(observations) == 1
+        assert observations[0].prompt_tokens is None
+        assert observations[0].completion_tokens is None
+        assert observations[0].total_tokens is None
+        assert observations[0].cached_tokens is None
+
+    @pytest.mark.asyncio
+    async def test_async_usage_observer_failure_does_not_change_completion(self, provider):
+        async def broken_observer(_observation):
+            raise RuntimeError("accounting store unavailable")
+
+        provider.usage_observer = broken_observer
+        response = SimpleNamespace(
+            model_extra={},
+            choices=[SimpleNamespace(message=SimpleNamespace(content="still returned"))],
+            usage=None,
+            id="chatcmpl-observer-error",
+        )
+        provider.client.chat.completions.create = AsyncMock(return_value=response)
+
+        assert await provider.chat_completion([{"role": "user", "content": "hi"}]) == (
+            "still returned"
+        )
+
+    @pytest.mark.asyncio
+    async def test_failed_chat_completion_reports_usage_returned_by_provider(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        response = SimpleNamespace(
+            model_extra={},
+            choices=[],
+            usage=SimpleNamespace(
+                prompt_tokens=6,
+                completion_tokens=0,
+                total_tokens=6,
+                prompt_tokens_details=SimpleNamespace(cached_tokens=0),
+            ),
+            id="chatcmpl-invalid",
+        )
+        provider.client.chat.completions.create = AsyncMock(return_value=response)
+
+        with pytest.raises(ValueError, match="no choices"):
+            await provider.chat_completion([{"role": "user", "content": "hi"}])
+
+        assert len(observations) == 1
+        assert observations[0].status == "error"
+        assert observations[0].prompt_tokens == 6
+        assert observations[0].completion_tokens == 0
+
+    @pytest.mark.asyncio
+    async def test_stream_completion_reports_usage_once_at_end(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        usage = SimpleNamespace(
+            prompt_tokens=13,
+            completion_tokens=5,
+            total_tokens=18,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=3),
+        )
+        content_chunk = SimpleNamespace(
+            id="chatcmpl-stream", choices=[SimpleNamespace(delta=SimpleNamespace(content="Hi"))],
+            usage=None,
+        )
+        usage_chunk = SimpleNamespace(id="chatcmpl-stream", choices=[], usage=usage)
+
+        async def stream():
+            yield content_chunk
+            yield usage_chunk
+
+        create = AsyncMock(return_value=stream())
+        provider.client.chat.completions.create = create
+
+        chunks = [c async for c in provider.stream_completion([{"role": "user", "content": "hi"}])]
+
+        assert chunks == ["Hi"]
+        assert create.call_args.kwargs["stream_options"] == {"include_usage": True}
+        assert len(observations) == 1
+        assert observations[0].prompt_tokens == 13
+        assert observations[0].completion_tokens == 5
+        assert observations[0].cached_tokens == 3
+        assert observations[0].status == "success"
+
+    @pytest.mark.asyncio
+    async def test_cancelled_stream_reports_partial_usage_once(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        content_chunk = SimpleNamespace(
+            id="chatcmpl-cancel", choices=[SimpleNamespace(delta=SimpleNamespace(content="Hi"))],
+            usage=None,
+        )
+
+        async def stream():
+            yield content_chunk
+            await asyncio.Event().wait()
+
+        provider.client.chat.completions.create = AsyncMock(return_value=stream())
+        first_chunk_seen = asyncio.Event()
+
+        async def consume():
+            async for value in provider.stream_completion(
+                [{"role": "user", "content": "hi"}]
+            ):
+                assert value == "Hi"
+                first_chunk_seen.set()
+
+        task = asyncio.create_task(consume())
+        await asyncio.wait_for(first_chunk_seen.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert len(observations) == 1
+        assert observations[0].status == "incomplete"
+        assert observations[0].prompt_tokens is None
+        assert observations[0].completion_tokens is None
+
+    @pytest.mark.asyncio
+    async def test_stream_failure_reports_known_usage_once(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        usage = SimpleNamespace(
+            prompt_tokens=9,
+            completion_tokens=2,
+            total_tokens=11,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=0),
+        )
+
+        async def stream():
+            yield SimpleNamespace(id="chatcmpl-failed", choices=[], usage=usage)
+            raise RuntimeError("stream interrupted")
+
+        provider.client.chat.completions.create = AsyncMock(return_value=stream())
+
+        with pytest.raises(RuntimeError, match="stream interrupted"):
+            async for _ in provider.stream_completion([{"role": "user", "content": "hi"}]):
+                pass
+
+        assert len(observations) == 1
+        assert observations[0].status == "error"
+        assert observations[0].prompt_tokens == 9
+        assert observations[0].completion_tokens == 2

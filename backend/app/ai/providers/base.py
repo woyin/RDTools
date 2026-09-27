@@ -1,7 +1,52 @@
 """Abstract base class for AI providers."""
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
+from inspect import isawaitable
+from logging import Logger
+from typing import Literal
+
+
+@dataclass(frozen=True, slots=True)
+class AIUsageObservation:
+    """Provider-reported usage for one model request.
+
+    Token values remain ``None`` when the provider did not report them. This
+    keeps missing measurements distinct from a real zero-token measurement.
+    """
+
+    provider: str
+    model: str
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    total_tokens: int | None
+    cached_tokens: int | None
+    status: Literal["success", "error", "incomplete"]
+    latency_ms: int
+    request_id: str | None = None
+
+
+AIUsageObserver = Callable[
+    [AIUsageObservation], Awaitable[None] | None,
+]
+
+
+async def notify_usage_observer(
+    observer: AIUsageObserver | None,
+    observation: AIUsageObservation,
+    *,
+    logger: Logger,
+) -> None:
+    """Notify optional accounting hooks without changing provider results."""
+    if observer is None:
+        return
+    try:
+        result = observer(observation)
+        if isawaitable(result):
+            await result
+    except Exception as exc:
+        logger.warning("AI usage observer failed (%s)", type(exc).__name__)
 
 
 class AIProvider(ABC):
