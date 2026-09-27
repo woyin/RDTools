@@ -65,13 +65,14 @@ export type ReviewSnapshot = {
   scope: string[];
   non_goals: string[];
   edge_cases: string[];
-  executable_specs: SpecProposal[];
+  executable_specs: Array<Omit<SpecProposal, 'origin'>>;
 };
 
-type DraftForm = Omit<ReviewSnapshot, 'expected_revision' | 'scope' | 'non_goals' | 'edge_cases'> & {
+type DraftForm = Omit<ReviewSnapshot, 'expected_revision' | 'scope' | 'non_goals' | 'edge_cases' | 'executable_specs'> & {
   scopeText: string;
   nonGoalsText: string;
   edgeCasesText: string;
+  executable_specs: SpecProposal[];
 };
 
 type Props = {
@@ -135,8 +136,15 @@ function toSnapshot(form: DraftForm, revision: number): ReviewSnapshot {
     scope: lines(form.scopeText),
     non_goals: lines(form.nonGoalsText),
     edge_cases: lines(form.edgeCasesText),
+    // `origin` is server-owned provenance. The backend restores it from the
+    // existing draft by rule_id and rejects it in the human review request.
     executable_specs: form.executable_specs.map((rule) => ({
-      ...rule,
+      rule_id: rule.rule_id,
+      given_clause: rule.given_clause,
+      when_clause: rule.when_clause,
+      then_clause: rule.then_clause,
+      assertion_type: rule.assertion_type,
+      assertion_payload: rule.assertion_payload,
       verification_method: 'manual',
       auto_verifiable: false,
     })),

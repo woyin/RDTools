@@ -37,38 +37,52 @@ test('one work item travels from source to release record', async ({ page, reque
     localStorage.setItem('selectedProjectId', projectId);
   }, { token: browserToken, projectId: String(project.id) });
 
-  // 1. 事项来源：粘贴整理入口（真实后端，固定 AI 响应）。
+  // 1. 事项来源：把粘贴文本持久化为 PO 草稿，经人工审阅后采纳。
   await page.goto('/work-items');
   // The intake form auto-collapses when items exist — expand it, paste the
-  // source text, run the AI preview (fixed responses), confirm into pool.
+  // source text, review the fixed-response draft, and adopt the saved revision.
   const sourceText = 'O02 主链事项：完成登录功能并验证发布';
   await page.getByRole('button', { name: '展开或收起多入口粘贴整理' }).click();
   await page.getByPlaceholder(/粘贴需求/).fill(sourceText);
-  await page.getByRole('button', { name: 'AI 整理预览' }).click();
-  const confirmButton = page.getByRole('button', { name: '确认入池' });
-  await expect(confirmButton).toBeVisible({ timeout: 15_000 });
-  await confirmButton.click();
-  await page.waitForTimeout(500);
+  const intakeDraftResponsePromise = page.waitForResponse((response) =>
+    response.url().includes('/api/v1/work-items/intake/drafts')
+    && response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: '生成并审阅 PO 草稿', exact: true }).click();
+  const intakeDraftResponse = await intakeDraftResponsePromise;
+  const intakeDraft = await intakeDraftResponse.json() as { id: string };
+  await expect(page.getByTestId('intake-draft-review')).toBeVisible({ timeout: 15_000 });
+  const reviewResponsePromise = page.waitForResponse((response) =>
+    response.url().includes(`/api/v1/work-items/intake/drafts/${intakeDraft.id}`)
+    && response.request().method() === 'PUT',
+  );
+  await page.getByTestId('intake-draft-save').click();
+  const reviewResponse = await reviewResponsePromise;
+  expect(reviewResponse.ok(), await reviewResponse.text()).toBe(true);
+  await expect(page.getByTestId('intake-draft-revision')).toHaveText('v2');
+  const intakeAdoptionResponsePromise = page.waitForResponse((response) =>
+    response.url().includes(`/api/v1/work-items/intake/drafts/${intakeDraft.id}/adopt`)
+    && response.request().method() === 'POST',
+  );
+  await page.getByTestId('intake-draft-adopt').click();
+  const adoptedItem = await (await intakeAdoptionResponsePromise).json() as {
+    id: string;
+    title: string;
+    status: string;
+  };
+  const item = adoptedItem;
 
   // 2. 人工排期：通过事项详情的真实状态按钮推进到待排期。
-  // The AI title comes from the stub's fixed suggestion — read the actual
-  // newest item from the backend instead of assuming the text.
-  const item = (
-    await api('GET', '/api/v1/work-items?project_id=' + project.id)
-  )[0];
-  expect(item, 'intake item should exist').toBeTruthy();
+  // Use the adoption receipt's ID so older seeded items cannot be mistaken
+  // for the item created by this test.
   await expect(page.getByText(item.title).first()).toBeVisible({ timeout: 15_000 });
   await page.getByText(item.title).first().click();
   await page.getByRole('button', { name: '待排期' }).first().click();
 
   // 刷新后状态仍在（服务器事实，非本地内存）。
   await page.reload();
-  await expect(page.getByText('O02 主链事项').first()).toBeVisible();
-  const refreshed = await api(
-    'GET',
-    '/api/v1/work-items?project_id=' + project.id,
-  );
-  const persisted = refreshed.find((i: { id: string }) => i.id === item.id);
+  await expect(page.getByText(item.title).first()).toBeVisible();
+  const persisted = await api('GET', `/api/v1/work-items/${item.id}`);
   expect(persisted.status).toBe('ready_for_planning');
 
   // 3. 测试草稿：固定 AI 生成 → UI 编辑采纳。
