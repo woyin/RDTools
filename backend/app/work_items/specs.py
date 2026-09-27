@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
@@ -147,6 +148,72 @@ class ExecutableSpecResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ExecutableSpecSetResponse(BaseModel):
+    work_item_id: uuid.UUID
+    work_item_revision: int
+    rule_set_hash: str
+    legacy_acceptance_criteria: str | None
+    specs: list[ExecutableSpecResponse]
+    operation_id: str | None = None
+
+
+class ExecutableSpecSetReplaceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_work_item_revision: int = Field(ge=1)
+    expected_rule_set_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    operation_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    specs: list[ExecutableSpecCreate] = Field(max_length=200)
+
+
+class ManualSpecVerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_work_item_revision: int = Field(ge=1)
+    expected_rule_set_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    operation_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    passed: bool
+
+
+def executable_spec_set_hash(specs: list[ExecutableSpec]) -> str:
+    """Hash the versioned rule contract, independent of DB row ordering."""
+    entries = [
+        {
+            "rule_id": str(spec.rule_id),
+            "rule_version": spec.rule_version,
+            "content_hash": spec.content_hash or _legacy_spec_hash(spec),
+        }
+        for spec in specs
+    ]
+    canonical = json.dumps(
+        entries,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _legacy_spec_hash(spec: ExecutableSpec) -> str:
+    """Give pre-versioning rules a stable digest without claiming validation."""
+    canonical = json.dumps(
+        {
+            "given": spec.given_clause,
+            "when": spec.when_clause,
+            "then": spec.then_clause,
+            "type": spec.assertion_type,
+            "payload": spec.assertion_payload,
+            "verification_method": spec.verification_method,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def build_spec(work_item_id: uuid.UUID, data: ExecutableSpecCreate) -> ExecutableSpec:
     """Create a validated spec row (raises ValueError on invalid rules)."""
     if (data.auto_verifiable or data.verification_method == "automated") and (
@@ -259,7 +326,9 @@ async def verify_spec(
     return spec
 
 
-def summarize_verification(specs: list[ExecutableSpec]) -> dict:
+def summarize_verification(
+    specs: Sequence[ExecutableSpec | ExecutableSpecResponse],
+) -> dict:
     """DoD completion summary used by the review deck (R24) and metrics (M06)."""
     total = len(specs)
     passed = sum(1 for s in specs if s.status == SpecStatus.passed.value)

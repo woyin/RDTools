@@ -133,6 +133,7 @@ from app.models.executable_spec import (
     ExecutableSpec as ExecutableSpec,
     SpecStatus as SpecStatus,
 )
+from app.models.work_item_spec_operation import WorkItemSpecOperation as WorkItemSpecOperation
 from app.models.draft_adoption import DraftAdoption
 from app.models.execution_job import ExecutionAttempt, ExecutionJob
 from app.models.test_case_draft import TestCaseDraft

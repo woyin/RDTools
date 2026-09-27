@@ -41,6 +41,17 @@ from app.work_items.schemas import (
 )
 from app.work_items.intake_draft import adopt_intake_draft, create_intake_draft
 from app.work_items.service import clarify_raw_intake
+from app.work_items.specs import (
+    ExecutableSpecSetResponse,
+    ExecutableSpecSetReplaceRequest,
+    ManualSpecVerificationRequest,
+)
+from app.work_items.spec_commands import (
+    SpecMutationConflict,
+    confirm_manual_spec,
+    read_executable_specs,
+    replace_executable_specs,
+)
 from app.work_items.intake import (
     build_intake_draft,
     import_failure_dict,
@@ -294,6 +305,81 @@ async def get_work_item(
     return await get_visible_work_item(
         db, WorkItemPrincipal.from_request(current_user), work_item_id
     )
+
+
+@router.get("/{work_item_id}/specs", response_model=ExecutableSpecSetResponse)
+async def get_work_item_specs(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Read the versioned rules and the legacy acceptance text together."""
+    try:
+        return await read_executable_specs(
+            db, WorkItemPrincipal.from_request(current_user), work_item_id
+        )
+    except WorkItemStatusNotFound as exc:
+        raise HTTPException(status_code=404, detail="事项不存在") from exc
+
+
+@router.put(
+    "/{work_item_id}/specs",
+    response_model=ExecutableSpecSetResponse,
+    responses={409: {"description": "事项或规约版本冲突"}},
+)
+async def replace_work_item_specs(
+    work_item_id: uuid.UUID,
+    data: ExecutableSpecSetReplaceRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return await replace_executable_specs(
+            db,
+            WorkItemPrincipal.from_request(current_user),
+            work_item_id,
+            data,
+            entrypoint="http",
+        )
+    except SpecMutationConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except WorkItemStatusConflict as exc:
+        raise HTTPException(
+            status_code=409, detail="事项或规约版本已更新，请刷新后重试"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{work_item_id}/specs/{rule_id}/verification",
+    response_model=ExecutableSpecSetResponse,
+    responses={409: {"description": "事项或规约版本冲突"}},
+)
+async def confirm_work_item_spec(
+    work_item_id: uuid.UUID,
+    rule_id: uuid.UUID,
+    data: ManualSpecVerificationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return await confirm_manual_spec(
+            db,
+            WorkItemPrincipal.from_request(current_user),
+            work_item_id,
+            rule_id,
+            data,
+            entrypoint="http",
+        )
+    except SpecMutationConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except WorkItemStatusConflict as exc:
+        raise HTTPException(
+            status_code=409, detail="事项或规约版本已更新，请刷新后重试"
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.put("/{work_item_id}", response_model=WorkItemResponse)

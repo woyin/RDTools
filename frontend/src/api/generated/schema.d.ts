@@ -6012,6 +6012,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/{work_item_id}/specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Work Item Specs
+         * @description Read the versioned rules and the legacy acceptance text together.
+         */
+        get: operations["get_work_item_specs_api_v1_work_items__work_item_id__specs_get"];
+        /** Replace Work Item Specs */
+        put: operations["replace_work_item_specs_api_v1_work_items__work_item_id__specs_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/{work_item_id}/specs/{rule_id}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Work Item Spec */
+        post: operations["confirm_work_item_spec_api_v1_work_items__work_item_id__specs__rule_id__verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/{work_item_id}/status": {
         parameters: {
             query?: never;
@@ -6665,6 +6703,11 @@ export interface components {
              */
             attempt: number;
             /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -6898,6 +6941,11 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /**
+         * AssertionType
+         * @enum {string}
+         */
+        AssertionType: "unit_test" | "api_contract" | "regex_output" | "manual_observation";
         /**
          * AssessmentStatus
          * @enum {string}
@@ -7551,6 +7599,11 @@ export interface components {
             agent_name: string;
             /** Base Revision */
             base_revision?: string | null;
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
             /** Changed Files */
             changed_files?: string[] | null;
             /**
@@ -8574,6 +8627,109 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** ExecutableSpecCreate */
+        ExecutableSpecCreate: {
+            /** Assertion Payload */
+            assertion_payload?: {
+                [key: string]: unknown;
+            } | null;
+            /** @default manual_observation */
+            assertion_type: components["schemas"]["AssertionType"];
+            /**
+             * Auto Verifiable
+             * @default false
+             */
+            auto_verifiable: boolean;
+            /**
+             * Given Clause
+             * @default
+             */
+            given_clause: string;
+            /** Rule Id */
+            rule_id?: string | null;
+            /** Then Clause */
+            then_clause: string;
+            /** Verification Method */
+            verification_method?: ("manual" | "automated") | null;
+            /**
+             * When Clause
+             * @default
+             */
+            when_clause: string;
+        };
+        /** ExecutableSpecResponse */
+        ExecutableSpecResponse: {
+            /** Assertion Payload */
+            assertion_payload: {
+                [key: string]: unknown;
+            } | null;
+            /** Assertion Type */
+            assertion_type: string;
+            /** Auto Verifiable */
+            auto_verifiable: boolean;
+            /** Content Hash */
+            content_hash: string | null;
+            /** Given Clause */
+            given_clause: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Verified At */
+            last_verified_at: string | null;
+            /**
+             * Rule Id
+             * Format: uuid
+             */
+            rule_id: string;
+            /** Rule Version */
+            rule_version: number;
+            /** Status */
+            status: string;
+            /** Then Clause */
+            then_clause: string;
+            /** Verification Method */
+            verification_method: string;
+            /** Verification Unavailable Reason */
+            verification_unavailable_reason: string | null;
+            /** When Clause */
+            when_clause: string;
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
+        };
+        /** ExecutableSpecSetReplaceRequest */
+        ExecutableSpecSetReplaceRequest: {
+            /** Expected Rule Set Hash */
+            expected_rule_set_hash: string;
+            /** Expected Work Item Revision */
+            expected_work_item_revision: number;
+            /** Operation Id */
+            operation_id: string;
+            /** Specs */
+            specs: components["schemas"]["ExecutableSpecCreate"][];
+        };
+        /** ExecutableSpecSetResponse */
+        ExecutableSpecSetResponse: {
+            /** Legacy Acceptance Criteria */
+            legacy_acceptance_criteria: string | null;
+            /** Operation Id */
+            operation_id?: string | null;
+            /** Rule Set Hash */
+            rule_set_hash: string;
+            /** Specs */
+            specs: components["schemas"]["ExecutableSpecResponse"][];
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
+            /** Work Item Revision */
+            work_item_revision: number;
+        };
         /** ExecutorCapacityBase */
         ExecutorCapacityBase: {
             /** Available Hours Per Day */
@@ -9240,6 +9396,17 @@ export interface components {
             comment?: string | null;
             /** Manual Score */
             manual_score: number;
+        };
+        /** ManualSpecVerificationRequest */
+        ManualSpecVerificationRequest: {
+            /** Expected Rule Set Hash */
+            expected_rule_set_hash: string;
+            /** Expected Work Item Revision */
+            expected_work_item_revision: number;
+            /** Operation Id */
+            operation_id: string;
+            /** Passed */
+            passed: boolean;
         };
         /** MeetingIntelligenceRequest */
         MeetingIntelligenceRequest: {
@@ -27796,6 +27963,122 @@ export interface operations {
                         [key: string]: unknown;
                     }[];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_work_item_specs_api_v1_work_items__work_item_id__specs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutableSpecSetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_work_item_specs_api_v1_work_items__work_item_id__specs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutableSpecSetReplaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutableSpecSetResponse"];
+                };
+            };
+            /** @description 事项或规约版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_work_item_spec_api_v1_work_items__work_item_id__specs__rule_id__verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualSpecVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutableSpecSetResponse"];
+                };
+            };
+            /** @description 事项或规约版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
