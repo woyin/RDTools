@@ -242,7 +242,7 @@
 
 ### R19 补共享事件通知通道
 
-- [x] **状态：已实现并验证；本提交一并保存。**
+- [x] **状态：已提交并验证：`850323d`。**
 - **直接依赖：** [R14](03-execution.md#R14)。
 - **修改范围：** backend/app/events/{redis_notify,service}.py；backend/app/execution/events_stream.py；backend/app/ai/agents/router.py；Web/worker 关闭钩子；backend/pyproject.toml；compose.yaml；事件集成测试。`EventsConfig.redis_url` 已存在，无需改配置模型；现有锁文件通过 `uv lock --check`。
 - **实施内容：** Redis Pub/Sub 只发送 run_id/seq 游标提示，SSE 接收端始终从 RunEvent 表顺序补读；订阅等待 Redis 确认后才就绪。Redis 不可用或断连时降级为有界数据库轮询；提交回滚不通知；消息不是唯一事件副本。

@@ -252,3 +252,9 @@ uv run --frozen pytest -m ai_native_event -q
 验证：前端全量 Vitest **135 passed / 25 files**；`npm run lint`、`npm run typecheck`、`npm run build` 与 API 类型生成通过。后端 Intake、Commands、Draft adoption、PO agent、AI lifecycle、spec 与 Agent/CodeAgent API 定向集合 **139 passed**；Ruff、Pyright（0 errors / 0 warnings）和 `git diff --check` 通过。未运行完整后端全量，也未做浏览器真实服务端、真实模型或生产 LIVE 验收。
 
 代码单项提交 `98f1b822aa8e2bacd4d0f0ad4eb404fa83ab05a8 feat(work-items): review intent and acceptance before delegation`。累计 **20/56 项 verified、36 项 todo**。
+
+## 2026-09-28 R19 共享事件传输与 I05 边界复跑
+
+旧实施计划 R19 已提交为 `850323d feat(events): notify workers through shared pubsub`。RunEvent 是唯一事实来源，Redis 只传 run_id/seq；订阅先确认 Redis 通道，再从数据库按 cursor 补读；Redis 不可用或断连时回到有界轮询。R19 事件与 SSE 定向测试 **37 passed, 2 skipped**，`ai_native_event` 回归连续两次均为 **17 passed, 2 skipped**。真实临时 Redis 的跨进程接收和独立订阅服务补读各一例，共 **2 passed**。Compose YAML、锁文件、Ruff、Pyright、compileall 和 diff 检查通过。未做生产 Redis 部署验收；两个跳过项需要显式提供 `RDTOOLS_TEST_REDIS_URL`。
+
+按用户确认的 I05 边界，将创建/重试快照、worker 工具前重授权、审批期间撤销 key、scope 与上下文检索范围求交六个现有集成用例单独连续运行两次，均 **6 passed**。这只是边界回归证据，不把 AN-I05 标为完成；AN-I05 仍需按任务卡完成剩余验收，20/56 的任务计数不变。
