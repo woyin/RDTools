@@ -26,7 +26,7 @@ class AIUsageObservation:
     status: Literal["success", "error", "incomplete"]
     latency_ms: int
     request_id: str | None = None
-    provider_details: tuple[tuple[str, int], ...] = ()
+    provider_details: tuple[tuple[str, int | str], ...] = ()
 
 
 AIUsageObserver = Callable[

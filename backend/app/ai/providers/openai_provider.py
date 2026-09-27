@@ -206,15 +206,14 @@ class OpenAIProvider(AIProvider):
             logger.error("OpenAI stream_completion failed (%s)", type(exc).__name__)
             raise
         finally:
-            if self.usage_observer is not None:
-                await self._observe_usage(
-                    usage,
-                    model=model,
-                    call_id=call_id,
-                    status="success" if completed else ("error" if failed else "incomplete"),
-                    started_at=t0,
-                    request_id=request_id,
-                )
+            await self._observe_usage(
+                usage,
+                model=model,
+                call_id=call_id,
+                status="success" if completed else ("error" if failed else "incomplete"),
+                started_at=t0,
+                request_id=request_id,
+            )
             duration = time.perf_counter() - t0
             metrics_collector.ai_request_duration_seconds.observe(
                 duration, provider="openai", operation="stream_completion",
