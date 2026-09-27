@@ -66,6 +66,12 @@ class AgentRun(BaseModelMixin, Base):
         GUID(), ForeignKey("work_items.id", ondelete="SET NULL"),
         nullable=True, index=True,
     )
+    # Immutable input snapshot captured when this run is created. Retries
+    # reuse this bundle even if the Work Item is edited later.
+    context_bundle_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("context_bundles.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
     # The repository the run operates on (when applicable).
     repository_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("repositories.id", ondelete="SET NULL"),
@@ -79,6 +85,7 @@ class AgentRun(BaseModelMixin, Base):
     # Hash of the normalized input (goal + context + model) for reruns and
     # prompt-comparison analytics.
     input_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    authorization_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Retry lineage: 1-based attempt number and the run this one retries.
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     retry_of: Mapped[uuid.UUID | None] = mapped_column(

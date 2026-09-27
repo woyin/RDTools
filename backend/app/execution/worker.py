@@ -311,13 +311,15 @@ class AgentJobRunner:
     ) -> None:
         from app.execution import jobs as job_ops
         from app.models.coding_agent_run import CodingAgentRun
-        from app.models.execution_job import ExecutionJobStatus
+        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+        from app.models.agent_run import ContextBundle
         from app.models.user import User
         from app.core.config import get_settings
         from app.code_agent.service import CodeAgentService
 
         payload = job.payload or {}
         stage = "validate_coding_job"
+        coding_run_id = job.coding_run_id
         try:
             if job.coding_run_id is None or payload.get("kind") != "coding_run":
                 raise ValueError("invalid coding job lineage")
@@ -326,6 +328,19 @@ class AgentJobRunner:
                 raise ValueError("coding run missing or mismatched")
             if str(run.project_id) != str(job.project_id) or payload.get("user_id") != str(run.user_id):
                 raise ValueError("coding job scope mismatch")
+            coding_run_id = run.id
+            context_bundle = (
+                await db.get(ContextBundle, run.context_bundle_id)
+                if run.context_bundle_id is not None else None
+            )
+            bundle_hash = context_bundle.input_hash if context_bundle is not None else None
+            if (
+                (str(run.context_bundle_id) if run.context_bundle_id else None)
+                != payload.get("context_bundle_id")
+                or bundle_hash != payload.get("context_bundle_hash")
+                or (run.context_bundle_id is not None and context_bundle is None)
+            ):
+                raise ValueError("coding context bundle mismatch")
             user = await db.get(User, run.user_id, populate_existing=True)
             if user is None or not user.is_active:
                 raise ValueError("coding run initiator missing or inactive")
@@ -338,8 +353,12 @@ class AgentJobRunner:
                 agent_name=run.agent_name,
                 timeout_seconds=(run.timeout_seconds
                                  or get_settings().code_agent.default_timeout_seconds),
+                context_bundle_hash=bundle_hash,
+                authorization_snapshot=run.authorization_snapshot,
             )
-            if payload.get("input_hash") != expected_hash:
+            if payload.get("input_hash") != expected_hash or (
+                run.input_version is not None and run.input_version != expected_hash
+            ):
                 raise ValueError("coding input mismatch")
             stage = "run_coding_attempt"
             run = await CodeAgentService(db).run_durable(
@@ -360,6 +379,12 @@ class AgentJobRunner:
         except Exception as exc:  # noqa: BLE001
             await db.rollback()
             detail = type(exc).__name__
+            error_code = "coding_run_failed"
+            from app.ai.agents.errors import AgentError
+
+            if isinstance(exc, AgentError):
+                error_code = exc.code
+                detail = redact_execution_text(exc.user_message) or detail
             from sqlalchemy.exc import DBAPIError
             if isinstance(exc, DBAPIError):
                 original = getattr(exc, "orig", None)
@@ -368,7 +393,8 @@ class AgentJobRunner:
                 detail = "/".join(part for part in (detail, sqlstate, constraint) if part)
             elif type(exc).__name__ == "CodeAgentError" and str(exc).startswith("coding_attempt_"):
                 detail = str(exc)
-            failed_run = await db.get(CodingAgentRun, job.coding_run_id) if job.coding_run_id else None
+            failed_run = await db.get(CodingAgentRun, coding_run_id) if coding_run_id else None
+            current_job = await db.get(ExecutionJob, job_id, populate_existing=True)
             if failed_run is not None and failed_run.status in {"pending", "running"}:
                 from datetime import UTC, datetime
 
@@ -380,11 +406,11 @@ class AgentJobRunner:
                 await append_run_event(
                     db, run_id=failed_run.id, type="error",
                     payload={"status": failed_run.status, "error": failed_run.error},
-                    attempt=max(1, job.attempt_count),
+                    attempt=max(1, current_job.attempt_count if current_job is not None else 1),
                 )
             await job_ops.complete_job(
                 db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
-                succeeded=False, error_code="coding_run_failed",
+                succeeded=False, error_code=error_code,
                 error_detail=f"{stage}:{detail}",
             )
             from app.execution.events_stream import commit_and_publish_run_events

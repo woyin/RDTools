@@ -60,6 +60,7 @@ async def _auth_api_key(
         scopes = {
             "projects": list(parse_scope_list(api_key.scope_projects)),
             "entities": list(parse_scope_list(api_key.scope_entities)),
+            "api_key_id": str(api_key.id),
         }
     except MalformedScopeError:
         # A key with malformed scope storage must not authenticate: unparseable

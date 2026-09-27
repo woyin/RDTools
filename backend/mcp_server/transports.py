@@ -7,6 +7,7 @@ with pure-ASGI auth middleware (avoids BaseHTTPMiddleware overhead).
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount
+import uuid
 
 from app.core.execution_context import (
     ExecutionContext,
@@ -53,7 +54,21 @@ class AuthMiddleware:
 
         set_current_user(user)
         context_token = set_execution_context(
-            ExecutionContext.from_authentication(user, entrypoint="mcp", scopes=scopes)
+            ExecutionContext.from_authentication(
+                user,
+                entrypoint="mcp",
+                scopes=(
+                    {
+                        "projects": scopes.get("projects", []),
+                        "entities": scopes.get("entities", []),
+                    }
+                    if scopes else None
+                ),
+                api_key_id=(
+                    uuid.UUID(scopes["api_key_id"])
+                    if scopes and scopes.get("api_key_id") else None
+                ),
+            )
         )
         try:
             await self.app(scope, receive, send)

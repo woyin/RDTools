@@ -12,7 +12,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -47,6 +47,14 @@ class CodingAgentRun(BaseModelMixin, Base):
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Frozen brief and authorization envelope shared by every execution
+    # attempt for this coding run.
+    context_bundle_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("context_bundles.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    input_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    authorization_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # The agent run that delegated this coding execution (lineage root for
     # ADR-0001 Branch F); SET NULL preserves the coding run when the parent
     # agent run is deleted.

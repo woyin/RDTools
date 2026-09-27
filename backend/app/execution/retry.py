@@ -120,7 +120,7 @@ async def retry_failed_job(
         from app.models.coding_agent_run import CodingAgentRun
 
         run = await db.get(CodingAgentRun, job.coding_run_id)
-        if run is None or not _matches_coding_input(job, run):
+        if run is None or not await _matches_coding_input(db, job, run):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="原编码任务输入不匹配，不能重试；请重新发起运行。",

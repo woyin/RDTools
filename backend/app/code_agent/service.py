@@ -133,10 +133,20 @@ class CodeAgentService:
         if durable and project_id is None:
             raise CodeAgentError("持久编码任务必须关联项目")
         timeout = timeout_seconds or self._settings.default_timeout_seconds
+        from app.core.execution_context import snapshot_execution_authorization
+
+        authorization_snapshot = snapshot_execution_authorization(user.id)
+        bundle_id, bundle_hash, bundle_created = await self._freeze_work_item_context(
+            user=user,
+            repo=repo,
+            work_item_id=work_item_id,
+            execution_budget={"timeout_seconds": timeout},
+        )
         input_hash = self._coding_input_hash(
             repository_id=repo.id, project_id=project_id, user_id=user.id,
             work_item_id=work_item_id, prompt=prompt, agent_name=agent_cfg.name,
-            timeout_seconds=timeout,
+            timeout_seconds=timeout, context_bundle_hash=bundle_hash,
+            authorization_snapshot=authorization_snapshot,
         )
         idempotency_key = (
             f"coding_op:{hashlib.sha256(f'{user.id}:{operation_id}'.encode()).hexdigest()}"
@@ -153,6 +163,13 @@ class CodeAgentService:
                 existing_run = await self.db.get(CodingAgentRun, existing_job.coding_run_id)
                 if existing_run is None:
                     raise CodeAgentError("已有编码任务缺少运行关联")
+                if bundle_created and bundle_id is not None:
+                    from app.models.agent_run import ContextBundle
+
+                    candidate_bundle = await self.db.get(ContextBundle, bundle_id)
+                    if candidate_bundle is not None:
+                        await self.db.delete(candidate_bundle)
+                        await self.db.flush()
                 return existing_run
 
         workspace = await self._prepare_workspace(repo)
@@ -169,6 +186,9 @@ class CodeAgentService:
             status=CodingAgentRunStatus.pending.value,
             timeout_seconds=timeout,
             work_item_id=work_item_id,
+            context_bundle_id=bundle_id,
+            input_version=input_hash,
+            authorization_snapshot=authorization_snapshot,
         )
         self.db.add(run)
         await self.db.flush()
@@ -190,6 +210,8 @@ class CodeAgentService:
                 payload={
                     "kind": "coding_run", "coding_run_id": str(run_id),
                     "user_id": str(user.id), "input_hash": input_hash,
+                    "context_bundle_id": str(bundle_id) if bundle_id else None,
+                    "context_bundle_hash": bundle_hash,
                 },
             ))
             try:
@@ -226,14 +248,67 @@ class CodeAgentService:
         *, repository_id: uuid.UUID, project_id: uuid.UUID | None,
         user_id: uuid.UUID, work_item_id: uuid.UUID | None, prompt: str,
         agent_name: str, timeout_seconds: int,
+        context_bundle_hash: str | None = None,
+        authorization_snapshot: dict | None = None,
     ) -> str:
         payload = json.dumps({
-            "schema": 1, "repository_id": str(repository_id),
+            "schema": 2 if context_bundle_hash is not None or authorization_snapshot is not None else 1,
+            "repository_id": str(repository_id),
             "project_id": str(project_id) if project_id else None,
             "user_id": str(user_id), "work_item_id": str(work_item_id) if work_item_id else None,
             "prompt": prompt, "agent_name": agent_name, "timeout_seconds": timeout_seconds,
+            **({"context_bundle_hash": context_bundle_hash}
+               if context_bundle_hash is not None else {}),
+            **({"authorization_snapshot": authorization_snapshot}
+               if authorization_snapshot is not None else {}),
         }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode()).hexdigest()
+
+    async def _freeze_work_item_context(
+        self,
+        *,
+        user: User,
+        repo: Repository,
+        work_item_id: uuid.UUID | None,
+        execution_budget: dict[str, object],
+        parent_run_id: uuid.UUID | None = None,
+    ) -> tuple[uuid.UUID | None, str | None, bool]:
+        if work_item_id is None:
+            return None, None, False
+
+        from app.ai.context_bundle import build_task_context_bundle, save_context_bundle
+        from app.models.agent_run import AgentRun, ContextBundle
+        from app.models.work_item import WorkItem
+        from app.work_items.access import WorkItemPrincipal
+
+        if parent_run_id is not None:
+            parent = await self.db.get(AgentRun, parent_run_id)
+            if (
+                parent is None or parent.user_id != user.id
+                or parent.project_id != repo.project_id
+                or parent.work_item_id != work_item_id
+            ):
+                raise CodeAgentError("父运行与编码事项身份不一致", status_code=403)
+            if parent.context_bundle_id is not None:
+                bundle = await self.db.get(ContextBundle, parent.context_bundle_id)
+                if bundle is None or bundle.created_by != user.id:
+                    raise CodeAgentError("父运行缺少有效的固定事项快照", status_code=409)
+                return bundle.id, bundle.input_hash, False
+
+        item = await self.db.get(WorkItem, work_item_id)
+        if item is None or item.project_id != repo.project_id:
+            raise CodeAgentError("事项不存在或与仓库不属于同一项目", status_code=422)
+        if item.target_repository_id is not None and item.target_repository_id != repo.id:
+            raise CodeAgentError("事项指定的目标仓库与编码仓库不一致", status_code=422)
+        principal = WorkItemPrincipal.from_request(user)
+        bundle = await build_task_context_bundle(
+            self.db,
+            principal,
+            item,
+            execution_budget=execution_budget,
+        )
+        bundle_id = await save_context_bundle(self.db, principal, item, bundle)
+        return bundle_id, bundle["input_hash"], True
 
     async def start_run_internal(
         self,
@@ -279,10 +354,32 @@ class CodeAgentService:
             workspace = await self._prepare_workspace(repo)
         base_revision = await self._git_rev(workspace)
         timeout = timeout_seconds or self._settings.default_timeout_seconds
+        from app.core.execution_context import snapshot_execution_authorization
+
+        authorization_snapshot = snapshot_execution_authorization(user.id)
+        if parent_run_id is not None:
+            from app.models.agent_run import AgentRun
+
+            parent = await self.db.get(AgentRun, parent_run_id)
+            if (
+                parent is None or parent.user_id != user.id
+                or parent.project_id != repo.project_id
+            ):
+                raise CodeAgentError("父运行与编码任务身份不一致", status_code=403)
+            if parent.authorization_snapshot is not None:
+                authorization_snapshot = parent.authorization_snapshot
+        bundle_id, bundle_hash, bundle_created = await self._freeze_work_item_context(
+            user=user,
+            repo=repo,
+            work_item_id=work_item_id,
+            execution_budget={"timeout_seconds": timeout},
+            parent_run_id=parent_run_id,
+        )
         input_hash = self._coding_input_hash(
             repository_id=repo.id, project_id=repo.project_id, user_id=user.id,
             work_item_id=work_item_id, prompt=prompt, agent_name=agent_cfg.name,
-            timeout_seconds=timeout,
+            timeout_seconds=timeout, context_bundle_hash=bundle_hash,
+            authorization_snapshot=authorization_snapshot,
         )
         idempotency_key = (
             f"coding_delegate:{parent_run_id}:{operation_id}" if durable else None
@@ -298,6 +395,17 @@ class CodeAgentService:
                 existing_run = await self.db.get(CodingAgentRun, existing_job.coding_run_id)
                 if existing_run is None:
                     raise CodeAgentError("已有委托缺少编码运行关联")
+                if bundle_created and bundle_id is not None:
+                    from app.models.agent_run import ContextBundle
+
+                    candidate_bundle = await self.db.get(ContextBundle, bundle_id)
+                    if candidate_bundle is not None:
+                        await self.db.delete(candidate_bundle)
+                        await self.db.flush()
+                if workspace_path is None:
+                    import shutil
+
+                    shutil.rmtree(workspace, ignore_errors=True)
                 return existing_run
 
         run = CodingAgentRun(
@@ -311,6 +419,9 @@ class CodeAgentService:
             status=CodingAgentRunStatus.pending.value,
             timeout_seconds=timeout,
             work_item_id=work_item_id,
+            context_bundle_id=bundle_id,
+            input_version=input_hash,
+            authorization_snapshot=authorization_snapshot,
             parent_run_id=parent_run_id,
         )
         self.db.add(run)
@@ -333,6 +444,8 @@ class CodeAgentService:
                 payload={
                     "kind": "coding_run", "coding_run_id": str(run.id),
                     "user_id": str(user.id), "input_hash": input_hash,
+                    "context_bundle_id": str(bundle_id) if bundle_id else None,
+                    "context_bundle_hash": bundle_hash,
                     "parent_run_id": str(parent_run_id),
                     "operation_id": str(operation_id),
                 },
@@ -519,6 +632,9 @@ class CodeAgentService:
                 return
             live = _LIVE_RUNS.get(run_id)
             try:
+                frozen_prompt = await self._prompt_with_frozen_context(
+                    session, run, prompt,
+                )
                 run.status = CodingAgentRunStatus.running.value
                 run.started_at = datetime.now(UTC)
                 from app.execution.events_stream import (
@@ -531,7 +647,9 @@ class CodeAgentService:
                 )
                 await commit_and_publish_run_events(session)
                 await asyncio.wait_for(
-                    self._run_agent_once(session, run, live, agent_cfg, prompt, workspace),
+                    self._run_agent_once(
+                        session, run, live, agent_cfg, frozen_prompt, workspace,
+                    ),
                     timeout=timeout,
                 )
 
@@ -586,8 +704,19 @@ class CodeAgentService:
         if (job is None or job.coding_run_id != run.id or attempt is None
                 or attempt.attempt != job.attempt_count):
             raise CodeAgentError("编码运行与执行尝试关联无效")
+        from app.core.execution_context import reset_execution_context, set_execution_context
+        from app.execution.authorization import authorize_coding_run
+
         stage = "resolve_agent"
         agent_cfg = self._resolve_agent(run.agent_name)
+        _, current_context = await authorize_coding_run(self.db, run)
+        context_token = set_execution_context(current_context)
+        try:
+            frozen_prompt = await self._prompt_with_frozen_context(
+                self.db, run, run.prompt,
+            )
+        finally:
+            reset_execution_context(context_token)
         seed = Path(run.workspace_path)
         attempt_workspace = seed.parent / f"{run.id}-attempt-{attempt.attempt}"
         attempt.workspace_path = str(attempt_workspace)
@@ -616,13 +745,18 @@ class CodeAgentService:
                 import shutil
                 shutil.copytree(seed, attempt_workspace)
             stage = "run_acp"
-            await asyncio.wait_for(
-                self._run_agent_once(
-                    self.db, run, None, agent_cfg, run.prompt,
-                    str(attempt_workspace), lease=lease, attempt_number=attempt.attempt,
-                ),
-                timeout=run.timeout_seconds or self._settings.default_timeout_seconds,
-            )
+            _, current_context = await authorize_coding_run(self.db, run)
+            effect_context_token = set_execution_context(current_context)
+            try:
+                await asyncio.wait_for(
+                    self._run_agent_once(
+                        self.db, run, None, agent_cfg, frozen_prompt,
+                        str(attempt_workspace), lease=lease, attempt_number=attempt.attempt,
+                    ),
+                    timeout=run.timeout_seconds or self._settings.default_timeout_seconds,
+                )
+            finally:
+                reset_execution_context(effect_context_token)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -645,6 +779,23 @@ class CodeAgentService:
             )
             await commit_and_publish_run_events(self.db)
         return run
+
+    async def _prompt_with_frozen_context(
+        self, session: AsyncSession, run: CodingAgentRun, prompt: str,
+    ) -> str:
+        if run.context_bundle_id is None:
+            return prompt
+        from app.ai.context_bundle import render_bundle_context
+        from app.models.agent_run import ContextBundle
+
+        bundle = await session.get(ContextBundle, run.context_bundle_id)
+        if (
+            bundle is None or bundle.project_id != run.project_id
+            or bundle.work_item_id != run.work_item_id
+            or bundle.created_by != run.user_id
+        ):
+            raise CodeAgentError("运行固定事项快照不存在或关联不一致", status_code=409)
+        return "\n\n".join((prompt, render_bundle_context(bundle.bundle)))
 
     async def _run_agent_once(
         self,

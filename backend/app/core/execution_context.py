@@ -52,6 +52,16 @@ class ExecutionScopes:
 
     projects: frozenset[str] = frozenset()
     entities: frozenset[str] = frozenset()
+    projects_are_restricted: bool = False
+    entities_are_restricted: bool = False
+
+    def __post_init__(self) -> None:
+        # Preserve the convenient direct constructor while allowing an empty
+        # set to mean "deny all" after intersecting two restricted scopes.
+        if self.projects and not self.projects_are_restricted:
+            object.__setattr__(self, "projects_are_restricted", True)
+        if self.entities and not self.entities_are_restricted:
+            object.__setattr__(self, "entities_are_restricted", True)
 
     @classmethod
     def from_columns(
@@ -77,7 +87,43 @@ class ExecutionScopes:
         return cls()
 
     def restricts_projects(self) -> bool:
-        return bool(self.projects)
+        return self.projects_are_restricted
+
+    def restricts_entities(self) -> bool:
+        return self.entities_are_restricted
+
+    def intersect(self, current: "ExecutionScopes") -> "ExecutionScopes":
+        """Intersect current authorization with this initiating upper bound.
+
+        An empty stored list means that dimension adds no restriction, so an
+        unrestricted side contributes the other side's limit.
+        """
+        projects_restricted = (
+            self.projects_are_restricted or current.projects_are_restricted
+        )
+        entities_restricted = (
+            self.entities_are_restricted or current.entities_are_restricted
+        )
+        projects = (
+            self.projects & current.projects
+            if self.projects_are_restricted and current.projects_are_restricted
+            else self.projects
+            if self.projects_are_restricted
+            else current.projects
+        )
+        entities = (
+            self.entities & current.entities
+            if self.entities_are_restricted and current.entities_are_restricted
+            else self.entities
+            if self.entities_are_restricted
+            else current.entities
+        )
+        return ExecutionScopes(
+            projects=projects,
+            entities=entities,
+            projects_are_restricted=projects_restricted,
+            entities_are_restricted=entities_restricted,
+        )
 
 
 @dataclass(frozen=True)
@@ -89,6 +135,7 @@ class ExecutionContext:
     entrypoint: str
     scopes: ExecutionScopes = field(default_factory=ExecutionScopes.unrestricted)
     correlation_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    api_key_id: uuid.UUID | None = None
 
     @classmethod
     def from_authentication(
@@ -97,6 +144,7 @@ class ExecutionContext:
         entrypoint: str,
         scopes: dict[str, list[str]] | None = None,
         correlation_id: str | None = None,
+        api_key_id: uuid.UUID | None = None,
     ) -> "ExecutionContext":
         """Build a context from an authenticated user and its scope result.
 
@@ -115,6 +163,7 @@ class ExecutionContext:
             entrypoint=entrypoint,
             scopes=parsed,
             correlation_id=correlation_id or uuid.uuid4().hex,
+            api_key_id=api_key_id,
         )
 
 
@@ -125,6 +174,22 @@ _current_execution: ContextVar[ExecutionContext | None] = ContextVar(
 
 def get_execution_context() -> ExecutionContext | None:
     return _current_execution.get()
+
+
+def snapshot_execution_authorization(user_id: uuid.UUID) -> dict[str, object]:
+    """Persist the initiating identity and immutable scope ceiling for a run."""
+    context = get_execution_context()
+    if context is not None and context.user_id != user_id:
+        raise PermissionError("execution identity does not match the run initiator")
+    scopes = context.scopes if context is not None else ExecutionScopes.unrestricted()
+    return {
+        "initiator_user_id": str(user_id),
+        "api_key_id": str(context.api_key_id) if context and context.api_key_id else None,
+        "scope_projects": sorted(scopes.projects),
+        "scope_entities": sorted(scopes.entities),
+        "projects_are_restricted": scopes.restricts_projects(),
+        "entities_are_restricted": scopes.restricts_entities(),
+    }
 
 
 def require_execution_context() -> ExecutionContext:

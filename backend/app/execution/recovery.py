@@ -88,18 +88,53 @@ async def _matches_recorded_input(db: AsyncSession, job: ExecutionJob, run: Agen
             or payload.get("goal") != run.goal
             or payload.get("context") != run.context):
         return False
+    authorization_snapshot = run.authorization_snapshot
+    if authorization_snapshot is not None and authorization_snapshot.get(
+        "initiator_user_id"
+    ) != str(run.user_id):
+        return False
     max_steps = payload.get("max_steps")
     if not isinstance(max_steps, int) or isinstance(max_steps, bool):
+        return False
+    bundle_hash = None
+    if run.context_bundle_id is not None:
+        from app.models.agent_run import ContextBundle
+
+        bundle = await db.get(ContextBundle, run.context_bundle_id)
+        if (
+            bundle is None or bundle.work_item_id != run.work_item_id
+            or bundle.project_id != run.project_id or bundle.created_by != run.user_id
+            or payload.get("context_bundle_id") != str(bundle.id)
+            or payload.get("context_bundle_hash") != bundle.input_hash
+        ):
+            return False
+        bundle_identity = bundle.bundle.get("authorization", {})
+        if authorization_snapshot is not None and (
+            bundle_identity.get("initiator_user_id") != str(run.user_id)
+            or bundle_identity.get("initiator_credential_id")
+            != authorization_snapshot.get("api_key_id")
+            or bundle_identity.get("scope_projects")
+            != authorization_snapshot.get("scope_projects")
+            or bundle_identity.get("scope_entities")
+            != authorization_snapshot.get("scope_entities")
+        ):
+            return False
+        bundle_hash = bundle.input_hash
+    elif payload.get("context_bundle_id") is not None or payload.get("context_bundle_hash") is not None:
         return False
     expected = agent_input_hash(
         goal=run.goal, context=run.context, max_steps=max_steps,
         project_id=run.project_id, work_item_id=run.work_item_id,
         repository_id=run.repository_id, user_id=run.user_id,
+        context_bundle_hash=bundle_hash,
+        authorization_snapshot=run.authorization_snapshot,
     )
     return run.input_version == payload.get("input_hash") == expected
 
 
-def _matches_coding_input(job: ExecutionJob, run: CodingAgentRun) -> bool:
+async def _matches_coding_input(
+    db: AsyncSession, job: ExecutionJob, run: CodingAgentRun,
+) -> bool:
     from app.code_agent.service import CodeAgentService
     from app.core.config import get_settings
 
@@ -113,13 +148,48 @@ def _matches_coding_input(job: ExecutionJob, run: CodingAgentRun) -> bool:
         or payload.get("user_id") != str(run.user_id)
     ):
         return False
+    authorization_snapshot = run.authorization_snapshot
+    if authorization_snapshot is not None and authorization_snapshot.get(
+        "initiator_user_id"
+    ) != str(run.user_id):
+        return False
+    bundle_hash = None
+    if run.context_bundle_id is not None:
+        from app.models.agent_run import ContextBundle
+
+        bundle = await db.get(ContextBundle, run.context_bundle_id)
+        if (
+            bundle is None or bundle.work_item_id != run.work_item_id
+            or bundle.project_id != run.project_id or bundle.created_by != run.user_id
+            or payload.get("context_bundle_id") != str(bundle.id)
+            or payload.get("context_bundle_hash") != bundle.input_hash
+        ):
+            return False
+        bundle_identity = bundle.bundle.get("authorization", {})
+        if authorization_snapshot is not None and (
+            bundle_identity.get("initiator_user_id") != str(run.user_id)
+            or bundle_identity.get("initiator_credential_id")
+            != authorization_snapshot.get("api_key_id")
+            or bundle_identity.get("scope_projects")
+            != authorization_snapshot.get("scope_projects")
+            or bundle_identity.get("scope_entities")
+            != authorization_snapshot.get("scope_entities")
+        ):
+            return False
+        bundle_hash = bundle.input_hash
+    elif payload.get("context_bundle_id") is not None or payload.get("context_bundle_hash") is not None:
+        return False
     expected = CodeAgentService._coding_input_hash(
         repository_id=run.repository_id, project_id=run.project_id,
         user_id=run.user_id, work_item_id=run.work_item_id, prompt=run.prompt,
         agent_name=run.agent_name,
         timeout_seconds=(run.timeout_seconds or get_settings().code_agent.default_timeout_seconds),
+        context_bundle_hash=bundle_hash,
+        authorization_snapshot=run.authorization_snapshot,
     )
-    return payload.get("input_hash") == expected
+    return payload.get("input_hash") == expected and (
+        run.input_version is None or run.input_version == expected
+    )
 
 
 async def _coding_child_replay_receipt(
@@ -152,7 +222,7 @@ async def _coding_child_replay_receipt(
     child_run = await db.get(CodingAgentRun, child_job.coding_run_id)
     if (
         child_run is None or child_run.parent_run_id != parent.id
-        or not _matches_coding_input(child_job, child_run)
+        or not await _matches_coding_input(db, child_job, child_run)
         or child_run.project_id != parent.project_id or child_run.user_id != parent.user_id
         or child_run.prompt != arguments.get("prompt")
         or str(child_run.project_id) != str(arguments.get("project_id"))
@@ -350,7 +420,7 @@ async def recover_expired_jobs(
         if outcome is None and not live_session_alive and verdict["action"] == "start_new_attempt":
             if job.coding_run_id is not None:
                 run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
-                if run is None or not _matches_coding_input(job, run):
+                if run is None or not await _matches_coding_input(db, job, run):
                     error_code = "input_mismatch"
             else:
                 run = await db.get(AgentRun, run_id, populate_existing=True) if run_id else None

@@ -73,6 +73,10 @@ def _handle_message(msg: Any, mode: str, cwd: str) -> str:
             cwd = scwd
         _respond(req_id, {"sessionId": "mock-session-1", "cwd": cwd})
     elif method == "session/prompt":
+        capture_path = os.environ.get("RDTOOLS_MOCK_CAPTURE_PROMPT")
+        if capture_path:
+            with open(capture_path, "w", encoding="utf-8") as captured:
+                json.dump(params, captured, ensure_ascii=False, sort_keys=True)
         _handle_prompt(mode)
     elif method == "session/cancel":
         _respond(req_id, {"cancelled": True})

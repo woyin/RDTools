@@ -372,6 +372,8 @@ async def resume_agent_run(
 
     expected_scope = (run.project_id, run.user_id, run.workspace_path, approval.decided_at)
     expected_action = json.dumps([tool_name, arguments], sort_keys=True, ensure_ascii=False)
+    effect_context_tokens = []
+    original_service_user = service.current_user
 
     async def authorize_effect() -> None:
         # Hold these locks through the effect/receipt transaction. Approval
@@ -388,7 +390,51 @@ async def resume_agent_run(
             or json.dumps(_extract_resume_action(current_approval), sort_keys=True, ensure_ascii=False) != expected_action
         ):
             raise AgentError("approval_invalid", "批准的动作或运行状态已变化，请重新审批。")
-        service.current_user = await _authorize_resume(session, current_run, current_approval, user_id)
+        from app.core.execution_context import (
+            reset_execution_context, set_execution_context,
+        )
+        from app.execution.authorization import (
+            authorize_agent_tool, authorize_run_context_read,
+            reload_run_initiator, resolve_run_execution_context,
+        )
+
+        service.current_user = await _authorize_resume(
+            session, current_run, current_approval, user_id,
+        )
+        initiator_now = await reload_run_initiator(session, current_run.user_id)
+        current_context = await resolve_run_execution_context(
+            session, initiator_now, project_id=current_run.project_id,
+            authorization_snapshot=current_run.authorization_snapshot,
+        )
+        effect_token = set_execution_context(current_context)
+        effect_context_tokens.append(effect_token)
+        try:
+            bundle_value = None
+            if current_run.context_bundle_id is not None:
+                from app.models.agent_run import ContextBundle
+
+                await authorize_run_context_read(
+                    session, initiator_now, project_id=current_run.project_id,
+                )
+                saved_bundle = await session.get(ContextBundle, current_run.context_bundle_id)
+                if (
+                    saved_bundle is None or saved_bundle.project_id != current_run.project_id
+                    or saved_bundle.work_item_id != current_run.work_item_id
+                    or saved_bundle.created_by != current_run.user_id
+                ):
+                    raise AgentError(
+                        "input_mismatch", "运行固定事项快照不存在或关联不一致。"
+                    )
+                bundle_value = saved_bundle.bundle
+            await authorize_agent_tool(
+                session, initiator_now, project_id=current_run.project_id,
+                bundle=bundle_value, tool=tool, arguments=arguments,
+            )
+            service.current_user = initiator_now
+        except Exception:
+            reset_execution_context(effect_token)
+            effect_context_tokens.remove(effect_token)
+            raise
 
     if run.workspace_path:
         await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
@@ -401,10 +447,17 @@ async def resume_agent_run(
         attempt = max(1, await session.scalar(
             select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
         ) or attempt)
-    await _execute_resumed_tool(
-        session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
-        before_effect=authorize_effect,
-    )
+    try:
+        await _execute_resumed_tool(
+            session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
+            before_effect=authorize_effect,
+        )
+    finally:
+        from app.core.execution_context import reset_execution_context
+
+        for token in reversed(effect_context_tokens):
+            reset_execution_context(token)
+        service.current_user = original_service_user
 
     if lease is not None:
         await lease.ensure_current(session, lock=True)

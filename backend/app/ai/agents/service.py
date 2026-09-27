@@ -92,11 +92,46 @@ class AgentService:
     ):
         """Share the same durable boundary across inline and worker execution."""
         from app.execution.checkpoints import CheckpointError, execute_checkpointed_tool
+        from app.core.execution_context import reset_execution_context, set_execution_context
+        from app.execution.authorization import (
+            authorize_agent_tool, resolve_run_execution_context,
+            reload_run_initiator,
+        )
 
         executed_indices: set[int] = set()
 
         async def execute(index, tool, arguments):
             executed_indices.add(index)
+            effect_token = None
+            previous_user = service.current_user
+
+            async def authorize_effect():
+                nonlocal effect_token
+                current_user = await reload_run_initiator(self.db, run.user_id)
+                current_context = await resolve_run_execution_context(
+                    self.db, current_user, project_id=run.project_id,
+                    authorization_snapshot=run.authorization_snapshot,
+                )
+                effect_token = set_execution_context(current_context)
+                service.current_user = current_user
+                bundle_value = None
+                if run.context_bundle_id is not None:
+                    from app.models.agent_run import ContextBundle
+
+                    saved_bundle = await self.db.get(ContextBundle, run.context_bundle_id)
+                    if (
+                        saved_bundle is None or saved_bundle.project_id != run.project_id
+                        or saved_bundle.work_item_id != run.work_item_id
+                        or saved_bundle.created_by != run.user_id
+                    ):
+                        raise CheckpointError(
+                            "input_mismatch", "运行固定事项快照不存在或关联不一致。"
+                        )
+                    bundle_value = saved_bundle.bundle
+                await authorize_agent_tool(
+                    self.db, current_user, project_id=run.project_id,
+                    bundle=bundle_value, tool=tool, arguments=arguments,
+                )
             if lease is not None and tool.name == "drive_coding_agent":
                 service._execution_context = {
                     "run_id": run.id,
@@ -108,12 +143,18 @@ class AgentService:
                 return await execute_checkpointed_tool(
                     self.db, run_id=run.id, index=index, tool=tool,
                     arguments=arguments, service=service, lease=lease,
+                    before_effect=authorize_effect,
                     operation_id=(uuid.uuid5(run.id, f"step:{index}")
                                   if lease is not None else None),
                 )
             finally:
+                if effect_token is not None:
+                    reset_execution_context(effect_token)
+                service.current_user = previous_user
                 if hasattr(service, "_execution_context"):
                     delattr(service, "_execution_context")
+
+        runtime.tool_executor = execute
 
         async def persist(step: AgentStep):
             from app.execution.events_stream import append_run_event, commit_and_publish_run_events
@@ -163,13 +204,31 @@ class AgentService:
         repository_id: uuid.UUID | None = None,
     ) -> AgentRun:
         await self._ensure_work_item_ready(work_item_id)
+        bundle_id, bundle_hash, _ = await self._freeze_work_item_context(
+            user=user,
+            project_id=project_id,
+            work_item_id=work_item_id,
+            execution_budget={"agent_max_steps": max_steps},
+        )
+        from app.core.execution_context import snapshot_execution_authorization
+
+        authorization_snapshot = snapshot_execution_authorization(user.id)
+        input_version = agent_input_hash(
+            goal=goal, context=context, max_steps=max_steps, project_id=project_id,
+            work_item_id=work_item_id, repository_id=repository_id, user_id=user.id,
+            context_bundle_hash=bundle_hash,
+            authorization_snapshot=authorization_snapshot,
+        )
         run = AgentRun(
             project_id=project_id,
             user_id=user.id,
             goal=goal,
             context=context,
             work_item_id=work_item_id,
+            context_bundle_id=bundle_id,
+            authorization_snapshot=authorization_snapshot,
             repository_id=repository_id,
+            input_version=input_version,
             status=ModelStatus.running.value,
             started_at=datetime.now(UTC).replace(tzinfo=None),
         )
@@ -294,15 +353,33 @@ class AgentService:
         durable = dispatch_enabled and project_id is not None
         goal = goal.strip()
         context = (context or "").strip() or None
+        bundle_id, bundle_hash, bundle_created = await self._freeze_work_item_context(
+            user=user,
+            project_id=project_id,
+            work_item_id=work_item_id,
+            execution_budget={"agent_max_steps": max_steps},
+        )
+        from app.core.execution_context import snapshot_execution_authorization
+
+        authorization_snapshot = snapshot_execution_authorization(user.id)
         input_hash = agent_input_hash(
             goal=goal, context=context, max_steps=max_steps, project_id=project_id,
             work_item_id=work_item_id, repository_id=repository_id, user_id=user.id,
+            context_bundle_hash=bundle_hash,
+            authorization_snapshot=authorization_snapshot,
         )
         operation_key = None
         if operation_id is not None and durable:
             operation_key = "agent_op:" + hashlib.sha256(f"{user.id}:{operation_id}".encode()).hexdigest()
             existing = await self._find_dispatched_operation(operation_key, input_hash)
             if existing is not None:
+                if bundle_created and bundle_id is not None:
+                    from app.models.agent_run import ContextBundle
+
+                    candidate_bundle = await self.db.get(ContextBundle, bundle_id)
+                    if candidate_bundle is not None:
+                        await self.db.delete(candidate_bundle)
+                        await self.db.flush()
                 return existing
 
         run = AgentRun(
@@ -311,6 +388,8 @@ class AgentService:
             goal=goal,
             context=context,
             work_item_id=work_item_id,
+            context_bundle_id=bundle_id,
+            authorization_snapshot=authorization_snapshot,
             repository_id=repository_id,
             input_version=input_hash,
             execution_mode="durable" if durable else "legacy",
@@ -370,6 +449,8 @@ class AgentService:
                 idempotency_key=operation_key or f"agent_run:{run_id}",
                 payload={
                     "input_hash": input_hash,
+                    "context_bundle_id": str(bundle_id) if bundle_id else None,
+                    "context_bundle_hash": bundle_hash,
                     "run_id": str(run_id),
                     "goal": goal,
                     "project_id": str(project_id) if project_id else None,
@@ -416,6 +497,34 @@ class AgentService:
             if _LIVE_AGENT_RUNS.get(run_id) is completed else None
         )
         return run
+
+    async def _freeze_work_item_context(
+        self,
+        *,
+        user: User,
+        project_id: uuid.UUID | None,
+        work_item_id: uuid.UUID | None,
+        execution_budget: dict[str, object],
+    ) -> tuple[uuid.UUID | None, str | None, bool]:
+        if work_item_id is None:
+            return None, None, False
+
+        from app.ai.context_bundle import build_task_context_bundle, save_context_bundle
+        from app.models.work_item import WorkItem
+        from app.work_items.access import WorkItemPrincipal
+
+        item = await self.db.get(WorkItem, work_item_id)
+        if item is None or item.project_id != project_id:
+            raise HTTPException(422, "工作项不存在或不属于该项目")
+        principal = WorkItemPrincipal.from_request(user)
+        bundle = await build_task_context_bundle(
+            self.db,
+            principal,
+            item,
+            execution_budget=execution_budget,
+        )
+        bundle_id = await save_context_bundle(self.db, principal, item, bundle)
+        return bundle_id, bundle["input_hash"], True
 
     async def _ensure_work_item_ready(
         self, work_item_id: uuid.UUID | None
@@ -667,6 +776,7 @@ class AgentService:
         provider = _get_provider()
         service = AIService(provider=provider, db=self.db, current_user=user)
         runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
+        runtime_context = context
         channel = str(run.id)
 
         _persist = self._configure_checkpoints(
@@ -675,7 +785,46 @@ class AgentService:
 
         terminal_type = "done"
         terminal_payload: dict[str, object] = {}
+        execution_context_token = None
+        bundle = None
         try:
+            from app.core.execution_context import (
+                reset_execution_context, set_execution_context,
+            )
+            from app.execution.authorization import (
+                authorize_agent_tool, authorize_run_context_read,
+                reload_run_initiator, resolve_run_execution_context,
+            )
+
+            if run.context_bundle_id is not None:
+                user = await reload_run_initiator(self.db, run.user_id)
+                service.current_user = user
+                execution_context = await resolve_run_execution_context(
+                    self.db, user, project_id=run.project_id,
+                    authorization_snapshot=run.authorization_snapshot,
+                )
+                execution_context_token = set_execution_context(execution_context)
+                await authorize_run_context_read(
+                    self.db, user, project_id=run.project_id,
+                )
+            if run.context_bundle_id is not None:
+                from app.ai.context_bundle import render_bundle_context
+                from app.ai.agents.errors import AgentError
+                from app.models.agent_run import ContextBundle
+
+                bundle = await self.db.get(ContextBundle, run.context_bundle_id)
+                if (
+                    bundle is None or bundle.project_id != run.project_id
+                    or bundle.work_item_id != run.work_item_id
+                    or bundle.created_by != run.user_id
+                ):
+                    raise AgentError(
+                        "input_mismatch", "运行固定事项快照不存在或关联不一致。"
+                    )
+                runtime_context = "\n\n".join(
+                    part for part in (context, render_bundle_context(bundle.bundle))
+                    if part
+                )
             history: list[AgentStep] = []
             if lease is not None:
                 from app.ai.agents.tools import get_tool
@@ -690,11 +839,36 @@ class AgentService:
                         tool = get_tool(row.tool)
                         if tool is None or not replayable_intent(row):
                             raise CheckpointError("reconciliation_required", "原步骤缺少可验证的操作身份。")
-                        await execute_checkpointed_tool(
-                            self.db, run_id=run.id, index=row.index, tool=tool,
-                            arguments=json.loads(row.arguments_json or "{}"), service=service,
-                            operation_id=row.operation_id, lease=lease,
-                        )
+                        replay_arguments = json.loads(row.arguments_json or "{}")
+                        replay_context_tokens = []
+
+                        async def authorize_replayed_effect(
+                            replay_tool=tool, arguments=replay_arguments,
+                        ):
+                            current_user = await reload_run_initiator(self.db, run.user_id)
+                            current_context = await resolve_run_execution_context(
+                                self.db, current_user, project_id=run.project_id,
+                                authorization_snapshot=run.authorization_snapshot,
+                            )
+                            replay_token = set_execution_context(current_context)
+                            replay_context_tokens.append(replay_token)
+                            service.current_user = current_user
+                            await authorize_agent_tool(
+                                self.db, current_user, project_id=run.project_id,
+                                bundle=(bundle.bundle if bundle is not None else None),
+                                tool=replay_tool, arguments=arguments,
+                            )
+
+                        try:
+                            await execute_checkpointed_tool(
+                                self.db, run_id=run.id, index=row.index, tool=tool,
+                                arguments=replay_arguments, service=service,
+                                operation_id=row.operation_id, lease=lease,
+                                before_effect=authorize_replayed_effect,
+                            )
+                        finally:
+                            for replay_token in reversed(replay_context_tokens):
+                                reset_execution_context(replay_token)
                         await self.db.refresh(row)
                     if row.tool and row.step_status != "completed":
                         raise CheckpointError("reconciliation_required", "原步骤结果尚未确认。")
@@ -709,7 +883,7 @@ class AgentService:
                 final_answer, final_status = history[-1].observation, ModelStatus.completed
             else:
                 async for event in runtime.run_events(
-                    goal=goal, context=context, on_step=_persist, resume_steps=history,
+                    goal=goal, context=runtime_context, on_step=_persist, resume_steps=history,
                 ):
                     category, observation = _classify_step_event(event)
                     if category == "final":
@@ -745,6 +919,11 @@ class AgentService:
             run.answer = redact_execution_text(classified.user_message)
             terminal_type = "error"
             terminal_payload = {"message": run.answer or "", "error_code": classified.code}
+        finally:
+            if execution_context_token is not None:
+                from app.core.execution_context import reset_execution_context
+
+                reset_execution_context(execution_context_token)
         if lease is not None:
             await lease.ensure_current(self.db, lock=True)
         # Cancellation and lost leases propagate before any terminal writes.

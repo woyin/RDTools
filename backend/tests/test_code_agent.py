@@ -318,12 +318,130 @@ async def test_worker_executes_durable_coding_job_in_attempt_workspace(engine, d
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
-async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir(
-    engine, db, user, local_repo, monkeypatch,
+async def test_worker_sends_the_original_frozen_work_item_to_acp(
+    engine, db, user, local_repo, tmp_path, monkeypatch,
 ):
     monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    capture = tmp_path / "captured-prompt.json"
+    get_settings().code_agent.agents["mock"].env["RDTOOLS_MOCK_CAPTURE_PROMPT"] = str(capture)
+    item = WorkItem(
+        project_id=local_repo.project_id,
+        reporter_id=user.id,
+        owner_id=user.id,
+        target_repository_id=local_repo.id,
+        title="Frozen implementation request",
+        description="Original text that belongs in the frozen coding input.",
+        execution_constraints="Only change the authentication module.",
+        acceptance_items=[{"id": "a1", "text": "Original acceptance condition."}],
+    )
+    db.add(item)
+    await db.flush()
+    await CodeAgentService(db).start_run(
+        user=user,
+        repository_id=local_repo.id,
+        prompt="Implement the work item.",
+        work_item_id=item.id,
+    )
+    item.description = "Edited after the coding run was created."
+    await db.commit()
+
+    assert await run_worker_poll_once(async_sessionmaker(engine, expire_on_commit=False), "frozen-coder") == 1
+
+    payload = capture.read_text()
+    assert "Original text that belongs in the frozen coding input." in payload
+    assert "Edited after the coding run was created." not in payload
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_event
+async def test_worker_rejects_revoked_key_before_reading_frozen_coding_context(
+    engine, db, user, local_repo, tmp_path, monkeypatch,
+):
+    from app.core.actor import ActorType
+    from app.core.execution_context import (
+        ExecutionContext, ExecutionScopes, reset_execution_context, set_execution_context,
+    )
+    from app.models.api_key import ApiKey
+
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    capture = tmp_path / "should-not-reach-agent.json"
+    get_settings().code_agent.agents["mock"].env["RDTOOLS_MOCK_CAPTURE_PROMPT"] = str(capture)
+    key = ApiKey(
+        name="coding key",
+        key_hash=f"{uuid.uuid4().hex}{uuid.uuid4().hex}",
+        key_prefix="rdtools_sk_test",
+        user_id=user.id,
+        scope_projects=f'["{local_repo.project_id}"]',
+        scope_entities='["tools:write"]',
+    )
+    db.add(key)
+    await db.flush()
+    execution_context = ExecutionContext(
+        user_id=user.id,
+        actor_type=ActorType(user.actor_type),
+        entrypoint="mcp",
+        scopes=ExecutionScopes.from_lists(
+            [str(local_repo.project_id)], ["tools:write"],
+        ),
+        api_key_id=key.id,
+    )
+    context_token = set_execution_context(execution_context)
+    try:
+        item = WorkItem(
+            project_id=local_repo.project_id,
+            reporter_id=user.id,
+            owner_id=user.id,
+            target_repository_id=local_repo.id,
+            title="Private coding request",
+            description="This frozen brief must not be read after key revocation.",
+        )
+        db.add(item)
+        await db.flush()
+        run = await CodeAgentService(db).start_run(
+            user=user, repository_id=local_repo.id,
+            prompt="Implement the private request.", work_item_id=item.id,
+        )
+    finally:
+        reset_execution_context(context_token)
+    key.is_active = False
+    await db.commit()
+
+    assert await run_worker_poll_once(
+        async_sessionmaker(engine, expire_on_commit=False), "revoked-coder",
+    ) == 1
+
+    assert not capture.exists()
+    async with async_sessionmaker(engine, expire_on_commit=False)() as reader:
+        persisted_run = await reader.get(CodingAgentRun, run.id)
+        job = await reader.scalar(select(ExecutionJob).where(
+            ExecutionJob.coding_run_id == run.id,
+        ))
+        assert persisted_run.status == "failed"
+        assert job.status == "failed"
+        assert job.error_code == "permission_denied"
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_event
+async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir(
+    engine, db, user, local_repo, tmp_path, monkeypatch,
+):
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    capture = tmp_path / "retried-coding-prompt.json"
+    get_settings().code_agent.agents["mock"].env["RDTOOLS_MOCK_CAPTURE_PROMPT"] = str(capture)
+    item = WorkItem(
+        project_id=local_repo.project_id,
+        reporter_id=user.id,
+        owner_id=user.id,
+        target_repository_id=local_repo.id,
+        title="Recoverable coding request",
+        description="The retry must keep this original brief.",
+    )
+    db.add(item)
+    await db.flush()
     run = await CodeAgentService(db).start_run(
         user=user, repository_id=local_repo.id, prompt="add a file",
+        work_item_id=item.id,
     )
     seed = Path(run.workspace_path)
     job = await db.scalar(select(ExecutionJob).where(ExecutionJob.coding_run_id == run.id))
@@ -340,6 +458,7 @@ async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir
     await append_run_event(
         db, run_id=run.id, type="started", payload={"status": "running"}, attempt=1,
     )
+    item.description = "A later edit must not replace the retry input."
     await db.commit()
 
     assert await requeue_expired_job(db, job_id=job.id, backoff_seconds=0)
@@ -357,6 +476,9 @@ async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir
         assert attempts[1].workspace_path != attempts[0].workspace_path
         assert Path(attempts[1].workspace_path).is_dir()
         assert persisted_run.status == "completed"
+        captured_prompt = capture.read_text()
+        assert "The retry must keep this original brief." in captured_prompt
+        assert "A later edit must not replace the retry input." not in captured_prompt
         durable_events = await events_after_seq(reader, run_id=run.id)
         assert [event.seq for event in durable_events] == list(
             range(1, len(durable_events) + 1)
@@ -480,10 +602,17 @@ async def test_start_run_internal_reuses_explicit_workspace(db, user, local_repo
 
 @pytest.mark.asyncio
 async def test_start_run_internal_records_parent_lineage(db, user, local_repo):
+    from app.models.agent_run import AgentRun
+
     svc = CodeAgentService(db)
-    parent = await svc.start_run(
-        user=user, repository_id=local_repo.id, prompt="root run", agent_name="mock",
+    parent = AgentRun(
+        project_id=local_repo.project_id,
+        user_id=user.id,
+        goal="root run",
+        status="completed",
     )
+    db.add(parent)
+    await db.flush()
     child = await svc.start_run_internal(
         user=user,
         repository_id=local_repo.id,
