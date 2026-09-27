@@ -1900,7 +1900,7 @@
     {
       "id": "T11",
       "title": "记录 OpenAI Provider 的实际用量",
-      "status": "todo",
+      "status": "committed",
       "depends_on": [
         "T10"
       ],

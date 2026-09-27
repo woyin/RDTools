@@ -138,7 +138,7 @@
 
 ### T11 记录 OpenAI Provider 的实际用量
 
-- [ ] **状态：待实施。**
+- [x] **状态：已完成。**
 - **直接依赖：** [T10](05-team-feedback.md#T10)。
 - **修改范围：** backend/app/ai/providers/openai_provider.py、base.py；ai/usage.py；test_ai_providers_extra.py。
 - **实施内容：** 在实际响应可提供用量的调用出口通过可选观察回调记录；保留 chat_completion 字符串接口；流式结束聚合一次，失败记录已知部分；实际字段按实施时官方文档核实。
@@ -146,6 +146,10 @@
 - **原子提交与兼容边界：** 只有该 Adapter 和可选观察机制变化；真实凭据不进入常规 CI。
 - **验证：** `BE`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `feat(ai-usage): capture OpenAI completion usage`。
+- **完成提交：** `7a365b8 feat(ai-usage): capture OpenAI completion usage`。新增可注入的同步/异步 usage observer；非流式和流式结束各通知一次，失败保留已知字段，流中断标为 incomplete；缺失字段保持 `None`，字符串返回值不变。observer 通过构造器注入，尚未自动绑定 T10 数据库入账；调用方负责提供项目/任务归属并接入持久化。
+- **验证记录：** `cd backend && uv run --frozen pytest tests/test_openai_provider.py tests/test_ai_providers.py tests/test_ai_providers_extra.py tests/test_ai_usage.py tests/test_live_evals.py -q`：66 passed；`ruff check app tests`、`pyright app scripts evals` 和 `git diff --check` 通过。
+- **字段依据：** [OpenAI Chat Completions API reference](https://developers.openai.com/api/reference/resources/chat) 定义 completion 的 usage 字段及流式 `stream_options.include_usage`；缓存 token 从 `prompt_tokens_details.cached_tokens` 读取。
+- **真实模型限制：** 本次 provider 语义由固定响应测试验证，没有把 `.env` 模型请求计为通过。最近一次真实调用尝试在 30 秒超时；此前同端点也报告 500/503，见[真实模型评测记录](../../verification/2026-09-27-ai-native-model-evaluation.md)。
 
 <a id="T12"></a>
 
@@ -354,5 +358,3 @@
 - **原子提交与兼容边界：** 不替用户创建外部账号；预检不触发付费执行或远端写入。
 - **验证：** `FE` + `DOC`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `feat(onboarding-ui): guide project and agent setup`。
-
-
