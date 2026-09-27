@@ -220,3 +220,15 @@ HTTP 与 MCP 共用版本化规约用例：读取时返回事项 revision、规�
 固定测试覆盖公共 HTTP/MCP 契约、只读/跨项目权限、旧文本共存、重复调用回放、自动规则拒绝人工冒认及 stale revision 无部分写入。PostgreSQL 两连接并发测试证明竞争写入最多一个提交，同 operation_id 并发重试只留一份规则、审计与操作回执；事务提交边界通过 PG 检查。SQLite API/MCP/迁移目标集合 36 passed；PostgreSQL 规约并发与历史规约集合 3 passed，迁移集合 3 passed。Ruff、Pyright 0 errors/0 warnings、前端 typecheck/build、OpenAPI TS 类型生成及 Alembic 唯一 head 检查通过。专用临时测试 PostgreSQL 已关闭，不使用或触碰用户业务数据库。
 
 代码提交 `859f6a4374d780545f52006bb5eece09cb8221ca feat(specs): expose governed versioned acceptance rules`。本项自动化与本地 PostgreSQL 验收 verified；没有执行本项的真实模型 LIVE 调用或生产部署验收。累计 18/56 项 verified、38 项 todo。
+
+## AN-I03：将 PO 澄清作为可恢复的审阅草稿（verified）
+
+Intake 草稿现在由 PO agent 一次生成完整候选简报，持久保存意图摘要、澄清问题/答案、范围、非目标、边缘情况、规则提案、输入来源和生成模式/模型/prompt 版本。模型断供时保留显式标记的 heuristic 降级结果；模型或启发式提案都只能是人工验证规则，PO 不会写入 passed。事项内编辑 API 用草稿 revision 做 compare-and-set，完整保存审阅快照并追加审计；采纳只接受已审阅的当前版本。来源事项 revision 改变时，采纳在同一数据库事务内失败回滚。
+
+采纳会原子地创建或更新 WorkItem、替换受治理的规则集、保留来源事项未修改的规则及其既有验证事实、保存 IntakeSource，并写入决策回执。代码验证发现通用 `draft_adoptions` 的外键实际指向测试用例草稿，无法在 PostgreSQL 为 AIDraft 写入回执；迁移新增正确关联 `ai_draft_adoptions` 并回填旧 SQLite 数据中可识别的 AIDraft 回执。并发相同 operation_id 重试会读取胜出事务的回执，避免第二个调用误报冲突。
+
+必答问题和回答现作为 WorkItem 结构化字段保存。草稿可以保存并审阅，尚未回答的必答问题会让 Agent 与 CodeAgent 的运行入口以 409 拒绝委托；拒绝响应不回显问题内容。用户回答后可通过事项更新保存新的问答版本，再发起执行。
+
+验证：后端 Intake、PO、AI Draft adoption、规约、AI 生命周期及 CodeAgent/Agent API 定向集合 **155 passed**（21.72 秒）；真实 PostgreSQL `tests/postgres/test_ai_draft_adoption.py` 与 `tests/postgres/test_migrations.py` **7 passed**（10.05 秒），包括迁移检查及历史回执回填。Ruff 通过；Pyright 为 0 errors / 0 warnings；Alembic 唯一 head 为 `ad6d0209c56b`。前端 OpenAPI 类型重新生成，typecheck、lint、build 通过。`git diff --check` 通过。完整后端全量未运行。
+
+代码提交 `05aa3ae77cd2ef8792821cf3721609fecf86cc43 feat(intake): persist reviewable clarification and spec drafts`。本项自动化与本地 PostgreSQL 验收 verified；本提交未重跑 `.env` 的真实模型评测，模型质量、生产部署和 LIVE 交付没有验收。累计 **19/56 项 verified、37 项 todo**。

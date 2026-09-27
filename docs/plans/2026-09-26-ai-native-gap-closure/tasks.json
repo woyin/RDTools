@@ -978,7 +978,7 @@
       "id": "AN-I03",
       "title": "将 PO 澄清作为可恢复的审阅草稿",
       "priority": "P1",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G03"
       ],
@@ -987,15 +987,27 @@
       ],
       "scope": [
         "backend/app/ai/agents/po_agent.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/ai/drafts/adoption.py",
+        "backend/app/ai/drafts/schemas.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/code_agent/router.py",
         "backend/app/work_items/intake_draft.py",
         "backend/app/ai/drafts/",
         "backend/app/models/ai_draft.py",
-        "backend/app/work_items/router.py"
+        "backend/app/models/ai_draft_adoption.py",
+        "backend/app/models/work_item.py",
+        "backend/app/work_items/execution_readiness.py",
+        "backend/app/work_items/router.py",
+        "backend/app/work_items/schemas.py",
+        "backend/alembic/versions/ad6d0209c56b_ai_draft_decision_receipts.py",
+        "frontend/src/api/generated/schema.d.ts"
       ],
       "design": "复用 AIDraft 保存意图、澄清问题、答案、范围/非目标、规则提案和来源 revision；采纳在同事务更新 brief/规约/决定回执。模型失败显示降级草稿，未解决的关键问题阻止委托执行但不阻止保存想法。",
       "acceptance": [
         "刷新后问题/答案/编辑版本仍在",
         "只采纳已审阅版本，源事项变化时拒绝过期采纳",
+        "想法可保存为草稿；必答澄清未解决时 Agent 与 CodeAgent 拒绝委托执行",
         "启发式模板明确标 heuristic",
         "PO 不直接批准运行或写入 passed"
       ],
@@ -1003,15 +1015,27 @@
         "gates": [
           "BE",
           "API",
-          "M"
+          "M",
+          "PG",
+          "FE"
         ],
         "tests": [
           "test_po_agent.py",
-          "新增 PO 草稿生成/编辑/采纳/过期测试，M 仅发生持久 schema 变化时执行"
+          "test_work_item_intake.py: 草稿/审阅/采纳/来源过期/未答问题执行阻断",
+          "test_code_agent.py 与 test_code_agent_router_extra.py: CodeAgent 受管入口阻断",
+          "test_ai_draft_adoption.py",
+          "tests/postgres/test_ai_draft_adoption.py 与 test_migrations.py",
+          "MCP 无变化；M 验证新事项字段、正确外键回执表及历史回执回填"
         ]
       },
-      "rollback": "停用 PO 入口，保留草稿和手工 brief 编辑。",
-      "suggested_commit": "feat(intake): persist reviewable clarification and spec drafts"
+      "rollback": "停用 PO 入口，保留草稿和手工 brief 编辑；新增字段通过前向兼容迁移保留。",
+      "suggested_commit": "feat(intake): persist reviewable clarification and spec drafts",
+      "implementation": {
+        "commit_sha": "05aa3ae77cd2ef8792821cf3721609fecf86cc43",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-I04",
