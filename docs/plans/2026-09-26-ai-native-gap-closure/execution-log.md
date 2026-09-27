@@ -258,3 +258,5 @@ uv run --frozen pytest -m ai_native_event -q
 旧实施计划 R19 已提交为 `850323d feat(events): notify workers through shared pubsub`。RunEvent 是唯一事实来源，Redis 只传 run_id/seq；订阅先确认 Redis 通道，再从数据库按 cursor 补读；Redis 不可用或断连时回到有界轮询。R19 事件与 SSE 定向测试 **37 passed, 2 skipped**，`ai_native_event` 回归连续两次均为 **18 passed, 2 skipped**。真实临时 Redis 的跨进程接收和独立订阅服务补读各一例，共 **2 passed**。Compose YAML、锁文件、Ruff、Pyright、compileall 和 diff 检查通过。未做生产 Redis 部署验收；两个跳过项需要显式提供 `RDTOOLS_TEST_REDIS_URL`。
 
 按用户确认的 I05 边界，新增 `ai_native_i05` 可重复 pytest marker，固定 Agent/CodeAgent 创建与重试快照、worker 工具前重授权、审批期间撤销 key、多项目 scope 与检索范围求交。`uv run --frozen pytest -m ai_native_i05 -q` 连续两次均 **10 passed**；I05 六文件集（含目标迁移往返）为 **82 passed**。这只是边界回归证据，不把 AN-I05 标为完成；AN-I05 仍需按任务卡完成剩余验收，20/56 的任务计数不变。
+
+本轮再次执行 `uv run --frozen pytest -m ai_native_i05 -q`，结果 **10 passed, 2824 deselected**。另用 `.env` 模型对 7 个合成评测各请求一次，7 次均为上游 500/503，全部保持未评估；未把 provider fallback 计作质量通过。报告与限制见 [真实模型评测记录](../../verification/2026-09-27-ai-native-model-evaluation.md#2026-09-28-单轮复测)。该模型端点在前一日已有相同故障证据，本轮后停止重试。
