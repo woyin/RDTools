@@ -192,6 +192,7 @@ async def test_disabled_rejects(db, user, local_repo, monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_local_dir_run_completes_with_diff(engine, db, user, local_repo):
     """Req 1+2: local directory config + ACP round-trip, diff captured."""
     svc = CodeAgentService(db)
@@ -316,6 +317,7 @@ async def test_worker_executes_durable_coding_job_in_attempt_workspace(engine, d
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir(
     engine, db, user, local_repo, monkeypatch,
 ):

@@ -32,6 +32,7 @@ async def _client(app_instance):
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_replay_requires_run_visibility(db_session, app_client, seed_user):
     """跨项目订阅被拒绝：非成员不能重放他人运行的事件。"""
     stranger = User(
@@ -60,6 +61,7 @@ async def test_replay_requires_run_visibility(db_session, app_client, seed_user)
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_replay_returns_stable_ids_and_cursor(db_session, app_client, seed_user):
     run_id = await _seed_run(db_session, seed_user)
     for index in range(4):
@@ -101,6 +103,7 @@ async def test_replay_unknown_run_is_404(db_session, app_client, seed_user):
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_replay_supports_owned_coding_agent_run(db_session, app_client, seed_user, seed_project):
     run = CodingAgentRun(
         project_id=seed_project.id,
@@ -124,6 +127,7 @@ async def test_replay_supports_owned_coding_agent_run(db_session, app_client, se
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_replay_denies_unrelated_coding_agent_project(
     db_session, app_client, seed_user,
 ):

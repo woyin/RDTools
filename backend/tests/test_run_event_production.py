@@ -35,6 +35,7 @@ class _FinalProvider(AIProvider):
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_agent_service_emits_cursor_events_for_real_run(
     db_session, seed_user, seed_project, monkeypatch,
 ):
@@ -64,6 +65,7 @@ async def test_agent_service_emits_cursor_events_for_real_run(
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_rolled_back_run_event_is_never_published(db_session, monkeypatch):
     messages = []
 
@@ -83,6 +85,7 @@ async def test_rolled_back_run_event_is_never_published(db_session, monkeypatch)
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_event
 async def test_agent_service_run_replays_through_api_after_session_closes(
     tmp_path, monkeypatch,
 ):
