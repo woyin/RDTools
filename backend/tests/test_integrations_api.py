@@ -98,9 +98,11 @@ async def test_webhook_receiver_validates_token(db_session, app_client, seed_pro
         # Valid token
         r = await c.post(
             f"/api/v1/integrations/webhooks/{int_id}/{token}",
+            headers={"x-delivery-id": "token-validation-delivery"},
             json={"test": "payload"},
         )
         assert r.status_code == 200
+        assert r.json()["status"] == "accepted"
 
         # Invalid token
         r = await c.post(

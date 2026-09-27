@@ -496,7 +496,7 @@ async def run_worker_poll_once(
     session_factory, worker_id: str, *, lease_seconds: int = DEFAULT_LEASE_SECONDS,
     stop_event: asyncio.Event | None = None,
 ) -> int:
-    """Claim and execute up to the concurrency cap; returns jobs executed."""
+    """Claim ready jobs and a bounded batch of durable webhook inbox events."""
     from app.execution import jobs as job_ops
     from app.execution.recovery import recover_expired_jobs, requeue_expired_job
 
@@ -522,6 +522,25 @@ async def run_worker_poll_once(
         await AgentJobRunner(session_factory, lease_seconds=lease_seconds).execute(
             job_id=job_id, lease_token=token, worker_id=worker_id,
         )
+        executed += 1
+
+    from app.delivery.webhooks import (
+        process_one_delivery,
+        purge_expired_delivery_payloads,
+    )
+    from app.core.config import get_settings
+
+    if not get_settings().execution.webhook_processing_enabled:
+        return executed
+
+    async with session_factory() as db:
+        await purge_expired_delivery_payloads(db)
+        await db.commit()
+    for _ in range(8):
+        if stop_event is not None and stop_event.is_set():
+            break
+        if not await process_one_delivery(session_factory, worker_id):
+            break
         executed += 1
     return executed
 

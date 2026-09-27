@@ -182,6 +182,9 @@ When a JSON response is expected but parsing fails, the system falls back to a `
 - Public endpoint: `POST /integrations/webhooks/{id}/{token}`
 - No authentication header required; security is via the URL token.
 - The token is compared against `Integration.webhook_token` in the database.
+- A configured `webhook_secret` additionally verifies the provider signature; a configured repository is matched before the receipt is stored.
+- The endpoint stores a deduplicated, redacted delivery receipt and returns without running Git/CI/IM handlers. The execution worker processes inbox rows with retryable and dead-letter states; expired leases recover after worker interruption.
+- Set `RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED=false` to pause only the inbox consumer while preserving received rows; normal execution jobs continue.
 
 ### Git Integration
 

@@ -163,3 +163,57 @@ class IntegrationService:
         await db.flush()
         await db.refresh(event)
         return event
+
+    @staticmethod
+    async def process_webhook_delivery(db, integration, payload: dict) -> dict:
+        """Apply one durably accepted delivery through the provider domain service."""
+        from app.ci_integration.service import CIIntegrationService
+        from app.git_integration.service import GitIntegrationService
+        from app.im_integration.service import IMIntegrationService
+
+        if integration.integration_type in (IntegrationType.github.value, IntegrationType.gitlab.value):
+            handler = GitIntegrationService()
+            event_type = payload.get("object_kind", "")
+            if "pull_request" in payload or event_type == "merge_request":
+                result = await handler.handle_pr_event(db, str(integration.id), payload)
+            else:
+                result = await handler.handle_push(db, str(integration.id), payload)
+            return {"status": "ok", "result": result}
+
+        if integration.integration_type in (
+            IntegrationType.github_actions.value, IntegrationType.jenkins.value,
+        ):
+            handler = CIIntegrationService()
+            if integration.integration_type == IntegrationType.github_actions.value:
+                build_event = handler.parse_github_actions(payload)
+            else:
+                build_event = handler.parse_jenkins(payload)
+            result = await handler.handle_build_event(db, str(integration.id), build_event)
+            return {"status": "ok", "result": result}
+
+        if integration.integration_type in (
+            IntegrationType.feishu.value, IntegrationType.dingtalk.value,
+            IntegrationType.slack.value,
+        ):
+            handler = IMIntegrationService()
+            text = handler._extract_message_text(payload, integration.integration_type)
+            command = handler.parse_im_command(text)
+            if command:
+                event = await IntegrationService.record_event(
+                    db, integration.id, "im_command",
+                    external_id=payload.get("event_id"), payload=payload,
+                )
+                return {
+                    "status": "ok", "command": command.command, "event_id": str(event.id),
+                }
+            await IntegrationService.record_event(
+                db, integration.id, "im_message",
+                external_id=payload.get("event_id"), payload=payload,
+            )
+            return {"status": "ok", "message": "消息已记录"}
+
+        await IntegrationService.record_event(
+            db, integration.id, "custom",
+            external_id=payload.get("event_id"), payload=payload,
+        )
+        return {"status": "ok", "message": "事件已记录"}

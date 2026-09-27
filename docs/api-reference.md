@@ -47,7 +47,7 @@ Response:
 
 The following endpoint does **not** require authentication:
 
-- `POST /integrations/webhooks/{id}/{token}` — Webhook receiver (validates token in URL)
+- `POST /integrations/webhooks/{id}/{token}` — Webhook receiver (validates URL token, configured provider signature/repository, and durably accepts a deduplicated inbox item)
 
 ### Admin-Only Endpoints
 
@@ -240,7 +240,7 @@ Common status codes:
 | POST | `/integrations/test-connection` | Yes | Test an integration connection without saving |
 | POST | `/integrations/{integration_id}/sync` | Yes | Trigger a sync for an integration |
 | GET | `/integrations/{integration_id}/events` | Yes | List events for an integration |
-| POST | `/integrations/webhooks/{integration_id}/{token}` | **Public** | Receive inbound webhook (token-validated) |
+| POST | `/integrations/webhooks/{integration_id}/{token}` | **Public** | Receive inbound webhook (token/signature/repository validation; returns after durable acceptance; worker processes asynchronously) |
 
 ### Outbound Webhooks
 

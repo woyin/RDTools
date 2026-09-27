@@ -96,7 +96,7 @@
 - **实现与兼容**：验签/匹配 integration+repo 后持久 inbox 与处理 job，同事务提交再响应；保留有保留期的脱敏原始事件/必要处理数据与哈希。状态区分 received/processing/processed/retryable/dead_letter。以唯一键处理并发去重，同 delivery_id 不同 hash 拒绝告警。
 - **验收**：1）两并发相同事件一次业务效果，无 500 唯一键泄漏；2）接收后崩溃仍可处理，处理失败可重试；3）伪签名/错仓库拒绝且不产生状态变更；4）正常接收路径在提供商时限内完成，不等待模型/CI长操作。
 - **验证**：`BE`、`API`、`M`、`PG`；test_webhook_delivery.py；test_ci_integration.py；新增 inbox 并发/崩溃/重复异内容测试。
-- **回退/停用**：可暂停消费者，保留 inbox；不得以 processed 标记跳过未处理事件。
+- **回退/停用**：设置 `RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED=false` 暂停 inbox 消费；接收与保留照常工作，不能把未处理事件标为 processed。
 
 <a id="an-d07"></a>
 

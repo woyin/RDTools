@@ -1,5 +1,6 @@
 """Integration management router."""
 
+import hashlib
 import json
 import secrets
 import uuid
@@ -9,13 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ci_integration.service import CIIntegrationService
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.git_integration.service import GitIntegrationService
-from app.im_integration.service import IMIntegrationService
 from app.integrations.schemas import (
     IntegrationCreate,
     IntegrationCreateResponse,
@@ -23,12 +21,27 @@ from app.integrations.schemas import (
     IntegrationResponse,
     IntegrationTestRequest,
     IntegrationUpdate,
+    WebhookReceiveResponse,
 )
 from app.integrations.service import IntegrationService
-from app.models.integration import Integration, IntegrationType
+from app.models.integration import Integration
 from app.models.user import User
+from app.core.observability.logging import get_logger
 
 router = APIRouter(prefix="/integrations", tags=["集成管理"])
+logger = get_logger("app.integrations.router")
+
+
+async def _read_bounded_webhook_body(request: Request, maximum_bytes: int) -> bytes:
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > maximum_bytes:
+        raise HTTPException(status_code=413, detail="Webhook payload 超出大小限制")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > maximum_bytes:
+            raise HTTPException(status_code=413, detail="Webhook payload 超出大小限制")
+        body.extend(chunk)
+    return bytes(body)
 
 
 @router.get("/", response_model=list[IntegrationResponse])
@@ -209,59 +222,17 @@ async def list_integration_events(
     return result.scalars().all()
 
 
-async def _handle_git_webhook(
-    db: AsyncSession, integration: Integration, payload: dict
-) -> dict:
-    handler = GitIntegrationService()
-    event_type = payload.get("object_kind", "")
-    if "pull_request" in payload or event_type == "merge_request":
-        result = await handler.handle_pr_event(db, str(integration.id), payload)
-    else:
-        result = await handler.handle_push(db, str(integration.id), payload)
-    return {"status": "ok", "result": result}
-
-
-async def _handle_ci_webhook(
-    db: AsyncSession, integration: Integration, payload: dict
-) -> dict:
-    handler = CIIntegrationService()
-    if integration.integration_type == IntegrationType.github_actions.value:
-        build_event = handler.parse_github_actions(payload)
-    else:
-        build_event = handler.parse_jenkins(payload)
-    result = await handler.handle_build_event(db, str(integration.id), build_event)
-    return {"status": "ok", "result": result}
-
-
-async def _handle_im_webhook(
-    db: AsyncSession, integration: Integration, payload: dict
-) -> dict:
-    handler = IMIntegrationService()
-    text = handler._extract_message_text(payload, integration.integration_type)
-    command = handler.parse_im_command(text)
-    if command:
-        event = await IntegrationService.record_event(
-            db, integration.id, "im_command",
-            external_id=payload.get("event_id"),
-            payload=payload,
-        )
-        return {"status": "ok", "command": command.command, "event_id": str(event.id)}
-    await IntegrationService.record_event(
-        db, integration.id, "im_message",
-        external_id=payload.get("event_id"),
-        payload=payload,
-    )
-    return {"status": "ok", "message": "消息已记录"}
-
-
-@router.post("/webhooks/{integration_id}/{token}")
+@router.post(
+    "/webhooks/{integration_id}/{token}",
+    response_model=WebhookReceiveResponse,
+)
 async def receive_webhook(
     integration_id: uuid.UUID,
     token: str,
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Public webhook receiver endpoint. No auth required; validates token."""
+    """Validate and persist a webhook receipt without waiting for its handler."""
     result = await db.execute(
         select(Integration).where(Integration.id == integration_id)
     )
@@ -273,40 +244,60 @@ async def receive_webhook(
     if integration.webhook_token != token:
         raise HTTPException(status_code=403, detail="Webhook token 验证失败")
 
-    payload = await request.json()
+    from app.delivery.webhooks import (
+        MAX_WEBHOOK_PAYLOAD_BYTES,
+        DeliveryConflictError,
+        extract_delivery_id,
+        extract_event_type,
+        repository_matches,
+        receive_delivery,
+        verify_webhook_signature,
+    )
 
-    # P12: Verify and deduplicate external delivery events
-    from app.delivery.webhooks import extract_delivery_id, extract_event_type, deduplicate_and_record_delivery
-
+    raw_body = await _read_bounded_webhook_body(request, MAX_WEBHOOK_PAYLOAD_BYTES)
+    try:
+        signature_valid = verify_webhook_signature(integration, raw_body, request.headers)
+    except ValueError:
+        signature_valid = False
+    if not signature_valid:
+        raise HTTPException(status_code=403, detail="Webhook 签名验证失败")
+    try:
+        payload = json.loads(raw_body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Webhook payload 必须为 JSON") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Webhook payload 必须为 JSON object")
+    try:
+        repository_valid = repository_matches(integration, payload)
+    except ValueError:
+        repository_valid = False
+    if not repository_valid:
+        raise HTTPException(status_code=403, detail="Webhook repository 不匹配集成配置")
     delivery_id = extract_delivery_id(request, payload)
     event_type = extract_event_type(request, payload)
-
-    if delivery_id:
-        duplicated, _event_row = await deduplicate_and_record_delivery(
-            db, integration, delivery_id, event_type, payload
+    if not delivery_id:
+        raise HTTPException(status_code=400, detail="缺少稳定的 webhook delivery ID")
+    try:
+        duplicated, event = await receive_delivery(
+            db, integration, delivery_id, event_type, payload,
         )
-        if duplicated:
-            return {
-                "status": "ok",
-                "duplicated": True,
-                "replayed": True,
-                "message": f"Webhook delivery {delivery_id} already processed",
-            }
-
-    handlers = {
-        IntegrationType.github.value: _handle_git_webhook,
-        IntegrationType.gitlab.value: _handle_git_webhook,
-        IntegrationType.github_actions.value: _handle_ci_webhook,
-        IntegrationType.jenkins.value: _handle_ci_webhook,
-        IntegrationType.feishu.value: _handle_im_webhook,
-        IntegrationType.dingtalk.value: _handle_im_webhook,
-        IntegrationType.slack.value: _handle_im_webhook,
+    except DeliveryConflictError:
+        conflict_fingerprint = hashlib.sha256(
+            delivery_id.encode("utf-8"),
+        ).hexdigest()[:12]
+        logger.warning(
+            "webhook delivery ID reused with different content integration=%s delivery=%s",
+            integration.id,
+            conflict_fingerprint,
+        )
+        raise HTTPException(status_code=409, detail="Webhook delivery ID 已对应其他内容") from None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Webhook delivery ID 无效") from None
+    return {
+        "status": "accepted",
+        "delivery_id": delivery_id,
+        "delivery_status": event.status,
+        "processed": event.status == "processed",
+        "duplicated": duplicated,
+        "replayed": duplicated,
     }
-    handler = handlers.get(integration.integration_type)
-    if handler is None:
-        await IntegrationService.record_event(
-            db, integration_id, "custom",
-            payload=payload,
-        )
-        return {"status": "ok", "message": "事件已记录"}
-    return await handler(db, integration, payload)

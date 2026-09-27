@@ -321,11 +321,7 @@ export interface paths {
         };
         /**
          * 订阅 Agent 运行的实时步骤事件 (SSE)
-         * @description Server-Sent Events stream of step events for a single agent run.
-         *
-         *     Events are broadcast by ``AgentService.start_run_background`` on the
-         *     run-id channel. Terminal events (``done`` / ``approval_required`` /
-         *     ``error``) close the stream.
+         * @description Replay and stream durable run events, waking from Redis hints when available.
          */
         get: operations["stream_agent_run_api_v1_ai_agents_runs__run_id__stream_get"];
         put?: never;
@@ -489,6 +485,26 @@ export interface paths {
         put?: never;
         /** Daily Report */
         post: operations["daily_report_api_v1_ai_daily_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/decision-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Decision Metrics
+         * @description Return AI draft decision outcomes scoped to a project the caller can view.
+         */
+        get: operations["get_decision_metrics_api_v1_ai_decision_metrics_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2507,7 +2523,7 @@ export interface paths {
         put?: never;
         /**
          * Receive Webhook
-         * @description Public webhook receiver endpoint. No auth required; validates token.
+         * @description Validate and persist a webhook receipt without waiting for its handler.
          */
         post: operations["receive_webhook_api_v1_integrations_webhooks__integration_id___token__post"];
         delete?: never;
@@ -11391,6 +11407,8 @@ export interface components {
             score: number;
             /** Snippet */
             snippet?: string | null;
+            /** Source Version */
+            source_version?: string | null;
             /** Status */
             status?: string | null;
             /** Title */
@@ -12922,6 +12940,27 @@ export interface components {
              */
             webhook_id: string;
         };
+        /** WebhookReceiveResponse */
+        WebhookReceiveResponse: {
+            /** Delivery Id */
+            delivery_id: string;
+            /**
+             * Delivery Status
+             * @enum {string}
+             */
+            delivery_status: "received" | "processing" | "processed" | "retryable" | "dead_letter";
+            /** Duplicated */
+            duplicated: boolean;
+            /** Processed */
+            processed: boolean;
+            /** Replayed */
+            replayed: boolean;
+            /**
+             * Status
+             * @constant
+             */
+            status: "accepted";
+        };
         /** WebhookTestRequest */
         WebhookTestRequest: {
             /** Headers */
@@ -14380,7 +14419,9 @@ export interface operations {
     };
     stream_agent_run_api_v1_ai_agents_runs__run_id__stream_get: {
         parameters: {
-            query?: never;
+            query?: {
+                after_seq?: number;
+            };
             header?: never;
             path: {
                 run_id: string;
@@ -14685,6 +14726,37 @@ export interface operations {
                 "application/json": components["schemas"]["DailyReportRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_decision_metrics_api_v1_ai_decision_metrics_get: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -19081,7 +19153,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["WebhookReceiveResponse"];
                 };
             };
             /** @description Validation Error */

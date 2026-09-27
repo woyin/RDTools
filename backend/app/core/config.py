@@ -99,10 +99,11 @@ class EventsConfig(BaseModel):
 
 
 class ExecutionConfig(BaseModel):
-    """Durable job dispatch (R11): flag gates the new path for new runs."""
+    """Durable execution workers and independently pausable consumers."""
 
     job_dispatch: bool = False
     worker_inline: bool = False
+    webhook_processing_enabled: bool = True
 
 
 class AIConfig(BaseModel):

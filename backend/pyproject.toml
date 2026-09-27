@@ -41,6 +41,7 @@ filterwarnings = ["error::pytest.PytestCollectionWarning"]
 markers = [
     "ai_native_event: repeatable tests for durable AI Native run-event boundaries",
     "ai_native_i05: repeatable tests for frozen inputs and authorization boundaries",
+    "ai_native_webhook: repeatable tests for durable webhook receipt and recovery",
 ]
 
 [build-system]

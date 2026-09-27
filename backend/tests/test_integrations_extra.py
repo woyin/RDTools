@@ -6,17 +6,21 @@ tests stub httpx.AsyncClient via monkeypatching — no real network traffic.
 
 import json
 import uuid
+from typing import cast
 
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import app.integrations.service as integrations_service_module
 from app.ci_integration.schemas import BuildStatusEvent
 from app.ci_integration.service import CIIntegrationService
+from app.execution.worker import run_worker_poll_once
 from app.integrations.service import IntegrationService
 from app.models.integration import Integration, IntegrationEvent, IntegrationType
+from app.models.issue import Issue
 
 INT_API = "/api/v1/integrations"
 
@@ -75,6 +79,21 @@ async def _make_integration(db_session, project_id, integration_type="github",
     return integration
 
 
+async def _accept_and_process_webhook(client, db_session, integration, payload):
+    response = await client.post(
+        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
+        headers={"x-delivery-id": f"test-{uuid.uuid4()}"},
+        json=payload,
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "accepted"
+    assert response.json()["processed"] is False
+    await db_session.commit()
+    sessions = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    assert await run_worker_poll_once(sessions, f"test-worker-{uuid.uuid4().hex[:8]}") == 1
+    return response
+
+
 @pytest_asyncio.fixture
 async def client(app_client):
     transport = httpx.ASGITransport(app=app_client)
@@ -98,14 +117,22 @@ async def test_update_integration_serializes_config(client, db_session, seed_pro
     integration = await _make_integration(db_session, seed_project.id)
     res = await client.put(
         f"{INT_API}/{integration.id}",
-        json={"config": {"token": "abc", "repo_url": "https://example.com/r"}},
+        json={"config": {
+            "token": "abc",
+            "webhook_secret": "provider-secret",
+            "repo_url": "https://example.com/r",
+        }},
     )
     assert res.status_code == 200
-    assert res.json()["config"] == {"token": "***", "repo_url": "https://example.com/r"}
+    assert res.json()["config"] == {
+        "token": "***", "webhook_secret": "***", "repo_url": "https://example.com/r",
+    }
 
     await db_session.refresh(integration)
+    assert integration.config is not None
     assert json.loads(integration.config) == {
         "token": "abc",
+        "webhook_secret": "provider-secret",
         "repo_url": "https://example.com/r",
     }
 
@@ -156,41 +183,40 @@ async def test_webhook_disabled_integration_rejected(client, db_session, seed_pr
 @pytest.mark.asyncio
 async def test_webhook_github_pull_request(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "github")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "action": "opened",
             "number": 7,
             "pull_request": {"title": "Add X", "html_url": "https://github.com/p/7"},
         },
     )
-    assert res.status_code == 200
-    body = res.json()
-    assert body["status"] == "ok"
-    assert body["result"]["pr_number"] == 7
-    assert body["result"]["title"] == "Add X"
+    event = await db_session.scalar(select(IntegrationEvent).where(
+        IntegrationEvent.integration_id == integration.id,
+    ))
+    assert event is not None and json.loads(event.result)["pr_number"] == 7
+    assert json.loads(event.result)["title"] == "Add X"
 
 
 @pytest.mark.asyncio
 async def test_webhook_gitlab_merge_request(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "gitlab")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "object_kind": "merge_request",
             "merge_request": {"iid": 3, "title": "MR", "url": "https://gitlab.com/mr/3"},
         },
     )
-    assert res.status_code == 200
-    assert res.json()["result"]["pr_number"] == 3
+    event = await db_session.scalar(select(IntegrationEvent).where(
+        IntegrationEvent.integration_id == integration.id,
+    ))
+    assert event is not None and json.loads(event.result)["pr_number"] == 3
 
 
 @pytest.mark.asyncio
 async def test_webhook_github_push(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "github")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "ref": "refs/heads/main",
             "after": "sha-after",
             "commits": [
@@ -198,10 +224,6 @@ async def test_webhook_github_push(client, db_session, seed_project):
             ],
         },
     )
-    assert res.status_code == 200
-    result = res.json()["result"]
-    assert result["commits_processed"] == 1
-
     events = (
         await db_session.execute(
             select(IntegrationEvent).where(
@@ -210,14 +232,14 @@ async def test_webhook_github_push(client, db_session, seed_project):
         )
     ).scalars().all()
     assert [e.event_type for e in events] == ["push"]
+    assert json.loads(events[0].result)["commits_count"] == 1
 
 
 @pytest.mark.asyncio
 async def test_webhook_github_actions_success(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "github_actions")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "workflow_run": {
                 "head_branch": "main",
                 "head_sha": "abc",
@@ -227,18 +249,17 @@ async def test_webhook_github_actions_success(client, db_session, seed_project):
             "repository": {"full_name": "org/repo"},
         },
     )
-    assert res.status_code == 200
-    result = res.json()["result"]
-    assert result["build_status"] == "success"
-    assert result["issue_created"] is None
+    event = await db_session.scalar(select(IntegrationEvent).where(
+        IntegrationEvent.integration_id == integration.id,
+    ))
+    assert event is not None and json.loads(event.result)["status"] == "success"
 
 
 @pytest.mark.asyncio
 async def test_webhook_github_actions_failure_creates_issue(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "github_actions")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "workflow_run": {
                 "head_branch": "main",
                 "head_sha": "abc",
@@ -248,18 +269,18 @@ async def test_webhook_github_actions_failure_creates_issue(client, db_session, 
             "repository": {"full_name": "org/repo"},
         },
     )
-    assert res.status_code == 200
-    result = res.json()["result"]
-    assert result["build_status"] == "failure"
-    assert result["issue_created"] is not None
+    event = await db_session.scalar(select(IntegrationEvent).where(
+        IntegrationEvent.integration_id == integration.id,
+    ))
+    assert event is not None and json.loads(event.result)["status"] == "failure"
+    assert await db_session.scalar(select(func.count()).select_from(Issue)) == 1
 
 
 @pytest.mark.asyncio
 async def test_webhook_jenkins(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "jenkins")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "build": {
                 "status": "SUCCESS",
                 "full_url": "https://jenkins.example.com/job/x/1/",
@@ -268,16 +289,17 @@ async def test_webhook_jenkins(client, db_session, seed_project):
             }
         },
     )
-    assert res.status_code == 200
-    assert res.json()["result"]["build_status"] == "SUCCESS"
+    event = await db_session.scalar(select(IntegrationEvent).where(
+        IntegrationEvent.integration_id == integration.id,
+    ))
+    assert event is not None and json.loads(event.result)["status"] == "SUCCESS"
 
 
 @pytest.mark.asyncio
 async def test_webhook_im_command_recorded(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "feishu")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={
+    await _accept_and_process_webhook(
+        client, db_session, integration, {
             "event_id": "evt-1",
             "event": {
                 "message": {
@@ -287,13 +309,9 @@ async def test_webhook_im_command_recorded(client, db_session, seed_project):
             },
         },
     )
-    assert res.status_code == 200
-    body = res.json()
-    assert body["status"] == "ok"
-    assert body["command"] == "bug"
-    assert body["event_id"]
-
-    event = await db_session.get(IntegrationEvent, uuid.UUID(body["event_id"]))
+    event = await db_session.scalar(select(IntegrationEvent).where(
+        IntegrationEvent.integration_id == integration.id,
+    ))
     assert event is not None
     assert event.event_type == "im_command"
     assert event.external_id == "evt-1"
@@ -302,12 +320,10 @@ async def test_webhook_im_command_recorded(client, db_session, seed_project):
 @pytest.mark.asyncio
 async def test_webhook_plain_im_message_recorded(client, db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "dingtalk")
-    res = await client.post(
-        f"{INT_API}/webhooks/{integration.id}/{integration.webhook_token}",
-        json={"event_id": "evt-2", "msgtype": "text", "text": {"content": "hello"}},
+    await _accept_and_process_webhook(
+        client, db_session, integration,
+        {"event_id": "evt-2", "msgtype": "text", "text": {"content": "hello"}},
     )
-    assert res.status_code == 200
-    assert res.json() == {"status": "ok", "message": "消息已记录"}
 
     events = (
         await db_session.execute(
@@ -528,7 +544,7 @@ class _UnsupportedType:
 
 @pytest.mark.asyncio
 async def test_test_connection_unsupported_type():
-    result = await IntegrationService.test_connection(_UnsupportedType(), {})
+    result = await IntegrationService.test_connection(cast(IntegrationType, _UnsupportedType()), {})
     assert result == {"success": False, "message": "不支持的集成类型: jira"}
 
 

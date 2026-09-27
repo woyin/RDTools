@@ -3,13 +3,16 @@
 import json
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
 from app.models.integration import IntegrationType
 
-_SENSITIVE_CONFIG_KEYS = {"token", "secret", "password", "api_key", "client_secret", "private_key"}
+_SENSITIVE_CONFIG_KEYS = {
+    "token", "secret", "webhook_secret", "password", "api_key", "client_secret",
+    "private_key",
+}
 
 
 def _redact_config(value: Any, key: str = "") -> Any:
@@ -97,6 +100,15 @@ class IntegrationEventResponse(BaseModel):
             except (json.JSONDecodeError, ValueError):
                 return v
         return v
+
+
+class WebhookReceiveResponse(BaseModel):
+    status: Literal["accepted"]
+    delivery_id: str
+    delivery_status: Literal["received", "processing", "processed", "retryable", "dead_letter"]
+    processed: bool
+    duplicated: bool
+    replayed: bool
 
 
 class IntegrationTestRequest(BaseModel):
