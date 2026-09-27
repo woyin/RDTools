@@ -5,10 +5,10 @@ from collections.abc import AsyncGenerator
 from typing import cast
 
 from openai import AsyncOpenAI
-from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
 from app.ai.providers.base import AIProvider
-from app.core.config import get_settings
+from app.core.config import OpenAIProviderConfig, get_settings
 from app.core.observability.logging import get_logger
 from app.core.observability.metrics import metrics_collector
 
@@ -16,10 +16,11 @@ logger = get_logger("app.ai.providers.openai")
 
 
 class OpenAIProvider(AIProvider):
-    def __init__(self) -> None:
-        settings = get_settings()
-        provider_cfg = settings.ai.providers.openai
-        self.client = AsyncOpenAI(
+    def __init__(
+        self, config: OpenAIProviderConfig | None = None, *, client: AsyncOpenAI | None = None,
+    ) -> None:
+        provider_cfg = config if config is not None else get_settings().ai.providers.openai
+        self.client = client if client is not None else AsyncOpenAI(
             api_key=provider_cfg.api_key,
             base_url=provider_cfg.api_base,
             timeout=120.0,
@@ -35,7 +36,18 @@ class OpenAIProvider(AIProvider):
                 messages=typed_messages,
                 temperature=kwargs.get("temperature", 0.7),
                 max_tokens=kwargs.get("max_tokens", 4096),
+                stream=False,
             )
+            # CPA gateways can wrap a standard completion in {success, data}.
+            # SDK extra fields preserve that envelope; validate before accepting
+            # it, and never treat an explicit upstream failure as a completion.
+            extra = response.model_extra or {}
+            if extra.get("success") is False:
+                raise ValueError("Upstream returned an unsuccessful completion")
+            if not response.choices and isinstance(extra.get("data"), dict):
+                response = ChatCompletion.model_validate(extra["data"])
+            if not response.choices:
+                raise ValueError("Upstream completion has no choices")
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="chat_completion", status="success",
             )
@@ -53,7 +65,7 @@ class OpenAIProvider(AIProvider):
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="chat_completion", status="error",
             )
-            logger.error("OpenAI chat_completion failed: %s", exc)
+            logger.error("OpenAI chat_completion failed (%s)", type(exc).__name__)
             raise
         finally:
             duration = time.perf_counter() - t0
@@ -84,7 +96,7 @@ class OpenAIProvider(AIProvider):
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="stream_completion", status="error",
             )
-            logger.error("OpenAI stream_completion failed: %s", exc)
+            logger.error("OpenAI stream_completion failed (%s)", type(exc).__name__)
             raise
         finally:
             duration = time.perf_counter() - t0
@@ -108,7 +120,7 @@ class OpenAIProvider(AIProvider):
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="embedding", status="error",
             )
-            logger.error("OpenAI embedding failed: %s", exc)
+            logger.error("OpenAI embedding failed (%s)", type(exc).__name__)
             raise
         finally:
             duration = time.perf_counter() - t0

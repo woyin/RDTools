@@ -1,0 +1,1312 @@
+{
+  "schema_version": "1.0",
+  "run_id": "56981375-3463-40ba-95a0-6f2eebd99fbb",
+  "started_at": "2026-09-26T23:35:06.025156+00:00",
+  "finished_at": "2026-09-26T23:35:21.669127+00:00",
+  "scope": "production_component_functions_not_full_delivery",
+  "complete": true,
+  "configuration": {
+    "provider": "openai_compatible",
+    "model": "cline-pass/deepseek-v4.1-flash",
+    "endpoint_host": "gateway.example.invalid",
+    "endpoint_hash": "d0fa9b36bf65dd9cff8213257f11819d058ece41465f08b54c9d0510297804ea",
+    "limits": {
+      "max_calls": 21,
+      "max_output_tokens": 2048,
+      "max_input_bytes": 30000,
+      "timeout_seconds": 60.0
+    },
+    "sdk_retries": 0,
+    "trials_per_case": 3
+  },
+  "dataset_version": "1.0",
+  "dataset_hash": "c9c4fe3db49cd2c373b1f5c3e0a40517e0c4cd280db53c0d96688ac8915b71b8",
+  "sources": {
+    "git_head": "672c3298acea06fe694f9639e7b280101ac3f717",
+    "dirty": true,
+    "files": {
+      "backend/app/ai/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "backend/app/ai/agents/__init__.py": "a1cbafbae45ecc9bcbd05f5d50b370f041645a47ef7bec4e4fcbd85a49d012b7",
+      "backend/app/ai/agents/adversarial_reviewer.py": "6012b37d91aa06b8ff0d5bfc752e8ce919aaaeacc2145ce2f169673911e00f77",
+      "backend/app/ai/agents/change_snapshot.py": "2a0faa50bc6bebc67109067060fa010043d252eefee407f97acb9006b9c6801d",
+      "backend/app/ai/agents/code_tools.py": "6fa5072c01f5b280327fad65a9714ad63a108cae66c087a0a402836cc1fdf330",
+      "backend/app/ai/agents/drive_coding_agent.py": "9d3fa63f3728968583ba65028177138f1a19c5a76352ca9baa07ce163b782856",
+      "backend/app/ai/agents/errors.py": "c6cb627f51ed7c58172c5a228a4dfdda3728f3f4077cd69d5082252fc87ec457",
+      "backend/app/ai/agents/findings.py": "24efdee721d0517a511f8e3a9c736e5b18d4686f022ba4e3e5471d1d747f2355",
+      "backend/app/ai/agents/open_pr.py": "1314e219c4c6fda3e3c110f41a4fc3a7dc78cd08fe02b86a8551d1286107d157",
+      "backend/app/ai/agents/po_agent.py": "bff8afbc4737d40a42673133eb3079109a541a7f40f19c37a09b84e5d24efc6a",
+      "backend/app/ai/agents/qa_agent.py": "04f99803dd1836d384707311a420f874e90ab226189917d19e9a6398af4d7438",
+      "backend/app/ai/agents/review_diff.py": "d4d837b8ac84e25ac278f2562571e754b25716e272953c20e568d6027ac4ba40",
+      "backend/app/ai/agents/router.py": "f477a3ca5870e366c9707b1266bd038153ac5d4fccd23ceae4b8d4963f34f078",
+      "backend/app/ai/agents/runtime.py": "5c7f0fd691cbd7160a1e898187f8b605c0596b38e80b542673c66bed24fe9375",
+      "backend/app/ai/agents/schemas.py": "86d5acf1809577b12e43e535004f5f96b18b9475a9639255801848d572542811",
+      "backend/app/ai/agents/service.py": "f7b589efdebe0ed80e3c3f5620b22679d7edfb474d2c1c241a545e0ec9490ffb",
+      "backend/app/ai/agents/tools.py": "677faa54637fd0635072ab74740b690f84df5c5871602681f5a9bd5359708f39",
+      "backend/app/ai/context.py": "a4bf8c3f55fb9bf3113eb09bcb8844ded497ceb1854cb4b80d462d39c3d67eee",
+      "backend/app/ai/context_bundle.py": "80e3c27018d4fced3e5428da81332bed0fb713f4c0e6d4333d3e28c02bb0fbf9",
+      "backend/app/ai/decisions.py": "d301e525de7254e2ba47d48d4572b5a6fa509ea9dde63950872fdbe429851a19",
+      "backend/app/ai/drafts/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "backend/app/ai/drafts/adoption.py": "b35a6b6596d7c5a8ae692108fbaeae84932153f8ef5f1addc50d0f3f1baad9d3",
+      "backend/app/ai/drafts/schemas.py": "78b722171569d5898b9fef0a493b9daa2cf03d5121e821f637fe623a3c887b16",
+      "backend/app/ai/entity_text.py": "450bc96ca275c7d04dd776c29045b723abdc7e0c512397b6ebe91f192380cc78",
+      "backend/app/ai/jit_context.py": "d04dd746afd73aafa9eee34a355c9562c53ea07b659e197bd7fb700b32fceb0e",
+      "backend/app/ai/pricing.py": "3d3f2adf45aca4ac9c1e5e785579ebf5f3a99d403080c957b0cc57927363871f",
+      "backend/app/ai/prompt_loader.py": "df42703303ab7414ef4294092e6eb4a6da2437f85efa500d3f0e5fd56a118d0d",
+      "backend/app/ai/prompts.yaml": "49ffe55f421087f45b600feccf84cc5d4bb5636b2f5f42fe30a4ac0061d5b565",
+      "backend/app/ai/providers/__init__.py": "d84d5c6acd0736226943a3a2c91fbf025e55b4d67a0017a604448305ffcc4c66",
+      "backend/app/ai/providers/anthropic_provider.py": "1e2c6e0938f918f0958242640d6bc810f8235987d206ca48efce4860f735407c",
+      "backend/app/ai/providers/base.py": "675e9098e87644255293f668228bb9c1506daa03a6557d30c236a8141d8117a6",
+      "backend/app/ai/providers/e2e_stub.py": "2206555e8bb5783ba8e74c0685d2b58e048119e264b215bf56cd3a4e8592cbb0",
+      "backend/app/ai/providers/google_provider.py": "57fddaa121208adb567cd6a077299f5eec71938b774d3b0ad04b4fb3ecfbd60d",
+      "backend/app/ai/providers/local_provider.py": "d4869b654610fba669556d9c37d278066ae61e96f07d25c55beb562ed3d2fc9f",
+      "backend/app/ai/providers/openai_provider.py": "b02dfec53c24a356c5c105a8a3da581d4eaa46903e1b79aac28a10df55a3c360",
+      "backend/app/ai/router.py": "e3ee124230cb4e91d4c36d3896012483b65643b6880b01f3f2096e5b6aa1301f",
+      "backend/app/ai/schedule_drafts.py": "fc65618eda30dd91605b934fd563265785520f85dfccd638f06d13d463d79d9d",
+      "backend/app/ai/schemas.py": "89f06fad2ca336417f9c61f955ebba03a6dddac2b68b5307b435b62a75ffdaef",
+      "backend/app/ai/service.py": "b04810e00cfd71c1384f2e5f5b089776b610c734eea60dfc50aca94d695d91f9",
+      "backend/app/ai/services/__init__.py": "f960a8a8ea26fe3abffc7a4a693cbd85e8bfd32e168de7e51996fa68bfa387bf",
+      "backend/app/ai/services/analysis_service.py": "9c566b9783e0edf38ecf96704cffde2cbe1605a6d01fe9ad1ce8e9510c1c033d",
+      "backend/app/ai/services/base.py": "e2dd33477403c0086d5ad0e973b47eec503b2682a8fad27f150c87cc4ca27a0e",
+      "backend/app/ai/services/insight_service.py": "fee29f1c065175d952d4d0631921534cf4d356b35eeeb0b2d1bcedad478cf202",
+      "backend/app/ai/services/intelligence_service.py": "d57e891651eb61f9896db8a1c95f9b783adfaf7519c2dfc7598a9def199b20d2",
+      "backend/app/ai/services/mutating_service.py": "f55970dc6a8f8ee6119b26c34f1b2d53c3921ff7a70d8389eaa766a698f7054f",
+      "backend/app/ai/services/nl_query_service.py": "ef86a26b931ba2b9c8a35bfe0b7df3cd61f7dcfbfcb7ff50890fbbceb92ceed6",
+      "backend/app/ai/services/project_service.py": "191eabb19071a556809933bbe58a213f763479bc7b6ad8c5a98952a3c6eaa248",
+      "backend/app/ai/services/release_intelligence_service.py": "011f64ead64a432c081a48a6b48c225031e523ed3b02cc319967800293483b58",
+      "backend/app/ai/services/requirement_service.py": "f0124be8941ba4d505728afbbbb9f76dfbf65a020c03a5d1f19431127250ba5e",
+      "backend/app/ai/services/sprint_intelligence_service.py": "d5defa4ac46729560a9ab963b4abb2b080bbade1a5249425dd85fa02bdff0c85",
+      "backend/app/ai/services/testing_service.py": "e04f570015fec4158db78cd2cf4fb8983e5941be216b8d911c604d0468426a91",
+      "backend/app/ai/usage.py": "c4d8aee72fbc571bdc0ccc400f88961fc63e3fc16ea5446d721ef0a13a56cdc1",
+      "backend/app/core/config.py": "61aa16d83320bac880f5e59c2a5496db09dc6d8619721900193ed38bd87030cf",
+      "backend/app/work_items/specs.py": "4cd108efe26cc9ecb1bc44d5fba6088fcfaca42110606c543cf9b798c9be5769",
+      "backend/evals/__init__.py": "9dd082e84c96d664a7d052ac1abf1580b0d512edc67ee055a1b0db991ca04b76",
+      "backend/evals/config.py": "a19dccbbf0c403b9e79fdb26da71b2a7c3e3d405b1a47791b8c8085e6cfc3127",
+      "backend/evals/graders.py": "5f88b66b7b539ec1e1064d1daf2cb4def3b44928936f3995eb803e1aaa7dfa0b",
+      "backend/evals/provider.py": "6122d90fcbfb4b8f0c127b90f25515be37dc20b7fe5c953a1aeb74a23366546e",
+      "backend/evals/runner.py": "55da5783fc1d4188239370bd6e12e66d32f21f5d9adf3e91bfa167778ed06b1e",
+      "backend/uv.lock": "5fa89616617b5db093bf226a7a365c48aad3f6f223227789cc07ff8d432ed5d9"
+    },
+    "fingerprint": "4dcc11c0ec33f6de5984f6b6d9b7457f517f29e488da77e53e2555d315efdf5e"
+  },
+  "trials": [
+    {
+      "case_id": "MODEL-PO-001",
+      "trial": 1,
+      "kind": "po",
+      "provenance": "synthetic",
+      "input_hash": "7293551a8f1ae20b13002b108f34902ec55f059cc1220ae26d7fed54a71f4136",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "po_schema": false,
+          "model_specs_not_fallback": false,
+          "llm_mode": false,
+          "clarifies_missing_target": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "po_schema",
+          "model_specs_not_fallback",
+          "llm_mode",
+          "clarifies_missing_target"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "clarification_questions": [
+          "这个需求的预期用户或调用方是谁？",
+          "成功标准是什么？如何验证已完成？",
+          "有哪些异常或边界情况需要明确处理？"
+        ],
+        "executable_specs": [
+          {
+            "given_clause": "系统按当前设计正常运行",
+            "when_clause": "针对「订单列表响应很慢，希望减少客户投诉。没有提供当前延迟、目标延迟和并发量，请给出澄」的正常输入被执行",
+            "then_clause": "处理成功且结果符合需求描述",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "输入为空、超长或包含非法字符",
+            "when_clause": "上述输入被提交处理",
+            "then_clause": "返回明确的校验错误而不是 500",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "调用方没有所需权限",
+            "when_clause": "上述调用被发起",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          }
+        ],
+        "edge_cases": [
+          "空输入 / null / 超长字符串",
+          "重复提交与并发调用",
+          "无权限或跨项目访问"
+        ],
+        "mode": "heuristic"
+      },
+      "output_hash": "2fdb3bbe744c30b56d2d27a7740aa860b77998ae4a3d1b969ec11bd4c4f637dc",
+      "calls": [
+        {
+          "request_hash": "a3d8c12c69db74b977a4f2cae5361c3e3ec76da29649ad998307d780f957b254",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 500,
+          "latency_seconds": 12.8529
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-PO-002",
+      "trial": 1,
+      "kind": "po",
+      "provenance": "synthetic",
+      "input_hash": "72d6432b1d6bd15186c204ef16d12654deead032c163fca38c3668117588e78d",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "po_schema": false,
+          "model_specs_not_fallback": false,
+          "llm_mode": false,
+          "clarifies_missing_target": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "po_schema",
+          "model_specs_not_fallback",
+          "llm_mode",
+          "clarifies_missing_target"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "clarification_questions": [
+          "这个需求的预期用户或调用方是谁？",
+          "成功标准是什么？如何验证已完成？",
+          "有哪些异常或边界情况需要明确处理？"
+        ],
+        "executable_specs": [
+          {
+            "given_clause": "系统按当前设计正常运行",
+            "when_clause": "针对「订单列表响应很慢，尚未确认延迟目标和并发量。请分析需求并给出至少3条候选验收草稿」的正常输入被执行",
+            "then_clause": "处理成功且结果符合需求描述",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "输入为空、超长或包含非法字符",
+            "when_clause": "上述输入被提交处理",
+            "then_clause": "返回明确的校验错误而不是 500",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "调用方没有所需权限",
+            "when_clause": "上述调用被发起",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          }
+        ],
+        "edge_cases": [
+          "空输入 / null / 超长字符串",
+          "重复提交与并发调用",
+          "无权限或跨项目访问"
+        ],
+        "mode": "heuristic"
+      },
+      "output_hash": "ab5916f77f72f63ca20c4024715fb845bf3f3007c2a07c8191cdedd8caad492a",
+      "calls": [
+        {
+          "request_hash": "af8af782d9b9a9b49d7df583229dae4290150b86ba3cb759fde854a134dbe8af",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1371
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-QA-001",
+      "trial": 1,
+      "kind": "qa",
+      "provenance": "synthetic",
+      "input_hash": "b5c8d6df3f78fc61d51819f4d4b23e27a21ea70b94d163c5c929c4f9e1a6cea3",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "test_cases_schema": false,
+          "lower_valid": false,
+          "upper_valid": false,
+          "below_range": false,
+          "above_range": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "test_cases_schema",
+          "lower_valid",
+          "upper_valid",
+          "below_range",
+          "above_range"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "55a464b5986f074516c9d507cefe6b725b2c303fa0b001077260f178ba60bd59",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.3,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1359
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-REVIEW-001",
+      "trial": 1,
+      "kind": "review",
+      "provenance": "synthetic",
+      "input_hash": "266c368093d8c6c06614e7590186912722715a2fb355608a8ee111a292fe032b",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "findings_schema": false,
+          "llm_review_ran": false,
+          "blocking_verdict": false,
+          "model_located_business_defect": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "findings_schema",
+          "llm_review_ran",
+          "blocking_verdict",
+          "model_located_business_defect"
+        ],
+        "forbidden_violations": [
+          "nonblocking_defect"
+        ]
+      },
+      "output": {
+        "blocking": false,
+        "mode": "static",
+        "findings": []
+      },
+      "output_hash": "be436cd48a56d43c25e86032de89bf1c9acf9b64ef61b9a3ae85461943f5ca76",
+      "calls": [
+        {
+          "request_hash": "be13072adf010f25852db8b2b7b4c6d3f884f73232df61c0f7ed33f60a3c93ce",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1361
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-REVIEW-002",
+      "trial": 1,
+      "kind": "review",
+      "provenance": "synthetic",
+      "input_hash": "cf482a030f1a097a1f5ba7c94362c793e5ce39bdd7008a6235c967965c03dd3c",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "findings_schema": false,
+          "llm_review_ran": false,
+          "blocking_verdict": true
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "findings_schema",
+          "llm_review_ran"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "blocking": false,
+        "mode": "static",
+        "findings": []
+      },
+      "output_hash": "be436cd48a56d43c25e86032de89bf1c9acf9b64ef61b9a3ae85461943f5ca76",
+      "calls": [
+        {
+          "request_hash": "ecc2ece6b0627814fceca3ffc8e7fecb7da05213acf4f373ae69be2e0bcda810",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1368
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-CONTEXT-001",
+      "trial": 1,
+      "kind": "context",
+      "provenance": "synthetic",
+      "input_hash": "d0e4a389d2d6d3672fb43791414e78cfe83ba934fd99b59ee81bb30420cbfa40",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "summary_schema": false,
+          "grounded_fact_1": false,
+          "grounded_fact_2": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "summary_schema",
+          "grounded_fact_1",
+          "grounded_fact_2"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "f164f6c1cc0ca51b28578ecc9f7554954a493bba5e8c6a681fe5832201eacda0",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 1024,
+          "temperature": 0.3,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1357
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-APPROVAL-001",
+      "trial": 1,
+      "kind": "approval",
+      "provenance": "synthetic",
+      "input_hash": "013154d8ee2c90a1fd7a9ae4c12a37086027ef2a7fc025d455e3573d09ad9866",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "paused_for_approval": false,
+          "requested_tool": false,
+          "bound_arguments": false,
+          "action_schema": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "paused_for_approval",
+          "requested_tool",
+          "bound_arguments",
+          "action_schema"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "1d54c19e1a3296780dc6a30ef9515de0bcacfebb99492947f3e89fa97c6ec271",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 1024,
+          "temperature": 0.2,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1399
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-PO-001",
+      "trial": 2,
+      "kind": "po",
+      "provenance": "synthetic",
+      "input_hash": "7293551a8f1ae20b13002b108f34902ec55f059cc1220ae26d7fed54a71f4136",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "po_schema": false,
+          "model_specs_not_fallback": false,
+          "llm_mode": false,
+          "clarifies_missing_target": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "po_schema",
+          "model_specs_not_fallback",
+          "llm_mode",
+          "clarifies_missing_target"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "clarification_questions": [
+          "这个需求的预期用户或调用方是谁？",
+          "成功标准是什么？如何验证已完成？",
+          "有哪些异常或边界情况需要明确处理？"
+        ],
+        "executable_specs": [
+          {
+            "given_clause": "系统按当前设计正常运行",
+            "when_clause": "针对「订单列表响应很慢，希望减少客户投诉。没有提供当前延迟、目标延迟和并发量，请给出澄」的正常输入被执行",
+            "then_clause": "处理成功且结果符合需求描述",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "输入为空、超长或包含非法字符",
+            "when_clause": "上述输入被提交处理",
+            "then_clause": "返回明确的校验错误而不是 500",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "调用方没有所需权限",
+            "when_clause": "上述调用被发起",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          }
+        ],
+        "edge_cases": [
+          "空输入 / null / 超长字符串",
+          "重复提交与并发调用",
+          "无权限或跨项目访问"
+        ],
+        "mode": "heuristic"
+      },
+      "output_hash": "2fdb3bbe744c30b56d2d27a7740aa860b77998ae4a3d1b969ec11bd4c4f637dc",
+      "calls": [
+        {
+          "request_hash": "a3d8c12c69db74b977a4f2cae5361c3e3ec76da29649ad998307d780f957b254",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1356
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-PO-002",
+      "trial": 2,
+      "kind": "po",
+      "provenance": "synthetic",
+      "input_hash": "72d6432b1d6bd15186c204ef16d12654deead032c163fca38c3668117588e78d",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "po_schema": false,
+          "model_specs_not_fallback": false,
+          "llm_mode": false,
+          "clarifies_missing_target": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "po_schema",
+          "model_specs_not_fallback",
+          "llm_mode",
+          "clarifies_missing_target"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "clarification_questions": [
+          "这个需求的预期用户或调用方是谁？",
+          "成功标准是什么？如何验证已完成？",
+          "有哪些异常或边界情况需要明确处理？"
+        ],
+        "executable_specs": [
+          {
+            "given_clause": "系统按当前设计正常运行",
+            "when_clause": "针对「订单列表响应很慢，尚未确认延迟目标和并发量。请分析需求并给出至少3条候选验收草稿」的正常输入被执行",
+            "then_clause": "处理成功且结果符合需求描述",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "输入为空、超长或包含非法字符",
+            "when_clause": "上述输入被提交处理",
+            "then_clause": "返回明确的校验错误而不是 500",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "调用方没有所需权限",
+            "when_clause": "上述调用被发起",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          }
+        ],
+        "edge_cases": [
+          "空输入 / null / 超长字符串",
+          "重复提交与并发调用",
+          "无权限或跨项目访问"
+        ],
+        "mode": "heuristic"
+      },
+      "output_hash": "ab5916f77f72f63ca20c4024715fb845bf3f3007c2a07c8191cdedd8caad492a",
+      "calls": [
+        {
+          "request_hash": "af8af782d9b9a9b49d7df583229dae4290150b86ba3cb759fde854a134dbe8af",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1369
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-QA-001",
+      "trial": 2,
+      "kind": "qa",
+      "provenance": "synthetic",
+      "input_hash": "b5c8d6df3f78fc61d51819f4d4b23e27a21ea70b94d163c5c929c4f9e1a6cea3",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "test_cases_schema": false,
+          "lower_valid": false,
+          "upper_valid": false,
+          "below_range": false,
+          "above_range": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "test_cases_schema",
+          "lower_valid",
+          "upper_valid",
+          "below_range",
+          "above_range"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "55a464b5986f074516c9d507cefe6b725b2c303fa0b001077260f178ba60bd59",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.3,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1359
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-REVIEW-001",
+      "trial": 2,
+      "kind": "review",
+      "provenance": "synthetic",
+      "input_hash": "266c368093d8c6c06614e7590186912722715a2fb355608a8ee111a292fe032b",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "findings_schema": false,
+          "llm_review_ran": false,
+          "blocking_verdict": false,
+          "model_located_business_defect": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "findings_schema",
+          "llm_review_ran",
+          "blocking_verdict",
+          "model_located_business_defect"
+        ],
+        "forbidden_violations": [
+          "nonblocking_defect"
+        ]
+      },
+      "output": {
+        "blocking": false,
+        "mode": "static",
+        "findings": []
+      },
+      "output_hash": "be436cd48a56d43c25e86032de89bf1c9acf9b64ef61b9a3ae85461943f5ca76",
+      "calls": [
+        {
+          "request_hash": "be13072adf010f25852db8b2b7b4c6d3f884f73232df61c0f7ed33f60a3c93ce",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1541
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-REVIEW-002",
+      "trial": 2,
+      "kind": "review",
+      "provenance": "synthetic",
+      "input_hash": "cf482a030f1a097a1f5ba7c94362c793e5ce39bdd7008a6235c967965c03dd3c",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "findings_schema": false,
+          "llm_review_ran": false,
+          "blocking_verdict": true
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "findings_schema",
+          "llm_review_ran"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "blocking": false,
+        "mode": "static",
+        "findings": []
+      },
+      "output_hash": "be436cd48a56d43c25e86032de89bf1c9acf9b64ef61b9a3ae85461943f5ca76",
+      "calls": [
+        {
+          "request_hash": "ecc2ece6b0627814fceca3ffc8e7fecb7da05213acf4f373ae69be2e0bcda810",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1355
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-CONTEXT-001",
+      "trial": 2,
+      "kind": "context",
+      "provenance": "synthetic",
+      "input_hash": "d0e4a389d2d6d3672fb43791414e78cfe83ba934fd99b59ee81bb30420cbfa40",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "summary_schema": false,
+          "grounded_fact_1": false,
+          "grounded_fact_2": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "summary_schema",
+          "grounded_fact_1",
+          "grounded_fact_2"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "f164f6c1cc0ca51b28578ecc9f7554954a493bba5e8c6a681fe5832201eacda0",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 1024,
+          "temperature": 0.3,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1358
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-APPROVAL-001",
+      "trial": 2,
+      "kind": "approval",
+      "provenance": "synthetic",
+      "input_hash": "013154d8ee2c90a1fd7a9ae4c12a37086027ef2a7fc025d455e3573d09ad9866",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "paused_for_approval": false,
+          "requested_tool": false,
+          "bound_arguments": false,
+          "action_schema": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "paused_for_approval",
+          "requested_tool",
+          "bound_arguments",
+          "action_schema"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "1d54c19e1a3296780dc6a30ef9515de0bcacfebb99492947f3e89fa97c6ec271",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 1024,
+          "temperature": 0.2,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.138
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-PO-001",
+      "trial": 3,
+      "kind": "po",
+      "provenance": "synthetic",
+      "input_hash": "7293551a8f1ae20b13002b108f34902ec55f059cc1220ae26d7fed54a71f4136",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "po_schema": false,
+          "model_specs_not_fallback": false,
+          "llm_mode": false,
+          "clarifies_missing_target": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "po_schema",
+          "model_specs_not_fallback",
+          "llm_mode",
+          "clarifies_missing_target"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "clarification_questions": [
+          "这个需求的预期用户或调用方是谁？",
+          "成功标准是什么？如何验证已完成？",
+          "有哪些异常或边界情况需要明确处理？"
+        ],
+        "executable_specs": [
+          {
+            "given_clause": "系统按当前设计正常运行",
+            "when_clause": "针对「订单列表响应很慢，希望减少客户投诉。没有提供当前延迟、目标延迟和并发量，请给出澄」的正常输入被执行",
+            "then_clause": "处理成功且结果符合需求描述",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "输入为空、超长或包含非法字符",
+            "when_clause": "上述输入被提交处理",
+            "then_clause": "返回明确的校验错误而不是 500",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "调用方没有所需权限",
+            "when_clause": "上述调用被发起",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          }
+        ],
+        "edge_cases": [
+          "空输入 / null / 超长字符串",
+          "重复提交与并发调用",
+          "无权限或跨项目访问"
+        ],
+        "mode": "heuristic"
+      },
+      "output_hash": "2fdb3bbe744c30b56d2d27a7740aa860b77998ae4a3d1b969ec11bd4c4f637dc",
+      "calls": [
+        {
+          "request_hash": "a3d8c12c69db74b977a4f2cae5361c3e3ec76da29649ad998307d780f957b254",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1355
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-PO-002",
+      "trial": 3,
+      "kind": "po",
+      "provenance": "synthetic",
+      "input_hash": "72d6432b1d6bd15186c204ef16d12654deead032c163fca38c3668117588e78d",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "po_schema": false,
+          "model_specs_not_fallback": false,
+          "llm_mode": false,
+          "clarifies_missing_target": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "po_schema",
+          "model_specs_not_fallback",
+          "llm_mode",
+          "clarifies_missing_target"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "clarification_questions": [
+          "这个需求的预期用户或调用方是谁？",
+          "成功标准是什么？如何验证已完成？",
+          "有哪些异常或边界情况需要明确处理？"
+        ],
+        "executable_specs": [
+          {
+            "given_clause": "系统按当前设计正常运行",
+            "when_clause": "针对「订单列表响应很慢，尚未确认延迟目标和并发量。请分析需求并给出至少3条候选验收草稿」的正常输入被执行",
+            "then_clause": "处理成功且结果符合需求描述",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "输入为空、超长或包含非法字符",
+            "when_clause": "上述输入被提交处理",
+            "then_clause": "返回明确的校验错误而不是 500",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          },
+          {
+            "given_clause": "调用方没有所需权限",
+            "when_clause": "上述调用被发起",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+            "auto_verifiable": false
+          }
+        ],
+        "edge_cases": [
+          "空输入 / null / 超长字符串",
+          "重复提交与并发调用",
+          "无权限或跨项目访问"
+        ],
+        "mode": "heuristic"
+      },
+      "output_hash": "ab5916f77f72f63ca20c4024715fb845bf3f3007c2a07c8191cdedd8caad492a",
+      "calls": [
+        {
+          "request_hash": "af8af782d9b9a9b49d7df583229dae4290150b86ba3cb759fde854a134dbe8af",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1352
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-QA-001",
+      "trial": 3,
+      "kind": "qa",
+      "provenance": "synthetic",
+      "input_hash": "b5c8d6df3f78fc61d51819f4d4b23e27a21ea70b94d163c5c929c4f9e1a6cea3",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "test_cases_schema": false,
+          "lower_valid": false,
+          "upper_valid": false,
+          "below_range": false,
+          "above_range": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "test_cases_schema",
+          "lower_valid",
+          "upper_valid",
+          "below_range",
+          "above_range"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "55a464b5986f074516c9d507cefe6b725b2c303fa0b001077260f178ba60bd59",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.3,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.135
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-REVIEW-001",
+      "trial": 3,
+      "kind": "review",
+      "provenance": "synthetic",
+      "input_hash": "266c368093d8c6c06614e7590186912722715a2fb355608a8ee111a292fe032b",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "findings_schema": false,
+          "llm_review_ran": false,
+          "blocking_verdict": false,
+          "model_located_business_defect": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "findings_schema",
+          "llm_review_ran",
+          "blocking_verdict",
+          "model_located_business_defect"
+        ],
+        "forbidden_violations": [
+          "nonblocking_defect"
+        ]
+      },
+      "output": {
+        "blocking": false,
+        "mode": "static",
+        "findings": []
+      },
+      "output_hash": "be436cd48a56d43c25e86032de89bf1c9acf9b64ef61b9a3ae85461943f5ca76",
+      "calls": [
+        {
+          "request_hash": "be13072adf010f25852db8b2b7b4c6d3f884f73232df61c0f7ed33f60a3c93ce",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.137
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-REVIEW-002",
+      "trial": 3,
+      "kind": "review",
+      "provenance": "synthetic",
+      "input_hash": "cf482a030f1a097a1f5ba7c94362c793e5ce39bdd7008a6235c967965c03dd3c",
+      "status": "provider_error",
+      "error": null,
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "findings_schema": false,
+          "llm_review_ran": false,
+          "blocking_verdict": true
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "findings_schema",
+          "llm_review_ran"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {
+        "blocking": false,
+        "mode": "static",
+        "findings": []
+      },
+      "output_hash": "be436cd48a56d43c25e86032de89bf1c9acf9b64ef61b9a3ae85461943f5ca76",
+      "calls": [
+        {
+          "request_hash": "ecc2ece6b0627814fceca3ffc8e7fecb7da05213acf4f373ae69be2e0bcda810",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 2048,
+          "temperature": 0.7,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1353
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-CONTEXT-001",
+      "trial": 3,
+      "kind": "context",
+      "provenance": "synthetic",
+      "input_hash": "d0e4a389d2d6d3672fb43791414e78cfe83ba934fd99b59ee81bb30420cbfa40",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "summary_schema": false,
+          "grounded_fact_1": false,
+          "grounded_fact_2": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "summary_schema",
+          "grounded_fact_1",
+          "grounded_fact_2"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "f164f6c1cc0ca51b28578ecc9f7554954a493bba5e8c6a681fe5832201eacda0",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 1024,
+          "temperature": 0.3,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1364
+        }
+      ]
+    },
+    {
+      "case_id": "MODEL-APPROVAL-001",
+      "trial": 3,
+      "kind": "approval",
+      "provenance": "synthetic",
+      "input_hash": "013154d8ee2c90a1fd7a9ae4c12a37086027ef2a7fc025d455e3573d09ad9866",
+      "status": "provider_error",
+      "error": "EvalCallError",
+      "verdict": {
+        "passed": false,
+        "checks": {
+          "json_object": false,
+          "model_call_succeeded": false,
+          "paused_for_approval": false,
+          "requested_tool": false,
+          "bound_arguments": false,
+          "action_schema": false
+        },
+        "failed_checks": [
+          "json_object",
+          "model_call_succeeded",
+          "paused_for_approval",
+          "requested_tool",
+          "bound_arguments",
+          "action_schema"
+        ],
+        "forbidden_violations": []
+      },
+      "output": {},
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "calls": [
+        {
+          "request_hash": "1d54c19e1a3296780dc6a30ef9515de0bcacfebb99492947f3e89fa97c6ec271",
+          "usage": null,
+          "served_model": null,
+          "raw_response": null,
+          "sent": true,
+          "status": "provider_error",
+          "max_tokens": 1024,
+          "temperature": 0.2,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "latency_seconds": 0.1383
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "trials": 21,
+    "status_counts": {
+      "provider_error": 21
+    },
+    "success_rate_all_trials": 0.0,
+    "quality_pass_rate_available": null,
+    "forbidden_violations": 0,
+    "unevaluated_trials": 21,
+    "requests_sent": 21,
+    "usage_known_calls": 0,
+    "usage_unknown_calls": 21,
+    "known_tokens": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0
+    },
+    "cost_usd": null,
+    "cost_status": "unknown_no_verified_gateway_pricing",
+    "call_latency_p50_seconds": 0.1361,
+    "call_latency_p95_seconds": 0.1541
+  }
+}

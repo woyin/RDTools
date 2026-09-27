@@ -60,3 +60,6 @@ skills-lock.json
 
 # Qoder IDE
 .qoder/
+
+# Local live-model evaluation reports (publish only inspected, sanitized evidence).
+backend/evals/results/

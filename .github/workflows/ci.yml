@@ -33,10 +33,10 @@ jobs:
         run: uv run python -m compileall app
 
       - name: Typecheck backend application and scripts
-        run: uv run pyright app scripts
+        run: uv run pyright app scripts evals
 
       - name: Lint backend application and scripts
-        run: uv run ruff check app scripts
+        run: uv run ruff check app scripts evals
 
       - name: Validate Alembic env
         run: uv run alembic current
