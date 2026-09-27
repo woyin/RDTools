@@ -84,6 +84,7 @@ async def test_claim_survives_session_close_and_is_executable(queued_run):
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_agent_run_retry_keeps_the_original_task_bundle(db_session, monkeypatch):
     from app.execution.retry import retry_failed_job
     from app.models.execution_job import ExecutionJobStatus
@@ -148,6 +149,7 @@ async def test_agent_run_retry_keeps_the_original_task_bundle(db_session, monkey
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_agent_run_creation_freezes_api_key_scope_with_the_task_bundle(
     db_session, monkeypatch,
 ):
@@ -218,6 +220,7 @@ async def test_agent_run_creation_freezes_api_key_scope_with_the_task_bundle(
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_agent_worker_rechecks_revoked_key_before_tool_effect(db_session, monkeypatch):
     from app.ai.agents.tools import get_tool
     from app.ai.service import AIService
@@ -269,9 +272,11 @@ async def test_agent_worker_rechecks_revoked_key_before_tool_effect(db_session, 
     monkeypatch.setattr("app.ai.agents.tools.call_tool", record_effect)
     key.scope_entities = json.dumps(["tools:read"])
     await db_session.flush()
+    tool_executor = runtime.tool_executor
+    assert tool_executor is not None
 
     with pytest.raises(CheckpointError, match="scope 不允许该工具"):
-        await runtime.tool_executor(0, get_tool("create_work_item"), {
+        await tool_executor(0, get_tool("create_work_item"), {
             "project_id": str(project.id), "title": "should not be created",
         })
 
@@ -468,6 +473,7 @@ async def test_approved_worker_executes_only_the_approved_tool_once(paused_run):
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_revoked_key_during_approval_blocks_the_approved_effect(
     paused_run_with_scoped_key,
 ):

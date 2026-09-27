@@ -11,6 +11,7 @@ from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "ad6d0209c56b"
+FROZEN_RUN_REVISION = "fa17b30182ce"
 
 
 def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -53,7 +54,7 @@ def test_frozen_run_fields_migration_round_trips(tmp_path: Path):
     db_path = tmp_path / "frozen-run.db"
     _stamp_parent_schema(db_path)
 
-    upgraded = _alembic(db_path, "upgrade", "head")
+    upgraded = _alembic(db_path, "upgrade", FROZEN_RUN_REVISION)
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
     assert {"context_bundle_id", "authorization_snapshot"} <= _columns(db_path, "agent_runs")
     assert {
@@ -81,5 +82,5 @@ def test_frozen_run_fields_migration_round_trips(tmp_path: Path):
         db_path, "coding_agent_runs"
     )
 
-    restored = _alembic(db_path, "upgrade", "head")
+    restored = _alembic(db_path, "upgrade", FROZEN_RUN_REVISION)
     assert restored.returncode == 0, restored.stderr or restored.stdout

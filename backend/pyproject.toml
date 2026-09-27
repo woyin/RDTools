@@ -38,7 +38,10 @@ testpaths = ["tests"]
 python_files = ["test_*.py", "*_test.py"]
 pythonpath = ["."]
 filterwarnings = ["error::pytest.PytestCollectionWarning"]
-markers = ["ai_native_event: repeatable tests for durable AI Native run-event boundaries"]
+markers = [
+    "ai_native_event: repeatable tests for durable AI Native run-event boundaries",
+    "ai_native_i05: repeatable tests for frozen inputs and authorization boundaries",
+]
 
 [build-system]
 requires = ["hatchling"]

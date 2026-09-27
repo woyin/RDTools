@@ -10,15 +10,17 @@
 
 测试覆盖 Agent 和 CodeAgent 的创建及重试输入、key scope 在运行中收窄、审批等待期间撤销 key、CodeAgent 在 key 撤销后不读取冻结事项或启动 ACP，以及 scope 外项目在读取 Wiki 前被拒绝。测试只用固定响应和 mock ACP，不代表真实模型质量验收。
 
-在 `backend/` 下重复执行以下命令，可验证这些关键边界：
+在 `backend/` 下重复执行以下命令，可单独验证 I05 关键边界：
 
 ```bash
-uv run --frozen pytest -m ai_native_event -q
+uv run --frozen pytest -m ai_native_i05 -q
 ```
 
 2026-09-27 记录：该命令连续两次各 **17 passed, 2770 deselected**。完整受影响文件集 `tests/test_context_bundle.py tests/test_execution_context.py tests/test_worker_dispatch.py tests/test_code_agent.py tests/test_execution_retry.py` 为 **79 passed**；新增 `tests/test_frozen_run_migration.py` 再通过，六个目标文件合计 **80 passed**。迁移测试从当前父 revision `ad6d0209c56b` 的最小 schema 出发，升级、降级并再次升级；同时断言两张 run 表的快照字段、索引和外键。`ruff check`、`compileall` 与 `git diff --check` 通过，Alembic 只有单一 head `fa17b30182ce`。实现提交：`c7ebb5a`。
 
-2026-09-28 复跑：按用户确认的边界，`uv run --frozen pytest -m ai_native_event -q` 连续两次各 **17 passed, 2 skipped, 2814 deselected**；两个 skip 是需要显式 `RDTOOLS_TEST_REDIS_URL` 的真实 Redis 探针。另将固定事项创建/重试快照、worker 动作前重新授权（含审批恢复）与检索范围求交的六个用例单独运行两次，均为 **6 passed**。真实 Redis 的跨进程订阅和独立 EventStreamService 补读探针另为 **2 passed**。这些测试使用固定响应/mock ACP，不构成真实模型或生产 PostgreSQL 验收。
+2026-09-28 复跑：新增 `ai_native_i05` pytest marker，覆盖 Agent/CodeAgent 创建与重试冻结输入、worker 副作用前重授权、审批时撤销 key，以及 API-key 多项目 scope 下检索允许/拒绝路径；连续两次均为 **10 passed**。I05 六文件集（含目标迁移的升级/降级/再升级）为 **82 passed**。完整后端 PostgreSQL gate 未由这组 SQLite 测试替代。
+
+同日的事件回归 `uv run --frozen pytest -m ai_native_event -q` 连续两次各 **18 passed, 2 skipped, 2814 deselected**；两个 skip 是需要显式 `RDTOOLS_TEST_REDIS_URL` 的真实 Redis 探针。临时 Redis 容器上的跨进程通知与独立 EventStreamService 补读另为 **2 passed**。以上使用固定响应/mock ACP，不构成真实模型或生产 PostgreSQL 验收。
 
 R19 共享事件通知提交 `850323d`。本地真实 Redis 跨进程探针验证订阅确认、游标通知与数据库补读；默认回归仍可在未配置 Redis 时降级并通过。
 

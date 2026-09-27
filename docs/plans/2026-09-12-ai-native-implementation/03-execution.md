@@ -248,7 +248,7 @@
 - **实施内容：** Redis Pub/Sub 只发送 run_id/seq 游标提示，SSE 接收端始终从 RunEvent 表顺序补读；订阅等待 Redis 确认后才就绪。Redis 不可用或断连时降级为有界数据库轮询；提交回滚不通知；消息不是唯一事件副本。
 - **验收条件：** 不同进程能收到新事件；消息丢失或 Redis 重启不丢事实；重复提示无重复业务执行；超时/连接释放受控。
 - **原子提交与兼容边界：** 不同时引入 Celery/第二套任务队列；依赖版本在实施时按官方文档核实并锁定。
-- **验证：** `uv run --frozen pytest -m ai_native_event -q` 连续两次均为 `17 passed, 2 skipped`；事件、SSE、回放与路由定向集 `37 passed, 2 skipped`；Agent/CodeAgent/审批恢复回归 `65 passed`。临时真实 Redis 容器的跨进程订阅和独立 EventStreamService 补读用例 `2 passed`。Pyright、Ruff、compileall、`uv lock --check`、Compose YAML 解析及 `git diff --check` 通过。两个 skipped 是未配置真实 Redis URL 的可选集成探针；完整生产部署仍需按 OPS 门禁验收。
+- **验证：** `uv run --frozen pytest -m ai_native_event -q` 连续两次均为 `18 passed, 2 skipped`；事件、SSE、回放与路由定向集 `37 passed, 2 skipped`；Agent/CodeAgent/审批恢复回归 `65 passed`。临时真实 Redis 容器的跨进程订阅和独立 EventStreamService 补读用例 `2 passed`。Pyright、Ruff、compileall、`uv lock --check`、Compose YAML 解析及 `git diff --check` 通过。两个 skipped 是未配置真实 Redis URL 的可选集成探针；完整生产部署仍需按 OPS 门禁验收。
 - **建议提交：** `feat(events): notify workers through shared pubsub`。
 
 <a id="R20"></a>

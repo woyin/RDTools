@@ -379,6 +379,7 @@ async def test_worker_persists_one_cumulative_acp_cost_per_coding_attempt(
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_worker_sends_the_original_frozen_work_item_to_acp(
     engine, db, user, local_repo, tmp_path, monkeypatch,
 ):
@@ -415,6 +416,7 @@ async def test_worker_sends_the_original_frozen_work_item_to_acp(
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_worker_rejects_revoked_key_before_reading_frozen_coding_context(
     engine, db, user, local_repo, tmp_path, monkeypatch,
 ):
@@ -484,6 +486,7 @@ async def test_worker_rejects_revoked_key_before_reading_frozen_coding_context(
 
 @pytest.mark.asyncio
 @pytest.mark.ai_native_event
+@pytest.mark.ai_native_i05
 async def test_recovered_coding_job_keeps_old_workspace_and_uses_new_attempt_dir(
     engine, db, user, local_repo, tmp_path, monkeypatch,
 ):
