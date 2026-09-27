@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.execution_job import (
@@ -135,7 +135,13 @@ async def claim_due_job(
 
     now = await database_now(db)
     conditions = [
-        ExecutionJob.lineage_status == "bound",
+        or_(
+            ExecutionJob.lineage_status == "bound",
+            and_(
+                ExecutionJob.action == ExecutionJobAction.scheduled_task.value,
+                ExecutionJob.lineage_status == "system",
+            ),
+        ),
         # Expired work must first cross the recovery classifier. An expired
         # lease by itself says nothing about whether its effects are replayable.
         ExecutionJob.status == ExecutionJobStatus.pending.value,
@@ -164,7 +170,13 @@ async def claim_due_job(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == candidate,
-            ExecutionJob.lineage_status == "bound",
+            or_(
+                ExecutionJob.lineage_status == "bound",
+                and_(
+                    ExecutionJob.action == ExecutionJobAction.scheduled_task.value,
+                    ExecutionJob.lineage_status == "system",
+                ),
+            ),
             ExecutionJob.status == ExecutionJobStatus.pending.value,
             ExecutionJob.cancel_requested.is_(False),
         )

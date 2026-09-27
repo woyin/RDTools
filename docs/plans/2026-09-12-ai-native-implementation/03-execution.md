@@ -232,10 +232,10 @@
 - [x] **状态：已提交。**
 - **直接依赖：** [R09](03-execution.md#R09)、[R13](03-execution.md#R13)。
 - **修改范围：** backend/app/main.py；scheduler/{snapshot,ai_health,workspace_sweeper}.py；execution/scheduler.py（新）；调度测试。
-- **实施内容：** 从每个 Web lifespan 启动任务改为独立调度进程；以 job kind+时间窗去重，进程租约协调；清理仅处理未被活 run/审批/发布回执引用的工作区。
+- **实施内容：** Web lifespan 不再启动定时循环；`python -m app.execution.scheduler` 每次取得 PostgreSQL transaction advisory lock 后，只写入 project-scoped 持久任务。daily snapshot/health 按项目与 UTC 日去重，workspace sweep 按项目与 15 分钟窗口去重；最多补最近 3 天。worker 以 `scheduled_task/system` lineage 执行，并将数据库副作用与任务完成状态同事务提交；过期任务经分类后限次恢复。sweeper 按项目处理，保留审批窗口内的暂停工作区，并排除仍挂起审批的终态运行。
 - **验收条件：** 两个调度进程不重复生成同日任务；暂停等待审批的证据不被误清理；调度重启补处理明确窗口，不无限补历史。
 - **原子提交与兼容边界：** 现有 snapshot/health 计算复用；不引入全新通用日历调度器。
-- **验证：** `BE` + `OPS`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `uv run --frozen pytest tests/test_scheduled_job_lineage_migration.py tests/test_scheduled_jobs.py tests/test_scheduler_extra.py tests/test_ai_enhancements.py -q`（53 passed）；worker/recovery/API 定向集（79 passed）；真实 PostgreSQL 调度与 recovery 集（22 passed）；Ruff、Pyright、compileall 和 `git diff --check` 通过。双调度器集成测试使用 `RDTOOLS_TEST_POSTGRES_URL` 指向隔离测试库。
 - **建议提交：** `fix(scheduler): coordinate persistent background jobs`。
 
 <a id="R19"></a>
@@ -328,5 +328,4 @@
 - **原子提交与兼容边界：** 使用测试容器与固定 Agent；真实模型和远端 PR 验收分别在 O03，不用此结果代替。
 - **验证：** `PG` + `EXEC` + `E2E`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `test(execution): verify crash recovery and duplicate delivery`。
-
 

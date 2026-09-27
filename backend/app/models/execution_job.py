@@ -47,6 +47,7 @@ class ExecutionJobAction(str, enum.Enum):
     agent_run = "agent_run"
     coding_run = "coding_run"
     draft_summarize = "draft_summarize"
+    scheduled_task = "scheduled_task"
 
 
 class ExecutionJob(BaseModelMixin, Base):
@@ -64,7 +65,9 @@ class ExecutionJob(BaseModelMixin, Base):
         CheckConstraint("agent_run_id IS NULL OR coding_run_id IS NULL", name="ck_job_one_run_type"),
         CheckConstraint(
             "(lineage_status = 'bound' AND (agent_run_id IS NOT NULL OR coding_run_id IS NOT NULL)) "
-            "OR (lineage_status = 'legacy_unresolved' AND agent_run_id IS NULL AND coding_run_id IS NULL)",
+            "OR (lineage_status = 'legacy_unresolved' AND agent_run_id IS NULL AND coding_run_id IS NULL) "
+            "OR (lineage_status = 'system' AND action = 'scheduled_task' "
+            "AND agent_run_id IS NULL AND coding_run_id IS NULL)",
             name="ck_job_lineage_status",
         ),
         CheckConstraint(

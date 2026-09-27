@@ -10,18 +10,18 @@ Reclaims `workspace_root/run-<uuid>/` directories to keep disk bounded:
 
 Both TTLs are configurable in config.yaml under `code_agent`.
 
-Designed to run on its own shorter interval (not the 24h daily loop) so
-the 1h terminal observation window is actually respected. See
-`app/main.py:_run_scheduler_loop`.
+The independent execution scheduler enqueues one durable sweep task per
+project and 15-minute window. The Web lifespan never starts this work.
 """
 from __future__ import annotations
 
-import asyncio
 import shutil
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.observability.logging import get_logger
@@ -32,17 +32,20 @@ logger = get_logger("app.scheduler.workspace_sweeper")
 
 
 async def _sweep_stale_pending(
-    db, approval_cutoff: datetime, workspace_root: Path, stats: dict[str, int]
+    db,
+    approval_cutoff: datetime,
+    workspace_root: Path,
+    stats: dict[str, int],
+    project_id: uuid.UUID | None,
 ) -> None:
     """Auto-reject past-window approvals and fail their runs."""
-    stale_pending = (
-        await db.execute(
-            select(AgentRun).where(
-                AgentRun.status == AgentRunStatus.awaiting_approval.value,
-                AgentRun.created_at < approval_cutoff,
-            )
-        )
-    ).scalars().all()
+    conditions = [
+        AgentRun.status == AgentRunStatus.awaiting_approval.value,
+        AgentRun.created_at < approval_cutoff,
+    ]
+    if project_id is not None:
+        conditions.append(AgentRun.project_id == project_id)
+    stale_pending = (await db.execute(select(AgentRun).where(*conditions))).scalars().all()
 
     # Batch-load the referenced approvals once so we don't issue one SELECT
     # per stale run (N+1) when many runs are swept in a single pass.
@@ -77,7 +80,11 @@ async def _sweep_stale_pending(
 
 
 async def _sweep_stale_terminal(
-    db, terminal_cutoff: datetime, workspace_root: Path, stats: dict[str, int]
+    db,
+    terminal_cutoff: datetime,
+    workspace_root: Path,
+    stats: dict[str, int],
+    project_id: uuid.UUID | None,
 ) -> None:
     """Delete workspaces of terminal runs past the observation window."""
     terminal_states = [
@@ -85,15 +92,18 @@ async def _sweep_stale_terminal(
         AgentRunStatus.failed.value,
         AgentRunStatus.cancelled.value,
     ]
-    stale_terminal = (
-        await db.execute(
-            select(AgentRun).where(
-                AgentRun.status.in_(terminal_states),
-                AgentRun.finished_at < terminal_cutoff,
-                AgentRun.workspace_path.is_not(None),
-            )
-        )
-    ).scalars().all()
+    conditions = [
+        AgentRun.status.in_(terminal_states),
+        AgentRun.finished_at < terminal_cutoff,
+        AgentRun.workspace_path.is_not(None),
+        ~select(ApprovalRequest.id).where(
+            ApprovalRequest.id == AgentRun.approval_request_id,
+            ApprovalRequest.status == ApprovalStatus.pending.value,
+        ).exists(),
+    ]
+    if project_id is not None:
+        conditions.append(AgentRun.project_id == project_id)
+    stale_terminal = (await db.execute(select(AgentRun).where(*conditions))).scalars().all()
 
     for run in stale_terminal:
         stats["terminal_swept"] += 1
@@ -105,21 +115,34 @@ def _accumulate_stats(stats: dict[str, int], delta: dict[str, int]) -> None:
         stats[key] = stats.get(key, 0) + value
 
 
-async def sweep_workspaces() -> dict[str, int]:
-    """Reclaim stale workspaces. Returns counts of what was reclaimed."""
+async def sweep_workspaces(
+    *,
+    db: AsyncSession | None = None,
+    project_id: uuid.UUID | None = None,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Reclaim stale workspaces, optionally within one durable job transaction."""
     settings = get_settings().code_agent
-    now = datetime.now(UTC)
-    approval_cutoff = now - timedelta(hours=settings.approval_window_hours)
-    terminal_cutoff = now - timedelta(hours=settings.terminal_observation_window_hours)
+    current = (now or datetime.now(UTC)).astimezone(UTC)
+    approval_cutoff = current - timedelta(hours=settings.approval_window_hours)
+    terminal_cutoff = current - timedelta(hours=settings.terminal_observation_window_hours)
     workspace_root = Path(settings.workspace_root)
 
     stats = {"auto_rejected": 0, "terminal_swept": 0, "deleted_dirs": 0, "missing_dirs": 0}
+    if db is not None:
+        await _sweep_stale_pending(db, approval_cutoff, workspace_root, stats, project_id)
+        await _sweep_stale_terminal(db, terminal_cutoff, workspace_root, stats, project_id)
+    else:
+        from app.core.database import async_session
 
-    from app.core.database import async_session
-    async with async_session() as db:
-        await _sweep_stale_pending(db, approval_cutoff, workspace_root, stats)
-        await _sweep_stale_terminal(db, terminal_cutoff, workspace_root, stats)
-        await db.commit()
+        async with async_session() as session:
+            await _sweep_stale_pending(
+                session, approval_cutoff, workspace_root, stats, project_id
+            )
+            await _sweep_stale_terminal(
+                session, terminal_cutoff, workspace_root, stats, project_id
+            )
+            await session.commit()
 
     if stats["terminal_swept"] > 0:
         logger.info(
@@ -154,21 +177,3 @@ def _delete_workspace(run: AgentRun, workspace_root: Path) -> dict[str, int]:
             return {"deleted_dirs": 0, "missing_dirs": 0}
     run.workspace_path = None
     return {"deleted_dirs": 0, "missing_dirs": 1}
-
-
-async def run_workspace_sweeper_loop() -> None:
-    """Background loop for the sweeper. Runs every 15 minutes.
-
-    The 1h terminal observation window is finer than the daily scheduler
-    cadence, so the sweeper has its own interval.
-    """
-    interval_seconds = 15 * 60
-    logger.info("workspace sweeper loop started (interval=%ds)", interval_seconds)
-    while True:
-        try:
-            await asyncio.sleep(interval_seconds)
-            await sweep_workspaces()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("workspace sweeper iteration failed")

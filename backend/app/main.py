@@ -1,6 +1,5 @@
 """RDTools API - Main application entry point."""
 
-import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -106,43 +105,10 @@ async def lifespan(app: FastAPI):
 
     logger.info("RDTools API started")
 
-    # Start background scheduler for daily jobs
-    scheduler_task = asyncio.create_task(_run_scheduler_loop())
-
-    # ADR-0002: workspace TTL sweeper on its own (finer) interval.
-    from app.scheduler.workspace_sweeper import run_workspace_sweeper_loop
-    sweeper_task = asyncio.create_task(run_workspace_sweeper_loop())
-
     yield
-
-    scheduler_task.cancel()
-    sweeper_task.cancel()
-    for _t in (scheduler_task, sweeper_task):
-        try:
-            await _t
-        except asyncio.CancelledError:
-            pass
 
     logger.info("RDTools API shutting down")
     await engine.dispose()
-
-
-async def _run_scheduler_loop() -> None:
-    """Run daily scheduler jobs. Executes every 24h, handles errors internally."""
-    from app.scheduler.ai_health import run_daily_health_analysis
-    from app.scheduler.snapshot import take_daily_snapshots
-
-    # Run once shortly after startup, then every 24h
-    while True:
-        try:
-            await asyncio.sleep(60)  # grace period after startup
-            await take_daily_snapshots()
-            await run_daily_health_analysis()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("Scheduler job failed")
-        await asyncio.sleep(86400)  # 24h
 
 
 app = FastAPI(

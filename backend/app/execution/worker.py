@@ -215,6 +215,12 @@ class AgentJobRunner:
                 )
                 return
 
+            if job.action == "scheduled_task":
+                await self._execute_scheduled_once(
+                    db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                )
+                return
+
             from app.ai.agents.errors import AgentError
             from app.ai.agents.service import AgentService
             from app.models.user import User
@@ -303,6 +309,74 @@ class AgentJobRunner:
                 db, job_id=job_id, lease_token=lease_token,
                 worker_id=worker_id, outcome=outcome,
                 error_code=error_code, error_detail=error_detail,
+            )
+            await db.commit()
+
+    async def _execute_scheduled_once(
+        self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        from app.execution import jobs as job_ops
+        from app.execution.redaction import redact_execution_text
+        from app.execution.scheduler import validate_scheduled_task_payload
+        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+
+        try:
+            payload = job.payload if isinstance(job.payload, dict) else {}
+            if (
+                job.lineage_status != "system"
+                or job.agent_run_id is not None
+                or job.coding_run_id is not None
+            ):
+                raise ValueError("scheduled job scope mismatch")
+            kind, scheduled_for = validate_scheduled_task_payload(
+                project_id=job.project_id,
+                payload=payload,
+                idempotency_key=job.idempotency_key,
+            )
+
+            await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
+            await db.commit()
+            if kind == "daily_snapshot":
+                from app.scheduler.snapshot import take_daily_snapshots
+
+                await take_daily_snapshots(
+                    db=db, project_id=job.project_id, snapshot_date=scheduled_for.date()
+                )
+            elif kind == "ai_health":
+                from app.scheduler.ai_health import run_daily_health_analysis
+
+                await run_daily_health_analysis(db=db, project_id=job.project_id)
+            elif kind == "workspace_sweep":
+                from app.scheduler.workspace_sweeper import sweep_workspaces
+
+                await sweep_workspaces(db=db, project_id=job.project_id)
+            else:
+                raise ValueError("unsupported scheduled task")
+
+            await job_ops.complete_job(
+                db,
+                job_id=job_id,
+                lease_token=lease_token,
+                worker_id=worker_id,
+                outcome=ExecutionJobStatus.succeeded,
+            )
+            await db.commit()
+        except job_ops.JobLeaseError:
+            await db.rollback()
+            raise
+        except Exception as exc:  # noqa: BLE001
+            await db.rollback()
+            fresh_job = await db.get(ExecutionJob, job_id, populate_existing=True)
+            if fresh_job is None or fresh_job.lease_token != lease_token:
+                raise job_ops.JobLeaseError(job_id, "scheduled job lease was lost") from exc
+            await job_ops.complete_job(
+                db,
+                job_id=job_id,
+                lease_token=lease_token,
+                worker_id=worker_id,
+                outcome=ExecutionJobStatus.failed,
+                error_code="scheduled_task_failed",
+                error_detail=redact_execution_text(type(exc).__name__) or "task failed",
             )
             await db.commit()
 

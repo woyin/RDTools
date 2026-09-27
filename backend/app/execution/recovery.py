@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from datetime import UTC, timedelta
 from typing import Any
 
-from sqlalchemy import select, true, update
+from sqlalchemy import and_, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.execution.checkpoints import (
@@ -340,6 +340,81 @@ async def recover_expired_jobs(
 
     results: list[dict[str, Any]] = []
     for job in jobs:
+        if job.action == "scheduled_task" or job.lineage_status == "system":
+            payload = job.payload if isinstance(job.payload, dict) else {}
+            valid_task = False
+            if (
+                job.action == "scheduled_task"
+                and job.lineage_status == "system"
+                and job.agent_run_id is None
+                and job.coding_run_id is None
+            ):
+                from app.execution.scheduler import validate_scheduled_task_payload
+
+                try:
+                    validate_scheduled_task_payload(
+                        project_id=job.project_id,
+                        payload=payload,
+                        idempotency_key=job.idempotency_key,
+                    )
+                    valid_task = True
+                except ValueError:
+                    valid_task = False
+            if live_session_alive:
+                verdict = {
+                    "recovery": "worker_alive",
+                    "action": "reuse_recorded_result",
+                    "pending_intents": [],
+                }
+                outcome = error_code = error_detail = None
+            elif not valid_task:
+                verdict = {
+                    "recovery": "invalid_scheduled_task",
+                    "action": "human_verification",
+                    "pending_intents": [],
+                }
+                outcome, error_code = "failed", "invalid_scheduled_task"
+                error_detail = "持久调度任务的种类或项目范围无效。"
+            elif job.cancel_requested:
+                verdict = {
+                    "recovery": "cancelled",
+                    "action": "reuse_recorded_result",
+                    "pending_intents": [],
+                }
+                outcome, error_code, error_detail = "cancelled", "cancelled", None
+            elif job.attempt_count >= MAX_AUTO_ATTEMPTS:
+                verdict = {
+                    "recovery": "retry_exhausted",
+                    "action": "human_verification",
+                    "pending_intents": [],
+                }
+                outcome, error_code = "failed", "retry_exhausted"
+                error_detail = "持久调度任务已达到自动恢复上限。"
+            else:
+                verdict = {
+                    "recovery": RECOVERY_RESUMABLE,
+                    "action": "start_new_attempt",
+                    "pending_intents": [],
+                }
+                outcome = error_code = error_detail = None
+
+            if outcome is not None:
+                changed = await db.scalar(update(ExecutionJob).where(
+                    ExecutionJob.id == job.id,
+                    ExecutionJob.status.in_(["leased", "running"]),
+                    ExecutionJob.lease_token == job.lease_token,
+                    ExecutionJob.lease_expires_at <= now,
+                ).values(status=outcome, error_code=error_code, error_detail=error_detail)
+                  .execution_options(synchronize_session="fetch").returning(ExecutionJob.id))
+                if changed is not None:
+                    await db.execute(update(ExecutionAttempt).where(
+                        ExecutionAttempt.job_id == job.id,
+                        ExecutionAttempt.lease_token == job.lease_token,
+                        ExecutionAttempt.finished_at.is_(None),
+                    ).values(status=outcome, error_code=error_code, finished_at=now))
+            results.append({"job_id": str(job.id), **verdict})
+            continue
+
         run_id = job.agent_run_id
         steps: Sequence[AgentRunStep] = []
         if run_id:
@@ -477,8 +552,21 @@ async def requeue_expired_job(
         .where(
             ExecutionJob.id == job_id,
             ExecutionJob.lease_token == old_token,
-            ExecutionJob.lineage_status == "bound",
-            (ExecutionJob.agent_run_id.isnot(None) | ExecutionJob.coding_run_id.isnot(None)),
+            or_(
+                and_(
+                    ExecutionJob.lineage_status == "bound",
+                    or_(
+                        ExecutionJob.agent_run_id.isnot(None),
+                        ExecutionJob.coding_run_id.isnot(None),
+                    ),
+                ),
+                and_(
+                    ExecutionJob.action == "scheduled_task",
+                    ExecutionJob.lineage_status == "system",
+                    ExecutionJob.agent_run_id.is_(None),
+                    ExecutionJob.coding_run_id.is_(None),
+                ),
+            ),
             ExecutionJob.cancel_requested.is_(False),
             ExecutionJob.status.in_(
                 [ExecutionJobStatus.leased.value, ExecutionJobStatus.running.value]

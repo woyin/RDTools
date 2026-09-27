@@ -5,7 +5,6 @@ aiosqlite ``db_session``; workspace deletion happens only under ``tmp_path``.
 No network access occurs.
 """
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -431,28 +430,3 @@ def test_delete_workspace_without_path_is_noop(tmp_path):
 
     run = SimpleNamespace(workspace_path=None)
     assert _delete_workspace(run, tmp_path) == {"deleted_dirs": 0, "missing_dirs": 0}
-
-
-@pytest.mark.asyncio
-async def test_sweeper_loop_logs_errors_and_propagates_cancellation(monkeypatch):
-    from app.scheduler import workspace_sweeper as sweeper_mod
-
-    sleeps: list[float] = []
-
-    async def _fake_sleep(seconds):
-        sleeps.append(seconds)
-
-    monkeypatch.setattr("app.scheduler.workspace_sweeper.asyncio.sleep", _fake_sleep)
-
-    outcomes: list[Exception] = [RuntimeError("transient"), asyncio.CancelledError()]
-
-    async def _fake_sweep():
-        raise outcomes.pop(0)
-
-    monkeypatch.setattr(sweeper_mod, "sweep_workspaces", _fake_sweep)
-
-    with pytest.raises(asyncio.CancelledError):
-        await sweeper_mod.run_workspace_sweeper_loop()
-
-    # One sleep before the failed iteration and one before cancellation.
-    assert sleeps == [900, 900]
