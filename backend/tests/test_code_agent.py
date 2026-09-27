@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,12 @@ import app.models  # noqa: F401
 from app.code_agent.service import CodeAgentError, CodeAgentService, _LIVE_RUNS
 from app.core.config import ACPAgentConfig, CodeAgentConfig, get_settings
 from app.core.database import Base
-from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunStatus
+from app.models.coding_agent_run import (
+    CodingAgentRun,
+    CodingAgentRunEvent,
+    CodingAgentRunStatus,
+)
+from app.models.ai_usage import AIUsageRecord
 from app.models.project import Project
 from app.models.repository import Repository
 from app.models.user import User
@@ -149,7 +155,12 @@ def enable_code_agent(monkeypatch, engine):
         enabled=True,
         default_agent="mock",
         default_timeout_seconds=60,
-        agents={"mock": _mock_cfg("ok"), "mock-hang": _mock_cfg("hang"), "mock-slow": _mock_cfg("slow")},
+        agents={
+            "mock": _mock_cfg("ok"),
+            "mock-hang": _mock_cfg("hang"),
+            "mock-slow": _mock_cfg("slow"),
+            "mock-usage": _mock_cfg("usage"),
+        },
     )
     settings = get_settings()
     monkeypatch.setattr(settings, "code_agent", cfg)
@@ -314,6 +325,56 @@ async def test_worker_executes_durable_coding_job_in_attempt_workspace(engine, d
         assert attempt.workspace_path != str(seed_workspace)
         assert Path(attempt.workspace_path).is_dir()
         assert '"new_file.py"' in (persisted_run.changed_files or "")
+        usage = await reader.scalar(select(AIUsageRecord).where(
+            AIUsageRecord.subject_id == str(run.id),
+        ))
+        assert usage is not None
+        assert usage.cost_usd is None
+        assert usage.measurement_status == "acp_session_usage_unreported"
+        assert usage.attempt_id == attempt.id
+
+
+@pytest.mark.asyncio
+async def test_worker_persists_one_cumulative_acp_cost_per_coding_attempt(
+    engine, db, user, local_repo, monkeypatch,
+):
+    monkeypatch.setattr(get_settings().execution, "job_dispatch", True)
+    run = await CodeAgentService(db).start_run(
+        user=user,
+        repository_id=local_repo.id,
+        prompt="report structured usage",
+        agent_name="mock-usage",
+    )
+    await db.commit()
+
+    assert await run_worker_poll_once(async_sessionmaker(engine, expire_on_commit=False), "usage-worker") == 1
+
+    async with async_sessionmaker(engine, expire_on_commit=False)() as reader:
+        persisted_run = await reader.get(CodingAgentRun, run.id)
+        job = await reader.scalar(select(ExecutionJob).where(ExecutionJob.coding_run_id == run.id))
+        attempt = await reader.scalar(select(ExecutionAttempt).where(ExecutionAttempt.job_id == job.id))
+        records = list((await reader.scalars(select(AIUsageRecord).where(
+            AIUsageRecord.subject_id == str(run.id),
+        ))).all())
+        assert persisted_run is not None and persisted_run.status == "completed"
+        assert persisted_run.summary == "finished; reported cost USD 999.99"
+        assert len(records) == 1
+        usage = records[0]
+        assert usage.call_id == f"acp:{run.id}:attempt:1"
+        assert usage.provider == "coding_agent"
+        assert usage.model == "mock-usage"
+        assert usage.cost_usd == Decimal("0.42")
+        assert usage.measurement_status == "acp_session_usd_tokens_unknown"
+        assert usage.prompt_tokens == usage.completion_tokens == usage.total_tokens == 0
+        assert usage.job_id == job.id
+        assert usage.attempt_id == attempt.id
+        usage_events = list((await reader.scalars(select(CodingAgentRunEvent).where(
+            CodingAgentRunEvent.run_id == run.id,
+            CodingAgentRunEvent.kind == "usage",
+        ))).all())
+        assert len(usage_events) == 2
+        assert '"used": 120' in usage_events[0].payload
+        assert '"size": 4096' in usage_events[0].payload
 
 
 @pytest.mark.asyncio

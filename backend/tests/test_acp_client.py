@@ -735,6 +735,41 @@ def test_normalize_event_unwraps_jsonrpc_params_envelope() -> None:
     assert evt.payload == {"patch": "+x"}
 
 
+def test_normalize_event_accepts_only_structured_acp_usage_update() -> None:
+    event = _normalize_event({
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+            "sessionId": "session-1",
+            "update": {
+                "sessionUpdate": "usage_update",
+                "used": 120,
+                "size": 4096,
+                "cost": {"amount": 0.42, "currency": "USD"},
+            },
+        },
+    })
+
+    assert event.kind == "usage"
+    assert event.payload == {
+        "used": 120,
+        "size": 4096,
+        "cost": {"amount": 0.42, "currency": "USD"},
+        "reporting_scope": "acp_session_cumulative",
+    }
+
+
+def test_normalize_event_does_not_trust_free_text_or_unstructured_usage() -> None:
+    text_claim = _normalize_event({
+        "method": "session/event",
+        "params": {"kind": "message", "text": "usage: 120 tokens; cost USD 9.99"},
+    })
+    fake_kind = _normalize_event({"kind": "usage", "text": "cost USD 999"})
+
+    assert text_claim.kind == "message"
+    assert fake_kind.kind == "progress"
+
+
 # ---------------------------------------------------------------------------
 # R21: safe process environment isolation
 # ---------------------------------------------------------------------------

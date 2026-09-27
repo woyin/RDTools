@@ -119,6 +119,89 @@ async def test_local_chat_completion_custom_kwargs(local_provider):
 
 
 @pytest.mark.asyncio
+async def test_local_chat_completion_reports_only_provider_usage(local_provider):
+    observations = []
+    local_provider.usage_observer = observations.append
+    response = _chat_response("kept text")
+    response.id = "local-request-1"
+    response.model = "llama3-server"
+    response.usage = MagicMock(
+        prompt_tokens=23,
+        completion_tokens=7,
+        total_tokens=30,
+        prompt_tokens_details=MagicMock(cached_tokens=3),
+    )
+    local_provider.client.chat.completions.create = AsyncMock(return_value=response)
+
+    result = await local_provider.chat_completion([{"role": "user", "content": "hi"}])
+
+    assert result == "kept text"
+    assert len(observations) == 1
+    observation = observations[0]
+    assert observation.provider == "local"
+    assert observation.model == "llama3-server"
+    assert observation.prompt_tokens == 23
+    assert observation.completion_tokens == 7
+    assert observation.total_tokens == 30
+    assert observation.cached_tokens == 3
+    assert observation.request_id == "local-request-1"
+    assert observation.status == "success"
+
+
+@pytest.mark.asyncio
+async def test_local_chat_without_reported_usage_keeps_counts_unknown(local_provider):
+    observations = []
+    local_provider.usage_observer = observations.append
+    local_provider.client.chat.completions.create = AsyncMock(return_value=_chat_response())
+
+    assert await local_provider.chat_completion([{"role": "user", "content": "hi"}]) == "local-hello"
+
+    assert len(observations) == 1
+    assert observations[0].prompt_tokens is None
+    assert observations[0].completion_tokens is None
+    assert observations[0].total_tokens is None
+    assert observations[0].cached_tokens is None
+
+
+@pytest.mark.asyncio
+async def test_local_stream_reports_usage_without_changing_text(local_provider):
+    observations = []
+    local_provider.usage_observer = observations.append
+    text_chunk = MagicMock()
+    text_chunk.id = "local-stream-1"
+    text_chunk.usage = None
+    text_chunk.choices = [MagicMock()]
+    text_chunk.choices[0].delta.content = "hello"
+    usage_chunk = MagicMock()
+    usage_chunk.id = "local-stream-1"
+    usage_chunk.choices = []
+    usage_chunk.usage = MagicMock(
+        prompt_tokens=11,
+        completion_tokens=4,
+        total_tokens=15,
+        prompt_tokens_details=None,
+    )
+
+    async def _stream():
+        yield text_chunk
+        yield usage_chunk
+
+    create = AsyncMock(return_value=_stream())
+    local_provider.client.chat.completions.create = create
+
+    result = [piece async for piece in local_provider.stream_completion(
+        [{"role": "user", "content": "hi"}]
+    )]
+
+    assert result == ["hello"]
+    assert create.call_args.kwargs["stream_options"] == {"include_usage": True}
+    assert len(observations) == 1
+    assert observations[0].prompt_tokens == 11
+    assert observations[0].completion_tokens == 4
+    assert observations[0].status == "success"
+
+
+@pytest.mark.asyncio
 async def test_local_chat_completion_error(local_provider):
     local_provider.client.chat.completions.create = AsyncMock(
         side_effect=RuntimeError("connection refused")

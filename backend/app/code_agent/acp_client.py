@@ -19,6 +19,7 @@ maps their native streaming events onto the ACP event kinds we persist:
     progress   — free-form progress text from the agent
     tool       — the agent invoked a tool (read/write file, run command, ...)
     message    — a natural-language message emitted to the user
+    usage      — structured cumulative session usage from ACP session/update
     diff       — a code diff produced by the agent (final or incremental)
     error      — a non-fatal error reported by the agent
     done       — terminal event carrying the agent's final summary
@@ -587,5 +588,28 @@ def _normalize_event(raw: dict[str, Any]) -> ACPEvent:
     others wrap the event under a JSON-RPC notification's ``params`` (or under
     ``event``/``data``). We unwrap one level before normalizing.
     """
+    params = raw.get("params")
+    update = params.get("update") if isinstance(params, dict) else None
+    if (
+        raw.get("method") == "session/update"
+        and isinstance(update, dict)
+        and update.get("sessionUpdate") == "usage_update"
+    ):
+        payload: dict[str, Any] = {"reporting_scope": "acp_session_cumulative"}
+        for field in ("used", "size"):
+            value = update.get(field)
+            if type(value) is int and value >= 0:
+                payload[field] = value
+        if "cost" in update:
+            cost = update.get("cost")
+            if isinstance(cost, dict):
+                payload["cost"] = {
+                    "amount": cost.get("amount"),
+                    "currency": cost.get("currency"),
+                }
+            else:
+                payload["cost"] = {"amount": None, "currency": None}
+        return ACPEvent(kind="usage", payload=payload)
+
     data = _unwrap_event(raw)
     return ACPEvent(kind=_infer_kind(data, raw), payload=_build_payload(data))

@@ -10,6 +10,7 @@ Behavior is controlled by the ``RDTOOLS_MOCK_MODE`` env var:
     message, diff, done (default)
   * ``hang`` — emit one progress then block forever (for timeout test)
   * ``slow`` — emit progress slowly so cancellation can interrupt (for cancel test)
+  * ``usage`` — emit cumulative structured ACP usage and a misleading text claim
 
 Run directly: ``python -m app.code_agent._mock_agent``
 """
@@ -57,6 +58,23 @@ def _handle_prompt(mode: str) -> None:
         _notify({"kind": "progress", "text": "step 1"})
         time.sleep(30)
         _notify({"kind": "done", "text": "late"})
+    elif mode == "usage":
+        for amount in (0.10, 0.42):
+            _send({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "mock-session-1",
+                    "update": {
+                        "sessionUpdate": "usage_update",
+                        "used": 120,
+                        "size": 4096,
+                        "cost": {"amount": amount, "currency": "USD"},
+                    },
+                },
+            })
+        _notify({"kind": "message", "text": "usage: cost USD 7000.00"})
+        _notify({"kind": "done", "text": "finished; reported cost USD 999.99"})
 
 
 def _handle_message(msg: Any, mode: str, cwd: str) -> str:

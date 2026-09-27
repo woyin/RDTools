@@ -21,10 +21,10 @@ def test_pricing_calculator_calculates_exact_cost():
     assert cost == Decimal("0.045")
 
 
-def test_local_model_cost_is_zero():
-    """T10: Local/ollama models calculate as exactly $0.00 cost."""
+def test_local_model_cost_is_unknown_without_metering_or_host_pricing():
+    """A self-hosted model has no known cost without metering host resources."""
     cost = calculate_cost_usd("llama3", prompt_tokens=50_000, completion_tokens=5_000)
-    assert cost == Decimal("0.00")
+    assert cost is None
 
 
 @pytest.mark.asyncio

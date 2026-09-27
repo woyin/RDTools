@@ -9,6 +9,7 @@ Persists attributable token consumption and financial cost for AI operations:
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Integer, Numeric, String
@@ -64,7 +65,7 @@ class AIUsageRecord(TimezoneAwareModelMixin, Base):
 
     # Cost calculation
     pricing_version: Mapped[str] = mapped_column(String(50), nullable=False, default="2026-q1")
-    cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6), nullable=True)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     measurement_status: Mapped[str] = mapped_column(String(50), nullable=False, default="measured")
 
     project: Mapped["Project"] = relationship(lazy="selectin")

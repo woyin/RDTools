@@ -10,8 +10,6 @@ PRICING_CATALOG_2026_Q1: dict[str, tuple[Decimal, Decimal]] = {
     "claude-3-haiku": (Decimal("0.25"), Decimal("1.25")),
     "gpt-4o": (Decimal("2.50"), Decimal("10.00")),
     "gpt-4o-mini": (Decimal("0.15"), Decimal("0.60")),
-    "local": (Decimal("0.00"), Decimal("0.00")),
-    "llama3": (Decimal("0.00"), Decimal("0.00")),
 }
 
 

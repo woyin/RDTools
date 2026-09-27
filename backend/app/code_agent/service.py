@@ -31,6 +31,7 @@ import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -52,6 +53,7 @@ from app.models.coding_agent_run import (
 from app.models.repository import Repository
 from app.models.user import User
 from app.models.execution_job import ExecutionJob, ExecutionJobAction
+from app.models.ai_usage import AIUsageRecord
 
 logger = get_logger("app.code_agent.service")
 
@@ -752,6 +754,7 @@ class CodeAgentService:
                     self._run_agent_once(
                         self.db, run, None, agent_cfg, frozen_prompt,
                         str(attempt_workspace), lease=lease, attempt_number=attempt.attempt,
+                        job_id=job.id, attempt_id=attempt.id,
                     ),
                     timeout=run.timeout_seconds or self._settings.default_timeout_seconds,
                 )
@@ -807,6 +810,8 @@ class CodeAgentService:
         workspace: str,
         lease=None,
         attempt_number: int = 1,
+        job_id: uuid.UUID | None = None,
+        attempt_id: uuid.UUID | None = None,
     ) -> None:
         async with ACPClient.for_agent(
             agent_cfg, run_id=run.id, attempt=attempt_number, workspace_path=workspace,
@@ -823,6 +828,13 @@ class CodeAgentService:
                     CodingAgentRunEvent.run_id == run.id,
                 )
             ) or 0)
+            await self._persist_acp_usage(
+                session,
+                run,
+                attempt_number=attempt_number,
+                job_id=job_id,
+                attempt_id=attempt_id,
+            )
             async for event in client.prompt(
                 session_id, prompt, max_tokens=agent_cfg.max_tokens
             ):
@@ -831,6 +843,15 @@ class CodeAgentService:
                 seq += 1
                 if lease is not None:
                     await lease.ensure_current(session, lock=True)
+                if event.kind == "usage":
+                    await self._persist_acp_usage(
+                        session,
+                        run,
+                        attempt_number=attempt_number,
+                        job_id=job_id,
+                        attempt_id=attempt_id,
+                        payload=event.payload,
+                    )
                 await self._persist_event(session, run, seq, event)
                 from app.execution.events_stream import (
                     append_run_event, commit_and_publish_run_events,
@@ -868,6 +889,76 @@ class CodeAgentService:
             attempt=attempt_number,
         )
         await commit_and_publish_run_events(session)
+
+    async def _persist_acp_usage(
+        self,
+        session: AsyncSession,
+        run: CodingAgentRun,
+        *,
+        attempt_number: int,
+        job_id: uuid.UUID | None,
+        attempt_id: uuid.UUID | None,
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        """Keep one cumulative ACP cost snapshot per child run attempt.
+
+        ACP ``used`` and ``size`` describe session context occupancy, not model
+        prompt/completion tokens. The structured event remains in the coding
+        run event log; accounting token counters therefore remain zero and the
+        measurement status explicitly records that token usage is unknown.
+        """
+        if run.project_id is None:
+            return
+        call_id = f"acp:{run.id}:attempt:{attempt_number}"
+        record = await session.scalar(select(AIUsageRecord).where(
+            AIUsageRecord.call_id == call_id,
+        ))
+        if record is None:
+            record = AIUsageRecord(
+                call_id=call_id,
+                project_id=run.project_id,
+                user_id=run.user_id,
+                task_type="coding_agent",
+                subject_id=str(run.id),
+                run_id=run.parent_run_id,
+                job_id=job_id,
+                attempt_id=attempt_id,
+                work_item_id=run.work_item_id,
+                provider="coding_agent",
+                model=run.agent_name,
+                prompt_tokens=0,
+                completion_tokens=0,
+                cached_tokens=0,
+                total_tokens=0,
+                pricing_version="acp-session-cumulative",
+                cost_usd=None,
+                measurement_status="acp_session_usage_unreported",
+            )
+            session.add(record)
+            await session.flush()
+
+        if payload is not None:
+            if "cost" not in payload:
+                if record.cost_usd is None:
+                    record.measurement_status = "acp_session_cost_unreported_tokens_unknown"
+            else:
+                cost = payload["cost"]
+                amount = cost.get("amount") if isinstance(cost, dict) else None
+                currency = cost.get("currency") if isinstance(cost, dict) else None
+                parsed_cost = None
+                if currency == "USD" and isinstance(amount, (str, int, float, Decimal)):
+                    try:
+                        candidate = Decimal(str(amount))
+                        if candidate.is_finite() and candidate >= 0:
+                            parsed_cost = candidate
+                    except InvalidOperation:
+                        pass
+                record.cost_usd = parsed_cost
+                record.measurement_status = (
+                    "acp_session_usd_tokens_unknown" if parsed_cost is not None
+                    else "acp_session_cost_unpriced_tokens_unknown"
+                )
+            await session.flush()
 
     async def _persist_event(
         self, session: AsyncSession, run: CodingAgentRun, seq: int, event: ACPEvent
