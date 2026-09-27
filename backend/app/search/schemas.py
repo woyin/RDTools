@@ -19,6 +19,7 @@ class SearchResultItem(BaseModel):
     entity_type: str
     entity_id: uuid.UUID
     title: str
+    source_version: str | None = None
     snippet: str | None = None
     project_id: uuid.UUID | None = None
     status: str | None = None

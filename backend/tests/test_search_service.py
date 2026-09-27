@@ -8,6 +8,7 @@ import pytest_asyncio
 
 from app.models.comment import Comment
 from app.models.issue import Issue
+from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.wiki import WikiPage, WikiSpace
 from app.models.work_item import WorkItem
@@ -25,14 +26,13 @@ KEYWORD = "zebra"
 
 @pytest_asyncio.fixture
 async def seeded_project(db_session, seed_user, seed_project):
-    db_session.add(
-        WorkItem(
-            title=f"{KEYWORD} work item",
-            description="found in body",
-            project_id=seed_project.id,
-            reporter_id=seed_user.id,
-        )
+    work_item = WorkItem(
+        title=f"{KEYWORD} work item",
+        description="found in body",
+        project_id=seed_project.id,
+        reporter_id=seed_user.id,
     )
+    db_session.add(work_item)
     db_session.add(
         Requirement(
             title=f"{KEYWORD} requirement",
@@ -64,7 +64,7 @@ async def seeded_project(db_session, seed_user, seed_project):
     db_session.add(
         Comment(
             entity_type="work_item",
-            entity_id=uuid.uuid4(),
+            entity_id=work_item.id,
             author_id=seed_user.id,
             content=f"a {KEYWORD} comment",
         )
@@ -168,6 +168,100 @@ async def test_global_search_keyword_sqlite(db_session, seeded_project):
     )
     assert total >= 5
     assert results[0].score >= results[-1].score
+
+
+@pytest.mark.asyncio
+async def test_global_search_comments_are_limited_to_the_requested_project(
+    db_session, seed_user, seed_project,
+):
+    other_project = Project(
+        name="Other project",
+        key=f"O{uuid.uuid4().hex[:8].upper()}",
+        owner_id=seed_user.id,
+    )
+    db_session.add(other_project)
+    allowed_item = WorkItem(
+        project_id=seed_project.id,
+        reporter_id=seed_user.id,
+        title="Allowed item",
+    )
+    hidden_item = WorkItem(
+        project_id=other_project.id,
+        reporter_id=seed_user.id,
+        title="Other project's item",
+    )
+    db_session.add_all([allowed_item, hidden_item])
+    await db_session.flush()
+    allowed_comment = Comment(
+        entity_type="work_item",
+        entity_id=allowed_item.id,
+        author_id=seed_user.id,
+        content="shared retrieval phrase",
+    )
+    hidden_comment = Comment(
+        entity_type="work_item",
+        entity_id=hidden_item.id,
+        author_id=seed_user.id,
+        content="shared retrieval phrase",
+    )
+    allowed_project_comment = Comment(
+        entity_type="project",
+        entity_id=seed_project.id,
+        author_id=seed_user.id,
+        content="shared retrieval phrase",
+    )
+    db_session.add_all([allowed_comment, allowed_project_comment, hidden_comment])
+    await db_session.flush()
+
+    results, total = await global_search(
+        db_session,
+        "shared retrieval phrase",
+        entity_types={"comment"},
+        project_id=seed_project.id,
+    )
+
+    assert total == 2
+    assert {result.entity_id for result in results} == {
+        allowed_comment.id,
+        allowed_project_comment.id,
+    }
+    assert all(result.project_id == seed_project.id for result in results)
+
+
+@pytest.mark.asyncio
+async def test_search_result_pins_the_current_work_item_revision(
+    db_session, seed_user, seed_project,
+):
+    item = WorkItem(
+        project_id=seed_project.id,
+        reporter_id=seed_user.id,
+        title="versioned retrieval target",
+        description="current source text",
+        revision=4,
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    first, _ = await global_search(
+        db_session,
+        "versioned retrieval target",
+        entity_types={"work_item"},
+        project_id=seed_project.id,
+    )
+
+    assert first[0].source_version == "revision:4"
+
+    item.revision = 5
+    item.description = "updated source text"
+    await db_session.flush()
+    second, _ = await global_search(
+        db_session,
+        "versioned retrieval target",
+        entity_types={"work_item"},
+        project_id=seed_project.id,
+    )
+
+    assert second[0].source_version == "revision:5"
 
 
 @pytest.mark.asyncio

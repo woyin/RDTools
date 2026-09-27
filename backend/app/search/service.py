@@ -10,21 +10,38 @@ The appropriate backend is auto-detected from the database dialect.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.comment import Comment
 from app.models.issue import Issue
+from app.models.project import Project
+from app.models.release import Release
 from app.models.requirement import Requirement
-from app.models.wiki import WikiPage, WikiSpace
+from app.models.sprint import Sprint
+from app.models.test_case import TestCase
+from app.models.test_run import TestRun
+from app.models.wiki import WikiPage, WikiPageVersion, WikiSpace
 from app.models.work_item import WorkItem
 from app.search.embedding_service import EmbeddingService
 from app.search.schemas import SearchResultItem
 
 _ALL_TYPES = {"work_item", "requirement", "wiki_page", "issue", "comment"}
+
+
+def _content_version(entity_type: str, title: str, body: str | None) -> str:
+    material = json.dumps(
+        {"entity_type": entity_type, "title": title, "body": body or ""},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return f"sha256:{hashlib.sha256(material.encode('utf-8')).hexdigest()}"
 
 
 def _snippet(text: str | None, query: str, max_len: int = 200) -> str | None:
@@ -86,6 +103,7 @@ async def _search_work_items(
     return [
         SearchResultItem(
             entity_type="work_item", entity_id=wi.id, title=wi.title,
+            source_version=f"revision:{wi.revision}",
             snippet=_snippet(wi.description, query), project_id=wi.project_id,
             status=wi.status, updated_at=wi.updated_at,
             score=title_score if query.lower() in wi.title.lower() else body_score,
@@ -107,6 +125,7 @@ async def _search_requirement(
     return [
         SearchResultItem(
             entity_type="requirement", entity_id=req.id, title=req.title,
+            source_version=_content_version("requirement", req.title, req.description),
             snippet=_snippet(req.description, query), project_id=req.project_id,
             status=getattr(req, "status", None), updated_at=req.updated_at,
             score=title_score if query.lower() in req.title.lower() else body_score,
@@ -119,19 +138,34 @@ async def _search_wiki_page(
     db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
     limit: int, title_score: float, body_score: float,
 ) -> list[SearchResultItem]:
-    q = select(WikiPage).join(WikiSpace).where(
+    latest_versions = (
+        select(
+            WikiPageVersion.page_id.label("page_id"),
+            func.max(WikiPageVersion.version_number).label("version_number"),
+        )
+        .group_by(WikiPageVersion.page_id)
+        .subquery()
+    )
+    q = select(WikiPage, latest_versions.c.version_number).join(WikiSpace).outerjoin(
+        latest_versions, latest_versions.c.page_id == WikiPage.id,
+    ).where(
         WikiSpace.project_id == project_id,
         or_(WikiPage.title.ilike(pattern), WikiPage.content.ilike(pattern)),
     )
-    rows = (await db.execute(q.order_by(WikiPage.updated_at.desc()).limit(limit))).scalars().all()
+    rows = (await db.execute(q.order_by(WikiPage.updated_at.desc()).limit(limit))).all()
     return [
         SearchResultItem(
             entity_type="wiki_page", entity_id=wp.id, title=wp.title,
+            source_version=(
+                f"wiki_version:{version_number}"
+                if version_number is not None
+                else _content_version("wiki_page", wp.title, wp.content)
+            ),
             snippet=_snippet(wp.content, query), project_id=None,
             status=None, updated_at=wp.updated_at,
             score=title_score if query.lower() in wp.title.lower() else body_score,
         )
-        for wp in rows
+        for wp, version_number in rows
     ]
 
 
@@ -148,6 +182,7 @@ async def _search_issue(
     return [
         SearchResultItem(
             entity_type="issue", entity_id=iss.id, title=iss.summary,
+            source_version=_content_version("issue", iss.summary, iss.description),
             snippet=_snippet(iss.description, query), project_id=iss.project_id,
             status=iss.status, updated_at=iss.updated_at,
             score=title_score if query.lower() in iss.summary.lower() else body_score,
@@ -157,15 +192,48 @@ async def _search_issue(
 
 
 async def _search_comment(
-    db: AsyncSession, pattern: str, query: str, limit: int,
+    db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
+    limit: int,
 ) -> list[SearchResultItem]:
     q = select(Comment).where(Comment.content.ilike(pattern))
+    if project_id is not None:
+        project_entities = union_all(
+            select(literal("project").label("entity_type"), Project.id.label("entity_id"))
+            .where(Project.id == project_id),
+            select(literal("work_item").label("entity_type"), WorkItem.id.label("entity_id"))
+            .where(WorkItem.project_id == project_id),
+            select(literal("requirement"), Requirement.id)
+            .where(Requirement.project_id == project_id),
+            select(literal("issue"), Issue.id)
+            .where(Issue.project_id == project_id),
+            select(literal("release"), Release.id)
+            .where(Release.project_id == project_id),
+            select(literal("sprint"), Sprint.id)
+            .where(Sprint.project_id == project_id),
+            select(literal("test_case"), TestCase.id)
+            .where(TestCase.project_id == project_id),
+            select(literal("test_run"), TestRun.id)
+            .where(TestRun.project_id == project_id),
+            select(literal("wiki_page"), WikiPage.id)
+            .join(WikiSpace, WikiPage.space_id == WikiSpace.id)
+            .where(WikiSpace.project_id == project_id),
+        ).subquery()
+        q = q.join(
+            project_entities,
+            and_(
+                Comment.entity_type == project_entities.c.entity_type,
+                Comment.entity_id == project_entities.c.entity_id,
+            ),
+        )
     rows = (await db.execute(q.order_by(Comment.created_at.desc()).limit(limit))).scalars().all()
     return [
         SearchResultItem(
             entity_type="comment", entity_id=cmt.id,
             title=f"Comment on {cmt.entity_type}",
-            snippet=_snippet(cmt.content, query), project_id=None,
+            source_version=_content_version(
+                "comment", f"Comment on {cmt.entity_type}", cmt.content,
+            ),
+            snippet=_snippet(cmt.content, query), project_id=project_id,
             status=None, updated_at=cmt.created_at, score=1.0,
         )
         for cmt in rows
@@ -199,7 +267,7 @@ async def _keyword_search_scored(
     if "issue" in types:
         results.extend(await _search_issue(db, pattern, query, project_id, limit, title_score, body_score))
     if "comment" in types:
-        results.extend(await _search_comment(db, pattern, query, limit))
+        results.extend(await _search_comment(db, pattern, query, project_id, limit))
 
     return results
 
@@ -257,6 +325,7 @@ def _candidate_dicts(candidates: list[SearchResultItem], *, with_kw_score: bool 
             "entity_type": item.entity_type,
             "entity_id": item.entity_id,
             "title": item.title,
+            "source_version": item.source_version,
             "text": text,
             "project_id": item.project_id,
             "status": item.status,
@@ -274,6 +343,7 @@ def _ranking_result(item: dict, query: str, score_key: str = "semantic_score") -
         entity_type=item["entity_type"],
         entity_id=item["entity_id"],
         title=item["title"],
+        source_version=item.get("source_version"),
         snippet=_snippet(item["title"], query),
         project_id=item.get("project_id"),
         status=item.get("status"),
@@ -387,6 +457,7 @@ async def quick_search(
     )).scalars().all():
         results.append(SearchResultItem(
             entity_type="work_item", entity_id=wi.id, title=wi.title,
+            source_version=f"revision:{wi.revision}",
             snippet=None, project_id=wi.project_id, status=wi.status,
             updated_at=wi.updated_at, score=2.0,
         ))
@@ -397,17 +468,34 @@ async def quick_search(
     )).scalars().all():
         results.append(SearchResultItem(
             entity_type="requirement", entity_id=req.id, title=req.title,
+            source_version=_content_version("requirement", req.title, req.description),
             snippet=None, project_id=req.project_id,
             status=getattr(req, "status", None), updated_at=req.updated_at, score=2.0,
         ))
 
-    for wp in (await db.execute(
-        select(WikiPage).join(WikiSpace).where(
+    latest_versions = (
+        select(
+            WikiPageVersion.page_id.label("page_id"),
+            func.max(WikiPageVersion.version_number).label("version_number"),
+        )
+        .group_by(WikiPageVersion.page_id)
+        .subquery()
+    )
+    for wp, version_number in (await db.execute(
+        select(WikiPage, latest_versions.c.version_number)
+        .join(WikiSpace)
+        .outerjoin(latest_versions, latest_versions.c.page_id == WikiPage.id)
+        .where(
             WikiSpace.project_id == project_id, WikiPage.title.ilike(pattern)
         ).order_by(WikiPage.updated_at.desc()).limit(3)
-    )).scalars().all():
+    )).all():
         results.append(SearchResultItem(
             entity_type="wiki_page", entity_id=wp.id, title=wp.title,
+            source_version=(
+                f"wiki_version:{version_number}"
+                if version_number is not None
+                else _content_version("wiki_page", wp.title, wp.content)
+            ),
             snippet=None, project_id=None, status=None,
             updated_at=wp.updated_at, score=2.0,
         ))
