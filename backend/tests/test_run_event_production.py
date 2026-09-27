@@ -15,6 +15,7 @@ from app.ai.providers.base import AIProvider
 from app.core.database import Base, get_db
 from app.core.deps import get_current_user
 from app.events.service import event_service
+from app.events import redis_notify
 from app.main import app
 from app.execution.events_stream import (
     append_run_event, commit_and_publish_run_events, events_after_seq,
@@ -40,12 +41,19 @@ async def test_agent_service_emits_cursor_events_for_real_run(
     db_session, seed_user, seed_project, monkeypatch,
 ):
     messages = []
+    redis_hints = []
 
     async def capture(channel, message):
         messages.append((channel, message))
 
+    async def capture_hint(run_id, *, seq):
+        durable = await events_after_seq(db_session, run_id=run_id, after_seq=seq - 1)
+        assert durable and durable[-1].seq == seq
+        redis_hints.append((run_id, seq))
+
     monkeypatch.setattr(agent_service_module, "_get_provider", lambda: _FinalProvider())
     monkeypatch.setattr(event_service, "broadcast", capture)
+    monkeypatch.setattr(redis_notify, "notify_run_event", capture_hint)
 
     run = await AgentService(db_session).start_run(
         user=seed_user,
@@ -60,6 +68,7 @@ async def test_agent_service_emits_cursor_events_for_real_run(
     assert [event.type for event in events] == ["started", "step", "done"]
     assert all(event.attempt == 1 for event in events)
     assert [message["seq"] for channel, message in messages if channel == str(run.id)] == [1, 2, 3]
+    assert redis_hints == [(run.id, 1), (run.id, 2), (run.id, 3)]
     assert all(message["run_id"] == str(run.id) for _, message in messages)
     assert run.status == "completed"
 

@@ -17,6 +17,17 @@ services:
       retries: 10
     networks: [internal]
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [internal]
+
   backend:
     build: ./backend
     restart: unless-stopped
@@ -28,6 +39,7 @@ services:
       RDTOOLS_AUTH__JWT_SECRET: ${RDTOOLS_JWT_SECRET:?Set RDTOOLS_JWT_SECRET in .env}
       RDTOOLS_AUTH__ALLOW_REGISTRATION: "false"
       RDTOOLS_DATABASE__URL: postgresql+asyncpg://${POSTGRES_USER:-rdtools}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-rdtools}
+      RDTOOLS_EVENTS__REDIS_URL: redis://redis:6379/0
       RDTOOLS_OBSERVABILITY__JSON_LOGS: "true"
       RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE: ${RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE:-${CPA_BASE_URL:-https://api.openai.com/v1}}
       RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY: ${RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY:-${CPA_API_KEY:-}}
@@ -39,6 +51,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/readiness', timeout=3)"]
       interval: 15s

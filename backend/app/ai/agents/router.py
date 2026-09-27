@@ -147,15 +147,11 @@ async def get_agent_run(
 async def stream_agent_run(
     run_id: uuid.UUID,
     request: Request,
+    after_seq: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Server-Sent Events stream of step events for a single agent run.
-
-    Events are broadcast by ``AgentService.start_run_background`` on the
-    run-id channel. Terminal events (``done`` / ``approval_required`` /
-    ``error``) close the stream.
-    """
+    """Replay and stream durable run events, waking from Redis hints when available."""
     import json
     from app.events.service import event_service
 
@@ -164,15 +160,21 @@ async def stream_agent_run(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Agent run not found")
     await ensure_run_visible(db, current_user, run)
 
-    channel = str(run_id)
+    cursor = after_seq
+    last_event_id = request.headers.get("last-event-id")
+    if last_event_id:
+        try:
+            cursor = max(cursor, int(last_event_id))
+        except ValueError:
+            pass
 
     async def event_generator():
-        async for event in event_service.subscribe(channel):
-            if await request.is_disconnected():
-                break
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-            if event.get("type") in {"done", "error"}:
-                break
+        async for event in event_service.subscribe_run_events(
+            run_id,
+            after_seq=cursor,
+            disconnect_check=request.is_disconnected,
+        ):
+            yield f"id: {event['seq']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_generator(),

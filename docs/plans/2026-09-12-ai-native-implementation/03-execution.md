@@ -242,13 +242,13 @@
 
 ### R19 补共享事件通知通道
 
-- [ ] **状态：待实施。**
+- [x] **状态：已实现并验证；本提交一并保存。**
 - **直接依赖：** [R14](03-execution.md#R14)。
-- **修改范围：** backend/app/events/service.py；core/config.py；backend/pyproject.toml、uv.lock；compose.yaml；事件集成测试。
-- **实施内容：** 按既定 ADR 加入 Redis 通知 Adapter；只发布 run_id/最新 seq 提示，接收方从数据库补读；Redis 不可用时有限轮询数据库；通道不承载唯一事件副本。
+- **修改范围：** backend/app/events/{redis_notify,service}.py；backend/app/execution/events_stream.py；backend/app/ai/agents/router.py；Web/worker 关闭钩子；backend/pyproject.toml；compose.yaml；事件集成测试。`EventsConfig.redis_url` 已存在，无需改配置模型；现有锁文件通过 `uv lock --check`。
+- **实施内容：** Redis Pub/Sub 只发送 run_id/seq 游标提示，SSE 接收端始终从 RunEvent 表顺序补读；订阅等待 Redis 确认后才就绪。Redis 不可用或断连时降级为有界数据库轮询；提交回滚不通知；消息不是唯一事件副本。
 - **验收条件：** 不同进程能收到新事件；消息丢失或 Redis 重启不丢事实；重复提示无重复业务执行；超时/连接释放受控。
 - **原子提交与兼容边界：** 不同时引入 Celery/第二套任务队列；依赖版本在实施时按官方文档核实并锁定。
-- **验证：** `BE` + `OPS`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
+- **验证：** `uv run --frozen pytest -m ai_native_event -q` 连续两次均为 `17 passed, 2 skipped`；事件、SSE、回放与路由定向集 `37 passed, 2 skipped`；Agent/CodeAgent/审批恢复回归 `65 passed`。临时真实 Redis 容器的跨进程订阅和独立 EventStreamService 补读用例 `2 passed`。Pyright、Ruff、compileall、`uv lock --check`、Compose YAML 解析及 `git diff --check` 通过。两个 skipped 是未配置真实 Redis URL 的可选集成探针；完整生产部署仍需按 OPS 门禁验收。
 - **建议提交：** `feat(events): notify workers through shared pubsub`。
 
 <a id="R20"></a>
@@ -328,4 +328,3 @@
 - **原子提交与兼容边界：** 使用测试容器与固定 Agent；真实模型和远端 PR 验收分别在 O03，不用此结果代替。
 - **验证：** `PG` + `EXEC` + `E2E`；同时执行本任务修改范围中的定向测试。标记含义和命令见总览。
 - **建议提交：** `test(execution): verify crash recovery and duplicate delivery`。
-

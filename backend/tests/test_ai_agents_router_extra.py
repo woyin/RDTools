@@ -11,9 +11,11 @@ import asyncio
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import cast
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from starlette.requests import Request
 
 import app.ai.agents.service as svc_mod
 import app.core.database as dbmod
@@ -249,6 +251,7 @@ class _FakeRequest:
     def __init__(self, disconnect_after: int = 10**9):
         self._disconnect_after = disconnect_after
         self._calls = 0
+        self.headers = {}
 
     async def is_disconnected(self) -> bool:
         self._calls += 1
@@ -265,7 +268,6 @@ async def _consume(response) -> list[str]:
 @pytest.mark.asyncio
 async def test_sse_stream_yields_events_until_done(db_session, seed_user, monkeypatch):
     run_id = uuid.uuid4()
-    channel = str(run_id)
 
     from app.ai.agents.service import AgentService as _AS
 
@@ -276,34 +278,32 @@ async def test_sse_stream_yields_events_until_done(db_session, seed_user, monkey
     async def fake_get_run(_self, _run_id):
         return _Run()
 
+    async def fake_subscribe(_run_id, *, after_seq=0, disconnect_check=None):
+        yield {"seq": 1, "type": "step", "step": {"index": 0}}
+        yield {"seq": 2, "type": "done", "status": "completed"}
+
     monkeypatch.setattr(_AS, "get_run", fake_get_run)
+    monkeypatch.setattr(event_service, "subscribe_run_events", fake_subscribe)
 
     response = await stream_agent_run(
-        run_id=run_id, request=_FakeRequest(), current_user=seed_user, db=db_session
+        run_id=run_id, request=cast(Request, _FakeRequest()), after_seq=0,
+        current_user=seed_user, db=db_session
     )
     assert response.media_type == "text/event-stream"
 
-    async def _publish():
-        await asyncio.sleep(0.02)  # let the subscriber register
-        await event_service.broadcast(channel, {"type": "step", "step": {"index": 0}})
-        await event_service.broadcast(channel, {"type": "done", "status": "completed"})
-
-    publisher = asyncio.create_task(_publish())
     chunks = await asyncio.wait_for(_consume(response), timeout=5)
-    await publisher
 
     assert len(chunks) == 2
-    assert chunks[0].startswith("data: ")
-    first = json.loads(chunks[0].removeprefix("data: ").strip())
+    assert chunks[0].startswith("id: 1\ndata: ")
+    first = json.loads(chunks[0].split("data: ", 1)[1].strip())
     assert first["type"] == "step"
-    second = json.loads(chunks[1].removeprefix("data: ").strip())
-    assert second == {"type": "done", "status": "completed"}
+    second = json.loads(chunks[1].split("data: ", 1)[1].strip())
+    assert second == {"seq": 2, "type": "done", "status": "completed"}
 
 
 @pytest.mark.asyncio
 async def test_sse_stream_stops_when_client_disconnects(db_session, seed_user, monkeypatch):
     run_id = uuid.uuid4()
-    channel = str(run_id)
 
     from app.ai.agents.service import AgentService as _AS
 
@@ -314,18 +314,19 @@ async def test_sse_stream_stops_when_client_disconnects(db_session, seed_user, m
     async def fake_get_run(_self, _run_id):
         return _Run()
 
+    async def fake_subscribe(_run_id, *, after_seq=0, disconnect_check=None):
+        if disconnect_check is not None and await disconnect_check():
+            return
+        yield {"seq": 1, "type": "step"}
+
     monkeypatch.setattr(_AS, "get_run", fake_get_run)
+    monkeypatch.setattr(event_service, "subscribe_run_events", fake_subscribe)
 
     response = await stream_agent_run(
-        run_id=run_id, request=_FakeRequest(disconnect_after=0), current_user=seed_user, db=db_session
+        run_id=run_id, request=cast(Request, _FakeRequest(disconnect_after=0)), after_seq=0,
+        current_user=seed_user, db=db_session
     )
 
-    async def _publish():
-        await asyncio.sleep(0.02)
-        await event_service.broadcast(channel, {"type": "step"})
-
-    publisher = asyncio.create_task(_publish())
     chunks = await asyncio.wait_for(_consume(response), timeout=5)
-    await publisher
 
     assert chunks == []  # disconnected before anything was yielded

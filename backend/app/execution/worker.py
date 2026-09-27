@@ -588,6 +588,9 @@ def main() -> None:
         finally:
             for sig in (signal.SIGTERM, signal.SIGINT):
                 loop.remove_signal_handler(sig)
+            from app.events.redis_notify import close_redis_notify
+
+            await close_redis_notify()
             await engine.dispose()
 
     asyncio.run(serve())

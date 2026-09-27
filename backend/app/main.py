@@ -105,10 +105,14 @@ async def lifespan(app: FastAPI):
 
     logger.info("RDTools API started")
 
-    yield
+    try:
+        yield
+    finally:
+        from app.events.redis_notify import close_redis_notify
 
-    logger.info("RDTools API shutting down")
-    await engine.dispose()
+        await close_redis_notify()
+        logger.info("RDTools API shutting down")
+        await engine.dispose()
 
 
 app = FastAPI(

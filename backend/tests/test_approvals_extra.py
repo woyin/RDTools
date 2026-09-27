@@ -613,6 +613,7 @@ async def test_resume_error_tool_result_fails_run_not_completes(resume_db, monke
 
     class _ErrorTool:
         requires_approval = True
+        mutating = True
         name = "open_pr"
         parameters = {"type": "object", "required": ["project_id", "title"]}
 
@@ -646,6 +647,7 @@ async def test_resume_open_pr_success_is_marked_local_only(resume_db, monkeypatc
 
     class _LocalCommitTool:
         requires_approval = True
+        mutating = True
         name = "open_pr"
         parameters = {"type": "object", "required": ["project_id", "title"]}
 
@@ -684,6 +686,7 @@ async def test_repeated_resume_does_not_repeat_business_action(resume_db, monkey
 
     class _CountingTool:
         requires_approval = True
+        mutating = True
         name = "open_pr"
         parameters = {"type": "object", "required": ["project_id", "title"]}
 

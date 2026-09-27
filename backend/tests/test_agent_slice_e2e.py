@@ -361,6 +361,7 @@ async def test_resume_completes_run_when_open_pr_succeeds(db_session, seed_user,
 
     class _StubTool:
         requires_approval = True
+        mutating = True
         name = "open_pr"
         async def run(self, svc, args):
             from app.ai.agents.code_tools import _WORKSPACE_ATTR
@@ -434,6 +435,7 @@ async def test_resume_prefers_structured_payload_over_text(db_session, seed_user
 
     class _StubTool:
         requires_approval = True
+        mutating = True
         name = "open_pr"
         async def run(self, svc, args):
             captured["args"] = args

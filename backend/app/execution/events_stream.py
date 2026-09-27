@@ -95,10 +95,14 @@ async def commit_and_publish_run_events(db: AsyncSession) -> None:
     await db.commit()
     if not messages:
         return
+    from app.events.redis_notify import notify_run_event
     from app.events.service import event_service
 
     for message in messages:
         await event_service.broadcast(message["run_id"], message)
+        await notify_run_event(
+            uuid.UUID(message["run_id"]), seq=message["seq"]
+        )
 
 
 async def events_after_seq(

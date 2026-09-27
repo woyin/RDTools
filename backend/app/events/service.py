@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
+from collections.abc import Awaitable, Callable
 from collections import defaultdict
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +16,19 @@ from app.models.activity import ActivityLog
 class EventStreamService:
     """Manages SSE connections and broadcasts events to clients."""
 
-    def __init__(self):
+    def __init__(
+        self,
+        *,
+        session_factory=None,
+        run_event_poll_seconds: float = 1.0,
+        redis_wait_seconds: float = 0.75,
+    ):
+        if run_event_poll_seconds <= 0 or redis_wait_seconds <= 0:
+            raise ValueError("event stream wait intervals must be positive")
         self._subscribers: dict[str, list[asyncio.Queue]] = defaultdict(list)
+        self._session_factory = session_factory
+        self._run_event_poll_seconds = run_event_poll_seconds
+        self._redis_wait_seconds = redis_wait_seconds
 
     async def subscribe(self, project_id: str) -> AsyncGenerator[dict, None]:
         """Subscribe to events for a project. Yields SSE-formatted events."""
@@ -36,6 +49,58 @@ class EventStreamService:
         """Broadcast an event to all subscribers of a project."""
         for queue in self._subscribers.get(project_id, []):
             await queue.put(event)
+
+    async def subscribe_run_events(
+        self,
+        run_id: uuid.UUID,
+        *,
+        after_seq: int = 0,
+        disconnect_check: Callable[[], Awaitable[bool]] | None = None,
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        """Replay durable run events and use Redis only to wake the DB reader."""
+        if after_seq < 0:
+            raise ValueError("after_seq must be nonnegative")
+        from app.core.database import async_session
+        from app.events.redis_notify import (
+            close_run_hints,
+            subscribe_run_hints,
+            wait_for_run_hint,
+        )
+        from app.execution.events_stream import events_after_seq, run_event_message
+
+        session_factory = self._session_factory or async_session
+        pubsub = await subscribe_run_hints(run_id)
+        cursor = after_seq
+        terminal_types = {"done", "error", "cancelled", "timed_out"}
+        try:
+            while True:
+                if disconnect_check is not None and await disconnect_check():
+                    return
+                async with session_factory() as db:
+                    events = await events_after_seq(db, run_id=run_id, after_seq=cursor)
+                    run_is_terminal = not events and await _run_is_terminal(db, run_id)
+                if events:
+                    for event in events:
+                        cursor = event.seq
+                        yield run_event_message(event)
+                        if event.type in terminal_types:
+                            return
+                    continue
+                if run_is_terminal:
+                    return
+
+                if pubsub is None:
+                    await asyncio.sleep(self._run_event_poll_seconds)
+                    continue
+                hint = await wait_for_run_hint(
+                    pubsub, run_id=run_id, timeout=self._redis_wait_seconds
+                )
+                if hint is None:
+                    await close_run_hints(pubsub)
+                    pubsub = None
+        finally:
+            if pubsub is not None:
+                await close_run_hints(pubsub)
 
     async def get_recent_events(
         self, db: AsyncSession, project_id: str, limit: int = 50
@@ -67,6 +132,22 @@ class EventStreamService:
                 }
             )
         return list(reversed(events))  # oldest first for streaming
+
+
+async def _run_is_terminal(db: AsyncSession, run_id: uuid.UUID) -> bool:
+    """End streams for old terminal runs that predate durable event rows."""
+    from sqlalchemy import select
+
+    from app.models.agent_run import AgentRun
+    from app.models.coding_agent_run import CodingAgentRun
+
+    agent_status = await db.scalar(select(AgentRun.status).where(AgentRun.id == run_id))
+    if agent_status is not None:
+        return agent_status in {"completed", "failed", "cancelled", "awaiting_approval"}
+    coding_status = await db.scalar(
+        select(CodingAgentRun.status).where(CodingAgentRun.id == run_id)
+    )
+    return coding_status in {"completed", "failed", "cancelled", "timed_out"}
 
 
 # Global singleton
