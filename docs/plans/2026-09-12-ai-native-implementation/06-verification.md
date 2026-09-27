@@ -18,6 +18,8 @@ uv run --frozen pytest -m ai_native_event -q
 
 2026-09-27 记录：该命令连续两次各 **17 passed, 2770 deselected**。完整受影响文件集 `tests/test_context_bundle.py tests/test_execution_context.py tests/test_worker_dispatch.py tests/test_code_agent.py tests/test_execution_retry.py` 为 **79 passed**；新增 `tests/test_frozen_run_migration.py` 再通过，六个目标文件合计 **80 passed**。迁移测试从当前父 revision `ad6d0209c56b` 的最小 schema 出发，升级、降级并再次升级；同时断言两张 run 表的快照字段、索引和外键。`ruff check`、`compileall` 与 `git diff --check` 通过，Alembic 只有单一 head `fa17b30182ce`。实现提交：`c7ebb5a`。
 
+2026-09-28 复跑：按用户确认的边界，`uv run --frozen pytest -m ai_native_event -q` 连续两次各 **17 passed, 2800 deselected**。这次复核覆盖固定事项创建/重试快照、worker 动作前重新授权与检索范围求交；仍使用固定响应/mock，不构成真实模型或 PostgreSQL 验收。
+
 迁移验证边界：空 SQLite 数据库的完整历史链在既有 `ad6d0209c56b` revision 尝试删除字段默认值时触发 SQLite 不支持的 `ALTER COLUMN ... DROP DEFAULT`，因此本轮没有把完整 SQLite 链或 PostgreSQL migration gate 标为通过。I05 迁移回归从该父 revision 直接测试新增迁移，真实 PostgreSQL 验收仍未完成。
 
 <a id="O01"></a>
