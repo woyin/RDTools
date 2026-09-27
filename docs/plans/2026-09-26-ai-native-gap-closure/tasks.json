@@ -756,7 +756,7 @@
       "id": "AN-R12",
       "title": "运行界面准确呈现恢复、断连与取消",
       "priority": "P1",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G08"
       ],
@@ -781,11 +781,17 @@
           "FE"
         ],
         "tests": [
-          "AgentRunExecution.test.tsx：竞态切换、断线重连、不同 attempt、取消未确认与确认"
+          "AgentRunExecution.test.tsx：竞态切换、断线重连、不同 attempt、取消失败/处理中/服务器确认终态、审批深链接与阻塞原因"
         ]
       },
       "rollback": "可回退新增控件，不能恢复本地伪造 terminal 状态。",
-      "suggested_commit": "fix(agent-ui): isolate cursors and reflect confirmed run state"
+      "suggested_commit": "fix(agent-ui): isolate cursors and reflect confirmed run state",
+      "implementation": {
+        "commit_sha": "5b183ff925b866089b92ab0876855b23a10b086e",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-R13",

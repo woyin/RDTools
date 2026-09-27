@@ -204,3 +204,11 @@ Agent 与 CodeAgent 的实际运行生命周期现在写入统一的 `run_events
 测试覆盖 AgentService 真实运行到新 session 的 API 游标重放、CodeAgent mock ACP 实际执行、attempt 1→2 的连续 cursor、审批恢复的 `resumed → step → done`、回滚不广播、cursor 分页和跨项目权限拒绝。最终定向 SQLite/API/service 集合 73 passed（8.16 秒）；PostgreSQL `test_worker_lifecycle.py`、`test_code_agent_worker.py`、`test_approval_worker.py` 12 passed（34.30 秒）；`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run pytest -q tests/test_acp_container_integration.py` 5 passed（38.00 秒）。Ruff 全部通过，Pyright 0 errors / 0 warnings，compileall 和 `git diff --check` 通过。PostgreSQL 并发审批恢复首次测试揭示 `resumed` 过早提交会让重复投递读取到中间态；事件提交已移到恢复终态事务，并复跑并发恢复测试通过。
 
 代码提交 `dfb84630a7b63626e744f5580648675b07070c21 feat(execution): emit durable events from real run transitions`。R11 的自动化与本地真实 ACP 容器验收 verified；生产通知基础设施、生产部署和外部模型 LIVE 未验收。累计 16/56 项 verified、40 项 todo。
+
+## AN-R12：运行界面准确呈现恢复、断连与取消（verified）
+
+运行 ID 切换时同步清空旧 run、事件和 cursor，并用 generation 隔离迟到的详情/回放响应；事件按 seq 去重排序，cursor 单调推进。回放断连会明确显示 stale 并从最后 cursor 重试，终态停止后台轮询，手动刷新仍可读取服务端最新结果。取消接口返回 `cancel_requested` 时保留服务端运行状态并显示等待 worker 确认；请求失败显示错误，只有服务端终态才显示已停止。审批暂停提供 `approval_id` 深链接；reconciliation 和预算/尝试熔断错误显示人工处理指引，事件时间线展示 attempt。
+
+可重复测试覆盖 A→B 切换与迟到响应、cursor 从 0 开始、重放失败后续读、attempt 1→2、终态停轮询、取消失败/等待确认/刷新确认终态、审批深链接以及 reconciliation/预算提示。前端全量 Vitest 132 passed（25 个测试文件）；`npm run typecheck`、`npm run lint`、`npm run build` 与 `git diff --check` 通过。测试用 mocked API 验证界面状态；没有把它表述为真实模型或生产 LIVE 验收。
+
+代码提交 `5b183ff925b866089b92ab0876855b23a10b086e fix(agent-ui): isolate cursors and reflect confirmed run state`。R12 的前端自动化验证 verified，浏览器真实服务端旅程、生产部署和 LIVE 验收未执行。累计 17/56 项 verified、39 项 todo。
