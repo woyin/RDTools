@@ -1093,7 +1093,7 @@
       "id": "AN-I05",
       "title": "执行消费固化且受授权约束的任务输入",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G03",
         "G04"
@@ -1109,9 +1109,14 @@
         "backend/app/ai/agents/service.py",
         "backend/app/code_agent/service.py",
         "backend/app/core/execution_context.py",
-        "backend/app/models/agent_run.py"
+        "backend/app/models/agent_run.py",
+        "backend/tests/test_context_bundle.py",
+        "backend/tests/test_execution_context.py",
+        "backend/tests/test_worker_dispatch.py",
+        "backend/tests/test_code_agent.py",
+        "backend/tests/postgres/test_i05_context_authorization.py"
       ],
-      "design": "受管执行入口用事项版本、规约摘要、仓库基线、执行约束、允许动作、预算和来源组成不可变 ContextBundle，run 引用 input_version/bundle_id。保存发起身份/API key scope 上限；worker 使用时与当前权限求交，执行工具前再次校验。来源授权在检索前应用，文本指令不能改变执行权限。",
+      "design": "受管执行入口用事项版本、规约摘要、仓库基线、执行约束、允许动作、预算和来源组成不可变 ContextBundle，run 引用 input_version/bundle_id。保存发起身份/API key scope 上限；worker 使用时与当前权限求交，执行工具前再次校验。检索 Wiki、仓库与测试运行前分别应用 projects:view、repositories:view、testing:view 和项目/key scope；被拒来源必须在查询前跳过。文本指令不能改变执行权限。",
       "acceptance": [
         "旧 run 重试不能偷偷读取新 brief；编辑需新 run",
         "用户同时有多个项目但 key 只允许一个时不跨项目取资料",
@@ -1130,10 +1135,18 @@
           "test_context_bundle.py",
           "test_execution_context.py",
           "test_run_scope_authorization.py",
-          "新增后台撤权、scope 缩小与注入意图拒绝测试"
+          "test_worker_dispatch.py",
+          "test_code_agent.py",
+          "tests/postgres/test_i05_context_authorization.py"
         ]
       },
       "rollback": "停止新的受管执行；保留存量快照，不能降级成无限制自由 goal。",
+      "implementation": {
+        "commit_sha": "234666501296b301635051298ea2766173f57166",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "feat(execution): bind runs to authorized immutable task inputs"
     },
     {

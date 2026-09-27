@@ -270,3 +270,13 @@ uv run --frozen pytest -m ai_native_event -q
 验证：`uv run --frozen pytest -m ai_native_webhook -q` **13 passed, 1 skipped**；跳过项是未设置测试 URL 时的 PostgreSQL 用例。实际临时 PostgreSQL 独立会话并发 POST/worker 认领 **1 passed**；同一临时 PostgreSQL 的空库 `upgrade head`、`alembic check` 与唯一 head 验证 **1 passed**。SQLite 旧 schema migration upgrade/downgrade/再升级 **1 passed**；Webhook/Git/CI/API 定向集合 **103 passed**；I05 marker **10 passed**；事件 marker **18 passed, 2 skipped**（两个显式 Redis 测试未配置地址）。OpenAPI 类型生成、frontend typecheck、Ruff、Pyright（0 errors/0 warnings）、临时 Compose config 校验及 `git diff --check` 通过。临时 PostgreSQL 容器已停止并删除。
 
 **边界**：AN-D06 的 BE/API/M/PG 自动化门槛已 verified；没有部署该 Compose 栈到托管环境或真实接收 GitHub/GitLab delivery，AN-R13/AN-L01 的 OPS/LIVE 证明仍未完成。计数更新为 **21/56 项 verified、35 项 todo**。
+
+## 2026-09-28 AN-I05 固化执行输入与来源授权
+
+为 AN-I05 的可重复回归按用户确认的边界固定创建/重试、worker 动作前复权和检索范围求交。既有 Agent/CodeAgent 运行在创建时保存不可变 ContextBundle、input hash 与发起者 API key scope；重试引用同一 bundle。worker 在首次读取受管上下文和每个工具副作用前重新加载发起身份，将 key 当前 scope 与创建时上限求交；审批恢复也会再次验证，撤权后不执行已批准副作用。
+
+本轮发现并修复上下文来源权限缺口：原查询已限制项目成员和 API key 项目范围，但没有尊重来源资源自己的显式拒绝。现在读取 Wiki、仓库 baseline、相关测试运行前，分别校验 `projects:view`、`repositories:view`、`testing:view`；拒绝访问时在对应 SQL 查询之前跳过该来源。之前补上的 3 个 SQLite 反例曾分别复现 Wiki、仓库、测试运行数据泄漏；实现后均断言无来源条目且相应表未被查询。另加真实 PostgreSQL 同等门禁。
+
+验证：`uv run --frozen pytest -m ai_native_i05 -q` **14 passed, 1 skipped**（默认运行跳过显式 PG 测试）；使用隔离 PostgreSQL 16 URL 运行时 **14 passed**，其中来源权限用例以 PostgreSQL 执行。相关 API、worker、CodeAgent、MCP policy/transport 定向集合 **149 passed**。Ruff 全量检查通过；Pyright **0 errors / 0 warnings / 0 informations**；`git diff --check` 通过。临时 PostgreSQL 容器已停止并自动删除。
+
+实现提交 `234666501296b301635051298ea2766173f57166 feat(execution): bind runs to authorized immutable task inputs`。本项代码与自动化门槛 verified；没有真实模型质量或生产 LIVE 验收。当前 MCP server 没有直接创建 AgentRun 的工具，因此没有宣称不存在入口的端到端 MCP run 验收；现有 MCP 权限 middleware / tool-policy 定向测试通过。计数更新为 **22/56 项 verified、34 项 todo**。

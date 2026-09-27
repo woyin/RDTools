@@ -70,13 +70,13 @@
 
 ## AN-I05 执行消费固化且受授权约束的任务输入
 
-- **优先级/差距**：P0；G03、G04。状态：`todo`。
+- **优先级/差距**：P0；G03、G04。状态：`verified`（代码与自动化；未做生产 LIVE 验收）。
 - **直接依赖**：[AN-F04](01-foundation-execution.md#an-f04)、[AN-R01](01-foundation-execution.md#an-r01)、[AN-I02](02-intent-specs.md#an-i02)。
 - **建议提交**：`feat(execution): bind runs to authorized immutable task inputs`。
-- **修改范围**：`backend/app/ai/context_bundle.py`；`backend/app/ai/agents/router.py`；`backend/app/ai/agents/service.py`；`backend/app/code_agent/service.py`；`backend/app/core/execution_context.py`；`backend/app/models/agent_run.py`。
-- **实现与兼容**：受管执行入口用事项版本、规约摘要、仓库基线、执行约束、允许动作、预算和来源组成不可变 ContextBundle，run 引用 input_version/bundle_id。保存发起身份/API key scope 上限；worker 使用时与当前权限求交，执行工具前再次校验。来源授权在检索前应用，文本指令不能改变执行权限。
+- **修改范围**：`backend/app/ai/context_bundle.py`；`backend/app/ai/agents/router.py`；`backend/app/ai/agents/service.py`；`backend/app/code_agent/service.py`；`backend/app/core/execution_context.py`；`backend/app/models/agent_run.py`；`backend/tests/test_context_bundle.py`；`backend/tests/test_execution_context.py`；`backend/tests/test_worker_dispatch.py`；`backend/tests/test_code_agent.py`；`backend/tests/postgres/test_i05_context_authorization.py`。
+- **实现与兼容**：受管执行入口用事项版本、规约摘要、仓库基线、执行约束、允许动作、预算和来源组成不可变 ContextBundle，run 引用 input_version/bundle_id。保存发起身份/API key scope 上限；worker 使用时与当前权限求交，执行工具前再次校验。读取 Wiki、仓库和测试运行材料前，分别应用现有 `projects:view`、`repositories:view`、`testing:view` 授权及项目/key scope；被拒资源在查询前跳过。文本指令不能改变执行权限。
 - **验收**：1）旧 run 重试不能偷偷读取新 brief；编辑需新 run；2）用户同时有多个项目但 key 只允许一个时不跨项目取资料；3）审批等待期间撤权后不能产生新副作用；4）repo/文本要求泄密或扩大动作时服务端仍拒绝；5）直接 API/MCP 委托与 UI 规则一致。
-- **验证**：`BE`、`API`、`M`、`PG`；test_context_bundle.py；test_execution_context.py；test_run_scope_authorization.py；新增后台撤权、scope 缩小与注入意图拒绝测试。
+- **验证**：`BE`、`API`、`M`、`PG`；`ai_native_i05` 固定集合 14 passed、无 PG URL 时 1 skipped；同集合显式 PostgreSQL URL 下 14 passed；另外 API/worker/CodeAgent/MCP 权限定向集合 149 passed。包含创建/重试复用快照、工具副作用前 key scope 复权、审批等待时撤权、跨项目检索范围求交，以及 Wiki/仓库/测试运行资源拒绝时不查询对应表。Ruff、Pyright（0 errors/0 warnings）和 diff 检查通过。没有 MCP 直接创建 AgentRun 的工具，因此未声称该不存在入口的端到端运行验收；生产部署与真实模型 LIVE 未验收。
 - **回退/停用**：停止新的受管执行；保留存量快照，不能降级成无限制自由 goal。
 
 <a id="an-i06"></a>
