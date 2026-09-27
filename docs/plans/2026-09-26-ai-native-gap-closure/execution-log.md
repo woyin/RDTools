@@ -143,4 +143,4 @@ AN-R05 已加入操作键、输入摘要、job/attempt 关联、创建副作用�
 
 最终验证：PostgreSQL 全套 80 passed（110.69 秒），包含审批过期恢复、动作篡改、租约竞态和跨 attempt 回执；SQLite 定向恢复/重试/checkpoint/worker 42 passed（7.74 秒），后续输入校验补丁对应定向 33 passed（5.55 秒）；迁移历史测试 3 passed（11.10 秒）。后端全量 2624 passed、80 skipped、1 warning（234.17 秒）；80 项 PG 测试以显式 URL 独立执行，未把 skip 视为通过。全量后追加的普通 pending 任务输入指纹检查、人工重试原输入检查和类型收窄已由最终定向与完整 PG 覆盖。警告来自既有 aiosqlite 测试连接线程在 event loop 关闭后回调，未归因于本项，也未宣称已修复。Pyright 0 errors / 0 warnings、Ruff、编译及空库升级 + Alembic check 通过，唯一 head 为 e8d6179f2a43。R06 是代码与自动测试 verified，非 LIVE 验收。
 
-累计 11/56 verified、45 todo。前 9 项保存在 `5c45188` 检查点；R05 收尾和 R06 尚待本轮提交。没有 LIVE 验收。
+累计 11/56 verified、45 todo。前 9 项保存在 `5c45188` 检查点；R05 收尾和 R06 实现在 `b0f6869`，本条 SHA 回填另以文档提交保存。没有 LIVE 验收。

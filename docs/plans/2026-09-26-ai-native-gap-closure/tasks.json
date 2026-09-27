@@ -402,9 +402,9 @@
       "rollback": "关闭自动重放；保留意图、结果和对账状态供人工处理。",
       "suggested_commit": "feat(execution): persist tool intents and effect receipts",
       "implementation": {
-        "commit_sha": null,
+        "commit_sha": "b0f6869",
         "evidence": "execution-log.md",
-        "state": "working_tree",
+        "state": "committed",
         "live_acceptance": false
       }
     },
@@ -462,9 +462,9 @@
       "rollback": "停止自动重试，保留人工对账入口；不清空历史 attempt。",
       "suggested_commit": "fix(execution): classify expired work before reclaiming it",
       "implementation": {
-        "commit_sha": null,
+        "commit_sha": "b0f6869",
         "evidence": "execution-log.md",
-        "state": "working_tree",
+        "state": "committed",
         "live_acceptance": false
       }
     },
