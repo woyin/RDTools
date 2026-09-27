@@ -1433,7 +1433,7 @@
       "id": "AN-D06",
       "title": "Webhook 接收与处理分离并可恢复",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G06"
       ],
@@ -1445,10 +1445,19 @@
         "backend/app/delivery/webhooks.py",
         "backend/app/models/delivery_webhook_event.py",
         "backend/app/integrations/router.py",
+        "backend/app/integrations/service.py",
+        "backend/app/integrations/schemas.py",
         "backend/app/execution/worker.py",
-        "backend/alembic/versions/（新迁移）"
+        "backend/app/core/config.py",
+        "backend/alembic/versions/20260928_0003_delivery_webhook_inbox.py",
+        "compose.yaml",
+        "frontend/src/api/generated/schema.d.ts",
+        "backend/tests/test_webhook_delivery.py",
+        "backend/tests/postgres/test_delivery_webhook_inbox.py",
+        "backend/tests/test_delivery_webhook_migration.py",
+        "backend/tests/test_webhook_deployment.py"
       ],
-      "design": "验签/匹配 integration+repo 后持久 inbox 与处理 job，同事务提交再响应；保留有保留期的脱敏原始事件/必要处理数据与哈希。状态区分 received/processing/processed/retryable/dead_letter。以唯一键处理并发去重，同 delivery_id 不同 hash 拒绝告警。",
+      "design": "验签/匹配已配置的 integration+repo 后，接收事务持久化脱敏 payload/hash；inbox 行本身承载 durable job、租约和重试状态，避免收件与 job 双写。API 只确认 durable acceptance，由独立 worker 调用既有 Git/CI/IM handler。唯一键处理并发重放，同 delivery_id 异 hash 返回 409 并发脱敏告警；正文保留 30 天后清除。",
       "acceptance": [
         "两并发相同事件一次业务效果，无 500 唯一键泄漏",
         "接收后崩溃仍可处理，处理失败可重试",
@@ -1465,10 +1474,18 @@
         "tests": [
           "test_webhook_delivery.py",
           "test_ci_integration.py",
-          "新增 inbox 并发/崩溃/重复异内容测试"
+          "test_webhook_deployment.py",
+          "tests/postgres/test_delivery_webhook_inbox.py",
+          "test_delivery_webhook_migration.py"
         ]
       },
-      "rollback": "可暂停消费者，保留 inbox；不得以 processed 标记跳过未处理事件。",
+      "rollback": "设置 RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED=false 暂停 consumer，保留 inbox；不得以 processed 标记跳过未处理事件。",
+      "implementation": {
+        "commit_sha": "a9f5700231666cca9d10dd4ad4fcb0d76a2c1931",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "feat(webhooks): persist verified deliveries before processing"
     },
     {

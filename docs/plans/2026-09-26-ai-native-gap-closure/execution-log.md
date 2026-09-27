@@ -260,3 +260,13 @@ uv run --frozen pytest -m ai_native_event -q
 按用户确认的 I05 边界，新增 `ai_native_i05` 可重复 pytest marker，固定 Agent/CodeAgent 创建与重试快照、worker 工具前重授权、审批期间撤销 key、多项目 scope 与检索范围求交。`uv run --frozen pytest -m ai_native_i05 -q` 连续两次均 **10 passed**；I05 六文件集（含目标迁移往返）为 **82 passed**。这只是边界回归证据，不把 AN-I05 标为完成；AN-I05 仍需按任务卡完成剩余验收，20/56 的任务计数不变。
 
 本轮再次执行 `uv run --frozen pytest -m ai_native_i05 -q`，结果 **10 passed, 2824 deselected**。另用 `.env` 模型对 7 个合成评测各请求一次，7 次均为上游 500/503，全部保持未评估；未把 provider fallback 计作质量通过。报告与限制见 [真实模型评测记录](../../verification/2026-09-27-ai-native-model-evaluation.md#2026-09-28-单轮复测)。该模型端点在前一日已有相同故障证据，本轮后停止重试。
+
+## 2026-09-28 AN-D06 webhook inbox and consumer
+
+代码提交 `a9f5700231666cca9d10dd4ad4fcb0d76a2c1931 feat(webhooks): persist verified deliveries before processing`。接收路径校验 URL token、已配置的 GitHub/GitLab 签名和仓库绑定，流式限制请求体 1 MiB；同一事务写入脱敏 payload、语义哈希和 `received` inbox 项后返回 `accepted`。Inbox 行同时作为持久消费 job，带 attempt、租约、重试时刻和状态，避免 inbox/job 双表的双写窗口。同 delivery ID 同内容幂等重放，异内容 409 并写脱敏冲突日志；worker 在事务中调用原有 Git/CI/IM handler，失败指数退避，第 5 次进入 dead-letter，过期租约可回收。处理完成 30 天后 worker 删除正文，继续保留哈希和状态。
+
+默认 Compose 增加独立 worker 容器，等待 API 健康（API entrypoint 已先完成迁移）后启动；它与 backend 共用数据库、Redis、AI provider 环境及 uploads 卷，不发布端口。`RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED=false` 可独立暂停 inbox 消费并保留队列，agent/scheduled worker 与 API 仍可工作。
+
+验证：`uv run --frozen pytest -m ai_native_webhook -q` **13 passed, 1 skipped**；跳过项是未设置测试 URL 时的 PostgreSQL 用例。实际临时 PostgreSQL 独立会话并发 POST/worker 认领 **1 passed**；同一临时 PostgreSQL 的空库 `upgrade head`、`alembic check` 与唯一 head 验证 **1 passed**。SQLite 旧 schema migration upgrade/downgrade/再升级 **1 passed**；Webhook/Git/CI/API 定向集合 **103 passed**；I05 marker **10 passed**；事件 marker **18 passed, 2 skipped**（两个显式 Redis 测试未配置地址）。OpenAPI 类型生成、frontend typecheck、Ruff、Pyright（0 errors/0 warnings）、临时 Compose config 校验及 `git diff --check` 通过。临时 PostgreSQL 容器已停止并删除。
+
+**边界**：AN-D06 的 BE/API/M/PG 自动化门槛已 verified；没有部署该 Compose 栈到托管环境或真实接收 GitHub/GitLab delivery，AN-R13/AN-L01 的 OPS/LIVE 证明仍未完成。计数更新为 **21/56 项 verified、35 项 todo**。

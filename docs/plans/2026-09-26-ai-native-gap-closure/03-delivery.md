@@ -1,6 +1,6 @@
 # 证据、批准与真实交付
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；所有任务均待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D06 已 verified，其余 12 项待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -89,13 +89,13 @@
 
 ## AN-D06 Webhook 接收与处理分离并可恢复
 
-- **优先级/差距**：P0；G06。状态：`todo`。
+- **优先级/差距**：P0；G06。状态：`verified`。
 - **直接依赖**：[AN-R02](01-foundation-execution.md#an-r02)、[AN-R03](01-foundation-execution.md#an-r03)。
 - **建议提交**：`feat(webhooks): persist verified deliveries before processing`。
-- **修改范围**：`backend/app/delivery/webhooks.py`；`backend/app/models/delivery_webhook_event.py`；`backend/app/integrations/router.py`；`backend/app/execution/worker.py`；`backend/alembic/versions/（新迁移）`。
-- **实现与兼容**：验签/匹配 integration+repo 后持久 inbox 与处理 job，同事务提交再响应；保留有保留期的脱敏原始事件/必要处理数据与哈希。状态区分 received/processing/processed/retryable/dead_letter。以唯一键处理并发去重，同 delivery_id 不同 hash 拒绝告警。
+- **修改范围**：`backend/app/delivery/webhooks.py`；`backend/app/models/delivery_webhook_event.py`；`backend/app/integrations/router.py`；`backend/app/integrations/service.py`；`backend/app/integrations/schemas.py`；`backend/app/execution/worker.py`；`backend/app/core/config.py`；`backend/alembic/versions/20260928_0003_delivery_webhook_inbox.py`；`compose.yaml`；`frontend/src/api/generated/schema.d.ts`；相关 BE/API/PG 回归测试。
+- **实现与兼容**：验签/匹配已配置的 integration+repo 后，接收事务写入脱敏 payload/hash；inbox 行本身承载持久消费 job、租约和重试状态，避免收件表与 job 表双写。API 只确认 durable acceptance，独立 Compose worker 再调用既有 Git/CI/IM handler。事件正文最大 1 MiB，完成后保留 30 天并由 worker 清除；哈希和状态长期保留。状态区分 received/processing/processed/retryable/dead_letter；租约过期可恢复，失败指数退避至第 5 次后 dead-letter。唯一键并发重放只创建一条记录；同 ID 异 hash 返回 409 并记录脱敏告警。停用 `RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED` 只暂停消费者，保留 inbox。
 - **验收**：1）两并发相同事件一次业务效果，无 500 唯一键泄漏；2）接收后崩溃仍可处理，处理失败可重试；3）伪签名/错仓库拒绝且不产生状态变更；4）正常接收路径在提供商时限内完成，不等待模型/CI长操作。
-- **验证**：`BE`、`API`、`M`、`PG`；test_webhook_delivery.py；test_ci_integration.py；新增 inbox 并发/崩溃/重复异内容测试。
+- **验证**：`BE`、`API`、`M`、`PG` 已通过。`ai_native_webhook` 13 passed、1 skipped；相关 webhook/Git/CI/API 集合 103 passed；临时 PostgreSQL 独立连接并发用例 1 passed，空库迁移升级与 `alembic check` 1 passed；SQLite 迁移往返、Compose 配置验证、OpenAPI 类型生成和 frontend typecheck 通过。生产部署与托管环境未验收，见 [执行记录](execution-log.md#2026-09-28-an-d06-webhook-inbox-and-consumer)；固定复跑：`cd backend && uv run --frozen pytest -m ai_native_webhook -q`。
 - **回退/停用**：设置 `RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED=false` 暂停 inbox 消费；接收与保留照常工作，不能把未处理事件标为 processed。
 
 <a id="an-d07"></a>
