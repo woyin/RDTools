@@ -10,7 +10,7 @@ export function DraftReviewPanel({ review, onDecision }: {
 }) {
   const [rejectReason, setRejectReason] = useState('');
   const selectedCount = review.items.filter((item) => item.selected).length;
-  const decided = review.conflict === 'decided' && review.decision !== null;
+  const decided = review.conflict === 'decided' && (review.decision !== null || review.rejected);
   const landedDecision = review.decision;
 
   useEffect(() => {
@@ -22,9 +22,12 @@ export function DraftReviewPanel({ review, onDecision }: {
   if (decided) {
     return (
       <div className="space-y-3" data-testid="draft-decision">
-        <div className="bg-green-50 border border-green-100 rounded-lg p-4 text-sm text-green-700">
-          已采纳 {review.decision?.adoptedCaseIds.length} 条用例
-          {review.decision?.replayed ? '（重复请求，返回原回执）' : ''}。
+        <div className={`rounded-lg border p-4 text-sm ${review.rejected
+          ? 'border-gray-200 bg-gray-50 text-gray-700'
+          : 'border-green-100 bg-green-50 text-green-700'}`}>
+          {review.rejected
+            ? '草稿已拒绝。'
+            : `已采纳 ${review.decision?.adoptedCaseIds.length} 条用例${review.decision?.replayed ? '（重复请求，返回原回执）' : ''}。`}
         </div>
       </div>
     );

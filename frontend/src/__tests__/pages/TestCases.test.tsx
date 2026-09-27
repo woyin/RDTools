@@ -124,6 +124,35 @@ describe('TestCases pending draft review (D06)', () => {
     expect(screen.getByRole('heading', { name: 'AI生成测试用例' })).toBeInTheDocument();
   });
 
+  it('shows the committed rejection receipt and disables further decisions', async () => {
+    mockedTestCases.getDraft.mockResolvedValue(response({
+      id: 'draft-rejected',
+      revision: 1,
+      test_type: 'functional',
+      accepted: null,
+      payload: { test_cases: [{ title: '待拒绝用例', item_id: 'item-rejected' }] },
+    }));
+    mockedTestCases.rejectDraft.mockResolvedValue(response({
+      id: 'draft-rejected',
+      revision: 2,
+      accepted: false,
+      feedback: '需要补充场景',
+      payload: { test_cases: [{ title: '待拒绝用例', item_id: 'item-rejected' }] },
+    }));
+
+    renderPage('?draft_id=draft-rejected');
+    await screen.findByTestId('draft-review-panel');
+    await userEvent.type(screen.getByRole('textbox', { name: '拒绝原因' }), '需要补充场景');
+    await userEvent.click(screen.getByTestId('draft-reject'));
+
+    expect(await screen.findByTestId('draft-decision')).toHaveTextContent('草稿已拒绝');
+    expect(screen.queryByTestId('draft-adopt')).not.toBeInTheDocument();
+    expect(mockedTestCases.rejectDraft).toHaveBeenCalledWith('draft-rejected', expect.objectContaining({
+      feedback: '需要补充场景',
+      expected_revision: 1,
+    }));
+  });
+
   it('does not invent pending drafts when the list request fails', async () => {
     mockedTestCases.listDrafts.mockRejectedValue(new Error('down'));
     renderPage();

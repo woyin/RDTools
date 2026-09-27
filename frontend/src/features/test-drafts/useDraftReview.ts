@@ -46,6 +46,7 @@ export interface DraftReview {
   conflict: DraftConflictState;
   /** Set after a successful adopt; carries backend case ids only. */
   decision: DraftDecisionResult | null;
+  rejected: boolean;
   load: (draftId: string) => Promise<void>;
   editItem: (index: number, field: 'title' | 'steps' | 'expected_result', value: string) => void;
   toggleItem: (index: number) => void;
@@ -70,10 +71,12 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState<DraftConflictState>('none');
   const [decision, setDecision] = useState<DraftDecisionResult | null>(null);
+  const [rejected, setRejected] = useState(false);
 
   const load = useCallback(async (targetId: string) => {
     operationIdRef.current = makeOperationId();
     setDecision(null);
+    setRejected(false);
     setError('');
     setConflict('none');
     try {
@@ -177,6 +180,7 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
         expected_revision: revision,
       });
       setConflict('decided');
+      setRejected(true);
       await onChanged();
       return true;
     } catch (err) {
@@ -207,12 +211,13 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
     setError('');
     setConflict('none');
     setDecision(null);
+    setRejected(false);
     operationIdRef.current = makeOperationId();
   }, []);
 
   return {
     draftId, revision, items, operationId: operationIdRef.current,
-    saving, adopting, rejecting, error, conflict, decision,
+    saving, adopting, rejecting, error, conflict, decision, rejected,
     load, editItem, toggleItem, save, adopt, reject, reloadAfterConflict, reset,
   };
 }
