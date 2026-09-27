@@ -171,6 +171,11 @@ async def decide_draft(
         decision=AIDecisionType.accepted.value if request.decision == "accept" else AIDecisionType.rejected.value,
         user_id=principal.user.id,
         note=request.note,
+        project_id=draft.project_id,
+        generation_batch_id=draft.id,
+        task_type=draft.kind,
+        prompt_version=draft.prompt_version,
+        generated_at=draft.created_at,
     )
     await db.flush()
     return {"replayed": False, "receipt_id": receipt.id, "created": created}

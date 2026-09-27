@@ -4,11 +4,13 @@ import uuid
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.drafts.adoption import decide_draft, ensure_same_project
 from app.ai.drafts.schemas import AIDraftCreate, AIDraftDecisionRequest
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
+from app.models.ai_decision import AIDecisionEvent
 from app.models.ai_draft_adoption import AIDraftAdoption
 from app.models.project import Project
 from app.models.user import User
@@ -133,6 +135,17 @@ async def test_idempotent_operation_returns_original_receipt(db_session, seed_us
     second = await decide_draft(db_session, principal, draft.id, request, formal_writer=writer)
     assert second["replayed"] is True
     assert second["receipt_id"] == first["receipt_id"]
+    ledger_events = list((await db_session.scalars(select(AIDecisionEvent).where(
+        AIDecisionEvent.subject_type == "ai_draft",
+        AIDecisionEvent.subject_id == draft.id,
+    ))).all())
+    assert len(ledger_events) == 1
+    event = ledger_events[0]
+    assert event.project_id == project.id
+    assert event.generation_batch_id == draft.id
+    assert event.task_type == draft.kind
+    assert event.prompt_version == draft.prompt_version
+    assert event.generated_at == draft.created_at
 
     # Same key, different content: refused.
     clash = AIDraftDecisionRequest(

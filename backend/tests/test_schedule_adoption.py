@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_schedule import AIScheduleSuggestion
+from app.models.ai_decision import AIDecisionEvent
 from app.models.draft_adoption import DraftAdoption
 from app.models.project import Project
 from app.models.sprint import Sprint, SprintItem
@@ -96,6 +97,19 @@ async def test_apply_creates_items_and_receipt(db_session):
         await db_session.execute(select(DraftAdoption))
     ).scalars().one()
     assert receipt.operation_id == "apply-1"
+    event = (
+        await db_session.execute(
+            select(AIDecisionEvent).where(
+                AIDecisionEvent.subject_type == "ai_schedule_suggestion",
+                AIDecisionEvent.subject_id == suggestion.id,
+            )
+        )
+    ).scalar_one()
+    assert event.project_id == project.id
+    assert event.generation_batch_id == suggestion.id
+    assert event.task_type == "schedule"
+    assert event.prompt_version == "unknown"
+    assert event.generated_at == suggestion.created_at
 
 
 @pytest.mark.asyncio
@@ -343,4 +357,3 @@ async def test_get_schedule_suggestion_endpoint(db_session, app_client, seed_use
         assert data["id"] == str(suggestion.id)
         assert data["project_id"] == str(seed_project.id)
         assert data["sprint_id"] == str(sprint.id)
-

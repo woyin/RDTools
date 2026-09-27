@@ -271,6 +271,11 @@ async def apply_schedule_suggestion(
         decision="accepted",
         user_id=principal.user.id,
         note=f"applied {len(created)} sprint items",
+        project_id=suggestion.project_id,
+        generation_batch_id=suggestion.id,
+        task_type="schedule",
+        prompt_version="unknown",
+        generated_at=suggestion.created_at,
     )
     suggestion.accepted = True
     await db.flush()

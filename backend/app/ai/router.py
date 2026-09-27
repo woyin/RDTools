@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.context import ai_context_manager
+from app.ai.decisions import project_decision_metrics
 from app.ai.entity_text import check_project, fetch_requirement_text, fetch_work_item_text
 from app.ai.schemas import (
     AIRequest,
@@ -115,6 +116,17 @@ async def chat(
 ):
     content = await ai_service.chat(request.messages)
     return AIResponse(content=content)
+
+
+@router.get("/decision-metrics")
+async def get_decision_metrics(
+    project_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return AI draft decision outcomes scoped to a project the caller can view."""
+    await check_project(db, current_user, project_id)
+    return await project_decision_metrics(db, project_id)
 
 
 # ---------------------------------------------------------------------------

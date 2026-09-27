@@ -660,6 +660,11 @@ class TestCaseService:
             )
             if item_ids is not None
             else None,
+            project_id=draft.project_id,
+            generation_batch_id=draft.id,
+            task_type="test_case_draft",
+            prompt_version=draft.prompt_version,
+            generated_at=draft.created_at,
         )
         await self.db.flush()
         await self.db.refresh(draft)
@@ -721,6 +726,11 @@ class TestCaseService:
             decision=AIDecisionType.rejected.value,
             user_id=principal.user.id,
             note=feedback,
+            project_id=draft.project_id,
+            generation_batch_id=draft.id,
+            task_type="test_case_draft",
+            prompt_version=draft.prompt_version,
+            generated_at=draft.created_at,
         )
         await self.db.flush()
         await self.db.refresh(draft)

@@ -631,6 +631,11 @@ async def test_full_untouched_adoption_records_accepted(db_session, app_client, 
             )
         ).scalar_one()
         assert event.decision == "accepted"
+        assert event.project_id == seed_project.id
+        assert event.generation_batch_id == uuid.UUID(draft_id)
+        assert event.task_type == "test_case_draft"
+        assert event.prompt_version == "testing.generate_test_cases"
+        assert event.generated_at is not None
 
 
 @pytest.mark.asyncio
