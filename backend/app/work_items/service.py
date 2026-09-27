@@ -149,8 +149,7 @@ async def clarify_raw_intake(
         return suggestion, False
     except Exception as exc:
         logger.warning(
-            "AI intake failed, falling back to raw text: %s",
-            exc,
+            "AI intake failed, falling back to raw text",
             extra={"error_type": type(exc).__name__},
         )
         return {

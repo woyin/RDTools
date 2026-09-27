@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.drafts.adoption import decide_draft, ensure_same_project
 from app.ai.drafts.schemas import AIDraftCreate, AIDraftDecisionRequest
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
+from app.models.ai_draft_adoption import AIDraftAdoption
 from app.models.project import Project
 from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
@@ -97,6 +98,8 @@ async def test_decide_accept_runs_formal_writer_once(db_session, seed_user, seed
 
     assert outcome["replayed"] is False
     assert len(created_refs) == 1
+    receipt = await db_session.get(AIDraftAdoption, outcome["receipt_id"])
+    assert receipt is not None and receipt.draft_id == draft.id
 
     loaded = await db_session.get(AIDraft, draft.id)
     assert loaded.status == AIDraftStatus.accepted.value

@@ -82,7 +82,7 @@ async def start_coding_run(
             operation_id=request.operation_id,
         )
     except CodeAgentError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+        raise HTTPException(exc.status_code, str(exc))
     await commit_and_publish_run_events(db)
     run = await service.get_run(run.id)
     return _to_response(run)

@@ -76,6 +76,103 @@ def test_current_revision_matches_head(pg_engine_empty):
     assert asyncio.run(read_version()) == [expected]
 
 
+def test_ai_draft_receipts_are_backfilled_from_the_legacy_table(pg_engine_empty):
+    """Preserve SQLite-era generic receipts while splitting the FK target."""
+    import asyncio
+    import uuid
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.models.ai_draft import AIDraft, AIDraftKind
+    from app.models.draft_adoption import DraftAdoption
+    from app.models.project import Project
+    from app.models.test_case_draft import TestCaseDraft
+    from app.models.user import User
+
+    url = _url_from_env()
+    prior_head = _run_alembic(["upgrade", "82912096c108"], url)
+    assert prior_head.returncode == 0, prior_head.stderr or prior_head.stdout
+    draft_id = uuid.uuid4()
+    receipt_id = uuid.uuid4()
+
+    async def seed_legacy_receipt():
+        engine = create_async_engine(url)
+        try:
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            async with sessions() as db:
+                user = User(
+                    username=f"migration-{uuid.uuid4().hex[:8]}",
+                    email=f"migration-{uuid.uuid4().hex[:8]}@example.test",
+                )
+                db.add(user)
+                await db.flush()
+                project = Project(
+                    name=f"Migration {uuid.uuid4().hex[:6]}",
+                    key=f"M{uuid.uuid4().hex[:7].upper()}",
+                    owner_id=user.id,
+                )
+                db.add(project)
+                await db.flush()
+                db.add_all([
+                    AIDraft(
+                        id=draft_id,
+                        project_id=project.id,
+                        kind=AIDraftKind.intake.value,
+                        created_by=user.id,
+                        payload={"title": "legacy generic receipt"},
+                    ),
+                    # The legacy FK points here, even though the same UUID
+                    # also belongs to the AIDraft being decided.
+                    TestCaseDraft(
+                        id=draft_id,
+                        project_id=project.id,
+                        suggested_by=user.id,
+                        test_type="functional",
+                        payload={"test_cases": []},
+                    ),
+                ])
+                # Flush both possible FK targets before the legacy receipt.
+                await db.flush()
+                db.add(
+                    DraftAdoption(
+                        id=receipt_id,
+                        draft_id=draft_id,
+                        operation_id="legacy-ai-draft-operation",
+                        request_hash="a" * 64,
+                        decision=True,
+                        decided_by=user.id,
+                        created_case_ids=["legacy-work-item-id"],
+                    )
+                )
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    asyncio.run(seed_legacy_receipt())
+    upgraded = _run_alembic(["upgrade", "head"], url)
+    assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
+
+    async def read_backfilled_receipt():
+        engine = create_async_engine(url)
+        try:
+            async with engine.connect() as conn:
+                row = await conn.execute(
+                    text("""
+                        SELECT id, request_hash, created_case_ids
+                        FROM ai_draft_adoptions WHERE draft_id = :draft_id
+                    """),
+                    {"draft_id": draft_id},
+                )
+                return row.one()
+        finally:
+            await engine.dispose()
+
+    migrated_id, request_hash, created_ids = asyncio.run(read_backfilled_receipt())
+    assert migrated_id == receipt_id
+    assert request_hash == "a" * 64
+    assert created_ids == ["legacy-work-item-id"]
+
+
 def _url_from_env() -> str:
     url = os.environ.get("RDTOOLS_TEST_POSTGRES_URL", "").strip()
     if not url:

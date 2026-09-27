@@ -21,7 +21,7 @@ from app.ai.decisions import record_decision
 from app.ai.drafts.schemas import AIDraftDecisionRequest
 from app.models.ai_decision import AIDecisionType
 from app.models.ai_draft import AIDraft, AIDraftStatus
-from app.models.draft_adoption import DraftAdoption
+from app.models.ai_draft_adoption import AIDraftAdoption
 from app.work_items.access import WorkItemPrincipal
 
 
@@ -46,9 +46,9 @@ async def _replay_receipt(
     db: AsyncSession, draft_id: uuid.UUID, operation_id: str, request_hash: str
 ) -> dict[str, Any] | None:
     result = await db.execute(
-        select(DraftAdoption).where(
-            DraftAdoption.draft_id == draft_id,
-            DraftAdoption.operation_id == operation_id,
+        select(AIDraftAdoption).where(
+            AIDraftAdoption.draft_id == draft_id,
+            AIDraftAdoption.operation_id == operation_id,
         )
     )
     receipt = result.scalar_one_or_none()
@@ -118,7 +118,17 @@ async def decide_draft(
         current = await db.get(AIDraft, draft_id)
         if current is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="草稿不存在")
+        await db.refresh(current)
         if current.status != AIDraftStatus.pending.value:
+            # The winning transaction may have committed the receipt while
+            # this CAS waited on its row lock. Re-read so a concurrent retry
+            # with the same operation_id receives the durable response.
+            if request.operation_id:
+                replay = await _replay_receipt(
+                    db, draft_id, request.operation_id, request_hash
+                )
+                if replay is not None:
+                    return replay
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="草稿已被处理，不能重复决策"
             )
@@ -130,7 +140,7 @@ async def decide_draft(
     if request.decision == "accept":
         created = await formal_writer(db, principal, draft, request)
 
-    receipt = DraftAdoption(
+    receipt = AIDraftAdoption(
         draft_id=draft_id,
         operation_id=request.operation_id,
         request_hash=request_hash,
@@ -174,4 +184,3 @@ def ensure_same_project(*subjects: uuid.UUID | None, project_id: uuid.UUID) -> N
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="引用对象不属于该项目",
             )
-

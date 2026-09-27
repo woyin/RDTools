@@ -209,6 +209,19 @@ async def test_start_run_service_error_is_400(client, repo_row, monkeypatch):
     assert "未配置的 agent" in resp.json()["detail"]
 
 
+@pytest.mark.asyncio
+async def test_start_run_preserves_precondition_conflict_status(client, repo_row, monkeypatch):
+    _install_fake_service(
+        monkeypatch,
+        start_run_exc=CodeAgentError("事项尚有未解决的必答澄清问题", status_code=409),
+    )
+    resp = await client.post(
+        f"{BASE}/runs",
+        json={"repository_id": str(repo_row.id), "prompt": "do something"},
+    )
+    assert resp.status_code == 409
+
+
 # ---------------------------------------------------------------------------
 # GET /runs
 # ---------------------------------------------------------------------------

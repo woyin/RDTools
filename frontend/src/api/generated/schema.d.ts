@@ -5912,7 +5912,11 @@ export interface paths {
         };
         /** Get Intake Preview Draft */
         get: operations["get_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__get"];
-        put?: never;
+        /**
+         * Review Intake Preview Draft
+         * @description Save a complete reviewed snapshot; draft revision guards concurrent editors.
+         */
+        put: operations["review_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6295,6 +6299,10 @@ export interface components {
              * Format: uuid
              */
             created_by: string;
+            /** Generation Mode */
+            generation_mode?: string | null;
+            /** Generation Model */
+            generation_model?: string | null;
             /**
              * Id
              * Format: uuid
@@ -6313,10 +6321,16 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /** Prompt Version */
+            prompt_version: string;
             /** Revision */
             revision: number;
+            /** Source Hash */
+            source_hash?: string | null;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Revision */
+            source_revision?: number | null;
             status: components["schemas"]["AIDraftStatus"];
             /**
              * Updated At
@@ -7501,6 +7515,20 @@ export interface components {
          * @enum {string}
          */
         CapacityKind: "human" | "agent";
+        /** ClarificationQuestion */
+        ClarificationQuestion: {
+            /** Answer */
+            answer?: string | null;
+            /** Id */
+            id: string;
+            /** Question */
+            question: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+        };
         /** ClarifyRequest */
         ClarifyRequest: {
             /** Requirement Text */
@@ -8882,20 +8910,10 @@ export interface components {
         };
         /** IntakeDraftAdoptRequest */
         IntakeDraftAdoptRequest: {
-            /** Acceptance Criteria */
-            acceptance_criteria?: string | null;
-            /** Description */
-            description?: string | null;
             /** Expected Revision */
             expected_revision: number;
             /** Operation Id */
             operation_id?: string | null;
-            /** Priority */
-            priority?: string | null;
-            /** Title */
-            title?: string | null;
-            /** Type */
-            type?: string | null;
         };
         /**
          * IntakeDraftCreate
@@ -8915,6 +8933,34 @@ export interface components {
             source_type: components["schemas"]["IntakeSourceType"];
             /** Source Url */
             source_url?: string | null;
+            /** Source Work Item Id */
+            source_work_item_id?: string | null;
+        };
+        /**
+         * IntakeDraftReviewUpdate
+         * @description Complete reviewed snapshot of an intake draft.
+         */
+        IntakeDraftReviewUpdate: {
+            /** Acceptance Criteria */
+            acceptance_criteria?: string | null;
+            /** Clarification Questions */
+            clarification_questions: components["schemas"]["ClarificationQuestion"][];
+            /** Description */
+            description?: string | null;
+            /** Edge Cases */
+            edge_cases: string[];
+            /** Executable Specs */
+            executable_specs: components["schemas"]["ExecutableSpecCreate"][];
+            /** Expected Revision */
+            expected_revision: number;
+            /** Intent Summary */
+            intent_summary: string;
+            /** Non Goals */
+            non_goals: string[];
+            /** Scope */
+            scope: string[];
+            /** Title */
+            title: string;
         };
         /** IntakeImportFailure */
         IntakeImportFailure: {
@@ -13227,6 +13273,8 @@ export interface components {
             acceptance_criteria?: string | null;
             /** Acceptance Items */
             acceptance_items?: components["schemas"]["AcceptanceItem"][] | null;
+            /** Clarification Questions */
+            clarification_questions?: components["schemas"]["ClarificationQuestion"][];
             /**
              * Completion Percentage
              * @default 0
@@ -13280,6 +13328,8 @@ export interface components {
         WorkItemResponse: {
             /** Acceptance Criteria */
             acceptance_criteria?: string | null;
+            /** Clarification Questions */
+            clarification_questions?: components["schemas"]["ClarificationQuestion"][];
             /**
              * Completion Percentage
              * @default 0
@@ -13294,6 +13344,8 @@ export interface components {
             description?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** Execution Constraints */
+            execution_constraints?: string | null;
             /**
              * Id
              * Format: uuid
@@ -13363,6 +13415,8 @@ export interface components {
             acceptance_criteria?: string | null;
             /** Acceptance Items */
             acceptance_items?: components["schemas"]["AcceptanceItem"][] | null;
+            /** Clarification Questions */
+            clarification_questions?: components["schemas"]["ClarificationQuestion"][] | null;
             /** Completion Percentage */
             completion_percentage?: number | null;
             /** Description */
@@ -27754,6 +27808,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_intake_preview_draft_api_v1_work_items_intake_drafts__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeDraftReviewUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

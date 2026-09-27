@@ -25,18 +25,53 @@ _BASE_QUESTIONS = [
 ]
 
 
+def _default_title(requirement_text: str) -> str:
+    return next(
+        (line.strip()[:200] for line in requirement_text.splitlines() if line.strip()),
+        "未整理事项",
+    )
+
+
+def _string_list(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, list):
+        return [str(item) for item in value if str(item).strip()]
+    return []
+
+
+def _string_value(value: object, fallback: str) -> str:
+    return value.strip() if isinstance(value, str) and value.strip() else fallback
+
+
 @dataclass(slots=True)
 class PODraft:
     """Structured PO review draft (never auto-applied)."""
 
+    title: str = ""
+    description: str = ""
+    work_item_type: str = "task"
+    priority: str = "medium"
+    acceptance_criteria: str | None = None
+    intent_summary: str = ""
     clarification_questions: list[str] = field(default_factory=list)
+    scope: list[str] = field(default_factory=list)
+    non_goals: list[str] = field(default_factory=list)
     executable_specs: list[dict] = field(default_factory=list)
     edge_cases: list[str] = field(default_factory=list)
     mode: str = "heuristic"  # heuristic | llm
 
     def to_dict(self) -> dict:
         return {
+            "title": self.title,
+            "description": self.description,
+            "type": self.work_item_type,
+            "priority": self.priority,
+            "acceptance_criteria": self.acceptance_criteria,
+            "intent_summary": self.intent_summary,
             "clarification_questions": self.clarification_questions,
+            "scope": self.scope,
+            "non_goals": self.non_goals,
             "executable_specs": self.executable_specs,
             "edge_cases": self.edge_cases,
             "mode": self.mode,
@@ -62,6 +97,8 @@ def heuristic_analysis(requirement_text: str) -> PODraft:
             "then_clause": "处理成功且结果符合需求描述",
             "assertion_type": "manual_observation",
             "auto_verifiable": False,
+            "verification_method": "manual",
+            "origin": "heuristic",
         },
         {
             "given_clause": "输入为空、超长或包含非法字符",
@@ -69,6 +106,8 @@ def heuristic_analysis(requirement_text: str) -> PODraft:
             "then_clause": "返回明确的校验错误而不是 500",
             "assertion_type": "manual_observation",
             "auto_verifiable": False,
+            "verification_method": "manual",
+            "origin": "heuristic",
         },
         {
             "given_clause": "调用方没有所需权限",
@@ -76,6 +115,8 @@ def heuristic_analysis(requirement_text: str) -> PODraft:
             "then_clause": "返回权限错误且不泄露数据存在性",
             "assertion_type": "manual_observation",
             "auto_verifiable": False,
+            "verification_method": "manual",
+            "origin": "heuristic",
         },
     ]
     edge_cases = [
@@ -84,7 +125,15 @@ def heuristic_analysis(requirement_text: str) -> PODraft:
         "无权限或跨项目访问",
     ]
     return PODraft(
+        title=_default_title(requirement_text),
+        description=requirement_text,
+        work_item_type="task",
+        priority="medium",
+        acceptance_criteria="",
+        intent_summary=text,
         clarification_questions=questions,
+        scope=[],
+        non_goals=[],
         executable_specs=specs,
         edge_cases=edge_cases,
         mode="heuristic",
@@ -93,7 +142,15 @@ def heuristic_analysis(requirement_text: str) -> PODraft:
 
 _LLM_PROMPT = """你是资深产品负责人。分析以下需求文本，输出 JSON（不要多余文字），
 字段：
+- title: 简短事项标题
+- description: 原始需求或整理后的描述
+- type: requirement | bug | change | task | idea | decision_follow_up | technical_debt
+- priority: critical | high | medium | low
+- acceptance_criteria: 可读的初始验收说明
 - clarification_questions: 字符串数组，针对模糊点提问
+- intent_summary: 一句话总结用户意图
+- scope: 用户明确要求的范围数组；没有依据时返回空数组
+- non_goals: 用户明确排除的范围数组；没有依据时返回空数组
 - executable_specs: 数组，每项 {{given_clause, when_clause, then_clause, assertion_type}}
   assertion_type 取值 unit_test | api_contract | regex_output | manual_observation
 - edge_cases: 字符串数组，必须覆盖的边界情况
@@ -117,12 +174,38 @@ async def analyze_requirement(
             [{"role": "user", "content": _LLM_PROMPT.format(requirement_text=requirement_text)}]
         )
         data = json.loads(_extract_json(raw))
+        item_type = str(data.get("type") or "task")
+        if item_type not in {
+            "requirement", "bug", "change", "task", "idea",
+            "decision_follow_up", "technical_debt",
+        }:
+            item_type = "task"
+        priority = str(data.get("priority") or "medium")
+        if priority not in {"critical", "high", "medium", "low"}:
+            priority = "medium"
         draft = PODraft(
-            clarification_questions=[str(q) for q in data.get("clarification_questions", [])],
-            edge_cases=[str(e) for e in data.get("edge_cases", [])],
+            title=_string_value(data.get("title"), _default_title(requirement_text)),
+            description=_string_value(data.get("description"), requirement_text),
+            work_item_type=item_type,
+            priority=priority,
+            acceptance_criteria=(
+                _string_value(data.get("acceptance_criteria"), "")
+                if isinstance(data.get("acceptance_criteria"), str)
+                else None
+            ),
+            intent_summary=_string_value(
+                data.get("intent_summary"), requirement_text.strip() or "待澄清需求"
+            ),
+            clarification_questions=_string_list(data.get("clarification_questions")),
+            scope=_string_list(data.get("scope")),
+            non_goals=_string_list(data.get("non_goals")),
+            edge_cases=_string_list(data.get("edge_cases")),
             mode="llm",
         )
-        for spec in data.get("executable_specs", []):
+        raw_specs = data.get("executable_specs")
+        for spec in raw_specs if isinstance(raw_specs, list) else []:
+            if not isinstance(spec, dict):
+                continue
             clauses = parse_gwt_text(str(spec.get("text", "")))
             draft.executable_specs.append(
                 {
@@ -130,8 +213,11 @@ async def analyze_requirement(
                     "when_clause": spec.get("when_clause") or clauses["when_clause"],
                     "then_clause": spec.get("then_clause") or clauses["then_clause"],
                     "assertion_type": spec.get("assertion_type", "manual_observation"),
-                    "auto_verifiable": spec.get("assertion_type", "manual_observation")
-                    != "manual_observation",
+                    # PO proposals remain human-reviewed until a trusted
+                    # version-bound execution receipt verifies them.
+                    "auto_verifiable": False,
+                    "verification_method": "manual",
+                    "origin": "llm",
                 }
             )
         if len(draft.executable_specs) < 3:
@@ -143,7 +229,10 @@ async def analyze_requirement(
             draft.clarification_questions.extend(fallback.clarification_questions)
         return draft
     except Exception as exc:  # noqa: BLE001 — degrade, never crash intake
-        logger.warning("PO agent LLM path failed, using heuristic: %s", exc)
+        logger.warning(
+            "PO agent LLM path failed, using heuristic",
+            extra={"error_type": type(exc).__name__},
+        )
         return heuristic_analysis(requirement_text)
 
 

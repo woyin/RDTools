@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.ai.service import get_ai_service
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
-from app.models.draft_adoption import DraftAdoption
+from app.models.ai_draft_adoption import AIDraftAdoption
 
 
 class _StubAI:
@@ -95,7 +95,7 @@ async def test_adopt_summary_with_draft_closes_draft_and_writes_receipt(db_sessi
 
     # Verify adoption receipt
     receipt_result = await db_session.execute(
-        select(DraftAdoption).where(DraftAdoption.draft_id == draft_id)
+        select(AIDraftAdoption).where(AIDraftAdoption.draft_id == draft_id)
     )
     receipt = receipt_result.scalar_one_or_none()
     assert receipt is not None

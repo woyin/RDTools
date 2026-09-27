@@ -162,6 +162,7 @@ class AgentService:
         work_item_id: uuid.UUID | None = None,
         repository_id: uuid.UUID | None = None,
     ) -> AgentRun:
+        await self._ensure_work_item_ready(work_item_id)
         run = AgentRun(
             project_id=project_id,
             user_id=user.id,
@@ -281,6 +282,7 @@ class AgentService:
         from app.models.execution_job import ExecutionJob, ExecutionJobAction
 
         dispatch_enabled = get_settings().execution.job_dispatch
+        await self._ensure_work_item_ready(work_item_id)
         requires_durable = execution_mode == "durable" or operation_id is not None
         has_delivery_reference = work_item_id is not None or repository_id is not None
         if project_id is None and (requires_durable or (dispatch_enabled and has_delivery_reference)):
@@ -414,6 +416,25 @@ class AgentService:
             if _LIVE_AGENT_RUNS.get(run_id) is completed else None
         )
         return run
+
+    async def _ensure_work_item_ready(
+        self, work_item_id: uuid.UUID | None
+    ) -> None:
+        from app.work_items.execution_readiness import (
+            get_unresolved_required_clarifications,
+        )
+
+        questions = await get_unresolved_required_clarifications(
+            self.db, work_item_id
+        )
+        if questions:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "unresolved_clarifications",
+                    "message": "事项仍有未解决的必答澄清问题",
+                },
+            )
 
     async def cancel_run(self, run_id: uuid.UUID, user: User) -> AgentRun:
         """Request cancellation and report process completion separately."""

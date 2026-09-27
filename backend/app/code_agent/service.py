@@ -63,6 +63,10 @@ _LIVE_RUNS: dict[uuid.UUID, "_LiveRun"] = {}
 class CodeAgentError(Exception):
     """Configuration / precondition error raised before a run starts."""
 
+    def __init__(self, message: str, *, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class CodeAgentService:
     # Override this to inject a test session factory; ``None`` uses the global.
@@ -116,6 +120,7 @@ class CodeAgentService:
         work_item_id: uuid.UUID | None = None,
         operation_id: uuid.UUID | None = None,
     ) -> CodingAgentRun:
+        await self._ensure_work_item_ready(work_item_id)
         agent_cfg = self._resolve_agent(agent_name)
         repo = await self.db.get(Repository, repository_id)
         if repo is None:
@@ -253,6 +258,7 @@ class CodeAgentService:
         tool awaits the coding result within the tool call. The run intent
         is committed first; execution then proceeds in its own session.
         """
+        await self._ensure_work_item_ready(work_item_id)
         agent_cfg = self._resolve_agent(agent_name)
         if not agent_cfg.enabled:
             raise CodeAgentError(f"coding agent '{agent_cfg.name}' 已被禁用")
@@ -358,6 +364,22 @@ class CodeAgentService:
             except Exception:  # noqa: BLE001  # row removed mid-flight
                 pass
         return run
+
+    async def _ensure_work_item_ready(
+        self, work_item_id: uuid.UUID | None
+    ) -> None:
+        from app.work_items.execution_readiness import (
+            get_unresolved_required_clarifications,
+        )
+
+        questions = await get_unresolved_required_clarifications(
+            self.db, work_item_id
+        )
+        if questions:
+            raise CodeAgentError(
+                "事项尚有未解决的必答澄清问题",
+                status_code=409,
+            )
 
     async def cancel_run(self, run_id: uuid.UUID, user: User) -> CodingAgentRun:
         run = await self.db.get(CodingAgentRun, run_id)

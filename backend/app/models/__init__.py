@@ -122,6 +122,7 @@ from app.models.team import (
 )
 from app.models.test_case import TestCase, TestCasePriority, TestCaseStatus, TestCaseType
 from app.models.ai_draft import AIDraft
+from app.models.ai_draft_adoption import AIDraftAdoption
 from app.models.learned_constraint import (
     ConstraintCategory as ConstraintCategory,
     ConstraintStatus as ConstraintStatus,
@@ -288,6 +289,7 @@ __all__ = [
     "TeamStatus",
     "TestCase",
     "AIDraft",
+    "AIDraftAdoption",
     "DeliveryArtifact",
     "DraftAdoption",
     "ExecutionAttempt",

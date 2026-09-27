@@ -28,6 +28,7 @@ from app.models.coding_agent_run import CodingAgentRun, CodingAgentRunStatus
 from app.models.project import Project
 from app.models.repository import Repository
 from app.models.user import User
+from app.models.work_item import WorkItem
 from app.models.execution_job import ExecutionJob
 from app.models.execution_job import ExecutionAttempt
 from sqlalchemy import select
@@ -61,6 +62,35 @@ def _mock_cfg(mode: str = "ok") -> ACPAgentConfig:
         env=env,
         enabled=True,
     )
+
+
+@pytest.mark.asyncio
+async def test_coding_run_rejects_work_item_with_unresolved_required_clarifications(
+    db, user, local_repo
+):
+    item = WorkItem(
+        project_id=local_repo.project_id,
+        reporter_id=user.id,
+        title="Blocked work item",
+        clarification_questions=[{
+            "id": "question-1",
+            "question": "Which user role should have access?",
+            "answer": None,
+            "required": True,
+        }],
+    )
+    db.add(item)
+    await db.flush()
+
+    with pytest.raises(CodeAgentError, match="尚有未解决的必答澄清问题") as caught:
+        await CodeAgentService(db).start_run(
+            user=user,
+            repository_id=local_repo.id,
+            prompt="implement this",
+            work_item_id=item.id,
+        )
+
+    assert caught.value.status_code == 409
 
 
 @pytest_asyncio.fixture

@@ -21,7 +21,11 @@ from app.work_items.access import (
     visible_work_items_query,
 )
 from app.work_items import commands
-from app.ai.drafts.schemas import AIDraftDecisionRequest, AIDraftResponse
+from app.ai.drafts.schemas import (
+    AIDraftDecisionRequest,
+    AIDraftResponse,
+    IntakeDraftReviewUpdate,
+)
 from app.work_items.schemas import (
     IntakeDraftAdoptRequest,
     IntakeDraftCreate,
@@ -39,12 +43,17 @@ from app.work_items.schemas import (
     WorkItemStatusUpdate,
     WorkItemUpdate,
 )
-from app.work_items.intake_draft import adopt_intake_draft, create_intake_draft
+from app.work_items.intake_draft import (
+    adopt_intake_draft,
+    create_intake_draft,
+    update_intake_draft,
+)
 from app.work_items.service import clarify_raw_intake
 from app.work_items.specs import (
     ExecutableSpecSetResponse,
     ExecutableSpecSetReplaceRequest,
     ManualSpecVerificationRequest,
+    list_specs_for_work_item,
 )
 from app.work_items.spec_commands import (
     SpecMutationConflict,
@@ -172,20 +181,64 @@ async def create_intake_preview_draft(
             db, current_user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
-    suggestion, _degraded = await clarify_raw_intake(ai_service, data.raw_text)
-    if isinstance(suggestion, str):
-        suggestion = {"description": suggestion, "degraded": True}
+    principal = WorkItemPrincipal.from_request(current_user)
+    source_work_item = None
+    if data.source_work_item_id is not None:
+        source_work_item = await get_visible_work_item(
+            db, principal, data.source_work_item_id, PermissionAction.view
+        )
+        if source_work_item.project_id != data.project_id:
+            raise HTTPException(status_code=422, detail="来源事项与草稿项目不一致")
+
+    from app.ai.agents.po_agent import analyze_requirement
+
     provider = getattr(ai_service, "provider", None)
+    po = (await analyze_requirement(data.raw_text, provider=provider)).to_dict()
+    suggestion = {
+        "title": po.get("title"),
+        "description": po.get("description"),
+        "type": po.get("type"),
+        "priority": po.get("priority"),
+        "acceptance_criteria": po.get("acceptance_criteria"),
+    }
+    po["executable_specs"] = [
+        {
+            **rule,
+            "rule_id": str(rule.get("rule_id") or uuid.uuid4()),
+            "verification_method": "manual",
+            "auto_verifiable": False,
+        }
+        for rule in po.get("executable_specs", [])
+    ]
+    po["degraded"] = po.get("mode") == "heuristic"
+    if source_work_item is not None:
+        po["source_rules"] = [
+            {
+                "rule_id": str(rule.rule_id),
+                "rule_version": rule.rule_version,
+                "content_hash": rule.content_hash,
+                "given_clause": rule.given_clause,
+                "when_clause": rule.when_clause,
+                "then_clause": rule.then_clause,
+                "assertion_type": rule.assertion_type,
+                "assertion_payload": rule.assertion_payload,
+                "verification_method": rule.verification_method,
+                "status": rule.status,
+            }
+            for rule in await list_specs_for_work_item(db, source_work_item.id)
+        ]
     draft = await create_intake_draft(
         db,
-        WorkItemPrincipal.from_request(current_user),
+        principal,
         project_id=data.project_id,
         raw_text=data.raw_text,
         source_type=data.source_type.value,
         source_url=data.source_url,
         source_reference=data.source_reference,
         suggestion=suggestion,
-        ai_generation_mode=type(provider).__name__ if provider else None,
+        po_draft=po,
+        source_work_item=source_work_item,
+        ai_generation_mode=po.get("mode", "heuristic"),
         ai_generation_model=getattr(provider, "model", None),
     )
     return AIDraftResponse.model_validate(draft)
@@ -222,6 +275,22 @@ async def get_intake_preview_draft(
     return await _get_draft(db, WorkItemPrincipal.from_request(current_user), draft_id)
 
 
+@router.put("/intake/drafts/{draft_id}", response_model=AIDraftResponse)
+async def review_intake_preview_draft(
+    draft_id: uuid.UUID,
+    data: IntakeDraftReviewUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Save a complete reviewed snapshot; draft revision guards concurrent editors."""
+    return await update_intake_draft(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        draft_id,
+        data,
+    )
+
+
 @router.post("/intake/drafts/{draft_id}/adopt", response_model=WorkItemResponse)
 async def adopt_intake_preview_draft(
     draft_id: uuid.UUID,
@@ -232,11 +301,6 @@ async def adopt_intake_preview_draft(
     """采纳已审阅的 Intake 草稿：直接使用已审阅版本创建正式事项。"""
     from fastapi import HTTPException as _HTTPException
 
-    overrides = {
-        key: value
-        for key in ("title", "description", "type", "priority", "acceptance_criteria")
-        if (value := getattr(data, key, None)) is not None
-    }
     try:
         work_item = await adopt_intake_draft(
             db,
@@ -247,13 +311,13 @@ async def adopt_intake_preview_draft(
                 expected_revision=data.expected_revision,
                 operation_id=data.operation_id,
             ),
-            overrides=overrides,
         )
     except _HTTPException:
         raise
     refreshed = await db.get(WorkItem, uuid.UUID(work_item["work_item_id"]))
     if refreshed is None:
         raise _HTTPException(status_code=500, detail="事项创建失败")
+    await db.refresh(refreshed)
     return refreshed
 
 

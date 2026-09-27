@@ -379,7 +379,7 @@ async def test_adopt_persistent_sdlc_draft_success(db_session, app_client, seed_
 
     # Verify DB state
     from app.models.ai_draft import AIDraft, AIDraftStatus
-    from app.models.draft_adoption import DraftAdoption
+    from app.models.ai_draft_adoption import AIDraftAdoption
 
     draft_row = await db_session.get(AIDraft, draft_id)
     assert draft_row is not None
@@ -387,7 +387,7 @@ async def test_adopt_persistent_sdlc_draft_success(db_session, app_client, seed_
     assert draft_row.revision == 2
 
     receipt_result = await db_session.execute(
-        select(DraftAdoption).where(DraftAdoption.draft_id == draft_id)
+        select(AIDraftAdoption).where(AIDraftAdoption.draft_id == draft_id)
     )
     receipt = receipt_result.scalar_one_or_none()
     assert receipt is not None
@@ -552,5 +552,4 @@ async def test_adopt_persistent_sdlc_draft_rejects_stale_revision(app_client, se
             },
         )
         assert adopt_res.status_code == 409
-
 

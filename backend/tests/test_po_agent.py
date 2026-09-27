@@ -13,6 +13,9 @@ def test_heuristic_yields_at_least_three_specs_and_questions():
     assert all(s["then_clause"] for s in draft.executable_specs)
     assert draft.clarification_questions  # boundary questions present
     assert draft.mode == "heuristic"
+    assert all(s["origin"] == "heuristic" for s in draft.executable_specs)
+    assert draft.intent_summary == "支持按标签批量导出 CSV"
+    assert draft.scope == [] and draft.non_goals == []
     assert draft.edge_cases
 
 
@@ -40,6 +43,9 @@ async def test_llm_path_parses_provider_output():
         async def chat_completion(self, messages, **kwargs):
             return json.dumps(
                 {
+                    "intent_summary": "按标签导出匹配事项",
+                    "scope": ["导出所有匹配事项"],
+                    "non_goals": ["不发送邮件"],
                     "clarification_questions": ["支持哪些标签语法？"],
                     "executable_specs": [
                         {
@@ -61,7 +67,12 @@ async def test_llm_path_parses_provider_output():
     assert draft.mode == "llm"
     assert len(draft.executable_specs) >= 3
     assert draft.executable_specs[0]["assertion_type"] == "api_contract"
-    assert draft.executable_specs[0]["auto_verifiable"] is True
+    assert draft.executable_specs[0]["auto_verifiable"] is False
+    assert draft.executable_specs[0]["verification_method"] == "manual"
+    assert draft.executable_specs[0]["origin"] == "llm"
+    assert draft.intent_summary == "按标签导出匹配事项"
+    assert draft.scope == ["导出所有匹配事项"]
+    assert draft.non_goals == ["不发送邮件"]
     # free-text GWT entry parsed into clauses
     assert draft.executable_specs[1]["then_clause"].startswith("返回空文件")
     # bare then-clause still valid

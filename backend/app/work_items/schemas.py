@@ -31,6 +31,13 @@ class AcceptanceItem(BaseModel):
     text: str = Field(min_length=1)
 
 
+class ClarificationQuestion(BaseModel):
+    id: str = Field(min_length=1, max_length=100)
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str | None = Field(default=None, max_length=4000)
+    required: bool = True
+
+
 class WorkItemCreate(BaseModel):
     title: str
     description: str | None = None
@@ -53,6 +60,7 @@ class WorkItemCreate(BaseModel):
     completion_percentage: float = 0.0
     # R05: executable task brief (all optional; ideas may omit everything).
     execution_constraints: str | None = None
+    clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     target_repository_id: uuid.UUID | None = None
     acceptance_items: list[AcceptanceItem] | None = None
 
@@ -78,6 +86,7 @@ class WorkItemUpdate(BaseModel):
     remaining_estimate: float | None = None
     completion_percentage: float | None = None
     execution_constraints: str | None = None
+    clarification_questions: list[ClarificationQuestion] | None = None
     target_repository_id: uuid.UUID | None = None
     acceptance_items: list[AcceptanceItem] | None = None
     # Optional during the public API compatibility window; RDTools clients
@@ -105,6 +114,8 @@ class WorkItemResponse(BaseModel):
     owner_id: uuid.UUID | None = None
     reporter_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
+    execution_constraints: str | None = None
+    clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     risk: str | None = None
     tags: str | None = None
     due_date: date | None = None
@@ -219,14 +230,11 @@ class IntakeDraftCreate(BaseModel):
     source_type: IntakeSourceType = IntakeSourceType.pasted_text
     source_url: str | None = None
     source_reference: str | None = None
+    source_work_item_id: uuid.UUID | None = None
 
 
 class IntakeDraftAdoptRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
     expected_revision: int = Field(ge=1)
     operation_id: str | None = Field(default=None, max_length=100)
-    # Reviewed field edits: the reviewed version wins over the suggestion.
-    title: str | None = Field(default=None, min_length=1)
-    description: str | None = None
-    type: str | None = None
-    priority: str | None = None
-    acceptance_criteria: str | None = None

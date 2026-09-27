@@ -110,6 +110,10 @@ class WorkItem(BaseModelMixin, Base):
     # Structured acceptance checklist: [{"id": "...", "text": "..."}].
     # Empty/NULL = idea-stage item without executable acceptance yet.
     acceptance_items: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # PO clarification Q&A. Required unanswered entries block agent delegation.
+    clarification_questions: Mapped[list] = mapped_column(
+        JSON, default=list, nullable=False
+    )
 
     portfolio: Mapped["Portfolio | None"] = relationship(back_populates="work_items", lazy="selectin")
     team: Mapped["Team | None"] = relationship(lazy="selectin")
