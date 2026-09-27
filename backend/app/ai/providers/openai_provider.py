@@ -3,6 +3,7 @@
 import time
 from collections.abc import AsyncGenerator
 from typing import Literal, cast
+from uuid import uuid4
 
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
@@ -74,6 +75,7 @@ class OpenAIProvider(AIProvider):
         response,
         *,
         model: str,
+        call_id: str,
         status: Literal["success", "error", "incomplete"],
         started_at: float,
         request_id: str | None = None,
@@ -90,6 +92,7 @@ class OpenAIProvider(AIProvider):
         await notify_usage_observer(
             self.usage_observer,
             AIUsageObservation(
+                call_id=call_id,
                 provider="openai",
                 model=model,
                 prompt_tokens=prompt,
@@ -106,6 +109,7 @@ class OpenAIProvider(AIProvider):
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
         typed_messages = cast(list[ChatCompletionMessageParam], messages)
         t0 = time.perf_counter()
+        call_id = uuid4().hex
         model = kwargs.get("model", self.model)
         response = None
         success = False
@@ -145,6 +149,7 @@ class OpenAIProvider(AIProvider):
             await self._observe_usage(
                 response,
                 model=model,
+                call_id=call_id,
                 status="success" if success else ("error" if failed else "incomplete"),
                 started_at=t0,
             )
@@ -158,6 +163,7 @@ class OpenAIProvider(AIProvider):
     ) -> AsyncGenerator[str, None]:
         typed_messages = cast(list[ChatCompletionMessageParam], messages)
         t0 = time.perf_counter()
+        call_id = uuid4().hex
         model = kwargs.get("model", self.model)
         usage = None
         request_id = None
@@ -204,6 +210,7 @@ class OpenAIProvider(AIProvider):
                 await self._observe_usage(
                     usage,
                     model=model,
+                    call_id=call_id,
                     status="success" if completed else ("error" if failed else "incomplete"),
                     started_at=t0,
                     request_id=request_id,

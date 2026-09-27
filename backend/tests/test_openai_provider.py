@@ -152,6 +152,26 @@ class TestOpenAIProvider:
         assert observations[0].cached_tokens is None
 
     @pytest.mark.asyncio
+    async def test_retry_attempts_receive_distinct_call_ids(self, provider):
+        observations = []
+        provider.usage_observer = observations.append
+        response = SimpleNamespace(
+            model_extra={},
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+            usage=None,
+            id="chatcmpl-replayed",
+        )
+        provider.client.chat.completions.create = AsyncMock(return_value=response)
+
+        for _ in range(2):
+            await provider.chat_completion([{"role": "user", "content": "hi"}])
+
+        assert len(observations) == 2
+        assert observations[0].call_id
+        assert observations[1].call_id
+        assert observations[0].call_id != observations[1].call_id
+
+    @pytest.mark.asyncio
     async def test_async_usage_observer_failure_does_not_change_completion(self, provider):
         async def broken_observer(_observation):
             raise RuntimeError("accounting store unavailable")

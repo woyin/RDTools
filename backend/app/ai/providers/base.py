@@ -16,6 +16,7 @@ class AIUsageObservation:
     keeps missing measurements distinct from a real zero-token measurement.
     """
 
+    call_id: str
     provider: str
     model: str
     prompt_tokens: int | None
@@ -25,6 +26,7 @@ class AIUsageObservation:
     status: Literal["success", "error", "incomplete"]
     latency_ms: int
     request_id: str | None = None
+    provider_details: tuple[tuple[str, int], ...] = ()
 
 
 AIUsageObserver = Callable[
