@@ -290,6 +290,7 @@ export const intakeDraftsApi = {
   create: (data: Data) => api.post('/work-items/intake/drafts', data),
   list: (params: Params = {}) => api.get('/work-items/intake/drafts', { params }),
   get: (draftId: Id) => api.get(`/work-items/intake/drafts/${draftId}`),
+  review: (draftId: Id, data: Data) => api.put(`/work-items/intake/drafts/${draftId}`, data),
   adopt: (draftId: Id, data?: Data) => api.post(`/work-items/intake/drafts/${draftId}/adopt`, data ?? {}),
 };
 

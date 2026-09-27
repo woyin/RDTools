@@ -8957,10 +8957,12 @@ export interface components {
             intent_summary: string;
             /** Non Goals */
             non_goals: string[];
+            priority?: components["schemas"]["WorkItemPriority"] | null;
             /** Scope */
             scope: string[];
             /** Title */
             title: string;
+            type?: components["schemas"]["WorkItemType"] | null;
         };
         /** IntakeImportFailure */
         IntakeImportFailure: {

@@ -27,6 +27,7 @@ import api, {
   projectsApi,
   authApi,
   workItemsApi,
+  intakeDraftsApi,
   wikiApi,
 } from '../../api/client';
 
@@ -107,6 +108,14 @@ describe('api client', () => {
     expect(mockInstance.patch).toHaveBeenCalledWith(
       '/work-items/wi-1/status',
       { status: 'in_progress', expected_revision: 3 },
+    );
+  });
+
+  it('persists reviewed PO draft versions with a revision-guarded PUT', () => {
+    intakeDraftsApi.review('draft-1', { expected_revision: 3, title: 'Reviewed title' });
+    expect(mockInstance.put).toHaveBeenCalledWith(
+      '/work-items/intake/drafts/draft-1',
+      { expected_revision: 3, title: 'Reviewed title' },
     );
   });
 

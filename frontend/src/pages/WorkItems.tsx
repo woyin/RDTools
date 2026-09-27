@@ -3,20 +3,10 @@ import { Bot, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, Send, 
 import { Link, useSearchParams } from 'react-router-dom';
 import { intakeDraftsApi, workItemsApi } from '../api/client';
 
-type IntakeDraftSummary = {
-  id: string;
-  status: string;
-  payload?: {
-    title?: string;
-    description?: string;
-    raw_text?: string;
-    type?: string;
-    priority?: string;
-  };
-};
 import EmptyState from '../components/EmptyState';
 import { useWorkItemBrief } from '../features/work-item-brief/useWorkItemBrief';
 import { BriefEditor } from '../features/work-item-brief/BriefEditor';
+import { IntakeDraftReview, type IntakeDraft, type ReviewSnapshot } from '../features/work-item-brief/IntakeDraftReview';
 
 type WorkItem = {
   id: string;
@@ -27,17 +17,13 @@ type WorkItem = {
   priority: string;
   acceptance_criteria?: string;
   revision?: number;
+  clarification_questions?: Array<{ id: string; question: string; answer: string | null; required: boolean }>;
+  execution_constraints?: string | null;
+  target_repository_id?: string | null;
+  acceptance_items?: Array<{ id?: string | null; text?: string }>;
 };
 
-type AiSuggestion = {
-  title?: string;
-  description?: string;
-  type?: string;
-  priority?: string;
-  acceptance_criteria?: string;
-};
-
-type IntakePreview = { degraded?: boolean; ai_suggestion?: AiSuggestion };
+type IntakeDraftSummary = Pick<IntakeDraft, 'id' | 'revision' | 'status' | 'payload'>;
 
 const statuses: [string, string][] = [
   ['needs_triage', '待整理'],
@@ -73,13 +59,10 @@ export default function WorkItems() {
   const [loadError, setLoadError] = useState(false);
   const [statusError, setStatusError] = useState(false);
   const [view, setView] = useState('board');
-  const [preview, setPreview] = useState<IntakePreview | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(true);
   const [intakeError, setIntakeError] = useState('');
   const [pendingDrafts, setPendingDrafts] = useState<IntakeDraftSummary[]>([]);
-  const [_selectedDraft, setSelectedDraft] = useState<{
-    id: string; revision: number; reviewed: Record<string, string | undefined>;
-  } | null>(null);
+  const [activeDraft, setActiveDraft] = useState<IntakeDraft | null>(null);
   const autoCollapsed = useRef(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -167,87 +150,75 @@ export default function WorkItems() {
   const handleIntake = async (event: FormEvent) => {
     event.preventDefault();
     if (!rawText.trim()) return;
-    setLoading(true);
-    try {
-      const res = await workItemsApi.previewIntake({
-        raw_text: rawText,
-        source_type: 'pasted_text',
-        source_reference: '手动粘贴',
-      });
-      setPreview(res.data);
-    } catch {
-      setPreview({
-        degraded: true,
-        ai_suggestion: {
-          title: rawText.trim().split('\n')[0].slice(0, 120),
-          description: rawText,
-          type: 'task',
-          priority: 'medium',
-        },
-      });
-    } finally {
-      setLoading(false);
+    const projectId = localStorage.getItem('selectedProjectId') || '';
+    if (!projectId) {
+      setIntakeError('请先选择项目，再保存需求草稿');
+      return;
     }
-  };
-
-  // D10: the preview PERSISTS as an adoptable draft first, so the reviewed
-  // version survives refreshes; adoption creates the item without another
-  // model call.
-  const confirmIntake = async (reviewed?: {
-    title?: string;
-    description?: string;
-    type?: string;
-    priority?: string;
-    acceptance_criteria?: string;
-  }) => {
-    if (!rawText.trim()) return;
     setLoading(true);
+    setIntakeError('');
     try {
-      const projectId = localStorage.getItem('selectedProjectId') || '';
-      const draftRes = await intakeDraftsApi.create({
+      const response = await intakeDraftsApi.create({
         project_id: projectId,
-        raw_text: rawText,
+        raw_text: rawText.trim(),
         source_type: 'pasted_text',
         source_reference: '手动粘贴',
       });
-      const draft = draftRes.data;
-      setPendingDrafts((current) => [draft, ...current]);
-      setSelectedDraft({ id: draft.id, revision: draft.revision, reviewed: {
-        title: reviewed?.title ?? draft.payload?.title ?? '',
-        description: reviewed?.description ?? draft.payload?.description ?? '',
-        type: reviewed?.type ?? draft.payload?.type ?? 'task',
-        priority: reviewed?.priority ?? draft.payload?.priority ?? 'medium',
-        acceptance_criteria:
-          reviewed?.acceptance_criteria ?? draft.payload?.acceptance_criteria ?? '',
-      } });
-      await adoptDraft(draft);
+      const draft = response.data as IntakeDraft;
+      setActiveDraft(draft);
+      setPendingDrafts((current) => [draft, ...current.filter((item) => item.id !== draft.id)]);
+      setRawText('');
     } catch {
-      setIntakeError('整理结果保存失败，原文已保留，请重试');
+      setIntakeError('PO 草稿生成失败，原始输入仍保留，请重试');
     } finally {
       setLoading(false);
     }
   };
 
-  const adoptDraft = async (draft: { id: string; revision: number }, reviewed?: Record<string, string | undefined>) => {
+  const resumeDraft = async (draftId: string) => {
     setLoading(true);
+    setIntakeError('');
     try {
-      const res = await intakeDraftsApi.adopt(draft.id, {
-        expected_revision: draft.revision,
-        operation_id: `ui-${draft.id}-${Date.now()}`,
-        ...(reviewed?.title ? { title: reviewed.title } : {}),
-      });
-      const created = res.data;
-      setItems((current) => current.some((i) => i.id === created.id) ? current : [created, ...current]);
-      setSelected(created);
-      setRawText('');
-      setPreview(null);
-      setSelectedDraft(null);
-      setIntakeError('');
+      const response = await intakeDraftsApi.get(draftId);
+      setActiveDraft(response.data as IntakeDraft);
     } catch {
-      setIntakeError('采纳失败，草稿仍保留在待处理列表');
+      setIntakeError('无法读取草稿，列表内容未更改，请重试');
     } finally {
       setLoading(false);
     }
+  };
+
+  const saveDraftReview = async (snapshot: ReviewSnapshot): Promise<IntakeDraft> => {
+    if (!activeDraft) throw new Error('no active draft');
+    const response = await intakeDraftsApi.review(activeDraft.id, snapshot);
+    const updated = response.data as IntakeDraft;
+    setActiveDraft(updated);
+    setPendingDrafts((current) => current.map((draft) => draft.id === updated.id ? updated : draft));
+    setIntakeError('');
+    return updated;
+  };
+
+  const rebaseDraftReview = async (): Promise<IntakeDraft> => {
+    if (!activeDraft) throw new Error('no active draft');
+    const response = await intakeDraftsApi.get(activeDraft.id);
+    const latest = response.data as IntakeDraft;
+    setActiveDraft(latest);
+    setPendingDrafts((current) => current.map((draft) => draft.id === latest.id ? latest : draft));
+    return latest;
+  };
+
+  const adoptReviewedDraft = async (expectedRevision: number): Promise<void> => {
+    if (!activeDraft) throw new Error('no active draft');
+    const response = await intakeDraftsApi.adopt(activeDraft.id, {
+      expected_revision: expectedRevision,
+      operation_id: `ui-${activeDraft.id}-${Date.now()}`,
+    });
+    const created = response.data as WorkItem;
+    setItems((current) => current.some((item) => item.id === created.id) ? current : [created, ...current]);
+    setSelected(created);
+    setActiveDraft(null);
+    setIntakeError('');
+    await loadPendingDrafts();
   };
 
   const moveItem = async (item: WorkItem, status: string) => {
@@ -279,14 +250,8 @@ export default function WorkItems() {
               <button
                 key={draft.id}
                 data-testid={`intake-draft-${draft.id}`}
-                onClick={() => setSelectedDraft({
-                  id: draft.id,
-                  revision: 1,
-                  reviewed: {
-                    title: draft.payload?.title ?? '',
-                    description: draft.payload?.description ?? '',
-                  },
-                })}
+                onClick={() => void resumeDraft(draft.id)}
+                disabled={loading}
                 className="bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-lg text-xs hover:bg-indigo-100"
               >
                 {draft.payload?.title || '未命名草稿'} · 继续审阅
@@ -345,13 +310,19 @@ export default function WorkItems() {
         rawText={rawText}
         setRawText={setRawText}
         loading={loading}
-        preview={preview}
         onIntake={handleIntake}
-        onConfirm={confirmIntake}
-        onReset={() => setPreview(null)}
         open={intakeOpen}
         onToggle={() => setIntakeOpen((v) => !v)}
       />
+      {activeDraft && (
+        <IntakeDraftReview
+          key={activeDraft.id}
+          draft={activeDraft}
+          onSave={saveDraftReview}
+          onRebase={rebaseDraftReview}
+          onAdopt={adoptReviewedDraft}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
         {view === 'board' ? (
@@ -366,14 +337,11 @@ export default function WorkItems() {
   );
 }
 
-function IntakeForm({ rawText, setRawText, loading, preview, onIntake, onConfirm, onReset, open, onToggle }: {
+function IntakeForm({ rawText, setRawText, loading, onIntake, open, onToggle }: {
   rawText: string;
   setRawText: Dispatch<SetStateAction<string>>;
   loading: boolean;
-  preview: IntakePreview | null;
   onIntake: (e: FormEvent) => void;
-  onConfirm: () => void;
-  onReset: () => void;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -398,61 +366,14 @@ function IntakeForm({ rawText, setRawText, loading, preview, onIntake, onConfirm
               className="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/50"
               placeholder="粘贴需求、Bug、会议结论、客户反馈或临时任务..."
             />
-            <button type="submit" onClick={onIntake}   disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
+            <button type="submit" disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
               <Send className="h-4 w-4" />
-              {loading ? '整理中' : 'AI 整理预览'}
+              {loading ? '整理中' : '生成并审阅 PO 草稿'}
             </button>
           </div>
-          {preview && <IntakePreview preview={preview} loading={loading} onConfirm={onConfirm} onReset={onReset} />}
         </>
       )}
     </form>
-  );
-}
-
-function IntakePreview({ preview, loading, onConfirm, onReset }: {
-  preview: IntakePreview;
-  loading: boolean;
-  onConfirm: () => void;
-  onReset: () => void;
-}) {
-  const suggestion = preview.ai_suggestion || {};
-  const title = suggestion.title || '未识别';
-  const type = typeLabels[suggestion.type || ''] || suggestion.type || '任务';
-  const priority = priorityLabels[suggestion.priority || ''] || suggestion.priority || 'P2';
-  const criteria = suggestion.acceptance_criteria || '待补充';
-
-  return (
-    <div className="mt-4 rounded-lg border border-indigo-100 dark:border-indigo-800/50 bg-indigo-50 dark:bg-indigo-900/30 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-sm font-semibold text-indigo-900 dark:text-indigo-100">AI 整理预览</div>
-        {preview.degraded && <span className="rounded bg-amber-100 dark:bg-amber-900/30 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">降级结果</span>}
-      </div>
-      <div className="mt-3 grid gap-3 text-sm lg:grid-cols-2">
-        <div>
-          <div className="text-indigo-700 dark:text-indigo-300">标题</div>
-          <div className="mt-1 font-medium text-gray-800 dark:text-gray-100">{title}</div>
-        </div>
-        <div>
-          <div className="text-indigo-700 dark:text-indigo-300">类型 / 优先级</div>
-          <div className="mt-1 font-medium text-gray-800 dark:text-gray-100">
-            {type} · {priority}
-          </div>
-        </div>
-        <div className="lg:col-span-2">
-          <div className="text-indigo-700 dark:text-indigo-300">验收标准</div>
-          <div className="mt-1 whitespace-pre-wrap text-gray-700 dark:text-gray-300">{criteria}</div>
-        </div>
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onReset} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm text-indigo-700 dark:text-indigo-300 hover:bg-white dark:hover:bg-gray-800">
-          重新整理
-        </button>
-        <button type="button" onClick={onConfirm} disabled={loading} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
-          确认入池
-        </button>
-      </div>
-    </div>
   );
 }
 

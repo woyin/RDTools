@@ -10,6 +10,9 @@ export function BriefEditor({ brief, selected, onChanged }: {
   onChanged?: () => void;
 }) {
   const loadedId = useRef<string | null>(null);
+  const unresolved = brief.fields.clarification_questions.filter(
+    (question) => question.required && !question.answer?.trim(),
+  );
 
   // Load the brief whenever a different item is selected.
   useEffect(() => {
@@ -107,6 +110,28 @@ export function BriefEditor({ brief, selected, onChanged }: {
         <div className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500" data-testid="brief-missing">
           启动执行前仍缺：{brief.missingRequirements.join('、')}（不影响保存说明）
         </div>
+      )}
+
+      {brief.fields.clarification_questions.length > 0 && (
+        <section className="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700" data-testid="brief-clarifications">
+          <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-200">PO 澄清问题</h3>
+          {brief.fields.clarification_questions.map((question, index) => (
+            <label key={question.id} className="block text-xs text-gray-600 dark:text-gray-300">
+              {question.question}{question.required ? ' · 必答' : ' · 可选'}
+              <input
+                aria-label={`回答：${question.question}`}
+                value={question.answer ?? ''}
+                onChange={(event) => brief.setClarificationAnswer(index, event.target.value)}
+                className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm"
+              />
+            </label>
+          ))}
+          {unresolved.length > 0 && (
+            <div role="alert" data-testid="brief-clarification-blockers" className="rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+              委托执行被阻止，仍需回答：{unresolved.map((question) => question.question).join('；')}
+            </div>
+          )}
+        </section>
       )}
 
       <button

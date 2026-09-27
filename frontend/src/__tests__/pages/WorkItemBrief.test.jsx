@@ -21,6 +21,7 @@ const { workItemsApi, reposApi, intakeDraftsApi } = vi.hoisted(() => ({
     create: vi.fn(),
     list: vi.fn(),
     get: vi.fn(),
+    review: vi.fn(),
     adopt: vi.fn(),
   },
 }));
@@ -40,6 +41,9 @@ const ITEMS = [
     execution_constraints: '',
     target_repository_id: null,
     acceptance_items: [],
+    clarification_questions: [
+      { id: 'q-1', question: 'Who is the user?', answer: null, required: true },
+    ],
   },
 ];
 
@@ -63,6 +67,9 @@ function seeded() {
       acceptance_items: [
         { id: 'acc-1', text: '登录成功跳转首页' },
         { id: 'srv-2', text: '错误提示清晰' },
+      ],
+      clarification_questions: [
+        { id: 'q-1', question: 'Who is the user?', answer: 'Project owner', required: true },
       ],
     },
   });
@@ -121,6 +128,24 @@ describe('WorkItems task-brief editor (R06)', () => {
     expect(screen.getByTestId('brief-constraints')).toHaveValue('只改登录模块');
   });
 
+  it('shows required unanswered questions and saves their answers with the brief', async () => {
+    const user = userEvent.setup();
+    renderPage(['/work-items']);
+    await user.click((await screen.findAllByText('真实事项'))[0]);
+
+    expect(await screen.findByTestId('brief-clarification-blockers')).toHaveTextContent('Who is the user?');
+    await user.type(screen.getByLabelText('回答：Who is the user?'), 'Project owner');
+    await user.click(screen.getByTestId('brief-save'));
+
+    expect(await screen.findByTestId('brief-saved')).toBeInTheDocument();
+    expect(workItemsApi.update).toHaveBeenCalledWith('item-1', expect.objectContaining({
+      clarification_questions: [
+        { id: 'q-1', question: 'Who is the user?', answer: 'Project owner', required: true },
+      ],
+    }));
+    await waitFor(() => expect(screen.queryByTestId('brief-clarification-blockers')).not.toBeInTheDocument());
+  });
+
   it('a 409 conflict surfaces the reload affordance', async () => {
     workItemsApi.update.mockRejectedValue({ response: { status: 409 } });
     const user = userEvent.setup();
@@ -157,33 +182,22 @@ describe('WorkItems persisted intake drafts (D10)', () => {
     });
     workItemsApi.previewIntake.mockResolvedValue({ data: {} });
     mockedIntake.list.mockResolvedValue({ data: [] });
-    mockedIntake.create.mockResolvedValue({
-      data: {
-        id: 'draft-77',
-        kind: 'intake',
-        status: 'pending',
-        revision: 1,
-        payload: {
-          title: '深色模式切换',
-          description: '支持深浅色主题切换',
-          raw_text: '支持深色模式切换',
-          type: 'task',
-          priority: 'medium',
-        },
-      },
-    });
+    mockedIntake.create.mockResolvedValue({ data: makeDraft() });
+    mockedIntake.get.mockImplementation(async () => ({ data: makeDraft() }));
+    mockedIntake.review.mockImplementation(async (_id, payload) => ({
+      data: makeReviewedDraft(payload),
+    }));
     mockedIntake.adopt.mockResolvedValue({
       data: { ...ITEMS[0], id: 'created-1', title: '深色模式切换' },
     });
   });
 
-  it('persists the preview as a draft and adopts into a real item', async () => {
+  it('creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version', async () => {
     const user = userEvent.setup();
     renderPage(['/work-items']);
     await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
     await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
-    await user.click(screen.getByRole('button', { name: 'AI 整理预览' }));
-    await user.click(screen.getByRole('button', { name: '确认入池' }));
+    await user.click(screen.getByRole('button', { name: '生成并审阅 PO 草稿' }));
 
     await waitFor(() =>
       expect(mockedIntake.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -191,38 +205,155 @@ describe('WorkItems persisted intake drafts (D10)', () => {
         raw_text: '支持深色模式切换',
       })),
     );
-    expect(mockedIntake.adopt).toHaveBeenCalledWith('draft-77', expect.objectContaining({
+    expect(await screen.findByTestId('intake-draft-review')).toBeInTheDocument();
+    expect(screen.getByTestId('intake-draft-origin')).toHaveTextContent('启发式');
+    expect(screen.getByTestId('intake-draft-revision')).toHaveTextContent('v1');
+    expect(screen.getByTestId('intake-clarification-blockers')).toHaveTextContent('支持哪些角色？');
+
+    await user.type(screen.getByLabelText('回答：支持哪些角色？'), '所有用户');
+    await user.click(screen.getByTestId('intake-draft-save'));
+    await waitFor(() => expect(mockedIntake.review).toHaveBeenCalledWith('draft-77', expect.objectContaining({
       expected_revision: 1,
-    }));
+      type: 'task',
+      priority: 'medium',
+      clarification_questions: [
+        { id: 'q-1', question: '支持哪些角色？', answer: '所有用户', required: true },
+      ],
+      executable_specs: [expect.objectContaining({ then_clause: '主题切换成功' })],
+    })));
+    await waitFor(() => expect(screen.getByTestId('intake-draft-adopt')).toBeEnabled());
+    await user.click(screen.getByTestId('intake-draft-adopt'));
+    await waitFor(() => expect(mockedIntake.adopt).toHaveBeenCalledWith('draft-77', expect.objectContaining({
+      expected_revision: 2,
+    })));
+    expect(mockedIntake.adopt.mock.calls[0][1]).not.toHaveProperty('title');
     // The created item (backend receipt) enters the pool.
     expect(await screen.findAllByText('深色模式切换').then((els) => els.length)).toBeGreaterThan(0);
   });
 
-  it('offers pending intake drafts for resumed review', async () => {
+  it('loads the newest persisted revision when resuming a draft', async () => {
+    const resumed = makeDraft({ revision: 4 });
     mockedIntake.list.mockResolvedValue({
       data: [
         {
-          id: 'draft-5',
+          id: resumed.id,
+          revision: resumed.revision,
           status: 'pending',
-          payload: { title: '未确认草稿', raw_text: '原文内容' },
+          payload: resumed.payload,
         },
       ],
     });
+    mockedIntake.get.mockResolvedValue({ data: resumed });
+    const user = userEvent.setup();
     renderPage(['/work-items']);
-    expect(await screen.findByTestId('intake-pending')).toBeInTheDocument();
-    expect(screen.getByText(/1 份 AI 整理草稿待确认/)).toBeInTheDocument();
+    await user.click(await screen.findByTestId('intake-draft-draft-77'));
+    expect(await screen.findByTestId('intake-draft-review')).toBeInTheDocument();
+    expect(screen.getByTestId('intake-draft-revision')).toHaveTextContent('v4');
+    expect(mockedIntake.get).toHaveBeenCalledWith('draft-77');
+    await user.type(screen.getByLabelText('回答：支持哪些角色？'), '仅管理员');
+    await user.click(screen.getByTestId('intake-draft-save'));
+    await waitFor(() => expect(mockedIntake.review).toHaveBeenCalledWith('draft-77', expect.objectContaining({
+      expected_revision: 4,
+    })));
   });
 
-  it('shows the intake error but keeps the draft when adoption fails', async () => {
+  it('keeps edits after a 409 and explicitly rebases them on the latest revision', async () => {
+    const user = userEvent.setup();
+    mockedIntake.review
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockImplementationOnce(async (_id, payload) => ({ data: makeReviewedDraft(payload) }));
+    mockedIntake.get.mockResolvedValueOnce({
+      data: makeDraft({ revision: 5, payload: { title: '服务器新标题' } }),
+    });
+    renderPage(['/work-items']);
+    await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
+    await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
+    await user.click(screen.getByRole('button', { name: '生成并审阅 PO 草稿' }));
+    const title = await screen.findByLabelText('事项标题');
+    await user.clear(title);
+    await user.type(title, '保留我的本地标题');
+    await user.click(screen.getByTestId('intake-draft-save'));
+
+    expect(await screen.findByTestId('intake-draft-conflict')).toBeInTheDocument();
+    expect(screen.getByLabelText('事项标题')).toHaveValue('保留我的本地标题');
+    await user.click(screen.getByTestId('intake-draft-rebase'));
+    expect(await screen.findByTestId('intake-draft-rebased')).toBeInTheDocument();
+    expect(screen.getByLabelText('事项标题')).toHaveValue('保留我的本地标题');
+    await user.click(screen.getByTestId('intake-draft-save'));
+    await waitFor(() => expect(mockedIntake.review).toHaveBeenLastCalledWith('draft-77', expect.objectContaining({
+      expected_revision: 5,
+      title: '保留我的本地标题',
+    })));
+  });
+
+  it('keeps a reviewed draft visible when adoption fails', async () => {
     mockedIntake.adopt.mockRejectedValue(new Error('adopt down'));
     const user = userEvent.setup();
     renderPage(['/work-items']);
     await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
     await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
-    await user.click(screen.getByRole('button', { name: 'AI 整理预览' }));
-    await user.click(screen.getByRole('button', { name: '确认入池' }));
+    await user.click(screen.getByRole('button', { name: '生成并审阅 PO 草稿' }));
+    await user.click(await screen.findByTestId('intake-draft-save'));
+    await user.click(await screen.findByTestId('intake-draft-adopt'));
 
-    expect(await screen.findByTestId('intake-error')).toBeInTheDocument();
-    expect(screen.getByTestId('intake-error')).toHaveTextContent('采纳失败，草稿仍保留在待处理列表');
+    expect(await screen.findByTestId('intake-draft-error')).toHaveTextContent('采纳失败，审阅草稿仍保留');
+    expect(screen.getByTestId('intake-draft-review')).toBeInTheDocument();
   });
 });
+
+function makeDraft(overrides = {}) {
+  const base = {
+    id: 'draft-77',
+    kind: 'intake',
+    status: 'pending',
+    revision: 1,
+    generation_mode: 'heuristic',
+    generation_model: null,
+    prompt_version: 'po-agent-v2',
+    source_ref: null,
+    source_revision: null,
+    source_hash: null,
+    payload: {
+      title: '深色模式切换',
+      description: '支持深浅色主题切换',
+      intent_summary: '在个人偏好里选择主题',
+      acceptance_criteria: '切换后立即生效',
+      raw_text: '支持深色模式切换',
+      type: 'task',
+      priority: 'medium',
+      degraded: true,
+      po_mode: 'heuristic',
+      reviewed_revision: null,
+      clarification_questions: [
+        { id: 'q-1', question: '支持哪些角色？', answer: null, required: true },
+      ],
+      scope: ['主题开关'],
+      non_goals: ['不改造登录流程'],
+      edge_cases: ['系统主题变化'],
+      executable_specs: [{
+        rule_id: 'rule-1',
+        given_clause: '用户已登录',
+        when_clause: '开启深色模式',
+        then_clause: '主题切换成功',
+        assertion_type: 'manual_observation',
+        assertion_payload: { instructions: '查看页面背景' },
+        verification_method: 'manual',
+        auto_verifiable: false,
+        origin: 'heuristic',
+      }],
+    },
+  };
+  return {
+    ...base,
+    ...overrides,
+    payload: { ...base.payload, ...(overrides.payload ?? {}) },
+  };
+}
+
+function makeReviewedDraft(payload) {
+  const revision = payload.expected_revision + 1;
+  return {
+    ...makeDraft({ revision }),
+    payload: { ...makeDraft().payload, ...payload, reviewed_revision: revision },
+  };
+}

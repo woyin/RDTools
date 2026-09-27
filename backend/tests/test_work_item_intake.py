@@ -370,6 +370,8 @@ def _reviewed_intake_payload(
         "expected_revision": draft["revision"],
         "title": title,
         "description": "Reviewed description",
+        "type": "task",
+        "priority": "high",
         "intent_summary": "Reviewed intent summary",
         "acceptance_criteria": "Reviewed acceptance criteria",
         "clarification_questions": [
@@ -499,6 +501,7 @@ async def test_intake_requires_review_then_adopts_brief_and_specs_atomically(
     assert adopted.json()["title"] == "Reviewed brief"
     assert adopted.json()["description"] == "Reviewed description"
     assert adopted.json()["acceptance_criteria"] == "Reviewed acceptance criteria"
+    assert adopted.json()["priority"] == "high"
     assert adopted.json()["execution_constraints"] is not None
     assert spec_set.status_code == 200
     assert {rule["then_clause"] for rule in spec_set.json()["specs"]} == {
@@ -552,6 +555,14 @@ async def test_unanswered_required_clarification_persists_and_blocks_agent_run(
             "project_id": str(seed_project.id),
             "work_item_id": adopted.json()["id"],
         })
+        item = await db_session.get(WorkItem, uuid.UUID(adopted.json()["id"]))
+        assert item is not None
+        answered = await client.put(f"/api/v1/work-items/{item.id}", json={
+            "expected_revision": item.revision,
+            "clarification_questions": [
+                {"id": "question-1", "question": "Who is the user?", "answer": "Project owner", "required": True},
+            ],
+        })
 
     assert adopted.status_code == 200, adopted.text
     assert adopted.json()["clarification_questions"] == [
@@ -560,8 +571,10 @@ async def test_unanswered_required_clarification_persists_and_blocks_agent_run(
     assert blocked.status_code == 409, blocked.text
     assert blocked.json()["detail"]["code"] == "unresolved_clarifications"
     assert blocked.json()["detail"]["message"] == "事项仍有未解决的必答澄清问题"
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["clarification_questions"][0]["answer"] == "Project owner"
     item = await db_session.get(WorkItem, uuid.UUID(adopted.json()["id"]))
-    assert item is not None and item.clarification_questions[0]["answer"] is None
+    assert item is not None and item.clarification_questions[0]["answer"] == "Project owner"
 
 
 @pytest.mark.asyncio

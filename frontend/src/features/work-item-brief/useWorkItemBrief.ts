@@ -8,7 +8,7 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { reposApi, workItemsApi } from '../../api/client';
-import type { BriefFields, BriefSaveState } from './types';
+import type { BriefFields, BriefSaveState, ClarificationEntry } from './types';
 
 export interface BriefRepoOption {
   id: string;
@@ -20,6 +20,7 @@ export interface BriefItemInput {
   execution_constraints?: string | null;
   target_repository_id?: string | null;
   acceptance_items?: Array<{ id?: string | null; text?: string }> | null;
+  clarification_questions?: ClarificationEntry[] | null;
   revision?: number | null;
   project_id?: string | null;
 }
@@ -38,6 +39,7 @@ export interface WorkItemBrief {
   setEntryText: (index: number, text: string) => void;
   addEntry: () => void;
   removeEntry: (index: number) => void;
+  setClarificationAnswer: (index: number, answer: string) => void;
   save: () => Promise<boolean>;
   reset: () => void;
 }
@@ -46,6 +48,7 @@ const EMPTY: BriefFields = {
   execution_constraints: '',
   target_repository_id: null,
   acceptance_items: [],
+  clarification_questions: [],
 };
 
 const sameProjectRepoAllowed = (_repoId: string, _projectId: string) => true;
@@ -70,6 +73,10 @@ export function useWorkItemBrief(): WorkItemBrief {
       acceptance_items: (item.acceptance_items ?? []).map((entry: { id?: string | null; text?: string }) => ({
         id: entry.id ?? null,
         text: entry.text ?? '',
+      })),
+      clarification_questions: (item.clarification_questions ?? []).map((entry) => ({
+        ...entry,
+        answer: entry.answer ?? '',
       })),
     });
     // Repository options follow the item's project; a project switch therefore
@@ -123,11 +130,24 @@ export function useWorkItemBrief(): WorkItemBrief {
     }));
   }, []);
 
+  const setClarificationAnswer = useCallback((index: number, answer: string) => {
+    setFields((current) => ({
+      ...current,
+      clarification_questions: current.clarification_questions.map((question, i) =>
+        i === index ? { ...question, answer } : question,
+      ),
+    }));
+  }, []);
+
   const missingRequirements: string[] = [];
   if (!fields.target_repository_id) missingRequirements.push('目标仓库');
   if (!fields.acceptance_items.some((entry) => entry.text.trim())) {
     missingRequirements.push('验收条目');
   }
+  const unresolved = fields.clarification_questions.filter(
+    (question) => question.required && !question.answer?.trim(),
+  );
+  if (unresolved.length > 0) missingRequirements.push('必答澄清问题');
 
   const save = useCallback(async (): Promise<boolean> => {
     if (!itemId || revision === null || saveState === 'saving') return false;
@@ -141,6 +161,7 @@ export function useWorkItemBrief(): WorkItemBrief {
         acceptance_items: fields.acceptance_items
           .filter((entry) => entry.text.trim())
           .map((entry) => ({ id: entry.id, text: entry.text.trim() })),
+        clarification_questions: fields.clarification_questions,
       };
       const res = await workItemsApi.update(itemId, payload);
       // State advances only from the backend receipt.
@@ -151,6 +172,10 @@ export function useWorkItemBrief(): WorkItemBrief {
         acceptance_items: (res.data.acceptance_items ?? []).map((entry: { id?: string; text?: string }) => ({
           id: entry.id ?? null,
           text: entry.text ?? '',
+        })),
+        clarification_questions: (res.data.clarification_questions ?? []).map((entry: ClarificationEntry) => ({
+          ...entry,
+          answer: entry.answer ?? '',
         })),
       });
       setSaveState('saved');
@@ -180,5 +205,6 @@ export function useWorkItemBrief(): WorkItemBrief {
     itemId, revision, fields, repos, missingRequirements,
     saveState, error, load, setConstraints, setRepository,
     setEntryText, addEntry, removeEntry, save, reset,
+    setClarificationAnswer,
   };
 }

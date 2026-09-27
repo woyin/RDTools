@@ -12,6 +12,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.ai_draft import AIDraftKind, AIDraftStatus
+from app.models.work_item import WorkItemPriority, WorkItemType
 from app.work_items.schemas import ClarificationQuestion
 from app.work_items.specs import ExecutableSpecCreate
 
@@ -75,6 +76,8 @@ class IntakeDraftReviewUpdate(BaseModel):
     expected_revision: int = Field(ge=1)
     title: str = Field(min_length=1, max_length=500)
     description: str | None = None
+    type: WorkItemType | None = None
+    priority: WorkItemPriority | None = None
     intent_summary: str = Field(min_length=1, max_length=5000)
     acceptance_criteria: str | None = None
     clarification_questions: list[ClarificationQuestion] = Field(max_length=100)
