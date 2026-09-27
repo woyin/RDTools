@@ -184,3 +184,15 @@ restricted 模式下，executor 为每个 coding attempt 创建唯一 Docker `--
 代码提交 `9982884`。R09 自动化与本地真实容器网络 acceptance verified，外部模型及生产容器部署未验收。
 
 累计 14/56 项 verified、42 项 todo。R09 的自动网络隔离与模型代理已通过测试；外部模型 LIVE、容器化 worker 部署、取消和交付仍未验收。
+
+## AN-R10：由真实任务关联取消 attempt（verified）
+
+取消 API 现在按 `agent_run_id` / `coding_run_id` 查找 Job，不再把业务 run ID 当 job ID。项目可见权限与取消权限分开；本人可取消自己的运行，其他项目成员须有 edit 权限。两个运行详情响应都能查询 `cancel_requested`。pending / awaiting-approval 任务可立即取消；leased / running 任务只持久写入取消请求，并继续显示运行中，直到 worker 确认执行已经结束。
+
+worker 独立轮询取消标记，不依赖模型或 ACP 正好返回下一步；收到请求后取消执行协程并等待 ACP/container 清理，再以租约令牌完成 run、job、attempt 终态和取消事件。正常完成 CAS 要求尚无取消请求，取消完成 CAS 才能消费已设置的标记，确保先成功的完成与先提交的取消请求不会互相覆盖。轮询与旧 lease 替换仍分别由心跳/令牌保护。父 Agent 的取消同时传播给活跃 coding 子任务；尚未领取的子任务直接取消，活跃子任务各自等其 worker 停止后终结。重试通过 run→job 映射定位任务，重试排队将 run 退回 pending，取消能覆盖重试入队到 worker 开始之间的窗口。
+
+复用现有容器执行器取消回收路径，增加阻塞 ACP 的真实 Docker 测试：经 `CodeAgentService.cancel_run` 请求后，worker 停止容器，确认无带该 run 标签的残留容器，且 run、job、attempt 都为 cancelled；另有独立 HTTP API 测试覆盖响应状态和 `cancel_requested`。新增真实 PostgreSQL 阻塞模型调用测试，并覆盖取消请求先于完成 CAS 时不能写 succeeded。这里只验证本地隔离 Docker 和专用测试 PostgreSQL，不代表远程 worker 部署。
+
+最终目标回归：取消 API、run/job 映射、父子传播、恢复、重试、worker dispatch 和 coding agent 消费方 82 passed（17.29 秒）；真实 PostgreSQL `test_worker_lifecycle.py` 7 passed（9.52 秒）；`RDTOOLS_RUN_CONTAINER_TESTS=1 uv run --frozen --extra dev pytest -q tests/test_acp_container_integration.py` 5 passed（30.04 秒）。Pyright 为 0 errors / 0 warnings；Ruff、compileall 和 `git diff --check` 通过。未重跑完整后端或整个 PostgreSQL 集合。
+
+代码提交 `4a4c4c7 fix(execution): cancel linked attempts before reporting completion`；自动取消和真实容器验收 verified，生产部署及外部模型 LIVE 未验收。累计 15/56 项 verified、41 项 todo。

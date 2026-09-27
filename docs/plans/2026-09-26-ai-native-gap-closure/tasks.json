@@ -633,7 +633,7 @@
       "id": "AN-R10",
       "title": "以真实任务关联执行取消",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G01",
         "G08"
@@ -646,10 +646,18 @@
       ],
       "scope": [
         "backend/app/ai/agents/router.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/ai/agents/schemas.py",
         "backend/app/execution/jobs.py",
         "backend/app/execution/worker.py",
+        "backend/app/execution/retry.py",
+        "backend/app/code_agent/router.py",
+        "backend/app/code_agent/schemas.py",
         "backend/app/code_agent/service.py",
-        "backend/app/code_agent/executors/container.py"
+        "backend/app/code_agent/executors/container.py",
+        "backend/tests/test_execution_cancellation.py",
+        "backend/tests/postgres/test_worker_lifecycle.py",
+        "backend/tests/test_acp_container_integration.py"
       ],
       "design": "由 run 关联查找 Job；取消权限区别于只读可见权限。持久 cancel_requested，worker 步间观察并终止对应 attempt 的 ACP/container；只有实际结束才进入 cancelled。父取消对子任务采用明确传播规则。",
       "acceptance": [
@@ -672,7 +680,13 @@
         ]
       },
       "rollback": "停止新执行，等待已请求取消任务收敛；保留取消标记。",
-      "suggested_commit": "fix(execution): cancel linked attempts before reporting completion"
+      "suggested_commit": "fix(execution): cancel linked attempts before reporting completion",
+      "implementation": {
+        "commit_sha": "4a4c4c7",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-R11",

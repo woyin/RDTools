@@ -199,13 +199,14 @@
 
 ## AN-R10 以真实任务关联执行取消
 
-- **优先级/差距**：P0；G01、G08。状态：`todo`。
+- **优先级/差距**：P0；G01、G08。状态：`verified`。
 - **直接依赖**：[AN-F04](01-foundation-execution.md#an-f04)、[AN-R04](01-foundation-execution.md#an-r04)、[AN-R07](01-foundation-execution.md#an-r07)、[AN-R08](01-foundation-execution.md#an-r08)。
 - **建议提交**：`fix(execution): cancel linked attempts before reporting completion`。
-- **修改范围**：`backend/app/ai/agents/router.py`；`backend/app/execution/jobs.py`；`backend/app/execution/worker.py`；`backend/app/code_agent/service.py`；`backend/app/code_agent/executors/container.py`。
-- **实现与兼容**：由 run 关联查找 Job；取消权限区别于只读可见权限。持久 cancel_requested，worker 步间观察并终止对应 attempt 的 ACP/container；只有实际结束才进入 cancelled。父取消对子任务采用明确传播规则。
+- **修改范围**：`backend/app/ai/agents/router.py`、`service.py`、`schemas.py`；`backend/app/execution/jobs.py`、`worker.py`、`retry.py`；`backend/app/code_agent/router.py`、`service.py`、`schemas.py`；取消 API、PostgreSQL worker 与真实容器集成测试。
+- **实现与兼容**：由业务 run 关联查找 Job；可见权限不等于取消权限。活跃任务记录持久 `cancel_requested`，worker 独立观察并取消对应 ACP/container，进程清理完成后才写 `cancelled`；完成 CAS 与取消请求竞争时由数据库行状态决定胜者。父取消向活跃编码子任务传播；尚未领取的重试可直接取消，已取消任务不能由重试/恢复重新启动。
 - **验收**：1）run_id 不等于 job_id 时仍取消正确对象；2）只读用户/其他项目不能取消；3）已取消任务不再写 PR 或被 retry/recovery 重启；4）cancel_requested 与 cancelled 是不同可查询事实。
-- **验证**：`BE`、`API`、`PG`、`EXEC`；新增取消 API→worker→container 测试；test_execution_jobs.py；实际 SIGTERM/SIGKILL 与父子取消。
+- **验证**：取消 API、job/retry/recovery 与编码 run 消费方集合 82 passed；真实 PostgreSQL worker 生命周期 7 passed；真实 Docker ACP/container 集合 5 passed；Pyright 0 errors / 0 warnings、Ruff、compileall、`git diff --check` 通过。代码提交：`4a4c4c7`。
+- **边界**：未重跑全后端或完整 PostgreSQL 套件；取消信号、attempt 记录与容器回收已在本地测试环境验证，不代表生产部署或外部模型 LIVE 验收。
 - **回退/停用**：停止新执行，等待已请求取消任务收敛；保留取消标记。
 
 <a id="an-r11"></a>
