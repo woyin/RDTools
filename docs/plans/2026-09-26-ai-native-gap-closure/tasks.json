@@ -1235,7 +1235,7 @@
       "id": "AN-D01",
       "title": "固化完整且有可信来源的交付快照",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G05"
       ],
@@ -1245,12 +1245,21 @@
       ],
       "scope": [
         "backend/app/delivery/artifacts.py",
-        "backend/app/ai/agents/change_snapshot.py",
+        "backend/app/code_agent/service.py",
+        "backend/app/core/config.py",
         "backend/app/models/delivery_artifact.py",
         "backend/mcp_server/tools/delivery_tools.py",
-        "backend/alembic/versions/（新迁移）"
+        "backend/alembic/versions/20260928_0004_delivery_artifact_receipts.py",
+        "backend/tests/test_delivery_artifacts.py",
+        "backend/tests/test_delivery_artifact_migration.py",
+        "backend/tests/postgres/test_delivery_artifact_receipts.py",
+        "backend/tests/test_code_agent.py",
+        "backend/tests/mcp_server_tests/test_delivery_tools.py",
+        "backend/pyproject.toml",
+        "backend/config.yaml",
+        "compose.yaml"
       ],
-      "design": "为产物关联事项/run/attempt/repository/input_version，区分 self_reported 与 trusted_runner/provider；接收 MCP 证据使用 operation_id+内容摘要，完整 manifest 包括删除、二进制、未跟踪与截断信息。持久路径显式配置，临时文件名唯一，读取验证摘要，元数据不可覆盖。",
+      "design": "CodeAgent 成功完成前持久化完整 ChangeSnapshot manifest，并经当前 run 授权校验后标记 trusted_runner；将 MCP 回传保留为 self_reported/pending_review。产物关联事项/run/attempt/repository/input_version；MCP 接收以 operation_id 与规范化请求摘要幂等，跨项目或不匹配来源拒绝。存储根显式配置并挂载 backend/worker 共用卷，文件用唯一临时文件和原子发布；读取校验 SHA-256 与大小。",
       "acceptance": [
         "同键同内容返回同回执，异内容拒绝",
         "跨项目/仓库/run 输入不匹配拒绝",
@@ -1266,12 +1275,20 @@
           "PG"
         ],
         "tests": [
+          "pytest -m ai_native_delivery（需 PostgreSQL 测试 URL 时同时运行 PG 并发与独立进程重启读取）",
           "test_delivery_artifacts.py",
           "mcp_server_tests/test_delivery_tools.py",
-          "并发写入/篡改检测/删除文件 manifest 测试"
+          "test_code_agent.py 和 test_change_snapshot.py",
+          "test_delivery_artifact_migration.py 与 tests/postgres/test_migrations.py::test_empty_database_upgrades_to_single_head"
         ]
       },
       "rollback": "停新接收入口，保留历史内容与源信任标签；不删除审计产物。",
+      "implementation": {
+        "commit_sha": "94a07f2d5cf70f2faef6e8085817cf51fa6c6f89",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "feat(delivery): persist trusted versioned artifact receipts"
     },
     {

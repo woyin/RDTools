@@ -24,13 +24,15 @@
 
 ## AN-D01 固化完整且有可信来源的交付快照
 
-- **优先级/差距**：P0；G05。状态：`todo`。
+- **优先级/差距**：P0；G05。状态：`verified`。
 - **直接依赖**：[AN-F04](01-foundation-execution.md#an-f04)、[AN-R05](01-foundation-execution.md#an-r05)。
 - **建议提交**：`feat(delivery): persist trusted versioned artifact receipts`。
-- **修改范围**：`backend/app/delivery/artifacts.py`；`backend/app/ai/agents/change_snapshot.py`；`backend/app/models/delivery_artifact.py`；`backend/mcp_server/tools/delivery_tools.py`；`backend/alembic/versions/（新迁移）`。
-- **实现与兼容**：为产物关联事项/run/attempt/repository/input_version，区分 self_reported 与 trusted_runner/provider；接收 MCP 证据使用 operation_id+内容摘要，完整 manifest 包括删除、二进制、未跟踪与截断信息。持久路径显式配置，临时文件名唯一，读取验证摘要，元数据不可覆盖。
+- **修改范围**：`backend/app/delivery/artifacts.py`；`backend/app/code_agent/service.py`；`backend/app/core/config.py`；`backend/app/models/delivery_artifact.py`；`backend/mcp_server/tools/delivery_tools.py`；`backend/alembic/versions/20260928_0004_delivery_artifact_receipts.py`；对应 CodeAgent、MCP、SQLite、PostgreSQL 回归测试；`backend/config.yaml`；`backend/pyproject.toml`；`compose.yaml`。
+- **实现与兼容**：CodeAgent 在运行进入 completed 前保存完整 `ChangeSnapshot` manifest，并重新校验发起人当前权限；记录 `trusted_runner`、事项/run/attempt/repository/input_version 和目标树摘要。MCP 回传保持 `self_reported` 与 `pending_review`，test_summary 只作为声明，不生成 passed。用 `created_by + operation_id` 唯一约束和规范化请求摘要支持同键重放、拒绝异内容；持久目录显式配置并由 backend/worker 共用卷承载。内容以 SHA-256 寻址，唯一临时文件原子发布，写后同步目录；读取时重新校验摘要与字节数。
 - **验收**：1）同键同内容返回同回执，异内容拒绝；2）跨项目/仓库/run 输入不匹配拒绝；3）并发相同 bytes 不覆盖临时文件或丢产物；4）MCP test_summary 不自动成为可信 passed；5）重启后能读取完整内容及原摘要。
-- **验证**：`BE`、`API`、`M`、`PG`；test_delivery_artifacts.py；mcp_server_tests/test_delivery_tools.py；并发写入/篡改检测/删除文件 manifest 测试。
+- **验证**：`RDTOOLS_TEST_POSTGRES_URL=<隔离 test 数据库> pytest -q -m ai_native_delivery`：11 passed；包含 PostgreSQL 并发同键提交和独立 Python 进程重启后读取原始字节/SHA。CodeAgent/change snapshot/MCP/产物/迁移 SQLite 定向集合：43 passed；PostgreSQL 空库 `upgrade head` 与 `alembic check`：1 passed。全量 Ruff、Pyright（0 errors/0 warnings）、Compose 配置解析和 `git diff --check` 通过。
+- **提交**：`94a07f2d5cf70f2faef6e8085817cf51fa6c6f89 feat(delivery): persist trusted versioned artifact receipts`。
+- **边界**：这是自动化与隔离 PostgreSQL 验收；尚未在部署环境做真实容器滚动重启、实际 provider 可信结果签发或 LIVE 交付。
 - **回退/停用**：停新接收入口，保留历史内容与源信任标签；不删除审计产物。
 
 <a id="an-d02"></a>

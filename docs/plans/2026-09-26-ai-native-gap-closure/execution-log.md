@@ -280,3 +280,11 @@ uv run --frozen pytest -m ai_native_event -q
 验证：`uv run --frozen pytest -m ai_native_i05 -q` **14 passed, 1 skipped**（默认运行跳过显式 PG 测试）；使用隔离 PostgreSQL 16 URL 运行时 **14 passed**，其中来源权限用例以 PostgreSQL 执行。相关 API、worker、CodeAgent、MCP policy/transport 定向集合 **149 passed**。Ruff 全量检查通过；Pyright **0 errors / 0 warnings / 0 informations**；`git diff --check` 通过。临时 PostgreSQL 容器已停止并自动删除。
 
 实现提交 `234666501296b301635051298ea2766173f57166 feat(execution): bind runs to authorized immutable task inputs`。本项代码与自动化门槛 verified；没有真实模型质量或生产 LIVE 验收。当前 MCP server 没有直接创建 AgentRun 的工具，因此没有宣称不存在入口的端到端 MCP run 验收；现有 MCP 权限 middleware / tool-policy 定向测试通过。计数更新为 **22/56 项 verified、34 项 todo**。
+
+## 2026-09-28 AN-D01 固化可信交付快照
+
+CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，并把完整 `ChangeSnapshot`（包括删除、二进制、未跟踪、截断和 omitted 项）保存成内容寻址产物；产物关联项目、事项、run、attempt、仓库和冻结 `input_version`，记录 base/head、目标树摘要与 `trusted_runner` 来源。MCP 回传仍是 `self_reported` / `pending_review`，`test_summary` 只是调用者声明。`created_by + operation_id` 的数据库唯一约束和规范化请求指纹让同键重放返回原回执，异内容或异元数据返回 409。文件使用配置化存储根、唯一临时文件、原子 hard-link 发布与 fsync；读取重新计算 SHA-256 和大小后才返回内容。Compose 的 backend/worker 共用 uploads 卷，默认目录为 `uploads/delivery_artifacts`。
+
+新增 `ai_native_delivery` marker，固定验证 runner 快照及 attempt 关联、MCP 同键重放/冲突和自报信任等级、跨项目/仓库/输入版本拒绝、并发内容发布、数据库回执并发和内容篡改。以隔离 PostgreSQL 16 URL 执行 `pytest -q -m ai_native_delivery` **11 passed**；并发 PostgreSQL 回执用独立 Python 进程重新连接数据库和同一存储根，读取完整内容及原 SHA。CodeAgent/change snapshot/MCP/产物/迁移 SQLite 定向集合 **43 passed**；PostgreSQL 空库 migration `upgrade head` + `alembic check` **1 passed**。Ruff 全量通过；Pyright **0 errors / 0 warnings / 0 informations**；Compose config 解析和 `git diff --check` 通过。
+
+实现提交 `94a07f2d5cf70f2faef6e8085817cf51fa6c6f89 feat(delivery): persist trusted versioned artifact receipts`。D01 自动化门槛 verified；当前未实际部署应用容器或接入真实 provider 结果签发，也未做生产 LIVE 交付。计数更新为 **23/56 项 verified、33 项 todo**。
