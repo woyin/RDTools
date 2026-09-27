@@ -6,6 +6,8 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
+from app.models.comment import Comment
+from app.models.project import Project
 from app.models.work_item import WorkItem
 
 
@@ -70,6 +72,53 @@ class TestGlobalSearch:
         res1 = await client.get("/api/v1/search", params={"q": "login"})
         res2 = await client.get("/api/v1/search", params={"q": "LOGIN"})
         assert res1.json()["total"] == res2.json()["total"]
+
+    async def test_comment_search_does_not_return_another_projects_comments(
+        self, client, db_session, seed_user, seed_project,
+    ):
+        other_project = Project(
+            name="Another project",
+            key=f"O{uuid.uuid4().hex[:8].upper()}",
+            owner_id=seed_user.id,
+        )
+        db_session.add(other_project)
+        visible_item = WorkItem(
+            project_id=seed_project.id,
+            reporter_id=seed_user.id,
+            title="Visible comment target",
+        )
+        hidden_item = WorkItem(
+            project_id=other_project.id,
+            reporter_id=seed_user.id,
+            title="Hidden comment target",
+        )
+        db_session.add_all([visible_item, hidden_item])
+        await db_session.flush()
+        visible_comment = Comment(
+            entity_type="work_item",
+            entity_id=visible_item.id,
+            author_id=seed_user.id,
+            content="project-isolated comment sentinel",
+        )
+        db_session.add(visible_comment)
+        db_session.add(Comment(
+            entity_type="work_item",
+            entity_id=hidden_item.id,
+            author_id=seed_user.id,
+            content="project-isolated comment sentinel",
+        ))
+        await db_session.flush()
+
+        response = await client.get(
+            "/api/v1/search",
+            params={"q": "project-isolated comment sentinel", "entity_types": "comment"},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["total"] == 1
+        assert [row["entity_id"] for row in body["results"]] == [str(visible_comment.id)]
+        assert body["results"][0]["project_id"] == str(seed_project.id)
 
 
 @pytest.mark.asyncio
