@@ -483,15 +483,15 @@ function AiGenerateDialog({
 
         <div className="grid grid-cols-2 gap-4 mb-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">选择需求</label>
-            <select value={aiGenReqId} onChange={(e) => setAiGenReqId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
+            <label htmlFor="ai-gen-requirement" className="block text-sm font-medium text-gray-700 mb-1">选择需求</label>
+            <select id="ai-gen-requirement" value={aiGenReqId} onChange={(e) => setAiGenReqId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
               <option value="">请选择需求</option>
               {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">测试类型</label>
-            <select value={aiGenType} onChange={(e) => setAiGenType(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
+            <label htmlFor="ai-gen-test-type" className="block text-sm font-medium text-gray-700 mb-1">测试类型</label>
+            <select id="ai-gen-test-type" value={aiGenType} onChange={(e) => setAiGenType(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none text-sm">
               {testCaseTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </div>

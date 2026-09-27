@@ -2,9 +2,9 @@
 
 Starts the real FastAPI application against a throwaway SQLite database with
 ``ai.stub_responses`` enabled (fixed AI responses, refused in production),
-applies migrations, seeds an isolated admin user + project + work items, and
-writes the resulting connection facts to a JSON file for the Playwright
-webServer to consume.
+creates the current ORM schema, seeds an isolated admin user + project + work
+items, and writes the resulting connection facts to a JSON file for Playwright.
+Migration behavior is verified by the separate Alembic migration tests.
 
 Usage:
     uv run --extra dev python scripts/e2e_bootstrap.py --state-dir <dir> --port 8901
@@ -36,15 +36,12 @@ def main() -> None:
         db_path.unlink()
     db_url = f"sqlite+aiosqlite:///{db_path}"
 
-    # 1. Migrate the throwaway database to head.
+    # 1. Create the current behavioral-test schema. E2E tests exercise
+    # application behavior; Alembic history has separate migration gates.
     env = dict(os.environ)
     env["RDTOOLS_DATABASE__URL"] = db_url
-    subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=BACKEND_DIR, env=env, check=True,
-    )
 
-    # 2. Seed an isolated admin, project, and work items via a one-shot task.
+    # 2. Create the schema and seed an isolated admin, project, and work items.
     seed_script = f'''
 import asyncio
 
