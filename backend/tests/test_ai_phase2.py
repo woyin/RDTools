@@ -89,8 +89,9 @@ class TestMeetingIntelligence:
     async def test_extract_actions(self):
         """Test extracting action items from meeting notes."""
         service = AIService()
-        service.provider = _mock_provider()
-        service.provider.chat_completion.return_value = json.dumps({
+        mock_provider = _mock_provider()
+        service.provider = mock_provider
+        mock_provider.chat_completion.return_value = json.dumps({
             "action_items": [
                 {
                     "title": "修复登录 Bug",
@@ -157,8 +158,9 @@ class TestSprintPlanning:
     async def test_plan_sprint(self):
         """Test AI sprint planning."""
         service = AIService()
-        service.provider = _mock_provider()
-        service.provider.chat_completion.return_value = json.dumps({
+        mock_provider = _mock_provider()
+        service.provider = mock_provider
+        mock_provider.chat_completion.return_value = json.dumps({
             "sprint_goal": "完成用户认证模块",
             "selected_items": [
                 {"id": "wi-1", "title": "JWT 实现", "estimated_hours": 16, "reason": "高优先级"},
@@ -200,8 +202,9 @@ class TestAutomationSuggestions:
     async def test_suggest_automations(self):
         """Test AI automation rule suggestions."""
         service = AIService()
-        service.provider = _mock_provider()
-        service.provider.chat_completion.return_value = json.dumps({
+        mock_provider = _mock_provider()
+        service.provider = mock_provider
+        mock_provider.chat_completion.return_value = json.dumps({
             "suggestions": [
                 {
                     "name": "自动分配 Bug",
@@ -241,8 +244,9 @@ class TestCodeTraceability:
     async def test_link_code_to_requirements(self):
         """Test AI linking code diff to requirements."""
         service = AIService()
-        service.provider = _mock_provider()
-        service.provider.chat_completion.return_value = json.dumps({
+        mock_provider = _mock_provider()
+        service.provider = mock_provider
+        mock_provider.chat_completion.return_value = json.dumps({
             "linked_requirements": [
                 {
                     "requirement_id": "req-123",
@@ -289,8 +293,9 @@ class TestSemanticSearch:
     async def test_semantic_search_basic(self):
         """Test basic semantic search with mock provider."""
         service = AIService()
-        service.provider = _mock_provider()
-        service.provider.chat_completion.return_value = json.dumps({
+        mock_provider = _mock_provider()
+        service.provider = mock_provider
+        mock_provider.chat_completion.return_value = json.dumps({
             "results": [
                 {"index": 1, "score": 0.95, "reason": "直接匹配登录功能"},
                 {"index": 0, "score": 0.7, "reason": "用户管理相关"},
@@ -343,8 +348,9 @@ class TestMeetingWithDBCreaion:
         await db_session.flush()
 
         service = AIService(db=db_session, current_user=seed_user)
-        service.provider = _mock_provider()
-        service.provider.chat_completion.return_value = json.dumps({
+        mock_provider = _mock_provider()
+        service.provider = mock_provider
+        mock_provider.chat_completion.return_value = json.dumps({
             "action_items": [
                 {"title": "会议任务 1", "description": "Desc 1", "priority": "high", "type": "task"},
                 {"title": "会议任务 2", "description": "Desc 2", "priority": "medium", "type": "task"},
