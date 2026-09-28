@@ -6897,6 +6897,8 @@ export interface components {
         ApprovalDecision: {
             /** Decision Notes */
             decision_notes?: string | null;
+            /** Risk Override Reason */
+            risk_override_reason?: string | null;
             status: components["schemas"]["ApprovalStatus"];
         };
         /**

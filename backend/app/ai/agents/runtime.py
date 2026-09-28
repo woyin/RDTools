@@ -188,21 +188,28 @@ class AgentRuntime:
             return {}
         try:
             from app.ai.agents.review_diff import (
+                ReviewOutcome,
                 run_independent_review,
             )
-            findings = await run_independent_review(
+            review = await run_independent_review(
                 self.service,
                 project_id=str(step.arguments.get("project_id", "")),
                 title=str(step.arguments.get("title", "")),
                 body=str(step.arguments.get("body", "")),
             )
-            return {
-                "findings": [f.model_dump() for f in findings],
-                "auto_approvable": all(f.action == "no-op" for f in findings),
-            }
+            if not isinstance(review, ReviewOutcome):
+                raise TypeError("review result is missing snapshot coverage metadata")
+            return review.to_payload()
         except Exception as review_exc:  # noqa: BLE001
             logger.warning("review_diff injection failed (%s)", type(review_exc).__name__)
             return {
+                "review_status": "incomplete",
+                "coverage_status": "partial",
+                "snapshot_id": None,
+                "covered_files": [],
+                "omitted_files": [{
+                    "path": "*", "reason": "review_step_failed",
+                }],
                 "findings": [{
                     "severity": "info",
                     "file": "",
@@ -211,6 +218,7 @@ class AgentRuntime:
                     "action": "ask-user",
                     "source": "agent",
                 }],
+                "blocking": False,
                 "auto_approvable": False,
             }
 

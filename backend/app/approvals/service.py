@@ -61,6 +61,51 @@ class ApprovalService:
         if approval.status != ApprovalStatus.pending.value:
             return approval
 
+        payload = approval.payload
+        payload_findings = payload.get("findings") if isinstance(payload, dict) else None
+        review_metadata_missing = (
+            isinstance(payload, dict)
+            and payload.get("tool") == "open_pr"
+            and (
+                payload.get("review_status") != "completed"
+                or payload.get("coverage_status") != "complete"
+            )
+        )
+        review_incomplete = (
+            isinstance(payload, dict)
+            and (
+                payload.get("review_status") in {"incomplete", "partial", "failed"}
+                or payload.get("coverage_status") in {"partial", "incomplete"}
+            )
+        )
+        has_blocking_finding = (
+            isinstance(payload, dict)
+            and (
+                payload.get("blocking") is True
+                or any(
+                    isinstance(finding, dict) and finding.get("severity") == "error"
+                    for finding in (payload_findings if isinstance(payload_findings, list) else [])
+                )
+            )
+        )
+        risk_override_reason = (getattr(data, "risk_override_reason", None) or "").strip()
+        if (
+            data.status == ApprovalStatus.approved
+            and (review_metadata_missing or review_incomplete or has_blocking_finding)
+            and not risk_override_reason
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="审查未完成或存在阻塞发现；人工批准必须填写风险例外原因",
+            )
+
+        decision_notes = (data.decision_notes or "").strip()
+        if risk_override_reason:
+            override_note = f"风险例外原因：{risk_override_reason}"
+            decision_notes = "\n".join(
+                item for item in (decision_notes, override_note) if item
+            )
+
         await ensure_workflow_transition(
             self.db, current_user, approval.project_id,
             WorkflowEntityType.approval, approval.status, data.status.value,
@@ -82,7 +127,7 @@ class ApprovalService:
             )
             .values(
                 status=new_status,
-                decision_notes=data.decision_notes,
+                decision_notes=decision_notes or None,
                 approver_id=current_user.id,
                 decided_at=datetime.now(UTC).replace(tzinfo=None),
             )

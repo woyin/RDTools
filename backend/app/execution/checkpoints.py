@@ -225,7 +225,7 @@ async def execute_checkpointed_tool(
             await before_effect()
         if lease is not None:
             await lease.ensure_current(db)
-        if tool.name == "drive_coding_agent" and getattr(service, "_execution_context", None):
+        if tool.name == "drive_coding_agent":
             effect_dispatched = True
             observation = await call_tool(tool, service, arguments)
             if lease is not None:
@@ -265,7 +265,7 @@ async def execute_checkpointed_tool(
                     }
                 await complete_tool_intent(db, checkpoint_id, observation=observation,
                                            error="tool_error" if failed else None)
-        if tool.name == "drive_coding_agent" and getattr(service, "_execution_context", None):
+        if tool.name == "drive_coding_agent":
             payload = json.loads(observation) if isinstance(observation, str) else None
             failed = isinstance(payload, dict) and "error" in payload
             if lease is not None:

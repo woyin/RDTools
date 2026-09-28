@@ -24,7 +24,7 @@ logger = logging.getLogger("app.ai.agents.findings")
 
 Severity = Literal["error", "warning", "info"]
 Action = Literal["no-op", "auto-fix", "ask-user"]
-Source = Literal["agent", "user"]
+Source = Literal["agent", "static", "user"]
 
 
 class Finding(BaseModel):
@@ -144,6 +144,36 @@ def parse_findings_json(raw: str) -> list[Finding]:
         if finding is not None
     ]
     return findings
+
+
+def parse_review_findings_json(raw: str) -> tuple[list[Finding], bool]:
+    """Parse the strict independent-review response contract.
+
+    Only an object with an explicit ``findings`` list is a completed review.
+    Empty transport output, missing keys, wrong top-level shapes, and malformed
+    entries must stay distinguishable from the valid ``{"findings": []}``
+    clean result. The legacy parser above remains permissive for older callers.
+    """
+    if not raw or not raw.strip():
+        return [], False
+
+    text = _extract_json(raw.strip())
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        data = _recover_json(text)
+    if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+        return [], False
+
+    findings: list[Finding] = []
+    for item in data["findings"]:
+        if not isinstance(item, dict) or not isinstance(item.get("description"), str):
+            return [], False
+        finding = _finding_from_item(item)
+        if finding is None or not finding.description.strip():
+            return [], False
+        findings.append(finding)
+    return findings, True
 
 
 def _unparseable_finding() -> Finding:

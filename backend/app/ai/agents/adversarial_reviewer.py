@@ -117,6 +117,7 @@ def static_adversarial_scan(diff_text: str) -> list[Finding]:
                         line=0,
                         description=f"[static/security] {description}",
                         action="ask-user",
+                        source="static",
                     )
                 )
         for pattern, description, category in STATIC_SCANS:
@@ -130,6 +131,7 @@ def static_adversarial_scan(diff_text: str) -> list[Finding]:
                         line=0,
                         description=f"[static/{category}] {description}",
                         action="ask-user",
+                        source="static",
                     )
                 )
     # De-duplicate identical findings on the same file.

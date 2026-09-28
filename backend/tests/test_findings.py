@@ -5,7 +5,13 @@ Finding model. It must be robust to surrounding prose, code fences, bare
 lists, and total garbage — always failing open to the human with an
 info-severity finding rather than silently dropping a broken review.
 """
-from app.ai.agents.findings import Finding, parse_findings_json
+import pytest
+
+from app.ai.agents.findings import (
+    Finding,
+    parse_findings_json,
+    parse_review_findings_json,
+)
 
 
 class TestParseFindingsJson:
@@ -75,3 +81,21 @@ class TestParseFindingsJson:
         assert d["severity"] == "error"
         assert d["action"] == "ask-user"  # default
         assert d["source"] == "agent"
+
+
+@pytest.mark.ai_native_review
+def test_strict_review_parser_distinguishes_clean_from_incomplete_output():
+    assert parse_review_findings_json('{"findings": []}') == ([], True)
+    for raw in ("", "   ", '{"other": []}', '{"findings": "none"}'):
+        findings, completed = parse_review_findings_json(raw)
+        assert findings == []
+        assert completed is False
+
+
+@pytest.mark.ai_native_review
+def test_strict_review_parser_rejects_malformed_finding_entry():
+    findings, completed = parse_review_findings_json(
+        '{"findings": [{"severity": "error", "file": "a.py"}]}'
+    )
+    assert findings == []
+    assert completed is False

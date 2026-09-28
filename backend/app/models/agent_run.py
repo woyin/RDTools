@@ -184,8 +184,8 @@ class ReviewRecord(BaseModelMixin, Base):
     """One independent review pass bound to a persisted snapshot (P04).
 
     review_status distinguishes "completed" (LLM answered, findings parsed)
-    from "failed" (LLM/parse error — the info fallback finding is NOT a
-    clean review) and "partial" (budget truncated coverage).
+    from "incomplete" (provider/parse/static failure — never a clean review)
+    and "partial" (some snapshot content was not submitted to the reviewer).
     """
 
     __tablename__ = "review_records"

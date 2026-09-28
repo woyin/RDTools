@@ -12,6 +12,12 @@ type ApprovalPayload = {
   tool?: string;
   findings?: Finding[];
   auto_approvable?: boolean;
+  review_status?: string;
+  coverage_status?: string;
+  snapshot_id?: string | null;
+  covered_files?: string[];
+  omitted_files?: Array<{ path: string; reason: string }>;
+  blocking?: boolean;
 };
 
 type Approval = {
@@ -65,7 +71,7 @@ function FindingsPanel({ findings, autoApprovable }: { findings: Finding[]; auto
       <div className="flex items-center justify-between">
         <div className="text-xs text-indigo-400">审查发现 ({findings.length})</div>
         {autoApprovable
-          ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">review 建议可自动通过</span>
+          ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">审查建议通过，仍需人工审批</span>
           : blocking > 0
             ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">{blocking} 项需人工判断</span>
             : null}
@@ -96,6 +102,12 @@ type NormalizedPayload = {
   tool: string | null;
   findings: Finding[];
   autoApprovable: boolean;
+  reviewStatus: string | null;
+  coverageStatus: string | null;
+  snapshotId: string | null;
+  coveredFiles: string[];
+  omittedFiles: Array<{ path: string; reason: string }>;
+  blocking: boolean;
 };
 
 function normalizePayload(payload: unknown): NormalizedPayload | null {
@@ -107,7 +119,17 @@ function normalizePayload(payload: unknown): NormalizedPayload | null {
   const tool = typeof p.tool === 'string' ? p.tool : null;
   const findings = Array.isArray(p.findings) ? p.findings as Finding[] : [];
   const autoApprovable = p.auto_approvable === true;
-  return { changed, diff, thought, tool, findings, autoApprovable };
+  const reviewStatus = typeof p.review_status === 'string' ? p.review_status : null;
+  const coverageStatus = typeof p.coverage_status === 'string' ? p.coverage_status : null;
+  const snapshotId = typeof p.snapshot_id === 'string' ? p.snapshot_id : null;
+  const coveredFiles = Array.isArray(p.covered_files) ? p.covered_files as string[] : [];
+  const omittedFiles = Array.isArray(p.omitted_files)
+    ? p.omitted_files as Array<{ path: string; reason: string }> : [];
+  const blocking = p.blocking === true;
+  return {
+    changed, diff, thought, tool, findings, autoApprovable,
+    reviewStatus, coverageStatus, snapshotId, coveredFiles, omittedFiles, blocking,
+  };
 }
 
 function AgentThought({ thought }: { thought: string | null }) {
@@ -145,8 +167,11 @@ function AgentDiff({ diff }: { diff: string | null }) {
 function AgentPayloadPanel({ payload }: { payload: unknown }) {
   const p = normalizePayload(payload);
   if (!p) return null;
-  const { changed, diff, thought, tool, findings, autoApprovable } = p;
-  const empty = !changed.length && !diff && !thought && !tool && !findings.length;
+  const {
+    changed, diff, thought, tool, findings, autoApprovable,
+    reviewStatus, coverageStatus, snapshotId, coveredFiles, omittedFiles, blocking,
+  } = p;
+  const empty = !changed.length && !diff && !thought && !tool && !findings.length && !reviewStatus;
   if (empty) return null;
   return (
     <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-4 space-y-3">
@@ -156,6 +181,23 @@ function AgentPayloadPanel({ payload }: { payload: unknown }) {
         {tool && <span className="ml-1 text-xs text-indigo-400">({tool})</span>}
       </div>
       <AgentThought thought={thought} />
+      {reviewStatus && (
+        <div className={`rounded-md border p-3 text-xs ${
+          reviewStatus === 'completed' && coverageStatus === 'complete' && !blocking
+            ? 'border-green-200 bg-green-50 text-green-800'
+            : 'border-amber-200 bg-amber-50 text-amber-800'
+        }`}>
+          <div className="font-semibold">审查状态：{reviewStatus}；覆盖：{coverageStatus || '未知'}</div>
+          <div className="mt-1">已覆盖 {coveredFiles.length} 个文件；未覆盖 {omittedFiles.length} 项。{blocking ? '发现阻塞风险。' : ''}</div>
+          {omittedFiles.length > 0 && (
+            <ul className="mt-1 list-disc pl-5">
+              {omittedFiles.map((item, index) => <li key={`${item.path}-${index}`}>{item.path}：{item.reason}</li>)}
+            </ul>
+          )}
+          {snapshotId && <div className="mt-1 break-all font-mono">快照 {snapshotId}</div>}
+          {autoApprovable && <div className="mt-1">审查未发现需处理项，但仍需要人工审批。</div>}
+        </div>
+      )}
       <FindingsPanel findings={findings} autoApprovable={autoApprovable} />
       <ChangedFiles changed={changed} />
       <AgentDiff diff={diff} />
@@ -328,13 +370,17 @@ export default function Approvals() {
     }
   };
 
-  const decideLocal = async (status: string) => {
+  const decideLocal = async (status: string, riskOverrideReason?: string) => {
     if (!selectedApproval || busy || listPending || listError) return;
     setDeciding(true);
     setActionError('');
     const decision_notes = status === 'approved' ? '审批通过。' : '审批拒绝，需要补充材料。';
     try {
-      const res = await approvalsApi.decide(selectedApproval.id, { status, decision_notes });
+      const res = await approvalsApi.decide(selectedApproval.id, {
+        status,
+        decision_notes,
+        ...(riskOverrideReason?.trim() ? { risk_override_reason: riskOverrideReason.trim() } : {}),
+      });
       setApprovals((current) => current.map((approval) => (
         approval.id === selectedApproval.id ? res.data : approval
       )));
@@ -501,11 +547,13 @@ function ApprovalStatusBadge({ status }: { status: string }) {
 
 function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, disabled }: {
   selectedApproval: Approval | undefined;
-  onDecide: (status: string) => void;
+  onDecide: (status: string, riskOverrideReason?: string) => void;
   onAIReview: () => void;
   reviewing: boolean;
   disabled: boolean;
 }) {
+  const [riskOverrideReason, setRiskOverrideReason] = useState('');
+  useEffect(() => setRiskOverrideReason(''), [selectedApproval?.id]);
   if (!selectedApproval) {
     return (
       <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
@@ -513,6 +561,16 @@ function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, dis
       </div>
     );
   }
+  const payload = selectedApproval.payload;
+  const hasBlockingFinding = payload?.blocking === true
+    || payload?.findings?.some((finding) => finding.severity === 'error') === true;
+  const requiresRiskOverride = selectedApproval.status === 'pending'
+    && payload?.tool === 'open_pr'
+    && (
+      hasBlockingFinding
+      || payload.review_status !== 'completed'
+      || payload.coverage_status !== 'complete'
+    );
   return (
     <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
       <div className="p-5 border-b border-gray-100">
@@ -542,8 +600,25 @@ function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, dis
 
         <AgentPayloadPanel payload={selectedApproval.payload} />
 
+        {requiresRiskOverride && (
+          <div className="space-y-1">
+            <label htmlFor="risk-override-reason" className="text-sm font-medium text-amber-800">
+              风险例外原因（批准不完整审查或阻塞发现时必填）
+            </label>
+            <textarea
+              id="risk-override-reason"
+              aria-label="风险例外原因"
+              value={riskOverrideReason}
+              onChange={(event) => setRiskOverrideReason(event.target.value)}
+              rows={3}
+              maxLength={2000}
+              className="w-full rounded-md border border-amber-300 px-3 py-2 text-sm"
+            />
+          </div>
+        )}
+
         <div className="flex gap-3">
-          <button disabled={disabled || selectedApproval.status !== 'pending'} onClick={() => onDecide('approved')} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">
+          <button disabled={disabled || selectedApproval.status !== 'pending' || (requiresRiskOverride && !riskOverrideReason.trim())} onClick={() => onDecide('approved', riskOverrideReason)} className="flex items-center gap-2 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700">
             <CheckCircle2 className="w-4 h-4" />
             通过
           </button>

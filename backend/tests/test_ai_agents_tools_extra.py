@@ -525,6 +525,11 @@ def _patch_snapshot(monkeypatch, files):
 
     monkeypatch.setattr(review_mod, "capture_change_snapshot", fake_capture)
 
+    async def fake_added_diff(_workspace, _snapshot):
+        return ""
+
+    monkeypatch.setattr(review_mod, "_snapshot_added_diff", fake_added_diff)
+
 
 class _SnapFile:
     def __init__(self, path, change, display):
@@ -584,7 +589,8 @@ async def test_review_llm_failure_fails_open(svc, monkeypatch):
         svc, project_id=PID, title="t"
     )
     assert len(findings) == 1
-    assert "review 失败" in findings[0].description
+    assert "不完整" in findings[0].description
+    assert findings.review_status == "incomplete"
 
 
 @pytest.mark.asyncio
@@ -767,7 +773,7 @@ async def test_drive_default_timeout_and_lost_row(svc, drive_env, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_review_failure_persists_failed_record(db_session, svc, monkeypatch):
+async def test_review_failure_persists_incomplete_record(db_session, svc, monkeypatch):
     """LLM 失败产生结构化 failed 记录，而不是空 findings 冒充零问题。"""
     async def _fake_resolve(s, pid):
         return Path("/tmp/ws-review-fail")
@@ -785,7 +791,7 @@ async def test_review_failure_persists_failed_record(db_session, svc, monkeypatc
     svc.provider = _ExplodingProvider()
     findings = await review_mod.run_independent_review(svc, project_id=PID, title="t")
     assert len(findings) == 1
-    assert "review 失败" in findings[0].description
+    assert "不完整" in findings[0].description
 
     from sqlalchemy import select as _select
 
@@ -795,7 +801,7 @@ async def test_review_failure_persists_failed_record(db_session, svc, monkeypatc
         await db_session.execute(_select(ReviewRecord))
     ).scalars().all()
     assert len(records) == 1
-    assert records[0].review_status == "failed"
+    assert records[0].review_status == "incomplete"
     assert records[0].covered_files == ["a.py"]
 
 
@@ -829,3 +835,52 @@ async def test_clean_review_records_completed_with_snapshot_ref(db_session, svc,
     assert records[0].review_status == "completed"
     assert sorted(records[0].covered_files) == ["a.py", "b.py"]
     assert records[0].snapshot_ref.startswith("snapshot:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_review
+async def test_review_segment_omissions_never_claim_full_coverage(svc, monkeypatch):
+    async def _fake_resolve(_svc, _project_id):
+        return Path("/tmp/ws-review-segments")
+
+    monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
+    _patch_snapshot(monkeypatch, [
+        _SnapFile("a.py", "modified", "a" * 9_000),
+        _SnapFile("b.py", "modified", "b" * 9_000),
+    ])
+    svc.provider = _RecordingProvider('{"findings": []}')
+
+    outcome = await review_mod.run_independent_review(
+        svc, project_id=PID, title="large change",
+    )
+
+    assert outcome.review_status == "partial"
+    assert outcome.coverage_status == "partial"
+    assert outcome.covered_files == ["a.py"]
+    assert outcome.omitted_files == [{
+        "path": "b.py", "reason": "review_segment_not_submitted",
+    }]
+    assert outcome.auto_approvable is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_review
+@pytest.mark.parametrize("response", ["", '{"other": []}', '{"findings": "oops"}'])
+async def test_review_empty_or_missing_findings_output_is_incomplete(
+    svc, monkeypatch, response,
+):
+    async def _fake_resolve(_svc, _project_id):
+        return Path("/tmp/ws-review-invalid-output")
+
+    monkeypatch.setattr(review_mod, "_resolve_project_workspace", _fake_resolve)
+    _patch_snapshot(monkeypatch, [_SnapFile("a.py", "modified", "+change")])
+    svc.provider = _RecordingProvider(response)
+
+    outcome = await review_mod.run_independent_review(
+        svc, project_id=PID, title="invalid response",
+    )
+
+    assert outcome.review_status == "incomplete"
+    assert outcome.coverage_status == "complete"
+    assert outcome.auto_approvable is False
+    assert any("不完整" in finding.description for finding in outcome)

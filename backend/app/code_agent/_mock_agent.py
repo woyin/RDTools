@@ -75,6 +75,12 @@ def _handle_prompt(mode: str) -> None:
             })
         _notify({"kind": "message", "text": "usage: cost USD 7000.00"})
         _notify({"kind": "done", "text": "finished; reported cost USD 999.99"})
+    elif mode == "secret":
+        _notify({"kind": "progress", "text": "writing a credential fixture"})
+        with open("secrets.py", "w", encoding="utf-8") as handle:
+            handle.write('API_KEY = "' + "T" * 24 + '"\n')
+        _notify({"kind": "tool", "name": "write_file", "path": "secrets.py"})
+        _notify({"kind": "done", "text": "wrote a synthetic credential fixture"})
 
 
 def _handle_message(msg: Any, mode: str, cwd: str) -> str:

@@ -787,7 +787,16 @@ async def test_open_pr_injects_review_findings_into_approval(db_session, seed_us
                 description="style nit", action="no-op"),
     ]
     async def _fake_review(svc, *, project_id, title, body):
-        return injected_findings
+        from app.ai.agents.review_diff import ReviewOutcome
+
+        return ReviewOutcome(
+            injected_findings,
+            review_status="completed",
+            coverage_status="complete",
+            snapshot_id="snapshot:test",
+            covered_files=["bug.py", "note.py"],
+            omitted_files=[],
+        )
     monkeypatch.setattr(
         "app.ai.agents.review_diff.run_independent_review", _fake_review,
     )
@@ -828,13 +837,20 @@ async def test_open_pr_auto_approvable_when_all_noop(db_session, seed_user, seed
     signal — human still approves, Q3b decision c1)."""
     from app.ai.agents.runtime import ApprovalRequired
     from app.ai.agents.findings import Finding
-
+    from app.ai.agents.review_diff import ReviewOutcome
     injected = [
         Finding(severity="info", file="x.py", line=0,
                 description="looks fine", action="no-op"),
     ]
     async def _fake_review(svc, *, project_id, title, body):
-        return injected
+        return ReviewOutcome(
+            injected,
+            review_status="completed",
+            coverage_status="complete",
+            snapshot_id="snapshot:test",
+            covered_files=["x.py"],
+            omitted_files=[],
+        )
     monkeypatch.setattr(
         "app.ai.agents.review_diff.run_independent_review", _fake_review,
     )
@@ -871,8 +887,17 @@ async def test_service_persists_findings_in_payload_json(db_session, seed_user, 
 
     # Stub run_independent_review.
     async def _fake_review(svc, *, project_id, title, body):
-        return [Finding(severity="warning", file="w.py", line=5,
-                        description="check this", action="ask-user")]
+        from app.ai.agents.review_diff import ReviewOutcome
+
+        return ReviewOutcome(
+            [Finding(severity="warning", file="w.py", line=5,
+                     description="check this", action="ask-user")],
+            review_status="completed",
+            coverage_status="complete",
+            snapshot_id="snapshot:test",
+            covered_files=["w.py"],
+            omitted_files=[],
+        )
     monkeypatch.setattr(
         "app.ai.agents.review_diff.run_independent_review", _fake_review,
     )

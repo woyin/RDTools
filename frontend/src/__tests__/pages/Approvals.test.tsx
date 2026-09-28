@@ -134,6 +134,55 @@ describe('approval decisions reflect server facts', () => {
     expect(screen.getByRole('button', { name: /真实发布审批.*已通过/ })).toBeInTheDocument();
   });
 
+  it('requires a separate reason to approve a blocking code review', async () => {
+    const risky = {
+      ...approval,
+      payload: {
+        tool: 'open_pr', review_status: 'completed', coverage_status: 'complete',
+        snapshot_id: 'snapshot:v1:test', covered_files: ['secrets.py'],
+        omitted_files: [], blocking: true, auto_approvable: false,
+        findings: [{ severity: 'error', action: 'ask-user', description: '硬编码凭据' }],
+      },
+    };
+    const accepted = {
+      ...risky,
+      status: 'approved',
+      decision_notes: '审批通过。\n风险例外原因：密钥将在合并前轮换',
+    };
+    api.list.mockResolvedValue(response([risky]));
+    api.decide.mockResolvedValue(response(accepted));
+
+    renderPage();
+    await screen.findByRole('heading', { name: risky.title });
+    expect(screen.getByText(/审查状态：completed；覆盖：complete/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '通过' })).toBeDisabled();
+
+    await userEvent.type(
+      screen.getByRole('textbox', { name: '风险例外原因' }),
+      '密钥将在合并前轮换',
+    );
+    await userEvent.click(screen.getByRole('button', { name: '通过' }));
+
+    await screen.findByText(/风险例外原因：密钥将在合并前轮换/);
+    expect(api.decide).toHaveBeenCalledWith(risky.id, expect.objectContaining({
+      status: 'approved',
+      risk_override_reason: '密钥将在合并前轮换',
+    }));
+  });
+
+  it('states that a clean model review still needs a human approval', async () => {
+    api.list.mockResolvedValue(response([{
+      ...approval,
+      payload: {
+        tool: 'open_pr', review_status: 'completed', coverage_status: 'complete',
+        findings: [], auto_approvable: true,
+      },
+    }]));
+    renderPage();
+    expect(await screen.findByText('审查未发现需处理项，但仍需要人工审批。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '通过' })).toBeEnabled();
+  });
+
   it('does not approve a different object when the deep link cannot be read', async () => {
     api.get.mockRejectedValue({ response: { status: 404 } });
     renderPage('/approvals?approval_id=missing');

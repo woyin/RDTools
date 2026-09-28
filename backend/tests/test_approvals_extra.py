@@ -724,7 +724,11 @@ async def test_approval_decision_enqueues_durable_resume_job(resume_db, monkeypa
         resume_db,
         approval_status=ApprovalStatus.pending.value,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
+            {
+                "tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"},
+                "review_status": "completed", "coverage_status": "complete",
+                "findings": [], "blocking": False,
+            }
         ),
     )
 
@@ -768,7 +772,11 @@ async def test_duplicate_approval_decision_does_not_double_enqueue(resume_db):
         resume_db,
         approval_status=ApprovalStatus.pending.value,
         payload_json=json.dumps(
-            {"tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"}}
+            {
+                "tool": "open_pr", "arguments": {"project_id": "__PROJECT_ID__", "title": "t"},
+                "review_status": "completed", "coverage_status": "complete",
+                "findings": [], "blocking": False,
+            }
         ),
     )
 

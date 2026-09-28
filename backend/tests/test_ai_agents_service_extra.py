@@ -350,8 +350,17 @@ def _git_fake(monkeypatch, calls, diff="cached-diff"):
 
 
 def _findings_stub(monkeypatch, findings):
+    from app.ai.agents.review_diff import ReviewOutcome
+
     async def _fake_review(svc, *, project_id, title, body):
-        return findings
+        return ReviewOutcome(
+            findings,
+            review_status="completed",
+            coverage_status="complete",
+            snapshot_id="snapshot:test",
+            covered_files=[],
+            omitted_files=[],
+        )
 
     monkeypatch.setattr(
         "app.ai.agents.review_diff.run_independent_review", _fake_review

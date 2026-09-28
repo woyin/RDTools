@@ -41,6 +41,7 @@ diff --git a/app/x.py b/app/x.py
 def test_static_scan_detects_hardcoded_secret_as_blocking():
     report_findings = static_adversarial_scan(DIFF_WITH_SECRET)
     assert any(f.severity == "error" and "硬编码" in f.description for f in report_findings)
+    assert all(f.source == "static" for f in report_findings)
     assert all(f.file == "app/config.py" for f in report_findings)
 
 
