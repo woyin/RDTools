@@ -1,6 +1,6 @@
 # 证据、批准与真实交付
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D06 已 verified，其余 12 项待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D06 已 verified，其余 10 项待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -39,13 +39,15 @@
 
 ## AN-D02 让审查完成度和覆盖范围真实可判定
 
-- **优先级/差距**：P0；G05。状态：`todo`。
+- **优先级/差距**：P0；G05。状态：`verified`。
 - **直接依赖**：[AN-D01](03-delivery.md#an-d01)。
 - **建议提交**：`fix(review): gate decisions on actual snapshot coverage`。
-- **修改范围**：`backend/app/ai/agents/review_diff.py`；`backend/app/ai/agents/adversarial_reviewer.py`；`backend/app/ai/agents/findings.py`；`backend/app/ai/agents/runtime.py`；`backend/app/models/agent_run.py`。
-- **实现与兼容**：保留已接入的独立审查，把静态扫描合入同一审查用例；返回状态、实际 covered/omitted、snapshot_id、findings。分段全部评审或明确 partial；空/畸形模型输出与显式 findings=[] 区分。只有 completed 可谈通过，风险 finding 与覆盖状态独立。
+- **修改范围**：`backend/app/ai/agents/review_diff.py`；`backend/app/ai/agents/adversarial_reviewer.py`；`backend/app/ai/agents/findings.py`；`backend/app/ai/agents/runtime.py`；`backend/app/models/agent_run.py`；`backend/app/execution/checkpoints.py`；`backend/app/approvals/service.py`；`backend/app/approvals/schemas.py`；`backend/tests/test_ai_native_review_gate.py`；审批页及其 API 类型/测试。
+- **实现与兼容**：保留已接入的独立审查，把静态扫描合入同一审查用例；返回状态、实际 covered/omitted、内容寻址 snapshot_id、findings。当前有界策略只向模型提交第一段，剩余文件明确记入 omitted 并标为 partial。严格解析区分显式 findings=[] 与空/缺字段/畸形输出；provider 或静态扫描失败均为 incomplete。硬编码密钥作为 `source=static` 的 error finding 阻塞建议。`open_pr` 始终要求人工审批；阻塞 finding 或不完整审查的例外批准需要单独填写原因，并保存在决策说明中。修复了普通 Agent 路径中 `drive_coding_agent` 在事务 savepoint 内提交导致工具结果丢失的问题。审批 UI 展示状态、覆盖和例外原因。
 - **验收**：1）多段只审第一段时不声明全覆盖；2）Provider 超时/空文本/无 findings 字段为 incomplete；3）硬编码密钥在实际 open_pr 前审查路径产生阻塞结果；4）不存在自动批准旁路，人工例外必须单独留理由。
-- **验证**：`BE`、`API`、`M`；test_adversarial_reviewer.py；test_findings.py；现有 review_diff/runtime 测试加部分覆盖/畸形输出用例。
+- **验证**：`ai_native_review` 连续两次各 **7 passed**；审查/运行时/审批/API 定向回归 **130 passed**；CodeAgent/checkpoint/审批集合 **66 passed**；`ai_native_i05` 连续两次各 **14 passed、1 skipped**（当前未设置 PostgreSQL URL；此前显式 PostgreSQL 验收见实施记录）。前端全量 Vitest **138 passed / 25 files**；审批页测试 **17 passed**；frontend lint/typecheck、OpenAPI 类型生成、全量 Ruff、Pyright（0 errors/0 warnings）和 `git diff --check` 通过。
+- **提交**：`035cf22 fix(review): gate decisions on actual snapshot coverage`。
+- **边界**：测试使用确定性模拟 Provider 验证真实 Agent/CodeAgent/open_pr/审批 API 路径；没有调用 `.env` 真实模型或做生产 LIVE 验收。之前 `.env` 真实模型请求记录为上游 500/503，质量保持未评估。
 - **回退/停用**：模型审查不可用时转人工复核并显式 incomplete，不将失败当 clean。
 
 <a id="an-d03"></a>

@@ -288,3 +288,15 @@ CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，�
 新增 `ai_native_delivery` marker，固定验证 runner 快照及 attempt 关联、MCP 同键重放/冲突和自报信任等级、跨项目/仓库/输入版本拒绝、并发内容发布、数据库回执并发和内容篡改。以隔离 PostgreSQL 16 URL 执行 `pytest -q -m ai_native_delivery` **11 passed**；并发 PostgreSQL 回执用独立 Python 进程重新连接数据库和同一存储根，读取完整内容及原 SHA。CodeAgent/change snapshot/MCP/产物/迁移 SQLite 定向集合 **43 passed**；PostgreSQL 空库 migration `upgrade head` + `alembic check` **1 passed**。Ruff 全量通过；Pyright **0 errors / 0 warnings / 0 informations**；Compose config 解析和 `git diff --check` 通过。
 
 实现提交 `94a07f2d5cf70f2faef6e8085817cf51fa6c6f89 feat(delivery): persist trusted versioned artifact receipts`。D01 自动化门槛 verified；当前未实际部署应用容器或接入真实 provider 结果签发，也未做生产 LIVE 交付。计数更新为 **23/56 项 verified、33 项 todo**。
+
+## 2026-09-28 AN-D02 让审查状态与快照覆盖可判定
+
+`run_independent_review` 现在返回严格的 ReviewOutcome：内容寻址 `snapshot_id`、`completed/partial/incomplete` 状态、模型实际覆盖文件、遗漏原因、findings 和独立 blocking 标记。为控制模型预算，本次仍只发第一段，但同一文件被切段或后续文件未发送时不再冒称完整；删除、二进制、截断、捕获遗漏均显式列出。独立审查要求精确的 `{"findings": [...]}` 响应；显式空列表是完整无发现，空文本、缺字段、错误结构与 provider 异常为 incomplete。静态安全扫描直接读取快照对应的新增 diff，并以 `source=static` 发现硬编码凭据等阻塞风险。
+
+`open_pr` 审批始终由人工决定。审查阻塞、部分或不完整时，批准 API 要求单独填写 `risk_override_reason`，并将标记后的理由写入审批决策说明；审批 UI 展示 review/coverage、快照、覆盖与遗漏详情并收集例外原因。真实端到端回归还发现普通 Agent 的 `drive_coding_agent` 会在 checkpoint savepoint 内提交自身执行事务，修复为在该 savepoint 外运行，避免真实 ACP 子任务成功后被父步骤误记失败。
+
+验证：`ai_native_review` 连续两次各 **7 passed**；真实 `/api/v1/ai/agents/run → drive_coding_agent → open_pr → approvals API` 合成密钥路径确认 `source=static`、`blocking=true`、始终暂停等待人工，缺少例外理由返回 409，带理由的人工决策被持久化。审查/运行时/审批/API 定向回归 **130 passed**；CodeAgent、checkpoint 与审批集合 **66 passed**，修复后的审批模块复跑 **31 passed**。前端全量 Vitest **138 passed / 25 files**，审批页 **17 passed**，lint/typecheck、OpenAPI 类型生成、全量 Ruff、Pyright（0 errors/0 warnings）及 diff 检查通过。
+
+按用户指定边界再次复跑 `ai_native_i05` 两次，每次 **14 passed、1 skipped**；唯一跳过是当前环境未设置 PostgreSQL 测试 URL。此前该 marker 的显式 PostgreSQL 运行 **14 passed**（见前文 I05 记录）；本次共享 checkpoint 修复也经过 worker/CodeAgent 定向回归。没有对 `.env` 模型做新 LIVE 请求；上游 500/503 的旧证据保持，模型质量未评估。
+
+代码提交 `035cf220999fd91f2e4270f2b0f6467e46f7eadb fix(review): gate decisions on actual snapshot coverage`。AN-D02 自动化门槛 verified，未执行生产 LIVE 验收。当前累计 **24/56 项 verified、32 项 todo**。

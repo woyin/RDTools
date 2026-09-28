@@ -1295,7 +1295,7 @@
       "id": "AN-D02",
       "title": "让审查完成度和覆盖范围真实可判定",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G05"
       ],
@@ -1307,7 +1307,23 @@
         "backend/app/ai/agents/adversarial_reviewer.py",
         "backend/app/ai/agents/findings.py",
         "backend/app/ai/agents/runtime.py",
-        "backend/app/models/agent_run.py"
+        "backend/app/models/agent_run.py",
+        "backend/app/execution/checkpoints.py",
+        "backend/app/approvals/service.py",
+        "backend/app/approvals/schemas.py",
+        "backend/app/code_agent/_mock_agent.py",
+        "backend/tests/test_ai_native_review_gate.py",
+        "backend/tests/test_findings.py",
+        "backend/tests/test_adversarial_reviewer.py",
+        "backend/tests/test_ai_agents_tools_extra.py",
+        "backend/tests/test_ai_agents_runtime_extra.py",
+        "backend/tests/test_ai_agents_service_extra.py",
+        "backend/tests/test_agent_slice_e2e.py",
+        "backend/tests/test_approvals_extra.py",
+        "backend/pyproject.toml",
+        "frontend/src/pages/Approvals.tsx",
+        "frontend/src/api/generated/schema.d.ts",
+        "frontend/src/__tests__/pages/Approvals.test.tsx"
       ],
       "design": "保留已接入的独立审查，把静态扫描合入同一审查用例；返回状态、实际 covered/omitted、snapshot_id、findings。分段全部评审或明确 partial；空/畸形模型输出与显式 findings=[] 区分。只有 completed 可谈通过，风险 finding 与覆盖状态独立。",
       "acceptance": [
@@ -1320,15 +1336,25 @@
         "gates": [
           "BE",
           "API",
-          "M"
+          "M",
+          "FE"
         ],
         "tests": [
+          "pytest -m ai_native_review（连续两次）",
+          "test_ai_native_review_gate.py",
           "test_adversarial_reviewer.py",
           "test_findings.py",
-          "现有 review_diff/runtime 测试加部分覆盖/畸形输出用例"
+          "review_diff/runtime/approvals 定向回归",
+          "frontend Approvals.test.tsx"
         ]
       },
       "rollback": "模型审查不可用时转人工复核并显式 incomplete，不将失败当 clean。",
+      "implementation": {
+        "commit_sha": "035cf220999fd91f2e4270f2b0f6467e46f7eadb",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "fix(review): gate decisions on actual snapshot coverage"
     },
     {
