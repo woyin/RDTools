@@ -21,6 +21,7 @@ from app.ai.providers.base import (
     AIUsageObservation,
     AIUsageObserver,
     notify_usage_observer,
+    with_usage_status,
 )
 from app.core.config import get_settings
 from app.core.observability.logging import get_logger
@@ -144,6 +145,7 @@ class GoogleAIProvider(AIProvider):
         status: Literal["success", "error", "incomplete"],
         started_at: float,
         request_id: str | None = None,
+        streaming: bool = False,
     ) -> None:
         prompt, completion, total, cached, details = _usage_fields(usage)
         if prompt is not None:
@@ -167,7 +169,17 @@ class GoogleAIProvider(AIProvider):
                 status=status,
                 latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
                 request_id=request_id,
-                provider_details=details,
+                provider_details=(
+                    with_usage_status(
+                        details,
+                        reported=any(
+                            value is not None
+                            for value in (prompt, completion, total, cached)
+                        ),
+                    )
+                    if streaming
+                    else details
+                ),
             ),
             logger=logger,
         )
@@ -297,6 +309,7 @@ class GoogleAIProvider(AIProvider):
                 status="success" if completed else ("error" if failed else "incomplete"),
                 started_at=t0,
                 request_id=request_id,
+                streaming=True,
             )
             duration = time.perf_counter() - t0
             metrics_collector.ai_request_duration_seconds.observe(

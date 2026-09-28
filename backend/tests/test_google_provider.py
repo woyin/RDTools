@@ -165,6 +165,7 @@ async def test_google_stream_uses_latest_cumulative_usage_once(provider, monkeyp
     assert observation.completion_tokens == 6
     assert observation.total_tokens == 20
     assert observation.status == "success"
+    assert ("usage_status", "reported") in observation.provider_details
 
 
 @pytest.mark.asyncio

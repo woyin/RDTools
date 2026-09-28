@@ -36,6 +36,15 @@ AIUsageObserver = Callable[
 ]
 
 
+def with_usage_status(
+    details: tuple[tuple[str, int | str], ...], *, reported: bool,
+) -> tuple[tuple[str, int | str], ...]:
+    """Keep a durable distinction between provider usage and absent usage."""
+    fields = dict(details)
+    fields["usage_status"] = "reported" if reported else "unavailable"
+    return tuple(sorted(fields.items()))
+
+
 @dataclass(frozen=True, slots=True)
 class AIUsageContext:
     """Trusted application-owned attribution for one or more provider calls."""

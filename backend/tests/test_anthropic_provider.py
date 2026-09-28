@@ -239,6 +239,7 @@ class TestAnthropicProvider:
         assert observation.total_tokens == 23
         assert observation.cached_tokens == 3
         assert observation.status == "success"
+        assert ("usage_status", "reported") in observation.provider_details
 
 
 def _stream_lines():

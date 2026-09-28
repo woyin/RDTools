@@ -199,6 +199,7 @@ async def test_local_stream_reports_usage_without_changing_text(local_provider):
     assert observations[0].prompt_tokens == 11
     assert observations[0].completion_tokens == 4
     assert observations[0].status == "success"
+    assert observations[0].provider_details == (("usage_status", "reported"),)
 
 
 @pytest.mark.asyncio

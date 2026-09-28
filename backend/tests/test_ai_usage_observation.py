@@ -42,6 +42,14 @@ class _FakeEmbeddings:
         )
 
 
+class _FakeStreamingCompletions:
+    def __init__(self, stream_factory):
+        self._stream_factory = stream_factory
+
+    async def create(self, **_kwargs):
+        return self._stream_factory()
+
+
 def _response():
     return SimpleNamespace(
         id="provider-request-123",
@@ -249,5 +257,240 @@ async def test_provider_timeout_records_unknown_usage_without_failing_the_observ
         assert record.total_tokens is None
         assert record.cost_usd is None
         assert record.measurement_status == "unknown"
+
+    await engine.dispose()
+
+
+def _stream_service(db, user, project, stream_factory):
+    provider = OpenAIProvider(
+        config=OpenAIProviderConfig(
+            api_key="test-only-key",
+            api_base="https://api.example.test/v1",
+            model="gpt-4o-mini",
+        ),
+        client=SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=_FakeStreamingCompletions(stream_factory)
+            )
+        ),
+    )
+    return AIService(
+        provider=provider,
+        db=db,
+        current_user=user,
+        usage_context=AIUsageContext(
+            project_id=project.id,
+            user_id=user.id,
+            task_type="stream_generation",
+            prompt_version="testing.stream.v1",
+        ),
+    )
+
+
+async def _seed_stream_subject(sessions, prefix: str):
+    async with sessions() as db:
+        user = User(
+            username=f"{prefix}-{uuid.uuid4().hex[:8]}",
+            email=f"{prefix}-{uuid.uuid4().hex[:8]}@example.test",
+        )
+        db.add(user)
+        await db.flush()
+        project = Project(
+            name=f"{prefix} stream attribution",
+            key=f"{prefix[:1].upper()}{uuid.uuid4().hex[:7].upper()}",
+            owner_id=user.id,
+        )
+        db.add(project)
+        await db.commit()
+        return user, project
+
+
+def _stream_content_chunk(text="visible text"):
+    return SimpleNamespace(
+        id="stream-request-789",
+        choices=[SimpleNamespace(delta=SimpleNamespace(content=text))],
+        usage=None,
+    )
+
+
+def _stream_usage_chunk(*, prompt=80, completion=20, total=100):
+    return SimpleNamespace(
+        id="stream-request-789",
+        choices=[],
+        usage=SimpleNamespace(
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            total_tokens=total,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=0),
+        ),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_usage
+async def test_stream_final_usage_is_persisted_once_without_entering_response_text(
+    tmp_path,
+    monkeypatch,
+):
+    engine, sessions = await _ledger_database(tmp_path, monkeypatch)
+    user, project = await _seed_stream_subject(sessions, "stream-success")
+
+    async def stream():
+        yield _stream_content_chunk()
+        yield _stream_usage_chunk()
+
+    async with sessions() as business_db:
+        service = _stream_service(business_db, user, project, stream)
+        visible_text = [
+            chunk
+            async for chunk in service.provider.stream_completion(
+                [{"role": "user", "content": "test"}]
+            )
+        ]
+        await business_db.rollback()
+
+    async with sessions() as reader:
+        records = list(
+            (
+                await reader.scalars(
+                    select(AIUsageRecord).where(
+                        AIUsageRecord.project_id == project.id,
+                        AIUsageRecord.task_type == "stream_generation",
+                    )
+                )
+            ).all()
+        )
+        assert visible_text == ["visible text"]
+        assert len(records) == 1
+        record = records[0]
+        assert record.provider_request_id == "stream-request-789"
+        assert record.prompt_tokens == 80
+        assert record.completion_tokens == 20
+        assert record.total_tokens == 100
+        assert record.outcome_status == "success"
+        assert record.provider_details == '{"usage_status": "reported"}'
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_usage
+async def test_stream_failure_persists_usage_reported_before_network_drop(
+    tmp_path,
+    monkeypatch,
+):
+    engine, sessions = await _ledger_database(tmp_path, monkeypatch)
+    user, project = await _seed_stream_subject(sessions, "stream-failure")
+
+    async def stream():
+        yield _stream_content_chunk("partial")
+        yield _stream_usage_chunk(prompt=31, completion=4, total=35)
+        raise ConnectionError("connection dropped")
+
+    async with sessions() as business_db:
+        service = _stream_service(business_db, user, project, stream)
+        with pytest.raises(ConnectionError, match="connection dropped"):
+            async for _ in service.provider.stream_completion(
+                [{"role": "user", "content": "test"}]
+            ):
+                pass
+        await business_db.rollback()
+
+    async with sessions() as reader:
+        record = await reader.scalar(
+            select(AIUsageRecord).where(AIUsageRecord.project_id == project.id)
+        )
+        assert record is not None
+        assert record.outcome_status == "error"
+        assert record.prompt_tokens == 31
+        assert record.completion_tokens == 4
+        assert record.total_tokens == 35
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_usage
+async def test_cancelled_stream_persists_partial_usage_and_incomplete_status(
+    tmp_path,
+    monkeypatch,
+):
+    import asyncio
+
+    engine, sessions = await _ledger_database(tmp_path, monkeypatch)
+    user, project = await _seed_stream_subject(sessions, "stream-cancel")
+    usage_received = asyncio.Event()
+    wait_for_cancel = asyncio.Event()
+
+    async def stream():
+        yield _stream_content_chunk("partial")
+        usage_received.set()
+        yield _stream_usage_chunk(prompt=9, completion=0, total=9)
+        await wait_for_cancel.wait()
+
+    async with sessions() as business_db:
+        service = _stream_service(business_db, user, project, stream)
+
+        async def consume():
+            return [
+                chunk
+                async for chunk in service.provider.stream_completion(
+                    [{"role": "user", "content": "test"}]
+                )
+            ]
+
+        task = asyncio.create_task(consume())
+        await asyncio.wait_for(usage_received.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await business_db.rollback()
+
+    async with sessions() as reader:
+        record = await reader.scalar(
+            select(AIUsageRecord).where(AIUsageRecord.project_id == project.id)
+        )
+        assert record is not None
+        assert record.outcome_status == "incomplete"
+        assert record.prompt_tokens == 9
+        assert record.completion_tokens == 0
+        assert record.total_tokens == 9
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.ai_native_usage
+async def test_stream_without_provider_usage_is_recorded_as_unavailable(
+    tmp_path,
+    monkeypatch,
+):
+    engine, sessions = await _ledger_database(tmp_path, monkeypatch)
+    user, project = await _seed_stream_subject(sessions, "stream-unknown")
+
+    async def stream():
+        yield _stream_content_chunk()
+
+    async with sessions() as business_db:
+        service = _stream_service(business_db, user, project, stream)
+        assert [
+            chunk
+            async for chunk in service.provider.stream_completion(
+                [{"role": "user", "content": "test"}]
+            )
+        ] == ["visible text"]
+        await business_db.rollback()
+
+    async with sessions() as reader:
+        record = await reader.scalar(
+            select(AIUsageRecord).where(AIUsageRecord.project_id == project.id)
+        )
+        assert record is not None
+        assert record.outcome_status == "success"
+        assert record.prompt_tokens is None
+        assert record.completion_tokens is None
+        assert record.total_tokens is None
+        assert record.measurement_status == "unknown"
+        assert record.provider_details == '{"usage_status": "unavailable"}'
 
     await engine.dispose()

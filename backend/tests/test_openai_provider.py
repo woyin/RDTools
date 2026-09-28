@@ -246,6 +246,7 @@ class TestOpenAIProvider:
         assert observations[0].completion_tokens == 5
         assert observations[0].cached_tokens == 3
         assert observations[0].status == "success"
+        assert observations[0].provider_details == (("usage_status", "reported"),)
 
     @pytest.mark.asyncio
     async def test_cancelled_stream_reports_partial_usage_once(self, provider):
@@ -280,6 +281,7 @@ class TestOpenAIProvider:
         assert observations[0].status == "incomplete"
         assert observations[0].prompt_tokens is None
         assert observations[0].completion_tokens is None
+        assert observations[0].provider_details == (("usage_status", "unavailable"),)
 
     @pytest.mark.asyncio
     async def test_stream_failure_reports_known_usage_once(self, provider):
