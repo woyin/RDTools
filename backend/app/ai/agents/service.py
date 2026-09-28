@@ -476,11 +476,15 @@ class AgentService:
                 },
             )
             self.db.add(job)
-            await append_run_event(
-                self.db, run_id=run_id, type="queued", payload={"status": run.status},
-                attempt=max(1, run.attempt),
-            )
             try:
+                # append_run_event first issues a seq lookup whose autoflush
+                # flushes the pending job — the unique violation on
+                # uq_execution_job_intent fires HERE, not at commit, so this
+                # call must stay inside the guarded block.
+                await append_run_event(
+                    self.db, run_id=run_id, type="queued", payload={"status": run.status},
+                    attempt=max(1, run.attempt),
+                )
                 await commit_and_publish_run_events(self.db)
             except IntegrityError:
                 # A concurrent same-key request may have committed first. The
