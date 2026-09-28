@@ -47,11 +47,16 @@ async def _resolve_project_workspace(svc: AIService, project_id: str) -> _Path:
         await svc.db.execute(
             _select(_RepositoryModel).where(
                 _RepositoryModel.project_id == _uuid.UUID(project_id)
-            )
+            ).order_by(_RepositoryModel.created_at, _RepositoryModel.id)
         )
     ).scalars().first()
     if repo_row is None:
         raise CodeAgentError(f"项目 {project_id} 没有关联的仓库")
+    repository_ids = getattr(svc, "_code_workspace_repository_ids", None)
+    if repository_ids is None:
+        repository_ids = {}
+        setattr(svc, "_code_workspace_repository_ids", repository_ids)
+    repository_ids[project_id] = str(repo_row.id)
     from app.code_agent.service import CodeAgentService
     from app.core.config import get_settings
 

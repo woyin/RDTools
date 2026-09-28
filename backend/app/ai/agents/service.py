@@ -650,9 +650,12 @@ class AgentService:
         _rc, diff_out, _ = await _git(
             ["diff", "--cached", "--no-color"], cwd=workspace_path
         )
+        from app.approvals.manifest import workspace_tree_digest
+
         return {
             "changed_files": [line for line in status_out.splitlines() if line.strip()],
             "diff": diff_out[:20000],
+            "tree_digest": await workspace_tree_digest(workspace_path),
         }
 
     def _approval_payload(self, caught: ApprovalRequired, workspace_path: str | None) -> dict:
@@ -681,8 +684,37 @@ class AgentService:
         """ADR-0002: create the ApprovalRequest and pause the run."""
         workspace_path = await self._resolve_agent_workspace(service, caught)
         payload = self._approval_payload(caught, workspace_path)
+        repository_ids = getattr(service, "_code_workspace_repository_ids", {})
+        selected_project_id = str(caught.arguments.get("project_id") or project_id or "")
+        selected_repository_id = repository_ids.get(selected_project_id)
+        if not selected_repository_id and project_id is not None:
+            from app.models.repository import Repository
+
+            selected_repository_id = await self.db.scalar(
+                select(Repository.id)
+                .where(Repository.project_id == project_id)
+                .order_by(Repository.created_at, Repository.id)
+                .limit(1)
+            )
+        if selected_repository_id:
+            payload["target_repository_id"] = str(selected_repository_id)
         if workspace_path:
             payload.update(await self._pending_change_payload(workspace_path))
+        from app.approvals.manifest import (
+            ApprovalManifestError,
+            build_approval_manifest,
+            canonical_json,
+            manifest_hash,
+        )
+
+        try:
+            approval_manifest = await build_approval_manifest(
+                self.db, run, payload, tree_digest=payload.get("tree_digest"),
+            )
+        except ApprovalManifestError as exc:
+            from app.ai.agents.errors import AgentError
+
+            raise AgentError("approval_snapshot_failed", str(exc)) from exc
         if lease is not None:
             await lease.ensure_current(self.db, lock=True)
         approval = ApprovalRequest(
@@ -695,6 +727,8 @@ class AgentService:
                 f"参数: {json.dumps(redact_execution_value(caught.arguments), ensure_ascii=False)}"
             ),
             payload_json=json.dumps(redact_execution_value(payload), ensure_ascii=False),
+            approval_manifest_json=canonical_json(approval_manifest),
+            approval_manifest_hash=manifest_hash(approval_manifest),
             status=ApprovalStatus.pending.value,
             requester_id=user.id,
             ai_review=None,

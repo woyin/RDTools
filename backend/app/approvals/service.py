@@ -43,6 +43,20 @@ class ApprovalService:
         return await self._crud.create(data, requester_id=requester_id)
 
     async def update_approval(self, approval_id: uuid.UUID, data: ApprovalUpdate) -> ApprovalRequest:
+        if data.status is not None:
+            approval = await self._crud.get(approval_id)
+            if approval.entity_type == ApprovalEntityType.custom.value and approval.entity_id is not None:
+                from app.models.agent_run import AgentRun
+
+                linked_run = await self.db.scalar(select(AgentRun).where(
+                    AgentRun.id == approval.entity_id,
+                    AgentRun.approval_request_id == approval.id,
+                ))
+                if linked_run is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Agent 受管审批必须通过决策接口批准或拒绝",
+                    )
         return await self._crud.update(approval_id, data)
 
     async def delete_approval(self, approval_id: uuid.UUID) -> None:
@@ -106,6 +120,69 @@ class ApprovalService:
                 item for item in (decision_notes, override_note) if item
             )
 
+        decided_at = datetime.now(UTC).replace(tzinfo=None)
+        manifest_json: str | None = None
+        manifest_digest: str | None = None
+        managed_run = None
+        if (
+            data.status == ApprovalStatus.approved
+            and approval.entity_type == ApprovalEntityType.custom.value
+            and approval.entity_id is not None
+        ):
+            from app.models.agent_run import AgentRun, AgentRunStatus
+            from app.approvals.manifest import (
+                ApprovalManifestError,
+                approval_manifest_matches,
+                approved_manifest,
+                build_approval_manifest,
+                canonical_json,
+                manifest_hash,
+                manifest_hash_matches,
+                workspace_tree_digest,
+            )
+
+            candidate_run = await self.db.get(AgentRun, approval.entity_id)
+            if candidate_run is not None and candidate_run.approval_request_id == approval.id:
+                managed_run = candidate_run
+                if managed_run.status != AgentRunStatus.awaiting_approval.value:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Agent 运行已离开审批等待状态，请为新运行重新审批",
+                    )
+                stored_manifest = approval.approval_manifest
+                if (
+                    stored_manifest is None
+                    or not manifest_hash_matches(
+                        stored_manifest, approval.approval_manifest_hash,
+                    )
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="受管审批缺少有效的精确动作清单，请重新发起运行",
+                    )
+                try:
+                    current_manifest = await build_approval_manifest(
+                        self.db,
+                        managed_run,
+                        approval.payload,
+                        tree_digest=await workspace_tree_digest(managed_run.workspace_path),
+                    )
+                except ApprovalManifestError as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"无法验证审批输入：{exc}",
+                    ) from exc
+                if not approval_manifest_matches(stored_manifest, current_manifest):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="审批动作、输入版本、审查记录或文件树已变化，请重新发起审批",
+                    )
+                final_manifest = approved_manifest(
+                    stored_manifest, approver_id=current_user.id, decided_at=decided_at,
+                )
+                manifest_json = canonical_json(final_manifest)
+                manifest_digest = manifest_hash(final_manifest)
+
         await ensure_workflow_transition(
             self.db, current_user, approval.project_id,
             WorkflowEntityType.approval, approval.status, data.status.value,
@@ -129,7 +206,11 @@ class ApprovalService:
                 status=new_status,
                 decision_notes=decision_notes or None,
                 approver_id=current_user.id,
-                decided_at=datetime.now(UTC).replace(tzinfo=None),
+                decided_at=decided_at,
+                **({
+                    "approval_manifest_json": manifest_json,
+                    "approval_manifest_hash": manifest_digest,
+                } if managed_run is not None else {}),
             )
             .returning(_ApprovalRequest.id)
         )

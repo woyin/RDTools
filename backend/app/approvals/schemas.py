@@ -50,6 +50,8 @@ class ApprovalResponse(BaseModel):
     # Structured payload for agent approvals (diff, changed_files, tool, ...).
     # Stored as a JSON string in DB; parsed by the frontend for rendering.
     payload: dict | list | None = None
+    approval_manifest: dict | None = None
+    approval_manifest_hash: str | None = None
 
     model_config = {"from_attributes": True}
 

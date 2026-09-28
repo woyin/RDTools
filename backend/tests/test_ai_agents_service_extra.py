@@ -376,6 +376,11 @@ async def test_drive_approval_with_cached_workspace(
     from app.ai.agents.findings import Finding
     from app.ai.service import AIService as RealAIService
 
+    async def _tree_digest(_workspace_path):
+        return "test-tree-digest"
+
+    monkeypatch.setattr("app.approvals.manifest.workspace_tree_digest", _tree_digest)
+
     findings = [
         Finding(severity="error", file="f.py", line=3,
                 description="有问题", action="ask-user"),
@@ -441,6 +446,11 @@ async def test_drive_approval_resolves_workspace_from_project_id(
     """No cache hit -> workspace resolved from the open_pr project_id arg."""
     _findings_stub(monkeypatch, [])
     resolved: list = []
+
+    async def _tree_digest(_workspace_path):
+        return "test-tree-digest"
+
+    monkeypatch.setattr("app.approvals.manifest.workspace_tree_digest", _tree_digest)
 
     async def _resolve_ok(svc, project_id):
         resolved.append(project_id)

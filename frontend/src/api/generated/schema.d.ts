@@ -6910,6 +6910,12 @@ export interface components {
         ApprovalResponse: {
             /** Ai Review */
             ai_review?: string | null;
+            /** Approval Manifest */
+            approval_manifest?: {
+                [key: string]: unknown;
+            } | null;
+            /** Approval Manifest Hash */
+            approval_manifest_hash?: string | null;
             /** Approver Id */
             approver_id?: string | null;
             /**

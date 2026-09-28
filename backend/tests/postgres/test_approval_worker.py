@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 
 from app.approvals.resume import resume_agent_run
 from app.approvals.schemas import ApprovalDecision
+from app.approvals.manifest import build_approval_manifest, canonical_json, manifest_hash
 from app.approvals.service import ApprovalService
 from app.core.config import get_settings
 from app.execution.worker import run_worker_poll_once
@@ -22,7 +23,17 @@ from app.models.user import User
 from app.models.work_item import WorkItem
 
 
+async def _bind_pending_manifest(db, run, approval):
+    manifest = await build_approval_manifest(
+        db, run, approval.payload, tree_digest=None,
+    )
+    approval.approval_manifest_json = canonical_json(manifest)
+    approval.approval_manifest_hash = manifest_hash(manifest)
+    await db.flush()
+
+
 @pytest.mark.asyncio
+@pytest.mark.ai_native_approval
 @pytest.mark.parametrize("duplicate_delivery", [False, True])
 async def test_concurrent_decisions_and_resumes_execute_once(
     pg_session_factory, monkeypatch, duplicate_delivery,
@@ -49,6 +60,7 @@ async def test_concurrent_decisions_and_resumes_execute_once(
         db.add(approval)
         await db.flush()
         run.approval_request_id = approval.id
+        await _bind_pending_manifest(db, run, approval)
         await db.commit()
         user_id, run_id, approval_id = user.id, run.id, approval.id
 
@@ -91,6 +103,7 @@ async def test_concurrent_decisions_and_resumes_execute_once(
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_approval
 async def test_expired_approved_job_retries_original_action_once(pg_session_factory, monkeypatch):
     monkeypatch.setattr(get_settings().ai, "stub_responses", True)
     async with pg_session_factory() as db:
@@ -114,6 +127,7 @@ async def test_expired_approved_job_retries_original_action_once(pg_session_fact
         db.add(approval)
         await db.flush()
         run.approval_request_id = approval.id
+        await _bind_pending_manifest(db, run, approval)
         await ApprovalService(db).decide_approval(
             approval.id, ApprovalDecision(status=ApprovalStatus.approved), user,
         )
@@ -139,6 +153,7 @@ async def test_expired_approved_job_retries_original_action_once(pg_session_fact
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_approval
 async def test_expired_approval_job_rejects_changed_action(pg_session_factory, monkeypatch):
     monkeypatch.setattr(get_settings().ai, "stub_responses", True)
     async with pg_session_factory() as db:
@@ -162,6 +177,7 @@ async def test_expired_approval_job_rejects_changed_action(pg_session_factory, m
         db.add(approval)
         await db.flush()
         run.approval_request_id = approval.id
+        await _bind_pending_manifest(db, run, approval)
         await ApprovalService(db).decide_approval(
             approval.id, ApprovalDecision(status=ApprovalStatus.approved), user,
         )

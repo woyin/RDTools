@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncGenerator
@@ -221,8 +222,18 @@ async def test_decide_approved_schedules_resume_task(db_session, seed_project, s
         seed_user.id,
         entity_type="custom",
         entity_id=run_id,
+        payload_json=json.dumps({
+            "tool": "create_work_item",
+            "arguments": {"project_id": str(seed_project.id), "title": "Approved"},
+        }),
     )
     run.approval_request_id = approval.id
+    await db_session.flush()
+    from app.approvals.manifest import build_approval_manifest, canonical_json, manifest_hash
+
+    manifest = await build_approval_manifest(db_session, run, approval.payload, tree_digest=None)
+    approval.approval_manifest_json = canonical_json(manifest)
+    approval.approval_manifest_hash = manifest_hash(manifest)
     await db_session.flush()
     decision = ApprovalDecision(status=ApprovalStatus.approved)
     result = await service.decide_approval(approval.id, decision, seed_user)
@@ -345,6 +356,27 @@ async def _seed_resume_scenario(
         s.add(approval)
         await s.flush()
         run.approval_request_id = approval.id
+        if isinstance(approval.payload, dict) and isinstance(approval.payload.get("tool"), str):
+            from app.approvals.manifest import (
+                approved_manifest,
+                build_approval_manifest,
+                canonical_json,
+                manifest_hash,
+                workspace_tree_digest,
+            )
+
+            manifest = await build_approval_manifest(
+                s, run, approval.payload,
+                tree_digest=await workspace_tree_digest(run.workspace_path),
+            )
+            if approval.status == ApprovalStatus.approved.value:
+                manifest = approved_manifest(
+                    manifest,
+                    approver_id=approval.approver_id,
+                    decided_at=approval.decided_at,
+                )
+            approval.approval_manifest_json = canonical_json(manifest)
+            approval.approval_manifest_hash = manifest_hash(manifest)
         await s.commit()
         return {"user_id": user.id, "project_id": project.id, "run_id": run.id, "approval_id": approval.id}
 
@@ -439,10 +471,25 @@ class _FakeAIService:
 
 @pytest.mark.asyncio
 async def test_resume_success_with_structured_payload(resume_db, monkeypatch):
+    import tempfile
+
     argument_project_id = uuid.uuid4()
+    workspace = Path(tempfile.mkdtemp(prefix="rdtools-resume-workspace-"))
+    init = await asyncio.create_subprocess_exec("git", "init", "-q", str(workspace))
+    assert await init.wait() == 0
+    (workspace / "README.md").write_text("# baseline\n")
+    git_add = await asyncio.create_subprocess_exec(
+        "git", "-C", str(workspace), "add", "-A",
+    )
+    assert await git_add.wait() == 0
+    commit = await asyncio.create_subprocess_exec(
+        "git", "-C", str(workspace), "-c", "user.email=test@example.test",
+        "-c", "user.name=Test", "commit", "-q", "-m", "baseline",
+    )
+    assert await commit.wait() == 0
     ids = await _seed_resume_scenario(
         resume_db,
-        workspace_path="/tmp/sandbox-clone",
+        workspace_path=str(workspace),
         project_id=argument_project_id,
         payload_json=json.dumps(
             {
@@ -476,7 +523,7 @@ async def test_resume_success_with_structured_payload(resume_db, monkeypatch):
     assert result.finished_at is not None
     # Workspace cache was pre-seeded with the persisted clone path.
     cache = getattr(captured["service"], "_code_workspace_cache")
-    assert cache[("ws", captured["arguments"]["project_id"])] == Path("/tmp/sandbox-clone")
+    assert cache[("ws", captured["arguments"]["project_id"])] == workspace
 
     async with resume_db() as s:
         steps = (await s.execute(select(AgentRunStep))).scalars().all()
@@ -497,26 +544,11 @@ async def test_resume_uses_description_fallback_args(resume_db, monkeypatch):
         description=f'工具: open_pr\n参数: {{"project_id": "{project_ref}"}}\n推理: go',
         project_id=uuid.UUID(project_ref),
     )
-    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: object())
-    monkeypatch.setattr("app.ai.service._get_provider", lambda: object())
-    monkeypatch.setattr("app.ai.service.AIService", _FakeAIService)
-
-    captured: dict = {}
-
-    async def fake_call_tool(tool, service, arguments):
-        captured["arguments"] = arguments
-        return "done"
-
-    from app.ai.agents.tools import AgentTool
-    adapter = AgentTool(name="open_pr", description="Controlled external effect",
-                        parameters={}, run=lambda svc, args: fake_call_tool(None, svc, args))
-    monkeypatch.setattr("app.approvals.resume.get_tool", lambda name: adapter)
-
     result = await resume_agent_run(
         run_id=ids["run_id"], approval_id=ids["approval_id"], user_id=ids["user_id"]
     )
-    assert result.status == AgentRunStatus.completed.value
-    assert captured["arguments"]["project_id"] == project_ref
+    assert result.status == AgentRunStatus.failed.value
+    assert result.error_code == "approval_binding_mismatch"
 
 
 @pytest.mark.asyncio
@@ -713,6 +745,7 @@ async def test_repeated_resume_does_not_repeat_business_action(resume_db, monkey
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_approval
 async def test_approval_decision_enqueues_durable_resume_job(resume_db, monkeypatch):
     """批准 CAS 后同事务写入唯一 resume job；重复批准不重复入队。"""
     from app.approvals.service import ApprovalService
@@ -763,6 +796,7 @@ async def test_approval_decision_enqueues_durable_resume_job(resume_db, monkeypa
 
 
 @pytest.mark.asyncio
+@pytest.mark.ai_native_approval
 async def test_duplicate_approval_decision_does_not_double_enqueue(resume_db):
     from app.approvals.service import ApprovalService
     from app.models.approval import ApprovalStatus as _Status

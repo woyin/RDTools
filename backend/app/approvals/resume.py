@@ -286,6 +286,39 @@ async def _authorize_resume(
     return initiator
 
 
+async def _approval_manifest_is_current(
+    session: AsyncSession, run: AgentRun, approval: ApprovalRequest,
+) -> bool:
+    """Verify the approved action, inputs, artifacts and current workspace."""
+    from app.approvals.manifest import (
+        ApprovalManifestError,
+        approval_manifest_matches,
+        build_approval_manifest,
+        manifest_hash_matches,
+        workspace_tree_digest,
+    )
+
+    manifest = approval.approval_manifest
+    if (
+        manifest is None
+        or not manifest_hash_matches(manifest, approval.approval_manifest_hash)
+        or manifest.get("approved_by") != str(approval.approver_id)
+        or approval.decided_at is None
+        or manifest.get("approved_at") != approval.decided_at.isoformat()
+    ):
+        return False
+    try:
+        current = await build_approval_manifest(
+            session,
+            run,
+            approval.payload,
+            tree_digest=await workspace_tree_digest(run.workspace_path),
+        )
+    except (ApprovalManifestError, OSError, ValueError):
+        return False
+    return approval_manifest_matches(manifest, current)
+
+
 async def resume_agent_run(
     *,
     run_id: uuid.UUID,
@@ -346,6 +379,14 @@ async def resume_agent_run(
         )
         return run
 
+    if not await _approval_manifest_is_current(session, run, approval):
+        await _mark_failed(
+            session, run, channel, lease=lease,
+            error_code="approval_binding_mismatch",
+            answer="恢复执行失败：批准清单与当前动作、输入或文件树不一致，请重新审批。",
+        )
+        return run
+
     tool = get_tool(tool_name)
     if tool is None or tool_name not in RESUMABLE_TOOLS:
         await _mark_failed(
@@ -369,6 +410,12 @@ async def resume_agent_run(
     provider = _get_provider()
     # Approval does not lend the approver's wider permissions to the agent.
     service = AIService(provider=provider, db=session, current_user=initiator)
+    if tool_name == "open_pr":
+        approved_tree = (approval.approval_manifest or {}).get("tree_digest")
+        if isinstance(approved_tree, str) and approved_tree:
+            # The tool repeats this check immediately before creating its local
+            # branch, closing the filesystem gap after authorization re-check.
+            setattr(service, "_approval_tree_digest", approved_tree)
 
     expected_scope = (run.project_id, run.user_id, run.workspace_path, approval.decided_at)
     expected_action = json.dumps([tool_name, arguments], sort_keys=True, ensure_ascii=False)
@@ -388,8 +435,12 @@ async def resume_agent_run(
             current_run.status != AgentRunStatus.running.value
             or (current_run.project_id, current_run.user_id, current_run.workspace_path, current_approval.decided_at) != expected_scope
             or json.dumps(_extract_resume_action(current_approval), sort_keys=True, ensure_ascii=False) != expected_action
+            or not await _approval_manifest_is_current(session, current_run, current_approval)
         ):
-            raise AgentError("approval_invalid", "批准的动作或运行状态已变化，请重新审批。")
+            raise AgentError(
+                "approval_binding_mismatch",
+                "批准的动作、输入或文件树已变化，请重新审批。",
+            )
         from app.core.execution_context import (
             reset_execution_context, set_execution_context,
         )

@@ -170,6 +170,29 @@ describe('approval decisions reflect server facts', () => {
     }));
   });
 
+  it('shows the exact input and delivery scope carried by a managed approval', async () => {
+    const scoped = {
+      ...approval,
+      entity_type: 'custom',
+      approval_manifest_hash: 'manifest-sha256',
+      approval_manifest: {
+        input_version: 'input-v1',
+        target: { project_id: 'p1', branch: 'release/2026.09', remote_publish: false },
+        tree_digest: 'tree-sha256',
+        review_id: 'review-record-id',
+      },
+    };
+    api.list.mockResolvedValue(response([scoped]));
+    renderPage();
+    const binding = await screen.findByRole('region', { name: '批准绑定' });
+    expect(binding).toHaveTextContent('目标分支：release/2026.09');
+    expect(binding).toHaveTextContent('输入版本：input-v1');
+    expect(binding).toHaveTextContent('文件树摘要：tree-sha256');
+    expect(binding).toHaveTextContent('审查记录：review-record-id');
+    expect(binding).toHaveTextContent('远端发布权限：未授权');
+    expect(binding).toHaveTextContent('manifest-sha256');
+  });
+
   it('states that a clean model review still needs a human approval', async () => {
     api.list.mockResolvedValue(response([{
       ...approval,

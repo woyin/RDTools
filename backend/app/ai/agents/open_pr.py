@@ -36,6 +36,17 @@ async def _open_pr_impl(
         raise CodeAgentError("AIService.db / current_user 未初始化")
     workspace = await _resolve_project_workspace(svc, project_id)
 
+    approved_tree = getattr(svc, "_approval_tree_digest", None)
+    if approved_tree:
+        from app.approvals.manifest import workspace_tree_digest
+
+        current_tree = await workspace_tree_digest(str(workspace))
+        if current_tree != approved_tree:
+            return {
+                "error": "批准后的工作区文件树已变化，请重新发起审批",
+                "workspace_path": str(workspace),
+            }
+
     # Snapshot the current sandbox changes (before committing) so the approval
     # record carries a precise diff regardless of what happens next.
     _rc, status_out, _ = await _git(["status", "--porcelain"], cwd=str(workspace))

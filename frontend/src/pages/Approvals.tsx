@@ -20,6 +20,23 @@ type ApprovalPayload = {
   blocking?: boolean;
 };
 
+type ApprovalManifest = {
+  policy_version?: string;
+  input_version?: string | null;
+  target?: {
+    project_id?: string | null;
+    repository_id?: string | null;
+    branch?: string | null;
+    remote_publish?: boolean;
+  };
+  artifact?: { id?: string; sha256?: string; target_tree?: string } | null;
+  tree_digest?: string | null;
+  review_id?: string | null;
+  review_snapshot_id?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+};
+
 type Approval = {
   id: string;
   project_id: string | null;
@@ -30,6 +47,8 @@ type Approval = {
   decision_notes?: string;
   ai_review?: string;
   payload?: ApprovalPayload;
+  approval_manifest?: ApprovalManifest | null;
+  approval_manifest_hash?: string | null;
 };
 
 type Project = { id: string; name: string; key?: string };
@@ -202,6 +221,32 @@ function AgentPayloadPanel({ payload }: { payload: unknown }) {
       <ChangedFiles changed={changed} />
       <AgentDiff diff={diff} />
     </div>
+  );
+}
+
+function ApprovalManifestPanel({ manifest, digest }: {
+  manifest?: ApprovalManifest | null;
+  digest?: string | null;
+}) {
+  if (!manifest) return null;
+  return (
+    <section aria-label="批准绑定" className="rounded-lg border border-blue-100 bg-blue-50/50 p-4 space-y-2 text-xs text-gray-700">
+      <div className="font-semibold text-blue-800">本次批准绑定的执行范围</div>
+      <div>目标项目：{manifest.target?.project_id || '未指定'}</div>
+      {manifest.target?.repository_id && <div>目标仓库：{manifest.target.repository_id}</div>}
+      <div>目标分支：{manifest.target?.branch || '由本地沙箱动作生成'}</div>
+      <div>输入版本：<code className="break-all">{manifest.input_version || '未记录'}</code></div>
+      <div>文件树摘要：<code className="break-all">{manifest.tree_digest || '无工作区文件树'}</code></div>
+      {manifest.artifact?.sha256 && (
+        <div>交付产物摘要：<code className="break-all">{manifest.artifact.sha256}</code></div>
+      )}
+      {(manifest.review_id || manifest.review_snapshot_id) && (
+        <div>审查记录：<code className="break-all">{manifest.review_id || manifest.review_snapshot_id}</code></div>
+      )}
+      <div>远端发布权限：{manifest.target?.remote_publish ? '已包含' : '未授权'}</div>
+      {manifest.approved_by && <div>批准者：{manifest.approved_by}</div>}
+      {digest && <div>清单摘要：<code className="break-all">{digest}</code></div>}
+    </section>
   );
 }
 
@@ -599,6 +644,10 @@ function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, dis
         </div>
 
         <AgentPayloadPanel payload={selectedApproval.payload} />
+        <ApprovalManifestPanel
+          manifest={selectedApproval.approval_manifest}
+          digest={selectedApproval.approval_manifest_hash}
+        />
 
         {requiresRiskOverride && (
           <div className="space-y-1">

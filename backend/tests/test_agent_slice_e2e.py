@@ -64,6 +64,35 @@ def _react(*, tool=None, arguments=None, thought="t", final=False, answer=None) 
     return json.dumps(payload)
 
 
+async def _attach_approval_manifest(db_session, run, approval, monkeypatch):
+    """Give manually seeded resume scenarios the same signed binding as a live run."""
+    from app.approvals.manifest import (
+        approved_manifest,
+        build_approval_manifest,
+        canonical_json,
+        manifest_hash,
+    )
+
+    async def fixed_tree_digest(workspace_path):
+        return "test-workspace-tree" if workspace_path else None
+
+    monkeypatch.setattr(
+        "app.approvals.manifest.workspace_tree_digest", fixed_tree_digest,
+    )
+    manifest = await build_approval_manifest(
+        db_session,
+        run,
+        approval.payload,
+        tree_digest=await fixed_tree_digest(run.workspace_path),
+    )
+    manifest = approved_manifest(
+        manifest, approver_id=approval.approver_id, decided_at=approval.decided_at,
+    )
+    approval.approval_manifest_json = canonical_json(manifest)
+    approval.approval_manifest_hash = manifest_hash(manifest)
+    await db_session.flush()
+
+
 async def _drive_service(db_session, seed_user, seed_project, *, goal, script):
     """Drive an AgentRun row through runtime.run_events + EventStreamService.
 
@@ -346,6 +375,10 @@ async def test_resume_completes_run_when_open_pr_succeeds(db_session, seed_user,
             '参数: {"project_id": "' + str(seed_project.id) + '", "title": "feat"}\n'
             '推理: go'
         ),
+        payload_json=json.dumps({
+            "tool": "open_pr",
+            "arguments": {"project_id": str(seed_project.id), "title": "feat"},
+        }),
         status=ApprovalStatus.approved.value, requester_id=seed_user.id,
     )
     approval.approver_id = seed_user.id
@@ -353,6 +386,7 @@ async def test_resume_completes_run_when_open_pr_succeeds(db_session, seed_user,
     db_session.add(approval)
     await db_session.flush()
     run.approval_request_id = approval.id
+    await _attach_approval_manifest(db_session, run, approval, monkeypatch)
     await db_session.commit()
 
     # Stub open_pr so resume does not touch the filesystem. The stub records
@@ -429,6 +463,7 @@ async def test_resume_prefers_structured_payload_over_text(db_session, seed_user
     db_session.add(approval)
     await db_session.flush()
     run.approval_request_id = approval.id
+    await _attach_approval_manifest(db_session, run, approval, monkeypatch)
     await db_session.commit()
 
     captured = {}
@@ -612,6 +647,10 @@ async def test_resume_emits_resumed_event_and_audit_log(db_session, seed_user, s
             '参数: {"project_id": "' + str(seed_project.id) + '", "title": "feat"}\n'
             '推理: go'
         ),
+        payload_json=json.dumps({
+            "tool": "open_pr",
+            "arguments": {"project_id": str(seed_project.id), "title": "feat"},
+        }),
         status=ApprovalStatus.approved.value, requester_id=seed_user.id,
     )
     approval.approver_id = seed_user.id
@@ -619,6 +658,7 @@ async def test_resume_emits_resumed_event_and_audit_log(db_session, seed_user, s
     db_session.add(approval)
     await db_session.flush()
     run.approval_request_id = approval.id
+    await _attach_approval_manifest(db_session, run, approval, monkeypatch)
     await db_session.commit()
 
     # Capture SSE events on the run's channel.
@@ -907,6 +947,8 @@ async def test_service_persists_findings_in_payload_json(db_session, seed_user, 
     import tempfile
     from pathlib import Path
     ws = Path(tempfile.mkdtemp(prefix="rdtools-review-test-"))
+    init = await asyncio.create_subprocess_exec("git", "init", "-q", str(ws))
+    assert await init.wait() == 0
     async def _fake_resolve(svc, project_id):
         return ws
     monkeypatch.setattr(code_tools_mod, "_resolve_project_workspace", _fake_resolve)

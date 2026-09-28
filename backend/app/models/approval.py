@@ -59,6 +59,10 @@ class ApprovalRequest(BaseModelMixin, Base):
     # carries {tool, arguments, diff, changed_files, summary} as JSON so the
     # frontend can render a proper diff view instead of flattened text.
     payload_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Immutable authorization scope and tamper-evident digest for managed
+    # agent actions. Legacy/business approvals leave these fields empty.
+    approval_manifest_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approval_manifest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     @property
     def payload(self):
@@ -69,6 +73,17 @@ class ApprovalRequest(BaseModelMixin, Base):
             return json.loads(self.payload_json)
         except (json.JSONDecodeError, TypeError):
             return None
+
+    @property
+    def approval_manifest(self):
+        """Parsed immutable authorization scope, if one is stored."""
+        if not self.approval_manifest_json:
+            return None
+        try:
+            value = json.loads(self.approval_manifest_json)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        return value if isinstance(value, dict) else None
 
     requester = relationship("User", foreign_keys=[requester_id], lazy="selectin")
     approver = relationship("User", foreign_keys=[approver_id], lazy="selectin")
