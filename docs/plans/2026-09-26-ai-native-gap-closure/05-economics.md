@@ -1,6 +1,6 @@
 # 用量、预算与效果
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 7 项；所有任务均待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 7 项；AN-C01 已完成自动化门槛，AN-C02 至 AN-C07 待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -18,14 +18,15 @@
 
 ## AN-C01 记录非流式模型调用的可归因用量
 
-- **优先级/差距**：P0；G09。状态：`todo`。
+- **优先级/差距**：P0；G09。状态：`verified`（代码和自动化门槛；未做生产 LIVE）。
 - **直接依赖**：[AN-F04](01-foundation-execution.md#an-f04)。
 - **建议提交**：`feat(ai-usage): record attributable non-streaming model calls`。
-- **修改范围**：`backend/app/ai/providers/base.py`；`backend/app/ai/providers/`；`backend/app/ai/usage.py`；`backend/app/ai/service.py`；`backend/app/models/ai_usage.py`；`backend/app/ai/pricing.py`。
+- **修改范围**：`backend/app/ai/providers/base.py`；`backend/app/ai/providers/`；`backend/app/ai/usage.py`；`backend/app/ai/service.py`；`backend/app/ai/agents/service.py`；`backend/app/approvals/resume.py`；`backend/app/work_items/router.py`；`backend/app/work_items/intake_draft.py`；`backend/app/models/ai_usage.py`；`backend/app/ai/pricing.py`；`backend/app/execution/circuit_breaker.py`；`backend/app/execution/retry.py`；迁移 `20260928_0008`。
 - **实现与兼容**：在 Provider seam 增加带 metadata 的结果/观察回调，保留文本调用兼容；现有所有非流式调用经同一计量用例记录 call_id、work_item/run/job/attempt/draft、provider/model/prompt 版本、tokens、latency、价格版本。Decimal 计价，缓存计价仅依可信 provider 语义，无价格为 unpriced。计量持久写入独立于业务采纳事务，不随采纳失败回滚。
 - **验收**：1）生产路径 Provider 响应后新 session 可见 usage；2）失败/超时记录状态但不伪造零 usage；3）同 call_id 并发记账不重复，异归因拒绝；4）旧调用无项目归因明确 unallocated 而非强挂项目；5）未知价格不作为免费；6）业务事务回滚后已发生的模型消费仍可查询。
 - **验证**：`BE`、`M`、`PG`；test_ai_usage.py；各 provider 测试覆盖真实响应形状的本地替身；新增 service→provider→ledger 集成测试。
 - **回退/停用**：保留原文本 Interface；关闭费用展示而不清账本，缺数显示 unknown。
+- **实现提交**：`ce63e5fc546fc3473b9cb60120dff49e586daeea`；证据见 [执行日志](execution-log.md#2026-09-28-an-c01-非流式模型调用可归因计量)。
 
 <a id="an-c02"></a>
 

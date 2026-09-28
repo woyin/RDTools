@@ -2058,7 +2058,7 @@
       "id": "AN-C01",
       "title": "记录非流式模型调用的可归因用量",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G09"
       ],
@@ -2071,7 +2071,17 @@
         "backend/app/ai/usage.py",
         "backend/app/ai/service.py",
         "backend/app/models/ai_usage.py",
-        "backend/app/ai/pricing.py"
+        "backend/app/ai/pricing.py",
+        "backend/app/ai/agents/service.py",
+        "backend/app/approvals/resume.py",
+        "backend/app/work_items/router.py",
+        "backend/app/work_items/intake_draft.py",
+        "backend/app/execution/circuit_breaker.py",
+        "backend/app/execution/retry.py",
+        "backend/alembic/versions/20260928_0008_attributable_ai_usage.py",
+        "backend/tests/test_ai_usage_observation.py",
+        "backend/tests/test_ai_usage_migration.py",
+        "backend/tests/postgres/test_ai_usage_attribution.py"
       ],
       "design": "在 Provider seam 增加带 metadata 的结果/观察回调，保留文本调用兼容；现有所有非流式调用经同一计量用例记录 call_id、work_item/run/job/attempt/draft、provider/model/prompt 版本、tokens、latency、价格版本。Decimal 计价，缓存计价仅依可信 provider 语义，无价格为 unpriced。计量持久写入独立于业务采纳事务，不随采纳失败回滚。",
       "acceptance": [
@@ -2095,7 +2105,13 @@
         ]
       },
       "rollback": "保留原文本 Interface；关闭费用展示而不清账本，缺数显示 unknown。",
-      "suggested_commit": "feat(ai-usage): record attributable non-streaming model calls"
+      "suggested_commit": "feat(ai-usage): record attributable non-streaming model calls",
+      "implementation": {
+        "commit_sha": "ce63e5fc546fc3473b9cb60120dff49e586daeea",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-C02",

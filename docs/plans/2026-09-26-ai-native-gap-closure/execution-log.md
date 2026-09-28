@@ -330,3 +330,11 @@ CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，�
 验证：隔离 PostgreSQL URL 上连续两次 `uv run --frozen pytest -m ai_native_ci -q`，各 **18 passed、2888 deselected**。覆盖 webhook inbox→worker→check API、所有必需检查聚合与重跑、错仓库/新 head、provider current-head/check 查询、SQLite migration 升降级，以及独立 PostgreSQL session 重复收据和并发失败 Issue 去重。CI/artifact binding、CI webhook、AI 生命周期与未绑定失败回归 **14 passed**。改动文件 Ruff 和格式检查、Pyright（0 errors / 0 warnings / 0 informations）、PostgreSQL `alembic check`、OpenAPI 类型生成、frontend typecheck 和 `git diff --check` 通过。
 
 边界：GitHub HTTP 行为由固定响应适配器测试，未请求真实 GitHub、未使用 `.env` 模型，也未做生产部署/LIVE 验收。计数更新为 **27/56 项 verified、29 项 todo**。
+
+## 2026-09-28 AN-C01 非流式模型调用可归因计量
+
+提交 `ce63e5fc546fc3473b9cb60120dff49e586daeea feat(ai-usage): record attributable non-streaming model calls` 接入 Provider usage observation 与 ContextVar 归因上下文，保留现有文本 API。OpenAI chat 和 embedding 响应、错误及超时会记录 provider request ID、tokens、延迟、价格版本、结果状态和 work item/run/job/attempt/draft 归属；账本通过独立 session 提交，不随业务事务回滚。Intake draft 在请求模型前分配稳定 draft ID；Agent 首次执行、重试和审批恢复传入执行归属。未知模型价格、缓存计数不可信或缺失时不估成零成本；项目预算汇总和 retry 会对未知 token/费用 fail closed。旧调用无项目归属写为 `unallocated`。迁移允许未知归属/用量，但降级前会拒绝丢弃未知、失败或 provider 元数据。
+
+验证：`pytest -m ai_native_usage` 使用 SQLite **9 passed、2 skipped**；隔离 PostgreSQL 连续两次运行均 **11 passed**，包含并发重复调用幂等和归属冲突。用量/Provider 定向测试 **23 passed**；审批恢复与事项入口 **93 passed**；任务熔断、预算和重试 **19 passed**。Ruff 检查通过；Pyright **0 errors / 0 warnings / 0 informations**；PostgreSQL `alembic check` 显示无新差异。迁移升级保留旧账目、unknown 与失败状态的降级保护均有可重复 SQLite 用例。
+
+**边界**：账本、归因及自动化 BE/M/PG 门槛 verified；没有新的真实 `.env` 模型请求或生产 LIVE 验收。之前 `.env` 端点的 500/503 证据仍有效，因此本项使用固定 Provider 替身，不能据此评价模型质量。累计 **28/56 项 verified、28 项 todo**。
