@@ -1425,7 +1425,7 @@
       "id": "AN-D04",
       "title": "建立外部发布意图与结果账本",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G06"
       ],
@@ -1437,9 +1437,19 @@
         "backend/app/models/delivery_publication.py（新）",
         "backend/app/delivery/publication.py（新）",
         "backend/app/delivery/router.py（新）",
-        "backend/alembic/versions/（新迁移）"
+        "backend/app/delivery/publication_schemas.py（新）",
+        "backend/app/main.py",
+        "backend/app/models/__init__.py",
+        "backend/alembic/versions/20260928_0006_delivery_publication_intents.py（新）",
+        "backend/tests/fixtures/publication.py（新）",
+        "backend/tests/test_delivery_publications.py（新）",
+        "backend/tests/test_delivery_publication_migration.py（新）",
+        "backend/tests/postgres/test_delivery_publications.py（新）",
+        "backend/tests/postgres/test_migrations.py",
+        "backend/pyproject.toml",
+        "frontend/src/api/generated/schema.d.ts"
       ],
-      "design": "定义 publication intent/receipt：operation_id、repo、target、artifact、批准引用、稳定 branch/head、provider PR ID/URL、pending/succeeded/unknown/failed。提供授权只读查询与原子创建/认领用例；本提交不发送远端写请求。",
+      "design": "定义 publication intent/receipt：operation_id、repo、target、artifact、批准引用、稳定 branch/head、provider PR ID/URL、pending/succeeded/unknown/failed。创建按 actor+operation_id 幂等并对异内容返回 409；写入前重新校验已批准的精确 open_pr 动作、受信任产物 lineage 和当前权限。提供授权只读查询与带租约原子认领/回执；本提交不发送远端写请求。",
       "acceptance": [
         "同意图不重复插入，异内容 409",
         "unknown 与 failed 区别明确且可对账",
@@ -1454,10 +1464,18 @@
           "PG"
         ],
         "tests": [
-          "新增 publication ledger 事务/权限/唯一约束测试"
+          "pytest -m ai_native_publication（隔离 PostgreSQL，连续两次）",
+          "pytest -m 'ai_native_publication or ai_native_approval or ai_native_delivery'",
+          "Alembic 空库 upgrade head + check；SQLite 增量升降级及旧结果保留"
         ]
       },
       "rollback": "保持增量表与历史回执；关闭消费者即可回退。",
+      "implementation": {
+        "commit_sha": "cf0c5a7f719e734a0ddc1e21f45c54e8952aa05e",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "feat(delivery): model idempotent publication intents and receipts"
     },
     {

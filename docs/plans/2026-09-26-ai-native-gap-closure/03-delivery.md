@@ -1,6 +1,6 @@
 # 证据、批准与真实交付
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D03、AN-D06 已 verified，其余 9 项待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D03、AN-D04、AN-D06 已 verified，其余 8 项待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -68,14 +68,16 @@
 
 ## AN-D04 建立外部发布意图与结果账本
 
-- **优先级/差距**：P0；G06。状态：`todo`。
+- **优先级/差距**：P0；G06。状态：`verified`。
 - **直接依赖**：[AN-F04](01-foundation-execution.md#an-f04)、[AN-D01](03-delivery.md#an-d01)。
 - **建议提交**：`feat(delivery): model idempotent publication intents and receipts`。
-- **修改范围**：`backend/app/models/delivery_publication.py（新）`；`backend/app/delivery/publication.py（新）`；`backend/app/delivery/router.py（新）`；`backend/alembic/versions/（新迁移）`。
-- **实现与兼容**：定义 publication intent/receipt：operation_id、repo、target、artifact、批准引用、稳定 branch/head、provider PR ID/URL、pending/succeeded/unknown/failed。提供授权只读查询与原子创建/认领用例；本提交不发送远端写请求。
+- **修改范围**：`backend/app/models/delivery_publication.py（新）`；`backend/app/delivery/{publication.py,publication_schemas.py,router.py}（新）`；`backend/app/main.py`、`backend/app/models/__init__.py`；迁移 `20260928_0006_delivery_publication_intents.py`；publication fixtures、API/SQLite migration/PostgreSQL 并发测试、`backend/pyproject.toml` 和 PostgreSQL migration marker；生成的 OpenAPI TypeScript schema。
+- **实现与兼容**：定义 publication intent/receipt：operation_id、repo、target、artifact、批准引用、稳定 branch/head、provider PR ID/URL、pending/succeeded/unknown/failed。按 actor+operation_id 幂等创建并对异内容返回 409；创建前重验 `open_pr` 审批动作、受信任产物 lineage、运行/仓库绑定和当前权限。只读 API 同时应用项目权限及 API-key project scope；worker service 使用带期限租约原子认领和 fencing token 写回结果。新表采用增量迁移，旧 local-only `open_pr` 结果保持原样，本提交不发送远端写请求。
 - **验收**：1）同意图不重复插入，异内容 409；2）unknown 与 failed 区别明确且可对账；3）外部 idempotency marker 稳定可查；4）数据迁移独立可用、旧本地 open_pr 结果仍可读。
-- **验证**：`BE`、`API`、`M`、`PG`；新增 publication ledger 事务/权限/唯一约束测试。
+- **验证**：隔离 PostgreSQL 上 `pytest -m ai_native_publication` 连续复跑两次，各 **18 passed**，覆盖并发同键创建与单一 claim、错内容冲突、unknown/failed/succeeded 回执、权限/scope、稳定 marker 和空库迁移 + `alembic check`；审批、可信产物和发布联合回归 **44 passed**。新迁移独立 SQLite 升降级保留旧 local-only `agent_runs.answer`。Ruff、格式、Pyright（0 errors / 0 warnings / 0 informations）、OpenAPI 类型生成、前端 typecheck 与 `git diff --check` 通过。未调用真实 Provider 或执行远端写入。
+- **边界**：账本只接受清单显式标记 `remote_publish=true` 的新审批；AN-D03 当前创建的 local-only 审批仍会被拒绝。如何创建新的远端发布批准及实际 Provider 写入留给 AN-D05，本项不把旧本地批准升级为远端权限。
 - **回退/停用**：保持增量表与历史回执；关闭消费者即可回退。
+- **提交**：`cf0c5a7 feat(delivery): model idempotent publication intents and receipts`。
 
 <a id="an-d05"></a>
 

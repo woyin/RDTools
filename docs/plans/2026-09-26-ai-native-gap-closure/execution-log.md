@@ -312,3 +312,13 @@ CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，�
 后端全量 `uv run --frozen pytest -q` 在两个旧 Agent service 测试替身修正前观察到 **2756 passed、102 skipped、13 failed**。这 2 个替身问题已修，之后其用例通过，且 79 项定向集合通过；没有在修正后重跑五分钟全量。余下 11 个失败均在旧迁移 `ad6d0209c56b_ai_draft_decision_receipts.py` 的 SQLite `ALTER TABLE ... ALTER COLUMN ... DROP DEFAULT` 语法，未到达本项迁移；本项新迁移的定向测试及 PostgreSQL 空库升级/Alembic check 通过。未执行 `.env` 真实模型 LIVE 调用、外部远端 PR 发布或生产验收；本提交的发布权限仍明确限定为隔离工作区本地提交。
 
 代码单项提交 `21511c9a480f31377629fbb2858749c88d65d136 feat(approvals): bind authorization to exact delivery inputs`。AN-D03 自动化门槛 verified，不代表生产 LIVE 验收。累计 **25/56 项 verified、31 项 todo**。
+
+## 2026-09-28 AN-D04 建立外部发布意图与结果账本
+
+新增 `delivery_publication_intents` 增量表和 `/api/v1/delivery/publications/` 授权创建/只读查询 API。`created_by + operation_id` 唯一键与规范化请求摘要保证同意图重放返回相同 marker/分支，异内容冲突 409。创建时校验批准 manifest 摘要、精确 `open_pr` 动作及 coding run、项目/仓库/可信 artifact lineage、输入版本、目标分支、完成状态和批准人当前权限。查询同时受项目权限与 API-key project scope 限制。worker 用例以原子租约和 token fencing 领取 pending/unknown，区分 succeeded/unknown/failed 回执；成功链接限定仓库相同 HTTPS host。外部 marker 和发布分支由 intent UUID 稳定生成。
+
+新增的反例测试发现仅核对 manifest 与审批 payload 一致还不够：一份内容自洽的已批准 `open_pr` 若指向另一个 coding run，最初会被错误接受；现在它必须与 artifact 的实际 run lineage 一致。另覆盖不同/畸形 Git 分支、跨 provider/含凭据/非标准端口/fragment 的 PR URL、过期结果写入、并发创建/认领、local-only 批准拒绝及 scope/permission 隔离。迁移测试从前一版升级和降级 publication ledger，确认既有本地 `agent_runs.answer` 不变；前端 OpenAPI 类型已同步生成。
+
+隔离 PostgreSQL 16 上连续两次执行 `RDTOOLS_TEST_POSTGRES_URL=... uv run --frozen pytest -m ai_native_publication -q`，各 **18 passed、2871 deselected**，包括独立 session 同键创建/claim 竞态和空库 Alembic upgrade + check。审批、交付产物和 publication 合并门禁 **44 passed、2845 deselected**。全量 Ruff、相关文件格式检查、Pyright（**0 errors / 0 warnings / 0 informations**）、OpenAPI 类型生成、前端 typecheck、SQLite migration 升降级与 `git diff --check` 通过。实现代码提交 `cf0c5a7f719e734a0ddc1e21f45c54e8952aa05e feat(delivery): model idempotent publication intents and receipts`。
+
+边界仍是账本自动化 verified：没有 `.env` 模型调用、真实 Provider 写入或生产 LIVE 验收。当前 AN-D03 创建的 manifest 明确 `remote_publish=false`，故此账本会拒绝它们；新的远端批准入口和实际 PR 发布留给 AN-D05，不扩大旧批准权限。累计 **26/56 项 verified、30 项 todo**。
