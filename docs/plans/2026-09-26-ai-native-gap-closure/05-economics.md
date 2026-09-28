@@ -1,6 +1,6 @@
 # 用量、预算与效果
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 7 项；AN-C01 已完成自动化门槛，AN-C02 至 AN-C07 待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 7 项；AN-C01 与 AN-C02 已完成自动化门槛，AN-C03 至 AN-C07 待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -32,7 +32,7 @@
 
 ## AN-C02 记录流式调用的最终或未知用量
 
-- **优先级/差距**：P1；G09。状态：`todo`。
+- **优先级/差距**：P1；G09。状态：`verified`（代码和自动化门槛；未做生产 LIVE）。
 - **直接依赖**：[AN-C01](05-economics.md#an-c01)。
 - **建议提交**：`feat(ai-usage): account for streaming and interrupted responses`。
 - **修改范围**：`backend/app/ai/providers/`；`backend/app/ai/usage.py`；`backend/app/ai/agents/runtime.py`；`backend/tests/test_openai_provider.py`。
@@ -40,6 +40,7 @@
 - **验收**：1）流正常结束记账一次；2）网络中断/客户端取消不漏掉已报告用量；3）重连不重复入账，未返回 usage 明确未知；4）模型输出与费用元数据不会混入用户文本。
 - **验证**：`BE`；各 Provider streaming 固定协议片段测试；新增流中断、取消与重复 usage 回执测试。
 - **回退/停用**：可禁用实时成本展示，保留最终/未知记录；不得显示零成本。
+- **实现提交**：`fb7b18474af4e128991751c32c6a3452091f951c`；证据见 [执行日志](execution-log.md#2026-09-28-an-c02-流式模型最终与中断用量)。
 
 <a id="an-c03"></a>
 

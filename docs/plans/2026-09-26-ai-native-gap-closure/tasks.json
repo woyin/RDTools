@@ -2117,7 +2117,7 @@
       "id": "AN-C02",
       "title": "记录流式调用的最终或未知用量",
       "priority": "P1",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G09"
       ],
@@ -2147,7 +2147,13 @@
         ]
       },
       "rollback": "可禁用实时成本展示，保留最终/未知记录；不得显示零成本。",
-      "suggested_commit": "feat(ai-usage): account for streaming and interrupted responses"
+      "suggested_commit": "feat(ai-usage): account for streaming and interrupted responses",
+      "implementation": {
+        "commit_sha": "fb7b18474af4e128991751c32c6a3452091f951c",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      }
     },
     {
       "id": "AN-C03",

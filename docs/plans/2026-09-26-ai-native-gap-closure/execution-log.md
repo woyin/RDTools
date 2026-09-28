@@ -338,3 +338,11 @@ CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，�
 验证：`pytest -m ai_native_usage` 使用 SQLite **9 passed、2 skipped**；隔离 PostgreSQL 连续两次运行均 **11 passed**，包含并发重复调用幂等和归属冲突。用量/Provider 定向测试 **23 passed**；审批恢复与事项入口 **93 passed**；任务熔断、预算和重试 **19 passed**。Ruff 检查通过；Pyright **0 errors / 0 warnings / 0 informations**；PostgreSQL `alembic check` 显示无新差异。迁移升级保留旧账目、unknown 与失败状态的降级保护均有可重复 SQLite 用例。
 
 **边界**：账本、归因及自动化 BE/M/PG 门槛 verified；没有新的真实 `.env` 模型请求或生产 LIVE 验收。之前 `.env` 端点的 500/503 证据仍有效，因此本项使用固定 Provider 替身，不能据此评价模型质量。累计 **28/56 项 verified、28 项 todo**。
+
+## 2026-09-28 AN-C02 流式模型最终与中断用量
+
+提交 `fb7b18474af4e128991751c32c6a3452091f951c feat(ai-usage): account for streaming and interrupted responses` 为 OpenAI、Anthropic、Google 与本地 OpenAI-compatible 流式回执加入 `usage_status=reported/unavailable` provider 明细；Provider 仍只向调用者 yield 文本。账本 observer 在 stream finally 持久化一次聚合回执，区分 success、network error、client cancellation/incomplete，并保留中断前已收到的 token；缺少回执保留空 token 与 `unknown` 测量状态，绝不以文本长度估算为 measured。
+
+验证：四种 Provider 的协议测试 **49 passed**；新增 provider→独立账本 session 测试覆盖正常最终用量、网络断开、客户端取消与未返回 usage，**4 passed**。SQLite 上的 AI Native 用量 marker 连续两次均 **13 passed、2 skipped**；跳过项是 PostgreSQL 专用并发与空库迁移测试，C01 中记录的 PostgreSQL 两轮结果没有覆盖这些流式用例。Ruff 检查通过；Pyright **0 errors / 0 warnings / 0 informations**；`git diff --check` 通过。
+
+**边界**：自动化 BE 门槛 verified；没有新的真实 `.env` 模型请求、生产部署或 LIVE 验收。累计 **29/56 项 verified、27 项 todo**。
