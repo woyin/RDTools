@@ -256,7 +256,9 @@ async def test_webhook_github_actions_success(client, db_session, seed_project):
 
 
 @pytest.mark.asyncio
-async def test_webhook_github_actions_failure_creates_issue(client, db_session, seed_project):
+async def test_webhook_github_actions_failure_does_not_create_an_orphan_issue(
+    client, db_session, seed_project,
+):
     integration = await _make_integration(db_session, seed_project.id, "github_actions")
     await _accept_and_process_webhook(
         client, db_session, integration, {
@@ -273,7 +275,11 @@ async def test_webhook_github_actions_failure_creates_issue(client, db_session, 
         IntegrationEvent.integration_id == integration.id,
     ))
     assert event is not None and json.loads(event.result)["status"] == "failure"
-    assert await db_session.scalar(select(func.count()).select_from(Issue)) == 1
+    # Since commit 06c9102 a CI failure only creates an Issue when it is
+    # bound to a managed delivery publication and its work item
+    # (see _upsert_ci_failure_issue); an unlinked webhook must not
+    # create an orphan issue.
+    assert await db_session.scalar(select(func.count()).select_from(Issue)) == 0
 
 
 @pytest.mark.asyncio
