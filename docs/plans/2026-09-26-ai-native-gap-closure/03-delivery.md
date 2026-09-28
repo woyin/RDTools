@@ -1,6 +1,6 @@
 # 证据、批准与真实交付
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D03、AN-D04、AN-D06 已 verified，其余 8 项待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D03、AN-D04、AN-D06、AN-D07 已 verified，其余 7 项待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -109,13 +109,15 @@
 
 ## AN-D07 按精确版本聚合必需 CI 检查
 
-- **优先级/差距**：P0；G06。状态：`todo`。
+- **优先级/差距**：P0；G06。状态：`verified`。
 - **直接依赖**：[AN-D01](03-delivery.md#an-d01)、[AN-D04](03-delivery.md#an-d04)、[AN-D06](03-delivery.md#an-d06)。
-- **建议提交**：`feat(ci): verify all required checks for exact delivery revisions`。
-- **修改范围**：`backend/app/delivery/verification.py`；`backend/app/ci_integration/service.py`；`backend/app/ci_integration/schemas.py`；`backend/app/models/delivery_check.py（新）`；`backend/alembic/versions/（新迁移）`。
-- **实现与兼容**：将真实 webhook/provider 查询映射至 repo+PR+head_sha+check identity，保存 check attempt 与完成时间；规则配置 required checks 集合。所有必需检查完成且成功才 verified，pending/unknown/stale 分列；超时/漏事件可回查，新的 head 使旧集合失效。
+- **建议提交**：`feat(ci): verify required checks for exact delivery revisions`。
+- **修改范围**：`backend/app/delivery/verification.py`；`backend/app/ci_integration/service.py`；`backend/app/ci_integration/schemas.py`；`backend/app/integrations/schemas.py`；`backend/app/models/delivery_check.py（新）`；`backend/alembic/versions/20260928_0007_delivery_check_attempts.py`；publication check API 和 OpenAPI 类型；SQLite/PostgreSQL/webhook/API 回归测试。
+- **实现与兼容**：GitHub `workflow_run`/`check_run` webhook 归一化为 `repo + PR + head_sha + check identity + attempt` 并持久化状态、结论和时间；GitHub CI 集成的 `required_checks` 在创建/更新时验证，未配置时保持 unknown 且不能自动通过。全部必需项只在精确批准 SHA 的权威最新 attempt 均成功时为 verified。状态区分 missing/pending/failed/unknown/stale。授权读取 API 显示聚合；需要集成管理权限的 reconcile API 先查 GitHub 当前 PR head，再读 `filter=latest` checks，漏事件可回查；新 head 使已批准版本失效。只将当前受管 WorkItem 的必需检查失败映射到稳定 source_key Issue，并消解重复事件或成功恢复。
 - **验收**：1）单个 success 不能覆盖其他 pending/failed 必需检查；2）旧 SHA、错 repo、乱序失败/成功不错误放行；3）重跑按权威当前 attempt 判定；4）受管 CI 失败关联当前 WorkItem，不再无出处制造重复 Issue。
-- **验证**：`BE`、`API`、`M`、`PG`；test_ci_artifact_binding.py；test_ci_integration.py；新增真实 webhook 入口→检查集合测试。
+- **验证**：隔离 PostgreSQL 的 `uv run --frozen pytest -m ai_native_ci -q` 连续两次各 **18 passed, 2888 deselected**；包括独立 session 重复收据与并发失败 Issue、webhook inbox→worker→API、GitHub 查询适配器、provider head 漂移和 migration upgrade/downgrade。CI/approval/lifecycle/webhook 定向集合 **14 passed**；全量 Ruff、改动文件格式检查、Pyright（0 errors/0 warnings/0 informations）、PostgreSQL `alembic check`、OpenAPI 类型生成和 frontend typecheck 通过。固定复跑：`cd backend && RDTOOLS_TEST_POSTGRES_URL=<隔离 test 数据库> uv run --frozen pytest -m ai_native_ci -q`。
+- **提交**：`06c9102 feat(ci): verify required checks for exact delivery revisions`。
+- **边界**：CI API 和接收入口以可重复测试及 mock GitHub HTTP 合同验收；没有访问真实 GitHub 仓库、调用 `.env` 模型或做生产 LIVE 验收。
 - **回退/停用**：关闭自动通过判定，显示待核验；保留全部 check 历史。
 
 <a id="an-d08"></a>

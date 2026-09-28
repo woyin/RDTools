@@ -322,3 +322,11 @@ CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，�
 隔离 PostgreSQL 16 上连续两次执行 `RDTOOLS_TEST_POSTGRES_URL=... uv run --frozen pytest -m ai_native_publication -q`，各 **18 passed、2871 deselected**，包括独立 session 同键创建/claim 竞态和空库 Alembic upgrade + check。审批、交付产物和 publication 合并门禁 **44 passed、2845 deselected**。全量 Ruff、相关文件格式检查、Pyright（**0 errors / 0 warnings / 0 informations**）、OpenAPI 类型生成、前端 typecheck、SQLite migration 升降级与 `git diff --check` 通过。实现代码提交 `cf0c5a7f719e734a0ddc1e21f45c54e8952aa05e feat(delivery): model idempotent publication intents and receipts`。
 
 边界仍是账本自动化 verified：没有 `.env` 模型调用、真实 Provider 写入或生产 LIVE 验收。当前 AN-D03 创建的 manifest 明确 `remote_publish=false`，故此账本会拒绝它们；新的远端批准入口和实际 PR 发布留给 AN-D05，不扩大旧批准权限。累计 **26/56 项 verified、30 项 todo**。
+
+## 2026-09-28 AN-D07 按精确版本聚合必需 CI 检查
+
+提交 `06c9102 feat(ci): verify required checks for exact delivery revisions` 新增 provider check attempt 表，按 integration、repository、PR、head SHA、check name、provider run 和 attempt 去重并保留状态及时间。GitHub `workflow_run`/`check_run` 接入持久 webhook inbox；`required_checks` 在集成写入时验证。聚合只接受批准 head 上每项必需检查的权威最新 attempt 全部 success。单条 success 不再改变 WorkItem 状态；未配置策略保持 unknown，缺失、运行中、失败和过期 head 分别呈现。GitHub reconcile 先读取 PR 的当前 head，发现它已经偏离批准 SHA 时直接返回 stale，不读取或复用新版本检查结果；否则查询 provider latest check runs 补缺失 webhook。CI 失败会以稳定 source key 关联当前 WorkItem，成功恢复时解决同一 Issue；未绑定交付的 Jenkins/GitHub 失败不再创建孤立 Issue。
+
+验证：隔离 PostgreSQL URL 上连续两次 `uv run --frozen pytest -m ai_native_ci -q`，各 **18 passed、2888 deselected**。覆盖 webhook inbox→worker→check API、所有必需检查聚合与重跑、错仓库/新 head、provider current-head/check 查询、SQLite migration 升降级，以及独立 PostgreSQL session 重复收据和并发失败 Issue 去重。CI/artifact binding、CI webhook、AI 生命周期与未绑定失败回归 **14 passed**。改动文件 Ruff 和格式检查、Pyright（0 errors / 0 warnings / 0 informations）、PostgreSQL `alembic check`、OpenAPI 类型生成、frontend typecheck 和 `git diff --check` 通过。
+
+边界：GitHub HTTP 行为由固定响应适配器测试，未请求真实 GitHub、未使用 `.env` 模型，也未做生产部署/LIVE 验收。计数更新为 **27/56 项 verified、29 项 todo**。

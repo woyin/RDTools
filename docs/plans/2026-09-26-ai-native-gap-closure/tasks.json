@@ -1585,7 +1585,7 @@
       "id": "AN-D07",
       "title": "按精确版本聚合必需 CI 检查",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G06"
       ],
@@ -1598,10 +1598,16 @@
         "backend/app/delivery/verification.py",
         "backend/app/ci_integration/service.py",
         "backend/app/ci_integration/schemas.py",
+        "backend/app/integrations/schemas.py",
         "backend/app/models/delivery_check.py（新）",
-        "backend/alembic/versions/（新迁移）"
+        "backend/alembic/versions/20260928_0007_delivery_check_attempts.py",
+        "backend/app/delivery/router.py",
+        "frontend/src/api/generated/schema.d.ts",
+        "backend/tests/test_delivery_check_aggregation.py",
+        "backend/tests/test_delivery_check_migration.py",
+        "backend/tests/postgres/test_delivery_check_aggregation.py"
       ],
-      "design": "将真实 webhook/provider 查询映射至 repo+PR+head_sha+check identity，保存 check attempt 与完成时间；规则配置 required checks 集合。所有必需检查完成且成功才 verified，pending/unknown/stale 分列；超时/漏事件可回查，新的 head 使旧集合失效。",
+      "design": "GitHub workflow_run/check_run webhook 按 repo+PR+head_sha+check identity+attempt 持久化；required_checks 在集成配置入口校验。全部必需检查在精确批准 SHA 的权威最新 attempt 成功才 verified，missing/pending/failed/unknown/stale 分列。授权 API 可读取集合；reconcile API 先查提供商当前 PR head，再按 latest 过滤回查漏事件，未批准的新 head 使旧集合失效。当前受管 WorkItem 的 CI 失败以稳定 source_key 关联并去重。",
       "acceptance": [
         "单个 success 不能覆盖其他 pending/failed 必需检查",
         "旧 SHA、错 repo、乱序失败/成功不错误放行",
@@ -1618,10 +1624,18 @@
         "tests": [
           "test_ci_artifact_binding.py",
           "test_ci_integration.py",
-          "新增真实 webhook 入口→检查集合测试"
+          "test_delivery_check_aggregation.py",
+          "test_delivery_check_migration.py",
+          "tests/postgres/test_delivery_check_aggregation.py"
         ]
       },
       "rollback": "关闭自动通过判定，显示待核验；保留全部 check 历史。",
+      "implementation": {
+        "commit_sha": "06c9102",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "feat(ci): verify all required checks for exact delivery revisions"
     },
     {
