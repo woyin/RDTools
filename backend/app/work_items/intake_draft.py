@@ -57,6 +57,7 @@ async def create_intake_draft(
     ai_generation_model: str | None = None,
     po_draft: dict | None = None,
     source_work_item: WorkItem | None = None,
+    draft_id: uuid.UUID | None = None,
 ) -> AIDraft:
     """Persist the model-generated preview as a typed review draft.
 
@@ -150,6 +151,7 @@ async def create_intake_draft(
     create.validate_payload()
 
     draft = AIDraft(
+        id=draft_id or uuid.uuid4(),
         project_id=project_id,
         kind=AIDraftKind.intake.value,
         created_by=principal.user.id,

@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.execution_job import (
@@ -183,11 +183,23 @@ async def retry_failed_job(
 
         # Sum total tokens spent by this job/run across all attempts
         token_sum_res = await db.execute(
-            select(func.coalesce(func.sum(AIUsageRecord.total_tokens), 0)).where(
-                AIUsageRecord.run_id == job_id
+            select(
+                func.sum(AIUsageRecord.total_tokens),
+                func.count().filter(AIUsageRecord.total_tokens.is_(None)),
+            ).where(
+                or_(
+                    AIUsageRecord.job_id == job_id,
+                    AIUsageRecord.run_id == job_id,
+                )
             )
         )
-        total_tokens_spent = token_sum_res.scalar_one()
+        total_tokens_value, unknown_token_records = token_sum_res.one()
+        if unknown_token_records:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="任务累计 Token 用量未知，不能按零额度自动重试；请人工核对。",
+            )
+        total_tokens_spent = int(total_tokens_value or 0)
 
         cap_res = await db.execute(
             select(ExecutorCapacity.token_budget).where(

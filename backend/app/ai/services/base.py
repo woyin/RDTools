@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIProvider, AIUsageContext, bind_usage_context
 from app.core.config import get_settings
 from app.core.observability.logging import get_logger
 
@@ -49,8 +51,20 @@ class BaseAIService:
         db: AsyncSession | None = None,
         current_user: User | None = None,
         feature: str | None = None,
+        usage_context: AIUsageContext | None = None,
     ) -> None:
-        self.provider = provider or get_provider()
+        current_user_id = getattr(current_user, "id", None)
+        if usage_context is None:
+            usage_context = AIUsageContext(
+                task_type=feature or "ai_service",
+                user_id=current_user_id if isinstance(current_user_id, UUID) else None,
+            )
+        elif usage_context.user_id is None and isinstance(
+            current_user_id, UUID
+        ):
+            usage_context = replace(usage_context, user_id=current_user_id)
+        self.usage_context = usage_context
+        self.provider = bind_usage_context(provider or get_provider(), self.usage_context)
         self.db = db
         self.current_user = current_user
         self.feature = feature

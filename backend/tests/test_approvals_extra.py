@@ -463,10 +463,11 @@ async def test_resume_user_not_found_fails(resume_db, monkeypatch):
 class _FakeAIService:
     """Stands in for app.ai.service.AIService so no provider is touched."""
 
-    def __init__(self, provider=None, db=None, current_user=None):
+    def __init__(self, provider=None, db=None, current_user=None, usage_context=None):
         self.provider = provider
         self.db = db
         self.current_user = current_user
+        self.usage_context = usage_context
 
 
 @pytest.mark.asyncio

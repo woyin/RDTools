@@ -2,10 +2,12 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from inspect import isawaitable
 from logging import Logger
 from typing import Literal
+from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +34,31 @@ class AIUsageObservation:
 AIUsageObserver = Callable[
     [AIUsageObservation], Awaitable[None] | None,
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class AIUsageContext:
+    """Trusted application-owned attribution for one or more provider calls."""
+
+    project_id: UUID | None = None
+    user_id: UUID | None = None
+    task_type: str = "unallocated"
+    subject_id: str | None = None
+    run_id: UUID | None = None
+    job_id: UUID | None = None
+    attempt_id: UUID | None = None
+    work_item_id: UUID | None = None
+    draft_id: UUID | None = None
+    prompt_version: str | None = None
+
+
+_current_usage_context: ContextVar[AIUsageContext | None] = ContextVar(
+    "ai_usage_context", default=None,
+)
+
+
+def current_usage_context() -> AIUsageContext | None:
+    return _current_usage_context.get()
 
 
 async def notify_usage_observer(
@@ -75,3 +102,56 @@ class AIProvider(ABC):
         Raises NotImplementedError if the provider does not support embeddings.
         """
         raise NotImplementedError(f"{type(self).__name__} does not support embeddings")
+
+
+class ContextualAIProvider(AIProvider):
+    """Bind trusted call attribution while preserving the text-only provider API."""
+
+    def __init__(self, provider: AIProvider, context: AIUsageContext):
+        while isinstance(provider, ContextualAIProvider):
+            provider = provider._provider
+        self._provider = provider
+        self.context = context
+        from app.ai.usage import install_usage_observer
+
+        install_usage_observer(provider)
+
+    def __getattr__(self, name: str):
+        return getattr(self._provider, name)
+
+    async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
+        token = _current_usage_context.set(self.context)
+        try:
+            return await self._provider.chat_completion(messages, **kwargs)
+        finally:
+            _current_usage_context.reset(token)
+
+    async def stream_completion(
+        self, messages: list[dict[str, str]], **kwargs
+    ) -> AsyncGenerator[str, None]:
+        token = _current_usage_context.set(self.context)
+        try:
+            async for chunk in self._provider.stream_completion(messages, **kwargs):
+                yield chunk
+        finally:
+            _current_usage_context.reset(token)
+
+    async def embedding(self, text: str, **kwargs) -> list[float]:
+        token = _current_usage_context.set(self.context)
+        try:
+            return await self._provider.embedding(text, **kwargs)
+        finally:
+            _current_usage_context.reset(token)
+
+
+def bind_usage_context(
+    provider: AIProvider,
+    context: AIUsageContext,
+) -> AIProvider:
+    while isinstance(provider, ContextualAIProvider):
+        if provider.context == context:
+            return provider
+        provider = provider._provider
+    if not hasattr(provider, "usage_observer"):
+        return provider
+    return ContextualAIProvider(provider, context)

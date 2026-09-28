@@ -12,7 +12,7 @@ import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -33,8 +33,8 @@ class AIUsageRecord(TimezoneAwareModelMixin, Base):
     )
 
     call_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    project_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
     )
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
@@ -57,16 +57,24 @@ class AIUsageRecord(TimezoneAwareModelMixin, Base):
     prompt_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     # Token usage metrics
-    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cached_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Cost calculation
     pricing_version: Mapped[str] = mapped_column(String(50), nullable=False, default="2026-q1")
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     measurement_status: Mapped[str] = mapped_column(String(50), nullable=False, default="measured")
+    allocation_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="allocated", server_default="allocated",
+    )
+    outcome_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="success", server_default="success",
+    )
+    provider_request_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    provider_details: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    project: Mapped["Project"] = relationship(lazy="selectin")
+    project: Mapped["Project | None"] = relationship(lazy="selectin")
     user: Mapped["User | None"] = relationship(lazy="selectin")

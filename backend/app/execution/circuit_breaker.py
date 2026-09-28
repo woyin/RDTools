@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.observability.logging import get_logger
@@ -40,16 +40,27 @@ class CircuitBreakerTriggered(HTTPException):
         )
 
 
-async def get_task_spend(db: AsyncSession, job_id: uuid.UUID) -> tuple[int, float]:
-    """Return (total_tokens, total_cost_usd) attributed to this task."""
+async def get_task_spend(
+    db: AsyncSession, job_id: uuid.UUID
+) -> tuple[int | None, float | None]:
+    """Return known spend; ``None`` means at least one observation is unknown."""
     res = await db.execute(
         select(
-            func.coalesce(func.sum(AIUsageRecord.total_tokens), 0),
-            func.coalesce(func.sum(AIUsageRecord.cost_usd), 0.0),
-        ).where(AIUsageRecord.run_id == job_id)
+            func.sum(AIUsageRecord.total_tokens),
+            func.sum(AIUsageRecord.cost_usd),
+            func.count().filter(AIUsageRecord.total_tokens.is_(None)),
+            func.count().filter(AIUsageRecord.cost_usd.is_(None)),
+        ).where(
+            or_(
+                AIUsageRecord.job_id == job_id,
+                AIUsageRecord.run_id == job_id,
+            )
+        )
     )
     row = res.one()
-    return int(row[0] or 0), float(row[1] or 0.0)
+    tokens = None if row[2] else int(row[0] or 0)
+    cost = None if row[3] else float(row[1] or 0.0)
+    return tokens, cost
 
 
 async def check_task_circuit_breaker(
@@ -63,6 +74,12 @@ async def check_task_circuit_breaker(
     freezes the job when a hard limit is exceeded; returns usage stats
     otherwise."""
     total_tokens, total_cost = await get_task_spend(db, job.id)
+
+    if total_tokens is None or total_cost is None:
+        await freeze_job_for_budget(db, job)
+        raise CircuitBreakerTriggered(
+            "任务累计 AI 用量或费用未知，已暂停自动重试并冻结任务，请人工核对"
+        )
 
     if total_cost >= cost_limit_usd:
         await freeze_job_for_budget(db, job)

@@ -46,6 +46,7 @@ markers = [
     "ai_native_approval: repeatable tests for exact action-bound approvals and resume",
     "ai_native_publication: repeatable tests for authorized publication intents and receipts",
     "ai_native_ci: repeatable tests for exact-revision required CI check aggregation",
+    "ai_native_usage: repeatable tests for attributable AI usage persistence",
     "ai_native_webhook: repeatable tests for durable webhook receipt and recovery",
 ]
 

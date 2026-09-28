@@ -1,6 +1,7 @@
 """Tests for T15: task budget enforcement across attempts."""
 
 import uuid
+from decimal import Decimal
 import pytest
 from fastapi import HTTPException
 
@@ -51,6 +52,8 @@ async def test_retry_rejected_when_cumulative_tokens_exceed_project_budget(
         prompt_tokens=10_000,
         completion_tokens=2_000,
         total_tokens=12_000,
+        cost_usd=Decimal("0.06"),
+        measurement_status="measured",
     )
     db_session.add(usage)
     await db_session.flush()

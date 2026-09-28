@@ -69,6 +69,7 @@ def _usage(db: AsyncSession, job: ExecutionJob, cost: float, tokens: int) -> Non
             provider="test",
             model="test-model",
             run_id=job.id,
+            job_id=job.id,
             prompt_tokens=tokens,
             completion_tokens=0,
             cached_tokens=0,
@@ -148,3 +149,33 @@ async def test_breaker_429_status_is_distinct_from_conflict(db_session):
     with pytest.raises(HTTPException) as exc:
         await check_task_circuit_breaker(db_session, job)
     assert exc.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_usage_fails_closed_in_task_budget(db_session):
+    owner, job = await _failed_job(db_session)
+    db_session.add(
+        AIUsageRecord(
+            call_id=f"unknown-cb-{uuid.uuid4().hex}",
+            project_id=job.project_id,
+            task_type="agent",
+            provider="openai",
+            model="custom-unpriced-model",
+            run_id=job.id,
+            prompt_tokens=None,
+            completion_tokens=None,
+            cached_tokens=None,
+            total_tokens=None,
+            cost_usd=None,
+            measurement_status="unknown",
+            outcome_status="error",
+        )
+    )
+    await db_session.commit()
+
+    with pytest.raises(CircuitBreakerTriggered, match="未知"):
+        await check_task_circuit_breaker(db_session, job)
+
+    await db_session.refresh(job)
+    assert job.status == ExecutionJobStatus.cancelled.value
+    assert job.error_code == CIRCUIT_BREAKER_ERROR_CODE

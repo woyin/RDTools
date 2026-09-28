@@ -244,9 +244,25 @@ class AgentService:
             changes={"goal": goal, "project_id": str(project_id) if project_id else None},
         )
 
+        from app.ai.providers.base import AIUsageContext
+
         provider = _get_provider()
-        service = AIService(provider=provider, db=self.db, current_user=user)
-        runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
+        usage_context = AIUsageContext(
+            project_id=project_id,
+            user_id=user.id,
+            task_type="agent",
+            subject_id=str(run.id),
+            run_id=run.id,
+            work_item_id=work_item_id,
+            prompt_version="agent-react.v1",
+        )
+        service = AIService(
+            provider=provider,
+            db=self.db,
+            current_user=user,
+            usage_context=usage_context,
+        )
+        runtime = AgentRuntime(service.provider, service=service, max_steps=max_steps)
 
         from app.execution.events_stream import append_run_event, commit_and_publish_run_events
 
@@ -764,17 +780,24 @@ class AgentService:
         )
 
         attempt_number = max(1, run.attempt)
+        usage_attempt_id = None
         if lease is not None:
             await lease.ensure_current(self.db, lock=True)
             if run.status == ModelStatus.cancelled.value:
                 from app.ai.agents.errors import AgentError
 
                 raise AgentError("run_cancelled", "已取消的运行不能重新执行。")
-            from app.models.execution_job import ExecutionJob
+            from app.models.execution_job import ExecutionAttempt, ExecutionJob
 
             attempt_number = max(1, await self.db.scalar(
                 select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
             ) or run.attempt)
+            usage_attempt_id = await self.db.scalar(
+                select(ExecutionAttempt.id).where(
+                    ExecutionAttempt.job_id == lease.job_id,
+                    ExecutionAttempt.attempt == attempt_number,
+                )
+            )
         run.status = ModelStatus.running.value
         if run.started_at is None:
             run.started_at = datetime.now(UTC).replace(tzinfo=None)
@@ -807,9 +830,27 @@ class AgentService:
                 )
                 await commit_and_publish_run_events(self.db)
                 return run
+        from app.ai.providers.base import AIUsageContext
+
         provider = _get_provider()
-        service = AIService(provider=provider, db=self.db, current_user=user)
-        runtime = AgentRuntime(provider, service=service, max_steps=max_steps)
+        usage_context = AIUsageContext(
+            project_id=run.project_id,
+            user_id=user.id,
+            task_type="agent",
+            subject_id=str(run.id),
+            run_id=run.id,
+            job_id=lease.job_id if lease is not None else None,
+            attempt_id=usage_attempt_id,
+            work_item_id=run.work_item_id,
+            prompt_version="agent-react.v1",
+        )
+        service = AIService(
+            provider=provider,
+            db=self.db,
+            current_user=user,
+            usage_context=usage_context,
+        )
+        runtime = AgentRuntime(service.provider, service=service, max_steps=max_steps)
         runtime_context = context
         channel = str(run.id)
 

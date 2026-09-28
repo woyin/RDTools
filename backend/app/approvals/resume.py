@@ -407,9 +407,40 @@ async def resume_agent_run(
 
     # Inject the persisted workspace so resume bypasses the in-memory cache.
     from app.ai.service import AIService, _get_provider
+    from app.ai.providers.base import AIUsageContext
+
     provider = _get_provider()
+    usage_job_id = lease.job_id if lease is not None else None
+    usage_attempt_id = None
+    if lease is not None:
+        from app.models.execution_job import ExecutionAttempt, ExecutionJob
+
+        attempt_number = max(1, await session.scalar(
+            select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
+        ) or run.attempt)
+        usage_attempt_id = await session.scalar(
+            select(ExecutionAttempt.id).where(
+                ExecutionAttempt.job_id == lease.job_id,
+                ExecutionAttempt.attempt == attempt_number,
+            )
+        )
     # Approval does not lend the approver's wider permissions to the agent.
-    service = AIService(provider=provider, db=session, current_user=initiator)
+    service = AIService(
+        provider=provider,
+        db=session,
+        current_user=initiator,
+        usage_context=AIUsageContext(
+            project_id=run.project_id,
+            user_id=initiator.id,
+            task_type="agent_resume",
+            subject_id=str(run.id),
+            run_id=run.id,
+            job_id=usage_job_id,
+            attempt_id=usage_attempt_id,
+            work_item_id=run.work_item_id,
+            prompt_version="agent-react.v1",
+        ),
+    )
     if tool_name == "open_pr":
         approved_tree = (approval.approval_manifest or {}).get("tree_digest")
         if isinstance(approved_tree, str) and approved_tree:

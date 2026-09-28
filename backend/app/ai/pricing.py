@@ -18,11 +18,23 @@ def calculate_cost_usd(
     prompt_tokens: int,
     completion_tokens: int,
     pricing_version: str = "2026-q1",
+    *,
+    cached_tokens: int | None = 0,
 ) -> Decimal | None:
-    """Calculate exact USD cost from tokens using pricing catalog."""
+    """Calculate cost only when the selected price and cache semantics are known."""
+    catalogs = {"2026-q1": PRICING_CATALOG_2026_Q1}
+    catalog = catalogs.get(pricing_version)
+    if (
+        catalog is None
+        or cached_tokens is None
+        or cached_tokens < 0
+        or cached_tokens > prompt_tokens
+        or cached_tokens > 0
+    ):
+        return None
     normalized = model.lower()
     pricing = None
-    for k, v in PRICING_CATALOG_2026_Q1.items():
+    for k, v in catalog.items():
         if k in normalized:
             pricing = v
             break

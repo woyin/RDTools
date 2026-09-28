@@ -221,15 +221,21 @@ class OpenAIProvider(AIProvider):
 
     async def embedding(self, text: str, **kwargs) -> list[float]:
         t0 = time.perf_counter()
+        call_id = uuid4().hex
+        model = kwargs.get("model", "text-embedding-3-small")
+        response = None
+        success = False
+        failed = False
         try:
             response = await self.client.embeddings.create(
-                model=kwargs.get("model", "text-embedding-3-small"),
+                model=model,
                 input=text,
             )
             vec = response.data[0].embedding
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="embedding", status="success",
             )
+            success = True
             return vec
         except Exception as exc:
             metrics_collector.ai_requests_total.inc(
@@ -238,6 +244,13 @@ class OpenAIProvider(AIProvider):
             logger.error("OpenAI embedding failed (%s)", type(exc).__name__)
             raise
         finally:
+            await self._observe_usage(
+                response,
+                model=model,
+                call_id=call_id,
+                status="success" if success else ("error" if failed else "incomplete"),
+                started_at=t0,
+            )
             duration = time.perf_counter() - t0
             metrics_collector.ai_request_duration_seconds.observe(
                 duration, provider="openai", operation="embedding",

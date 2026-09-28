@@ -191,8 +191,25 @@ async def create_intake_preview_draft(
             raise HTTPException(status_code=422, detail="来源事项与草稿项目不一致")
 
     from app.ai.agents.po_agent import analyze_requirement
+    from app.ai.providers.base import AIUsageContext, bind_usage_context
 
+    draft_id = uuid.uuid4()
     provider = getattr(ai_service, "provider", None)
+    if provider is not None:
+        provider = bind_usage_context(
+            provider,
+            AIUsageContext(
+                project_id=data.project_id,
+                user_id=current_user.id,
+                task_type="intake_draft",
+                subject_id=str(draft_id),
+                draft_id=draft_id,
+                work_item_id=(
+                    source_work_item.id if source_work_item is not None else None
+                ),
+                prompt_version="intake.po_draft.v1",
+            ),
+        )
     po = (await analyze_requirement(data.raw_text, provider=provider)).to_dict()
     suggestion = {
         "title": po.get("title"),
@@ -238,6 +255,7 @@ async def create_intake_preview_draft(
         suggestion=suggestion,
         po_draft=po,
         source_work_item=source_work_item,
+        draft_id=draft_id,
         ai_generation_mode=po.get("mode", "heuristic"),
         ai_generation_model=getattr(provider, "model", None),
     )

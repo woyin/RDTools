@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIProvider, AIUsageContext, bind_usage_context
 from app.ai.services.base import BaseAIService, get_provider
 from app.core.config import get_settings  # re-exported for backward compat
 from app.ai.services.requirement_service import RequirementAIService
@@ -71,20 +71,48 @@ class AIService(BaseAIService):
         feature: str | None = None,
         db: AsyncSession | None = None,
         current_user: User | None = None,
+        usage_context: AIUsageContext | None = None,
     ) -> None:
         self._provider = provider or get_provider()
-        super().__init__(provider=self._provider, db=db, current_user=current_user, feature=feature)
+        super().__init__(
+            provider=self._provider,
+            db=db,
+            current_user=current_user,
+            feature=feature,
+            usage_context=usage_context,
+        )
         # Create domain-specific service instances
-        self._requirement = RequirementAIService(provider=self.provider, db=db, current_user=current_user)
-        self._testing = TestingAIService(provider=self.provider, db=db, current_user=current_user)
-        self._project = ProjectAIService(provider=self.provider, db=db, current_user=current_user)
-        self._mutating = MutatingAIService(provider=self.provider, db=db, current_user=current_user)
-        self._analysis = AnalysisAIService(provider=self.provider, db=db, current_user=current_user)
-        self._intelligence = IntelligenceAIService(provider=self.provider, db=db, current_user=current_user)
-        self._insight = InsightAIService(provider=self.provider, db=db, current_user=current_user)
-        self._sprint_intel = SprintIntelligenceService(provider=self.provider, db=db, current_user=current_user)
-        self._nl_query = NLQueryService(provider=self.provider, db=db, current_user=current_user)
-        self._release_intel = ReleaseIntelligenceService(provider=self.provider, db=db, current_user=current_user)
+        context = self.usage_context
+        self._requirement = RequirementAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._testing = TestingAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._project = ProjectAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._mutating = MutatingAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._analysis = AnalysisAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._intelligence = IntelligenceAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._insight = InsightAIService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._sprint_intel = SprintIntelligenceService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._nl_query = NLQueryService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
+        self._release_intel = ReleaseIntelligenceService(
+            provider=self.provider, db=db, current_user=current_user, usage_context=context,
+        )
         self._sub_services = [self._requirement, self._testing, self._project, self._mutating, self._analysis, self._intelligence, self._insight, self._sprint_intel, self._nl_query, self._release_intel]
 
     @property
@@ -94,9 +122,10 @@ class AIService(BaseAIService):
     @provider.setter
     def provider(self, value: AIProvider) -> None:
         """Set provider and propagate to all domain sub-services."""
-        self._provider = value
+        context = getattr(self, "usage_context", None)
+        self._provider = bind_usage_context(value, context) if context else value
         for sub in getattr(self, '_sub_services', []):
-            sub.provider = value
+            sub.provider = self._provider
 
     # ==================================================================
     # Requirement domain
