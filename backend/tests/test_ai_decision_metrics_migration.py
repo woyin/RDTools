@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 
@@ -26,51 +27,28 @@ def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _stamp_parent_schema(db_path: Path) -> None:
+def _seed_parent_state(db_path: Path) -> str:
+    # Build the parent schema through the real migration chain. A real
+    # database at PARENT_REVISION already contains every table later
+    # migrations batch-alter (execution_jobs, delivery_webhook_events, ...),
+    # so only the chain itself can represent that state faithfully.
+    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
+    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    event_id = uuid.uuid4().hex
     with sqlite3.connect(db_path) as db:
-        db.executescript(
-            """
-            CREATE TABLE projects (id CHAR(32) PRIMARY KEY);
-            CREATE TABLE users (id CHAR(32) PRIMARY KEY);
-            CREATE TABLE ai_decision_events (
-                id CHAR(32) PRIMARY KEY,
-                subject_type VARCHAR(50) NOT NULL,
-                subject_id CHAR(32) NOT NULL,
-                decision VARCHAR(20) NOT NULL,
-                user_id CHAR(32),
-                note TEXT,
-                decided_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY(user_id) REFERENCES users(id)
-            );
-            CREATE INDEX ix_ai_decision_events_subject_type
-                ON ai_decision_events(subject_type);
-            CREATE INDEX ix_ai_decision_events_subject_id
-                ON ai_decision_events(subject_id);
-            CREATE INDEX ix_ai_decision_events_user_id
-                ON ai_decision_events(user_id);
-            CREATE INDEX ix_ai_decision_events_decided_at
-                ON ai_decision_events(decided_at);
-            CREATE TABLE alembic_version (
-                version_num VARCHAR(32) NOT NULL PRIMARY KEY
-            );
-            """
-        )
         db.execute(
             "INSERT INTO ai_decision_events (id, subject_type, subject_id, decision) "
             "VALUES (?, ?, ?, ?)",
-            ("a" * 32, "legacy", "b" * 32, "accepted"),
+            (event_id, "legacy", uuid.uuid4().hex, "accepted"),
         )
-        db.execute(
-            "INSERT INTO alembic_version (version_num) VALUES (?)",
-            (PARENT_REVISION,),
-        )
+    return event_id
 
 
 def test_decision_metrics_migration_round_trips_without_backfilling_legacy_rows(
     tmp_path: Path,
 ):
     db_path = tmp_path / "decision-metrics.db"
-    _stamp_parent_schema(db_path)
+    event_id = _seed_parent_state(db_path)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
@@ -82,7 +60,7 @@ def test_decision_metrics_migration_round_trips_without_backfilling_legacy_rows(
         legacy = db.execute(
             "SELECT project_id, generation_batch_id, task_type, prompt_version, generated_at "
             "FROM ai_decision_events WHERE id = ?",
-            ("a" * 32,),
+            (event_id,),
         ).fetchone()
         assert legacy == (None, None, None, None, None)
         indexes = {
@@ -99,5 +77,5 @@ def test_decision_metrics_migration_round_trips_without_backfilling_legacy_rows(
             "project_id", "generation_batch_id", "task_type", "prompt_version", "generated_at",
         } & columns
         assert db.execute(
-            "SELECT decision FROM ai_decision_events WHERE id = ?", ("a" * 32,)
+            "SELECT decision FROM ai_decision_events WHERE id = ?", (event_id,)
         ).fetchone() == ("accepted",)

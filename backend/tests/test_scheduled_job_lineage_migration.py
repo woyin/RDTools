@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 
@@ -27,78 +28,32 @@ def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _stamp_parent_schema(db_path: Path) -> None:
+def _seed_parent_schema(db_path: Path) -> None:
+    # Build the parent schema through the real migration chain. A real
+    # database at PARENT_REVISION already contains the tables later
+    # migrations batch-alter (delivery_webhook_events, delivery_artifacts,
+    # issues, ai_usage_records, ...), so only the chain itself can represent
+    # that state faithfully.
+    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
+    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    user_id = uuid.uuid4().hex
+    project_id = uuid.uuid4().hex
     with sqlite3.connect(db_path) as db:
-        db.executescript(
-            """
-            CREATE TABLE projects (id CHAR(32) PRIMARY KEY);
-            CREATE TABLE agent_runs (
-                id CHAR(32) PRIMARY KEY,
-                project_id CHAR(32) NOT NULL,
-                UNIQUE (id, project_id)
-            );
-            CREATE TABLE coding_agent_runs (
-                id CHAR(32) PRIMARY KEY,
-                project_id CHAR(32) NOT NULL,
-                UNIQUE (id, project_id)
-            );
-            CREATE TABLE execution_jobs (
-                id CHAR(32) PRIMARY KEY,
-                project_id CHAR(32) NOT NULL,
-                action VARCHAR(50) NOT NULL,
-                idempotency_key VARCHAR(100),
-                payload JSON NOT NULL,
-                agent_run_id CHAR(32),
-                coding_run_id CHAR(32),
-                lineage_status VARCHAR(30) NOT NULL DEFAULT 'legacy_unresolved',
-                status VARCHAR(20) NOT NULL DEFAULT 'pending',
-                available_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                lease_owner VARCHAR(120),
-                lease_token CHAR(32),
-                lease_expires_at DATETIME,
-                cancel_requested BOOLEAN NOT NULL DEFAULT 0,
-                finished_cancel DATETIME,
-                error_code VARCHAR(50),
-                error_detail TEXT,
-                attempt_count INTEGER NOT NULL DEFAULT 0,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                CONSTRAINT uq_execution_job_intent UNIQUE (action, idempotency_key),
-                CONSTRAINT uq_execution_job_id_project UNIQUE (id, project_id),
-                CONSTRAINT ck_job_one_run_type
-                    CHECK (agent_run_id IS NULL OR coding_run_id IS NULL),
-                CONSTRAINT ck_job_lineage_status CHECK (
-                    (lineage_status = 'bound' AND
-                     (agent_run_id IS NOT NULL OR coding_run_id IS NOT NULL)) OR
-                    (lineage_status = 'legacy_unresolved' AND
-                     agent_run_id IS NULL AND coding_run_id IS NULL)
-                ),
-                CONSTRAINT ck_job_run_action CHECK (
-                    (agent_run_id IS NULL OR action = 'agent_run') AND
-                    (coding_run_id IS NULL OR action = 'coding_run')
-                ),
-                FOREIGN KEY (project_id) REFERENCES projects (id),
-                FOREIGN KEY (agent_run_id, project_id)
-                    REFERENCES agent_runs (id, project_id),
-                FOREIGN KEY (coding_run_id, project_id)
-                    REFERENCES coding_agent_runs (id, project_id)
-            );
-            CREATE INDEX ix_execution_jobs_status_available
-                ON execution_jobs (status, available_at);
-            CREATE TABLE alembic_version (
-                version_num VARCHAR(32) NOT NULL PRIMARY KEY
-            );
-            """
+        db.execute(
+            "INSERT INTO users (id, username, email, is_active, role) "
+            "VALUES (?, ?, ?, 1, 'member')",
+            (user_id, "job-lineage-seed", "job-lineage-seed@example.invalid"),
         )
         db.execute(
-            "INSERT INTO alembic_version (version_num) VALUES (?)",
-            (PARENT_REVISION,),
+            "INSERT INTO projects (id, name, key, status, owner_id) "
+            "VALUES (?, 'Job Lineage Seed', 'JOBLINEAGE', 'active', ?)",
+            (project_id, user_id),
         )
 
 
 def test_system_job_lineage_migration_round_trips(tmp_path: Path):
     db_path = tmp_path / "scheduled-job-lineage.db"
-    _stamp_parent_schema(db_path)
+    _seed_parent_schema(db_path)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
@@ -107,13 +62,14 @@ def test_system_job_lineage_migration_round_trips(tmp_path: Path):
             "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'execution_jobs'"
         ).fetchone()[0]
         assert "lineage_status = 'system'" in check_sql
-        db.execute("INSERT INTO projects (id) VALUES ('project-1')")
+        project_id = db.execute("SELECT id FROM projects WHERE key = 'JOBLINEAGE'").fetchone()[0]
         db.execute(
             """INSERT INTO execution_jobs
                (id, project_id, action, payload, lineage_status, status,
                 cancel_requested, attempt_count)
-               VALUES ('job-1', 'project-1', 'scheduled_task', '{}',
-                       'system', 'pending', 0, 0)"""
+               VALUES ('job-1', ?, 'scheduled_task', '{}',
+                       'system', 'pending', 0, 0)""",
+            (project_id,),
         )
         db.commit()
 

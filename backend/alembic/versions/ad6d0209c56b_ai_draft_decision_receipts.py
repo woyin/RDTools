@@ -27,7 +27,11 @@ def upgrade() -> None:
             server_default=sa.text("'[]'"),
         ),
     )
-    op.alter_column("work_items", "clarification_questions", server_default=None)
+    # SQLite cannot run ALTER COLUMN ... DROP DEFAULT; the leftover server
+    # default is harmless there because the model relies on a Python-side
+    # default and autogenerate does not compare server defaults.
+    if op.get_bind().dialect.name != "sqlite":
+        op.alter_column("work_items", "clarification_questions", server_default=None)
     op.create_table(
         "ai_draft_adoptions",
         sa.Column("id", GUID(), nullable=False),
