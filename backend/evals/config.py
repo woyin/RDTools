@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from dotenv import dotenv_values
+from app.core.model_env import resolve_model_env
 
 
 class EvalConfigError(ValueError):
@@ -31,23 +31,15 @@ def load_model_config(
 ) -> ModelConfig:
     """Process environment wins over file; native names win over CPA aliases.
 
-    No interpolation/shell evaluation, and no secret-bearing URL is accepted.
-    A multi-model CPA_MODELS value needs an explicit --model selection.
+    Resolution itself lives in app.core.model_env (shared with Settings,
+    JR-A01). No interpolation/shell evaluation, and no secret-bearing URL
+    is accepted. A multi-model CPA_MODELS value needs an explicit --model
+    selection.
     """
     env = os.environ if environ is None else environ
-    file_values = dotenv_values(path, interpolate=False) if path.is_file() else {}
-    prefix = "RDTOOLS_AI__PROVIDERS__OPENAI__"
-
-    def choose(native: str, alias: str) -> str:
-        for source in (env, file_values):
-            for name in (prefix + native, alias):
-                value = source.get(name)
-                if value is not None:
-                    return value.strip()
-        return ""
-
-    base, key = choose("API_BASE", "CPA_BASE_URL"), choose("API_KEY", "CPA_API_KEY")
-    selected = model or choose("MODEL", "CPA_MODELS")
+    resolved = resolve_model_env(environ=env, paths=(path,))
+    base, key = resolved["api_base"], resolved["api_key"]
+    selected = model or resolved["model"]
     if not base or not key or not selected:
         raise EvalConfigError("需要 CPA_BASE_URL、CPA_API_KEY、CPA_MODELS，或对应 RDTOOLS 配置")
     if re.search(r"[\s,;\[\]\"']", selected):

@@ -1,7 +1,13 @@
 """Shared test fixtures."""
 
+import os
 import uuid
 from collections.abc import AsyncGenerator
+
+# JR-A01: tests must never read the developer's local .env — test outcomes
+# must not depend on local secrets or trigger real provider calls. Must be
+# set before any test constructs Settings.
+os.environ.setdefault("RDTOOLS_DOTENV_DISABLED", "1")
 
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine

@@ -27,10 +27,10 @@ Before shipping a model change, create an Alembic migration and validate a clean
 
 ## Repeatable live model evaluations
 
-With `CPA_BASE_URL`, `CPA_API_KEY`, and `CPA_MODELS` in the repository root `.env`:
+Model settings are resolved by `app/core/model_env.py` (shared by `Settings` and evals): process environment > `backend/.env` > repository root `.env`; within one source the native `RDTOOLS_AI__PROVIDERS__OPENAI__*` names beat the `CPA_*` aliases. With `CPA_BASE_URL`, `CPA_API_KEY`, and `CPA_MODELS` in the repository root `.env`:
 
 ```bash
 uv run --frozen python -m evals.runner --live --trials 3 --max-calls 21
 ```
 
-This runs seven synthetic component cases through application interfaces and saves all trials as JSON/Markdown under `evals/results/`. Default pytest stays offline. See the [evaluation guide](../docs/verification/eval-dataset.md) for configuration, limits, graders, failure codes, and scope.
+This runs seven synthetic component cases through application interfaces and saves all trials as JSON/Markdown under `evals/results/`. Default pytest stays offline: the test suite sets `RDTOOLS_DOTENV_DISABLED=1` so developer `.env` files are never read (and no real provider is called). See the [evaluation guide](../docs/verification/eval-dataset.md) for configuration, limits, graders, failure codes, and scope.

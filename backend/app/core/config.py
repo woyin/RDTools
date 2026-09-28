@@ -12,6 +12,8 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
+from app.core.model_env import require_single_model, resolve_model_env
+
 
 class MicrosoftAuthConfig(BaseModel):
     client_id: str = "your-microsoft-client-id"
@@ -251,6 +253,34 @@ _PROD_SAFETY_CHECKS: tuple[tuple[Any, str], ...] = (
 )
 
 
+class ModelEnvSettingsSource(PydanticBaseSettingsSource):
+    """Model settings from backend/.env and repo root .env (JR-A01).
+
+    Resolution (process env > backend/.env > repo root .env; native
+    names > CPA aliases) lives in app.core.model_env. Precedence vs the
+    other sources comes from source order: explicit process-env
+    variables already won inside the resolution, and this source sits
+    below ``env_settings`` and above the YAML file so Compose behavior
+    (which passes CPA_*/RDTOOLS_* through the process env) is unchanged.
+    """
+
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+        return None, field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        resolved = resolve_model_env()
+        if resolved["model"]:
+            require_single_model(resolved["model"])
+        openai: dict[str, str] = {
+            key: resolved[key]
+            for key in ("api_base", "api_key", "model")
+            if resolved[key]
+        }
+        if not openai:
+            return {}
+        return {"ai": {"providers": {"openai": openai}}}
+
+
 class Settings(BaseSettings):
     app: AppConfig = AppConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -282,6 +312,7 @@ class Settings(BaseSettings):
         return (
             init_settings,
             env_settings,
+            ModelEnvSettingsSource(settings_cls),
             dotenv_settings,
             YamlConfigSettingsSource(settings_cls),
             file_secret_settings,

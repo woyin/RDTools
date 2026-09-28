@@ -71,7 +71,7 @@ docker compose exec backend python scripts/create_admin_user.py create \
 
 #### 步骤 4：配置 AI Provider（可选但推荐）
 
-把 OpenAI-compatible endpoint 写入 `.env` 的 `CPA_BASE_URL`、`CPA_API_KEY` 和单个 `CPA_MODELS`。Compose 会把它们传给后端的 AI Provider；也可以用 `RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE`、`...__API_KEY`、`...__MODEL` 覆盖 CPA 别名。模型字段只能是单个模型标识。修改后运行 `docker compose up -d backend` 使其生效。未配置 Provider 时，AI 功能会返回配置错误提示，不影响其余功能。
+把 OpenAI-compatible endpoint 写入 `.env` 的 `CPA_BASE_URL`、`CPA_API_KEY` 和单个 `CPA_MODELS`。Compose 会把它们作为进程环境变量传给后端；本地直接运行后端时，`Settings` 也会按 `backend/.env` → 仓库根 `.env` 的顺序读取这些配置（进程环境始终优先；原生 `RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE`、`...__API_KEY`、`...__MODEL` 覆盖 CPA 别名，测试进程通过 `RDTOOLS_DOTENV_DISABLED=1` 完全不读 `.env`）。模型字段只能是单个模型标识。修改后运行 `docker compose up -d backend` 使其生效。未配置 Provider 时，AI 功能会返回配置错误提示，不影响其余功能。
 
 coding-agent 的容器模型访问使用 R09 受控代理：每次尝试创建内部 Docker 网络和短时令牌，agent 容器无法直接连接公网、宿主机、数据库或云 metadata 地址；只有代理能访问配置的 HTTPS 模型主机。启用该路径须显式设置 `code_agent.executor_mode=container` 与 `code_agent.container.network_mode=restricted`，并将 endpoint 主机加入 `allowed_egress_hosts`。模型代理镜像为 `rdtools-model-proxy:0.1.0`，构建命令和可重复容器探测见 [sandbox README](../backend/sandbox/README.md)。
 
