@@ -210,6 +210,18 @@ async def test_authorization_change_after_intent_commit_prevents_effect(pg_sessi
         )
         db.add(approval)
         await db.flush()
+        # Resume requires a current approval manifest (commit 21511c9); bind
+        # one so this test exercises receipt/authorization behavior.
+        from app.approvals.manifest import (
+            approved_manifest, build_approval_manifest, canonical_json, manifest_hash,
+        )
+        manifest = approved_manifest(
+            await build_approval_manifest(db, run, approval.payload, tree_digest=None),
+            approver_id=approval.approver_id, decided_at=approval.decided_at,
+        )
+        approval.approval_manifest_json = canonical_json(manifest)
+        approval.approval_manifest_hash = manifest_hash(manifest)
+        await db.flush()
         run.status, run.approval_request_id = "awaiting_approval", approval.id
         await db.commit()
         approval_id = approval.id
@@ -284,6 +296,18 @@ async def test_approval_restart_after_effect_commit_reuses_receipt(pg_session_fa
             }}),
         )
         db.add(approval)
+        await db.flush()
+        # Resume requires a current approval manifest (commit 21511c9); bind
+        # one so this test exercises receipt-reuse behavior.
+        from app.approvals.manifest import (
+            approved_manifest, build_approval_manifest, canonical_json, manifest_hash,
+        )
+        manifest = approved_manifest(
+            await build_approval_manifest(db, run, approval.payload, tree_digest=None),
+            approver_id=approval.approver_id, decided_at=approval.decided_at,
+        )
+        approval.approval_manifest_json = canonical_json(manifest)
+        approval.approval_manifest_hash = manifest_hash(manifest)
         await db.flush()
         run.status, run.approval_request_id = "awaiting_approval", approval.id
         await db.commit()
