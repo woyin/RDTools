@@ -321,10 +321,13 @@ async def test_same_content_retry_can_use_the_original_approval(
     effects: list[dict] = []
 
     class FakeAIService:
-        def __init__(self, provider=None, db=None, current_user=None):
+        def __init__(self, provider=None, feature=None, db=None, current_user=None,
+                     usage_context=None):
             self.provider = provider
+            self.feature = feature
             self.db = db
             self.current_user = current_user
+            self.usage_context = usage_context
 
     async def run_action(_service, arguments):
         effects.append(arguments)
