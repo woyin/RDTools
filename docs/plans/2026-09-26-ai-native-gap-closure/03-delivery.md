@@ -1,6 +1,6 @@
 # 证据、批准与真实交付
 
-基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D06 已 verified，其余 10 项待实施。
+基线与通用规则见 [README](README.md)，差距编号见 [分析](00-gap-analysis.md)。本组 13 项；AN-D01、AN-D02、AN-D03、AN-D06 已 verified，其余 9 项待实施。
 每张卡是一项原子行为；`（新）` 为计划新增文件。目录范围只允许修改实现本行为所需文件，不代表整目录重构。
 所有 BE/API/M/FE 等标记的命令及配套要求见 [验证说明](verification.md)。
 
@@ -54,14 +54,15 @@
 
 ## AN-D03 审批绑定精确产物与动作
 
-- **优先级/差距**：P0；G05。状态：`todo`。
+- **优先级/差距**：P0；G05。状态：`verified`。
 - **直接依赖**：[AN-I05](02-intent-specs.md#an-i05)、[AN-D01](03-delivery.md#an-d01)、[AN-D02](03-delivery.md#an-d02)、[AN-R03](01-foundation-execution.md#an-r03)。
 - **建议提交**：`feat(approvals): bind authorization to exact delivery inputs`。
-- **修改范围**：`backend/app/approvals/schemas.py`；`backend/app/approvals/service.py`；`backend/app/approvals/resume.py`；`backend/app/ai/agents/service.py`；`backend/app/models/approval.py`；`backend/alembic/versions/（新迁移）`。
-- **实现与兼容**：保存批准清单：动作、目标仓库/分支、输入版本、artifact/tree digest、review ID、策略版本与批准者。decide/resume 共同校验版本和当前权限；实质变更创建新审批。受管审批不能经普通 CRUD 改成 approved；审计批准与执行结果分离。
+- **修改范围**：`backend/app/approvals/manifest.py`（新）；`backend/app/approvals/{schemas.py,service.py,resume.py}`；`backend/app/ai/agents/{service.py,code_tools.py,open_pr.py}`；`backend/app/models/approval.py`；`backend/alembic/versions/20260928_0005_approval_action_manifest.py`；相关后端/PG 测试、`backend/pyproject.toml`、审批页面与生成 API 类型。
+- **实现与兼容**：新建版本化规范审批清单并保存规范化 SHA-256，绑定动作参数、目标项目/仓库/默认分支、冻结 input/context bundle、受信任交付产物、审查记录及工作区 Git tree。决策和恢复时验证清单摘要与当前状态；恢复在副作用前重验，`open_pr` 在本地提交前再验证文件树。受管审批不能由普通 CRUD 改为已批准；缺少有效清单的旧受管审批不允许决策或恢复。当前 `open_pr` 只在隔离工作区本地提交，清单明确 `remote_publish=false`，不会把旧批准扩大成远端发布权。
 - **验收**：1）批准后改一个文件或目标分支，发布被拒；2）同内容重试仍可使用原适用批准；3）旧批准仅允许原有动作，不自动升级远端发布权限；4）相同审批只能有一个有效执行意图。
-- **验证**：`BE`、`API`、`M`、`PG`；test_approval_service.py / test_approvals_extra.py；test_agent_slice_e2e.py；并发批准、撤权和产物变更测试。
+- **验证**：`ai_native_approval` 在隔离 PostgreSQL 上连续两次各 **15 passed**；审批清单/迁移/服务/API/E2E 定向集合 **79 passed**；PostgreSQL 审批 worker 与空库迁移集合 **8 passed**；前端审批页 **18 passed**，typecheck、lint、Ruff、Pyright（0 errors / 0 warnings / 0 informations）和 `git diff --check` 通过。全量后端结果及 SQLite 旧迁移限制见[实施记录](execution-log.md#an-d03-将批准绑定到精确动作与输入)。
 - **回退/停用**：停新发布，保留批准对象；旧记录继续展示但不能当新批准使用。
+- **提交**：`21511c9 feat(approvals): bind authorization to exact delivery inputs`。
 
 <a id="an-d04"></a>
 

@@ -300,3 +300,15 @@ CodeAgent 在标记 completed 前重新校验运行发起人的当前权限，�
 按用户指定边界再次复跑 `ai_native_i05` 两次，每次 **14 passed、1 skipped**；唯一跳过是当前环境未设置 PostgreSQL 测试 URL。此前该 marker 的显式 PostgreSQL 运行 **14 passed**（见前文 I05 记录）；本次共享 checkpoint 修复也经过 worker/CodeAgent 定向回归。没有对 `.env` 模型做新 LIVE 请求；上游 500/503 的旧证据保持，模型质量未评估。
 
 代码提交 `035cf220999fd91f2e4270f2b0f6467e46f7eadb fix(review): gate decisions on actual snapshot coverage`。AN-D02 自动化门槛 verified，未执行生产 LIVE 验收。当前累计 **24/56 项 verified、32 项 todo**。
+
+## AN-D03 将批准绑定到精确动作与输入
+
+受管 Agent 审批在创建时冻结版本化 manifest 和规范化 SHA-256，内容包含工具及参数、项目/仓库/目标分支、运行 `input_version`、ContextBundle 内容摘要、受信任 DeliveryArtifact lineage、review record/snapshot、Git 工作区 tree 和 `remote_publish=false`。决策入口会校验摘要与当前动作、输入、审查及文件树；普通审批 CRUD 不能把关联 AgentRun 改为 approved。恢复时旧记录若缺少 manifest、manifest 被篡改、文件或动作改变，都会在调用工具前失败；worker 获得副作用锁后再次核验当前批准和发起者权限，`open_pr` 在本地创建提交前再核验 tree。批准人和时间写入 manifest，但不会被误作工具执行结果。审批页展示绑定版本、目标仓库/分支、tree/artifact、审查及远端发布权限。
+
+本项补上已发现的 2 个审批单元测试旧替身：它们把工作区设为不存在的 `/tmp` 路径并 mock Git 命令，因此现在也 mock tree 摘要；真实 Git tree 仍由集成用例测量。新增 `ai_native_approval` 可重复门禁覆盖 manifest/tree 固化、文件/动作/目标篡改、冻结上下文篡改、受管 CRUD 拒绝、同内容重试、Git 提交边界、重复决策入队，以及 PostgreSQL 并发决策和重复恢复。
+
+验证：以隔离 PostgreSQL URL 连续两次执行 `uv run --frozen pytest -m ai_native_approval -q`，各为 **15 passed, 2857 deselected**。清单、迁移、审批 service、API、Agent E2E 与相关 Agent service 定向集合 **79 passed**；显式 PostgreSQL `tests/postgres/test_approval_worker.py tests/postgres/test_migrations.py` **8 passed**。前端审批页面 **18 passed**，`npm run typecheck`、`npm run lint`、全量 Ruff、Pyright（**0 errors / 0 warnings / 0 informations**）和 `git diff --check` 通过。
+
+后端全量 `uv run --frozen pytest -q` 在两个旧 Agent service 测试替身修正前观察到 **2756 passed、102 skipped、13 failed**。这 2 个替身问题已修，之后其用例通过，且 79 项定向集合通过；没有在修正后重跑五分钟全量。余下 11 个失败均在旧迁移 `ad6d0209c56b_ai_draft_decision_receipts.py` 的 SQLite `ALTER TABLE ... ALTER COLUMN ... DROP DEFAULT` 语法，未到达本项迁移；本项新迁移的定向测试及 PostgreSQL 空库升级/Alembic check 通过。未执行 `.env` 真实模型 LIVE 调用、外部远端 PR 发布或生产验收；本提交的发布权限仍明确限定为隔离工作区本地提交。
+
+代码单项提交 `21511c9a480f31377629fbb2858749c88d65d136 feat(approvals): bind authorization to exact delivery inputs`。AN-D03 自动化门槛 verified，不代表生产 LIVE 验收。累计 **25/56 项 verified、31 项 todo**。

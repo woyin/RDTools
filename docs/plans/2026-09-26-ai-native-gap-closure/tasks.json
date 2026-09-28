@@ -1361,7 +1361,7 @@
       "id": "AN-D03",
       "title": "审批绑定精确产物与动作",
       "priority": "P0",
-      "status": "todo",
+      "status": "verified",
       "gaps": [
         "G05"
       ],
@@ -1372,12 +1372,25 @@
         "AN-R03"
       ],
       "scope": [
+        "backend/app/approvals/manifest.py（新）",
         "backend/app/approvals/schemas.py",
         "backend/app/approvals/service.py",
         "backend/app/approvals/resume.py",
         "backend/app/ai/agents/service.py",
+        "backend/app/ai/agents/code_tools.py",
+        "backend/app/ai/agents/open_pr.py",
         "backend/app/models/approval.py",
-        "backend/alembic/versions/（新迁移）"
+        "backend/alembic/versions/20260928_0005_approval_action_manifest.py",
+        "backend/pyproject.toml",
+        "backend/tests/test_approval_manifest.py",
+        "backend/tests/test_approval_manifest_migration.py",
+        "backend/tests/test_approvals_extra.py",
+        "backend/tests/test_agent_slice_e2e.py",
+        "backend/tests/test_ai_agents_service_extra.py",
+        "backend/tests/postgres/test_approval_worker.py",
+        "frontend/src/pages/Approvals.tsx",
+        "frontend/src/__tests__/pages/Approvals.test.tsx",
+        "frontend/src/api/generated/schema.d.ts"
       ],
       "design": "保存批准清单：动作、目标仓库/分支、输入版本、artifact/tree digest、review ID、策略版本与批准者。decide/resume 共同校验版本和当前权限；实质变更创建新审批。受管审批不能经普通 CRUD 改成 approved；审计批准与执行结果分离。",
       "acceptance": [
@@ -1400,6 +1413,12 @@
         ]
       },
       "rollback": "停新发布，保留批准对象；旧记录继续展示但不能当新批准使用。",
+      "implementation": {
+        "commit_sha": "21511c9a480f31377629fbb2858749c88d65d136",
+        "evidence": "execution-log.md",
+        "state": "committed",
+        "live_acceptance": false
+      },
       "suggested_commit": "feat(approvals): bind authorization to exact delivery inputs"
     },
     {
