@@ -1902,6 +1902,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delivery/publications/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Publications */
+        get: operations["list_publications_api_v1_delivery_publications__get"];
+        put?: never;
+        /** Create Publication */
+        post: operations["create_publication_api_v1_delivery_publications__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/publications/{intent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Publication */
+        get: operations["get_publication_api_v1_delivery_publications__intent_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/projects/{project_id}/recent": {
         parameters: {
             query?: never;
@@ -8463,6 +8498,11 @@ export interface components {
             /** Validation Pending Count */
             validation_pending_count: number;
         };
+        /**
+         * DeliveryPublicationStatus
+         * @enum {string}
+         */
+        DeliveryPublicationStatus: "pending" | "succeeded" | "unknown" | "failed";
         /** DependencyCreate */
         DependencyCreate: {
             /**
@@ -10382,6 +10422,98 @@ export interface components {
             /** Portfolio Id */
             portfolio_id?: string | null;
             status?: components["schemas"]["ProjectStatus"] | null;
+        };
+        /** PublicationIntentCreate */
+        PublicationIntentCreate: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+            /** Target Branch */
+            target_branch: string;
+        };
+        /** PublicationIntentResponse */
+        PublicationIntentResponse: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Artifact Sha256 */
+            artifact_sha256: string;
+            /** Attempt Count */
+            attempt_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** External Marker */
+            external_marker: string;
+            /** Head Revision */
+            head_revision: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Provider */
+            provider: string;
+            /** Provider Pr Id */
+            provider_pr_id: string | null;
+            /** Provider Pr Url */
+            provider_pr_url: string | null;
+            /** Publication Branch */
+            publication_branch: string;
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+            status: components["schemas"]["DeliveryPublicationStatus"];
+            /** Target Branch */
+            target_branch: string;
+            /** Target Tree */
+            target_tree: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workspace Tree Digest */
+            workspace_tree_digest: string;
         };
         /**
          * QueueItem
@@ -17766,6 +17898,103 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_publications_api_v1_delivery_publications__get: {
+        parameters: {
+            query: {
+                project_id: string;
+                status?: components["schemas"]["DeliveryPublicationStatus"] | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntentResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_publication_api_v1_delivery_publications__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationIntentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_api_v1_delivery_publications__intent_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntentResponse"];
                 };
             };
             /** @description Validation Error */

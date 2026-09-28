@@ -30,6 +30,7 @@ def _run_alembic(args: list[str], pg_url: str) -> subprocess.CompletedProcess:
     )
 
 
+@pytest.mark.ai_native_publication
 def test_empty_database_upgrades_to_single_head(pg_engine_empty):
     url = _url_from_env()
     result = _run_alembic(["upgrade", "head"], url)

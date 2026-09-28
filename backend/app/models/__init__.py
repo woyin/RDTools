@@ -30,6 +30,10 @@ from app.models.custom_field import CustomField, CustomFieldType, CustomFieldVal
 from app.models.dev_metric import DevEvent, MetricDaily, WorkItemMetric
 from app.models.delivery_webhook_event import DeliveryWebhookEvent as DeliveryWebhookEvent
 from app.models.ai_usage import AIUsageRecord as AIUsageRecord
+from app.models.delivery_publication import (
+    DeliveryPublicationIntent as DeliveryPublicationIntent,
+    DeliveryPublicationStatus as DeliveryPublicationStatus,
+)
 from app.models.dashboard import Dashboard, DashboardWidget, WidgetType
 from app.models.issue import (
     Issue,
@@ -291,6 +295,8 @@ __all__ = [
     "AIDraft",
     "AIDraftAdoption",
     "DeliveryArtifact",
+    "DeliveryPublicationIntent",
+    "DeliveryPublicationStatus",
     "DraftAdoption",
     "ExecutionAttempt",
     "ExecutionJob",

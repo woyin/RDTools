@@ -16,6 +16,7 @@ from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
 from app.ai_sdlc.router import router as ai_sdlc_router
 from app.code_agent.router import router as code_agent_router
+from app.delivery.router import router as delivery_publications_router
 from app.analytics.router import router as analytics_router
 from app.events.router import router as events_router
 from app.metrics.router import router as metrics_router
@@ -205,6 +206,7 @@ app.include_router(ai_router, prefix=API_PREFIX)
 app.include_router(ai_sdlc_router, prefix=API_PREFIX)
 app.include_router(ai_agents_router, prefix=API_PREFIX)
 app.include_router(code_agent_router, prefix=API_PREFIX)
+app.include_router(delivery_publications_router, prefix=API_PREFIX)
 app.include_router(comments_router, prefix=API_PREFIX)
 app.include_router(activities_router, prefix=API_PREFIX)
 app.include_router(teams_router, prefix=API_PREFIX)
