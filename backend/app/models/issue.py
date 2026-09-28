@@ -6,7 +6,7 @@ import enum
 import uuid
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, Integer, String, Text
+from sqlalchemy import Date, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -49,6 +49,7 @@ class IssueSeverity(str, enum.Enum):
 
 class Issue(BaseModelMixin, Base):
     __tablename__ = "issues"
+    __table_args__ = (UniqueConstraint("source_key", name="uq_issues_source_key"),)
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=False, index=True
@@ -58,9 +59,7 @@ class Issue(BaseModelMixin, Base):
     summary: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(50), default=IssueStatus.open.value, index=True)
-    priority: Mapped[str] = mapped_column(
-        String(50), default=IssuePriority.medium.value
-    )
+    priority: Mapped[str] = mapped_column(String(50), default=IssuePriority.medium.value)
     severity: Mapped[str | None] = mapped_column(String(50), nullable=True)
     labels: Mapped[str | None] = mapped_column(Text, nullable=True)
     environment: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -88,6 +87,13 @@ class Issue(BaseModelMixin, Base):
     reporter_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
+    related_work_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("work_items.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    source_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     assignee = relationship("User", foreign_keys=[assignee_id], lazy="selectin")
     reporter = relationship("User", foreign_keys=[reporter_id], lazy="selectin")

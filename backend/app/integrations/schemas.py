@@ -10,9 +10,30 @@ from pydantic import BaseModel, field_validator
 from app.models.integration import IntegrationType
 
 _SENSITIVE_CONFIG_KEYS = {
-    "token", "secret", "webhook_secret", "password", "api_key", "client_secret",
+    "token",
+    "secret",
+    "webhook_secret",
+    "password",
+    "api_key",
+    "client_secret",
     "private_key",
 }
+
+
+def _validate_required_checks(config: dict[str, Any] | None) -> dict[str, Any] | None:
+    if config is None or "required_checks" not in config:
+        return config
+    names = config["required_checks"]
+    if not isinstance(names, list) or not 1 <= len(names) <= 100:
+        raise ValueError("required_checks must contain between 1 and 100 names")
+    normalized = [name.strip() for name in names if isinstance(name, str)]
+    if (
+        len(normalized) != len(names)
+        or any(not name or len(name) > 255 for name in normalized)
+        or len(set(normalized)) != len(normalized)
+    ):
+        raise ValueError("required_checks names must be unique non-empty strings up to 255 chars")
+    return {**config, "required_checks": normalized}
 
 
 def _redact_config(value: Any, key: str = "") -> Any:
@@ -25,7 +46,6 @@ def _redact_config(value: Any, key: str = "") -> Any:
     return value
 
 
-
 class IntegrationCreate(BaseModel):
     project_id: uuid.UUID
     integration_type: IntegrationType
@@ -36,8 +56,10 @@ class IntegrationCreate(BaseModel):
     @classmethod
     def serialize_config(cls, v: Any) -> dict[str, Any] | None:
         if isinstance(v, str):
-            return json.loads(v)
-        return v
+            v = json.loads(v)
+        if v is not None and not isinstance(v, dict):
+            raise ValueError("integration config must be an object")
+        return _validate_required_checks(v)
 
 
 class IntegrationUpdate(BaseModel):
@@ -49,8 +71,10 @@ class IntegrationUpdate(BaseModel):
     @classmethod
     def serialize_config(cls, v: Any) -> dict[str, Any] | None:
         if isinstance(v, str):
-            return json.loads(v)
-        return v
+            v = json.loads(v)
+        if v is not None and not isinstance(v, dict):
+            raise ValueError("integration config must be an object")
+        return _validate_required_checks(v)
 
 
 class IntegrationResponse(BaseModel):
@@ -79,6 +103,7 @@ class IntegrationResponse(BaseModel):
 class IntegrationCreateResponse(IntegrationResponse):
     webhook_token: str
 
+
 class IntegrationEventResponse(BaseModel):
     id: uuid.UUID
     integration_id: uuid.UUID
@@ -97,7 +122,7 @@ class IntegrationEventResponse(BaseModel):
         if isinstance(v, str):
             try:
                 return json.loads(v)
-            except (json.JSONDecodeError, ValueError):
+            except json.JSONDecodeError, ValueError:
                 return v
         return v
 

@@ -7,13 +7,17 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ci_integration.schemas import PublicationCheckSummary
+from app.ci_integration.service import reconcile_publication_checks
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.permissions import ensure_project_permission
 from app.delivery.publication import (
     create_publication_intent,
     get_publication_intent,
     list_publication_intents,
 )
+from app.delivery.verification import summarize_publication_checks
 from app.delivery.publication_schemas import (
     PublicationIntentCreate,
     PublicationIntentResponse,
@@ -22,6 +26,7 @@ from app.models.delivery_publication import (
     DeliveryPublicationIntent,
     DeliveryPublicationStatus,
 )
+from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
 
@@ -73,3 +78,43 @@ async def get_publication(
         WorkItemPrincipal.from_request(current_user),
         intent_id,
     )
+
+
+@router.get(
+    "/{intent_id}/checks",
+    response_model=PublicationCheckSummary,
+    tags=["CI 检查"],
+)
+async def get_publication_checks(
+    intent_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PublicationCheckSummary:
+    await get_publication_intent(
+        db,
+        WorkItemPrincipal.from_request(current_user),
+        intent_id,
+    )
+    return await summarize_publication_checks(db, intent_id)
+
+
+@router.post(
+    "/{intent_id}/checks/reconcile",
+    response_model=PublicationCheckSummary,
+    tags=["CI 检查"],
+)
+async def reconcile_publication_check_state(
+    intent_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PublicationCheckSummary:
+    principal = WorkItemPrincipal.from_request(current_user)
+    publication = await get_publication_intent(db, principal, intent_id)
+    await ensure_project_permission(
+        db,
+        current_user,
+        publication.project_id,
+        PermissionResource.integrations,
+        PermissionAction.administer,
+    )
+    return await reconcile_publication_checks(db, intent_id)

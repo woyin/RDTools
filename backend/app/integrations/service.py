@@ -17,23 +17,19 @@ logger = get_logger("app.integrations")
 
 class IntegrationService:
     @staticmethod
-    async def test_connection(
-        integration_type: IntegrationType, config: dict
-    ) -> dict:
+    async def test_connection(integration_type: IntegrationType, config: dict) -> dict:
         """Test connectivity to a third-party service without saving."""
         try:
             if integration_type in (IntegrationType.github, IntegrationType.gitlab):
-                return await IntegrationService._test_git_connection(
-                    integration_type, config
-                )
+                return await IntegrationService._test_git_connection(integration_type, config)
             elif integration_type in (IntegrationType.jenkins, IntegrationType.github_actions):
-                return await IntegrationService._test_ci_connection(
-                    integration_type, config
-                )
-            elif integration_type in (IntegrationType.feishu, IntegrationType.dingtalk, IntegrationType.slack):
-                return await IntegrationService._test_im_connection(
-                    integration_type, config
-                )
+                return await IntegrationService._test_ci_connection(integration_type, config)
+            elif integration_type in (
+                IntegrationType.feishu,
+                IntegrationType.dingtalk,
+                IntegrationType.slack,
+            ):
+                return await IntegrationService._test_im_connection(integration_type, config)
             elif integration_type == IntegrationType.generic_webhook:
                 return {"success": True, "message": "Generic webhook 无需连接测试"}
             else:
@@ -43,9 +39,7 @@ class IntegrationService:
             return {"success": False, "message": str(exc)}
 
     @staticmethod
-    async def _test_git_connection(
-        integration_type: IntegrationType, config: dict
-    ) -> dict:
+    async def _test_git_connection(integration_type: IntegrationType, config: dict) -> dict:
         token = config.get("token", "")
         repo_url = config.get("repo_url", "")
         if not repo_url:
@@ -59,9 +53,7 @@ class IntegrationService:
                 "Accept": "application/vnd.github.v3+json",
             }
             async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-                resp = await client.get(
-                    "https://api.github.com/user", headers=headers
-                )
+                resp = await client.get("https://api.github.com/user", headers=headers)
                 if resp.status_code == 200:
                     return {"success": True, "message": "GitHub 连接成功"}
                 return {
@@ -73,9 +65,7 @@ class IntegrationService:
             base_url = config.get("base_url", "https://gitlab.com")
             await validate_outbound_url(base_url)
             async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-                resp = await client.get(
-                    f"{base_url.rstrip('/')}/api/v4/user", headers=headers
-                )
+                resp = await client.get(f"{base_url.rstrip('/')}/api/v4/user", headers=headers)
                 if resp.status_code == 200:
                     return {"success": True, "message": "GitLab 连接成功"}
                 return {
@@ -85,9 +75,7 @@ class IntegrationService:
         return {"success": False, "message": "未知 Git 集成类型"}
 
     @staticmethod
-    async def _test_ci_connection(
-        integration_type: IntegrationType, config: dict
-    ) -> dict:
+    async def _test_ci_connection(integration_type: IntegrationType, config: dict) -> dict:
         if integration_type == IntegrationType.jenkins:
             url = config.get("url", "")
             username = config.get("username", "")
@@ -115,9 +103,7 @@ class IntegrationService:
                 "Accept": "application/vnd.github.v3+json",
             }
             async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-                resp = await client.get(
-                    "https://api.github.com/user", headers=headers
-                )
+                resp = await client.get("https://api.github.com/user", headers=headers)
                 if resp.status_code == 200:
                     return {"success": True, "message": "GitHub Actions 连接成功"}
                 return {
@@ -127,9 +113,7 @@ class IntegrationService:
         return {"success": False, "message": "未知 CI/CD 集成类型"}
 
     @staticmethod
-    async def _test_im_connection(
-        integration_type: IntegrationType, config: dict
-    ) -> dict:
+    async def _test_im_connection(integration_type: IntegrationType, config: dict) -> dict:
         webhook_url = config.get("webhook_url", "")
         if not webhook_url:
             return {"success": False, "message": "缺少 webhook_url 配置"}
@@ -165,23 +149,58 @@ class IntegrationService:
         return event
 
     @staticmethod
-    async def process_webhook_delivery(db, integration, payload: dict) -> dict:
+    async def process_webhook_delivery(
+        db,
+        integration,
+        payload: dict,
+        *,
+        event_type: str | None = None,
+        delivery_id: str | None = None,
+    ) -> dict:
         """Apply one durably accepted delivery through the provider domain service."""
         from app.ci_integration.service import CIIntegrationService
         from app.git_integration.service import GitIntegrationService
         from app.im_integration.service import IMIntegrationService
 
-        if integration.integration_type in (IntegrationType.github.value, IntegrationType.gitlab.value):
+        if integration.integration_type in (
+            IntegrationType.github.value,
+            IntegrationType.github_actions.value,
+        ) and event_type in {"check_run", "workflow_run"}:
+            if not delivery_id:
+                raise ValueError("ci_delivery_id_required")
+            handler = CIIntegrationService()
+            result = await handler.handle_provider_check_event(
+                db,
+                integration,
+                event_type=event_type,
+                payload=payload,
+                delivery_id=delivery_id,
+            )
+            return {"status": "ok", "result": result}
+
+        if integration.integration_type in (
+            IntegrationType.github.value,
+            IntegrationType.gitlab.value,
+        ):
             handler = GitIntegrationService()
             event_type = payload.get("object_kind", "")
             if "pull_request" in payload or event_type == "merge_request":
+                if integration.integration_type == IntegrationType.github.value:
+                    from app.delivery.verification import record_provider_pull_request_head
+
+                    await record_provider_pull_request_head(
+                        db,
+                        integration=integration,
+                        payload=payload,
+                    )
                 result = await handler.handle_pr_event(db, str(integration.id), payload)
             else:
                 result = await handler.handle_push(db, str(integration.id), payload)
             return {"status": "ok", "result": result}
 
         if integration.integration_type in (
-            IntegrationType.github_actions.value, IntegrationType.jenkins.value,
+            IntegrationType.github_actions.value,
+            IntegrationType.jenkins.value,
         ):
             handler = CIIntegrationService()
             if integration.integration_type == IntegrationType.github_actions.value:
@@ -192,7 +211,8 @@ class IntegrationService:
             return {"status": "ok", "result": result}
 
         if integration.integration_type in (
-            IntegrationType.feishu.value, IntegrationType.dingtalk.value,
+            IntegrationType.feishu.value,
+            IntegrationType.dingtalk.value,
             IntegrationType.slack.value,
         ):
             handler = IMIntegrationService()
@@ -200,20 +220,31 @@ class IntegrationService:
             command = handler.parse_im_command(text)
             if command:
                 event = await IntegrationService.record_event(
-                    db, integration.id, "im_command",
-                    external_id=payload.get("event_id"), payload=payload,
+                    db,
+                    integration.id,
+                    "im_command",
+                    external_id=payload.get("event_id"),
+                    payload=payload,
                 )
                 return {
-                    "status": "ok", "command": command.command, "event_id": str(event.id),
+                    "status": "ok",
+                    "command": command.command,
+                    "event_id": str(event.id),
                 }
             await IntegrationService.record_event(
-                db, integration.id, "im_message",
-                external_id=payload.get("event_id"), payload=payload,
+                db,
+                integration.id,
+                "im_message",
+                external_id=payload.get("event_id"),
+                payload=payload,
             )
             return {"status": "ok", "message": "消息已记录"}
 
         await IntegrationService.record_event(
-            db, integration.id, "custom",
-            external_id=payload.get("event_id"), payload=payload,
+            db,
+            integration.id,
+            "custom",
+            external_id=payload.get("event_id"),
+            payload=payload,
         )
         return {"status": "ok", "message": "事件已记录"}

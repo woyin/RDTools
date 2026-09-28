@@ -35,7 +35,7 @@ class DeliveryConflictError(ValueError):
 def _integration_config(integration: Integration) -> dict[str, Any]:
     try:
         config = json.loads(integration.config or "{}")
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         raise ValueError("integration_config_invalid") from None
     if not isinstance(config, dict):
         raise ValueError("integration_config_invalid")
@@ -92,9 +92,15 @@ def repository_matches(integration: Integration, payload: dict[str, Any]) -> boo
         value = payload.get(key)
         if isinstance(value, dict):
             candidates.extend(
-                value.get(name) for name in (
-                    "full_name", "path_with_namespace", "name_with_owner", "url",
-                    "html_url", "clone_url", "git_http_url",
+                value.get(name)
+                for name in (
+                    "full_name",
+                    "path_with_namespace",
+                    "name_with_owner",
+                    "url",
+                    "html_url",
+                    "clone_url",
+                    "git_http_url",
                 )
             )
     build = payload.get("build")
@@ -136,9 +142,17 @@ def _canonical_payload(payload: dict[str, Any]) -> tuple[str, str]:
             safe = {}
             for key, nested in value.items():
                 normalized = str(key).lower().replace("-", "_")
-                if any(marker in normalized for marker in (
-                    "authorization", "token", "secret", "password", "api_key", "private_key",
-                )):
+                if any(
+                    marker in normalized
+                    for marker in (
+                        "authorization",
+                        "token",
+                        "secret",
+                        "password",
+                        "api_key",
+                        "private_key",
+                    )
+                ):
                     safe[key] = "[REDACTED]"
                 else:
                     safe[key] = redact(nested)
@@ -148,7 +162,10 @@ def _canonical_payload(payload: dict[str, Any]) -> tuple[str, str]:
         return value
 
     safe_encoded = json.dumps(
-        redact(payload), sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+        redact(payload),
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
     )
     return safe_encoded, payload_hash
 
@@ -178,7 +195,8 @@ async def receive_delivery(
     existing = await db.scalar(statement)
     if existing is not None:
         legacy_match = (
-            existing.payload is None and existing.status == "processed"
+            existing.payload is None
+            and existing.status == "processed"
             and existing.payload_hash == legacy_hash
         )
         if existing.payload_hash != payload_hash and not legacy_match:
@@ -205,7 +223,8 @@ async def receive_delivery(
         if existing is None:
             raise
         legacy_match = (
-            existing.payload is None and existing.status == "processed"
+            existing.payload is None
+            and existing.status == "processed"
             and existing.payload_hash == legacy_hash
         )
         if existing.payload_hash != payload_hash and not legacy_match:
@@ -254,14 +273,29 @@ async def _claim_delivery(session_factory, worker_id: str):
         return event_id, token, attempt
 
 
-async def _dispatch_delivery(db: AsyncSession, integration: Integration, payload: dict[str, Any]):
+async def _dispatch_delivery(
+    db: AsyncSession,
+    integration: Integration,
+    payload: dict[str, Any],
+    *,
+    event_type: str,
+    delivery_id: str,
+):
     """Reuse the existing provider handlers after the durable receipt commits."""
     from app.integrations.service import IntegrationService
 
-    await IntegrationService.process_webhook_delivery(db, integration, payload)
+    await IntegrationService.process_webhook_delivery(
+        db,
+        integration,
+        payload,
+        event_type=event_type,
+        delivery_id=delivery_id,
+    )
 
 
-async def _record_delivery_failure(session_factory, event_id, token, attempt: int, exc: Exception) -> None:
+async def _record_delivery_failure(
+    session_factory, event_id, token, attempt: int, exc: Exception
+) -> None:
     from app.execution.jobs import database_now
 
     async with session_factory() as db:
@@ -323,7 +357,13 @@ async def process_one_delivery(session_factory, worker_id: str) -> bool:
             if event.payload is None:
                 raise RuntimeError("delivery_payload_missing")
             payload = json.loads(event.payload)
-            await _dispatch_delivery(db, integration, payload)
+            await _dispatch_delivery(
+                db,
+                integration,
+                payload,
+                event_type=event.event_type,
+                delivery_id=event.delivery_id,
+            )
             processed_at = await _assert_delivery_lease(db, event_id, token)
             event.status = "processed"
             event.processed_at = processed_at

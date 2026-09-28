@@ -336,12 +336,12 @@ async def test_webhook_plain_im_message_recorded(client, db_session, seed_projec
 
 
 # ---------------------------------------------------------------------------
-# CI service: failure branch creating an Issue
+# CI failures need a managed PR/WorkItem binding before creating an Issue
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_handle_build_event_failure_creates_issue(db_session, seed_project):
+async def test_unlinked_build_failure_does_not_create_an_orphan_issue(db_session, seed_project):
     integration = await _make_integration(db_session, seed_project.id, "jenkins")
     service = CIIntegrationService()
     build_event = BuildStatusEvent(
@@ -353,15 +353,11 @@ async def test_handle_build_event_failure_creates_issue(db_session, seed_project
     )
     result = await service.handle_build_event(db_session, str(integration.id), build_event)
     assert result["build_status"] == "failure"
-    assert result["issue_created"] is not None
+    assert result["issue_created"] is None
 
     from app.models.issue import Issue
 
-    issue = await db_session.get(Issue, uuid.UUID(result["issue_created"]))
-    assert issue is not None
-    assert issue.project_id == seed_project.id
-    assert "org/repo" in issue.summary
-    assert "deadbeef" in issue.description
+    assert await db_session.scalar(select(Issue.id)) is None
 
 
 @pytest.mark.asyncio

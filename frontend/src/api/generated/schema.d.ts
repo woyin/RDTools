@@ -1937,6 +1937,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delivery/publications/{intent_id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Publication Checks */
+        get: operations["get_publication_checks_api_v1_delivery_publications__intent_id__checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/publications/{intent_id}/checks/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile Publication Check State */
+        post: operations["reconcile_publication_check_state_api_v1_delivery_publications__intent_id__checks_reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/projects/{project_id}/recent": {
         parameters: {
             query?: never;
@@ -10423,6 +10457,45 @@ export interface components {
             portfolio_id?: string | null;
             status?: components["schemas"]["ProjectStatus"] | null;
         };
+        /**
+         * PublicationCheckState
+         * @enum {string}
+         */
+        PublicationCheckState: "unknown" | "pending" | "failed" | "stale" | "verified";
+        /** PublicationCheckSummary */
+        PublicationCheckSummary: {
+            /** Checks */
+            checks: components["schemas"]["RequiredCheckResult"][];
+            /** Expected Head Sha */
+            expected_head_sha: string | null;
+            /** Failed Checks */
+            failed_checks: string[];
+            /** Missing Checks */
+            missing_checks: string[];
+            /** Observed Head Sha */
+            observed_head_sha: string | null;
+            /** Pending Checks */
+            pending_checks: string[];
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+            /** Pull Request Number */
+            pull_request_number: number | null;
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+            /** Required Checks */
+            required_checks: string[];
+            state: components["schemas"]["PublicationCheckState"];
+            /** Unknown Checks */
+            unknown_checks: string[];
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** PublicationIntentCreate */
         PublicationIntentCreate: {
             /**
@@ -10919,6 +10992,27 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /** RequiredCheckResult */
+        RequiredCheckResult: {
+            /** Attempt Number */
+            attempt_number?: number | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Conclusion */
+            conclusion?: string | null;
+            /** Details Url */
+            details_url?: string | null;
+            /** Head Sha */
+            head_sha?: string | null;
+            /** Name */
+            name: string;
+            state: components["schemas"]["RequiredCheckState"];
+        };
+        /**
+         * RequiredCheckState
+         * @enum {string}
+         */
+        RequiredCheckState: "missing" | "pending" | "passed" | "failed" | "unknown";
         /** RequirementCreate */
         RequirementCreate: {
             /** Acceptance Criteria */
@@ -17995,6 +18089,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationIntentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_checks_api_v1_delivery_publications__intent_id__checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationCheckSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_publication_check_state_api_v1_delivery_publications__intent_id__checks_reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationCheckSummary"];
                 };
             };
             /** @description Validation Error */

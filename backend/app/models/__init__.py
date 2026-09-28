@@ -34,6 +34,10 @@ from app.models.delivery_publication import (
     DeliveryPublicationIntent as DeliveryPublicationIntent,
     DeliveryPublicationStatus as DeliveryPublicationStatus,
 )
+from app.models.delivery_check import (
+    DeliveryCheckAttempt as DeliveryCheckAttempt,
+    DeliveryCheckStatus as DeliveryCheckStatus,
+)
 from app.models.dashboard import Dashboard, DashboardWidget, WidgetType
 from app.models.issue import (
     Issue,
@@ -295,6 +299,8 @@ __all__ = [
     "AIDraft",
     "AIDraftAdoption",
     "DeliveryArtifact",
+    "DeliveryCheckAttempt",
+    "DeliveryCheckStatus",
     "DeliveryPublicationIntent",
     "DeliveryPublicationStatus",
     "DraftAdoption",

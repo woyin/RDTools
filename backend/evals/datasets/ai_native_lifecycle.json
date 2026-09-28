@@ -39,7 +39,7 @@
         },
         "ci_verification": {
           "sha_mismatch_blocks_promotion": true,
-          "sha_match_plus_success_allows_done": true
+          "single_check_alone_allows_done": false
         },
         "zero_touch_release": {
           "target_status": "done",

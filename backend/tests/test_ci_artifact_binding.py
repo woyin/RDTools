@@ -84,14 +84,15 @@ async def test_ci_sha_match_and_success_verifies(db_session):
         user_id=user.id,
     )
 
-    assert verdict.status == VerificationStatus.verified
-    assert verdict.can_promote_delivery is True
+    assert verdict.status == VerificationStatus.check_passed
+    assert verdict.can_promote_delivery is False
+    assert verdict.details == {"required_check_aggregation": "not_evaluated"}
     assert verdict.expected_sha == "a1b2c3d4e5f67890"
 
     logs = (
         await db_session.execute(
             select(AuditLog).where(
-                AuditLog.action == "delivery.ci_verified",
+                AuditLog.action == "delivery.ci_check_passed",
                 AuditLog.entity_id == str(artifact.id),
             )
         )
@@ -201,8 +202,9 @@ async def test_promote_delivery_updates_work_item_when_valid(db_session):
         ci_status="success",
     )
 
-    assert promoted is True
-    assert verdict.status == VerificationStatus.verified
-    assert updated_item is not None
-    assert updated_item.status == WorkItemStatus.done.value
-    assert updated_item.revision == 2
+    assert promoted is False
+    assert verdict.status == VerificationStatus.check_passed
+    assert updated_item is None
+    await db_session.refresh(work_item)
+    assert work_item.status == WorkItemStatus.needs_validation.value
+    assert work_item.revision == 1

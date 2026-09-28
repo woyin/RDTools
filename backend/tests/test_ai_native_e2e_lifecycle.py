@@ -216,9 +216,9 @@ async def test_full_intent_to_release_chain_simulates_clean(db_session, seed_use
     )
     chain.record("ci_verification", (datetime.now(timezone.utc) - t0).total_seconds())
     ci_cfg = case["chain"]["ci_verification"]
-    assert ci_cfg["sha_match_plus_success_allows_done"] is True
-    assert verified.status == VerificationStatus.verified
-    assert verified.can_promote_delivery is True
+    assert ci_cfg["single_check_alone_allows_done"] is False
+    assert verified.status == VerificationStatus.check_passed
+    assert verified.can_promote_delivery is False
 
     # --- Stage 7: zero-touch release ---------------------------------------
     t0 = datetime.now(timezone.utc)

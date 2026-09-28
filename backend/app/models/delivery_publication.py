@@ -80,6 +80,8 @@ class DeliveryPublicationIntent(BaseModelMixin, Base):
     target_branch: Mapped[str] = mapped_column(String(255), nullable=False)
     publication_branch: Mapped[str] = mapped_column(String(255), nullable=False)
     head_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    provider_head_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    provider_head_observed_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     target_tree: Mapped[str] = mapped_column(String(64), nullable=False)
     artifact_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     workspace_tree_digest: Mapped[str] = mapped_column(String(64), nullable=False)
