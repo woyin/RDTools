@@ -13,7 +13,7 @@ type DraftItem = {
 
 type TestCaseDraft = {
   id: string;
-  requirement_id: string;
+  work_item_id: string;
   revision: number;
   accepted: boolean | null;
   feedback: string | null;
@@ -59,10 +59,13 @@ async function createRequirement(
   token: string,
   projectId: string,
 ) {
-  return api<{ id: string }>(request, token, 'POST', '/api/v1/requirements/', {
+  // JR-M08: requirements merged into work items (requirement_kind non-null).
+  return api<{ id: string }>(request, token, 'POST', '/api/v1/work-items/', {
     project_id: projectId,
     title: `D19 source ${crypto.randomUUID()}`,
     description: 'Browser test source for persisted draft review',
+    type: 'requirement',
+    requirement_kind: 'functional',
   });
 }
 
@@ -82,7 +85,7 @@ async function generateDraftInBrowser(
   const drafts = await api<TestCaseDraft[]>(
     request, token, 'GET', `/api/v1/test-cases/drafts?project_id=${projectId}`,
   );
-  const draft = drafts.find((entry) => entry.requirement_id === requirement.id);
+  const draft = drafts.find((entry) => entry.work_item_id === requirement.id);
   expect(draft, 'generated draft persists in the backend').toBeTruthy();
   return draft!;
 }

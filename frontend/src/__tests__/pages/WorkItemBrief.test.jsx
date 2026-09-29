@@ -195,7 +195,7 @@ describe('WorkItems persisted intake drafts (D10)', () => {
   it('creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version', async () => {
     const user = userEvent.setup();
     renderPage(['/work-items']);
-    await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
+    await user.click(await screen.findByRole('button', { name: '展开或收起多入口粘贴整理' }));
     await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
     await user.click(screen.getByRole('button', { name: '生成并审阅 PO 草稿' }));
 
@@ -266,7 +266,7 @@ describe('WorkItems persisted intake drafts (D10)', () => {
       data: makeDraft({ revision: 5, payload: { title: '服务器新标题' } }),
     });
     renderPage(['/work-items']);
-    await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
+    await user.click(await screen.findByRole('button', { name: '展开或收起多入口粘贴整理' }));
     await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
     await user.click(screen.getByRole('button', { name: '生成并审阅 PO 草稿' }));
     const title = await screen.findByLabelText('事项标题');
@@ -290,7 +290,7 @@ describe('WorkItems persisted intake drafts (D10)', () => {
     mockedIntake.adopt.mockRejectedValue(new Error('adopt down'));
     const user = userEvent.setup();
     renderPage(['/work-items']);
-    await user.click(screen.getByRole('button', { name: '展开或收起多入口粘贴整理' }));
+    await user.click(await screen.findByRole('button', { name: '展开或收起多入口粘贴整理' }));
     await user.type(screen.getByPlaceholderText(/粘贴需求/), '支持深色模式切换');
     await user.click(screen.getByRole('button', { name: '生成并审阅 PO 草稿' }));
     await user.click(await screen.findByTestId('intake-draft-save'));

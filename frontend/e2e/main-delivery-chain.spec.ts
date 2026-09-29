@@ -86,13 +86,16 @@ test('one work item travels from source to release record', async ({ page, reque
   expect(persisted.status).toBe('ready_for_planning');
 
   // 3. 测试草稿：固定 AI 生成 → UI 编辑采纳。
-  const requirement = await api('POST', '/api/v1/requirements/', {
+  // JR-M08: requirements merged into work items (requirement_kind non-null).
+  const requirement = await api('POST', '/api/v1/work-items/', {
     project_id: project.id,
     title: 'O02 登录功能',
     description: '支持账号密码登录',
+    type: 'requirement',
+    requirement_kind: 'functional',
   });
   const draftResponse = await api('POST', '/api/v1/test-cases/drafts/generate', {
-    requirement_id: requirement.id,
+    work_item_id: requirement.id,
     test_type: 'functional',
   });
   const draftId = draftResponse.id;

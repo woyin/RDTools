@@ -106,6 +106,7 @@ export default function WorkItems() {
   const [pendingDrafts, setPendingDrafts] = useState<IntakeDraftSummary[]>([]);
   const [activeDraft, setActiveDraft] = useState<IntakeDraft | null>(null);
   const autoCollapsed = useRef(false);
+  const [initialLoadSettled, setInitialLoadSettled] = useState(false);
   const [searchParams] = useSearchParams();
   // JR-M06: /issues redirects here with ?type=bug — honor the defect filter
   // from the URL on first load (unknown values fall back to 'all').
@@ -133,12 +134,20 @@ export default function WorkItems() {
     setLoadError(false);
     try {
       const res = await workItemsApi.list({ limit: 100 });
+      // JR-M09: collapse inline with the first load so the panel never shows
+      // as expanded and then snaps shut once items arrive (E2E race).
+      if ((res.data || []).length > 0 && !autoCollapsed.current) {
+        autoCollapsed.current = true;
+        setIntakeOpen(false);
+      }
       setItems(res.data || []);
       setSelected((current) => current || res.data?.[0] || null);
     } catch {
       setItems([]);
       setSelected(null);
       setLoadError(true);
+    } finally {
+      setInitialLoadSettled(true);
     }
   };
 
@@ -166,13 +175,7 @@ export default function WorkItems() {
   }, [items, searchParams]);
 
 
-  // Auto-collapse IntakeForm when items load with data (initial only)
-  useEffect(() => {
-    if (items.length > 0 && !autoCollapsed.current) {
-      setIntakeOpen(false);
-      autoCollapsed.current = true;
-    }
-  }, [items]);
+
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -358,6 +361,7 @@ export default function WorkItems() {
         </div>
       )}
 
+      {initialLoadSettled && (
       <IntakeForm
         rawText={rawText}
         setRawText={setRawText}
@@ -366,6 +370,7 @@ export default function WorkItems() {
         open={intakeOpen}
         onToggle={() => setIntakeOpen((v) => !v)}
       />
+      )}
       {activeDraft && (
         <IntakeDraftReview
           key={activeDraft.id}
