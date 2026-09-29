@@ -67,9 +67,6 @@ class SprintItem(BaseModelMixin, Base):
     sprint_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("sprints.id"), nullable=False, index=True
     )
-    requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True, index=True
-    )
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
     )

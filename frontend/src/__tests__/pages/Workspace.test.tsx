@@ -17,7 +17,6 @@ vi.mock('../../api/client', () => ({
   workspaceApi: {
     summary: vi.fn(),
   },
-  requirementsApi: { list: vi.fn() },
 }));
 
 const mocked = vi.mocked(workItemsApi);

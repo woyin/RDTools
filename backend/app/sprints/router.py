@@ -182,7 +182,6 @@ def project_sprint_item_response(item: SprintItem) -> SprintItemResponse:
     return SprintItemResponse(
         id=item.id,
         sprint_id=item.sprint_id,
-        requirement_id=item.requirement_id,
         work_item_id=item.work_item_id,
         item_type=SprintItemType(item.item_type),
         title=title,

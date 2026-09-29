@@ -13,7 +13,6 @@ vi.mock('../../api/client', () => ({
     adoptDraft: vi.fn(),
     rejectDraft: vi.fn(),
   },
-  requirementsApi: { list: vi.fn() },
 }));
 
 const mocked = vi.mocked(testCasesApi);

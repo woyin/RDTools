@@ -27,7 +27,7 @@ vi.mock('../../api/client', () => ({
     delete: vi.fn(),
     byRequirement: vi.fn(),
   },
-  requirementsApi: {
+  workItemsApi: {
     list: vi.fn().mockResolvedValue(response([])),
   },
 }));

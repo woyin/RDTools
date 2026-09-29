@@ -8,7 +8,6 @@ import pytest
 from app.core.deps import get_current_user
 from app.models.issue import Issue
 from app.models.release import Release
-from app.models.requirement import Requirement
 from app.models.sprint import Sprint
 from app.models.user import User
 from app.models.work_item import WorkItem
@@ -21,10 +20,13 @@ async def test_non_member_cannot_read_core_project_entities(
     work_item = WorkItem(
         project_id=seed_project.id, title="Private item", reporter_id=seed_user.id
     )
-    requirement = Requirement(
+    requirement = WorkItem(
         project_id=seed_project.id,
         title="Private requirement",
+        type="story",
+        requirement_kind="functional",
         reporter_id=seed_user.id,
+        revision=1,
     )
     issue = Issue(
         project_id=seed_project.id,

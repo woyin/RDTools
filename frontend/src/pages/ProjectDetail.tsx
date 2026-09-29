@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, FileText, TestTube2, Zap, BarChart3, Calendar, Users, type LucideIcon } from 'lucide-react';
-import { projectsApi, requirementsApi, testCasesApi, sprintsApi } from '../api/client';
+import { projectsApi, workItemsApi, testCasesApi, sprintsApi } from '../api/client';
 
 type Project = {
   id: number | string;
@@ -89,12 +89,18 @@ export default function ProjectDetail() {
     const load = async () => {
       const [projectData, reqData, testData, sprintData] = await Promise.all([
         safeFetch(projectsApi.get(id as string)),
-        safeFetch(requirementsApi.list(id as string)),
+        safeFetch(workItemsApi.list({ project_id: id as string })),
         safeFetch(testCasesApi.list(id as string)),
         safeFetch(sprintsApi.list(id as string)),
       ]);
       if (projectData) setProject(projectData as Project);
-      if ((reqData as Requirement[] | null)?.length) setRequirements(reqData as Requirement[]);
+      if ((reqData as { requirement_kind?: string | null }[] | null)?.length) {
+        setRequirements(
+          (reqData as unknown as (Requirement & { requirement_kind?: string | null })[]).filter(
+            (item) => item.requirement_kind,
+          ),
+        );
+      }
       if ((testData as TestCase[] | null)?.length) setTestCases(testData as TestCase[]);
       if ((sprintData as Sprint[] | null)?.length) setSprints(sprintData as Sprint[]);
     };

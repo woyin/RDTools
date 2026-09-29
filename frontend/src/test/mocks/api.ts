@@ -21,6 +21,5 @@ vi.mock('../../api/client', () => ({
   authApi: { me: vi.fn(() => Promise.resolve({ data: { id: '1', name: 'Test', role: 'admin' } })) },
   searchApi: { search: vi.fn() },
   wikiApi: { listPages: vi.fn(), getComments: vi.fn() },
-  requirementsApi: { list: vi.fn() },
   workItemsApi: { list: vi.fn() },
 }));

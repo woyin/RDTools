@@ -104,12 +104,6 @@ from app.models.project import Project, ProjectStatus
 from app.models.release import Release, ReleaseItem, ReleaseItemStatus, ReleaseStatus
 from app.models.run_event import RunEvent
 from app.models.repository import Repository
-from app.models.requirement import (
-    Requirement,
-    RequirementPriority,
-    RequirementStatus,
-    RequirementType,
-)
 from app.models.risk_alert import RiskAlert, RiskAlertStatus, RiskSeverity, RiskType
 from app.models.saved_filter import SavedFilter
 from app.models.sprint import (
@@ -282,10 +276,6 @@ __all__ = [
     "ReleaseItemStatus",
     "ReleaseStatus",
     "Repository",
-    "Requirement",
-    "RequirementPriority",
-    "RequirementStatus",
-    "RequirementType",
     "RiskAlert",
     "RiskAlertStatus",
     "RiskSeverity",

@@ -92,15 +92,6 @@ export const approvalsApi = {
   aiReview: (id: Id, data: Data) => api.post(`/approvals/${id}/ai-review`, data),
 };
 
-export const requirementsApi = {
-  list: (projectId: Id, tree = false) => api.get('/requirements', { params: { project_id: projectId, tree } }),
-  get: (id: Id) => api.get(`/requirements/${id}`),
-  create: (data: Data) => api.post('/requirements', data),
-  update: (id: Id, data: Data) => api.put(`/requirements/${id}`, data),
-  delete: (id: Id) => api.delete(`/requirements/${id}`),
-  updateStatus: (id: Id, status: string) => api.patch(`/requirements/${id}/status`, { status }),
-  getChildren: (id: Id) => api.get(`/requirements/${id}/children`),
-};
 
 export const processesApi = {
   list: (projectId: Id) => api.get('/processes', { params: { project_id: projectId } }),

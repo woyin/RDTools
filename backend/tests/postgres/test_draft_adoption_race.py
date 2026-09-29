@@ -12,9 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.test_case import TestCase as CaseModel
 from app.models.test_case_draft import TestCaseDraft as DraftModel
+from app.models.work_item import WorkItem
 from app.models.user import User
 from app.work_items.access import WorkItemPrincipal
 from app.testing.service import TestCaseService as _TestCaseService
@@ -38,16 +38,19 @@ async def _make_draft(db: AsyncSession) -> tuple[User, DraftModel]:
     )
     db.add(project)
     await db.flush()
-    requirement = Requirement(
+    requirement = WorkItem(
         project_id=project.id,
         title="PG draft source",
+        type="story",
+        requirement_kind="functional",
         reporter_id=owner.id,
+        revision=1,
     )
     db.add(requirement)
     await db.flush()
     draft = DraftModel(
         project_id=project.id,
-        requirement_id=requirement.id,
+        work_item_id=requirement.id,
         suggested_by=owner.id,
         test_type="functional",
         payload={"test_cases": [{"title": "case A"}, {"title": "case B"}]},

@@ -152,7 +152,7 @@ async def test_draft_detail_matches_list_visibility(
 
     draft = TestCaseDraft(
         project_id=foreign_project.id,
-        requirement_id=requirement.id,
+        work_item_id=requirement.id,
         suggested_by=seed_user.id,
         test_type="functional",
         payload={"test_cases": [{"title": "hidden"}]},

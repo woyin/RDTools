@@ -13,11 +13,11 @@ from app.models.ai_draft import AIDraft, AIDraftKind
 from app.models.ai_draft_adoption import AIDraftAdoption
 from app.models.draft_adoption import DraftAdoption
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.test_case import TestCase as CaseModel
 from app.models.test_case_draft import TestCaseDraft as DraftModel
+from app.models.work_item import WorkItem
 from app.models.user import User
-from app.models.work_item import IntakeSource, WorkItem
+from app.models.work_item import IntakeSource
 from app.testing.router import _decision_request_hash
 from app.testing.service import TestCaseService as CaseService
 from app.work_items.access import WorkItemPrincipal
@@ -132,17 +132,20 @@ async def test_concurrent_intake_retry_creates_one_work_item_receipt_and_ledger(
 @pytest.mark.asyncio
 async def test_legacy_test_case_adoption_without_operation_id_remains_supported(pg_session):
     owner, project = await _owner_project(pg_session, "pg-legacy")
-    requirement = Requirement(
+    requirement = WorkItem(
         project_id=project.id,
         title="Legacy client source",
+        type="story",
+        requirement_kind="functional",
         reporter_id=owner.id,
+        revision=1,
     )
     pg_session.add(requirement)
     await pg_session.flush()
     item_id = uuid.uuid4().hex
     draft = DraftModel(
         project_id=project.id,
-        requirement_id=requirement.id,
+        work_item_id=requirement.id,
         suggested_by=owner.id,
         test_type="functional",
         payload={"test_cases": [{
@@ -186,16 +189,19 @@ async def test_legacy_test_case_adoption_without_operation_id_remains_supported(
 @pytest.mark.asyncio
 async def test_test_case_receipt_retry_returns_the_same_formal_ids(pg_session):
     owner, project = await _owner_project(pg_session, "pg-replay")
-    requirement = Requirement(
+    requirement = WorkItem(
         project_id=project.id,
         title="Receipt replay source",
+        type="story",
+        requirement_kind="functional",
         reporter_id=owner.id,
+        revision=1,
     )
     pg_session.add(requirement)
     await pg_session.flush()
     draft = DraftModel(
         project_id=project.id,
-        requirement_id=requirement.id,
+        work_item_id=requirement.id,
         suggested_by=owner.id,
         test_type="functional",
         payload={"test_cases": [{

@@ -161,7 +161,7 @@ def test_requirement_merge_maps_every_field_and_backfills(tmp_path: Path):
     db_path = tmp_path / "requirement-merge.db"
     ids = _seed_parent_state(db_path)
 
-    upgraded = _alembic(db_path, "upgrade", "head")
+    upgraded = _alembic(db_path, "upgrade", REVISION)
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
 
     with sqlite3.connect(db_path) as db:
@@ -285,7 +285,27 @@ def test_requirement_merge_maps_every_field_and_backfills(tmp_path: Path):
         ).fetchone()[0]
         assert created == 5
 
-    # --- downgrade round-trip ---
+    # --- commit 3 (20260928_0015) drops the table after coverage ---
+    at_head = _alembic(db_path, "upgrade", "head")
+    assert at_head.returncode == 0, at_head.stderr or at_head.stdout
+    with sqlite3.connect(db_path) as db:
+        tables = {
+            r[0] for r in db.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert "requirements" not in tables
+        assert "legacy_id_map" in tables
+        # references now live only on work_item_id; issues keeps its legacy
+        # column (no FK) for JR-M05
+        for table in ("test_cases", "test_case_drafts", "sprint_items"):
+            columns = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+            assert "requirement_id" not in columns
+        assert "requirement_id" in {
+            r[1] for r in db.execute("PRAGMA table_info(issues)")
+        }
+
+    # --- downgrade round-trip (head -> PARENT) ---
     downgraded = _alembic(db_path, "downgrade", PARENT_REVISION)
     assert downgraded.returncode == 0, downgraded.stderr or downgraded.stdout
     with sqlite3.connect(db_path) as db:
@@ -298,7 +318,9 @@ def test_requirement_merge_maps_every_field_and_backfills(tmp_path: Path):
         assert "requirements" in tables
         columns = {r[1] for r in db.execute("PRAGMA table_info(work_items)")}
         assert not (set(NEW_COLUMNS) & columns)
-        assert db.execute("SELECT COUNT(*) FROM requirements").fetchone()[0] == 6
+        # 20260928_0015.downgrade() recreates the table empty on purpose;
+        # data recovery is out of scope.
+        assert db.execute("SELECT COUNT(*) FROM requirements").fetchone()[0] == 0
 
     again = _alembic(db_path, "upgrade", "head")
     assert again.returncode == 0, again.stderr or again.stdout

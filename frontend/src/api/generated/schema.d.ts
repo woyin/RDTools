@@ -4396,111 +4396,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/requirements/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Requirements */
-        get: operations["list_requirements_api_v1_requirements__get"];
-        put?: never;
-        /** Create Requirement */
-        post: operations["create_requirement_api_v1_requirements__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/requirements/{requirement_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Requirement */
-        get: operations["get_requirement_api_v1_requirements__requirement_id__get"];
-        /** Update Requirement */
-        put: operations["update_requirement_api_v1_requirements__requirement_id__put"];
-        post?: never;
-        /** Delete Requirement */
-        delete: operations["delete_requirement_api_v1_requirements__requirement_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/requirements/{requirement_id}/children": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Children */
-        get: operations["get_children_api_v1_requirements__requirement_id__children_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/requirements/{requirement_id}/clarify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Clarify Requirement */
-        post: operations["clarify_requirement_api_v1_requirements__requirement_id__clarify_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/requirements/{requirement_id}/split": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Split Requirement */
-        post: operations["split_requirement_api_v1_requirements__requirement_id__split_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/requirements/{requirement_id}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Requirement Status */
-        patch: operations["update_requirement_status_api_v1_requirements__requirement_id__status_patch"];
-        trace?: never;
-    };
     "/api/v1/search/": {
         parameters: {
             query?: never;
@@ -11141,206 +11036,6 @@ export interface components {
          * @enum {string}
          */
         RequiredCheckState: "missing" | "pending" | "passed" | "failed" | "unknown";
-        /** RequirementCreate */
-        RequirementCreate: {
-            /** Acceptance Criteria */
-            acceptance_criteria?: string | null;
-            /** Assignee Id */
-            assignee_id?: string | null;
-            /** Business Value */
-            business_value?: string | null;
-            /** Description */
-            description?: string | null;
-            /** Notes */
-            notes?: string | null;
-            /** Parent Id */
-            parent_id?: string | null;
-            /** @default medium */
-            priority: components["schemas"]["RequirementPriority"];
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
-            /**
-             * Sort Order
-             * @default 0
-             */
-            sort_order: number;
-            /** Stakeholder */
-            stakeholder?: string | null;
-            /** Title */
-            title: string;
-            /** @default functional */
-            type: components["schemas"]["RequirementType"];
-            /** Value Metric */
-            value_metric?: string | null;
-            /** Value Outcome */
-            value_outcome?: string | null;
-            /** Work Item Id */
-            work_item_id?: string | null;
-        };
-        /**
-         * RequirementPriority
-         * @enum {string}
-         */
-        RequirementPriority: "critical" | "high" | "medium" | "low";
-        /** RequirementResponse */
-        RequirementResponse: {
-            /** Acceptance Criteria */
-            acceptance_criteria?: string | null;
-            /** Assignee Id */
-            assignee_id?: string | null;
-            /** Business Value */
-            business_value?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Description */
-            description?: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Notes */
-            notes?: string | null;
-            /** Parent Id */
-            parent_id?: string | null;
-            priority: components["schemas"]["RequirementPriority"];
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
-            /**
-             * Reporter Id
-             * Format: uuid
-             */
-            reporter_id: string;
-            /** Sort Order */
-            sort_order: number;
-            /** Stakeholder */
-            stakeholder?: string | null;
-            status: components["schemas"]["RequirementStatus"];
-            /** Title */
-            title: string;
-            type: components["schemas"]["RequirementType"];
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-            /** Value Metric */
-            value_metric?: string | null;
-            /** Value Outcome */
-            value_outcome?: string | null;
-            /** Work Item Id */
-            work_item_id?: string | null;
-        };
-        /**
-         * RequirementStatus
-         * @enum {string}
-         */
-        RequirementStatus: "draft" | "under_review" | "approved" | "in_progress" | "implemented" | "verified" | "rejected";
-        /** RequirementStatusUpdate */
-        RequirementStatusUpdate: {
-            status: components["schemas"]["RequirementStatus"];
-        };
-        /** RequirementTreeResponse */
-        RequirementTreeResponse: {
-            /** Acceptance Criteria */
-            acceptance_criteria?: string | null;
-            /** Assignee Id */
-            assignee_id?: string | null;
-            /** Business Value */
-            business_value?: string | null;
-            /**
-             * Children
-             * @default []
-             */
-            children: components["schemas"]["RequirementTreeResponse"][];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Description */
-            description?: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Notes */
-            notes?: string | null;
-            /** Parent Id */
-            parent_id?: string | null;
-            priority: components["schemas"]["RequirementPriority"];
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
-            /**
-             * Reporter Id
-             * Format: uuid
-             */
-            reporter_id: string;
-            /** Sort Order */
-            sort_order: number;
-            /** Stakeholder */
-            stakeholder?: string | null;
-            status: components["schemas"]["RequirementStatus"];
-            /** Title */
-            title: string;
-            type: components["schemas"]["RequirementType"];
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-            /** Value Metric */
-            value_metric?: string | null;
-            /** Value Outcome */
-            value_outcome?: string | null;
-            /** Work Item Id */
-            work_item_id?: string | null;
-        };
-        /**
-         * RequirementType
-         * @enum {string}
-         */
-        RequirementType: "business" | "stakeholder" | "functional" | "non_functional" | "solution_functional" | "solution_non_functional" | "transition" | "constraint";
-        /** RequirementUpdate */
-        RequirementUpdate: {
-            /** Acceptance Criteria */
-            acceptance_criteria?: string | null;
-            /** Assignee Id */
-            assignee_id?: string | null;
-            /** Business Value */
-            business_value?: string | null;
-            /** Description */
-            description?: string | null;
-            /** Notes */
-            notes?: string | null;
-            priority?: components["schemas"]["RequirementPriority"] | null;
-            /** Sort Order */
-            sort_order?: number | null;
-            /** Stakeholder */
-            stakeholder?: string | null;
-            /** Title */
-            title?: string | null;
-            type?: components["schemas"]["RequirementType"] | null;
-            /** Value Metric */
-            value_metric?: string | null;
-            /** Value Outcome */
-            value_outcome?: string | null;
-            /** Work Item Id */
-            work_item_id?: string | null;
-        };
         /** RetrospectiveRequest */
         RetrospectiveRequest: {
             /** Sprint Id */
@@ -11883,8 +11578,6 @@ export interface components {
             description?: string | null;
             /** @default task */
             item_type: components["schemas"]["SprintItemType"];
-            /** Requirement Id */
-            requirement_id?: string | null;
             /** Reviewer Id */
             reviewer_id?: string | null;
             /** Story Points */
@@ -11911,8 +11604,6 @@ export interface components {
              */
             id: string;
             item_type: components["schemas"]["SprintItemType"];
-            /** Requirement Id */
-            requirement_id?: string | null;
             /** Reviewer Id */
             reviewer_id?: string | null;
             /**
@@ -12374,8 +12065,6 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
-            /** Requirement Id */
-            requirement_id?: string | null;
             /** Steps */
             steps?: string | null;
             /** Title */
@@ -12419,8 +12108,6 @@ export interface components {
              * @default unknown
              */
             prompt_version: string;
-            /** Requirement Id */
-            requirement_id?: string | null;
             /**
              * Revision
              * @default 1
@@ -12487,8 +12174,6 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
-            /** Requirement Id */
-            requirement_id?: string | null;
             status: components["schemas"]["TestCaseStatus"];
             /** Steps */
             steps?: string | null;
@@ -13681,6 +13366,8 @@ export interface components {
             acceptance_criteria?: string | null;
             /** Acceptance Items */
             acceptance_items?: components["schemas"]["AcceptanceItem"][] | null;
+            /** Business Value */
+            business_value?: string | null;
             /** Clarification Questions */
             clarification_questions?: components["schemas"]["ClarificationQuestion"][];
             /**
@@ -13710,11 +13397,15 @@ export interface components {
             project_id?: string | null;
             /** Remaining Estimate */
             remaining_estimate?: number | null;
+            /** Requirement Kind */
+            requirement_kind?: string | null;
             resolution?: components["schemas"]["WorkItemResolution"] | null;
             /** Risk */
             risk?: string | null;
             /** Source Summary */
             source_summary?: string | null;
+            /** Stakeholder */
+            stakeholder?: string | null;
             /** Start Date */
             start_date?: string | null;
             /** @default needs_triage */
@@ -13731,6 +13422,10 @@ export interface components {
             title: string;
             /** @default requirement */
             type: components["schemas"]["WorkItemType"];
+            /** Value Metric */
+            value_metric?: string | null;
+            /** Value Outcome */
+            value_outcome?: string | null;
         };
         /**
          * WorkItemPriority
@@ -13759,6 +13454,8 @@ export interface components {
         WorkItemResponse: {
             /** Acceptance Criteria */
             acceptance_criteria?: string | null;
+            /** Business Value */
+            business_value?: string | null;
             /** Canonical Key */
             canonical_key?: string | null;
             /** Clarification Questions */
@@ -13807,6 +13504,8 @@ export interface components {
             remaining_estimate?: number | null;
             /** Reporter Id */
             reporter_id?: string | null;
+            /** Requirement Kind */
+            requirement_kind?: string | null;
             resolution?: components["schemas"]["WorkItemResolution"] | null;
             /** Revision */
             revision: number;
@@ -13814,6 +13513,8 @@ export interface components {
             risk?: string | null;
             /** Source Summary */
             source_summary?: string | null;
+            /** Stakeholder */
+            stakeholder?: string | null;
             /** Start Date */
             start_date?: string | null;
             status: components["schemas"]["WorkItemStatus"];
@@ -13831,6 +13532,10 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Value Metric */
+            value_metric?: string | null;
+            /** Value Outcome */
+            value_outcome?: string | null;
         };
         /** WorkItemSecuritySet */
         WorkItemSecuritySet: {
@@ -13888,6 +13593,8 @@ export interface components {
             acceptance_criteria?: string | null;
             /** Acceptance Items */
             acceptance_items?: components["schemas"]["AcceptanceItem"][] | null;
+            /** Business Value */
+            business_value?: string | null;
             /** Clarification Questions */
             clarification_questions?: components["schemas"]["ClarificationQuestion"][] | null;
             /** Completion Percentage */
@@ -13915,11 +13622,15 @@ export interface components {
             project_id?: string | null;
             /** Remaining Estimate */
             remaining_estimate?: number | null;
+            /** Requirement Kind */
+            requirement_kind?: string | null;
             resolution?: components["schemas"]["WorkItemResolution"] | null;
             /** Risk */
             risk?: string | null;
             /** Source Summary */
             source_summary?: string | null;
+            /** Stakeholder */
+            stakeholder?: string | null;
             /** Start Date */
             start_date?: string | null;
             status?: components["schemas"]["WorkItemStatus"] | null;
@@ -13934,6 +13645,10 @@ export interface components {
             /** Title */
             title?: string | null;
             type?: components["schemas"]["WorkItemType"] | null;
+            /** Value Metric */
+            value_metric?: string | null;
+            /** Value Outcome */
+            value_outcome?: string | null;
         };
         /** WorkItemVersionAdd */
         WorkItemVersionAdd: {
@@ -24318,295 +24033,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileTreeItem"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_requirements_api_v1_requirements__get: {
-        parameters: {
-            query: {
-                project_id: string;
-                /** @description 以树形结构返回 */
-                tree?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequirementResponse"][] | components["schemas"]["RequirementTreeResponse"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_requirement_api_v1_requirements__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequirementCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequirementResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_requirement_api_v1_requirements__requirement_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequirementResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_requirement_api_v1_requirements__requirement_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequirementUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequirementResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_requirement_api_v1_requirements__requirement_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_children_api_v1_requirements__requirement_id__children_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequirementResponse"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clarify_requirement_api_v1_requirements__requirement_id__clarify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    split_requirement_api_v1_requirements__requirement_id__split_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_requirement_status_api_v1_requirements__requirement_id__status_patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequirementStatusUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequirementResponse"];
                 };
             };
             /** @description Validation Error */

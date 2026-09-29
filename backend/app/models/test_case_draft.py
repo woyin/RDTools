@@ -14,7 +14,6 @@ from app.models.base import BaseModelMixin
 
 if TYPE_CHECKING:
     from app.models.project import Project
-    from app.models.requirement import Requirement
     from app.models.user import User
     from app.models.work_item import WorkItem
 
@@ -28,9 +27,6 @@ class TestCaseDraft(BaseModelMixin, Base):
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=False, index=True
-    )
-    requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True, index=True
     )
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
@@ -63,7 +59,6 @@ class TestCaseDraft(BaseModelMixin, Base):
     )
 
     project: Mapped["Project"] = relationship(lazy="selectin")
-    requirement: Mapped["Requirement | None"] = relationship(lazy="selectin")
     work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     suggester: Mapped["User"] = relationship(lazy="selectin")
 

@@ -220,6 +220,18 @@ class MutatingAIService(BaseAIService):
             return {"error": "No database session available"}
         from app.models.test_case import TestCase
 
+        # JR-M08: requirements merged into work items — a requirement_id
+        # argument resolves to its requirement-kind work item.
+        linked_work_item_id = None
+        if requirement_id:
+            from app.ai.entity_text import resolve_requirement_work_item_id
+
+            linked_work_item_id = await resolve_requirement_work_item_id(
+                db, requirement_id
+            )
+            if linked_work_item_id is None:
+                return {"error": "需求不存在", "requirement_id": requirement_id}
+
         tc = TestCase(
             id=_uuid.uuid4(),
             project_id=_uuid.UUID(project_id),
@@ -227,7 +239,7 @@ class MutatingAIService(BaseAIService):
             description=description or None,
             steps=steps or None,
             expected_result=expected_result or None,
-            requirement_id=_uuid.UUID(requirement_id) if requirement_id else None,
+            work_item_id=linked_work_item_id,
         )
         db.add(tc)
         await db.flush()

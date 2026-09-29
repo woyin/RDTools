@@ -15,7 +15,6 @@ from app.core.types import GUID
 from app.models.base import BaseModelMixin
 
 if TYPE_CHECKING:
-    from app.models.requirement import Requirement
     from app.models.user import User
     from app.models.work_item import WorkItem
 
@@ -52,9 +51,6 @@ class TestCase(BaseModelMixin, Base):
     project_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=False, index=True
     )
-    requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), index=True, nullable=True
-    )
     work_item_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
     )
@@ -77,8 +73,5 @@ class TestCase(BaseModelMixin, Base):
     )
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    requirement: Mapped["Requirement | None"] = relationship(
-        back_populates="test_cases", lazy="selectin"
-    )
     work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     assignee: Mapped["User | None"] = relationship(lazy="selectin")

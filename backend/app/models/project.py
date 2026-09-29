@@ -16,7 +16,6 @@ from app.models.base import BaseModelMixin
 
 if TYPE_CHECKING:
     from app.models.portfolio import Portfolio
-    from app.models.requirement import Requirement
     from app.models.sprint import Sprint
     from app.models.team import ProjectTeam
     from app.models.user import User
@@ -63,9 +62,6 @@ class Project(BaseModelMixin, Base):
         back_populates="project", lazy="select", cascade="all, delete-orphan"
     )
     work_items: Mapped[list["WorkItem"]] = relationship(
-        back_populates="project", lazy="select"
-    )
-    requirements: Mapped[list["Requirement"]] = relationship(
         back_populates="project", lazy="select"
     )
     sprints: Mapped[list["Sprint"]] = relationship(

@@ -135,17 +135,6 @@ class TestCaseService:
         return list(result.scalars().all())
 
     async def create_test_case(self, data: TestCaseCreate) -> TestCase:
-        # JR-M08: a requirement reference resolves to its work item; new rows
-        # no longer carry the legacy requirement_id.
-        if data.requirement_id is not None and data.work_item_id is None:
-            resolved_id = await resolve_requirement_work_item_id(
-                self.db, str(data.requirement_id)
-            )
-            if resolved_id is None:
-                raise not_found_error("需求")
-            data = data.model_copy(
-                update={"work_item_id": resolved_id, "requirement_id": None}
-            )
         return await self._crud.create(data)
 
     async def update_test_case(
@@ -268,7 +257,6 @@ class TestCaseService:
             )
         draft = TestCaseDraft(
             project_id=source_project,
-            requirement_id=requirement_id,
             work_item_id=resolved_work_item_id,
             suggested_by=principal.user.id,
             test_type=test_type,
@@ -333,7 +321,6 @@ class TestCaseService:
             return None
         test_case = TestCase(
             project_id=draft.project_id,
-            requirement_id=draft.requirement_id,
             work_item_id=draft.work_item_id,
             title=str(item["title"])[:500],
             steps=item.get("steps"),
@@ -574,9 +561,9 @@ class TestCaseService:
             work_item = await self.db.get(WorkItem, draft.work_item_id)
             if work_item is not None:
                 source_revision_now = work_item.revision
-        elif draft.requirement_id is not None:
+        elif draft.work_item_id is not None:
             resolved_id = await resolve_requirement_work_item_id(
-                self.db, str(draft.requirement_id)
+                self.db, str(draft.work_item_id)
             )
             if resolved_id is not None:
                 requirement_item = await self.db.get(WorkItem, resolved_id)

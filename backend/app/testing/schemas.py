@@ -10,7 +10,6 @@ from app.models.test_case import TestCasePriority, TestCaseStatus, TestCaseType
 
 class TestCaseCreate(BaseModel):
     project_id: uuid.UUID
-    requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     title: str
     description: str | None = None
@@ -38,7 +37,6 @@ class TestCaseUpdate(BaseModel):
 class TestCaseResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
-    requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     title: str
     description: str | None = None
@@ -65,7 +63,6 @@ class TestCaseGenerateRequest(BaseModel):
 class TestCaseDraftResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
-    requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     suggested_by: uuid.UUID
     test_type: str

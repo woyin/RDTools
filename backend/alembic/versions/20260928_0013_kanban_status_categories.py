@@ -72,28 +72,34 @@ def upgrade() -> None:
         )
     ).fetchall()
     for (project_id,) in projects_without_board:
+        # Generate ids in Python: randomblob() is SQLite-only and this
+        # backfill must also run on PostgreSQL (PG migration-chain test).
+        # GUID renders as a native PG uuid column, so params must be
+        # dash-form there; SQLite stores CHAR(32) hex, matching existing rows.
+        on_postgres = connection.dialect.name == "postgresql"
+        project_key = (
+            str(project_id) if on_postgres else uuid.UUID(str(project_id)).hex
+        )
+        new_board_id = str(uuid.uuid4()) if on_postgres else uuid.uuid4().hex
         connection.execute(
             sa.text(
                 "INSERT INTO kanban_boards "
                 "(id, project_id, name, description, board_type, is_active, "
                 "show_cycle_time, show_lead_time, show_throughput, show_cfd, "
                 "created_at, updated_at) "
-                "VALUES (lower(hex(randomblob(16))), :project_id, :name, "
-                ":description, 'project', 1, 1, 1, 1, 1, "
+                "VALUES (:board_id, :project_id, :name, "
+                ":description, 'project', :flag, :flag, :flag, :flag, :flag, "
                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
-                "project_id": uuid.UUID(str(project_id)).hex,
+                "board_id": new_board_id,
+                "project_id": project_key,
                 "name": "默认看板",
                 "description": "项目创建时自动生成的默认看板",
+                "flag": True,
             },
         )
-        board_id = connection.execute(
-            sa.text(
-                "SELECT id FROM kanban_boards WHERE project_id = :project_id"
-            ),
-            {"project_id": uuid.UUID(str(project_id)).hex},
-        ).scalar_one()
+        board_id = new_board_id
         for col in _default_columns():
             connection.execute(
                 sa.text(
@@ -101,18 +107,22 @@ def upgrade() -> None:
                     "(id, board_id, name, status_key, statuses, wip_limit, "
                     "sort_order, is_done_column, is_blocked_column, "
                     "created_at, updated_at) "
-                    "VALUES (lower(hex(randomblob(16))), :board_id, :name, "
+                    "VALUES (:column_id, :board_id, :name, "
                     ":status_key, :statuses, :wip_limit, :sort_order, "
-                    ":is_done_column, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ":is_done_column, :not_blocked, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
                 {
+                    "column_id": (
+                        str(uuid.uuid4()) if on_postgres else uuid.uuid4().hex
+                    ),
                     "board_id": board_id,
                     "name": col["name"],
                     "status_key": col["status_key"],
                     "statuses": json.dumps(col["statuses"]),
                     "wip_limit": col.get("wip_limit"),
                     "sort_order": col["sort_order"],
-                    "is_done_column": col.get("is_done_column", 0),
+                    "is_done_column": bool(col.get("is_done_column", 0)),
+                    "not_blocked": False,
                 },
             )
 

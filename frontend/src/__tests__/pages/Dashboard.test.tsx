@@ -7,16 +7,16 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import Dashboard from '../../pages/Dashboard';
-import { activitiesApi, projectsApi, requirementsApi } from '../../api/client';
+import { activitiesApi, projectsApi, workItemsApi } from '../../api/client';
 
 vi.mock('../../api/client', () => ({
   projectsApi: { list: vi.fn() },
-  requirementsApi: { list: vi.fn() },
+  workItemsApi: { list: vi.fn() },
   activitiesApi: { list: vi.fn() },
 }));
 
 const mockedProjects = vi.mocked(projectsApi);
-const mockedRequirements = vi.mocked(requirementsApi);
+const mockedWorkItems = vi.mocked(workItemsApi);
 const mockedActivities = vi.mocked(activitiesApi);
 
 function response<T>(data: T): AxiosResponse<T> {
@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.setItem('selectedProjectId', 'p-1');
   mockedProjects.list.mockResolvedValue(response([]));
-  mockedRequirements.list.mockResolvedValue(response([]));
+  mockedWorkItems.list.mockResolvedValue(response([]));
   mockedActivities.list.mockResolvedValue(response([]));
 });
 
@@ -44,7 +44,7 @@ describe('Dashboard remote state honesty (A22)', () => {
     mockedProjects.list.mockResolvedValue(
       response([{ id: 'p1', name: '真实项目', key: 'REAL', status: '进行中' }]),
     );
-    mockedRequirements.list.mockRejectedValue(new Error('requirements down'));
+    mockedWorkItems.list.mockRejectedValue(new Error('requirements down'));
     mockedActivities.list.mockRejectedValue(new Error('activities down'));
 
     renderPage();
@@ -67,7 +67,7 @@ describe('Dashboard remote state honesty (A22)', () => {
 
   it('a refresh recovers failed panels', async () => {
     mockedProjects.list.mockRejectedValueOnce(new Error('down'));
-    mockedRequirements.list.mockRejectedValueOnce(new Error('down'));
+    mockedWorkItems.list.mockRejectedValueOnce(new Error('down'));
     mockedActivities.list.mockRejectedValueOnce(new Error('down'));
     renderPage();
     expect(await screen.findByTestId('dashboard-error-项目')).toBeInTheDocument();

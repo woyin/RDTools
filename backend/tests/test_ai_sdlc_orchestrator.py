@@ -78,7 +78,6 @@ async def test_ai_sdlc_apply_persists_requirements_work_items_tests_and_value_ma
     assert len(test_cases) >= 2
     assert all(tc.ai_generated for tc in test_cases)
     assert {tc.work_item_id for tc in test_cases} == {requirements[2].id}
-    assert all(tc.requirement_id is None for tc in test_cases)
 
     async with await _client(app_client) as c:
         value_map = await c.get(f"/api/v1/value-map/projects/{seed_project.id}")
@@ -422,7 +421,6 @@ async def test_adopt_persistent_sdlc_draft_success(db_session, app_client, seed_
     for tc in tcs:
         assert tc.ai_generated is True
         assert tc.work_item_id == wis[2].id
-        assert tc.requirement_id is None
 
 
 @pytest.mark.asyncio

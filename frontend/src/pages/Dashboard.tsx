@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, FolderKanban, FileText, TestTube2, Zap, ArrowRight, Clock, Activity, Users, BookOpen, GitBranch, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
-import { projectsApi, requirementsApi, activitiesApi } from '../api/client';
+import { projectsApi, workItemsApi, activitiesApi } from '../api/client';
 import { formatTime } from '../utils/format';
 
 type Project = { id: number | string; name: string; key: string; status?: string; updated_at?: string };
@@ -86,10 +86,10 @@ export default function Dashboard() {
       setProjectState('error');
     }
 
-    // Requirements panel
+    // Requirements panel — 需求已并入事项（JR-M08），读取 requirement_kind 非空的事项
     try {
-      const reqRes = await requirementsApi.list((localStorage.getItem('selectedProjectId') || undefined) as string);
-      setRequirements(reqRes.data?.slice(0, 5) ?? []);
+      const reqRes = await workItemsApi.list({ project_id: (localStorage.getItem('selectedProjectId') || undefined) as string });
+      setRequirements((reqRes.data || []).filter((item: { requirement_kind?: string | null }) => item.requirement_kind).slice(0, 5));
       setRequirementState('ready');
     } catch {
       setRequirementState('error');

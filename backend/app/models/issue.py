@@ -69,8 +69,11 @@ class Issue(BaseModelMixin, Base):
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     ai_triage: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # JR-M08: legacy requirement reference kept as a plain column (no FK —
+    # the requirements table is dropped); JR-M05 converts these into
+    # ``relates_to`` links via legacy_id_map.
     requirement_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("requirements.id"), nullable=True, index=True
+        GUID(), nullable=True, index=True
     )
     sprint_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("sprints.id"), nullable=True, index=True

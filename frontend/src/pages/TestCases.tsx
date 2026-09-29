@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { TestTube2, Plus, Search, Filter, X, Sparkles, ChevronDown, Eye, FileText } from 'lucide-react';
-import { testCasesApi, requirementsApi } from '../api/client';
+import { testCasesApi, workItemsApi } from '../api/client';
 import { useDraftReview } from '../features/test-drafts/useDraftReview';
 import { DraftReviewPanel } from '../features/test-drafts/DraftReviewPanel';
 
@@ -22,12 +22,21 @@ type TestCase = {
   priority: string;
   requirement_title?: string;
   requirement_id?: number | string | null;
+  work_item_id?: string | null;
   steps?: string | null;
   expected?: string;
   expected_result?: string | null;
 };
 
 type Requirement = { id: number | string; title: string };
+
+// JR-M08: 需求已并入事项，关联需求读取 requirement_kind 非空的工作事项。
+async function loadRequirementItems(projectId: string) {
+  const res = await workItemsApi.list({ project_id: projectId });
+  return (res.data || [])
+    .filter((item: { requirement_kind?: string | null }) => item.requirement_kind)
+    .map((item: { id: string; title: string }) => ({ id: item.id, title: item.title }));
+}
 
 const mockTestCases: TestCase[] = [
   { id: 1, title: '用户注册-邮箱正常流程', type: '功能测试', status: '通过', priority: 'high', requirement_title: '用户注册功能', steps: '1. 打开注册页面\n2. 输入有效邮箱\n3. 输入密码\n4. 点击注册\n5. 验证注册成功', expected: '注册成功，跳转到首页' },
@@ -75,7 +84,7 @@ const PRIORITY_LABEL: Record<string, string> = { high: '高', medium: '中', low
 
 function resolveRequirementTitle(testCase: TestCase, requirements: Requirement[]) {
   if (testCase.requirement_title) return testCase.requirement_title;
-  const found = requirements.find((r) => String(r.id) === String(testCase.requirement_id));
+  const found = requirements.find((r) => String(r.id) === String(testCase.work_item_id ?? testCase.requirement_id));
   return found?.title || '-';
 }
 
@@ -140,8 +149,8 @@ export default function TestCases() {
       } catch { /* keep mock test cases */ }
       if (projectId) {
         try {
-          const res = await requirementsApi.list(projectId);
-          if (res.data?.length) setRequirements(res.data);
+          const reqs = await loadRequirementItems(projectId);
+          if (reqs.length) setRequirements(reqs);
         } catch { /* keep mock requirements */ }
       }
       await loadPendingDrafts();
@@ -176,7 +185,7 @@ export default function TestCases() {
 
     const payload = {
       project_id: projectId,
-      requirement_id: formData.requirement_id || null,
+      work_item_id: formData.requirement_id || null,
       title: formData.title,
       type: formData.type,
       priority: formData.priority,

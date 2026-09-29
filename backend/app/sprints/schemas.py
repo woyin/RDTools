@@ -39,7 +39,6 @@ class SprintResponse(BaseModel):
 
 
 class SprintItemCreate(BaseModel):
-    requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     item_type: SprintItemType = SprintItemType.task
     title: str
@@ -62,7 +61,6 @@ class SprintItemUpdate(BaseModel):
 class SprintItemResponse(BaseModel):
     id: uuid.UUID
     sprint_id: uuid.UUID
-    requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     item_type: SprintItemType
     title: str

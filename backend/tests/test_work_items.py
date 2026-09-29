@@ -73,11 +73,24 @@ def test_delivery_schemas_expose_work_item_links() -> None:
 
 
 def test_requirement_schema_exposes_work_item_compatibility() -> None:
-    from app.requirements.schemas import RequirementCreate, RequirementResponse, RequirementUpdate
+    """JR-M08: requirement data lives on the work item schemas; the legacy
+    /requirements API is a 410 stub without its own schemas."""
+    from app.work_items.schemas import (
+        WorkItemCreate,
+        WorkItemResponse,
+        WorkItemUpdate,
+    )
 
-    assert RequirementCreate.model_fields["work_item_id"]
-    assert RequirementUpdate.model_fields["work_item_id"]
-    assert RequirementResponse.model_fields["work_item_id"]
+    for schema in (WorkItemCreate, WorkItemUpdate, WorkItemResponse):
+        assert "requirement_kind" in schema.model_fields
+        assert "business_value" in schema.model_fields
+        assert "value_outcome" in schema.model_fields
+        assert "value_metric" in schema.model_fields
+        assert "stakeholder" in schema.model_fields
+
+    import app.requirements.router as requirements_router_module
+
+    assert not hasattr(requirements_router_module, "RequirementCreate")
 
 
 def test_release_api_objects_import() -> None:
