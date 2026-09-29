@@ -4678,6 +4678,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sprints/{sprint_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Sprint Endpoint
+         * @description JR-U04: finish an active sprint, settle unfinished items, snapshot.
+         */
+        post: operations["complete_sprint_endpoint_api_v1_sprints__sprint_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sprints/{sprint_id}/cumulative-flow": {
         parameters: {
             query?: never;
@@ -4768,6 +4788,26 @@ export interface paths {
          * @description 原子应用已审阅的排期建议（D12）：任一条目失败整份不生效。
          */
         post: operations["apply_schedule_suggestion_endpoint_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sprints/{sprint_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sprint Endpoint
+         * @description JR-U04: activate a planning sprint (one active per project).
+         */
+        post: operations["start_sprint_endpoint_api_v1_sprints__sprint_id__start_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5812,6 +5852,10 @@ export interface paths {
         /**
          * Get Project Board
          * @description JR-U03: kanban board data — active sprint items, else project backlog.
+         *
+         *     JR-U04: ``view=backlog`` always returns the project backlog (unfinished
+         *     items that belong to no planning/active sprint), regardless of whether an
+         *     active sprint exists.
          */
         get: operations["get_project_board_api_v1_work_items_board_get"];
         put?: never;
@@ -11520,6 +11564,33 @@ export interface components {
              */
             requirement_type: string;
         };
+        /**
+         * SprintCompleteRequest
+         * @description JR-U04: finish an active sprint and settle unfinished items.
+         */
+        SprintCompleteRequest: {
+            /**
+             * Move Unfinished
+             * @enum {string}
+             */
+            move_unfinished: "backlog" | "next_sprint";
+            /** Next Sprint Id */
+            next_sprint_id?: string | null;
+        };
+        /** SprintCompleteResponse */
+        SprintCompleteResponse: {
+            /** Completed Items */
+            completed_items: number;
+            /** Moved Items */
+            moved_items: number;
+            /**
+             * Snapshot Date
+             * Format: date
+             */
+            snapshot_date: string;
+            /** Unfinished Items */
+            unfinished_items: number;
+        };
         /** SprintCreate */
         SprintCreate: {
             /** End Date */
@@ -11601,6 +11672,8 @@ export interface components {
             work_item_number?: number | null;
             /** Work Item Owner Id */
             work_item_owner_id?: string | null;
+            /** Work Item Rank */
+            work_item_rank?: string | null;
             /** Work Item Revision */
             work_item_revision?: number | null;
             /** Work Item Status */
@@ -24672,6 +24745,41 @@ export interface operations {
             };
         };
     };
+    complete_sprint_endpoint_api_v1_sprints__sprint_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SprintCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintCompleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_cumulative_flow_api_v1_sprints__sprint_id__cumulative_flow_get: {
         parameters: {
             query?: never;
@@ -24896,6 +25004,37 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_sprint_endpoint_api_v1_sprints__sprint_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintResponse"];
                 };
             };
             /** @description Validation Error */
@@ -27646,6 +27785,8 @@ export interface operations {
             query: {
                 /** @description 项目 key */
                 project: string;
+                /** @description auto=有进行中迭代时显示迭代事项；backlog=始终显示待办池 */
+                view?: string;
             };
             header?: never;
             path?: never;

@@ -6,6 +6,7 @@ linked work item instead of being stored on the membership row.
 """
 
 import uuid
+from typing import Literal
 from datetime import date, datetime
 
 from pydantic import BaseModel
@@ -43,6 +44,20 @@ class SprintResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SprintCompleteRequest(BaseModel):
+    """JR-U04: finish an active sprint and settle unfinished items."""
+
+    move_unfinished: Literal["backlog", "next_sprint"]
+    next_sprint_id: uuid.UUID | None = None
+
+
+class SprintCompleteResponse(BaseModel):
+    completed_items: int
+    unfinished_items: int
+    moved_items: int
+    snapshot_date: date
+
+
 class SprintItemCreate(BaseModel):
     work_item_id: uuid.UUID
     assignee_id: uuid.UUID | None = None
@@ -56,6 +71,8 @@ class SprintItemUpdate(BaseModel):
 
 class SprintItemResponse(BaseModel):
     id: uuid.UUID
+    # JR-U04: linked work item's backlog rank (client-side ordering).
+    work_item_rank: str | None = None
     sprint_id: uuid.UUID
     work_item_id: uuid.UUID
     assignee_id: uuid.UUID | None = None

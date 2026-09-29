@@ -153,8 +153,13 @@ export const sprintsApi = {
   update: (id: Id, data: Data) => api.put(`/sprints/${id}`, data),
   delete: (id: Id) => api.delete(`/sprints/${id}`),
   getBoard: (id: Id) => api.get(`/sprints/${id}/board`),
+  // JR-U04: sprint planning lifecycle
+  listItems: (id: Id) => api.get(`/sprints/${id}/items`),
+  start: (id: Id) => api.post(`/sprints/${id}/start`),
+  complete: (id: Id, data: Data) => api.post(`/sprints/${id}/complete`, data),
   addItem: (id: Id, data: Data) => api.post(`/sprints/${id}/items`, data),
   updateItem: (sprintId: Id, itemId: Id, data: Data) => api.put(`/sprints/${sprintId}/items/${itemId}`, data),
+  removeItem: (sprintId: Id, itemId: Id) => api.delete(`/sprints/${sprintId}/items/${itemId}`),
   getScheduleSuggestion: (sprintId: Id, suggestionId: Id) =>
     api.get(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}`),
   applyScheduleSuggestion: (sprintId: Id, suggestionId: Id, data: Data) =>
@@ -305,7 +310,8 @@ export const workItemsApi = {
     remove: (id: Id, linkId: Id) => api.delete(`/work-items/${id}/links/${linkId}`),
   },
   rank: (id: Id, data: Data) => api.post(`/work-items/${id}/rank`, data),
-  board: (projectKey: string) => api.get('/work-items/board', { params: { project: projectKey } }),
+  board: (projectKey: string, extra?: Params) =>
+    api.get('/work-items/board', { params: { project: projectKey, ...extra } }),
   update: (id: Id, data: Data) => api.put(`/work-items/${id}`, data),
   updateStatus: (id: Id, status: string, expectedRevision: number) => api.patch(
     `/work-items/${id}/status`,

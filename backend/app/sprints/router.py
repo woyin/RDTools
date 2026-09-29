@@ -20,7 +20,10 @@ from app.models.sprint import (
 from app.models.team import ProjectMember
 from app.models.user import User, UserKind
 from app.models.work_item import WorkItem
+from app.sprints.lifecycle import SprintLifecycleError, complete_sprint, start_sprint
 from app.sprints.schemas import (
+    SprintCompleteRequest,
+    SprintCompleteResponse,
     SprintCreate,
     SprintItemCreate,
     SprintItemResponse,
@@ -145,6 +148,55 @@ async def delete_sprint(
     await db.flush()
 
 
+@router.post("/{sprint_id}/start", response_model=SprintResponse)
+async def start_sprint_endpoint(
+    sprint_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U04: activate a planning sprint (one active per project)."""
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.edit,
+    )
+    try:
+        sprint = await start_sprint(db, sprint)
+    except SprintLifecycleError as exc:
+        # Lifecycle validation happens before any mutation, so no rollback needed.
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return sprint
+
+
+@router.post("/{sprint_id}/complete", response_model=SprintCompleteResponse)
+async def complete_sprint_endpoint(
+    sprint_id: uuid.UUID,
+    data: SprintCompleteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U04: finish an active sprint, settle unfinished items, snapshot."""
+    sprint = await _load_sprint(db, sprint_id)
+    await ensure_project_permission(
+        db, current_user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.edit,
+    )
+    try:
+        outcome = await complete_sprint(
+            db, sprint,
+            move_unfinished=data.move_unfinished,
+            next_sprint_id=data.next_sprint_id,
+        )
+    except SprintLifecycleError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return SprintCompleteResponse(
+        completed_items=outcome["completed_items"],
+        unfinished_items=outcome["unfinished_items"],
+        moved_items=outcome["moved_items"],
+        snapshot_date=outcome["snapshot_date"],
+    )
+
+
 async def _validate_agent_assignee(
     db: AsyncSession, project_id: uuid.UUID, assignee_id: uuid.UUID | None
 ) -> None:
@@ -188,6 +240,7 @@ def project_sprint_item_response(item: SprintItem) -> SprintItemResponse:
         work_item_key=f"{work_item.key}" if work_item.key else None,
         work_item_status=work_item.status,
         work_item_owner_id=work_item.owner_id,
+        work_item_rank=work_item.rank,
         work_item_revision=work_item.revision,
         created_at=item.created_at,
         updated_at=item.updated_at,

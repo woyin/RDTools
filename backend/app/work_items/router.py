@@ -412,10 +412,20 @@ _DONE_STATUSES = ("done", "closed")
 @router.get("/board", response_model=ProjectBoardResponse)
 async def get_project_board(
     project: str = Query(..., description="项目 key"),
+    view: str = Query(
+        "auto",
+        pattern="^(auto|backlog)$",
+        description="auto=有进行中迭代时显示迭代事项；backlog=始终显示待办池",
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """JR-U03: kanban board data — active sprint items, else project backlog."""
+    """JR-U03: kanban board data — active sprint items, else project backlog.
+
+    JR-U04: ``view=backlog`` always returns the project backlog (unfinished
+    items that belong to no planning/active sprint), regardless of whether an
+    active sprint exists.
+    """
 
     proj = await db.scalar(select(Project).where(Project.key == project))
     if proj is None:
@@ -425,11 +435,13 @@ async def get_project_board(
         PermissionResource.work_items, PermissionAction.view, project=proj,
     )
 
-    sprint = await db.scalar(
-        select(Sprint)
-        .where(Sprint.project_id == proj.id, Sprint.status == SprintStatus.active)
-        .order_by(Sprint.created_at.desc(), Sprint.id.desc())
-    )
+    sprint = None
+    if view == "auto":
+        sprint = await db.scalar(
+            select(Sprint)
+            .where(Sprint.project_id == proj.id, Sprint.status == SprintStatus.active)
+            .order_by(Sprint.created_at.desc(), Sprint.id.desc())
+        )
     if sprint is not None:
         mode = "sprint"
         stmt = (
@@ -440,11 +452,21 @@ async def get_project_board(
         )
     else:
         mode = "backlog"
+        # JR-U04: exclude items already planned into a planning/active sprint.
+        planned = (
+            select(SprintItem.work_item_id)
+            .join(Sprint, Sprint.id == SprintItem.sprint_id)
+            .where(
+                Sprint.project_id == proj.id,
+                Sprint.status.in_((SprintStatus.planning, SprintStatus.active)),
+            )
+        )
         stmt = (
             select(WorkItem)
             .where(
                 WorkItem.project_id == proj.id,
                 WorkItem.status.notin_(_DONE_STATUSES),
+                WorkItem.id.not_in(planned),
             )
             .order_by(WorkItem.rank.asc().nulls_last(), WorkItem.created_at.asc())
         )

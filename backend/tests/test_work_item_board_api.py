@@ -110,6 +110,48 @@ async def test_board_sprint_mode_shows_active_sprint_items(
 
 
 @pytest.mark.asyncio
+async def test_board_backlog_view_excludes_planned_items(
+    db_session, app_client, seed_project
+):
+    """JR-U04: view=backlog lists unfinished items of no planning/active sprint."""
+    async with await _client(app_client) as c:
+        active = (await c.post(
+            "/api/v1/sprints/",
+            json={"project_id": str(seed_project.id), "name": "进行中迭代"},
+        )).json()
+        await c.put(f"/api/v1/sprints/{active['id']}", json={"status": "active"})
+        planning = (await c.post(
+            "/api/v1/sprints/",
+            json={"project_id": str(seed_project.id), "name": "规划中迭代"},
+        )).json()
+
+        in_active = await _create_item(c, str(seed_project.id), "进行中迭代事项")
+        r = await c.post(
+            f"/api/v1/sprints/{active['id']}/items",
+            json={"work_item_id": in_active["id"]},
+        )
+        assert r.status_code == 201
+        in_planning = await _create_item(c, str(seed_project.id), "规划中迭代事项")
+        r = await c.post(
+            f"/api/v1/sprints/{planning['id']}/items",
+            json={"work_item_id": in_planning["id"]},
+        )
+        assert r.status_code == 201
+        unplanned = await _create_item(c, str(seed_project.id), "待办池事项")
+
+        r = await c.get(
+            "/api/v1/work-items/board",
+            params={"project": seed_project.key, "view": "backlog"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["mode"] == "backlog"
+        assert body["sprint"] is None
+        keys = [item["key"] for item in body["items"]]
+        assert keys == [unplanned["key"]]
+
+
+@pytest.mark.asyncio
 async def test_board_epic_titles_and_usernames(db_session, app_client, seed_project):
     async with await _client(app_client) as c:
         epic = await _create_item(c, str(seed_project.id), "登录 epic", type=WorkItemType.epic.value)
