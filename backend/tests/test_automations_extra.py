@@ -16,16 +16,17 @@ from app.automations.service import (
     _action_config,
     _execute_action,
     _generate_summary,
-    _next_issue_key,
+    _project_key,
     _update_status,
     trigger_automations,
 )
 from app.models.approval import ApprovalRequest
 from app.models.automation import AutomationRun, AutomationRule
-from app.models.issue import Issue
+from app.models.legacy_id_map import LegacyIdMap
 from app.models.project import Project
 from app.models.test_run import TestRun as RunModel
 from app.models.user import User
+from app.models.work_item import WorkItem, WorkItemKeyAlias
 
 
 async def _client(app_instance):
@@ -270,11 +271,20 @@ async def test_create_issue_action_requires_actor(db_session, seed_project, seed
         db_session, seed_project.id, "manual", "evt", actor_id=seed_user.id
     )
     assert runs[0].status == "success"
-    assert runs[0].result == f"已创建 Issue：{seed_project.key}-1"
-    issues = (await db_session.execute(select(Issue))).scalars().all()
-    assert len(issues) == 1
-    assert issues[0].reporter_id == seed_user.id
-    assert issues[0].issue_key == f"{seed_project.key}-1"
+    # JR-M06: create_issue now creates a bug-type work item.
+    assert runs[0].result == f"已创建缺陷工作事项：{seed_project.key}-1"
+    bugs = (
+        await db_session.execute(select(WorkItem).where(WorkItem.type == "bug"))
+    ).scalars().all()
+    assert len(bugs) == 1
+    assert bugs[0].reporter_id == seed_user.id
+    assert bugs[0].number == 1
+    alias = (
+        await db_session.execute(
+            select(WorkItemKeyAlias).where(WorkItemKeyAlias.work_item_id == bugs[0].id)
+        )
+    ).scalars().all()
+    assert [a.key for a in alias] == [f"{seed_project.key}-1"]
 
 
 @pytest.mark.asyncio
@@ -306,14 +316,14 @@ async def test_unknown_action_returns_none(db_session, seed_project, seed_user):
 
 
 # ---------------------------------------------------------------------------
-# Trigger service: _next_issue_key / _action_config
+# Trigger service: _project_key / _action_config
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_next_issue_key_without_project(db_session):
-    key = await _next_issue_key(db_session, uuid.uuid4())
-    assert key == "AUTO-1"
+async def test_project_key_without_project(db_session):
+    key = await _project_key(db_session, uuid.uuid4())
+    assert key == "AUTO"
 
 
 def test_action_config_parsing():
@@ -334,13 +344,14 @@ def test_action_config_parsing():
 
 @pytest.mark.asyncio
 async def test_update_status_failure_branches(db_session, seed_project, seed_user):
-    issue = Issue(
+    item = WorkItem(
         project_id=seed_project.id,
-        issue_key=f"{seed_project.key}-99",
-        summary="target",
+        type="bug",
+        title="target",
+        status="needs_triage",
         reporter_id=seed_user.id,
     )
-    db_session.add(issue)
+    db_session.add(item)
     await db_session.flush()
 
     async def run_with(config: str | None) -> str | None:
@@ -360,11 +371,11 @@ async def test_update_status_failure_branches(db_session, seed_project, seed_use
     assert (
         await run_with(
             json.dumps(
-                {"entity_type": "issue", "entity_id": str(issue.id), "status": "nonsense"}
+                {"entity_type": "issue", "entity_id": str(item.id), "status": "nonsense"}
             )
         )
         is None
-    )  # status not allowed
+    )  # legacy status not in the M05 mapping
     assert (
         await run_with(
             json.dumps(
@@ -372,22 +383,23 @@ async def test_update_status_failure_branches(db_session, seed_project, seed_use
             )
         )
         is None
-    )  # entity does not exist
+    )  # no legacy_id_map row for that issue id
 
     # Entity exists but belongs to a different project.
-    other_issue = Issue(
+    other_item = WorkItem(
         project_id=seed_project.id,
-        issue_key=f"{seed_project.key}-100",
-        summary="other",
+        type="bug",
+        title="other",
+        status="needs_triage",
         reporter_id=seed_user.id,
     )
-    db_session.add(other_issue)
+    db_session.add(other_item)
     await db_session.flush()
     rule = _make_rule(
         uuid.uuid4(),  # rule project differs from the entity project
         action="update_status",
         action_config=json.dumps(
-            {"entity_type": "issue", "entity_id": str(other_issue.id), "status": "closed"}
+            {"entity_type": "work_item", "entity_id": str(other_item.id), "status": "closed"}
         ),
     )
     assert await _update_status(db_session, rule) is None
@@ -395,24 +407,38 @@ async def test_update_status_failure_branches(db_session, seed_project, seed_use
 
 @pytest.mark.asyncio
 async def test_update_status_supports_to_status_alias(db_session, seed_project, seed_user):
-    issue = Issue(
+    item = WorkItem(
         project_id=seed_project.id,
-        issue_key=f"{seed_project.key}-42",
-        summary="alias target",
+        type="bug",
+        title="alias target",
+        status="needs_triage",
         reporter_id=seed_user.id,
     )
-    db_session.add(issue)
+    db_session.add(item)
+    await db_session.flush()
+    legacy_issue_id = uuid.uuid4()
+    db_session.add(
+        LegacyIdMap(
+            entity_type="issue",
+            legacy_id=legacy_issue_id,
+            work_item_id=item.id,
+        )
+    )
     await db_session.flush()
     rule = _make_rule(
         seed_project.id,
         action="update_status",
         action_config=json.dumps(
-            {"entity_type": "issue", "entity_id": str(issue.id), "to_status": "resolved"}
+            {"entity_type": "issue", "entity_id": str(legacy_issue_id), "to_status": "in_progress"}
         ),
     )
+    # JR-M06: the legacy alias maps onto the M05 vocabulary and the change
+    # goes through the governed work-item path (needs_triage -> in_progress
+    # is a legal default-workflow transition).
     result = await _update_status(db_session, rule)
-    assert result == "已更新 issue 状态：open->resolved"
-    assert issue.status == "resolved"
+    assert result == "已更新 work_item 状态：needs_triage->in_progress"
+    await db_session.refresh(item)
+    assert item.status == "in_progress"
 
 
 # ---------------------------------------------------------------------------

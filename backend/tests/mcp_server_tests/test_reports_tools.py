@@ -77,15 +77,17 @@ async def test_export_sprint_report_with_data(db_session, seed_user, seed_projec
 async def test_export_defect_report_with_date_filters(db_session, seed_user, seed_project):
     """export_defect_report 带日期范围应正确筛选。"""
     from mcp_server.tools.reports import export_defect_report
-    from app.models.issue import Issue
+    from app.models.work_item import WorkItem
 
-    issue = Issue(
+    # JR-M06: defects are bug-type work items.
+    bug = WorkItem(
         project_id=seed_project.id,
-        issue_key="ISS-DATE-001",
-        summary="日期筛选测试问题",
+        type="bug",
+        title="日期筛选测试问题",
+        status="needs_triage",
         reporter_id=seed_user.id,
     )
-    db_session.add(issue)
+    db_session.add(bug)
     await db_session.flush()
 
     result = await export_defect_report(

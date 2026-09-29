@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.observability.logging import get_logger
-from app.models.issue import Issue
+from app.models.work_item import WorkItem
 
 logger = get_logger("app.defect_analysis.service")
 from app.defect_analysis.schemas import (
@@ -28,15 +28,21 @@ class DefectAnalysisService:
         """Calculate defect metrics for a project."""
         logger.debug("Computing defect metrics for project %s", project_id)
         # Single GROUP BY query replaces four separate COUNT queries.
-        _OPEN_STATUSES = {"open", "triaged", "in_progress", "in_review", "reopened"}
+        # JR-M06: defects are work_items with type=bug; the JR-M05 status
+        # mapping folds open/triaged/reopened into needs_triage (or
+        # ready_for_planning), in_review into needs_validation, and
+        # resolved into done — these sets keep the old bucket parity.
+        _OPEN_STATUSES = {
+            "needs_triage", "ready_for_planning", "in_progress", "needs_validation",
+        }
         rows = (
             await self.db.execute(
-                select(Issue.status, func.count(Issue.id))
+                select(WorkItem.status, func.count(WorkItem.id))
                 .where(
-                    Issue.project_id == project_id,
-                    Issue.issue_type == "bug",
+                    WorkItem.project_id == project_id,
+                    WorkItem.type == "bug",
                 )
-                .group_by(Issue.status)
+                .group_by(WorkItem.status)
             )
         ).all()
         total = 0
@@ -45,7 +51,7 @@ class DefectAnalysisService:
         closed_count = 0
         for status, cnt in rows:
             total += cnt
-            if status == "resolved":
+            if status == "done":
                 resolved_count = cnt
             elif status == "closed":
                 closed_count = cnt
@@ -56,12 +62,12 @@ class DefectAnalysisService:
         avg_result = await self.db.execute(
             select(
                 func.avg(
-                    func.julianday(Issue.updated_at) - func.julianday(Issue.created_at)
+                    func.julianday(WorkItem.updated_at) - func.julianday(WorkItem.created_at)
                 )
             ).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
-                Issue.status.in_(["resolved", "closed"]),
+                WorkItem.project_id == project_id,
+                WorkItem.type == "bug",
+                WorkItem.status.in_(["done", "closed"]),
             )
         )
         avg_days = avg_result.scalar() or 0.0
@@ -83,10 +89,10 @@ class DefectAnalysisService:
 
         # Get bugs created or updated in the window (bounded by start_date).
         bugs_result = await self.db.execute(
-            select(Issue).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
-                Issue.updated_at >= start_date,
+            select(WorkItem).where(
+                WorkItem.project_id == project_id,
+                WorkItem.type == "bug",
+                WorkItem.updated_at >= start_date,
             )
         )
         bugs = bugs_result.scalars().all()
@@ -104,7 +110,7 @@ class DefectAnalysisService:
                 if bug_created == day:
                     opened += 1
                 bug_updated = bug.updated_at.date() if hasattr(bug.updated_at, 'date') else bug.updated_at
-                if bug_updated == day and bug.status in ("resolved", "closed"):
+                if bug_updated == day and bug.status in ("done", "closed"):
                     resolved += 1
 
             cumulative_open += opened - resolved
@@ -125,9 +131,9 @@ class DefectAnalysisService:
     async def get_distribution(self, project_id: uuid.UUID) -> DefectDistribution:
         """Get defect distribution by severity, status, and assignee."""
         bugs_result = await self.db.execute(
-            select(Issue).where(
-                Issue.project_id == project_id,
-                Issue.issue_type == "bug",
+            select(WorkItem).where(
+                WorkItem.project_id == project_id,
+                WorkItem.type == "bug",
             )
         )
         bugs = bugs_result.scalars().all()
@@ -143,7 +149,7 @@ class DefectAnalysisService:
             stat = bug.status or "unknown"
             by_status[stat] = by_status.get(stat, 0) + 1
 
-            assignee = str(bug.assignee_id) if bug.assignee_id else "unassigned"
+            assignee = str(bug.owner_id) if bug.owner_id else "unassigned"
             by_assignee[assignee] = by_assignee.get(assignee, 0) + 1
 
         return DefectDistribution(

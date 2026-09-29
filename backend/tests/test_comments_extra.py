@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from app.models.comment import Comment
-from app.models.issue import Issue
 from app.models.user import User
+from app.models.work_item import WorkItem
 
 
 async def _client(app_instance):
@@ -16,11 +16,14 @@ async def _client(app_instance):
 
 
 async def _seed_issue(db_session, project_id, reporter_id):
-    issue = Issue(
+    """JR-M06: the comment target is now a bug-type work item; comments
+    posted with entity_type="issue" resolve the item's id directly
+    (legacy compatibility path in entity_scope)."""
+    issue = WorkItem(
         project_id=project_id,
-        issue_key=f"C-{uuid.uuid4().hex[:10].upper()}",
-        issue_type="bug",
-        summary="comment target",
+        type="bug",
+        title="comment target",
+        status="needs_triage",
         reporter_id=reporter_id,
     )
     db_session.add(issue)

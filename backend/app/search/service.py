@@ -19,7 +19,7 @@ from sqlalchemy import and_, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.comment import Comment
-from app.models.issue import Issue
+from app.models.legacy_id_map import LegacyIdMap
 from app.models.project import Project
 from app.models.release import Release
 from app.models.sprint import Sprint
@@ -33,6 +33,8 @@ from app.search.embedding_service import EmbeddingService
 from app.search.schemas import SearchResultItem
 
 _ALL_TYPES = {"work_item", "requirement", "wiki_page", "issue", "comment"}
+# JR-M06: the "issue" search type keeps working but returns defects, i.e.
+# work_items with type=bug (JR-M05 folded issues into work items).
 
 
 def _content_version(entity_type: str, title: str, body: str | None) -> str:
@@ -195,21 +197,26 @@ async def _search_issue(
     db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
     limit: int, title_score: float, body_score: float,
 ) -> list[SearchResultItem]:
-    q = select(Issue).where(
-        or_(Issue.summary.ilike(pattern), Issue.description.ilike(pattern))
+    """Search defect work items (type=bug) — JR-M06 read-parity replacement
+    for the retired issues table; summary/description map to title/description."""
+    q = select(WorkItem).where(
+        and_(
+            WorkItem.type == "bug",
+            or_(WorkItem.title.ilike(pattern), WorkItem.description.ilike(pattern)),
+        )
     )
     if project_id:
-        q = q.where(Issue.project_id == project_id)
-    rows = (await db.execute(q.order_by(Issue.updated_at.desc()).limit(limit))).scalars().all()
+        q = q.where(WorkItem.project_id == project_id)
+    rows = (await db.execute(q.order_by(WorkItem.updated_at.desc()).limit(limit))).scalars().all()
     return [
         SearchResultItem(
-            entity_type="issue", entity_id=iss.id, title=iss.summary,
-            source_version=_content_version("issue", iss.summary, iss.description),
-            snippet=_snippet(iss.description, query), project_id=iss.project_id,
-            status=iss.status, updated_at=iss.updated_at,
-            score=title_score if query.lower() in iss.summary.lower() else body_score,
+            entity_type="work_item", entity_id=item.id, title=item.title,
+            source_version=_content_version("work_item", item.title, item.description),
+            snippet=_snippet(item.description, query), project_id=item.project_id,
+            status=item.status, updated_at=item.updated_at,
+            score=title_score if query.lower() in item.title.lower() else body_score,
         )
-        for iss in rows
+        for item in rows
     ]
 
 
@@ -224,8 +231,6 @@ async def _search_comment(
             .where(Project.id == project_id),
             select(literal("work_item").label("entity_type"), WorkItem.id.label("entity_id"))
             .where(WorkItem.project_id == project_id),
-            select(literal("issue"), Issue.id)
-            .where(Issue.project_id == project_id),
             select(literal("release"), Release.id)
             .where(Release.project_id == project_id),
             select(literal("sprint"), Sprint.id)
@@ -244,6 +249,24 @@ async def _search_comment(
                 Comment.entity_type == project_entities.c.entity_type,
                 Comment.entity_id == project_entities.c.entity_id,
             ),
+        )
+        # JR-M06: comments whose entity_type is the retired "issue" only
+        # match when their legacy issue id maps (via legacy_id_map) to a
+        # work item in the same project.
+        q = q.where(
+            or_(
+                Comment.entity_type != "issue",
+                Comment.entity_id.in_(
+                    select(LegacyIdMap.legacy_id).where(
+                        LegacyIdMap.entity_type == "issue",
+                        LegacyIdMap.work_item_id.in_(
+                            select(WorkItem.id).where(
+                                WorkItem.project_id == project_id
+                            )
+                        ),
+                    )
+                ),
+            )
         )
     rows = (await db.execute(q.order_by(Comment.created_at.desc()).limit(limit))).scalars().all()
     return [

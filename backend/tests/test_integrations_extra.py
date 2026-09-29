@@ -20,7 +20,7 @@ from app.ci_integration.service import CIIntegrationService
 from app.execution.worker import run_worker_poll_once
 from app.integrations.service import IntegrationService
 from app.models.integration import Integration, IntegrationEvent, IntegrationType
-from app.models.issue import Issue
+from app.models.work_item import WorkItem
 
 INT_API = "/api/v1/integrations"
 
@@ -275,11 +275,13 @@ async def test_webhook_github_actions_failure_does_not_create_an_orphan_issue(
         IntegrationEvent.integration_id == integration.id,
     ))
     assert event is not None and json.loads(event.result)["status"] == "failure"
-    # Since commit 06c9102 a CI failure only creates an Issue when it is
-    # bound to a managed delivery publication and its work item
+    # Since commit 06c9102 a CI failure only creates a defect work item
+    # when it is bound to a managed delivery publication and its work item
     # (see _upsert_ci_failure_issue); an unlinked webhook must not
-    # create an orphan issue.
-    assert await db_session.scalar(select(func.count()).select_from(Issue)) == 0
+    # create an orphan bug.
+    assert (
+        await db_session.scalar(select(func.count()).select_from(WorkItem)) == 0
+    )
 
 
 @pytest.mark.asyncio
@@ -361,9 +363,7 @@ async def test_unlinked_build_failure_does_not_create_an_orphan_issue(db_session
     assert result["build_status"] == "failure"
     assert result["issue_created"] is None
 
-    from app.models.issue import Issue
-
-    assert await db_session.scalar(select(Issue.id)) is None
+    assert await db_session.scalar(select(WorkItem.id)) is None
 
 
 @pytest.mark.asyncio

@@ -27,12 +27,12 @@ from app.metrics.lead_time import LeadTimeCalculator
 from app.metrics.prediction import PredictionEngine
 from app.models.audit_log import AuditLog
 from app.models.integration import Integration, IntegrationEvent, IntegrationEventType
-from app.models.issue import Issue
 from app.models.notification import Notification
 from app.models.release import Release, ReleaseItem, ReleaseStatus
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
 from app.models.team import ProjectMember
 from app.models.work_item import WorkItem
+from app.work_items.keys import allocate_work_item_number
 
 
 # --------------------------------------------------------------------------
@@ -60,10 +60,17 @@ async def _add_work_item(db, project_id, **kwargs) -> WorkItem:
     return item
 
 
-async def _add_issue(db, project_id, reporter_id, **kwargs) -> Issue:
-    kwargs.setdefault("issue_key", f"TST-{uuid.uuid4().hex[:8].upper()}")
-    kwargs.setdefault("summary", "an issue")
-    issue = Issue(project_id=project_id, reporter_id=reporter_id, **kwargs)
+async def _add_issue(db, project_id, reporter_id, **kwargs) -> WorkItem:
+    """JR-M06: the pre-merge Issue factory — now a bug-type work item."""
+    kwargs.setdefault("type", "bug")
+    kwargs.setdefault("title", "an issue")
+    kwargs.setdefault("status", "needs_triage")
+    issue = WorkItem(
+        project_id=project_id,
+        number=await allocate_work_item_number(db, project_id),
+        reporter_id=reporter_id,
+        **kwargs,
+    )
     db.add(issue)
     await db.flush()
     return issue
@@ -180,15 +187,14 @@ async def test_dora_change_failure_rate(db_session, seed_project, seed_user):
         db_session,
         seed_project.id,
         seed_user.id,
-        issue_type="bug",
         created_at=_days_ago(2),
     )
-    # Issue type outside bug/incident must not count.
+    # Defect type outside bug must not count.
     await _add_issue(
         db_session,
         seed_project.id,
         seed_user.id,
-        issue_type="task",
+        type="task",
         created_at=_days_ago(4),
     )
 
@@ -208,13 +214,13 @@ async def test_dora_change_failure_rate_no_releases(db_session):
 
 @pytest.mark.asyncio
 async def test_dora_time_to_restore(db_session, seed_project, seed_user):
-    # Resolved critical issue: 24h to restore.
+    # Resolved critical issue: 24h to restore (resolved -> done, JR-M05).
     await _add_issue(
         db_session,
         seed_project.id,
         seed_user.id,
         severity="critical",
-        status="resolved",
+        status="done",
         created_at=_days_ago(2),
         updated_at=_days_ago(1),
     )
@@ -228,13 +234,13 @@ async def test_dora_time_to_restore(db_session, seed_project, seed_user):
         created_at=_days_ago(4),
         updated_at=_days_ago(2),
     )
-    # Excluded: still open.
+    # Excluded: still open (needs_triage).
     await _add_issue(
         db_session,
         seed_project.id,
         seed_user.id,
         severity="critical",
-        status="open",
+        status="needs_triage",
         created_at=_days_ago(2),
     )
     # Excluded: low severity.
@@ -243,7 +249,7 @@ async def test_dora_time_to_restore(db_session, seed_project, seed_user):
         seed_project.id,
         seed_user.id,
         severity="minor",
-        status="resolved",
+        status="done",
         created_at=_days_ago(2),
         updated_at=_days_ago(1),
     )

@@ -11,20 +11,18 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.issue import Issue
-from app.models.legacy_id_map import LegacyIdMap
 from app.models.project import Project
 from app.models.test_case import TestCase
 from app.models.test_run import TestRunResult
 from app.models.user import User
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemLink
 
 router = APIRouter(prefix="/traceability", tags=["追踪矩阵"])
 
 
 def _coverage_status(
     linked_cases: list[TestCase],
-    linked_issues: list[Issue],
+    linked_issues: list[WorkItem],
     failed_results: list[TestRunResult],
 ) -> str:
     """Coverage bucket for one requirement's matrix row."""
@@ -36,7 +34,7 @@ def _coverage_status(
 def _requirement_row(
     item: WorkItem,
     cases_by_item: dict[uuid.UUID, list[TestCase]],
-    issues_by_item: dict[uuid.UUID, list[Issue]],
+    issues_by_item: dict[uuid.UUID, list[WorkItem]],
     results_by_case: dict[uuid.UUID, list[TestRunResult]],
 ) -> dict:
     """One matrix row summarizing a requirement work item's coverage (JR-M08).
@@ -84,8 +82,9 @@ async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> 
     JR-M08: requirements live on work items (``requirement_kind`` set). Loads
     the requirement-kind items, their linked test cases (+ run results), and
     issues in batched queries (no N+1), then returns one row per requirement
-    with coverage, last-run, and issue-rollup summaries. Issues linked by a
-    pre-merge requirement id are resolved through legacy_id_map.
+    with coverage, last-run, and issue-rollup summaries. Defects are
+    bug-type work items linked to the requirement via ``relates_to``
+    work-item links (JR-M06).
     """
     project_result = await db.execute(select(Project).where(Project.id == project_id))
     if not project_result.scalar_one_or_none():
@@ -104,25 +103,27 @@ async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> 
         return []
 
     item_ids = [item.id for item in items]
-    legacy_map = {
-        legacy_id: work_item_id
-        for legacy_id, work_item_id in (
-            await db.execute(
-                select(LegacyIdMap.legacy_id, LegacyIdMap.work_item_id).where(
-                    LegacyIdMap.entity_type == "requirement",
-                    LegacyIdMap.work_item_id.in_(item_ids),
-                )
-            )
-        ).all()
-    }
     case_result = await db.execute(
         select(TestCase).where(TestCase.work_item_id.in_(item_ids))
     )
-    issue_result = await db.execute(
-        select(Issue).where(Issue.requirement_id.in_(item_ids + list(legacy_map)))
+    # JR-M06: defects are work_items with type=bug, linked to their
+    # requirement through a ``relates_to`` work-item link (source=defect,
+    # target=requirement) — the JR-M05 merge converted issue.requirement_id
+    # and related_work_item_id into exactly these links.
+    defect_result = await db.execute(
+        select(WorkItem, WorkItemLink.target_id)
+        .join(WorkItemLink, WorkItemLink.source_id == WorkItem.id)
+        .where(
+            WorkItem.type == "bug",
+            WorkItemLink.link_type == "relates_to",
+            WorkItemLink.target_id.in_(item_ids),
+        )
     )
     cases = list(case_result.scalars().all())
-    issues = list(issue_result.scalars().all())
+
+    issues_by_item: dict[uuid.UUID, list[WorkItem]] = {}
+    for defect, target_id in defect_result.all():
+        issues_by_item.setdefault(target_id, []).append(defect)
 
     case_ids = [case.id for case in cases]
     results = []
@@ -133,10 +134,6 @@ async def _build_requirement_matrix(db: AsyncSession, project_id: uuid.UUID) -> 
         results = list(result_result.scalars().all())
 
     cases_by_item = _group_by_requirement(cases, "work_item_id")
-    issues_by_item: dict[uuid.UUID, list[Issue]] = {}
-    for issue in issues:
-        owner_id = legacy_map.get(issue.requirement_id, issue.requirement_id)
-        issues_by_item.setdefault(owner_id, []).append(issue)
     results_by_case = _group_by_requirement(results, "test_case_id")
 
     return [
@@ -171,7 +168,7 @@ async def ai_gap_analysis(
     matrix = await _build_requirement_matrix(db, project_id)
     prompt = (
         "请基于以下需求追踪矩阵生成中文缺口分析，指出未覆盖需求、存在失败/阻塞测试的需求、"
-        "关联 Issue 较多的需求，以及发布前建议。"
+        "关联缺陷较多的需求，以及发布前建议。"
         f"\n矩阵：{matrix}"
     )
     analysis = await ai_service.chat([{"role": "user", "content": prompt}])

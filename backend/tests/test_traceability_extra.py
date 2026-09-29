@@ -7,9 +7,8 @@ import httpx
 import pytest
 
 from app.ai.service import get_ai_service
-from app.models.issue import Issue
 from app.models.test_case import TestCase as CaseModel
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemLink
 from app.models.test_run import TestRun as RunModel
 from app.models.test_run import TestRunResult as RunResultModel
 from app.models.user import UserRole
@@ -66,13 +65,23 @@ async def test_matrix_rolls_up_issues_and_failed_results(
     db_session.add(
         RunResultModel(run_id=run.id, test_case_id=case.id, status="failed")
     )
+    # JR-M06: the defect is a bug-type work item linked to the requirement
+    # via a relates_to WorkItemLink (issue.requirement_id became this link
+    # in the JR-M05 merge).
+    defect = WorkItem(
+        project_id=seed_project.id,
+        type="bug",
+        title="Linked defect",
+        status="needs_triage",
+        reporter_id=seed_user.id,
+    )
+    db_session.add(defect)
+    await db_session.flush()
     db_session.add(
-        Issue(
-            project_id=seed_project.id,
-            issue_key=f"ISS-{uuid.uuid4().hex[:8].upper()}",
-            summary="Linked defect",
-            requirement_id=requirement.id,
-            reporter_id=seed_user.id,
+        WorkItemLink(
+            source_id=defect.id,
+            target_id=requirement.id,
+            link_type="relates_to",
         )
     )
     await db_session.flush()

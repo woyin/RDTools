@@ -92,6 +92,9 @@ class WorkItem(BaseModelMixin, Base):
         # ranks stay allowed — items without a project).
         Index("ix_work_items_project_rank", "project_id", "rank"),
         UniqueConstraint("project_id", "rank", name="uq_work_item_project_rank"),
+        # JR-M06: external dedup key (CI check failures). Unique like the old
+        # issues.source_key; multiple NULLs stay allowed.
+        UniqueConstraint("source_key", name="uq_work_items_source_key"),
     )
 
     portfolio_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -163,6 +166,9 @@ class WorkItem(BaseModelMixin, Base):
     clarification_questions: Mapped[list] = mapped_column(
         JSON, default=list, nullable=False
     )
+    # JR-M06: external dedup key (e.g. CI check failures from the managed
+    # delivery flow, formerly issues.source_key). NULL = human-created item.
+    source_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     portfolio: Mapped["Portfolio | None"] = relationship(back_populates="work_items", lazy="selectin")
     team: Mapped["Team | None"] = relationship(lazy="selectin")

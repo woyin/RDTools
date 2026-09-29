@@ -306,28 +306,10 @@ def test_issue_merge_maps_every_field_and_association(tmp_path: Path):
         assert all(r is not None for r in ranks)
         assert ranks == sorted(ranks)
 
-    # --- the original issue_key resolves through by-key ---
-    sys.path.insert(0, str(BACKEND_ROOT))
-    from app.work_items.keys import resolve_work_item_key  # noqa: E402
-
-    async def _resolve(key: str) -> str | None:
-        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-        engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
-        maker = async_sessionmaker(engine, expire_on_commit=False)
-        async with maker() as session:
-            item = await resolve_work_item_key(session, key)
-            await engine.dispose()
-            return str(item.id) if item is not None else None
-
-    def _hex(value: str | None) -> str | None:
-        # ORM GUIDs come back hyphenated; the raw DB rows are stored as hex.
-        return value.replace("-", "") if value else None
-
-    assert _hex(asyncio.run(_resolve("ISSM-9007"))) == mapped[ids["i_reopened"]]
-    assert _hex(asyncio.run(_resolve("task-refactor"))) == mapped[ids["i_task"]]
-
     # --- idempotency: re-running the data migration is a no-op ---
+    # (The by-key resolution check lives at the end of this test: ORM queries
+    # need the model's full column set, which only exists at head once
+    # JR-M06 added work_items.source_key in 20260928_0017.)
     spec = importlib.util.spec_from_file_location(
         "issue_merge_migration",
         BACKEND_ROOT / "alembic" / "versions" / f"{REVISION}_issue_merge.py",
@@ -380,3 +362,38 @@ def test_issue_merge_maps_every_field_and_association(tmp_path: Path):
 
     again = _alembic(db_path, "upgrade", "head")
     assert again.returncode == 0, again.stderr or again.stdout
+
+    # --- the original issue_key still resolves through by-key at head ---
+    # (ORM queries require the model's full column set, so this check must
+    # run against the head schema — JR-M06's 20260928_0017 adds the final
+    # work_items column, source_key.)
+    sys.path.insert(0, str(BACKEND_ROOT))
+    from app.work_items.keys import resolve_work_item_key  # noqa: E402
+
+    async def _resolve(key: str) -> str | None:
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        async with maker() as session:
+            item = await resolve_work_item_key(session, key)
+            await engine.dispose()
+            return str(item.id) if item is not None else None
+
+    def _hex(value: str | None) -> str | None:
+        # ORM GUIDs come back hyphenated; the raw DB rows are stored as hex.
+        return value.replace("-", "") if value else None
+
+    # The downgrade -> re-upgrade cycle re-merged the issues, so the merged
+    # rows carry fresh ids: read the current legacy map instead of `mapped`.
+    with sqlite3.connect(db_path) as db:
+        fresh_map = {
+            row[0]: row[1]
+            for row in db.execute(
+                "SELECT legacy_id, work_item_id FROM legacy_id_map "
+                "WHERE entity_type = 'issue'"
+            )
+        }
+
+    assert _hex(asyncio.run(_resolve("ISSM-9007"))) == fresh_map[ids["i_reopened"]]
+    assert _hex(asyncio.run(_resolve("task-refactor"))) == fresh_map[ids["i_task"]]

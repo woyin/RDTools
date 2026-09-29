@@ -23,7 +23,6 @@ from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
 from app.models.work_item import WorkItem
 from app.work_items.categories import statuses_in_category
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
-from app.models.issue import Issue, IssueStatus
 from app.models.risk_alert import RiskAlert, RiskAlertStatus
 from fastapi import HTTPException
 
@@ -346,9 +345,13 @@ class PMAssessmentService:
         total_items = total_wi.scalar() or 0
 
         open_bugs = await self.db.execute(
-            select(func.count(Issue.id)).where(
-                Issue.project_id == project_id,
-                Issue.status.notin_([IssueStatus.resolved.value, IssueStatus.closed.value]),
+            select(func.count(WorkItem.id)).where(
+                WorkItem.project_id == project_id,
+                WorkItem.type == "bug",
+                # JR-M06: resolved/closed issues became done/closed work items
+                # (JR-M05 status mapping), so "not resolved/closed" parity is
+                # "not in (done, closed)".
+                WorkItem.status.notin_(["done", "closed"]),
             )
         )
         bug_count = open_bugs.scalar() or 0

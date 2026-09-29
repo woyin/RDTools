@@ -4,7 +4,6 @@ from __future__ import annotations
 import uuid
 
 from app.models.approval import ApprovalRequest, ApprovalStatus
-from app.models.issue import Issue, IssueSeverity, IssueStatus
 from app.models.project import Project, ProjectStatus
 from app.models.release import Release
 from app.models.user import User
@@ -31,23 +30,6 @@ def create_test_project(id: uuid.UUID | None = None, **overrides) -> Project:
         description=overrides.get("description", "Test description"),
         status=overrides.get("status", ProjectStatus.active),
         owner_id=overrides.get("owner_id", uuid.uuid4()),
-    )
-
-
-def create_test_issue(project_id: uuid.UUID, **overrides) -> Issue:
-    uid = overrides.get("id") or uuid.uuid4()
-    return Issue(
-        id=uid,
-        issue_key=overrides.get("issue_key", f"ISS-{uid.hex[:4].upper()}"),
-        summary=overrides.get("summary", "Test issue"),
-        description=overrides.get("description", "Test description"),
-        status=overrides.get("status", IssueStatus.open.value),
-        priority=overrides.get("priority", "medium"),
-        severity=overrides.get("severity", IssueSeverity.minor.value),
-        issue_type=overrides.get("issue_type", "bug"),
-        project_id=project_id,
-        reporter_id=overrides.get("reporter_id", uuid.uuid4()),
-        assignee_id=overrides.get("assignee_id"),
     )
 
 

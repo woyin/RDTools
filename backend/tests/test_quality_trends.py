@@ -5,10 +5,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.metrics.quality_trends import QualityTrendsCalculator
-from app.models.issue import Issue
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun as _TestRun
 from app.models.test_run import TestRunStatus as _TestRunStatus
+from app.models.work_item import WorkItem
+from app.work_items.keys import allocate_work_item_number
 
 
 @pytest.mark.asyncio
@@ -23,18 +24,28 @@ async def test_empty_project_returns_zeroes(db_session, seed_project):
 
 
 @pytest.mark.asyncio
+async def _bug(db_session, seed_project, seed_user, *, severity=None, created_at=None):
+    item = WorkItem(
+        project_id=seed_project.id,
+        number=await allocate_work_item_number(db_session, seed_project.id),
+        type="bug",
+        title=f"bug {created_at}",
+        status="needs_triage",
+        severity=severity,
+        reporter_id=seed_user.id,
+        created_at=created_at,
+    )
+    db_session.add(item)
+    await db_session.flush()
+    return item
+
+
+@pytest.mark.asyncio
 async def test_defect_density_counts_bugs(db_session, seed_project, seed_user):
     now = datetime.now(UTC)
     for i in range(3):
-        db_session.add(Issue(
-            project_id=seed_project.id,
-            issue_key=f"BUG-{i}",
-            summary=f"bug {i}",
-            issue_type="bug",
-            created_at=now - timedelta(days=i),
-            reporter_id=seed_user.id,
-        ))
-    await db_session.flush()
+        await _bug(db_session, seed_project, seed_user,
+                   created_at=now - timedelta(days=i))
 
     calc = QualityTrendsCalculator(db_session)
     result = await calc.calculate(seed_project.id, days=90)
@@ -48,17 +59,8 @@ async def test_defect_density_counts_bugs(db_session, seed_project, seed_user):
 @pytest.mark.asyncio
 async def test_defect_escape_rate_counts_high_severity(db_session, seed_project, seed_user):
     now = datetime.now(UTC)
-    for i, sev in enumerate(["critical", "high", "low", "medium"]):
-        db_session.add(Issue(
-            project_id=seed_project.id,
-            issue_key=f"BUG-ES-{i}",
-            summary=f"bug {i}",
-            issue_type="bug",
-            severity=sev,
-            created_at=now,
-            reporter_id=seed_user.id,
-        ))
-    await db_session.flush()
+    for sev in ["critical", "high", "low", "medium"]:
+        await _bug(db_session, seed_project, seed_user, severity=sev, created_at=now)
 
     calc = QualityTrendsCalculator(db_session)
     result = await calc.calculate(seed_project.id, days=90)

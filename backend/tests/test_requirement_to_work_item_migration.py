@@ -296,14 +296,13 @@ def test_requirement_merge_maps_every_field_and_backfills(tmp_path: Path):
         }
         assert "requirements" not in tables
         assert "legacy_id_map" in tables
-        # references now live only on work_item_id; issues keeps its legacy
-        # column (no FK) for JR-M05
+        # references now live only on work_item_id
         for table in ("test_cases", "test_case_drafts", "sprint_items"):
             columns = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
             assert "requirement_id" not in columns
-        assert "requirement_id" in {
-            r[1] for r in db.execute("PRAGMA table_info(issues)")
-        }
+        # JR-M06 (20260928_0017) drops the issues table at head entirely —
+        # the legacy requirement_id column went with it.
+        assert "issues" not in tables
 
     # --- downgrade round-trip (head -> PARENT) ---
     downgraded = _alembic(db_path, "downgrade", PARENT_REVISION)

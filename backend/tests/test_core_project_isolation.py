@@ -6,7 +6,6 @@ import httpx
 import pytest
 
 from app.core.deps import get_current_user
-from app.models.issue import Issue
 from app.models.release import Release
 from app.models.sprint import Sprint
 from app.models.user import User
@@ -28,10 +27,13 @@ async def test_non_member_cannot_read_core_project_entities(
         reporter_id=seed_user.id,
         revision=1,
     )
-    issue = Issue(
+    # JR-M06: the legacy issue fixture — a bug-type work item; the /issues
+    # endpoints answer 410 since JR-M06.
+    issue = WorkItem(
         project_id=seed_project.id,
-        issue_key=f"I-{uuid.uuid4().hex[:6]}",
-        summary="Private issue",
+        type="bug",
+        title="Private issue",
+        status="needs_triage",
         reporter_id=seed_user.id,
     )
     sprint = Sprint(project_id=seed_project.id, name="Private sprint")
@@ -65,13 +67,15 @@ async def test_non_member_cannot_read_core_project_entities(
             await c.get("/api/v1/releases/", params={"project_id": str(seed_project.id)}),
         ]
 
-    # JR-M08: /requirements answers 410 (endpoint retired); it must not leak
-    # data to outsiders either way.
+    # JR-M08: /requirements answers 410 (endpoint retired); JR-M06: the same
+    # for /issues. Neither may leak data to outsiders either way.
     assert {response.status_code for response in responses} == {403, 410}
     assert responses[1].status_code == 410
+    assert responses[2].status_code == 410
     assert {response.status_code for response in responses} - {410} == {403}
     assert {response.status_code for response in scoped_lists} == {403, 410}
     assert scoped_lists[1].status_code == 410
+    assert scoped_lists[2].status_code == 410
     assert {response.status_code for response in scoped_lists} - {410} == {403}
 
 
@@ -84,4 +88,6 @@ async def test_unscoped_issue_release_and_sprint_lists_are_rejected(db_session, 
             await c.get("/api/v1/sprints/"),
             await c.get("/api/v1/releases/"),
         ]
-    assert {response.status_code for response in responses} == {400}
+    # JR-M06: /issues/ is a 410 stub now; the unscoped lists stay 400.
+    assert responses[0].status_code == 410
+    assert {response.status_code for response in responses[1:]} == {400}

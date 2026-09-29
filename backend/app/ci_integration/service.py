@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ci_integration.schemas import BuildStatusEvent, PublicationCheckSummary
 from app.models.integration import Integration, IntegrationEvent
-from app.models.issue import Issue
+from app.models.work_item import WorkItem
 
 from app.core.observability.logging import get_logger
 from app.core.outbound_http import validate_outbound_url
@@ -293,7 +293,9 @@ class CIIntegrationService:
                 source_key = (
                     f"ci:{publication.id}:{uuid.uuid5(publication.id, attempts[0].check_name).hex}"
                 )
-                issue = await db.scalar(select(Issue).where(Issue.source_key == source_key))
+                # JR-M06: CI 失败单现在是 type=bug 的工作事项，按
+                # source_key 在 work_items 上查重。
+                issue = await db.scalar(select(WorkItem).where(WorkItem.source_key == source_key))
                 created_issue_id = str(issue.id) if issue else None
 
         return {

@@ -6,13 +6,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.approval import ApprovalRequest
 from app.models.automation import AutomationAction, AutomationRun, AutomationRunStatus, AutomationRule
-from app.models.issue import Issue
+from app.models.legacy_id_map import LegacyIdMap
 from app.models.project import Project
 from app.models.release import Release
 from app.models.user import User
@@ -20,6 +19,8 @@ from app.models.test_run import TestRun
 from app.models.work_item import WorkItem
 from app.notifications.service import create_notification
 from app.core.observability.logging import get_logger
+from app.work_items.commands import assign_backlog_tail_rank
+from app.work_items.keys import allocate_work_item_number, record_key_alias
 from app.work_items.status import (
     WorkItemStatusConflict,
     WorkItemStatusRejected,
@@ -46,12 +47,21 @@ _active_triggers: contextvars.ContextVar[frozenset[tuple[uuid.UUID, str]]] = (
 
 STATUS_TARGETS: dict[str, tuple[type[Any], set[str]]] = {
     "approval": (ApprovalRequest, {"pending", "approved", "rejected", "cancelled"}),
-    "issue": (
-        Issue,
-        {"open", "triaged", "in_progress", "in_review", "resolved", "closed", "reopened"},
-    ),
     "release": (Release, {"planning", "in_progress", "ready", "released", "cancelled"}),
     "test_run": (TestRun, {"planned", "in_progress", "completed", "blocked", "cancelled"}),
+}
+
+# JR-M06: the retired issue entity still rules matching automations, but
+# its id resolves through legacy_id_map and the status maps to the M05
+# work-item vocabulary, then goes through the governed work-item path.
+_LEGACY_ISSUE_STATUS_MAP: dict[str, str] = {
+    "open": "needs_triage",
+    "triaged": "needs_triage",
+    "reopened": "needs_triage",
+    "in_progress": "in_progress",
+    "in_review": "needs_validation",
+    "resolved": "done",
+    "closed": "closed",
 }
 
 
@@ -133,20 +143,24 @@ async def _create_issue_action(
 ) -> str | None:
     if not actor_id:
         return None
-    issue_key = await _next_issue_key(db, rule.project_id)
-    db.add(
-        Issue(
-            project_id=rule.project_id,
-            issue_key=issue_key,
-            issue_type="bug",
-            summary=f"[自动化] {rule.name}",
-            description=f"由自动化规则触发。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
-            priority="high",
-            reporter_id=actor_id,
-            ai_triage=f"自动化规则 {rule.name} 根据触发器 {rule.trigger} 创建。",
-        )
+    # JR-M06: 自动化建单改为创建 type=bug 的工作事项（编号/键/排序与
+    # Web 创建路径一致）。
+    item = WorkItem(
+        project_id=rule.project_id,
+        number=await allocate_work_item_number(db, rule.project_id),
+        type="bug",
+        title=f"[自动化] {rule.name}",
+        description=f"由自动化规则触发。\n事件：{event_payload}\n配置：{rule.action_config or '无'}",
+        status="needs_triage",
+        priority="high",
+        reporter_id=actor_id,
     )
-    return f"已创建 Issue：{issue_key}"
+    db.add(item)
+    await db.flush()
+    await assign_backlog_tail_rank(db, item, rule.project_id)
+    key = f"{await _project_key(db, rule.project_id)}-{item.number}"
+    await record_key_alias(db, item.id, key)
+    return f"已创建缺陷工作事项：{key}"
 
 
 async def _create_approval_action(
@@ -198,13 +212,9 @@ async def _execute_action(
     return await handler(db, rule, event_payload, actor_id)
 
 
-async def _next_issue_key(db: AsyncSession, project_id: uuid.UUID) -> str:
+async def _project_key(db: AsyncSession, project_id: uuid.UUID) -> str:
     project = await db.get(Project, project_id)
-    project_key = project.key if project else "AUTO"
-    count = await db.scalar(
-        select(func.count(Issue.id)).where(Issue.project_id == project_id)
-    )
-    return f"{project_key}-{int(count or 0) + 1}"
+    return project.key if project else "AUTO"
 
 
 def _action_config(rule: AutomationRule) -> dict[str, Any] | None:
@@ -237,37 +247,34 @@ async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
         return None
 
     entity_type = str(config.get("entity_type") or "")
-    if entity_type == "work_item":
-        # Work items never bypass the governed use case: workflow rules and
-        # the version CAS apply to automations exactly like Web/MCP.
+    if entity_type in ("work_item", "issue"):
+        # JR-M06: "issue" 规则继续生效——旧 issue id 经 legacy_id_map
+        # 解析到合并后的工作事项，旧状态值映射到 M05 词汇表，再走与
+        # work_item 相同的受治理路径（workflow + CAS）。
         raw_status = str(config.get("status") or config.get("to_status") or "")
-        try:
-            item_id = uuid.UUID(str(config.get("entity_id")))
-        except ValueError:
-            return None
-        if not raw_status:
-            return None
-        status = raw_status
-        item = await db.get(WorkItem, item_id)
-        if not item or item.project_id != rule.project_id:
-            return None
-        old_status = item.status
-        try:
-            updated = await change_work_item_status(
-                db,
-                cast(User, _SystemActor()),
-                item_id,
-                status,
-                work_item=item,
-                check_permission=False,
-                entrypoint="automation",
-                actor_type="system",
+        if entity_type == "issue":
+            if raw_status not in _LEGACY_ISSUE_STATUS_MAP:
+                return None
+            status = _LEGACY_ISSUE_STATUS_MAP[raw_status]
+            try:
+                legacy_id = uuid.UUID(str(config.get("entity_id")))
+            except ValueError:
+                return None
+            item_id = await db.scalar(
+                select(LegacyIdMap.work_item_id).where(
+                    LegacyIdMap.entity_type == "issue",
+                    LegacyIdMap.legacy_id == legacy_id,
+                )
             )
-        except WorkItemStatusRejected as exc:
-            return f"失败：{exc}"
-        except WorkItemStatusConflict:
-            return "失败：事项已被其他人更新"
-        return f"已更新 work_item 状态：{old_status}->{updated.status}"
+        else:
+            status = raw_status
+            try:
+                item_id = uuid.UUID(str(config.get("entity_id")))
+            except ValueError:
+                return None
+        if not status or item_id is None:
+            return None
+        return await _set_work_item_status(db, rule, item_id, status)
 
     target = STATUS_TARGETS.get(entity_type)
     if not target:
@@ -286,6 +293,37 @@ async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
     old_status = entity.status
     entity.status = status
     return f"已更新 {entity_type} 状态：{old_status}->{status}"
+
+
+async def _set_work_item_status(
+    db: AsyncSession, rule: AutomationRule, item_id: uuid.UUID, status: str
+) -> str | None:
+    """Apply a status change through the governed work-item use case.
+
+    Work items never bypass the governed path: workflow rules and the
+    version CAS apply to automations exactly like Web/MCP.
+    """
+
+    item = await db.get(WorkItem, item_id)
+    if not item or item.project_id != rule.project_id:
+        return None
+    old_status = item.status
+    try:
+        updated = await change_work_item_status(
+            db,
+            cast(User, _SystemActor()),
+            item_id,
+            status,
+            work_item=item,
+            check_permission=False,
+            entrypoint="automation",
+            actor_type="system",
+        )
+    except WorkItemStatusRejected as exc:
+        return f"失败：{exc}"
+    except WorkItemStatusConflict:
+        return "失败：事项已被其他人更新"
+    return f"已更新 work_item 状态：{old_status}->{updated.status}"
 
 
 async def _generate_summary(

@@ -21,7 +21,6 @@ from app.delivery.verification import (
     summarize_publication_checks,
 )
 from app.models.integration import Integration
-from app.models.issue import Issue
 from app.models.project import Project
 from app.models.repository import Repository
 from app.models.user import User
@@ -387,15 +386,23 @@ async def test_failure_issue_is_linked_to_work_item_and_deduplicated_across_atte
             delivery,
         )
 
-    issue = await db_session.scalar(select(Issue).where(Issue.related_work_item_id == work_item.id))
-    assert issue is not None
-    assert issue.source_key.startswith(f"ci:{intent.id}:")
+    # JR-M06: the CI failure unit is a bug-type work item, keyed by
+    # source_key (ci:{publication}:{check-digest}) instead of related_work_item_id.
+    bug = await db_session.scalar(
+        select(WorkItem).where(
+            WorkItem.type == "bug",
+            WorkItem.source_key.like(f"ci:{intent.id}:%"),
+        )
+    )
+    assert bug is not None
+    assert bug.source_key.startswith(f"ci:{intent.id}:")
     assert (
         await db_session.scalar(
             select(func.count())
-            .select_from(Issue)
+            .select_from(WorkItem)
             .where(
-                Issue.related_work_item_id == work_item.id,
+                WorkItem.type == "bug",
+                WorkItem.source_key.like(f"ci:{intent.id}:%"),
             )
         )
         == 1

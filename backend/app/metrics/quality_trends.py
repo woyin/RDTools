@@ -10,9 +10,13 @@ from typing import Any
 from sqlalchemy import and_, select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.issue import Issue
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun, TestRunStatus
+from app.models.work_item import WorkItem
+
+# JR-M06: defects are work_items with type=bug (JR-M05 folded issue_type
+# bug and incident into that type; incidents keep an "incident" label).
+_DEFECT_FILTER = "bug"
 
 
 class QualityTrendsCalculator:
@@ -45,12 +49,12 @@ class QualityTrendsCalculator:
         prev_cutoff = cutoff - timedelta(days=days)
 
         stmt = (
-            select(Issue)
+            select(WorkItem)
             .where(
                 and_(
-                    Issue.project_id == project_id,
-                    Issue.issue_type == "bug",
-                    Issue.created_at >= cutoff,
+                    WorkItem.project_id == project_id,
+                    WorkItem.type == _DEFECT_FILTER,
+                    WorkItem.created_at >= cutoff,
                 )
             )
         )
@@ -59,13 +63,13 @@ class QualityTrendsCalculator:
 
         stmt_prev = (
             select(func.count())
-            .select_from(Issue)
+            .select_from(WorkItem)
             .where(
                 and_(
-                    Issue.project_id == project_id,
-                    Issue.issue_type == "bug",
-                    Issue.created_at >= prev_cutoff,
-                    Issue.created_at < cutoff,
+                    WorkItem.project_id == project_id,
+                    WorkItem.type == _DEFECT_FILTER,
+                    WorkItem.created_at >= prev_cutoff,
+                    WorkItem.created_at < cutoff,
                 )
             )
         )
@@ -102,12 +106,12 @@ class QualityTrendsCalculator:
         """Defects found in production vs found during development."""
         cutoff = datetime.now(UTC) - timedelta(days=days)
         stmt = (
-            select(Issue)
+            select(WorkItem)
             .where(
                 and_(
-                    Issue.project_id == project_id,
-                    Issue.issue_type == "bug",
-                    Issue.created_at >= cutoff,
+                    WorkItem.project_id == project_id,
+                    WorkItem.type == _DEFECT_FILTER,
+                    WorkItem.created_at >= cutoff,
                 )
             )
         )

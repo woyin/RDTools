@@ -13,7 +13,7 @@ from mcp_server.session import get_db_session
 from mcp_server.tools._helpers import format_error
 
 from app.models.sprint_snapshot import SprintSnapshot
-from app.models.issue import Issue
+from app.models.work_item import WorkItem
 
 
 @mcp.tool()
@@ -78,24 +78,28 @@ async def export_defect_report(
     """
 
     async with get_db_session() as db:
-        base_filter = [Issue.project_id == uuid.UUID(project_id)]
+        # JR-M06: defects are bug-type work items.
+        base_filter = [
+            WorkItem.project_id == uuid.UUID(project_id),
+            WorkItem.type == "bug",
+        ]
         if date_from is not None:
-            base_filter.append(Issue.created_at >= date_from)
+            base_filter.append(WorkItem.created_at >= date_from)
         if date_to is not None:
-            base_filter.append(Issue.created_at <= date_to + " 23:59:59")
+            base_filter.append(WorkItem.created_at <= date_to + " 23:59:59")
 
         severity_stmt = (
-            select(Issue.severity, func.count().label("cnt"))
+            select(WorkItem.severity, func.count().label("cnt"))
             .where(*base_filter)
-            .group_by(Issue.severity)
+            .group_by(WorkItem.severity)
         )
         sev_result = (await db.execute(severity_stmt)).all()
         severity_counts = {row.severity or "unknown": row.cnt for row in sev_result}
 
         status_stmt = (
-            select(Issue.status, func.count().label("cnt"))
+            select(WorkItem.status, func.count().label("cnt"))
             .where(*base_filter)
-            .group_by(Issue.status)
+            .group_by(WorkItem.status)
         )
         status_result = (await db.execute(status_stmt)).all()
         status_counts = {row.status or "unknown": row.cnt for row in status_result}

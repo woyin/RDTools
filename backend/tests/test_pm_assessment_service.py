@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import select
 
 from app.models.automation import AutomationRule
-from app.models.issue import Issue, IssueStatus
 from app.models.pm_assessment import (
     AssessmentDimension,
     AssessmentRecord,
@@ -290,11 +289,11 @@ async def test_defect_density_buckets(db_session, seed_user, seed_project):
     service = PMAssessmentService(db_session)
     for bug_index, expected in ((0, 80.0), (1, 65.0), (2, 40.0)):
         db_session.add(
-            Issue(
+            WorkItem(
                 project_id=seed_project.id,
-                issue_key=f"BUG-{uuid.uuid4().hex[:8].upper()}",
-                summary=f"bug {bug_index}",
-                status=IssueStatus.open.value,
+                type="bug",
+                title=f"bug {bug_index}",
+                status="needs_triage",  # IssueStatus.open, JR-M05 vocabulary
                 reporter_id=seed_user.id,
             )
         )

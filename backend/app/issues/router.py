@@ -1,174 +1,63 @@
-"""Issue tracking router."""
+"""Issues router: gone since JR-M06 — issues merged into work items.
 
-import uuid
+Issues were absorbed into work items by JR-M05 (a defect is a work item
+with ``type=bug``; the former issue_key stays resolvable through
+``GET /api/v1/work-items/by-key/{key}``). The endpoints below stay mounted
+as stable 410 stubs so old clients get an explicit "moved" signal instead
+of a 404.
+"""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 
-from app.ai.service import AIService, get_ai_service
-from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.permissions import ensure_project_permission
-from app.issues.schemas import (
-    IssueCreate,
-    IssueResponse,
-    IssueStatusUpdate,
-    IssueTriageRequest,
-    IssueUpdate,
-)
-from app.issues.service import IssueService
-from app.models.issue import IssuePriority, IssueStatus, IssueType
-from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 
 router = APIRouter(prefix="/issues", tags=["Issue 管理"])
 
+_GONE_DETAIL = (
+    "issues 已并入工作事项（缺陷 = type=bug）：请改用 /api/v1/work-items；"
+    "历史 issue_key 仍可通过 GET /api/v1/work-items/by-key/{key} 解析"
+)
 
-@router.get("/", response_model=list[IssueResponse])
-async def list_issues(
-    project_id: uuid.UUID | None = None,
-    issue_type: IssueType | None = None,
-    status_filter: IssueStatus | None = Query(None, alias="status"),
-    priority: IssuePriority | None = None,
-    assignee_id: uuid.UUID | None = None,
-    skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=200),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    if project_id is None:
-        raise HTTPException(status_code=400, detail="project_id 必填")
-    if project_id:
-        await ensure_project_permission(
-            db,
-            current_user,
-            project_id,
-            PermissionResource.issues,
-            PermissionAction.view,
-        )
-    service = IssueService(db)
-    return await service.list_issues(
-        project_id=project_id,
-        issue_type=issue_type.value if issue_type else None,
-        status_filter=status_filter.value if status_filter else None,
-        priority=priority.value if priority else None,
-        assignee_id=assignee_id,
-        skip=skip,
-        limit=limit,
+
+def _gone() -> JSONResponse:
+    return JSONResponse(
+        status_code=410,
+        content={"detail": {"code": "issues_retired", "message": _GONE_DETAIL}},
     )
 
 
-@router.get("/{issue_id}", response_model=IssueResponse)
-async def get_issue(
-    issue_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    service = IssueService(db)
-    issue = await service.get_issue(issue_id)
-    await ensure_project_permission(
-        db,
-        current_user,
-        issue.project_id,
-        PermissionResource.issues,
-        PermissionAction.view,
-    )
-    return issue
+@router.get("/", include_in_schema=False)
+async def list_issues(current_user: User = Depends(get_current_user)):
+    return _gone()
 
 
-@router.post("/", response_model=IssueResponse, status_code=status.HTTP_201_CREATED)
-async def create_issue(
-    data: IssueCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    await ensure_project_permission(
-        db,
-        current_user,
-        data.project_id,
-        PermissionResource.issues,
-        PermissionAction.create,
-    )
-    service = IssueService(db)
-    return await service.create_issue(data, reporter_id=current_user.id)
+@router.get("/{issue_id}", include_in_schema=False)
+async def get_issue(issue_id: str, current_user: User = Depends(get_current_user)):
+    return _gone()
 
 
-@router.put("/{issue_id}", response_model=IssueResponse)
-async def update_issue(
-    issue_id: uuid.UUID,
-    data: IssueUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    service = IssueService(db)
-    issue = await service.get_issue(issue_id)
-
-    await ensure_project_permission(
-        db,
-        current_user,
-        issue.project_id,
-        PermissionResource.issues,
-        PermissionAction.edit,
-    )
-    return await service.update_issue(issue_id, data, current_user)
+@router.post("/", include_in_schema=False)
+async def create_issue(current_user: User = Depends(get_current_user)):
+    return _gone()
 
 
-@router.patch("/{issue_id}/status", response_model=IssueResponse)
-async def update_issue_status(
-    issue_id: uuid.UUID,
-    data: IssueStatusUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    service = IssueService(db)
-    issue = await service.get_issue(issue_id)
-
-    await ensure_project_permission(
-        db,
-        current_user,
-        issue.project_id,
-        PermissionResource.issues,
-        PermissionAction.edit,
-    )
-    return await service.update_status(issue_id, data, current_user)
+@router.put("/{issue_id}", include_in_schema=False)
+async def update_issue(issue_id: str, current_user: User = Depends(get_current_user)):
+    return _gone()
 
 
-@router.delete("/{issue_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_issue(
-    issue_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    service = IssueService(db)
-    issue = await service.get_issue(issue_id)
-
-    await ensure_project_permission(
-        db,
-        current_user,
-        issue.project_id,
-        PermissionResource.issues,
-        PermissionAction.delete,
-    )
-    await service.delete_issue(issue_id)
+@router.patch("/{issue_id}/status", include_in_schema=False)
+async def update_issue_status(issue_id: str, current_user: User = Depends(get_current_user)):
+    return _gone()
 
 
-@router.post("/{issue_id}/triage")
-async def triage_issue(
-    issue_id: uuid.UUID,
-    request: IssueTriageRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
-):
-    service = IssueService(db)
-    issue = await service.get_issue(issue_id)
+@router.delete("/{issue_id}", include_in_schema=False)
+async def delete_issue(issue_id: str, current_user: User = Depends(get_current_user)):
+    return _gone()
 
-    await ensure_project_permission(
-        db,
-        current_user,
-        issue.project_id,
-        PermissionResource.issues,
-        PermissionAction.edit,
-    )
-    triage, updated_issue = await service.triage_issue(issue_id, request, current_user, ai_service)
-    return {"issue_id": issue_id, "triage": triage, "issue": updated_issue}
+
+@router.post("/{issue_id}/triage", include_in_schema=False)
+async def triage_issue(issue_id: str, current_user: User = Depends(get_current_user)):
+    return _gone()

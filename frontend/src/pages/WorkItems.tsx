@@ -106,9 +106,16 @@ export default function WorkItems() {
   const [pendingDrafts, setPendingDrafts] = useState<IntakeDraftSummary[]>([]);
   const [activeDraft, setActiveDraft] = useState<IntakeDraft | null>(null);
   const autoCollapsed = useRef(false);
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [priorityFilter, setPriorityFilter] = useState('all');
   const [searchParams] = useSearchParams();
+  // JR-M06: /issues redirects here with ?type=bug — honor the defect filter
+  // from the URL on first load (unknown values fall back to 'all').
+  const initialType = searchParams.get('type');
+  const [typeFilter, setTypeFilter] = useState(
+    initialType && ['epic', 'story', 'subtask', 'requirement', 'bug', 'task'].includes(initialType)
+      ? initialType
+      : 'all',
+  );
+  const [priorityFilter, setPriorityFilter] = useState('all');
   const brief = useWorkItemBrief();
   const reloadQuietly = async () => {
     try {

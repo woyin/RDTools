@@ -1,9 +1,11 @@
-"""Issues API extended tests: get by id, delete."""
+"""JR-M06: the issues API is retired — every endpoint returns a stable 410.
 
+Defects live on work items (``type=bug``) since JR-M05; the mounted stubs
+give old clients an explicit "moved" signal instead of a 404.
+"""
 
 import httpx
 import pytest
-
 
 
 async def _client(app_instance):
@@ -12,23 +14,32 @@ async def _client(app_instance):
 
 
 @pytest.mark.asyncio
-async def test_issue_get_and_delete(db_session, app_client, seed_project):
-    pid = str(seed_project.id)
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/issues/"),
+        ("POST", "/api/v1/issues/"),
+        ("GET", "/api/v1/issues/00000000-0000-0000-0000-000000000001"),
+        ("PUT", "/api/v1/issues/00000000-0000-0000-0000-000000000001"),
+        ("PATCH", "/api/v1/issues/00000000-0000-0000-0000-000000000001/status"),
+        ("DELETE", "/api/v1/issues/00000000-0000-0000-0000-000000000001"),
+        ("POST", "/api/v1/issues/00000000-0000-0000-0000-000000000001/triage"),
+    ],
+)
+async def test_issues_endpoints_are_gone_with_410(app_client, method, path):
     async with await _client(app_client) as c:
-        r = await c.post("/api/v1/issues/", json={
-            "project_id": pid,
-            "summary": "Another bug",
-            "issue_type": "bug",
-            "priority": "medium",
-        })
-        iid = r.json()["id"]
+        r = await c.request(method, path)
+        assert r.status_code == 410
+        detail = r.json()["detail"]
+        assert detail["code"] == "issues_retired"
+        assert "工作事项" in detail["message"]
+        assert "by-key" in detail["message"]
 
-        r = await c.get(f"/api/v1/issues/{iid}")
+
+@pytest.mark.asyncio
+async def test_issues_stub_does_not_leak_into_openapi_schema(app_client):
+    async with await _client(app_client) as c:
+        r = await c.get("/openapi.json")
         assert r.status_code == 200
-        assert r.json()["summary"] == "Another bug"
-
-        r = await c.delete(f"/api/v1/issues/{iid}")
-        assert r.status_code == 204
-
-        r = await c.get(f"/api/v1/issues/{iid}")
-        assert r.status_code == 404
+        paths = r.json()["paths"]
+        assert not [p for p in paths if p.startswith("/api/v1/issues")]

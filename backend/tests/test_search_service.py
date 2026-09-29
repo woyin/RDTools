@@ -8,7 +8,6 @@ import pytest_asyncio
 
 from app.core.config import get_settings
 from app.models.comment import Comment
-from app.models.issue import Issue
 from app.models.project import Project
 from app.models.wiki import WikiPage, WikiSpace
 from app.models.work_item import WorkItem
@@ -45,11 +44,13 @@ async def seeded_project(db_session, seed_user, seed_project):
         )
     )
     db_session.add(
-        Issue(
+        # JR-M06: the pre-merge Issue fixture — defects are bug-type work items.
+        WorkItem(
             project_id=seed_project.id,
-            issue_key=f"Z-{uuid.uuid4().hex[:6].upper()}",
-            summary=f"{KEYWORD} issue",
+            type="bug",
+            title=f"{KEYWORD} issue",
             description="issue body",
+            status="needs_triage",
             reporter_id=seed_user.id,
         )
     )
@@ -128,7 +129,9 @@ async def test_ilike_search_all_entity_types(db_session, seeded_project):
         seeded_project.id, 50,
     )
     types = {item.entity_type for item in results}
-    assert types == {"work_item", "requirement", "wiki_page", "issue", "comment"}
+    # "issue" is still an accepted search type but maps onto bug-type work
+    # items, so results carry entity_type="work_item" (JR-M06).
+    assert types == {"work_item", "requirement", "wiki_page", "comment"}
 
 
 @pytest.mark.asyncio
@@ -139,7 +142,7 @@ async def test_postgres_fts_search_all_entity_types(db_session, seeded_project):
         seeded_project.id, 50,
     )
     types = {item.entity_type for item in results}
-    assert types == {"work_item", "requirement", "wiki_page", "issue", "comment"}
+    assert types == {"work_item", "requirement", "wiki_page", "comment"}
     title_hit = next(r for r in results if r.entity_type == "work_item")
     assert title_hit.score == 3.0
 

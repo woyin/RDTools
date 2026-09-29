@@ -128,13 +128,14 @@ from mcp_server.tool_policy import ToolPolicy as _ToolPolicy
 from mcp_server.tool_policy import register_policy as _register_policy
 from mcp_server.tool_policy import register_polymorphic_parent as _register_parent
 
-from app.models.issue import Issue as _Issue
 from app.models.work_item import WorkItem as _WorkItem
 
 # JR-M08: requirements merged into work items; a "requirement" parent id is
 # a requirement-kind work item id (legacy ids resolve via legacy_id_map).
 _register_parent("requirement", _WorkItem)
-_register_parent("issue", _Issue)
+# JR-M06: issues merged into work items the same way — an "issue" parent id
+# is a bug-type work item id (legacy ids resolve via legacy_id_map).
+_register_parent("issue", _WorkItem)
 _register_parent("work_item", _WorkItem)
 
 _register_policy("list_comments", _ToolPolicy(

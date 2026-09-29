@@ -59,4 +59,26 @@ describe('WorkItems', () => {
     expect(workItemsApi.updateStatus).toHaveBeenCalledWith('work-item-1', 'needs_review', 3);
     expect(screen.getByRole('button', { name: '待整理' })).toBeInTheDocument();
   });
+
+  it('JR-M06: honors the ?type=bug defect filter the /issues redirect lands with', async () => {
+    workItemsApi.list.mockResolvedValue({
+      data: [
+        { id: 'bug-1', title: '缺陷事项', type: 'bug', status: 'needs_triage', priority: 'high', revision: 1 },
+        { id: 'task-1', title: '普通任务', type: 'task', status: 'needs_triage', priority: 'medium', revision: 1 },
+      ],
+    });
+
+    render(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/work-items?type=bug'] },
+        React.createElement(WorkItems),
+      ),
+    );
+
+    await screen.findAllByText('缺陷事项');
+    expect(screen.queryByText('普通任务')).not.toBeInTheDocument();
+    const typeSelect = screen.getByDisplayValue('Bug');
+    expect(typeSelect).toBeInTheDocument();
+  });
 });

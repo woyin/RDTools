@@ -20,7 +20,6 @@ from app.delivery.verification import (
 from app.models.delivery_check import DeliveryCheckAttempt
 from app.models.delivery_artifact import DeliveryArtifact
 from app.models.integration import Integration
-from app.models.issue import Issue
 from app.models.project import Project
 from app.models.repository import Repository
 from app.models.user import User
@@ -213,8 +212,14 @@ async def test_concurrent_failed_attempts_create_one_work_item_issue(
     await asyncio.gather(deliver(1), deliver(2))
 
     async with pg_session_factory() as reader:
-        issues = list(
-            await reader.scalars(select(Issue).where(Issue.related_work_item_id == work_item.id))
+        # JR-M06: the CI failure unit is a bug-type work item keyed by source_key.
+        bugs = list(
+            await reader.scalars(
+                select(WorkItem).where(
+                    WorkItem.type == "bug",
+                    WorkItem.source_key.like(f"ci:{intent.id}:%"),
+                )
+            )
         )
-        assert len(issues) == 1
-        assert issues[0].source_key.startswith(f"ci:{intent.id}:")
+        assert len(bugs) == 1
+        assert bugs[0].source_key.startswith(f"ci:{intent.id}:")

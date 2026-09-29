@@ -38,10 +38,11 @@ from app.models.delivery_check import DeliveryCheckAttempt, DeliveryCheckStatus
 from app.models.delivery_artifact import DeliveryArtifact
 from app.models.delivery_publication import DeliveryPublicationIntent
 from app.models.integration import Integration
-from app.models.issue import Issue, IssuePriority, IssueSeverity, IssueStatus, IssueType
 from app.models.repository import Repository
 from app.models.user import User
 from app.models.work_item import WorkItem, WorkItemStatus
+from app.work_items.commands import assign_backlog_tail_rank
+from app.work_items.keys import allocate_work_item_number, record_key_alias
 from app.work_items.status import change_work_item_status
 
 
@@ -463,7 +464,9 @@ async def _upsert_ci_failure_issue(
     if item is None or item.project_id != publication.project_id:
         return None
     source_key = f"ci:{publication.id}:{uuid.uuid5(publication.id, check.check_name).hex}"
-    issue = await db.scalar(select(Issue).where(Issue.source_key == source_key))
+    # JR-M06: CI 失败单是 type=bug 的工作事项，按 source_key 在
+    # work_items 上查重。
+    issue = await db.scalar(select(WorkItem).where(WorkItem.source_key == source_key))
     failed = check.check_status == DeliveryCheckStatus.completed.value and check.conclusion in {
         "failure",
         "failed",
@@ -480,11 +483,11 @@ async def _upsert_ci_failure_issue(
             and issue is not None
             and issue.status
             not in {
-                IssueStatus.closed.value,
-                IssueStatus.resolved.value,
+                WorkItemStatus.closed.value,
+                WorkItemStatus.done.value,
             }
         ):
-            issue.status = IssueStatus.resolved.value
+            issue.status = WorkItemStatus.done.value  # 原 resolved（M05 映射）
         return issue.id if issue else None
 
     latest = await _latest_check_for_identity(
@@ -507,31 +510,33 @@ async def _upsert_ci_failure_issue(
         f"详情: {check.details_url or 'provider 未提供链接'}"
     )
     if issue is not None:
-        issue.summary = f"CI 检查失败: {check.check_name}"[:500]
+        issue.title = f"CI 检查失败: {check.check_name}"[:500]
         issue.description = description
-        if issue.status in {IssueStatus.closed.value, IssueStatus.resolved.value}:
-            issue.status = IssueStatus.reopened.value
+        if issue.status in {WorkItemStatus.closed.value, WorkItemStatus.done.value}:
+            issue.status = WorkItemStatus.needs_triage.value  # 原 reopened（M05 映射）
         return issue.id
 
-    issue = Issue(
+    issue = WorkItem(
         project_id=publication.project_id,
-        issue_key=f"CI-{uuid.uuid4().hex[:12].upper()}",
-        issue_type=IssueType.bug.value,
-        summary=f"CI 检查失败: {check.check_name}"[:500],
+        number=await allocate_work_item_number(db, publication.project_id),
+        type="bug",
+        title=f"CI 检查失败: {check.check_name}"[:500],
         description=description,
-        status=IssueStatus.open.value,
-        priority=IssuePriority.high.value,
-        severity=IssueSeverity.major.value,
+        status=WorkItemStatus.needs_triage.value,
+        priority="high",
+        severity="major",
         reporter_id=item.reporter_id,
-        related_work_item_id=item.id,
         source_key=source_key,
     )
+    ci_key = f"CI-{uuid.uuid4().hex[:12].upper()}"
     try:
         async with db.begin_nested():
             db.add(issue)
             await db.flush()
+            await assign_backlog_tail_rank(db, issue, publication.project_id)
+            await record_key_alias(db, issue.id, ci_key)
     except IntegrityError:
-        existing = await db.scalar(select(Issue).where(Issue.source_key == source_key))
+        existing = await db.scalar(select(WorkItem).where(WorkItem.source_key == source_key))
         if existing is None:
             raise
         existing.description = description

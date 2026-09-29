@@ -18,7 +18,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.main import app
 from app.models.automation import AutomationAction, AutomationRule, AutomationTrigger
-from app.models.issue import Issue
+from app.models.legacy_id_map import LegacyIdMap
 from app.models.notification import (
     Notification,
     NotificationChannel,
@@ -27,6 +27,7 @@ from app.models.notification import (
 )
 from app.models.project import Project
 from app.models.user import User
+from app.models.work_item import WorkItem
 from app.notifications import service as notification_service
 from app.notifications.service import create_notification
 
@@ -196,13 +197,25 @@ async def test_update_status_automation_mutates_configured_entity(
     db_session: AsyncSession,
 ) -> None:
     user_id, project_id = await _seed_project(db_session)
-    issue = Issue(
+    item = WorkItem(
         project_id=project_id,
-        issue_key="P-1",
-        summary="Broken checkout",
+        type="bug",
+        title="Broken checkout",
+        status="needs_triage",
         reporter_id=user_id,
     )
-    db_session.add(issue)
+    db_session.add(item)
+    await db_session.flush()
+    # JR-M06: legacy issue rules resolve through legacy_id_map and their
+    # status values map onto the M05 vocabulary.
+    legacy_issue_id = uuid.uuid4()
+    db_session.add(
+        LegacyIdMap(
+            entity_type="issue",
+            legacy_id=legacy_issue_id,
+            work_item_id=item.id,
+        )
+    )
     await db_session.flush()
     rule = AutomationRule(
         project_id=project_id,
@@ -212,7 +225,7 @@ async def test_update_status_automation_mutates_configured_entity(
         action_config=json.dumps(
             {
                 "entity_type": "issue",
-                "entity_id": str(issue.id),
+                "entity_id": str(legacy_issue_id),
                 "status": "in_progress",
             }
         ),
@@ -230,8 +243,9 @@ async def test_update_status_automation_mutates_configured_entity(
 
     assert len(runs) == 1
     assert runs[0].status == "success"
-    assert runs[0].result == "已更新 issue 状态：open->in_progress"
-    assert issue.status == "in_progress"
+    assert runs[0].result == "已更新 work_item 状态：needs_triage->in_progress"
+    await db_session.refresh(item)
+    assert item.status == "in_progress"
 
 
 @pytest.mark.asyncio

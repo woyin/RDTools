@@ -11,7 +11,6 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.approval import ApprovalRequest
-from app.models.issue import Issue
 from app.models.project import Project
 from app.models.release import Release
 from app.models.test_case import TestCase
@@ -38,11 +37,16 @@ async def _count_by(
     project_id: uuid.UUID,
     *,
     kind_required: bool = False,
+    bug_only: bool = False,
 ) -> dict[str, int]:
     stmt = select(field, func.count(model.id)).where(model.project_id == project_id)
     if kind_required:
         # JR-M08: requirement status rollups cover requirement-kind items only.
         stmt = stmt.where(model.requirement_kind.is_not(None))
+    if bug_only:
+        # JR-M06: defect rollups cover bug-type work items only
+        # (JR-M05 folded issues into work items).
+        stmt = stmt.where(model.type == "bug")
     result = await db.execute(stmt.group_by(field))
     return {str(key): int(value) for key, value in result.all()}
 
@@ -93,9 +97,25 @@ async def project_overview(
             ),
         },
         "issues": {
-            "by_status": await _count_by(db, Issue, Issue.status, project_id),
-            "by_priority": await _count_by(db, Issue, Issue.priority, project_id),
-            "by_type": await _count_by(db, Issue, Issue.issue_type, project_id),
+            # JR-M06: 缺陷 = type=bug 的工作事项（M05 已把 issues 并入
+            # work_items）；by_type 退化为单值 {"bug": N} 以保持响应形状。
+            "by_status": await _count_by(
+                db, WorkItem, WorkItem.status, project_id, bug_only=True
+            ),
+            "by_priority": await _count_by(
+                db, WorkItem, WorkItem.priority, project_id, bug_only=True
+            ),
+            "by_type": {
+                "bug": int(
+                    await db.scalar(
+                        select(func.count(WorkItem.id)).where(
+                            WorkItem.project_id == project_id,
+                            WorkItem.type == "bug",
+                        )
+                    )
+                    or 0
+                )
+            },
         },
         "testing": {
             "cases_by_status": await _count_by(db, TestCase, TestCase.status, project_id),
@@ -121,7 +141,7 @@ async def project_ai_insights(
     overview = await project_overview(project_id, db, current_user)
     prompt = (
         "请基于以下研发项目度量生成中文管理洞察，包含项目健康度、主要风险、"
-        "需求-测试覆盖情况、Issue 风险、发布门禁建议和下一步行动。"
+        "需求-测试覆盖情况、缺陷风险、发布门禁建议和下一步行动。"
         f"\n数据：{overview}"
     )
     insights = await ai_service.chat([{"role": "user", "content": prompt}])

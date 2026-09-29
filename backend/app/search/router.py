@@ -30,7 +30,7 @@ async def search_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Global full-text search across work items, requirements, wiki pages, issues, and comments."""
+    """Global full-text search across work items, requirements, wiki pages, defects (bug-type work items), and comments."""
     await ensure_project_permission(
         db, current_user, project_id,
         PermissionResource.analytics, PermissionAction.view,

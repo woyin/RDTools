@@ -19,9 +19,9 @@ class BaseCRUDService(Generic[ModelT, CreateSchemaT, UpdateSchemaT]):
 
     Usage::
 
-        service = BaseCRUDService(Issue, db)
-        issue = await service.get(issue_id)
-        new_issue = await service.create(data, reporter_id=user.id)
+        service = BaseCRUDService(WorkItem, db)
+        item = await service.get(item_id)
+        new_item = await service.create(data, reporter_id=user.id)
     """
 
     def __init__(self, model: type[ModelT], db: AsyncSession) -> None:
@@ -133,7 +133,7 @@ def crud_service(
 
     Usage::
 
-        service = crud_service(Issue, db)
+        service = crud_service(WorkItem, db)
         await service.list(project_id=pid)
     """
     return BaseCRUDService(model, db_session)
@@ -144,7 +144,7 @@ def not_found_error(entity_name: str = "资源") -> HTTPException:
 
     Usage::
 
-        raise not_found_error("Issue")
+        raise not_found_error("WorkItem")
     """
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,

@@ -110,11 +110,13 @@ async def test_requirement_create_and_list(db_session, app_client, seed_project)
 
 
 # ---------------------------------------------------------------------------
-# Issues
+# Issues (retired in JR-M06 — defects are bug-type work items; the full
+# 410-stub matrix lives in test_issues_api.py, so here we only pin that the
+# generic CRUD surface is gone rather than silently serving old semantics)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_issue_crud(db_session, app_client, seed_project):
+async def test_issue_crud_is_retired(db_session, app_client, seed_project):
     async with await _client(app_client) as c:
         pid = str(seed_project.id)
         r = await c.post("/api/v1/issues/", json={
@@ -124,16 +126,13 @@ async def test_issue_crud(db_session, app_client, seed_project):
             "priority": "high",
             "severity": "major",
         })
-        assert r.status_code == 201
-        iid = r.json()["id"]
-        assert r.json()["issue_key"]
+        assert r.status_code == 410
 
         r = await c.get(f"/api/v1/issues/?project_id={pid}")
-        assert r.status_code == 200
-        assert any(i["id"] == iid for i in r.json())
+        assert r.status_code == 410
 
-        r = await c.put(f"/api/v1/issues/{iid}", json={"status": "in_progress"})
-        assert r.status_code == 200
+        r = await c.put("/api/v1/issues/00000000-0000-0000-0000-000000000000", json={"status": "in_progress"})
+        assert r.status_code == 410
 
 
 # ---------------------------------------------------------------------------

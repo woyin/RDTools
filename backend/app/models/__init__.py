@@ -39,13 +39,6 @@ from app.models.delivery_check import (
     DeliveryCheckStatus as DeliveryCheckStatus,
 )
 from app.models.dashboard import Dashboard, DashboardWidget, WidgetType
-from app.models.issue import (
-    Issue,
-    IssuePriority,
-    IssueSeverity,
-    IssueStatus,
-    IssueType,
-)
 from app.models.integration import (
     Integration,
     IntegrationEvent,
@@ -240,11 +233,6 @@ __all__ = [
     "IntegrationEvent",
     "IntegrationEventType",
     "IntegrationType",
-    "Issue",
-    "IssuePriority",
-    "IssueSeverity",
-    "IssueStatus",
-    "IssueType",
     "Milestone",
     "MilestoneStatus",
     "MemberRole",

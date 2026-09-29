@@ -8,7 +8,6 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.issue import Issue
 from app.models.legacy_id_map import LegacyIdMap
 from app.models.project import Project
 from app.models.release import Release
@@ -19,13 +18,16 @@ from app.models.wiki import WikiPage, WikiSpace
 from app.models.work_item import WorkItem
 
 _DIRECT_PROJECT_MODELS = {
-    "issue": Issue,
     "release": Release,
     "sprint": Sprint,
     "test_case": TestCase,
     "test_run": TestRun,
     "work_item": WorkItem,
 }
+
+# Entity types merged into work items whose historical ids only resolve
+# through legacy_id_map (JR-M08: requirement, JR-M06: issue).
+_LEGACY_WORK_ITEM_ENTITIES = ("requirement", "issue")
 
 
 async def resolve_entity_project_id(
@@ -35,17 +37,17 @@ async def resolve_entity_project_id(
         exists = await db.scalar(select(Project.id).where(Project.id == entity_id))
         if exists:
             return entity_id
-    elif entity_type == "requirement":
-        # JR-M08: requirements merged into work items. A pre-merge entity id
-        # resolves to the merged item's project via legacy_id_map; the merged
-        # item's own id also resolves directly.
+    elif entity_type in _LEGACY_WORK_ITEM_ENTITIES:
+        # JR-M08 (requirement) / JR-M06 (issue): merged into work items. A
+        # pre-merge entity id resolves to the merged item's project via
+        # legacy_id_map; the merged item's own id also resolves directly.
         work_item_id = await db.scalar(
             select(WorkItem.id).where(WorkItem.id == entity_id)
         )
         if work_item_id is None:
             work_item_id = await db.scalar(
                 select(LegacyIdMap.work_item_id).where(
-                    LegacyIdMap.entity_type == "requirement",
+                    LegacyIdMap.entity_type == entity_type,
                     LegacyIdMap.legacy_id == entity_id,
                 )
             )

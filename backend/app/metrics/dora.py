@@ -10,7 +10,6 @@ from typing import Any
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.issue import Issue
 from app.models.release import Release, ReleaseStatus
 from app.models.work_item import WorkItem
 from app.metrics.percentile import stats_summary
@@ -128,15 +127,19 @@ class DORACalculator:
             return {"rate_pct": 0, "failed_count": 0, "total_releases": 0}
 
         # Batch: fetch candidate failure issues once, then match per release in memory.
+        # Batch: fetch candidate failure defects once, then match per release
+        # in memory. JR-M06: defects are work_items with type=bug — the JR-M05
+        # merge folded issue_type bug and incident into that type (incidents
+        # keep an "incident" label), so one type filter preserves parity.
         release_times = [r.released_at for r in releases if r.released_at]
         earliest = min(release_times)
         latest = max(release_times) + timedelta(days=7)
-        issue_stmt = select(Issue.created_at).where(
+        issue_stmt = select(WorkItem.created_at).where(
             and_(
-                Issue.project_id == project_id,
-                Issue.created_at >= earliest,
-                Issue.created_at <= latest,
-                Issue.issue_type.in_(["bug", "incident"]),
+                WorkItem.project_id == project_id,
+                WorkItem.created_at >= earliest,
+                WorkItem.created_at <= latest,
+                WorkItem.type == "bug",
             )
         )
         issue_times = [row[0] for row in (await self.db.execute(issue_stmt)).all()]
@@ -159,14 +162,20 @@ class DORACalculator:
     async def _time_to_restore(
         self, project_id: uuid.UUID, days: int
     ) -> dict[str, Any]:
-        """Median time to resolve critical/high issues."""
+        """Median time to resolve critical/high defects.
+
+        JR-M06: reads work items. Severity values are carried over verbatim
+        from issues (JR-M05), and resolved/closed issues map to done/closed
+        work items, so the filter keeps parity with the old Issue-based query
+        (including its literal severity values).
+        """
         cutoff = datetime.now(UTC) - timedelta(days=days)
-        stmt = select(Issue).where(
+        stmt = select(WorkItem).where(
             and_(
-                Issue.project_id == project_id,
-                Issue.severity.in_(["critical", "high"]),
-                Issue.created_at >= cutoff,
-                Issue.status.in_(["resolved", "closed"]),
+                WorkItem.project_id == project_id,
+                WorkItem.severity.in_(["critical", "high"]),
+                WorkItem.created_at >= cutoff,
+                WorkItem.status.in_(["done", "closed"]),
             )
         )
         result = await self.db.execute(stmt)
