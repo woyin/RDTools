@@ -98,3 +98,67 @@ test('navigator: build query, save shared filter, reopen, share URL, favorite, e
   expect(csv).toContain(bug.key);
   expect(csv).not.toContain(task.key);
 });
+
+test('navigator: bulk edit assigns owner and transitions status atomically (JR-U07)', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const token = await loginViaApi(request);
+  const api = await makeApi(request, token);
+  const suffix = Date.now().toString(36).toUpperCase();
+  const project = await api('POST', '/api/v1/projects', {
+    name: `E2E 批量编辑 ${suffix}`,
+    key: `EB${suffix}`,
+  });
+
+  const one = await api('POST', '/api/v1/work-items', {
+    title: `批量事项一 ${suffix}`, project_id: project.id, type: 'task',
+  });
+  const two = await api('POST', '/api/v1/work-items', {
+    title: `批量事项二 ${suffix}`, project_id: project.id, type: 'task',
+  });
+
+  // Bulk assign needs a member row: fresh projects don't auto-add the owner
+  // to project_members, so add the current user explicitly.
+  const me = await api('GET', '/api/v1/auth/me');
+  await api('POST', `/api/v1/teams/projects/${project.id}/members`, {
+    user_id: me.id,
+    role: 'member',
+  });
+
+  await page.goto('/');
+  await page.evaluate((t) => localStorage.setItem('token', t), token);
+  await page.goto('/work-items');
+  await page.evaluate((id) => localStorage.setItem('selectedProjectId', id), project.id);
+  await page.reload();
+  await expect(page.getByTestId('item-navigator')).toBeVisible();
+
+  await page.getByTestId('cond-field-0').selectOption('type');
+  await page.getByTestId('cond-value-0').fill('task');
+  await page.getByTestId('run-search').click();
+  await expect(page.getByTestId(`result-row-${one.key}`)).toBeVisible();
+  await expect(page.getByTestId(`result-row-${two.key}`)).toBeVisible();
+
+  // Select both rows; the bulk bar appears with a count.
+  await page.getByTestId(`row-select-${one.key}`).check();
+  await page.getByTestId(`row-select-${two.key}`).check();
+  await expect(page.getByTestId('bulk-count')).toHaveText('已选 2 项');
+
+  // Bulk transition to in_progress and bulk assign to the project member (me).
+  await page.getByTestId('bulk-status-select').selectOption('in_progress');
+  const ownerOption = page
+    .getByTestId('bulk-assignee-select')
+    .locator('option')
+    .nth(1);
+  const ownerValue = await ownerOption.getAttribute('value');
+  expect(ownerValue).toBe(me.id);
+  await page.getByTestId('bulk-assignee-select').selectOption(ownerValue ?? '');
+  await page.getByTestId('bulk-apply').click();
+
+  await expect(page.getByTestId('navigator-notice')).toContainText('已批量更新 2 个事项');
+
+  const gotOne = await api('GET', `/api/v1/work-items/${one.id}`);
+  const gotTwo = await api('GET', `/api/v1/work-items/${two.id}`);
+  expect(gotOne.status).toBe('in_progress');
+  expect(gotOne.owner_id).toBe(ownerValue);
+  expect(gotTwo.status).toBe('in_progress');
+  expect(gotTwo.owner_id).toBe(ownerValue);
+});

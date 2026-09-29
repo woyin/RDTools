@@ -120,6 +120,7 @@ Common status codes:
 | GET | `/work-items/{work_item_id}/transitions` | Yes | List status targets the current user can reach, with categories (JR-W01) |
 | POST | `/work-items/bulk` | Yes | Bulk create, update, or delete work items |
 | PUT | `/work-items/bulk/status` | Yes | Bulk update status for multiple work items |
+| POST | `/work-items/bulk/edit` | Yes | Atomic bulk edit (status, owner, priority, labels, sprint, component); any failure rejects the whole batch with per-item reasons (JR-U07) |
 | GET | `/work-items/{work_item_id}/children` | Yes | Get direct child work items |
 | GET | `/work-items/{work_item_id}/tree` | Yes | Get full subtree rooted at a work item (BFS) |
 | GET | `/work-items/{work_item_id}/links` | Yes | List links touching a work item in both directions, with endpoint briefs (JR-U01) |

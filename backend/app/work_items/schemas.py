@@ -303,6 +303,33 @@ class BulkStatusUpdateRequest(BaseModel):
     expected_revisions: dict[uuid.UUID, Annotated[int, Field(ge=1)]] | None = None
 
 
+class BulkEditRequest(BaseModel):
+    """JR-U07: atomic bulk edit driven from search results.
+
+    Either every item is edited or nothing changes. ``status`` reuses the
+    governed batch transition path; the remaining fields are applied after a
+    full per-item preflight. ``fix_version`` is intentionally absent — the
+    model has no such column (see execution log JR-U07).
+    """
+
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+    expected_revisions: dict[uuid.UUID, Annotated[int, Field(ge=1)]] | None = None
+    status: WorkItemStatus | None = None
+    owner_id: uuid.UUID | None = None
+    priority: WorkItemPriority | None = None
+    labels_add: list[str] | None = None
+    labels_remove: list[str] | None = None
+    sprint_id: uuid.UUID | None = None
+    component_id: uuid.UUID | None = None
+
+    @field_validator("labels_add", "labels_remove")
+    @classmethod
+    def _strip_labels(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return [name for name in (token.strip() for token in value) if name]
+
+
 class BulkOperationResponse(BaseModel):
     created: list[WorkItemResponse] = []
     updated: list[WorkItemResponse] = []

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { searchApi, filtersApi } = vi.hoisted(() => ({
+const { searchApi, filtersApi, workItemsApi, teamsApi } = vi.hoisted(() => ({
   searchApi: {
     rqlSearch: vi.fn(),
     rqlSuggest: vi.fn(),
@@ -16,9 +16,15 @@ const { searchApi, filtersApi } = vi.hoisted(() => ({
     list: vi.fn(),
     update: vi.fn(),
   },
+  workItemsApi: {
+    bulkEdit: vi.fn(),
+  },
+  teamsApi: {
+    listMembers: vi.fn(),
+  },
 }));
 
-vi.mock('../../../api/client', () => ({ searchApi, filtersApi }));
+vi.mock('../../../api/client', () => ({ searchApi, filtersApi, workItemsApi, teamsApi }));
 
 import ItemNavigator from '../../../features/work-item-navigator/ItemNavigator';
 
@@ -55,6 +61,9 @@ describe('ItemNavigator', () => {
     vi.clearAllMocks();
     localStorage.clear();
     filtersApi.list.mockResolvedValue({ data: [] });
+    teamsApi.listMembers.mockResolvedValue({
+      data: [{ user_id: 'user-9', username: 'alice', full_name: '张三' }],
+    });
   });
 
   it('JR-U06: builds RQL from basic conditions and paginates results', async () => {
@@ -188,5 +197,65 @@ describe('ItemNavigator', () => {
         }),
       ),
     );
+  });
+
+  it('JR-U07: bulk bar applies a status + assignee edit to the selected rows', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([row, { ...row, id: 'wi-2', key: 'POOL-2' }]));
+    workItemsApi.bulkEdit.mockResolvedValue({ data: [] });
+    localStorage.setItem('selectedProjectId', 'proj-1');
+
+    renderNavigator();
+
+    await user.click(screen.getByTestId('mode-advanced'));
+    await user.type(screen.getByTestId('rql-input'), "type = 'bug'");
+    await user.click(screen.getByTestId('run-search-advanced'));
+    await screen.findByTestId('results-table');
+
+    await user.click(screen.getByTestId('row-select-POOL-1'));
+    await user.click(screen.getByTestId('row-select-POOL-2'));
+    expect(screen.getByTestId('bulk-count')).toHaveTextContent('已选 2 项');
+
+    await user.selectOptions(screen.getByTestId('bulk-status-select'), 'in_progress');
+    await user.selectOptions(screen.getByTestId('bulk-assignee-select'), 'user-9');
+    await user.click(screen.getByTestId('bulk-apply'));
+
+    await waitFor(() =>
+      expect(workItemsApi.bulkEdit).toHaveBeenCalledWith({
+        ids: ['wi-1', 'wi-2'],
+        status: 'in_progress',
+        owner_id: 'user-9',
+      }),
+    );
+    expect(await screen.findByTestId('navigator-notice')).toHaveTextContent('已批量更新 2 个事项');
+  });
+
+  it('JR-U07: a rejected bulk edit keeps the selection and explains the first reason', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([row]));
+    workItemsApi.bulkEdit.mockRejectedValue({
+      response: {
+        data: {
+          detail: {
+            errors: [{ id: 'wi-1', code: 'invalid_transition', reason: '该事项已在进行中的迭代中' }],
+          },
+        },
+      },
+    });
+
+    renderNavigator();
+
+    await user.click(screen.getByTestId('mode-advanced'));
+    await user.type(screen.getByTestId('rql-input'), "type = 'bug'");
+    await user.click(screen.getByTestId('run-search-advanced'));
+    await screen.findByTestId('results-table');
+
+    await user.click(screen.getByTestId('row-select-POOL-1'));
+    await user.selectOptions(screen.getByTestId('bulk-status-select'), 'done');
+    await user.click(screen.getByTestId('bulk-apply'));
+
+    expect(
+      await screen.findByTestId('navigator-notice'),
+    ).toHaveTextContent('批量编辑被拒绝：该事项已在进行中的迭代中（未做任何修改）');
   });
 });

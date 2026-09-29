@@ -8,7 +8,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const { workItemsApi, reposApi, intakeDraftsApi } = vi.hoisted(() => ({
+const { workItemsApi, reposApi, intakeDraftsApi, filtersApi, searchApi, teamsApi } = vi.hoisted(() => ({
   workItemsApi: {
     list: vi.fn(),
     intake: vi.fn(),
@@ -17,6 +17,9 @@ const { workItemsApi, reposApi, intakeDraftsApi } = vi.hoisted(() => ({
     update: vi.fn(),
   },
   reposApi: { list: vi.fn() },
+  filtersApi: { list: vi.fn(), save: vi.fn(), update: vi.fn(), search: vi.fn() },
+  searchApi: { rqlSearch: vi.fn(), rqlSuggest: vi.fn(), rqlExport: vi.fn() },
+  teamsApi: { listMembers: vi.fn().mockResolvedValue({ data: [] }) },
   intakeDraftsApi: {
     create: vi.fn(),
     list: vi.fn(),
@@ -26,7 +29,14 @@ const { workItemsApi, reposApi, intakeDraftsApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../api/client', () => ({ workItemsApi, reposApi, intakeDraftsApi }));
+vi.mock('../../api/client', () => ({
+  workItemsApi,
+  reposApi,
+  intakeDraftsApi,
+  filtersApi,
+  searchApi,
+  teamsApi,
+}));
 import WorkItems from '../../pages/WorkItems';
 
 const ITEMS = [

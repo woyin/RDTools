@@ -317,6 +317,7 @@ export const workItemsApi = {
     `/work-items/${id}/status`,
     { status, expected_revision: expectedRevision },
   ),
+  bulkEdit: (data: Data) => api.post('/work-items/bulk/edit', data),
 };
 
 export const insightsApi = {

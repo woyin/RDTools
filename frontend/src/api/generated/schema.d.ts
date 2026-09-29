@@ -5903,6 +5903,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/bulk/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Edit
+         * @description JR-U07: atomic bulk edit — all items change or none do.
+         */
+        post: operations["bulk_edit_api_v1_work_items_bulk_edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/bulk/status": {
         parameters: {
             query?: never;
@@ -7528,6 +7548,35 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /**
+         * BulkEditRequest
+         * @description JR-U07: atomic bulk edit driven from search results.
+         *
+         *     Either every item is edited or nothing changes. ``status`` reuses the
+         *     governed batch transition path; the remaining fields are applied after a
+         *     full per-item preflight. ``fix_version`` is intentionally absent — the
+         *     model has no such column (see execution log JR-U07).
+         */
+        BulkEditRequest: {
+            /** Component Id */
+            component_id?: string | null;
+            /** Expected Revisions */
+            expected_revisions?: {
+                [key: string]: number;
+            } | null;
+            /** Ids */
+            ids: string[];
+            /** Labels Add */
+            labels_add?: string[] | null;
+            /** Labels Remove */
+            labels_remove?: string[] | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            priority?: components["schemas"]["WorkItemPriority"] | null;
+            /** Sprint Id */
+            sprint_id?: string | null;
+            status?: components["schemas"]["WorkItemStatus"] | null;
         };
         /** BulkOperationRequest */
         BulkOperationRequest: {
@@ -27917,6 +27966,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BulkOperationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_edit_api_v1_work_items_bulk_edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemResponse"][];
                 };
             };
             /** @description Validation Error */

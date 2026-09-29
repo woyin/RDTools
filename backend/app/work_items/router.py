@@ -34,6 +34,7 @@ from app.ai.drafts.schemas import (
 from app.work_items.schemas import (
     IntakeDraftAdoptRequest,
     IntakeDraftCreate,
+    BulkEditRequest,
     BulkOperationRequest,
     BulkOperationResponse,
     BulkStatusUpdateRequest,
@@ -91,6 +92,7 @@ from app.work_items.status import (
     change_work_items_status,
 )
 from app.work_items.queries import attach_sprint_info, tree_work_items_query
+from app.work_items.operations import BulkEditRejected, bulk_edit_work_items
 
 router = APIRouter(prefix="/work-items", tags=["统一事项池"])
 
@@ -990,6 +992,36 @@ async def bulk_status_update(
             ),
         )
     except BatchStatusTransitionRejected as exc:
+        error_details = [
+            {
+                "id": str(failure.work_item_id),
+                "code": failure.code,
+                "reason": failure.reason,
+            }
+            for failure in exc.failures
+        ]
+        response_status = (
+            status.HTTP_409_CONFLICT
+            if exc.has_revision_conflict
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(
+            status_code=response_status,
+            detail={"errors": error_details},
+        ) from exc
+
+
+@router.post("/bulk/edit", response_model=list[WorkItemResponse])
+async def bulk_edit(
+    data: BulkEditRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U07: atomic bulk edit — all items change or none do."""
+
+    try:
+        return await _with_sprint(db, await bulk_edit_work_items(db, current_user, data))
+    except BulkEditRejected as exc:
         error_details = [
             {
                 "id": str(failure.work_item_id),

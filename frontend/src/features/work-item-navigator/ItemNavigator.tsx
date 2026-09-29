@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { filtersApi, searchApi } from '../../api/client';
+import { filtersApi, searchApi, teamsApi, workItemsApi } from '../../api/client';
 
 interface RqlItem {
   id: string;
@@ -85,6 +85,12 @@ const TYPE_LABELS: Record<string, string> = {
 const PRIORITY_LABELS: Record<string, string> = {
   critical: '紧急', high: '高', medium: '中', low: '低',
 };
+const STATUS_LABELS: Record<string, string> = {
+  needs_triage: '待分诊', needs_review: '待评审', ready_for_planning: '待规划',
+  in_progress: '进行中', needs_validation: '待验收', done: '完成', closed: '已关闭',
+};
+const ALL_STATUSES = Object.keys(STATUS_LABELS);
+interface MemberT { user_id: string; username?: string; full_name?: string | null }
 const COLUMN_STORAGE_KEY = 'navigator-columns';
 
 function quoteValue(value: string): string {
@@ -197,6 +203,11 @@ export default function ItemNavigator({
   const [saveName, setSaveName] = useState('');
   const [saveShared, setSaveShared] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkAssignee, setBulkAssignee] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [members, setMembers] = useState<MemberT[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const projectId = localStorage.getItem('selectedProjectId') || '';
@@ -231,6 +242,7 @@ export default function ItemNavigator({
       setLoading(true);
       setError(null);
       setNotice(null);
+      setSelectedIds(new Set());
       try {
         const res = await searchApi.rqlSearch({ rql: query, page: targetPage, page_size: pageSize });
         setResults(res.data as { total: number; items: RqlItem[] });
@@ -264,7 +276,13 @@ export default function ItemNavigator({
 
   useEffect(() => {
     void loadFilters();
-  }, [loadFilters]);
+    if (projectId) {
+      teamsApi
+        .listMembers(projectId)
+        .then((res) => setMembers((res.data as MemberT[]) ?? []))
+        .catch(() => setMembers([]));
+    }
+  }, [loadFilters, projectId]);
 
   // Initial execution for shared ?q= URLs (or a legacy ?type= filter translated
   // into RQL by the host page).
@@ -401,6 +419,68 @@ export default function ItemNavigator({
 
   const totalPages = results ? Math.max(1, Math.ceil(results.total / pageSize)) : 1;
   const visibleColumns = ALL_COLUMNS.filter((c) => c.always || columns.includes(c.value));
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allVisibleSelected =
+    results != null && results.items.length > 0 && results.items.every((i) => selectedIds.has(i.id));
+
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) => {
+      if (results == null) return prev;
+      if (results.items.every((i) => prev.has(i.id))) {
+        const next = new Set(prev);
+        for (const item of results.items) next.delete(item.id);
+        return next;
+      }
+      const next = new Set(prev);
+      for (const item of results.items) next.add(item.id);
+      return next;
+    });
+  };
+
+  const applyBulkEdit = async () => {
+    if (selectedIds.size === 0 || bulkBusy) return;
+    const payload: Record<string, unknown> = { ids: [...selectedIds] };
+    if (bulkStatus) payload.status = bulkStatus;
+    if (bulkAssignee) payload.owner_id = bulkAssignee;
+    if (!bulkStatus && !bulkAssignee) {
+      setNotice('请选择要批量应用的字段（状态或负责人）');
+      return;
+    }
+    setBulkBusy(true);
+    setNotice(null);
+    try {
+      await workItemsApi.bulkEdit(payload);
+      setSelectedIds(new Set());
+      setBulkStatus('');
+      setBulkAssignee('');
+      const query = (effectiveRql.trim() || rqlText.trim());
+      if (query) await execute(query, page);
+      setNotice(`已批量更新 ${selectedIds.size} 个事项`);
+    } catch (err) {
+      const detail = (
+        err as { response?: { data?: { detail?: { errors?: Array<{ reason?: string }>; message?: string } | string } } }
+      ).response?.data?.detail;
+      if (typeof detail === 'object' && detail !== null) {
+        const reason = detail.errors?.[0]?.reason;
+        setNotice(reason ? `批量编辑被拒绝：${reason}（未做任何修改）` : detail.message ?? '批量编辑失败，未做任何修改');
+      } else if (typeof detail === 'string') {
+        setNotice(`批量编辑被拒绝：${detail}`);
+      } else {
+        setNotice('批量编辑失败，请重试');
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-3" data-testid="item-navigator">
@@ -650,12 +730,69 @@ export default function ItemNavigator({
         </button>
       </div>
 
+      {/* Bulk edit bar (JR-U07) */}
+      {selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 p-2" data-testid="bulk-bar">
+          <span className="text-xs font-medium text-indigo-900" data-testid="bulk-count">已选 {selectedIds.size} 项</span>
+          <select
+            value={bulkStatus}
+            data-testid="bulk-status-select"
+            onChange={(e) => setBulkStatus(e.target.value)}
+            className="rounded border border-gray-200 px-2 py-1 text-sm"
+          >
+            <option value="">状态：不修改</option>
+            {ALL_STATUSES.map((s) => (
+              <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>
+            ))}
+          </select>
+          <select
+            value={bulkAssignee}
+            data-testid="bulk-assignee-select"
+            onChange={(e) => setBulkAssignee(e.target.value)}
+            className="rounded border border-gray-200 px-2 py-1 text-sm"
+          >
+            <option value="">负责人：不修改</option>
+            {members.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.full_name || m.username || m.user_id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            data-testid="bulk-apply"
+            disabled={bulkBusy}
+            onClick={() => void applyBulkEdit()}
+            className="rounded bg-indigo-600 px-3 py-1 text-sm text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            批量应用
+          </button>
+          <button
+            type="button"
+            data-testid="bulk-clear"
+            onClick={() => setSelectedIds(new Set())}
+            className="rounded border border-gray-300 px-3 py-1 text-sm text-gray-600"
+          >
+            取消选择
+          </button>
+        </div>
+      )}
+
       {/* Results table */}
       {results && (
         <div className="overflow-hidden rounded-lg border border-gray-200" data-testid="results-table">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs text-gray-500">
               <tr>
+                <th className="w-8 px-2 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label="全选本页"
+                    data-testid="select-all"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                  />
+                </th>
                 {visibleColumns.map((c) => (
                   <th key={c.value} className="px-3 py-2">
                     {SORTABLE_FIELDS.some((f) => f.value === c.value) || c.value === 'updated_at' || c.value === 'created_at' ? (
@@ -683,6 +820,15 @@ export default function ItemNavigator({
                   onClick={() => onSelect(item as unknown as Parameters<typeof onSelect>[0])}
                   className="cursor-pointer border-t border-gray-100 hover:bg-indigo-50"
                 >
+                  <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`选择 ${item.key}`}
+                      data-testid={`row-select-${item.key}`}
+                      checked={selectedIds.has(item.id)}
+                      onChange={() => toggleSelected(item.id)}
+                    />
+                  </td>
                   {visibleColumns.map((c) => (
                     <td key={c.value} className="px-3 py-2">
                       {c.value === 'type' ? (TYPE_LABELS[item.type] ?? item.type)
@@ -695,7 +841,7 @@ export default function ItemNavigator({
                 </tr>
               ))}
               {results.items.length === 0 && (
-                <tr><td className="px-3 py-6 text-center text-gray-400" colSpan={visibleColumns.length}>没有匹配的事项</td></tr>
+                <tr><td className="px-3 py-6 text-center text-gray-400" colSpan={visibleColumns.length + 1}>没有匹配的事项</td></tr>
               )}
             </tbody>
           </table>
