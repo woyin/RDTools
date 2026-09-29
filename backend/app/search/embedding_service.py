@@ -1,10 +1,22 @@
-"""Embedding generation for semantic/hybrid search ranking."""
+"""Embedding generation for semantic/hybrid search ranking.
+
+JR-A03: embeddings are operator-configured via ``ai.embedding``. With an
+empty ``model`` (the default) no embedding network request is ever made and
+retrieval falls back to keyword ranking. A configured-but-failing model trips
+a process-wide circuit breaker for ``circuit_breaker_minutes`` (default 10):
+during the open window no upstream requests are sent and a single warning is
+logged per incident.
+"""
 
 from __future__ import annotations
 
+import logging
 import time
 
 from app.ai.service import get_ai_service
+from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 class EmbeddingService:
@@ -12,17 +24,52 @@ class EmbeddingService:
 
     Embeddings are cached in-process for ``_CACHE_TTL`` seconds (bounded by
     ``_CACHE_MAX`` entries) because search re-ranks overlapping candidate sets
-    on every query. When the provider has no embedding support the calls raise
-    ``NotImplementedError``; callers treat that as "semantic score 0" and fall
-    back to keyword ranking.
+    on every query. When embeddings are disabled (no configured model), the
+    provider has no embedding support, or the circuit breaker is open the
+    calls raise ``NotImplementedError``; callers treat that as "semantic
+    score 0" and fall back to keyword ranking.
     """
 
     _cache: dict[str, tuple[float, list[float]]] = {}
     _CACHE_TTL = 300
     _CACHE_MAX = 500
 
+    # Circuit breaker state (JR-A03). Class-level: services are instantiated
+    # per request, the breaker must survive across them.
+    _circuit_open_until: float = 0.0
+
     def __init__(self) -> None:
         self._service = get_ai_service()
+
+    @classmethod
+    def reset_circuit_breaker(cls) -> None:
+        """Test helper: close the breaker and clear the one-shot warning."""
+        cls._circuit_open_until = 0.0
+
+    @classmethod
+    def circuit_is_open(cls) -> bool:
+        return time.time() < cls._circuit_open_until
+
+    def _ensure_usable(self) -> str:
+        """Return the configured embedding model or raise NotImplementedError.
+
+        Raises when embeddings are disabled, unconfigured, or the circuit
+        breaker is open — always without touching the network.
+        """
+        cfg = get_settings().ai.embedding
+        if not cfg.enabled or not cfg.model.strip() or self.circuit_is_open():
+            raise NotImplementedError
+        return cfg.model.strip()
+
+    @classmethod
+    def _trip_circuit(cls) -> None:
+        cfg = get_settings().ai.embedding
+        cls._circuit_open_until = time.time() + cfg.circuit_breaker_minutes * 60
+        logger.warning(
+            "Embedding 调用失败，熔断 %s 分钟内不再请求上游（ai.embedding.model=%s）",
+            cfg.circuit_breaker_minutes,
+            cfg.model,
+        )
 
     def _get_cached(self, text: str) -> list[float] | None:
         now = time.time()
@@ -40,10 +87,19 @@ class EmbeddingService:
         self._cache[text] = (time.time(), embedding)
 
     async def generate_embedding(self, text: str) -> list[float]:
+        model = self._ensure_usable()
         cached = self._get_cached(text)
         if cached is not None:
             return cached
-        emb = await self._service.provider.embedding(text)
+        try:
+            emb = await self._service.provider.embedding(text, model=model)
+        except NotImplementedError:
+            raise
+        except Exception:
+            # One upstream failure opens the breaker: the remaining window
+            # serves keyword-only results without any network requests.
+            self._trip_circuit()
+            raise NotImplementedError
         self._set_cached(text, emb)
         return emb
 

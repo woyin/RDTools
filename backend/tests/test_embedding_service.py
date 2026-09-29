@@ -4,7 +4,20 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.core.config import get_settings
 from app.search.embedding_service import EmbeddingService
+
+
+@pytest.fixture(autouse=True)
+def _embedding_env(monkeypatch):
+    """JR-A03: embeddings require an operator-configured model; tests that
+    exercise the happy path set one, and the circuit breaker starts closed."""
+    monkeypatch.setattr(get_settings().ai.embedding, "model", "emb-test")
+    EmbeddingService.reset_circuit_breaker()
+    EmbeddingService._cache.clear()
+    yield
+    EmbeddingService.reset_circuit_breaker()
+    EmbeddingService._cache.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -15,7 +28,11 @@ def _clean_cache():
 
 
 def _patch_ai_service(monkeypatch, embedding):
-    fake_service = SimpleNamespace(provider=SimpleNamespace(embedding=embedding))
+    # The service passes model=<ai.embedding.model>; adapt single-arg fakes.
+    async def adapted(text, **kwargs):
+        return await embedding(text)
+
+    fake_service = SimpleNamespace(provider=SimpleNamespace(embedding=adapted))
     monkeypatch.setattr(
         "app.search.embedding_service.get_ai_service", lambda: fake_service
     )

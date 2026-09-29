@@ -59,6 +59,7 @@ async def test_status_reports_unconfigured_without_any_secret(client, monkeypatc
     monkeypatch.setattr(settings.ai, "stub_responses", False)
     monkeypatch.setattr(settings.ai.providers.openai, "api_key", secret)
     monkeypatch.setattr(settings.ai.providers.openai, "model", "gpt-test")
+    monkeypatch.setattr(settings.ai.embedding, "model", "text-embedding-3-small")
 
     res = await client.get("/api/v1/ai/status")
     assert res.status_code == 200
@@ -69,6 +70,7 @@ async def test_status_reports_unconfigured_without_any_secret(client, monkeypatc
     assert "api_host" in body
     assert body["embedding"]["available"] is True
     assert body["embedding"]["mode"] == "semantic"
+    assert body["embedding"]["model"] == "text-embedding-3-small"
     assert body["stub_responses"] is False
     # The serialized response must not contain the key value or a key field.
     assert secret not in json.dumps(body)

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.ai.providers.openai_provider import OpenAIProvider
 from app.ai.service import AIService
 from app.ai.usage import AIUsageContext
-from app.core.config import OpenAIProviderConfig
+from app.core.config import OpenAIProviderConfig, get_settings
 from app.core.database import Base
 from app.models.agent_run import AgentRun
 from app.models.ai_usage import AIUsageRecord
@@ -62,6 +62,12 @@ def _response():
             prompt_tokens_details=SimpleNamespace(cached_tokens=0),
         ),
     )
+
+
+@pytest.fixture(autouse=True)
+def _embedding_model_configured(monkeypatch):
+    """JR-A03: provider embedding requires an operator-configured model."""
+    monkeypatch.setattr(get_settings().ai.embedding, "model", "emb-test")
 
 
 async def _ledger_database(tmp_path, monkeypatch):

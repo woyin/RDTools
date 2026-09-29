@@ -6,12 +6,14 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
+from app.core.config import get_settings
 from app.models.comment import Comment
 from app.models.issue import Issue
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.wiki import WikiPage, WikiSpace
 from app.models.work_item import WorkItem
+from app.search.embedding_service import EmbeddingService
 from app.search.service import (
     _get_dialect_name,
     _ilike_search,
@@ -163,7 +165,7 @@ async def test_postgres_fts_empty_words(db_session, seeded_project):
 
 @pytest.mark.asyncio
 async def test_global_search_keyword_sqlite(db_session, seeded_project):
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id
     )
     assert total >= 5
@@ -213,7 +215,7 @@ async def test_global_search_comments_are_limited_to_the_requested_project(
     db_session.add_all([allowed_comment, allowed_project_comment, hidden_comment])
     await db_session.flush()
 
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session,
         "shared retrieval phrase",
         entity_types={"comment"},
@@ -242,7 +244,7 @@ async def test_search_result_pins_the_current_work_item_revision(
     db_session.add(item)
     await db_session.flush()
 
-    first, _ = await global_search(
+    first, _, _mode = await global_search(
         db_session,
         "versioned retrieval target",
         entity_types={"work_item"},
@@ -254,7 +256,7 @@ async def test_search_result_pins_the_current_work_item_revision(
     item.revision = 5
     item.description = "updated source text"
     await db_session.flush()
-    second, _ = await global_search(
+    second, _, _mode2 = await global_search(
         db_session,
         "versioned retrieval target",
         entity_types={"work_item"},
@@ -272,7 +274,7 @@ async def test_global_search_dispatches_postgres_backend(
         return "postgresql"
 
     monkeypatch.setattr("app.search.service._get_dialect_name", pg_dialect)
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id
     )
     assert total >= 5
@@ -286,7 +288,7 @@ async def test_global_search_unknown_dialect_uses_ilike(
         return "mysql"
 
     monkeypatch.setattr("app.search.service._get_dialect_name", other_dialect)
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id
     )
     assert total >= 5
@@ -304,7 +306,7 @@ async def test_global_search_semantic_without_embeddings(
     monkeypatch.setattr(
         "app.search.embedding_service.EmbeddingService.rank_by_similarity", zero_rank
     )
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id, search_type="semantic"
     )
     assert total >= 5
@@ -320,7 +322,7 @@ async def test_global_search_semantic_fallback_on_not_implemented(
     monkeypatch.setattr(
         "app.search.embedding_service.EmbeddingService.rank_by_similarity", boom
     )
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id, search_type="semantic"
     )
     assert total >= 5
@@ -337,7 +339,7 @@ async def test_global_search_hybrid_without_embeddings(
         "app.search.embedding_service.EmbeddingService.generate_embedding",
         no_embedding,
     )
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
     )
     assert total >= 5
@@ -354,11 +356,12 @@ async def test_global_search_hybrid_with_embeddings(
         "app.search.embedding_service.EmbeddingService.generate_embedding",
         fake_embedding,
     )
-    results, total = await global_search(
+    results, total, mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
     )
     assert total >= 5
     assert all(item.score >= 0 for item in results)
+    assert mode == "hybrid"
 
 
 @pytest.mark.asyncio
@@ -374,10 +377,92 @@ async def test_global_search_hybrid_partial_embedding_failure(
         "app.search.embedding_service.EmbeddingService.generate_embedding",
         partial_embedding,
     )
-    results, total = await global_search(
+    results, total, _mode = await global_search(
         db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
     )
     assert total >= 5
+
+
+@pytest.mark.asyncio
+async def test_global_search_keyword_mode_reports_keyword(
+    db_session, seeded_project
+):
+    results, total, mode = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="keyword"
+    )
+    assert total >= 5
+    assert mode == "keyword"
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_embedding_never_sends_a_request_and_reports_keyword(
+    db_session, seeded_project, monkeypatch
+):
+    """JR-A03 acceptance 1: default config (no embedding model) → keyword
+    retrieval_mode and zero embedding network requests."""
+    settings = get_settings()
+    monkeypatch.setattr(settings.ai.embedding, "model", "")
+
+    class ForbiddenProvider:
+        calls = 0
+
+        async def embedding(self, text, **kwargs):
+            ForbiddenProvider.calls += 1
+            raise AssertionError("embedding request must not be sent")
+
+    class ForbiddenService:
+        provider = ForbiddenProvider()
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.get_ai_service", lambda: ForbiddenService()
+    )
+
+    results, total, mode = await global_search(
+        db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
+    )
+    assert total >= 5
+    assert mode == "keyword"
+    assert ForbiddenProvider.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_failing_embedding_model_trips_circuit_breaker_after_one_request(
+    db_session, seeded_project, monkeypatch
+):
+    """JR-A03 acceptance 2: a 404-ing embedding model configured → 20
+    consecutive searches trigger at most 1 upstream request."""
+    settings = get_settings()
+    monkeypatch.setattr(settings.ai.embedding, "model", "emb-404")
+    monkeypatch.setattr(settings.ai.embedding, "circuit_breaker_minutes", 10)
+
+    class FailingProvider:
+        calls = 0
+
+        async def embedding(self, text, **kwargs):
+            FailingProvider.calls += 1
+            raise RuntimeError("404 model not found")
+
+    class FailingService:
+        provider = FailingProvider()
+
+    monkeypatch.setattr(
+        "app.search.embedding_service.get_ai_service", lambda: FailingService()
+    )
+
+    EmbeddingService.reset_circuit_breaker()
+    EmbeddingService._cache.clear()
+    try:
+        modes = []
+        for _ in range(20):
+            _, _, mode = await global_search(
+                db_session, KEYWORD, project_id=seeded_project.id, search_type="hybrid"
+            )
+            modes.append(mode)
+        assert FailingProvider.calls <= 1
+        assert all(m == "keyword" for m in modes)
+    finally:
+        EmbeddingService.reset_circuit_breaker()
+        EmbeddingService._cache.clear()
 
 
 # ---------------------------------------------------------------------------

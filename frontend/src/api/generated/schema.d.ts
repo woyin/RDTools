@@ -11657,6 +11657,11 @@ export interface components {
             query: string;
             /** Results */
             results: components["schemas"]["SearchResultItem"][];
+            /**
+             * Retrieval Mode
+             * @default keyword
+             */
+            retrieval_mode: string;
             /** Total */
             total: number;
         };

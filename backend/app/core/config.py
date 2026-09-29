@@ -108,9 +108,24 @@ class ExecutionConfig(BaseModel):
     webhook_processing_enabled: bool = True
 
 
+class EmbeddingConfig(BaseModel):
+    """Semantic embedding configuration (JR-A03).
+
+    Empty ``model`` means embeddings are disabled: no embedding network
+    request is ever made and retrieval falls back to keyword ranking. A
+    configured-but-failing model trips a circuit breaker for
+    ``circuit_breaker_minutes`` during which no upstream requests are sent.
+    """
+
+    enabled: bool = True
+    model: str = ""
+    circuit_breaker_minutes: int = 10
+
+
 class AIConfig(BaseModel):
     default_provider: str = "openai"
     providers: AIProvidersConfig = AIProvidersConfig()
+    embedding: EmbeddingConfig = EmbeddingConfig()
     # TEST-ONLY (O01): answer AI calls with fixed responses for browser E2E.
     # Must never be enabled outside an isolated test stack; the production
     # safety validator rejects it.

@@ -36,9 +36,9 @@ async def search_endpoint(
         PermissionResource.analytics, PermissionAction.view,
     )
     types = set(entity_types.split(",")) if entity_types else None
-    results, total = await global_search(db, q, types, project_id, limit, search_type)
+    results, total, retrieval_mode = await global_search(db, q, types, project_id, limit, search_type)
     paginated = results[offset:offset + limit]
-    return SearchResponse(query=q, total=total, results=paginated)
+    return SearchResponse(query=q, total=total, results=paginated, retrieval_mode=retrieval_mode)
 
 
 @router.get("/quick")

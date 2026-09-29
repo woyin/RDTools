@@ -285,7 +285,7 @@ async def run_benchmark(dataset: dict[str, Any]) -> dict[str, Any]:
                 try:
                     for case in dataset["cases"]:
                         start = time.perf_counter()
-                        results, _total = await search_service.global_search(
+                        results, _total, _retrieval_mode = await search_service.global_search(
                             db,
                             case["query"],
                             entity_types=set(case["entity_types"]),

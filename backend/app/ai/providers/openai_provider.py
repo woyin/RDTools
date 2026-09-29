@@ -238,7 +238,12 @@ class OpenAIProvider(AIProvider):
     async def embedding(self, text: str, **kwargs) -> list[float]:
         t0 = time.perf_counter()
         call_id = uuid4().hex
-        model = kwargs.get("model", "text-embedding-3-small")
+        # JR-A03: the embedding model is operator-configured
+        # (ai.embedding.model); the service layer never calls this without a
+        # model, so an empty value here is a programming error.
+        model = kwargs.get("model") or get_settings().ai.embedding.model
+        if not model:
+            raise ValueError("ai.embedding.model is not configured")
         response = None
         success = False
         failed = False

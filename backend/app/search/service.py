@@ -358,11 +358,13 @@ async def _semantic_search(
     entity_types: set[str],
     project_id: uuid.UUID | None,
     limit: int,
-) -> list[SearchResultItem]:
+) -> tuple[list[SearchResultItem], str]:
     """Keyword-candidate search re-ranked by embedding similarity.
 
-    Falls back to (score, recency) ordering when no embedding provider is
-    configured (``NotImplementedError``).
+    Falls back to (score, recency) ordering when embeddings are not usable
+    (disabled/unconfigured/circuit open → ``NotImplementedError``).
+    Returns ``(results, retrieval_mode)`` where retrieval_mode is
+    ``hybrid`` when embedding ranking was applied, ``keyword`` otherwise.
     """
     candidates = await _ilike_search(db, query, entity_types, project_id, limit=limit * 3)
     candidate_dicts = _candidate_dicts(candidates)
@@ -372,9 +374,9 @@ async def _semantic_search(
         ranked = await emb_service.rank_by_similarity(query, candidate_dicts, top_k=limit * 3)
     except NotImplementedError:
         candidates.sort(key=lambda r: (r.score, r.updated_at or datetime.min.replace(tzinfo=UTC)), reverse=True)
-        return candidates[:limit]
+        return candidates[:limit], "keyword"
 
-    return [_ranking_result(item, query) for item in ranked[:limit]]
+    return [_ranking_result(item, query) for item in ranked[:limit]], "hybrid"
 
 
 async def _hybrid_search(
@@ -383,10 +385,11 @@ async def _hybrid_search(
     entity_types: set[str],
     project_id: uuid.UUID | None,
     limit: int,
-) -> list[SearchResultItem]:
+) -> tuple[list[SearchResultItem], str]:
     """Blend keyword and semantic scores: 0.4 * normalized keyword score +
-    0.6 * cosine similarity. Degrades to keyword-only ranking when no
-    embedding provider is configured.
+    0.6 * cosine similarity. Degrades to keyword-only ranking when
+    embeddings are not usable (disabled/unconfigured/circuit open).
+    Returns ``(results, retrieval_mode)``.
     """
     candidates = await _ilike_search(db, query, entity_types, project_id, limit=limit * 3)
     candidate_dicts = _candidate_dicts(candidates, with_kw_score=True)
@@ -396,7 +399,7 @@ async def _hybrid_search(
         query_emb = await emb_service.generate_embedding(query)
     except NotImplementedError:
         candidates.sort(key=lambda r: (r.score, r.updated_at or datetime.min.replace(tzinfo=UTC)), reverse=True)
-        return candidates[:limit]
+        return candidates[:limit], "keyword"
 
     for c in candidate_dicts:
         try:
@@ -411,7 +414,7 @@ async def _hybrid_search(
         c["hybrid_score"] = 0.4 * norm_kw + 0.6 * c.get("semantic_score", 0.0)
 
     candidate_dicts.sort(key=lambda c: c["hybrid_score"], reverse=True)
-    return [_ranking_result(c, query, score_key="hybrid_score") for c in candidate_dicts[:limit]]
+    return [_ranking_result(c, query, score_key="hybrid_score") for c in candidate_dicts[:limit]], "hybrid"
 
 
 async def global_search(
@@ -421,13 +424,14 @@ async def global_search(
     project_id: uuid.UUID | None = None,
     limit: int = 50,
     search_type: str = "keyword",
-) -> tuple[list[SearchResultItem], int]:
+) -> tuple[list[SearchResultItem], int, str]:
     types = (entity_types or _ALL_TYPES) & _ALL_TYPES
 
+    retrieval_mode = "keyword"
     if search_type == "semantic":
-        results = await _semantic_search(db, query, types, project_id, limit)
+        results, retrieval_mode = await _semantic_search(db, query, types, project_id, limit)
     elif search_type == "hybrid":
-        results = await _hybrid_search(db, query, types, project_id, limit)
+        results, retrieval_mode = await _hybrid_search(db, query, types, project_id, limit)
     else:
         dialect = await _get_dialect_name(db)
         if dialect == "postgresql":
@@ -438,7 +442,7 @@ async def global_search(
             results = await _ilike_search(db, query, types, project_id, limit)
 
     results.sort(key=lambda r: (r.score, r.updated_at or datetime.min.replace(tzinfo=UTC)), reverse=True)
-    return results[:limit], len(results)
+    return results[:limit], len(results), retrieval_mode
 
 
 async def quick_search(

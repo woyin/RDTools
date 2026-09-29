@@ -26,8 +26,6 @@ _KEYED_PROVIDERS = ("openai", "anthropic", "google")
 # Only OpenAIProvider implements AIProvider.embedding today.
 _EMBEDDING_PROVIDERS = ("openai",)
 
-EMBEDDING_MODEL = "text-embedding-3-small"
-
 
 def ai_status(settings: Settings | None = None) -> dict[str, Any]:
     """Compute the AI availability status without exposing any secret."""
@@ -48,8 +46,13 @@ def ai_status(settings: Settings | None = None) -> dict[str, Any]:
     else:
         configured = False
 
-    embedding_available = configured and not s.ai.stub_responses and (
-        provider_name in _EMBEDDING_PROVIDERS
+    embedding_model = s.ai.embedding.model.strip()
+    embedding_available = (
+        configured
+        and not s.ai.stub_responses
+        and provider_name in _EMBEDDING_PROVIDERS
+        and s.ai.embedding.enabled
+        and bool(embedding_model)
     )
     api_host = urlsplit(api_base).netloc if api_base else ""
 
@@ -61,7 +64,7 @@ def ai_status(settings: Settings | None = None) -> dict[str, Any]:
         "embedding": {
             "available": embedding_available,
             "mode": "semantic" if embedding_available else "keyword",
-            "model": EMBEDDING_MODEL if embedding_available else "",
+            "model": embedding_model if embedding_available else "",
         },
         "stub_responses": s.ai.stub_responses,
     }

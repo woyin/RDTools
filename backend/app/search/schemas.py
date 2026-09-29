@@ -31,3 +31,5 @@ class SearchResponse(BaseModel):
     query: str
     total: int
     results: list[SearchResultItem]
+    # JR-A03: which ranking actually ran — keyword | hybrid.
+    retrieval_mode: str = "keyword"
