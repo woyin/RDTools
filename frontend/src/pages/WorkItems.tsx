@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Bot, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, Send, X } from 'lucide-react';
+import { Bot, BookOpen, Bug, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, GitBranch, Landmark, Lightbulb, ListTree, Repeat, Send, Wrench, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { intakeDraftsApi, workItemsApi } from '../api/client';
 
@@ -35,6 +35,9 @@ const statuses: [string, string][] = [
 ];
 
 const typeLabels: Record<string, string> = {
+  epic: 'Epic',
+  story: '故事',
+  subtask: '子任务',
   requirement: '需求',
   bug: 'Bug',
   change: '变更',
@@ -43,6 +46,30 @@ const typeLabels: Record<string, string> = {
   decision_follow_up: '决策跟进',
   technical_debt: '技术债',
 };
+
+// JR-M02: every type renders with an icon (epic/story/subtask included).
+const typeIcons: Record<string, typeof FileText> = {
+  epic: Landmark,
+  story: BookOpen,
+  subtask: ListTree,
+  requirement: FileText,
+  bug: Bug,
+  change: Repeat,
+  task: CheckCircle2,
+  idea: Lightbulb,
+  decision_follow_up: GitBranch,
+  technical_debt: Wrench,
+};
+
+function TypeBadge({ type }: { type: string }) {
+  const Icon = typeIcons[type];
+  return (
+    <span className="inline-flex items-center gap-1 rounded bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 text-xs text-gray-600 dark:text-gray-400">
+      {Icon ? <Icon className="h-3 w-3" aria-hidden="true" /> : null}
+      {typeLabels[type] || type}
+    </span>
+  );
+}
 
 const priorityLabels: Record<string, string> = {
   critical: 'P0',
@@ -273,6 +300,9 @@ export default function WorkItems() {
             className="rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-2 text-sm text-gray-600 dark:text-gray-400 outline-none focus:border-indigo-500"
           >
             <option value="all">全部类型</option>
+            <option value="epic">Epic</option>
+            <option value="story">故事</option>
+            <option value="subtask">子任务</option>
             <option value="requirement">需求</option>
             <option value="bug">Bug</option>
             <option value="task">任务</option>
@@ -393,7 +423,7 @@ function BoardView({ grouped, setSelected }: {
             {(grouped[status] || []).map((item) => (
               <button key={item.id} onClick={() => setSelected(item)} className="w-full rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 text-left shadow-sm hover:border-indigo-200">
                 <div className="flex items-center justify-between">
-                  <span className="rounded bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 text-xs text-gray-600 dark:text-gray-400">{typeLabels[item.type] || item.type}</span>
+                  <TypeBadge type={item.type} />
                   <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{priorityLabels[item.priority] || item.priority}</span>
                 </div>
                 <p className="mt-2 text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
@@ -421,7 +451,7 @@ function ListView({ items, setSelected }: {
           <button key={item.id} onClick={() => setSelected(item)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-750">
             <div>
               <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{typeLabels[item.type] || item.type} · {item.status}</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><TypeBadge type={item.type} /> · {item.status}</p>
             </div>
             <span className="rounded bg-gray-100 dark:bg-gray-700 px-2 py-1 text-xs text-gray-600 dark:text-gray-400">{priorityLabels[item.priority] || item.priority}</span>
           </button>
@@ -487,7 +517,7 @@ function Detail({ selected, moveItem, onClose }: {
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
             <div className="text-gray-400 dark:text-gray-500">类型</div>
-            <div className="mt-1 font-medium text-gray-700 dark:text-gray-300">{typeLabels[selected.type] || selected.type}</div>
+            <div className="mt-1 font-medium text-gray-700 dark:text-gray-300"><TypeBadge type={selected.type} /></div>
           </div>
           <div className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
             <div className="text-gray-400 dark:text-gray-500">优先级</div>

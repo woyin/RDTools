@@ -25,6 +25,7 @@ from app.work_items.access import (
     ensure_work_item_owner,
     get_visible_work_item,
 )
+from app.work_items.hierarchy import validate_type_hierarchy
 from app.work_items.keys import allocate_work_item_number, record_key_alias
 from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 from app.work_items.status import (
@@ -60,6 +61,13 @@ async def create_work_item(
         portfolio_id=data.portfolio_id,
         team_id=data.team_id,
         parent_id=data.parent_id,
+    )
+    # JR-M02: epic/story/subtask hierarchy rules apply on every write path.
+    await validate_type_hierarchy(
+        db,
+        item_type=getattr(data.type, "value", data.type),
+        parent_id=data.parent_id,
+        project_id=data.project_id,
     )
 
     work_item = WorkItem(**data.model_dump(), reporter_id=principal.user.id)
@@ -169,6 +177,18 @@ async def update_work_item(
             portfolio_id=update_data.get("portfolio_id", work_item.portfolio_id),
             team_id=update_data.get("team_id", work_item.team_id),
             parent_id=update_data.get("parent_id", work_item.parent_id),
+            work_item_id=work_item.id,
+        )
+    # JR-M02: re-validate the hierarchy against the effective type/parent
+    # whenever either changes — changing the type can violate rules even
+    # when the parent stays the same, and vice versa.
+    if "type" in update_data or "parent_id" in update_data:
+        effective_type = update_data.get("type", work_item.type)
+        await validate_type_hierarchy(
+            db,
+            item_type=getattr(effective_type, "value", effective_type),
+            parent_id=update_data.get("parent_id", work_item.parent_id),
+            project_id=target_project_id,
             work_item_id=work_item.id,
         )
 

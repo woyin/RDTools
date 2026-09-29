@@ -574,6 +574,28 @@ async def _write_formal_sdlc_records(
 
     validate_sdlc_draft_graph(requirements, test_cases)
 
+    # JR-M02: the hierarchy rules constrain (type, parent) pairs, so the
+    # draft tree maps to work item types by depth: epic roots, story at
+    # depth 1, subtask below. Deeper chains than epic→story→subtask are
+    # rejected by the same rules on write.
+    parent_of = {req["item_id"]: req.get("parent_item_id") for req in requirements}
+
+    def _tree_depth(item_id: str) -> int:
+        depth = 0
+        cursor = parent_of.get(item_id)
+        while cursor is not None:
+            depth += 1
+            cursor = parent_of.get(cursor)
+        return depth
+
+    def _tree_type(item_id: str) -> WorkItemType:
+        depth = _tree_depth(item_id)
+        if depth == 0:
+            return WorkItemType.epic
+        if depth == 1:
+            return WorkItemType.story
+        return WorkItemType.subtask
+
     # Topological creation: parents before children
     remaining = list(enumerate(requirements))
     item_to_entities: dict[str, tuple[WorkItem, Requirement]] = {}
@@ -601,7 +623,7 @@ async def _write_formal_sdlc_records(
             wi_create = WorkItemCreate(
                 title=req["title"],
                 description=req.get("description"),
-                type=WorkItemType.requirement,
+                type=_tree_type(req["item_id"]),
                 status=WorkItemStatus.needs_triage,
                 priority=wi_prio,
                 project_id=draft.project_id,

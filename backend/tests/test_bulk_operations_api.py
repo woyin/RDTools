@@ -133,9 +133,9 @@ async def test_bulk_status_update(db_session, app_client, seed_project):
 async def test_get_children(db_session, app_client, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        # Create parent
+        # Create parent（JR-M02 层级规则：非 epic 类型的父事项只能是 epic）
         r = await c.post("/api/v1/work-items/", json={
-            "title": "Parent", "project_id": pid,
+            "title": "Parent", "project_id": pid, "type": "epic",
         })
         parent_id = r.json()["id"]
 
@@ -159,21 +159,23 @@ async def test_get_children(db_session, app_client, seed_project):
 async def test_get_tree(db_session, app_client, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        # Parent
+        # Parent（JR-M02 层级规则：epic → story → subtask）
         r = await c.post("/api/v1/work-items/", json={
-            "title": "Root", "project_id": pid,
+            "title": "Root", "project_id": pid, "type": "epic",
         })
         root_id = r.json()["id"]
 
         # Children
         r1 = await c.post("/api/v1/work-items/", json={
             "title": "Child A", "project_id": pid, "parent_id": root_id,
+            "type": "story",
         })
         child_a_id = r1.json()["id"]
 
         # Grandchild
         await c.post("/api/v1/work-items/", json={
             "title": "Grandchild A1", "project_id": pid, "parent_id": child_a_id,
+            "type": "subtask",
         })
 
         r = await c.get(f"/api/v1/work-items/{root_id}/tree")

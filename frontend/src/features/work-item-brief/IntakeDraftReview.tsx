@@ -264,7 +264,7 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
           <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
             类型
             <select aria-label="事项类型" value={form.type} onChange={(e) => change({ type: e.target.value })} className="mt-1 w-full rounded border border-gray-300 px-2 py-2 text-sm">
-              <option value="requirement">需求</option><option value="bug">Bug</option><option value="change">变更</option><option value="task">任务</option><option value="idea">想法</option><option value="decision_follow_up">决策跟进</option><option value="technical_debt">技术债</option>
+              <option value="epic">Epic</option><option value="story">故事</option><option value="subtask">子任务</option><option value="requirement">需求</option><option value="bug">Bug</option><option value="change">变更</option><option value="task">任务</option><option value="idea">想法</option><option value="decision_follow_up">决策跟进</option><option value="technical_debt">技术债</option>
             </select>
           </label>
           <label className="text-xs font-medium text-gray-600 dark:text-gray-300">

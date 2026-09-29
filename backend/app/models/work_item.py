@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 
 class WorkItemType(str, enum.Enum):
     requirement = "requirement"
+    epic = "epic"
+    story = "story"
+    subtask = "subtask"
     bug = "bug"
     change = "change"
     task = "task"

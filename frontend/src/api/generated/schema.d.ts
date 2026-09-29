@@ -13782,7 +13782,7 @@ export interface components {
          * WorkItemType
          * @enum {string}
          */
-        WorkItemType: "requirement" | "bug" | "change" | "task" | "idea" | "decision_follow_up" | "technical_debt";
+        WorkItemType: "requirement" | "epic" | "story" | "subtask" | "bug" | "change" | "task" | "idea" | "decision_follow_up" | "technical_debt";
         /** WorkItemUpdate */
         WorkItemUpdate: {
             /** Acceptance Criteria */

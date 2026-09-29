@@ -173,10 +173,11 @@ async def test_create_work_item_with_optional_fields(db_session, seed_user, seed
     from mcp_server.tools.work_items import create_work_item
 
     set_current_user(seed_user)
-    # 先创建父工作项
+    # 先创建父工作项（JR-M02 层级规则：task 的父事项必须是 epic）
     parent = await create_work_item(
         title="父工作项",
         project_id=str(seed_project.id),
+        item_type="epic",
     )
     parent_data = json.loads(parent.strip().split("\n")[1])
     parent_id = parent_data["id"]
