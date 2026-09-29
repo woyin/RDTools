@@ -13654,6 +13654,8 @@ export interface components {
             due_date?: string | null;
             /** Execution Constraints */
             execution_constraints?: string | null;
+            /** Labels */
+            labels?: string[] | null;
             /** Original Estimate */
             original_estimate?: number | null;
             /** Owner Id */
@@ -13668,6 +13670,7 @@ export interface components {
             project_id?: string | null;
             /** Remaining Estimate */
             remaining_estimate?: number | null;
+            resolution?: components["schemas"]["WorkItemResolution"] | null;
             /** Risk */
             risk?: string | null;
             /** Source Summary */
@@ -13676,6 +13679,8 @@ export interface components {
             start_date?: string | null;
             /** @default needs_triage */
             status: components["schemas"]["WorkItemStatus"];
+            /** Story Points */
+            story_points?: number | null;
             /** Tags */
             tags?: string | null;
             /** Target Repository Id */
@@ -13692,6 +13697,12 @@ export interface components {
          * @enum {string}
          */
         WorkItemPriority: "critical" | "high" | "medium" | "low";
+        /**
+         * WorkItemResolution
+         * @description JR-M03: how an item was resolved once it reached a done-class status.
+         * @enum {string}
+         */
+        WorkItemResolution: "done" | "wont_do" | "duplicate" | "cannot_reproduce" | "obsolete";
         /** WorkItemResponse */
         WorkItemResponse: {
             /** Acceptance Criteria */
@@ -13723,6 +13734,8 @@ export interface components {
             id: string;
             /** Key */
             key?: string | null;
+            /** Labels */
+            labels?: string[];
             /** Number */
             number?: number | null;
             /** Original Estimate */
@@ -13740,6 +13753,7 @@ export interface components {
             remaining_estimate?: number | null;
             /** Reporter Id */
             reporter_id?: string | null;
+            resolution?: components["schemas"]["WorkItemResolution"] | null;
             /** Revision */
             revision: number;
             /** Risk */
@@ -13749,6 +13763,8 @@ export interface components {
             /** Start Date */
             start_date?: string | null;
             status: components["schemas"]["WorkItemStatus"];
+            /** Story Points */
+            story_points?: number | null;
             /** Tags */
             tags?: string | null;
             /** Team Id */
@@ -13801,6 +13817,8 @@ export interface components {
             execution_constraints?: string | null;
             /** Expected Revision */
             expected_revision?: number | null;
+            /** Labels */
+            labels?: string[] | null;
             /** Original Estimate */
             original_estimate?: number | null;
             /** Owner Id */
@@ -13814,6 +13832,7 @@ export interface components {
             project_id?: string | null;
             /** Remaining Estimate */
             remaining_estimate?: number | null;
+            resolution?: components["schemas"]["WorkItemResolution"] | null;
             /** Risk */
             risk?: string | null;
             /** Source Summary */
@@ -13821,6 +13840,8 @@ export interface components {
             /** Start Date */
             start_date?: string | null;
             status?: components["schemas"]["WorkItemStatus"] | null;
+            /** Story Points */
+            story_points?: number | null;
             /** Tags */
             tags?: string | null;
             /** Target Repository Id */
@@ -28147,6 +28168,8 @@ export interface operations {
                 status?: string | null;
                 type?: string | null;
                 owner_id?: string | null;
+                /** @description 按标签筛选（逗号分隔，命中任一即返回） */
+                labels?: string | null;
                 limit?: number;
             };
             header?: never;

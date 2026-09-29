@@ -18,7 +18,7 @@ from app.audit_logs.service import AuditService
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.repository import Repository
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemResolution
 from app.work_items.access import (
     WorkItemPrincipal,
     ensure_work_item_associations,
@@ -27,8 +27,10 @@ from app.work_items.access import (
 )
 from app.work_items.hierarchy import validate_type_hierarchy
 from app.work_items.keys import allocate_work_item_number, record_key_alias
+from app.work_items.labels import apply_labels
 from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 from app.work_items.status import (
+    DONE_CLASS_STATUSES,
     WorkItemStatusConflict,
     WorkItemStatusRejected,
     change_work_item_status,
@@ -70,7 +72,14 @@ async def create_work_item(
         project_id=data.project_id,
     )
 
-    work_item = WorkItem(**data.model_dump(), reporter_id=principal.user.id)
+    create_data = data.model_dump()
+    # JR-M03: labels are associations, not columns — applied after the insert.
+    labels_input = create_data.pop("labels", None)
+    work_item = WorkItem(**create_data, reporter_id=principal.user.id)
+    create_status = getattr(data.status, "value", data.status)
+    if create_status in DONE_CLASS_STATUSES and not work_item.resolution:
+        # JR-M03: entering the done class at creation defaults resolution.
+        work_item.resolution = WorkItemResolution.done.value
     if data.project_id:
         # JR-M01: project-scoped number in the same transaction (UPDATE
         # ... RETURNING serializes concurrent creators; a rollback of this
@@ -79,6 +88,8 @@ async def create_work_item(
     db.add(work_item)
     await db.flush()
     await db.refresh(work_item)
+    if labels_input and data.project_id:
+        await apply_labels(db, work_item, labels_input, project_id=data.project_id)
 
     await AuditService.log_work_item_mutation(
         db,
@@ -148,6 +159,9 @@ async def update_work_item(
 
     requested_status = update_data.pop("status", None)
     expected_revision = update_data.pop("expected_revision", None)
+    # JR-M03: labels are associations, not columns — popped before the
+    # field_changes comparison and applied after the column write.
+    labels_input = update_data.pop("labels", None)
 
     # Project migration: the target project must allow the move and the
     # owner/association rules re-apply against the effective project.
@@ -202,13 +216,17 @@ async def update_work_item(
     status_changed = (
         requested_status is not None and new_status != work_item.status
     )
+    if status_changed and new_status not in DONE_CLASS_STATUSES:
+        # JR-M03: leaving the done class always clears the resolution — an
+        # explicit value sent alongside a leaving transition is dropped.
+        update_data.pop("resolution", None)
     field_changes: dict[str, Any] = {
         field: converted
         for field, value in update_data.items()
         if (converted := getattr(value, "value", value)) != getattr(work_item, field)
     }
 
-    if not status_changed and not field_changes:
+    if not status_changed and not field_changes and labels_input is None:
         return work_item
 
     before_status: str = work_item.status
@@ -258,6 +276,11 @@ async def update_work_item(
                 raise WorkItemStatusConflict(work_item_id)
             await db.refresh(work_item)
 
+    # JR-M03: replace-all label write rides the same transaction/audit as
+    # the rest of the change (only when the caller passed the key).
+    if labels_input is not None and target_project_id is not None:
+        await apply_labels(db, work_item, labels_input, project_id=target_project_id)
+
     # One logical modification, one audit: the combined field+status change
     # records a single structured entry covering both aspects.
     await AuditService.log_work_item_mutation(
@@ -270,7 +293,9 @@ async def update_work_item(
         to_status=work_item.status,
         before_revision=before_revision,
         after_revision=work_item.revision,
-        changed_fields=sorted(field_changes.keys()),
+        changed_fields=sorted(
+            set(field_changes) | ({"labels"} if labels_input is not None else set())
+        ),
         actor_type=principal.user.actor_type,
     )
     return work_item

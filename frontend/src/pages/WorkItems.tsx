@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Bot, BookOpen, Bug, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, GitBranch, Landmark, Lightbulb, ListTree, Repeat, Send, Wrench, X } from 'lucide-react';
+import { Bot, BookOpen, Bug, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, GitBranch, Landmark, Lightbulb, ListTree, Repeat, Save, Send, Wrench, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { intakeDraftsApi, workItemsApi } from '../api/client';
 
@@ -21,6 +21,12 @@ type WorkItem = {
   execution_constraints?: string | null;
   target_repository_id?: string | null;
   acceptance_items?: Array<{ id?: string | null; text?: string }>;
+  // JR-M03: planning fields.
+  number?: number | null;
+  key?: string | null;
+  story_points?: number | null;
+  resolution?: string | null;
+  labels?: string[];
 };
 
 type IntakeDraftSummary = Pick<IntakeDraft, 'id' | 'revision' | 'status' | 'payload'>;
@@ -76,6 +82,15 @@ const priorityLabels: Record<string, string> = {
   high: 'P1',
   medium: 'P2',
   low: 'P3',
+};
+
+// JR-M03: resolution options mirror backend WorkItemResolution.
+const resolutionLabels: Record<string, string> = {
+  done: '已完成',
+  wont_do: '不做',
+  duplicate: '重复',
+  cannot_reproduce: '无法复现',
+  obsolete: '过时',
 };
 
 export default function WorkItems() {
@@ -474,6 +489,7 @@ function DetailPanel({ selected, moveItem, onClose, itemsCount, brief, onChanged
       {selected ? (
         <>
           <Detail selected={selected} moveItem={moveItem} onClose={onClose} />
+          <PlanningFields selected={selected} onSaved={onChanged} />
           <BriefEditor brief={brief} selected={selected} onChanged={onChanged} />
         </>
       ) : itemsCount === 0 ? (
@@ -514,6 +530,16 @@ function Detail({ selected, moveItem, onClose }: {
           <h2 className="font-semibold text-gray-800 dark:text-gray-100">{selected.title}</h2>
           <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">{selected.description || '暂无描述'}</p>
         </div>
+        {selected.key ? (
+          <div className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{selected.key}</div>
+        ) : null}
+        {(selected.labels || []).length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {(selected.labels || []).map((label) => (
+              <span key={label} className="rounded bg-indigo-50 dark:bg-indigo-900/40 px-1.5 py-0.5 text-xs text-indigo-700 dark:text-indigo-300">{label}</span>
+            ))}
+          </div>
+        ) : null}
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
             <div className="text-gray-400 dark:text-gray-500">类型</div>
@@ -552,5 +578,113 @@ function Detail({ selected, moveItem, onClose }: {
         )}
       </div>
     </>
+  );
+}
+
+// JR-M03: story points / resolution / labels planning fields on the detail panel.
+function PlanningFields({ selected, onSaved }: {
+  selected: WorkItem;
+  onSaved?: () => void;
+}) {
+  const [storyPoints, setStoryPoints] = useState('');
+  const [resolution, setResolution] = useState('');
+  const [labelsText, setLabelsText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setStoryPoints(selected.story_points == null ? '' : String(selected.story_points));
+    setResolution(selected.resolution || '');
+    setLabelsText((selected.labels || []).join(', '));
+    setError('');
+  }, [selected.id, selected.revision, selected.story_points, selected.resolution, selected.labels]);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    const payload: Record<string, unknown> = {};
+    const trimmedPoints = storyPoints.trim();
+    const points = trimmedPoints === '' ? null : Number(trimmedPoints);
+    if (trimmedPoints !== '' && (!Number.isFinite(points) || (points as number) < 0)) {
+      setError('故事点必须是不小于 0 的数字');
+      return;
+    }
+    if (points !== (selected.story_points ?? null)) payload.story_points = points;
+    const nextResolution = resolution || null;
+    if (nextResolution !== (selected.resolution || null)) payload.resolution = nextResolution;
+    const nextLabels = labelsText.split(/[,;，；\n]+/).map((entry) => entry.trim()).filter(Boolean);
+    if (JSON.stringify(nextLabels) !== JSON.stringify(selected.labels || [])) payload.labels = nextLabels;
+    if (Object.keys(payload).length === 0) return; // 没有改动就不发请求，也不消耗 revision
+    payload.expected_revision = selected.revision;
+    setSaving(true);
+    setError('');
+    try {
+      await workItemsApi.update(selected.id, payload);
+      await onSaved?.();
+    } catch (err) {
+      const status = (err as { response?: { status?: number } }).response?.status;
+      if (status === 409) setError('事项已被其他人更新，请刷新后重试');
+      else if (status === 422) setError('输入不合法：故事点必须不小于 0');
+      else setError('保存失败，请重试');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-3 border-t border-gray-100 dark:border-gray-700 p-4">
+      <div className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+        <Save className="h-4 w-4 text-indigo-500" />
+        规划字段
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block text-sm">
+          <span className="text-gray-400 dark:text-gray-500">故事点</span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={storyPoints}
+            onChange={(event) => setStoryPoints(event.target.value)}
+            data-testid="story-points-input"
+            className="mt-1 w-full rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-750 px-2 py-1.5 text-sm text-gray-800 dark:text-gray-100"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="text-gray-400 dark:text-gray-500">解决结果</span>
+          <select
+            value={resolution}
+            onChange={(event) => setResolution(event.target.value)}
+            data-testid="resolution-select"
+            className="mt-1 w-full rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-750 px-2 py-1.5 text-sm text-gray-800 dark:text-gray-100"
+          >
+            <option value="">未设置</option>
+            {Object.entries(resolutionLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="block text-sm">
+        <span className="text-gray-400 dark:text-gray-500">标签（逗号分隔）</span>
+        <input
+          type="text"
+          value={labelsText}
+          onChange={(event) => setLabelsText(event.target.value)}
+          data-testid="labels-input"
+          placeholder="例如：前端, 性能"
+          className="mt-1 w-full rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-750 px-2 py-1.5 text-sm text-gray-800 dark:text-gray-100"
+        />
+      </label>
+      {error ? <p className="text-xs text-red-600 dark:text-red-400">{error}</p> : null}
+      <button
+        type="submit"
+        disabled={saving}
+        data-testid="planning-save"
+        className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+      >
+        {saving ? '保存中…' : '保存'}
+      </button>
+    </form>
   );
 }

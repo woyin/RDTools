@@ -156,7 +156,9 @@ from app.models.time_log import ActivityType, TimeLog
 from app.models.user import User, UserRole
 from app.models.wiki import WikiComment, WikiPage, WikiPageVersion, WikiSpace
 from app.models.watch import Vote, Watch
+from app.models.label import Label as Label, WorkItemLabel as WorkItemLabel
 from app.models.work_item import (
+    WorkItemResolution as WorkItemResolution,
     IntakeSource,
     IntakeSourceType,
     WorkItem,
@@ -170,6 +172,9 @@ from app.models.workflow import WorkflowEntityType, WorkflowTransition
 
 __all__ = [
     "Component",
+    "Label",
+    "WorkItemLabel",
+    "WorkItemResolution",
     "WorkItemComponent",
     "ProjectVersion",
     "VersionStatus",

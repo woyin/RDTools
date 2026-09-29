@@ -12,6 +12,7 @@ import uuid
 from sqlalchemy import String, cast, literal, or_, select
 from sqlalchemy.sql import Select
 
+from app.models.label import Label
 from app.models.project import Project
 from app.models.team import ProjectMember
 from app.models.user import User, UserRole
@@ -27,6 +28,7 @@ def list_work_items_query(
     status_filter: str | None = None,
     type_filter: str | None = None,
     owner_id: uuid.UUID | None = None,
+    label_filter: list[str] | None = None,
     limit: int | None = 100,
 ) -> Select[tuple[WorkItem]]:
     """Build the visible Work Item query with all filters applied.
@@ -59,6 +61,14 @@ def list_work_items_query(
         query = query.where(WorkItem.type == type_filter)
     if owner_id:
         query = query.where(WorkItem.owner_id == owner_id)
+    # JR-M03: label filter matches items carrying ANY of the given labels
+    # (case-insensitive, project-scoped label names).
+    if label_filter:
+        names = {name.strip().lower() for name in label_filter if name.strip()}
+        if names:
+            query = query.where(
+                WorkItem.labels.any(Label.name_lower.in_(names))
+            )
     query = query.order_by(WorkItem.created_at.desc())
     if limit is not None:
         query = query.limit(limit)

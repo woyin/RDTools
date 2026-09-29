@@ -90,6 +90,9 @@ async def list_work_items(
     status_filter: str | None = Query(None, alias="status"),
     type_filter: str | None = Query(None, alias="type"),
     owner_id: uuid.UUID | None = None,
+    # JR-M03: comma-separated label names, case-insensitive; an item matches
+    # when it carries ANY of them.
+    labels: str | None = Query(None, description="按标签筛选（逗号分隔，命中任一即返回）"),
     limit: int = Query(100, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -108,6 +111,7 @@ async def list_work_items(
             status_filter=status_filter,
             type_filter=type_filter,
             owner_id=owner_id,
+            label_filter=labels.split(",") if labels else None,
             limit=limit,
         )
     )

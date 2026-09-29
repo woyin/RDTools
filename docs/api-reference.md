@@ -107,7 +107,7 @@ Common status codes:
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/work-items` | Yes | List work items with optional filters |
+| GET | `/work-items` | Yes | List work items with optional filters (`status`, `type`, `labels` — comma-separated label names, item matches any) |
 | POST | `/work-items` | Yes | Create a new work item |
 | POST | `/work-items/intake` | Yes | AI-assisted intake of a raw work item |
 | POST | `/work-items/intake/preview` | Yes | Preview AI intake suggestion without saving |

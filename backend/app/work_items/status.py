@@ -30,6 +30,10 @@ from app.work_items.service import ALLOWED_TRANSITIONS, ensure_configured_status
 
 StatusFailureCode = Literal["not_found", "invalid_transition", "revision_conflict"]
 
+# JR-M03: done-class statuses until JR-W01 introduces status categories;
+# W01 will switch this constant to the category lookup.
+DONE_CLASS_STATUSES = frozenset({"done", "closed"})
+
 
 @dataclass(frozen=True, slots=True)
 class StatusTransitionFailure:
@@ -112,10 +116,19 @@ async def change_work_item_status(
     if expected_revision is not None:
         conditions.append(WorkItem.revision == expected_revision)
 
+    # JR-M03: entering a done-class status without an explicit resolution
+    # defaults to ``done``; leaving the done class always clears it.
+    resolution_values: dict[str, str | None] = {}
+    if next_status in DONE_CLASS_STATUSES:
+        if not work_item.resolution:
+            resolution_values["resolution"] = "done"
+    elif work_item.resolution is not None:
+        resolution_values["resolution"] = None
+
     result = await db.execute(
         update(WorkItem)
         .where(*conditions)
-        .values(status=next_status, revision=WorkItem.revision + 1)
+        .values(status=next_status, revision=WorkItem.revision + 1, **resolution_values)
         .returning(WorkItem)
     )
     updated = result.scalar_one_or_none()
@@ -126,6 +139,7 @@ async def change_work_item_status(
         # stale status.
         work_item.status = updated.status
         work_item.revision = updated.revision
+        work_item.resolution = updated.resolution
         if audit:
             await AuditService.log_work_item_mutation(
                 db,

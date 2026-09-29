@@ -15,6 +15,7 @@ from app.core.types import GUID
 from app.models.base import BaseModelMixin
 
 if TYPE_CHECKING:
+    from app.models.label import Label
     from app.models.portfolio import Portfolio
     from app.models.project import Project
     from app.models.team import Team
@@ -49,6 +50,16 @@ class WorkItemPriority(str, enum.Enum):
     high = "high"
     medium = "medium"
     low = "low"
+
+
+class WorkItemResolution(str, enum.Enum):
+    """JR-M03: how an item was resolved once it reached a done-class status."""
+
+    done = "done"
+    wont_do = "wont_do"
+    duplicate = "duplicate"
+    cannot_reproduce = "cannot_reproduce"
+    obsolete = "obsolete"
 
 
 class IntakeSourceType(str, enum.Enum):
@@ -100,7 +111,10 @@ class WorkItem(BaseModelMixin, Base):
     reporter_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), ForeignKey("users.id"), nullable=True, index=True)
     acceptance_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     risk: Mapped[str | None] = mapped_column(Text, nullable=True)
-    tags: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tags: Mapped[str | None] = mapped_column(Text, nullable=True)  # JR-M03: deprecated, kept one version; use labels
+    # JR-M03: planning fields.
+    story_points: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolution: Mapped[str | None] = mapped_column(String(30), nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     original_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -153,6 +167,11 @@ class WorkItem(BaseModelMixin, Base):
     reporter: Mapped["User | None"] = relationship(foreign_keys=[reporter_id], lazy="selectin")
     intake_sources: Mapped[list["IntakeSource"]] = relationship(
         back_populates="work_item", lazy="select", cascade="all, delete-orphan"
+    )
+    # JR-M03: project-scoped labels (replace-all writes via
+    # app.work_items.labels.apply_labels).
+    labels: Mapped[list["Label"]] = relationship(
+        secondary="work_item_labels", lazy="selectin"
     )
 
 

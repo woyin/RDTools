@@ -473,7 +473,10 @@ async def test_batch_query_count_does_not_grow_with_item_count(
     assert len(updated) == 100
     # The ORM emits a few fixed select-in relationship queries, but no query
     # is issued once per item or project.  Keep this as a CI N+1 guard.
-    assert len(queries) <= 12
+    # JR-M03: the labels selectin relationship adds 2 more fixed queries
+    # (work_item_labels + labels batch load); the count stays flat in the
+    # item count, which is the invariant this guard protects.
+    assert len(queries) <= 14
 
 
 # --- A09: structured mutation audits -----------------------------------------

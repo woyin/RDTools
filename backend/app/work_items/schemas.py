@@ -4,11 +4,12 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.work_item import (
     IntakeSourceType,
     WorkItemPriority,
+    WorkItemResolution,
     WorkItemStatus,
     WorkItemType,
 )
@@ -51,13 +52,17 @@ class WorkItemCreate(BaseModel):
     owner_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
     risk: str | None = None
-    tags: str | None = None
+    tags: str | None = None  # JR-M03: deprecated, kept one version; prefer labels
     due_date: date | None = None
     source_summary: str | None = None
     start_date: date | None = None
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float = 0.0
+    # JR-M03: planning fields.
+    story_points: float | None = Field(default=None, ge=0)
+    resolution: WorkItemResolution | None = None
+    labels: list[str] | None = None
     # R05: executable task brief (all optional; ideas may omit everything).
     execution_constraints: str | None = None
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
@@ -78,13 +83,17 @@ class WorkItemUpdate(BaseModel):
     owner_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
     risk: str | None = None
-    tags: str | None = None
+    tags: str | None = None  # JR-M03: deprecated, kept one version; prefer labels
     due_date: date | None = None
     source_summary: str | None = None
     start_date: date | None = None
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float | None = None
+    # JR-M03: planning fields.
+    story_points: float | None = Field(default=None, ge=0)
+    resolution: WorkItemResolution | None = None
+    labels: list[str] | None = None
     execution_constraints: str | None = None
     clarification_questions: list[ClarificationQuestion] | None = None
     target_repository_id: uuid.UUID | None = None
@@ -120,15 +129,32 @@ class WorkItemResponse(BaseModel):
     execution_constraints: str | None = None
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     risk: str | None = None
-    tags: str | None = None
+    tags: str | None = None  # JR-M03: deprecated, kept one version; prefer labels
     due_date: date | None = None
     source_summary: str | None = None
     start_date: date | None = None
     original_estimate: float | None = None
     remaining_estimate: float | None = None
     completion_percentage: float = 0.0
+    # JR-M03: planning fields (labels serialized as name strings).
+    story_points: float | None = None
+    resolution: WorkItemResolution | None = None
+    labels: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("labels", mode="before")
+    @classmethod
+    def _labels_to_names(cls, value: object) -> object:
+        """Accept ORM Label objects (from_attributes) or plain strings."""
+
+        if value is None:
+            return []
+        if isinstance(value, (str, dict)):
+            return value
+        if not isinstance(value, (list, tuple)):
+            return value
+        return [getattr(entry, "name", entry) for entry in value]
 
     model_config = {"from_attributes": True, "use_enum_values": True}
 

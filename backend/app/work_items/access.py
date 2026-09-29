@@ -106,6 +106,7 @@ def visible_work_items_query(
     status_filter: str | None = None,
     type_filter: str | None = None,
     owner_id: uuid.UUID | None = None,
+    label_filter: list[str] | None = None,
     limit: int | None = 100,
 ) -> Select:
     """Visible-items query: membership, then scope, then explicit filters.
@@ -123,6 +124,7 @@ def visible_work_items_query(
         status_filter=status_filter,
         type_filter=type_filter,
         owner_id=owner_id,
+        label_filter=label_filter,
         limit=limit,
     )
     if principal.scopes.restricts_projects():
