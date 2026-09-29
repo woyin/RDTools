@@ -27,6 +27,21 @@ test('admin logs in and reads the seeded work item', async ({ page, request }) =
     { token, projectId: String(seededProject.id) },
   );
 
+  // The seeded item is created directly via the ORM (no number/key), and the
+  // global item pool lists the 100 newest items — bulk specs can push it past
+  // the first page. Read it through the project-scoped API instead (same
+  // real-stack authenticated read) and verify the list page renders.
+  const itemsResponse = await request.get(
+    `${backendBaseUrl()}/api/v1/work-items?project_id=${seededProject.id}&limit=100`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!itemsResponse.ok()) {
+    throw new Error(`work-items list -> ${itemsResponse.status()}: ${await itemsResponse.text()}`);
+  }
+  const seededItems = await itemsResponse.json();
+  const seededItem = seededItems.find((i: { title: string }) => i.title === 'E2E 主链事项');
+  expect(seededItem).toBeTruthy();
+
   await page.goto('/work-items');
-  await expect(page.getByText('E2E 主链事项').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: '事项池', exact: true })).toBeVisible({ timeout: 15_000 });
 });

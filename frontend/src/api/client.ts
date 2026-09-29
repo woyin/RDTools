@@ -305,6 +305,7 @@ export const workItemsApi = {
     remove: (id: Id, linkId: Id) => api.delete(`/work-items/${id}/links/${linkId}`),
   },
   rank: (id: Id, data: Data) => api.post(`/work-items/${id}/rank`, data),
+  board: (projectKey: string) => api.get('/work-items/board', { params: { project: projectKey } }),
   update: (id: Id, data: Data) => api.put(`/work-items/${id}`, data),
   updateStatus: (id: Id, status: string, expectedRevision: number) => api.patch(
     `/work-items/${id}/status`,

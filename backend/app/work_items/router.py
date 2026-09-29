@@ -12,8 +12,11 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
+from app.metrics.wip import DEFAULT_WIP_LIMITS
 from app.models.coding_agent_run import CodingAgentRun
-from app.models.work_item import WorkItem, WorkItemLink, WorkItemLinkType
+from app.models.project import Project
+from app.models.sprint import SPRINT_BOARD_BUCKETS, Sprint, SprintItem, SprintStatus
+from app.models.work_item import WorkItem, WorkItemLink, WorkItemLinkType, WorkItemType
 from app.audit_logs.service import AuditService
 from app.work_items.access import (
     WorkItemPrincipal,
@@ -50,6 +53,9 @@ from app.work_items.schemas import (
     WorkItemTransitionTarget,
     WorkItemTransitionsResponse,
     WorkItemUpdate,
+    BoardColumn,
+    ProjectBoardResponse,
+    ProjectBoardSprint,
 )
 from app.work_items.intake_draft import (
     adopt_intake_draft,
@@ -390,6 +396,111 @@ async def import_work_items(
     return IntakeImportResponse(
         created=[WorkItemResponse.model_validate(work_item) for work_item in created],
         failed=[IntakeImportFailure(**import_failure_dict(failure)) for failure in failures],
+    )
+
+
+_BOARD_COLUMN_ORDER = ("todo", "in_progress", "in_review", "done")
+_BOARD_COLUMN_LABELS = {
+    "todo": "待办",
+    "in_progress": "进行中",
+    "in_review": "评审中",
+    "done": "已完成",
+}
+_DONE_STATUSES = ("done", "closed")
+
+
+@router.get("/board", response_model=ProjectBoardResponse)
+async def get_project_board(
+    project: str = Query(..., description="项目 key"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U03: kanban board data — active sprint items, else project backlog."""
+
+    proj = await db.scalar(select(Project).where(Project.key == project))
+    if proj is None:
+        raise HTTPException(status_code=404, detail=f"未找到项目 {project}")
+    await ensure_project_permission(
+        db, current_user, proj.id,
+        PermissionResource.work_items, PermissionAction.view, project=proj,
+    )
+
+    sprint = await db.scalar(
+        select(Sprint)
+        .where(Sprint.project_id == proj.id, Sprint.status == SprintStatus.active)
+        .order_by(Sprint.created_at.desc(), Sprint.id.desc())
+    )
+    if sprint is not None:
+        mode = "sprint"
+        stmt = (
+            select(WorkItem)
+            .join(SprintItem, SprintItem.work_item_id == WorkItem.id)
+            .where(SprintItem.sprint_id == sprint.id)
+            .order_by(WorkItem.rank.asc().nulls_last(), WorkItem.created_at.asc())
+        )
+    else:
+        mode = "backlog"
+        stmt = (
+            select(WorkItem)
+            .where(
+                WorkItem.project_id == proj.id,
+                WorkItem.status.notin_(_DONE_STATUSES),
+            )
+            .order_by(WorkItem.rank.asc().nulls_last(), WorkItem.created_at.asc())
+        )
+    result = await db.execute(stmt)
+    items = list(result.scalars().all())
+    responses = [WorkItemResponse.model_validate(item) for item in items]
+    await attach_sprint_info(db, responses)
+
+    statuses_by_column: dict[str, list[str]] = {}
+    for status_value, bucket in SPRINT_BOARD_BUCKETS.items():
+        statuses_by_column.setdefault(bucket, []).append(status_value)
+    columns = [
+        BoardColumn(
+            key=bucket,
+            label=_BOARD_COLUMN_LABELS[bucket],
+            statuses=statuses_by_column.get(bucket, []),
+            wip_limit=(
+                max(
+                    (
+                        DEFAULT_WIP_LIMITS.get(s, 0)
+                        for s in statuses_by_column.get(bucket, [])
+                    ),
+                    default=0,
+                )
+                or None
+            ),
+        )
+        for bucket in _BOARD_COLUMN_ORDER
+    ]
+
+    parent_ids = {item.parent_id for item in items if item.parent_id is not None}
+    epic_titles: dict[str, str] = {}
+    if parent_ids:
+        rows = await db.execute(
+            select(WorkItem.id, WorkItem.title).where(
+                WorkItem.id.in_(parent_ids),
+                WorkItem.type == WorkItemType.epic,
+            )
+        )
+        epic_titles = {str(eid): title for eid, title in rows.all()}
+
+    owner_ids = {item.owner_id for item in items if item.owner_id is not None}
+    users: dict[str, str] = {}
+    if owner_ids:
+        rows = await db.execute(select(User.id, User.username).where(User.id.in_(owner_ids)))
+        users = {str(uid): name for uid, name in rows.all()}
+
+    return ProjectBoardResponse(
+        project_id=proj.id,
+        project_key=proj.key,
+        mode=mode,
+        sprint=ProjectBoardSprint(id=sprint.id, name=sprint.name) if sprint is not None else None,
+        columns=columns,
+        items=responses,
+        epic_titles=epic_titles,
+        users=users,
     )
 
 

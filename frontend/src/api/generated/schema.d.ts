@@ -5802,6 +5802,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Board
+         * @description JR-U03: kanban board data — active sprint items, else project backlog.
+         */
+        get: operations["get_project_board_api_v1_work_items_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/bulk": {
         parameters: {
             query?: never;
@@ -7318,6 +7338,20 @@ export interface components {
          * @enum {string}
          */
         AutomationTrigger: "status_changed" | "test_failed" | "approval_decided" | "release_ready" | "manual";
+        /**
+         * BoardColumn
+         * @description JR-U03: one kanban column (bucket) with its member statuses.
+         */
+        BoardColumn: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Statuses */
+            statuses?: string[];
+            /** Wip Limit */
+            wip_limit?: number | null;
+        };
         /** BoardCreate */
         BoardCreate: {
             /**
@@ -10145,6 +10179,47 @@ export interface components {
             /** Policy */
             policy?: string | null;
             status?: components["schemas"]["ProcessStatus"] | null;
+        };
+        /**
+         * ProjectBoardResponse
+         * @description JR-U03: project kanban board payload.
+         *
+         *     ``mode`` is ``sprint`` when the project has an active sprint (board shows
+         *     that sprint's items) or ``backlog`` otherwise (all unfinished items).
+         */
+        ProjectBoardResponse: {
+            /** Columns */
+            columns?: components["schemas"]["BoardColumn"][];
+            /** Epic Titles */
+            epic_titles?: {
+                [key: string]: string;
+            };
+            /** Items */
+            items?: components["schemas"]["WorkItemResponse"][];
+            /** Mode */
+            mode: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Key */
+            project_key: string;
+            sprint?: components["schemas"]["ProjectBoardSprint"] | null;
+            /** Users */
+            users?: {
+                [key: string]: string;
+            };
+        };
+        /** ProjectBoardSprint */
+        ProjectBoardSprint: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -27553,6 +27628,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_board_api_v1_work_items_board_get: {
+        parameters: {
+            query: {
+                /** @description 项目 key */
+                project: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectBoardResponse"];
                 };
             };
             /** @description Validation Error */

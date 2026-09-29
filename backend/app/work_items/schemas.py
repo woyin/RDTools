@@ -360,3 +360,34 @@ class WorkItemLinkResponse(BaseModel):
     source: WorkItemLinkItemBrief
     target: WorkItemLinkItemBrief
     created_at: datetime
+
+
+class BoardColumn(BaseModel):
+    """JR-U03: one kanban column (bucket) with its member statuses."""
+
+    key: str
+    label: str
+    statuses: list[str] = Field(default_factory=list)
+    wip_limit: int | None = None
+
+
+class ProjectBoardSprint(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class ProjectBoardResponse(BaseModel):
+    """JR-U03: project kanban board payload.
+
+    ``mode`` is ``sprint`` when the project has an active sprint (board shows
+    that sprint's items) or ``backlog`` otherwise (all unfinished items).
+    """
+
+    project_id: uuid.UUID
+    project_key: str
+    mode: str
+    sprint: ProjectBoardSprint | None = None
+    columns: list[BoardColumn] = Field(default_factory=list)
+    items: list[WorkItemResponse] = Field(default_factory=list)
+    epic_titles: dict[str, str] = Field(default_factory=dict)
+    users: dict[str, str] = Field(default_factory=dict)
