@@ -240,6 +240,8 @@ async def _notify_sprint_members(
         message_for=lambda uid: f"{actor_name} {label}了迭代「{sprint.name}」",
         related_entity_type="sprint",
         related_entity_id=sprint.id,
+        email_prefix="迭代",
+        email_link="/sprints",
     )
 
 

@@ -2,9 +2,10 @@
 
 import uuid
 from datetime import datetime, timezone
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import CursorResult, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -102,6 +103,23 @@ async def unread_count(
     return {"count": count or 0}
 
 
+@router.get("/email-status", response_model=dict)
+async def email_status(
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U09: admin-visible email delivery status (never echoes secrets)."""
+    from app.notifications.email.outbox import email_config, is_email_configured
+
+    configured = is_email_configured()
+    config = email_config()
+    return {
+        "configured": configured,
+        "smtp_host": config.smtp_host if configured else None,
+        "smtp_from": config.smtp_from if configured else None,
+        "message": "邮件通知已配置" if configured else "邮件未配置",
+    }
+
+
 @router.post("/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)
 async def mark_notification_read(
     notification_id: uuid.UUID,
@@ -139,7 +157,8 @@ async def mark_all_read(
         .values(read_at=datetime.now(timezone.utc))
     )
     await db.flush()
-    return {"marked": result.rowcount}
+    marked = cast("CursorResult[Any]", result).rowcount
+    return {"marked": marked}
 
 
 @router.get("/", response_model=list[NotificationResponse])

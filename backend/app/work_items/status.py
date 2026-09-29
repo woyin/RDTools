@@ -165,6 +165,7 @@ async def change_work_item_status(
                 actor=user,
                 event_type="work_item.status_changed",
                 changes=[f"状态 {before_status} → {next_status}"],
+                email_prefix="事项更新",
             )
         return updated
     if expected_revision is not None:

@@ -97,6 +97,15 @@ async def create_comment(
     await ensure_watch(db, current_user.id, entity_id)
     watcher_ids = await list_work_item_watcher_ids(db, entity_id)
     actor_name = current_user.full_name or current_user.username
+    # JR-U09: emails deep-link to the item permalink when the comment sits on
+    # a work item; other entity types keep a plain link.
+    comment_link = None
+    if entity_type == "work_item":
+        from app.models.work_item import WorkItem
+
+        item = await db.get(WorkItem, entity_id)
+        if item is not None and item.key:
+            comment_link = f"/browse/{item.key}"
     await notify_users(
         db,
         project_id=project_id,
@@ -107,6 +116,8 @@ async def create_comment(
         message_for=lambda uid: f"{actor_name}：{data.content[:200]}",
         related_entity_type=entity_type,
         related_entity_id=entity_id,
+        email_prefix="新评论",
+        email_link=comment_link,
     )
     await notify_new_mentions(
         db,

@@ -140,8 +140,10 @@ async def create_work_item(
     # owner auto-watches too and hears about later changes.
     from app.notifications.work_item_events import ensure_watch
 
-    await ensure_watch(db, work_item.reporter_id, work_item.id)
-    await ensure_watch(db, work_item.owner_id, work_item.id)
+    if work_item.reporter_id is not None:
+        await ensure_watch(db, work_item.reporter_id, work_item.id)
+    if work_item.owner_id is not None:
+        await ensure_watch(db, work_item.owner_id, work_item.id)
 
     await AuditService.log_work_item_mutation(
         db,
@@ -594,6 +596,8 @@ async def update_work_item(
             message_for=lambda uid: f"{actor_name} 将「{work_item.title}」指派给你",
             related_entity_type="work_item",
             related_entity_id=work_item.id,
+            email_prefix="任务指派",
+            email_link=f"/browse/{work_item.key}",
         )
     changes: list[str] = []
     if status_changed:
@@ -620,6 +624,7 @@ async def update_work_item(
             # Freshly mentioned users already got the mention notification;
             # the newly assigned owner already got the assignment one.
             exclude_ids=mentioned_new | ({newly_assigned} if newly_assigned else set()),
+            email_prefix="事项更新",
         )
     return work_item
 

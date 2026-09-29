@@ -110,6 +110,8 @@ async def notify_users(
     message_for,
     related_entity_type: str | None = None,
     related_entity_id: uuid.UUID | None = None,
+    email_prefix: str | None = None,
+    email_link: str | None = None,
 ) -> int:
     """Create in-app notifications for each eligible recipient.
 
@@ -118,13 +120,15 @@ async def notify_users(
     in_app channel are skipped. Returns the number created.
     """
     actor_id = actor.id if actor is not None else None
+    if project_id is None:
+        return 0
     created = 0
     for user_id in sorted(set(recipient_ids), key=str):
         if user_id is None or user_id == actor_id:
             continue
         if not await channel_enabled(db, user_id, event_type, project_id):
             continue
-        await create_notification(
+        notification = await create_notification(
             db,
             project_id,
             title_for(user_id),
@@ -135,6 +139,19 @@ async def notify_users(
             mention_context=event_type,
         )
         created += 1
+        # JR-U09: email rides the durable outbox; only when SMTP is configured
+        # and the recipient left the email channel enabled for this event.
+        if email_prefix:
+            from app.notifications.email.outbox import enqueue_email
+
+            if await channel_enabled(db, user_id, event_type, project_id, channel="email"):
+                await enqueue_email(
+                    db,
+                    notification,
+                    user_id,
+                    prefix=email_prefix,
+                    link=email_link,
+                )
     return created
 
 
@@ -146,6 +163,7 @@ async def notify_watchers_of_changes(
     event_type: str,
     changes: list[str],
     exclude_ids=(),
+    email_prefix: str | None = None,
 ) -> int:
     """Notify watchers of a work item about merged changes (JR-U08).
 
@@ -159,6 +177,7 @@ async def notify_watchers_of_changes(
     label = work_item.key or str(work_item.id)
     summary = "；".join(changes)
     actor_name = getattr(actor, "full_name", None) or getattr(actor, "username", "有人")
+    permalink = f"/browse/{work_item.key}" if getattr(work_item, "key", None) else None
     return await notify_users(
         db,
         project_id=work_item.project_id,
@@ -169,4 +188,6 @@ async def notify_watchers_of_changes(
         message_for=lambda uid: f"{actor_name} 更新了「{work_item.title}」：{summary}",
         related_entity_type=WORK_ITEM_ENTITY,
         related_entity_id=work_item.id,
+        email_prefix=email_prefix,
+        email_link=permalink,
     )

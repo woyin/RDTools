@@ -1,5 +1,6 @@
 """RDTools API - Main application entry point."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -110,9 +111,25 @@ async def lifespan(app: FastAPI):
 
     logger.info("RDTools API started")
 
+    # JR-U09: drain the durable email outbox in the background (no SMTP on
+    # the request path). The loop idles when SMTP is unconfigured.
+    from app.core.database import async_session
+    from app.notifications.email.worker import email_outbox_loop
+
+    outbox_stop = asyncio.Event()
+    outbox_task = asyncio.create_task(
+        email_outbox_loop(async_session, stop_event=outbox_stop)
+    )
+
     try:
         yield
     finally:
+        outbox_stop.set()
+        outbox_task.cancel()
+        try:
+            await outbox_task
+        except (asyncio.CancelledError, Exception):
+            pass
         from app.events.redis_notify import close_redis_notify
 
         await close_redis_notify()

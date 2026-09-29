@@ -100,6 +100,24 @@ class EventsConfig(BaseModel):
     redis_url: str = ""
 
 
+class EmailConfig(BaseModel):
+    """JR-U09: SMTP delivery for notification emails via a durable outbox.
+
+    Empty smtp_host = email disabled; notifications keep working in-app only
+    and the admin status reports 邮件未配置. Credentials arrive through
+    RDTOOLS_EMAIL__SMTP_USERNAME / RDTOOLS_EMAIL__SMTP_PASSWORD environment
+    variables and are never echoed back by any endpoint.
+    """
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_tls: bool = True
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    app_base_url: str = "http://localhost:5173"
+
+
 class ExecutionConfig(BaseModel):
     """Durable execution workers and independently pausable consumers."""
 
@@ -328,6 +346,7 @@ class Settings(BaseSettings):
     auth: AuthConfig = AuthConfig()
     ai: AIConfig = AIConfig()
     events: EventsConfig = EventsConfig()
+    email: EmailConfig = EmailConfig()
     execution: ExecutionConfig = ExecutionConfig()
     code_agent: CodeAgentConfig = CodeAgentConfig()
     delivery: DeliveryConfig = DeliveryConfig()

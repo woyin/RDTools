@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.project import Project
 from app.models.team import ProjectMember
 from app.notifications.service import create_notification
+from app.notifications.work_item_events import channel_enabled as email_channel_enabled
 
 MENTION_PATTERN = re.compile(r"@\[([^\]\n]+)\]\(user:([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})\)")
 
@@ -85,7 +86,7 @@ async def notify_new_mentions(
     for user_id in sorted(new_ids - old_ids, key=str):
         if actor is not None and user_id == actor.id:
             continue
-        await create_notification(
+        notification = await create_notification(
             db,
             project_id,
             f"{actor_name} 提及了你",
@@ -95,5 +96,23 @@ async def notify_new_mentions(
             related_entity_id=related_entity_id,
             mention_context="mention.added",
         )
+        # JR-U09: mention emails ride the same durable outbox.
+        from app.notifications.email.outbox import enqueue_email
+
+        if await email_channel_enabled(db, user_id, "mention.added", project_id, channel="email"):
+            mention_link = None
+            if related_entity_type == "work_item" and related_entity_id is not None:
+                from app.models.work_item import WorkItem
+
+                item = await db.get(WorkItem, related_entity_id)
+                if item is not None and item.key:
+                    mention_link = f"/browse/{item.key}"
+            await enqueue_email(
+                db,
+                notification,
+                user_id,
+                prefix="提及",
+                link=mention_link,
+            )
         notified += 1
     return notified

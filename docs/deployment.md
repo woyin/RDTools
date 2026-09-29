@@ -200,6 +200,22 @@ alembic upgrade head
 | `storage.max_file_size_mb` | integer | 最大允许上传文件大小（MB） |
 | `storage.allowed_types` | list | 允许上传的文件 MIME 类型列表 |
 
+### 2.6 EmailConfig（邮件通知配置）
+
+JR-U09：站内通知可选地通过持久化发件箱（`email_outbox` 表）投递邮件。请求路径只入队，后台 worker 异步发送；失败按退避策略（30s/2m/10m/30m/1h）最多重试 5 次后标记失败并记录 `last_error`。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `email.smtp_host` | string | SMTP 服务器地址；与 `email.smtp_from` 均非空时启用邮件投递 |
+| `email.smtp_port` | integer | SMTP 端口，默认 `587` |
+| `email.smtp_tls` | bool | 是否使用 STARTTLS，默认 `true` |
+| `email.smtp_username` | string | SMTP 登录用户名（为空则不认证） |
+| `email.smtp_password` | string | SMTP 登录密码 |
+| `email.smtp_from` | string | 发件人地址 |
+| `email.app_base_url` | string | 邮件模板中跳转链接的站点基础地址，默认 `http://localhost:5173` |
+
+环境变量形如 `RDTOOLS_EMAIL__SMTP_HOST`、`RDTOOLS_EMAIL__SMTP_PORT` 等。未配置 SMTP 时系统不产生任何邮件任务，`GET /api/v1/notifications/email-status` 返回 `{"configured": false, "message": "邮件未配置"}`；配置后同一端点返回主机与发件人（绝不回显密码）。每类事件可按用户在通知偏好中关闭 `email` 渠道（`RDTOOLS` 站内/邮件渠道独立开关）。
+
 ---
 
 ## 3. OAuth 配置

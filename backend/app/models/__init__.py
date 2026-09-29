@@ -46,6 +46,7 @@ from app.models.integration import (
     IntegrationType,
 )
 from app.models.legacy_id_map import LegacyIdMap
+from app.models.email_outbox import EmailOutbox, EmailOutboxStatus
 from app.models.notification import (
     Notification,
     NotificationChannel,
@@ -238,6 +239,8 @@ __all__ = [
     "NotificationChannel",
     "NotificationChannelType",
     "NotificationPreference",
+    "EmailOutbox",
+    "EmailOutboxStatus",
     "NotificationStatus",
     "OutboundWebhook",
     "WebhookDeliveryLog",
