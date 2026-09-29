@@ -43,62 +43,39 @@ import ShortcutsHelp from '../components/ShortcutsHelp';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 import useAuth from '../hooks/useAuth';
 import useAIStatus, { AI_UNCONFIGURED_REASON } from '../hooks/useAIStatus';
+import useFeatures from '../hooks/useFeatures';
+import { navigationGroups, filterNavigation } from '../lib/navigation';
 
-const navigationGroups = [
-  {
-    label: '规划',
-    items: [
-      { name: '工作台', href: '/', icon: LayoutDashboard, adminOnly: false },
-      { name: '仪表盘', href: '/dashboard', icon: BarChart3, adminOnly: false },
-      { name: '事项池', href: '/work-items', icon: FileText, adminOnly: false },
-      { name: '计划', href: '/sprints', icon: Zap, adminOnly: false },
-    ],
-  },
-  {
-    label: '执行',
-    items: [
-      { name: '验证', href: '/test-cases', icon: TestTube2, adminOnly: false },
-      { name: '测试执行', href: '/test-runs', icon: CheckCircle2, adminOnly: false },
-      { name: '发布', href: '/releases', icon: Rocket, adminOnly: false },
-      { name: '洞察', href: '/insights', icon: BarChart3, adminOnly: false },
-      { name: '知识', href: '/wiki', icon: BookOpen, adminOnly: false },
-      { name: '项目', href: '/projects', icon: FolderKanban, adminOnly: false },
-      { name: '代码', href: '/repos', icon: GitBranch, adminOnly: false },
-      { name: '审批中心', href: '/approvals', icon: ShieldCheck, adminOnly: false },
-      { name: '追踪矩阵', href: '/traceability', icon: Network, adminOnly: false },
-    ],
-  },
-  {
-    label: '协作',
-    items: [
-      { name: '甘特图', href: '/gantt', icon: Calendar, adminOnly: false },
-      { name: '精益看板', href: '/lean-kanban', icon: LayoutGrid, adminOnly: false },
-      { name: 'AI助手', href: '/ai', icon: Bot, adminOnly: false },
-      { name: 'AI Agent', href: '/ai-agent', icon: Bot, adminOnly: false },
-      { name: 'AI SDLC', href: '/ai-sdlc', icon: WandSparkles, adminOnly: false },
-    ],
-  },
-  {
-    label: '管理',
-    items: [
-      { name: '组织', href: '/team', icon: Users, adminOnly: true },
-      { name: '权限矩阵', href: '/permissions', icon: KeyRound, adminOnly: true },
-      { name: '价值地图', href: '/value-map', icon: Map, adminOnly: true },
-      { name: '工作流规则', href: '/workflows', icon: GitPullRequestArrow, adminOnly: true },
-      { name: '自动化规则', href: '/automations', icon: WandSparkles, adminOnly: true },
-      { name: '通知集成', href: '/notifications', icon: Bell, adminOnly: true },
-      { name: '流程管理', href: '/processes', icon: Workflow, adminOnly: true },
-      { name: 'Issue管理', href: '/issues', icon: Bug, adminOnly: true },
-      { name: '迭代报告', href: '/sprint-reports', icon: BarChart3, adminOnly: true },
-      { name: '缺陷分析', href: '/defect-analysis', icon: PieChart, adminOnly: true },
-      { name: '自定义看板', href: '/custom-dashboard', icon: LayoutDashboard, adminOnly: true },
-      { name: '集成管理', href: '/integrations', icon: Link2, adminOnly: true },
-      { name: '开发指标', href: '/metrics', icon: BarChart3, adminOnly: true },
-      { name: 'PM考核', href: '/pm-assessment', icon: Award, adminOnly: true },
-      { name: '五问法', href: '/five-whys', icon: HelpCircle, adminOnly: true },
-    ],
-  },
-];
+// Icon string keys (see src/lib/navigation.js) mapped to lucide components.
+const iconMap = {
+  dashboard: LayoutDashboard,
+  chart: BarChart3,
+  file: FileText,
+  zap: Zap,
+  test: TestTube2,
+  check: CheckCircle2,
+  rocket: Rocket,
+  book: BookOpen,
+  folder: FolderKanban,
+  git: GitBranch,
+  shield: ShieldCheck,
+  network: Network,
+  calendar: Calendar,
+  grid: LayoutGrid,
+  bot: Bot,
+  wand: WandSparkles,
+  users: Users,
+  key: KeyRound,
+  map: Map,
+  workflow: GitPullRequestArrow,
+  bell: Bell,
+  process: Workflow,
+  bug: Bug,
+  pie: PieChart,
+  link: Link2,
+  award: Award,
+  help: HelpCircle,
+};
 
 const pageTitles = {
   '/': '工作台',
@@ -148,6 +125,7 @@ function resolveUser(user, roleLabel) {
 }
 
 function NavItem({ item, onNavigate }) {
+  const Icon = iconMap[item.icon] || LayoutDashboard;
   return (
     <NavLink
       to={item.href}
@@ -161,7 +139,7 @@ function NavItem({ item, onNavigate }) {
         }`
       }
     >
-      <item.icon className="w-5 h-5 shrink-0" />
+      <Icon className="w-5 h-5 shrink-0" />
       <span className="truncate">{item.name}</span>
     </NavLink>
   );
@@ -297,6 +275,8 @@ export default function MainLayout() {
   const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
   const { status: aiStatus } = useAIStatus();
   const showAiBanner = isAdmin && aiStatus !== null && !aiStatus.configured;
+  const { features } = useFeatures();
+  const navGroups = filterNavigation(navigationGroups, features);
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -327,7 +307,7 @@ export default function MainLayout() {
           </button>
         </div>
 
-        <SidebarNav navGroups={navigationGroups} isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
+        <SidebarNav navGroups={navGroups} isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
 
         <SidebarFooter userInitial={userInitial} displayName={displayName} displayRole={displayRole} darkMode={darkMode} setDarkMode={setDarkMode} logout={logout} />
       </aside>

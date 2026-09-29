@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useRouteError } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
+import useFeatures from './hooks/useFeatures';
 
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -49,6 +50,29 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+/**
+ * JR-B01: module routes stay registered, but optional modules render a
+ * "模块未启用" page until an admin enables them via RDTOOLS_FEATURES__*.
+ */
+function ModuleDisabled({ moduleName }) {
+  return (
+    <div className="p-6 text-center" role="status">
+      <p className="text-lg font-medium text-gray-700 dark:text-gray-200 mb-2">模块未启用</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400">
+        {moduleName} 模块当前未启用。管理员可通过 RDTOOLS_FEATURES__* 配置开启。
+      </p>
+    </div>
+  );
+}
+
+function FeatureGate({ module: moduleName, children }) {
+  const { features } = useFeatures();
+  if (features === null || features[moduleName] !== false) return children;
+  return <ModuleDisabled moduleName={moduleName} />;
+}
+
+export { FeatureGate };
+
 function RouteError() {
   const error = useRouteError();
   console.error('Route error:', error);
@@ -82,43 +106,43 @@ export default function App() {
           <Route index element={<Workspace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="work-items" element={<WorkItems />} />
-          <Route path="insights" element={<Insights />} />
+          <Route path="insights" element={<FeatureGate module="insights"><Insights /></FeatureGate>} />
           <Route path="projects" element={<Projects />} />
           <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="approvals" element={<Approvals />} />
-          <Route path="traceability" element={<Traceability />} />
-          <Route path="value-map" element={<ValueMap />} />
+          <Route path="traceability" element={<FeatureGate module="traceability"><Traceability /></FeatureGate>} />
+          <Route path="value-map" element={<FeatureGate module="value_map"><ValueMap /></FeatureGate>} />
           <Route path="permissions" element={<Permissions />} />
           <Route path="workflows" element={<Workflows />} />
           <Route path="automations" element={<Automations />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="requirements" element={<Requirements />} />
-          <Route path="processes" element={<Processes />} />
+          <Route path="processes" element={<FeatureGate module="processes"><Processes /></FeatureGate>} />
           <Route path="issues" element={<Issues />} />
           <Route path="test-cases" element={<TestCases />} />
           <Route path="test-runs" element={<TestRuns />} />
           <Route path="sprints" element={<Sprints />} />
           <Route path="releases" element={<Releases />} />
           <Route path="wiki" element={<Wiki />} />
-          <Route path="repos" element={<Repositories />} />
+          <Route path="repos" element={<FeatureGate module="repos"><Repositories /></FeatureGate>} />
           <Route path="team" element={<TeamManagement />} />
           <Route path="ai" element={<AIAssistant />} />
-          <Route path="ai-agent" element={<AIAgent />} />
-          <Route path="ai-sdlc" element={<AISDLC />} />
-          <Route path="metrics" element={<MetricsDashboard />} />
-          <Route path="metrics/ai-efficiency" element={<AIEfficiencyDashboard />} />
+          <Route path="ai-agent" element={<FeatureGate module="ai_agent"><AIAgent /></FeatureGate>} />
+          <Route path="ai-sdlc" element={<FeatureGate module="ai_sdlc"><AISDLC /></FeatureGate>} />
+          <Route path="metrics" element={<FeatureGate module="metrics"><MetricsDashboard /></FeatureGate>} />
+          <Route path="metrics/ai-efficiency" element={<FeatureGate module="metrics"><AIEfficiencyDashboard /></FeatureGate>} />
           <Route path="sprint-reports" element={<SprintReports />} />
-          <Route path="defect-analysis" element={<DefectAnalysis />} />
-          <Route path="custom-dashboard" element={<CustomDashboard />} />
+          <Route path="defect-analysis" element={<FeatureGate module="defect_analysis"><DefectAnalysis /></FeatureGate>} />
+          <Route path="custom-dashboard" element={<FeatureGate module="custom_dashboard"><CustomDashboard /></FeatureGate>} />
           <Route path="integrations" element={<IntegrationsPage />} />
           <Route path="components" element={<ComponentManagement />} />
           <Route path="components/:projectId" element={<ComponentManagement />} />
           <Route path="csv-import" element={<CSVImport />} />
           <Route path="versions" element={<VersionManagement />} />
-          <Route path="pm-assessment" element={<PMAssessment />} />
-          <Route path="gantt" element={<GanttChartPage />} />
-          <Route path="lean-kanban" element={<LeanKanban />} />
-          <Route path="five-whys" element={<FiveWhys />} />
+          <Route path="pm-assessment" element={<FeatureGate module="pm_assessment"><PMAssessment /></FeatureGate>} />
+          <Route path="gantt" element={<FeatureGate module="gantt"><GanttChartPage /></FeatureGate>} />
+          <Route path="lean-kanban" element={<FeatureGate module="lean_kanban"><LeanKanban /></FeatureGate>} />
+          <Route path="five-whys" element={<FeatureGate module="five_whys"><FiveWhys /></FeatureGate>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

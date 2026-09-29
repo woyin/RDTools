@@ -658,3 +658,8 @@ export const fiveWhysApi = {
   aiSuggest: (analysisId: Id) => api.post(`/five-whys/analyses/${analysisId}/ai-suggest`),
   getProjectSummary: (projectId: Id) => api.get(`/five-whys/projects/${projectId}/summary`),
 };
+
+// Feature switches (JR-B01): module visibility behind the default navigation.
+export const featuresApi = {
+  list: () => api.get('/features'),
+};

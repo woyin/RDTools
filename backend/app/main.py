@@ -83,6 +83,7 @@ from app.pm_assessment.router import router as pm_assessment_router
 from app.gantt_chart.router import router as gantt_chart_router
 from app.lean_kanban.router import router as lean_kanban_router
 from app.five_whys.router import router as five_whys_router
+from app.features.router import router as features_router
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -234,6 +235,7 @@ app.include_router(pm_assessment_router, prefix=API_PREFIX)
 app.include_router(gantt_chart_router, prefix=API_PREFIX)
 app.include_router(lean_kanban_router, prefix=API_PREFIX)
 app.include_router(five_whys_router, prefix=API_PREFIX)
+app.include_router(features_router, prefix=API_PREFIX)
 app.include_router(integrations_router, prefix=API_PREFIX)
 app.include_router(git_integration_router, prefix=API_PREFIX)
 app.include_router(ci_integration_router, prefix=API_PREFIX)

@@ -85,6 +85,12 @@ Common status codes:
 
 ## Endpoints by Module
 
+### Features
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/features` | Yes | Module feature flags (JR-B01). Returns `{module: bool}` for the 14 optional modules (insights, repos, traceability, gantt, lean_kanban, ai_agent, ai_sdlc, five_whys, value_map, pm_assessment, processes, defect_analysis, custom_dashboard, metrics). All default to `false`; admins enable them via `RDTOOLS_FEATURES__<MODULE>=true`. Hidden modules keep their backend routes; the frontend shows "模块未启用". |
+
 ### Auth
 
 | Method | Path | Auth | Description |

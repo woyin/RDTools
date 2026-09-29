@@ -27,7 +27,7 @@ export default defineConfig({
   outputDir: 'e2e-artifacts',
   webServer: [
     {
-      command: `cd ../backend && uv run --extra dev python scripts/e2e_bootstrap.py --state-dir "${process.env.E2E_STATE_DIR ?? '../frontend/e2e-state'}" --port ${BACKEND_PORT}`,
+      command: `cd ../backend && RDTOOLS_DISABLE_RATE_LIMITING=1 uv run --extra dev python scripts/e2e_bootstrap.py --state-dir "${process.env.E2E_STATE_DIR ?? '../frontend/e2e-state'}" --port ${BACKEND_PORT}`,
       url: `http://127.0.0.1:${BACKEND_PORT}/health/readiness`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

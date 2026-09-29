@@ -194,6 +194,32 @@ class DeliveryConfig(BaseModel):
     artifact_storage_root: str = "./uploads/delivery_artifacts"
 
 
+class FeaturesConfig(BaseModel):
+    """JR-B01: optional module switches behind the focused default navigation.
+
+    Every flag defaults to False (hidden): the default UI shows only the core
+    modules (项目、事项、迭代、报表、版本/发布、测试用例/执行、Wiki、审批与
+    AI 草稿、通知、设置). Administrators re-enable a module with the
+    RDTOOLS_FEATURES__<NAME> environment variable; hidden module routes stay
+    mounted so no backend module code is removed.
+    """
+
+    insights: bool = False
+    repos: bool = False
+    traceability: bool = False
+    gantt: bool = False
+    lean_kanban: bool = False
+    ai_agent: bool = False
+    ai_sdlc: bool = False
+    five_whys: bool = False
+    value_map: bool = False
+    pm_assessment: bool = False
+    processes: bool = False
+    defect_analysis: bool = False
+    custom_dashboard: bool = False
+    metrics: bool = False
+
+
 class ObservabilityConfig(BaseModel):
     """Configuration for observability features."""
     # Logging
@@ -306,6 +332,7 @@ class Settings(BaseSettings):
     code_agent: CodeAgentConfig = CodeAgentConfig()
     delivery: DeliveryConfig = DeliveryConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
+    features: FeaturesConfig = FeaturesConfig()
 
     model_config = {
         "env_prefix": "RDTOOLS_",
