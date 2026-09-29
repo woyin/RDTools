@@ -159,7 +159,7 @@ describe('WorkItemDetailPage', () => {
     commentsApi.create.mockResolvedValue({ data: { id: 'c-1', content: '修复中', user_name: 'alice', created_at: '2026-09-28T10:00:00Z' } });
     renderPage();
     await screen.findByTestId('work-item-detail-page');
-    await userEvent.type(screen.getByTestId('comment-input'), '修复中');
+    await userEvent.type(screen.getByTestId('detail-comment-textarea'), '修复中');
     await userEvent.click(screen.getByTestId('add-comment-btn'));
     await waitFor(() => expect(commentsApi.create).toHaveBeenCalledWith('work_item', 'wi-1', { content: '修复中' }));
     expect(await screen.findByText('修复中')).toBeInTheDocument();

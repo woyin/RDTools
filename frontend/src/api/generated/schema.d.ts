@@ -1579,7 +1579,11 @@ export interface paths {
         delete: operations["delete_comment_api_v1_comments__comment_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Comment
+         * @description JR-U02: edit comment content; only newly added mentions notify.
+         */
+        patch: operations["update_comment_api_v1_comments__comment_id__patch"];
         trace?: never;
     };
     "/api/v1/components/projects/{project_id}": {
@@ -7849,6 +7853,14 @@ export interface components {
             id: string;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /**
+         * CommentUpdate
+         * @description JR-U02: comment content editing (author only).
+         */
+        CommentUpdate: {
+            /** Content */
+            content: string;
         };
         /** CommitInfo */
         CommitInfo: {
@@ -16860,6 +16872,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_comment_api_v1_comments__comment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

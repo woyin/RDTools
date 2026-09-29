@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { activitiesApi, attachmentsApi, commentsApi, teamsApi, workItemsApi } from '../../api/client';
+import MarkdownEditor from '../../components/MarkdownEditor';
+import MarkdownView from '../../components/MarkdownView';
 
 type WorkItem = {
   id: string;
@@ -289,14 +291,25 @@ export default function WorkItemDetailPage() {
         <div className="lg:col-span-2 space-y-4">
           <section className={panel} data-testid="detail-description">
             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">描述</h3>
-            <textarea
+            <MarkdownEditor
               value={descriptionDraft}
-              onChange={(e) => setDescriptionDraft(e.target.value)}
-              onBlur={() => { if (descriptionDraft !== (item.description || '')) void save({ description: descriptionDraft }); }}
-              rows={5}
-              className={input}
-              data-testid="detail-description-input"
+              onChange={setDescriptionDraft}
+              members={members}
+              entityType="work_item"
+              entityId={item.id}
+              rows={6}
+              testId="detail-description"
             />
+            {descriptionDraft !== (item.description || '') && (
+              <button
+                type="button"
+                onClick={() => void save({ description: descriptionDraft })}
+                className="mt-2 px-3 py-1 rounded bg-blue-600 text-white text-sm"
+                data-testid="detail-description-save"
+              >
+                保存描述
+              </button>
+            )}
           </section>
 
           <section className={panel} data-testid="detail-subtasks">
@@ -370,21 +383,27 @@ export default function WorkItemDetailPage() {
               {comments.map((c) => (
                 <li key={c.id} className="text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
                   <div className="text-xs text-gray-500">{c.user_name || '用户'} · {new Date(c.created_at).toLocaleString()}</div>
-                  <div className="text-gray-800 dark:text-gray-100">{c.content}</div>
+                  <MarkdownView content={c.content} testId="comment-content" />
                 </li>
               ))}
             </ul>
-            <div className="flex gap-2">
-              <input
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') void addComment(); }}
-                placeholder="写下评论…"
-                className={input}
-                data-testid="comment-input"
-              />
-              <button type="button" onClick={() => void addComment()} className="px-3 py-1 rounded bg-blue-600 text-white text-sm" data-testid="add-comment-btn">评论</button>
-            </div>
+            <MarkdownEditor
+              value={newComment}
+              onChange={setNewComment}
+              members={members}
+              entityType="work_item"
+              entityId={item.id}
+              rows={3}
+              testId="detail-comment"
+            />
+            <button
+              type="button"
+              onClick={() => void addComment()}
+              className="mt-2 px-3 py-1 rounded bg-blue-600 text-white text-sm"
+              data-testid="add-comment-btn"
+            >
+              评论
+            </button>
           </section>
 
           <section className={panel} data-testid="detail-activity">

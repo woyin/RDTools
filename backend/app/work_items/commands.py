@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit_logs.service import AuditService
+from app.mentions.service import notify_new_mentions
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.repository import Repository
@@ -382,6 +383,9 @@ async def update_work_item(
     work_item = await get_visible_work_item(
         db, principal, work_item_id, PermissionAction.edit
     )
+    # JR-U02: capture the pre-edit description so mention notifications can
+    # diff old vs new mention sets after the write.
+    previous_description = work_item.description
     update_data: dict[str, Any] = data.model_dump(exclude_unset=True)
     if not update_data:
         return work_item
@@ -509,6 +513,17 @@ async def update_work_item(
     # the rest of the change (only when the caller passed the key).
     if labels_input is not None and target_project_id is not None:
         await apply_labels(db, work_item, labels_input, project_id=target_project_id)
+
+    # JR-U02: description edits notify newly mentioned project members only.
+    if "description" in field_changes and target_project_id is not None:
+        await notify_new_mentions(
+            db,
+            project_id=target_project_id,
+            old_text=previous_description or "",
+            new_text=work_item.description or "",
+            actor=principal.user,
+            entity_label=f"事项 {work_item.key or work_item_id}",
+        )
 
     # One logical modification, one audit: the combined field+status change
     # records a single structured entry covering both aspects.

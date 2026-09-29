@@ -11,6 +11,12 @@ class CommentCreate(BaseModel):
     parent_id: uuid.UUID | None = None
 
 
+class CommentUpdate(BaseModel):
+    """JR-U02: comment content editing (author only)."""
+
+    content: str
+
+
 class CommentResponse(BaseModel):
     id: uuid.UUID
     entity_type: str

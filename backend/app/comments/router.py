@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.comments.schemas import CommentCreate, CommentResponse
+from app.comments.schemas import CommentCreate, CommentResponse, CommentUpdate
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.entity_scope import resolve_entity_project_id
@@ -14,6 +14,7 @@ from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.comment import Comment
 from app.models.user import User
+from app.mentions.service import notify_new_mentions
 
 router = APIRouter(prefix="/comments", tags=["comments"])
 
@@ -80,6 +81,50 @@ async def create_comment(
     db.add(comment)
     await db.flush()
     await db.refresh(comment)
+    # JR-U02: mention notifications for newly mentioned project members.
+    await notify_new_mentions(
+        db,
+        project_id=project_id,
+        old_text="",
+        new_text=data.content,
+        actor=current_user,
+        entity_label="评论",
+    )
+    return _to_response(comment)
+
+
+@router.patch("/{comment_id}", response_model=CommentResponse)
+async def update_comment(
+    comment_id: uuid.UUID,
+    data: CommentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U02: edit comment content; only newly added mentions notify."""
+    comment = await db.get(Comment, comment_id)
+    if not comment:
+        raise HTTPException(status_code=404, detail="评论不存在")
+    if comment.author_id != current_user.id:
+        raise HTTPException(status_code=403, detail="只能编辑自己的评论")
+    project_id = await resolve_entity_project_id(
+        db, comment.entity_type, comment.entity_id
+    )
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.comments, PermissionAction.edit,
+    )
+    old_content = comment.content
+    comment.content = data.content
+    await db.flush()
+    await db.refresh(comment)
+    await notify_new_mentions(
+        db,
+        project_id=project_id,
+        old_text=old_content,
+        new_text=data.content,
+        actor=current_user,
+        entity_label="评论",
+    )
     return _to_response(comment)
 
 
