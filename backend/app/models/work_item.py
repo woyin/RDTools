@@ -128,6 +128,10 @@ class WorkItem(BaseModelMixin, Base):
     story_points: Mapped[float | None] = mapped_column(Float, nullable=True)
     resolution: Mapped[str | None] = mapped_column(String(30), nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # JR-M05: defect fields merged from the legacy issues table.
+    severity: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    environment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reproduction_steps: Mapped[str | None] = mapped_column(Text, nullable=True)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     original_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
     remaining_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
