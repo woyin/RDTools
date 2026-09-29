@@ -4471,6 +4471,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/work-items/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rql Search Export
+         * @description JR-U06: export the current RQL query as CSV (visibility enforced).
+         */
+        post: operations["rql_search_export_api_v1_search_work_items_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/security-levels/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -11131,6 +11151,14 @@ export interface components {
             allowed: boolean;
         };
         /**
+         * RqlExportRequest
+         * @description JR-U06: CSV export body for a saved/shared RQL query.
+         */
+        RqlExportRequest: {
+            /** Rql */
+            rql: string;
+        };
+        /**
          * RqlSearchRequest
          * @description JR-U05: RQL 查询请求。
          */
@@ -11356,10 +11384,19 @@ export interface components {
              */
             type: string;
         };
-        /** SavedFilterCreate */
+        /**
+         * SavedFilterCreate
+         * @description JR-U06: ``rql`` is the primary representation; ``conditions`` is the
+         *     legacy form kept for backward compatibility (converted on save).
+         */
         SavedFilterCreate: {
             /** Conditions */
-            conditions: components["schemas"]["FilterCondition"][];
+            conditions?: components["schemas"]["FilterCondition"][] | null;
+            /**
+             * Favorite
+             * @default false
+             */
+            favorite: boolean;
             /**
              * Is Shared
              * @default false
@@ -11369,6 +11406,8 @@ export interface components {
             name: string;
             /** Project Id */
             project_id?: string | null;
+            /** Rql */
+            rql?: string | null;
             /** Sort */
             sort?: {
                 [key: string]: unknown;
@@ -11383,6 +11422,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Favorite
+             * @default false
+             */
+            favorite: boolean;
             /**
              * Id
              * Format: uuid
@@ -11399,6 +11443,8 @@ export interface components {
             owner_id: string;
             /** Project Id */
             project_id?: string | null;
+            /** Rql */
+            rql?: string | null;
             /** Sort */
             sort?: {
                 [key: string]: unknown;
@@ -11413,10 +11459,14 @@ export interface components {
         SavedFilterUpdate: {
             /** Conditions */
             conditions?: components["schemas"]["FilterCondition"][] | null;
+            /** Favorite */
+            favorite?: boolean | null;
             /** Is Shared */
             is_shared?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Rql */
+            rql?: string | null;
             /** Sort */
             sort?: {
                 [key: string]: unknown;
@@ -24181,6 +24231,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RqlSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rql_search_export_api_v1_search_work_items_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RqlExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

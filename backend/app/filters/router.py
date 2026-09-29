@@ -12,15 +12,19 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.filters.schemas import (
+    FilterCondition,
     SavedFilterCreate,
     SavedFilterResponse,
     SavedFilterUpdate,
     SearchRequest,
     SearchResult,
 )
+from app.filters.rql_convert import collect_project_keys, conditions_to_rql
 from app.filters.service import SearchService
 from app.models.saved_filter import SavedFilter
 from app.models.user import User
+from app.search.rql.errors import RqlError
+from app.search.rql.parser import parse as parse_rql
 
 router = APIRouter(prefix="/filters", tags=["高级搜索"])
 
@@ -45,11 +49,40 @@ def _filter_to_response(saved: SavedFilter) -> dict:
         "owner_id": saved.owner_id,
         "project_id": saved.project_id,
         "is_shared": saved.is_shared,
+        "favorite": bool(saved.favorite),
+        "rql": getattr(saved, "rql", None),
         "conditions": conditions if isinstance(conditions, list) else [],
         "sort": sort_data,
         "created_at": saved.created_at,
         "updated_at": saved.updated_at,
     }
+
+
+async def _resolve_rql(
+    db: AsyncSession,
+    *,
+    rql: str | None,
+    conditions: list | None,
+    sort: dict | None,
+) -> tuple[str | None, list | None]:
+    """Validate an explicit RQL or convert legacy conditions (JR-U06).
+
+    Returns ``(rql, conditions)``; raises 400 when explicit RQL does not parse.
+    """
+    if rql:
+        try:
+            parse_rql(rql)
+        except RqlError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"message": exc.message, "position": exc.position},
+            ) from exc
+        return rql, conditions
+    if conditions:
+        project_keys = await collect_project_keys(db, conditions)
+        converted, _report = conditions_to_rql(conditions, sort, project_keys)
+        return converted, conditions
+    return None, conditions
 
 
 @router.post("/search", response_model=SearchResult)
@@ -96,8 +129,11 @@ async def save_filter(
             db, current_user, data.project_id,
             PermissionResource.projects, PermissionAction.view,
         )
+    rql, conditions = await _resolve_rql(
+        db, rql=data.rql, conditions=data.conditions, sort=data.sort
+    )
     conditions_json = json.dumps(
-        [c.model_dump() for c in data.conditions], ensure_ascii=False
+        [c.model_dump() for c in (conditions or [])], ensure_ascii=False
     )
     sort_json = json.dumps(data.sort, ensure_ascii=False) if data.sort else None
     saved = SavedFilter(
@@ -105,6 +141,8 @@ async def save_filter(
         owner_id=current_user.id,
         project_id=data.project_id,
         is_shared=data.is_shared,
+        favorite=data.favorite,
+        rql=rql,
         conditions=conditions_json,
         sort=sort_json,
     )
@@ -144,11 +182,26 @@ async def update_saved_filter(
     if saved.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="只能修改自己创建的筛选器")
     update_data = data.model_dump(exclude_unset=True)
-    if "conditions" in update_data and update_data["conditions"] is not None:
-        update_data["conditions"] = json.dumps(
-            [c.model_dump() if hasattr(c, "model_dump") else c for c in update_data["conditions"]],
-            ensure_ascii=False,
+    if "rql" in update_data or "conditions" in update_data:
+        raw_conditions = update_data.get("conditions")
+        if isinstance(raw_conditions, list) and raw_conditions and isinstance(raw_conditions[0], dict):
+            raw_conditions = [FilterCondition(**c) for c in raw_conditions]
+        new_rql, new_conditions = await _resolve_rql(
+            db,
+            rql=update_data.get("rql"),
+            conditions=raw_conditions,
+            sort=update_data.get("sort"),
         )
+        update_data["rql"] = new_rql
+        update_data["conditions"] = new_conditions
+        if new_conditions is not None:
+            update_data["conditions"] = json.dumps(
+                [
+                    c.model_dump() if hasattr(c, "model_dump") else c
+                    for c in new_conditions
+                ],
+                ensure_ascii=False,
+            )
     if "sort" in update_data and update_data["sort"] is not None:
         update_data["sort"] = json.dumps(update_data["sort"], ensure_ascii=False)
     for attr, value in update_data.items():

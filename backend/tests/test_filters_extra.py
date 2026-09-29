@@ -255,3 +255,76 @@ def test_saved_filter_response_rejects_invalid_json_string():
             created_at=datetime.now(UTC),
             updated_at=datetime.now(UTC),
         )
+
+
+@pytest.mark.asyncio
+async def test_save_filter_with_rql_and_favorite(db_session, app_client, seed_project):
+    """JR-U06: explicit RQL is validated and stored; favorite is exposed."""
+    async with await _client(app_client) as c:
+        r = await c.post(
+            "/api/v1/filters/",
+            json={
+                "name": "高优缺陷",
+                "project_id": str(seed_project.id),
+                "rql": "type = 'bug' AND priority IN ('high', 'critical') ORDER BY updated DESC",
+                "is_shared": True,
+                "favorite": True,
+            },
+        )
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["rql"].startswith("type = 'bug'")
+        assert body["favorite"] is True
+        assert body["conditions"] == []
+
+        # Invalid RQL is rejected with a stable error payload.
+        bad = await c.post(
+            "/api/v1/filters/",
+            json={"name": "坏 RQL", "rql": "status = "},
+        )
+        assert bad.status_code == 400
+        detail = bad.json()["detail"]
+        assert "message" in detail and "position" in detail
+
+        # Favorite toggles through the update endpoint.
+        r = await c.put(f"/api/v1/filters/{body['id']}", json={"favorite": False})
+        assert r.status_code == 200
+        assert r.json()["favorite"] is False
+
+
+@pytest.mark.asyncio
+async def test_save_filter_converts_legacy_conditions_to_rql(
+    db_session, app_client, seed_project
+):
+    """JR-U06: legacy conditions are converted to RQL on save."""
+    async with await _client(app_client) as c:
+        r = await c.post(
+            "/api/v1/filters/",
+            json={
+                "name": "遗留条件",
+                "conditions": [{"field": "status", "operator": "eq", "value": "needs_triage"}],
+            },
+        )
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["rql"] == "status = 'needs_triage'"
+        # Legacy conditions are preserved alongside for one version.
+        assert body["conditions"] == [
+            {"field": "status", "operator": "eq", "value": "needs_triage"}
+        ]
+
+
+@pytest.mark.asyncio
+async def test_rql_export_csv_respects_visibility(db_session, app_client, seed_project, items):
+    async with await _client(app_client) as c:
+        r = await c.post(
+            "/api/v1/search/work-items/export",
+            json={"rql": "status = 'in_progress' ORDER BY created DESC"},
+        )
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"].startswith("text/csv")
+        lines = r.text.strip().splitlines()
+        assert lines[0].startswith("key,title,type,status")
+        # Exactly the in-progress seeded item is exported.
+        assert len(lines) == 2
+        assert "Alpha Login Bug" in lines[1]

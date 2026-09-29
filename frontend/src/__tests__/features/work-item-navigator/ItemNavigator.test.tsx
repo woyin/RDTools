@@ -1,0 +1,192 @@
+import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const { searchApi, filtersApi } = vi.hoisted(() => ({
+  searchApi: {
+    rqlSearch: vi.fn(),
+    rqlSuggest: vi.fn(),
+    rqlExport: vi.fn(),
+  },
+  filtersApi: {
+    search: vi.fn(),
+    save: vi.fn(),
+    list: vi.fn(),
+    update: vi.fn(),
+  },
+}));
+
+vi.mock('../../../api/client', () => ({ searchApi, filtersApi }));
+
+import ItemNavigator from '../../../features/work-item-navigator/ItemNavigator';
+
+function result(items: Array<Record<string, unknown>>) {
+  return {
+    data: { rql: '', total: items.length, page: 1, page_size: 25, items },
+  };
+}
+
+const row = {
+  id: 'wi-1',
+  key: 'POOL-1',
+  title: '登录失败',
+  type: 'bug',
+  status: 'needs_triage',
+  priority: 'high',
+  story_points: 3,
+  revision: 2,
+  updated_at: '2026-09-29T00:00:00Z',
+};
+
+function renderNavigator() {
+  return render(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(ItemNavigator, { onSelect: () => {} }),
+    ),
+  );
+}
+
+describe('ItemNavigator', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    filtersApi.list.mockResolvedValue({ data: [] });
+  });
+
+  it('JR-U06: builds RQL from basic conditions and paginates results', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([row]));
+
+    renderNavigator();
+
+    await user.type(screen.getByTestId('cond-value-0'), 'bug');
+    await user.click(screen.getByTestId('run-search'));
+
+    await screen.findByTestId('results-table');
+    expect(searchApi.rqlSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ rql: "status = 'bug' ORDER BY created DESC", page: 1 }),
+    );
+    expect(screen.getByTestId('results-total')).toHaveTextContent('共 1 条');
+    expect(screen.getByTestId('page-indicator')).toHaveTextContent('1 / 1');
+  });
+
+  it('JR-U06: switching to advanced mode carries the conditions over (no loss)', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([]));
+
+    renderNavigator();
+
+    // status = bug AND (change operator) → build via two conditions
+    await user.type(screen.getByTestId('cond-value-0'), 'bug');
+    await user.click(screen.getByTestId('cond-add'));
+    await user.selectOptions(screen.getByTestId('cond-field-1'), 'priority');
+    await user.type(screen.getByTestId('cond-value-1'), 'high');
+    await user.click(screen.getByTestId('mode-advanced'));
+
+    const input = screen.getByTestId('rql-input');
+    expect(input).toHaveValue("status = 'bug' AND priority = 'high' ORDER BY created DESC");
+  });
+
+  it('JR-U06: advanced RQL switches back to basic mode without losing common conditions', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([]));
+
+    renderNavigator();
+
+    await user.click(screen.getByTestId('mode-advanced'));
+    await user.type(
+      screen.getByTestId('rql-input'),
+      "type IN ('bug', 'task') AND priority = 'high' ORDER BY priority ASC",
+    );
+    await user.click(screen.getByTestId('mode-basic'));
+
+    expect(screen.getByTestId('basic-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('cond-field-0')).toHaveValue('type');
+    expect(screen.getByTestId('cond-op-0')).toHaveValue('IN');
+    expect(screen.getByTestId('cond-value-0')).toHaveValue('bug,task');
+    expect(screen.getByTestId('cond-field-1')).toHaveValue('priority');
+    expect(screen.getByTestId('order-field')).toHaveValue('priority');
+    expect(screen.getByTestId('order-dir')).toHaveValue('ASC');
+  });
+
+  it('JR-U06: syntax errors surface the position from the backend', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockRejectedValue({
+      response: { data: { detail: { message: '无法识别的字符', position: 7 } } },
+    });
+
+    renderNavigator();
+
+    await user.click(screen.getByTestId('mode-advanced'));
+    await user.type(screen.getByTestId('rql-input'), "status = 'bug'; DROP");
+    await user.click(screen.getByTestId('run-search-advanced'));
+
+    expect(await screen.findByTestId('rql-error-position')).toHaveTextContent('位置 7');
+  });
+
+  it('JR-U06: saved filters apply, favorite toggles, and legacy-only filters explain themselves', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([row]));
+    const good = {
+      id: 'f-1', name: '进行中缺陷', owner_id: 'u1', project_id: 'p1',
+      is_shared: true, favorite: false, rql: "type = 'bug' AND status = 'in_progress'",
+    };
+    const legacy = {
+      id: 'f-2', name: '旧条件', owner_id: 'u1', project_id: 'p1',
+      is_shared: false, favorite: true, rql: null,
+    };
+    filtersApi.list.mockResolvedValue({ data: [good, legacy] });
+
+    renderNavigator();
+
+    await screen.findByTestId('saved-filters');
+    await user.click(screen.getByTestId('apply-filter-f-1'));
+
+    await screen.findByTestId('results-table');
+    expect(screen.getByTestId('rql-input')).toHaveValue("type = 'bug' AND status = 'in_progress'");
+    expect(searchApi.rqlSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ rql: "type = 'bug' AND status = 'in_progress'" }),
+    );
+
+    await user.click(screen.getByTestId('apply-filter-f-2'));
+    expect(await screen.findByTestId('navigator-notice')).toHaveTextContent('包含无法迁移的旧条件');
+
+    await user.click(screen.getByTestId('favorite-filter-f-1'));
+    await waitFor(() =>
+      expect(filtersApi.update).toHaveBeenCalledWith('f-1', { favorite: true }),
+    );
+  });
+
+  it('JR-U06: saving the current query stores RQL with the chosen visibility', async () => {
+    const user = userEvent.setup();
+    searchApi.rqlSearch.mockResolvedValue(result([]));
+    filtersApi.save.mockResolvedValue({ data: {} });
+    localStorage.setItem('selectedProjectId', 'proj-1');
+
+    renderNavigator();
+
+    await user.click(screen.getByTestId('mode-advanced'));
+    await user.type(screen.getByTestId('rql-input'), "type = 'bug'");
+    await user.click(screen.getByTestId('run-search-advanced'));
+    await screen.findByTestId('results-table');
+
+    await user.type(screen.getByTestId('save-filter-name'), '我的缺陷');
+    await user.click(screen.getByTestId('save-filter-shared'));
+    await user.click(screen.getByTestId('save-filter'));
+
+    await waitFor(() =>
+      expect(filtersApi.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: '我的缺陷',
+          rql: "type = 'bug'",
+          is_shared: true,
+          project_id: 'proj-1',
+        }),
+      ),
+    );
+  });
+});

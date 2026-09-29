@@ -142,10 +142,18 @@ Common status codes:
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | POST | `/filters/search` | Yes | Advanced search work items with conditions |
-| POST | `/filters` | Yes | Save a new filter |
+| POST | `/filters` | Yes | Save a new filter (`rql` preferred; legacy `conditions` still accepted) |
 | GET | `/filters` | Yes | List saved filters (own + shared) |
 | PUT | `/filters/{filter_id}` | Yes | Update a saved filter |
 | DELETE | `/filters/{filter_id}` | Yes | Delete a saved filter |
+
+### RQL Search (JR-U05/JR-U06)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/search/work-items` | Yes | RQL search over visible work items (`{rql, page, page_size}`; syntax see `docs/rql.md`; errors return `{message, position}`) |
+| GET | `/search/rql/suggest` | Yes | Suggest RQL field names or values (`?q=&field=`) |
+| POST | `/search/work-items/export` | Yes | Export the current RQL query as CSV (permission-filtered, max 10000 rows) |
 
 ### Time Logs
 

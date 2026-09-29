@@ -398,6 +398,7 @@ export const filtersApi = {
   search: (data: Data) => api.post('/filters/search', data),
   save: (data: Data) => api.post('/filters', data),
   list: (projectId: Id) => api.get('/filters', { params: { project_id: projectId } }),
+  update: (id: Id, data: Data) => api.put(`/filters/${id}`, data),
   delete: (id: Id) => api.delete(`/filters/${id}`),
 };
 
@@ -524,6 +525,12 @@ export const searchApi = {
   nlQuery: (data: Data) => api.post('/search/nl-query', data),
   suggestFilters: (data: Data) => api.post('/search/suggest-filters', data),
   explainResults: (data: Data) => api.post('/search/explain-results', data),
+  // JR-U06: RQL issue navigator
+  rqlSearch: (data: Data) => api.post('/search/work-items', data),
+  rqlSuggest: (q: string, field?: string) =>
+    api.get('/search/rql/suggest', { params: { q, ...(field ? { field } : {}) } }),
+  rqlExport: (data: Data) =>
+    api.post('/search/work-items/export', data, { responseType: 'blob' }),
 };
 
 // New features: Import/Export

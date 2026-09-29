@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Bot, BookOpen, Bug, CheckCircle2, ChevronDown, ClipboardList, FileText, Filter, GitBranch, Landmark, Lightbulb, ListTree, Repeat, Save, Send, Wrench, X } from 'lucide-react';
+import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { Bot, BookOpen, Bug, CheckCircle2, ChevronDown, ClipboardList, FileText, GitBranch, Landmark, Lightbulb, ListTree, Repeat, Save, Send, Wrench, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { intakeDraftsApi, workItemsApi } from '../api/client';
 
@@ -7,6 +7,8 @@ import EmptyState from '../components/EmptyState';
 import { useWorkItemBrief } from '../features/work-item-brief/useWorkItemBrief';
 import { BriefEditor } from '../features/work-item-brief/BriefEditor';
 import { IntakeDraftReview, type IntakeDraft, type ReviewSnapshot } from '../features/work-item-brief/IntakeDraftReview';
+// JR-U06: the pool is now an issue navigator (RQL search / saved filters / export).
+import ItemNavigator from '../features/work-item-navigator/ItemNavigator';
 
 type WorkItem = {
   id: string;
@@ -101,7 +103,6 @@ export default function WorkItems() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [statusError, setStatusError] = useState(false);
-  const [view, setView] = useState('board');
   const [intakeOpen, setIntakeOpen] = useState(true);
   const [intakeError, setIntakeError] = useState('');
   const [pendingDrafts, setPendingDrafts] = useState<IntakeDraftSummary[]>([]);
@@ -109,15 +110,13 @@ export default function WorkItems() {
   const autoCollapsed = useRef(false);
   const [initialLoadSettled, setInitialLoadSettled] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  // JR-M06: /issues redirects here with ?type=bug — honor the defect filter
-  // from the URL on first load (unknown values fall back to 'all').
+  // JR-M06: /issues redirects here with ?type=bug — translate the legacy type
+  // filter into an initial RQL query for the navigator (JR-U06).
   const initialType = searchParams.get('type');
-  const [typeFilter, setTypeFilter] = useState(
+  const initialRql =
     initialType && ['epic', 'story', 'subtask', 'requirement', 'bug', 'task'].includes(initialType)
-      ? initialType
-      : 'all',
-  );
-  const [priorityFilter, setPriorityFilter] = useState('all');
+      ? `type = '${initialType}'`
+      : '';
   const brief = useWorkItemBrief();
   const reloadQuietly = async () => {
     try {
@@ -186,28 +185,6 @@ export default function WorkItems() {
 
 
 
-
-  const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      if (typeFilter !== 'all' && item.type !== typeFilter) return false;
-      if (priorityFilter !== 'all' && item.priority !== priorityFilter) return false;
-      return true;
-    });
-  }, [items, typeFilter, priorityFilter]);
-
-  const filteredGrouped = useMemo(() => {
-    if (view === 'board') {
-      return statuses.reduce<Record<string, WorkItem[]>>((acc, [status]) => {
-        acc[status] = items.filter(
-          (item) => item.status === status &&
-            (typeFilter === 'all' || item.type === typeFilter) &&
-            (priorityFilter === 'all' || item.priority === priorityFilter)
-        );
-        return acc;
-      }, {});
-    }
-    return {};
-  }, [items, typeFilter, priorityFilter, view]);
 
   const handleIntake = async (event: FormEvent) => {
     event.preventDefault();
@@ -340,34 +317,6 @@ export default function WorkItems() {
           <h1 className="text-xl font-bold text-gray-800 dark:text-gray-100">事项池</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">统一收集、整理、分流和推进研发工作</p>
         </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-2 text-sm text-gray-600 dark:text-gray-400 outline-none focus:border-indigo-500"
-          >
-            <option value="all">全部类型</option>
-            <option value="epic">Epic</option>
-            <option value="story">故事</option>
-            <option value="subtask">子任务</option>
-            <option value="requirement">需求</option>
-            <option value="bug">Bug</option>
-            <option value="task">任务</option>
-          </select>
-          <select
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-2 text-sm text-gray-600 dark:text-gray-400 outline-none focus:border-indigo-500"
-          >
-            <option value="all">全部优先级</option>
-            <option value="critical">P0</option>
-            <option value="high">P1</option>
-            <option value="medium">P2</option>
-            <option value="low">P3</option>
-          </select>
-          <button onClick={() => setView('list')} className={`rounded-lg px-3 py-2 text-sm ${view === 'list' ? 'bg-gray-900 text-white' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-600'}`}>列表</button>
-          <button onClick={() => setView('board')} className={`rounded-lg px-3 py-2 text-sm ${view === 'board' ? 'bg-gray-900 text-white' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-600'}`}>看板</button>
-        </div>
       </div>
 
       {loadError && (
@@ -404,11 +353,7 @@ export default function WorkItems() {
       )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
-        {view === 'board' ? (
-          <BoardView grouped={filteredGrouped} setSelected={selectItem} />
-        ) : (
-          <ListView items={filteredItems} setSelected={selectItem} />
-        )}
+        <ItemNavigator initialRql={initialRql} onSelect={(item) => selectItem(item as WorkItem)} />
 
         <DetailPanel brief={brief} selected={selected} moveItem={moveItem} onClose={() => selectItem(null)} itemsCount={items.length} onChanged={reloadQuietly} />
       </div>
@@ -453,60 +398,6 @@ function IntakeForm({ rawText, setRawText, loading, onIntake, open, onToggle }: 
         </>
       )}
     </form>
-  );
-}
-
-function BoardView({ grouped, setSelected }: {
-  grouped: Record<string, WorkItem[]>;
-  setSelected: Dispatch<SetStateAction<WorkItem | null>>;
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
-      {statuses.map(([status, label]) => (
-        <div key={status} className="rounded-lg bg-gray-50 dark:bg-gray-750 p-3">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{label}</span>
-            <span className="rounded-full bg-white dark:bg-gray-800 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">{grouped[status]?.length || 0}</span>
-          </div>
-          <div className="space-y-2">
-            {(grouped[status] || []).map((item) => (
-              <button key={item.id} onClick={() => setSelected(item)} className="w-full rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 text-left shadow-sm hover:border-indigo-200">
-                <div className="flex items-center justify-between">
-                  <TypeBadge type={item.type} />
-                  <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{priorityLabels[item.priority] || item.priority}</span>
-                </div>
-                <p className="mt-2 text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ListView({ items, setSelected }: {
-  items: WorkItem[];
-  setSelected: Dispatch<SetStateAction<WorkItem | null>>;
-}) {
-  return (
-    <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
-      <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-700 px-4 py-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
-        <Filter className="h-4 w-4" />
-        全部事项
-      </div>
-      <div className="divide-y divide-gray-100 dark:divide-gray-700">
-        {items.map((item) => (
-          <button key={item.id} onClick={() => setSelected(item)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-750">
-            <div>
-              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{item.title}</p>
-              <p className="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><TypeBadge type={item.type} /> · {item.status}</p>
-            </div>
-            <span className="rounded bg-gray-100 dark:bg-gray-700 px-2 py-1 text-xs text-gray-600 dark:text-gray-400">{priorityLabels[item.priority] || item.priority}</span>
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

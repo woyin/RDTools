@@ -23,5 +23,9 @@ class SavedFilter(BaseModelMixin, Base):
         GUID(), ForeignKey("projects.id"), nullable=True, index=True
     )
     is_shared: Mapped[bool] = mapped_column(Boolean, default=False)
+    favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # JR-U06: RQL text is the source of truth; ``conditions`` (legacy JSON)
+    # is kept for one version so a rollback can restore the old reader.
+    rql: Mapped[str | None] = mapped_column(Text, nullable=True)
     conditions: Mapped[dict] = mapped_column(Text, nullable=False)
     sort: Mapped[dict | None] = mapped_column(Text, nullable=True)

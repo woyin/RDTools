@@ -29,16 +29,23 @@ class FilterCondition(BaseModel):
 
 
 class SavedFilterCreate(BaseModel):
+    """JR-U06: ``rql`` is the primary representation; ``conditions`` is the
+    legacy form kept for backward compatibility (converted on save)."""
+
     name: str
     project_id: uuid.UUID | None = None
     is_shared: bool = False
-    conditions: list[FilterCondition]
+    favorite: bool = False
+    rql: str | None = None
+    conditions: list[FilterCondition] | None = None
     sort: dict | None = None
 
 
 class SavedFilterUpdate(BaseModel):
     name: str | None = None
     is_shared: bool | None = None
+    favorite: bool | None = None
+    rql: str | None = None
     conditions: list[FilterCondition] | None = None
     sort: dict | None = None
 
@@ -49,6 +56,8 @@ class SavedFilterResponse(BaseModel):
     owner_id: uuid.UUID
     project_id: uuid.UUID | None = None
     is_shared: bool
+    favorite: bool = False
+    rql: str | None = None
     conditions: JsonList
     sort: JsonDict = None
     created_at: datetime

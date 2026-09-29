@@ -3,7 +3,13 @@
 import json
 import uuid
 
+import csv
+import io
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,6 +100,58 @@ async def rql_search_work_items(
     items = [WorkItemResponse.model_validate(row) for row in rows]
     await attach_sprint_info(db, items)
     return RqlSearchResponse(rql=data.rql, total=total, page=data.page, page_size=data.page_size, items=items)
+
+
+class RqlExportRequest(BaseModel):
+    """JR-U06: CSV export body for a saved/shared RQL query."""
+
+    rql: str
+
+
+_RQL_EXPORT_LIMIT = 10000
+
+
+@router.post("/work-items/export")
+async def rql_search_export(
+    data: RqlExportRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U06: export the current RQL query as CSV (visibility enforced)."""
+    try:
+        query = parse(data.rql)
+        stmt = compile_rql(query, current_user)
+    except RqlError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"message": exc.message, "position": exc.position},
+        ) from exc
+    stmt = stmt.limit(_RQL_EXPORT_LIMIT)
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["key", "title", "type", "status", "priority",
+                     "story_points", "created_at", "updated_at"])
+    for wi in items:
+        writer.writerow([
+            wi.key,
+            wi.title,
+            wi.type,
+            wi.status,
+            wi.priority or "",
+            "" if wi.story_points is None else wi.story_points,
+            wi.created_at.isoformat() if wi.created_at else "",
+            wi.updated_at.isoformat() if wi.updated_at else "",
+        ])
+    output.seek(0)
+    filename = f"work_items_search_{datetime.now().strftime('%Y%m%d')}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/rql/suggest")
