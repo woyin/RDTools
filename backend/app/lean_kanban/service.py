@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import ensure_project_permission
 from app.models.lean_kanban import (
+    BoardType,
     KanbanBoard,
     KanbanCardMove,
     KanbanColumn,
@@ -24,14 +25,47 @@ from app.models.lean_kanban import (
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 
 
-DEFAULT_COLUMNS = [
-    {"name": "待办", "status_key": "needs_triage", "wip_limit": None, "sort_order": 0},
-    {"name": "进行中", "status_key": "in_progress", "wip_limit": 5, "sort_order": 1},
-    {"name": "待验证", "status_key": "needs_validation", "wip_limit": 3, "sort_order": 2},
-    {"name": "已完成", "status_key": "done", "wip_limit": None, "sort_order": 3, "is_done_column": True},
-]
+# JR-W01: default board columns; every built-in status is covered by exactly
+# one column via ``statuses`` (status_key stays the canonical single status
+# for readers that predate multi-status columns).
+def _default_columns() -> list[dict]:
+    return [
+        {
+            "name": "待处理",
+            "status_key": "needs_triage",
+            "statuses": sorted(statuses_in_category("todo")),
+            "wip_limit": None,
+            "sort_order": 0,
+        },
+        {
+            "name": "进行中",
+            "status_key": "in_progress",
+            "statuses": ["in_progress"],
+            "wip_limit": 5,
+            "sort_order": 1,
+        },
+        {
+            "name": "待验证",
+            "status_key": "needs_validation",
+            "statuses": sorted(statuses_in_category("in_progress") & {"needs_validation"}),
+            "wip_limit": 3,
+            "sort_order": 2,
+        },
+        {
+            "name": "完成",
+            "status_key": "done",
+            "statuses": sorted(statuses_in_category("done")),
+            "wip_limit": None,
+            "sort_order": 3,
+            "is_done_column": True,
+        },
+    ]
+
+
+DEFAULT_COLUMNS = _default_columns()
 
 
 # ---------------------------------------------------------------------------
@@ -75,10 +109,19 @@ async def _load_column(
 # Serialization
 # ---------------------------------------------------------------------------
 
+def column_status_keys(col: KanbanColumn) -> tuple[str, ...]:
+    """All statuses a column counts (JR-W01: statuses list or status_key)."""
+
+    if col.statuses:
+        return tuple(col.statuses)
+    return (col.status_key,)
+
+
 def serialize_board_column(col: KanbanColumn, current_wip: dict[str, int]) -> dict:
     wip = current_wip.get(col.status_key, 0)
     return {
         "id": str(col.id), "name": col.name, "status_key": col.status_key,
+        "statuses": list(column_status_keys(col)),
         "wip_limit": col.wip_limit, "color": col.color,
         "sort_order": col.sort_order, "is_done_column": col.is_done_column,
         "is_blocked_column": col.is_blocked_column,
@@ -107,9 +150,11 @@ def serialize_board_item(item: WorkItem) -> dict:
 
 
 def column_wip(board: KanbanBoard, items: list[WorkItem]) -> dict[str, int]:
-    """WIP count per column status key."""
+    """WIP count per column status key (multi-status aware, JR-W01)."""
     return {
-        col.status_key: sum(1 for it in items if it.status == col.status_key)
+        col.status_key: sum(
+            1 for it in items if it.status in column_status_keys(col)
+        )
         for col in board.columns
     }
 
@@ -210,6 +255,33 @@ async def delete_board(db: AsyncSession, board_id: uuid.UUID) -> None:
     board = await load_board(db, board_id)
     await db.delete(board)
     await db.flush()
+
+
+async def ensure_default_board(db: AsyncSession, project_id: uuid.UUID) -> KanbanBoard | None:
+    """Create the default board for a project if it has none (JR-W01).
+
+    Idempotent: projects that already own a board are left untouched.
+    Returns the created board, or None when one already exists.
+    """
+
+    result = await db.execute(
+        select(KanbanBoard).where(KanbanBoard.project_id == project_id).limit(1)
+    )
+    if result.scalar_one_or_none() is not None:
+        return None
+    board = KanbanBoard(
+        project_id=project_id,
+        name="默认看板",
+        description="项目创建时自动生成的默认看板",
+        board_type=BoardType.project.value,
+    )
+    db.add(board)
+    await db.flush()
+    for col_data in _default_columns():
+        db.add(KanbanColumn(board_id=board.id, **col_data))
+    await db.flush()
+    await db.refresh(board)
+    return board
 
 
 # ---------------------------------------------------------------------------

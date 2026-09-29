@@ -116,6 +116,23 @@ class WorkItemRankRequest(BaseModel):
     expected_revision: int | None = Field(default=None, ge=1)
 
 
+class WorkItemTransitionTarget(BaseModel):
+    """JR-W01: one reachable target status for the current user."""
+
+    to_status: str
+    to_category: str
+    source: str
+
+
+class WorkItemTransitionsResponse(BaseModel):
+    """JR-W01: current status category + reachable targets."""
+
+    work_item_id: uuid.UUID
+    current_status: str
+    current_category: str
+    transitions: list[WorkItemTransitionTarget]
+
+
 class WorkItemResponse(BaseModel):
     id: uuid.UUID
     title: str

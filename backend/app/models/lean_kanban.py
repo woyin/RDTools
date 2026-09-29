@@ -7,7 +7,7 @@ import uuid
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.actor import ActorType
@@ -60,6 +60,10 @@ class KanbanColumn(BaseModelMixin, Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     status_key: Mapped[str] = mapped_column(String(50), nullable=False)  # maps to work item status
+    # JR-W01: optional multi-status mapping; when set it overrides status_key
+    # for WIP counting and card placement (status_key stays the canonical
+    # single status for back-compat with existing readers).
+    statuses: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     wip_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     color: Mapped[str | None] = mapped_column(String(20), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

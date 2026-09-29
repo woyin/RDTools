@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 
 
 class ThroughputCalculator:
@@ -40,7 +41,7 @@ class ThroughputCalculator:
             .where(
                 and_(
                     WorkItem.project_id == project_id,
-                    WorkItem.status.in_(["done", "closed"]),
+                    WorkItem.status.in_(sorted(statuses_in_category("done"))),
                     WorkItem.updated_at >= cutoff,
                 )
             )
@@ -56,7 +57,7 @@ class ThroughputCalculator:
             .where(
                 and_(
                     WorkItem.project_id == project_id,
-                    WorkItem.status.in_(["done", "closed"]),
+                    WorkItem.status.in_(sorted(statuses_in_category("done"))),
                     WorkItem.updated_at >= prev_cutoff,
                     WorkItem.updated_at < cutoff,
                 )

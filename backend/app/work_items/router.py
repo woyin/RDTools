@@ -43,6 +43,8 @@ from app.work_items.schemas import (
     WorkItemRankRequest,
     WorkItemResponse,
     WorkItemStatusUpdate,
+    WorkItemTransitionTarget,
+    WorkItemTransitionsResponse,
     WorkItemUpdate,
 )
 from app.work_items.intake_draft import (
@@ -576,6 +578,33 @@ async def rank_work_item(
         ) from exc
     except WorkItemStatusNotFound as exc:
         raise HTTPException(status_code=404, detail="排序参照事项不存在") from exc
+
+
+@router.get(
+    "/{work_item_id}/transitions", response_model=WorkItemTransitionsResponse
+)
+async def list_work_item_transitions(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-W01: targets the current user can reach from the item's status."""
+
+    from app.work_items.categories import status_category
+    from app.work_items.transitions import allowed_transitions
+
+    item = await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id
+    )
+    return WorkItemTransitionsResponse(
+        work_item_id=item.id,
+        current_status=item.status,
+        current_category=status_category(item.status),
+        transitions=[
+            WorkItemTransitionTarget(**target)
+            for target in await allowed_transitions(db, current_user, item)
+        ],
+    )
 
 
 @router.patch("/{work_item_id}/status", response_model=WorkItemResponse)

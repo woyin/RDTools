@@ -15,6 +15,7 @@ from app.models.release import Release, ReleaseItem
 from app.models.test_run import TestRunResult, TestRunResultStatus
 from app.models.user import User
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 
 router = APIRouter(prefix="/insights", tags=["研发洞察"])
 
@@ -54,10 +55,10 @@ async def delivery_insights(
     base = _scoped_work_item_query(portfolio_id, team_id, project_id)
     backlog_count = await _count(
         db,
-        base.where(WorkItem.status.in_(["needs_triage", "needs_review", "ready_for_planning"])),
+        base.where(WorkItem.status.in_(sorted(statuses_in_category("todo")))),
     )
     in_progress_count = await _count(db, base.where(WorkItem.status == "in_progress"))
-    done_count = await _count(db, base.where(WorkItem.status.in_(["done", "closed"])))
+    done_count = await _count(db, base.where(WorkItem.status.in_(sorted(statuses_in_category("done")))))
     validation_pending_count = await _count(db, base.where(WorkItem.status == "needs_validation"))
 
     validation_query = select(func.count(TestRunResult.id)).where(

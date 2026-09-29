@@ -26,6 +26,7 @@ from app.models.test_case_draft import TestCaseDraft
 from app.models.user import UserRole
 from app.models.work_item import WorkItem
 from app.work_items.access import WorkItemPrincipal
+from app.work_items.categories import statuses_in_category
 
 
 def _visible_project_condition(
@@ -132,7 +133,7 @@ async def workspace_summary(
             .select_from(WorkItem)
             .where(
                 WorkItem.owner_id == user.id,
-                WorkItem.status.notin_(["done", "closed"]),
+                WorkItem.status.notin_(sorted(statuses_in_category("done"))),
             )
         )
     ).scalar() or 0
@@ -140,7 +141,7 @@ async def workspace_summary(
         select(WorkItem)
         .where(
             WorkItem.owner_id == user.id,
-            WorkItem.status.notin_(["done", "closed"]),
+            WorkItem.status.notin_(sorted(statuses_in_category("done"))),
         )
         .order_by(WorkItem.created_at.desc())
     )

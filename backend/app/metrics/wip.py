@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 
 # Default WIP limits per status (configurable per project in future)
 DEFAULT_WIP_LIMITS = {
@@ -69,7 +70,7 @@ class WIPCalculator:
             .where(
                 and_(
                     WorkItem.project_id == project_id,
-                    WorkItem.status.notin_(["done", "closed"]),
+                    WorkItem.status.notin_(sorted(statuses_in_category("done"))),
                     WorkItem.updated_at < cutoff,
                 )
             )

@@ -16,6 +16,7 @@ from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
 from app.models.work_item import WorkItem
 from app.metrics.cycle_time import CycleTimeCalculator
 from app.metrics.throughput import ThroughputCalculator
+from app.work_items.categories import statuses_in_category
 
 
 class PredictionEngine:
@@ -166,7 +167,7 @@ class PredictionEngine:
         remaining_stmt = select(WorkItem).where(
             and_(
                 WorkItem.project_id == project_id,
-                WorkItem.status.notin_(["done", "closed"]),
+                WorkItem.status.notin_(sorted(statuses_in_category("done"))),
             )
         )
         remaining_result = await self.db.execute(remaining_stmt)

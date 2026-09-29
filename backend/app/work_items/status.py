@@ -25,14 +25,15 @@ from app.models.team import MemberRole, ProjectMember
 from app.models.user import User, UserRole
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 from app.work_items.service import ALLOWED_TRANSITIONS, ensure_configured_status_transition
 
 
 StatusFailureCode = Literal["not_found", "invalid_transition", "revision_conflict"]
 
-# JR-M03: done-class statuses until JR-W01 introduces status categories;
-# W01 will switch this constant to the category lookup.
-DONE_CLASS_STATUSES = frozenset({"done", "closed"})
+# JR-W01: done-class statuses derive from the status categories —
+# lifecycle meaning lives in app/work_items/categories.py, not in names.
+DONE_CLASS_STATUSES = statuses_in_category("done")
 
 
 @dataclass(frozen=True, slots=True)

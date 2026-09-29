@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.work_item import WorkItem
 from app.metrics.percentile import stats_summary
+from app.work_items.categories import statuses_in_category
 
 
 class LeadTimeCalculator:
@@ -26,7 +27,7 @@ class LeadTimeCalculator:
             select(WorkItem).where(WorkItem.id == work_item_id)
         )
         item = result.scalar_one_or_none()
-        if not item or item.status not in ("done", "closed"):
+        if not item or item.status not in statuses_in_category("done"):
             return None
         if not item.created_at or not item.updated_at:
             return None
@@ -42,7 +43,7 @@ class LeadTimeCalculator:
         stmt = select(WorkItem).where(
             and_(
                 WorkItem.project_id == project_id,
-                WorkItem.status.in_(["done", "closed"]),
+                WorkItem.status.in_(sorted(statuses_in_category("done"))),
                 WorkItem.updated_at >= cutoff,
             )
         )

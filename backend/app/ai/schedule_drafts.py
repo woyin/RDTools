@@ -27,6 +27,7 @@ from app.models.sprint import Sprint, SprintItem
 from app.models.user import UserRole
 from app.models.work_item import WorkItem
 from app.work_items.access import WorkItemPrincipal
+from app.work_items.categories import statuses_in_category
 
 
 def _visible_project_condition(principal: WorkItemPrincipal):
@@ -85,7 +86,7 @@ async def collect_schedule_candidates(
             select(WorkItem)
             .where(
                 *conditions,
-                WorkItem.status.notin_(["done", "closed"]),
+                WorkItem.status.notin_(sorted(statuses_in_category("done"))),
             )
             .order_by(WorkItem.priority.asc(), WorkItem.created_at.desc())
             .limit(100)

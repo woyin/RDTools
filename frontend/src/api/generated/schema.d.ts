@@ -6236,6 +6236,26 @@ export interface paths {
         patch: operations["update_work_item_status_api_v1_work_items__work_item_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/work-items/{work_item_id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Work Item Transitions
+         * @description JR-W01: targets the current user can reach from the item's status.
+         */
+        get: operations["list_work_item_transitions_api_v1_work_items__work_item_id__transitions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/{work_item_id}/tree": {
         parameters: {
             query?: never;
@@ -13827,6 +13847,35 @@ export interface components {
             /** Expected Revision */
             expected_revision?: number | null;
             status: components["schemas"]["WorkItemStatus"];
+        };
+        /**
+         * WorkItemTransitionTarget
+         * @description JR-W01: one reachable target status for the current user.
+         */
+        WorkItemTransitionTarget: {
+            /** Source */
+            source: string;
+            /** To Category */
+            to_category: string;
+            /** To Status */
+            to_status: string;
+        };
+        /**
+         * WorkItemTransitionsResponse
+         * @description JR-W01: current status category + reachable targets.
+         */
+        WorkItemTransitionsResponse: {
+            /** Current Category */
+            current_category: string;
+            /** Current Status */
+            current_status: string;
+            /** Transitions */
+            transitions: components["schemas"]["WorkItemTransitionTarget"][];
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
         };
         /**
          * WorkItemType
@@ -28933,6 +28982,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_work_item_transitions_api_v1_work_items__work_item_id__transitions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemTransitionsResponse"];
                 };
             };
             /** @description Validation Error */

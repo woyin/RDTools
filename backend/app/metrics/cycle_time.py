@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.audit_log import AuditLog
 from app.models.dev_metric import WorkItemMetric
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 
 
 class CycleTimeCalculator:
@@ -76,7 +77,7 @@ class CycleTimeCalculator:
             new_val = CycleTimeCalculator._status_from_changes(log.changes)
             if new_val in ("in_progress",) and started is None:
                 started = log.created_at
-            if new_val in ("done", "closed"):
+            if new_val in statuses_in_category("done"):
                 completed = log.created_at
 
         if started and completed:
@@ -120,7 +121,7 @@ class CycleTimeCalculator:
             .where(
                 and_(
                     WorkItem.project_id == project_id,
-                    WorkItem.status.in_(["done", "closed"]),
+                    WorkItem.status.in_(sorted(statuses_in_category("done"))),
                     WorkItem.updated_at >= cutoff,
                 )
             )
@@ -155,7 +156,7 @@ class CycleTimeCalculator:
 
     async def backfill_metrics(self, project_id: uuid.UUID | None = None) -> int:
         """Write WorkItemMetric rows for all completed items missing metrics."""
-        stmt = select(WorkItem).where(WorkItem.status.in_(["done", "closed"]))
+        stmt = select(WorkItem).where(WorkItem.status.in_(sorted(statuses_in_category("done"))))
         if project_id:
             stmt = stmt.where(WorkItem.project_id == project_id)
         result = await self.db.execute(stmt)

@@ -117,6 +117,7 @@ Common status codes:
 | PUT | `/work-items/{work_item_id}` | Yes | Update a work item |
 | PATCH | `/work-items/{work_item_id}/status` | Yes | Update work item status with transition validation |
 | POST | `/work-items/{work_item_id}/rank` | Yes | Place a work item before/after an anchor via fractional rank (JR-M04) |
+| GET | `/work-items/{work_item_id}/transitions` | Yes | List status targets the current user can reach, with categories (JR-W01) |
 | POST | `/work-items/bulk` | Yes | Bulk create, update, or delete work items |
 | PUT | `/work-items/bulk/status` | Yes | Bulk update status for multiple work items |
 | GET | `/work-items/{work_item_id}/children` | Yes | Get direct child work items |

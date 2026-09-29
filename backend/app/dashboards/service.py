@@ -18,6 +18,7 @@ from app.dashboards.schemas import (
     DashboardWidgetCreate,
     DashboardWidgetUpdate,
 )
+from app.work_items.categories import statuses_in_category
 
 logger = get_logger("app.dashboards.widget_data")
 
@@ -238,7 +239,7 @@ class DashboardService:
     async def _widget_burndown_data(self, config: dict, filters: list) -> dict:
         total_q = select(func.count(WorkItem.id)).where(and_(*filters))
         done_q = select(func.count(WorkItem.id)).where(
-            WorkItem.status.in_(["done", "closed"])
+            WorkItem.status.in_(sorted(statuses_in_category("done")))
         ).where(and_(*filters))
         total = (await self.db.execute(total_q)).scalar() or 0
         done = (await self.db.execute(done_q)).scalar() or 0

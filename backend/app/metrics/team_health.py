@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.team import TeamMember
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 
 
 class TeamHealthCalculator:
@@ -31,7 +32,7 @@ class TeamHealthCalculator:
             .where(
                 and_(
                     WorkItem.owner_id.in_(owner_ids),
-                    WorkItem.status.notin_(["done", "closed"]),
+                    WorkItem.status.notin_(sorted(statuses_in_category("done"))),
                 )
             )
             .group_by(WorkItem.owner_id)
