@@ -63,8 +63,14 @@ async def test_non_member_cannot_read_core_project_entities(
             await c.get("/api/v1/releases/", params={"project_id": str(seed_project.id)}),
         ]
 
-    assert {response.status_code for response in responses} == {403}
-    assert {response.status_code for response in scoped_lists} == {403}
+    # JR-M08: /requirements answers 410 (endpoint retired); it must not leak
+    # data to outsiders either way.
+    assert {response.status_code for response in responses} == {403, 410}
+    assert responses[1].status_code == 410
+    assert {response.status_code for response in responses} - {410} == {403}
+    assert {response.status_code for response in scoped_lists} == {403, 410}
+    assert scoped_lists[1].status_code == 410
+    assert {response.status_code for response in scoped_lists} - {410} == {403}
 
 
 @pytest.mark.asyncio

@@ -24,7 +24,6 @@ from httpx import ASGITransport, AsyncClient
 
 from app.ai.service import get_ai_service
 from app.main import app
-from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem
 from app.models.work_item import WorkItem
 
@@ -107,15 +106,18 @@ async def seed_work_item(db_session, seed_project):
 
 @pytest_asyncio.fixture
 async def seed_requirement(db_session, seed_project, seed_user):
-    req = Requirement(
+    # JR-M08: requirements are requirement-kind work items.
+    req = WorkItem(
         project_id=seed_project.id,
         title="登录需求",
         description="支持账号密码登录",
-        type="functional",
-        status="draft",
+        type="story",
+        requirement_kind="functional",
+        status="needs_triage",
         priority="high",
         acceptance_criteria="AC-1",
         reporter_id=seed_user.id,
+        revision=1,
     )
     db_session.add(req)
     await db_session.flush()

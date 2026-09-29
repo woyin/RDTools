@@ -130,8 +130,12 @@ async def adopt_sdlc_draft_endpoint(
             if raw_id:
                 uid = uuid.UUID(str(raw_id))
                 if kind == "work_item":
+                    # JR-M08: requirement-kind work items are both the work
+                    # items and the "requirements" of the adoption receipt.
                     created_wi_ids.append(uid)
+                    created_req_ids.append(uid)
                 elif kind == "requirement":
+                    # Legacy receipts may still carry requirement records.
                     created_req_ids.append(uid)
                 elif kind == "test_case":
                     created_tc_ids.append(uid)

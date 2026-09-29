@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import re
-import uuid
 from collections import OrderedDict, defaultdict
 from datetime import date
 
-from app.models.requirement import Requirement
 from app.models.work_item import WorkItem
 from app.value_maps.schemas import (
     ValueMapLink,
@@ -95,13 +93,10 @@ def _weighted_value(item: WorkItem) -> float:
     return round(_PRIORITY_WEIGHT.get(item.priority or "medium", 2.0) * progress, 2)
 
 
-def _requirement_type_for(
-    item: WorkItem,
-    requirement_by_work_item: dict[uuid.UUID, Requirement],
-) -> str | None:
-    requirement = requirement_by_work_item.get(item.id)
-    if requirement:
-        return requirement.type
+def _requirement_type_for(item: WorkItem) -> str | None:
+    """Requirement type of a work item (JR-M08: column first, tag fallback)."""
+    if item.requirement_kind:
+        return item.requirement_kind
     parsed = _parse_tags(item.tags).get("requirement_type", [])
     return parsed[0] if parsed else None
 
@@ -119,7 +114,6 @@ def _outcome_summary_fields(items: list[WorkItem]) -> dict:
 def _outcome_node(
     outcome: str,
     outcome_items: list[WorkItem],
-    requirement_by_work_item: dict[uuid.UUID, Requirement],
 ) -> ValueMapNode:
     metrics = _unique([
         metric
@@ -133,7 +127,7 @@ def _outcome_node(
     ])
     ba_type_counts: dict[str, int] = {}
     for item in outcome_items:
-        requirement_type = _requirement_type_for(item, requirement_by_work_item)
+        requirement_type = _requirement_type_for(item)
         if requirement_type:
             ba_type_counts[requirement_type] = ba_type_counts.get(requirement_type, 0) + 1
     return ValueMapNode(
@@ -149,13 +143,8 @@ def _outcome_node(
     )
 
 
-def _work_item_node(
-    outcome: str,
-    item: WorkItem,
-    requirement_by_work_item: dict[uuid.UUID, Requirement],
-) -> ValueMapNode:
+def _work_item_node(outcome: str, item: WorkItem) -> ValueMapNode:
     parsed_tags = _parse_tags(item.tags)
-    requirement = requirement_by_work_item.get(item.id)
     stage = _stage_for(item.status)
     return ValueMapNode(
         id=f"work-item:{item.id}",
@@ -174,8 +163,8 @@ def _work_item_node(
         realized_count=1 if stage == "realized" else 0,
         at_risk_count=1 if _is_at_risk(item) else 0,
         weighted_value=_weighted_value(item),
-        requirement_id=requirement.id if requirement else None,
-        requirement_type=_requirement_type_for(item, requirement_by_work_item),
+        requirement_id=item.id if item.requirement_kind else None,
+        requirement_type=_requirement_type_for(item),
         item_count=1,
     )
 
@@ -199,7 +188,6 @@ def build_value_map(
     project_id,
     items: list[WorkItem],
     outcome_filter: str | None = None,
-    requirements: list[Requirement] | None = None,
 ) -> ValueMapResponse:
     """Build a value-realization map grouping work items by business outcome.
 
@@ -209,7 +197,6 @@ def build_value_map(
     and links connecting each work item to its outcome, plus per-outcome
     progress, weighted value, and at-risk counts.
     """
-    requirement_by_work_item = {requirement.work_item_id: requirement for requirement in requirements or [] if requirement.work_item_id}
     outcomes_in_order = _unique([_outcome_for(item) for item in items])
     filtered_items = [item for item in items if not outcome_filter or _outcome_for(item) == outcome_filter]
 
@@ -222,9 +209,9 @@ def build_value_map(
 
     for outcome, outcome_items in outcome_groups.items():
         outcome_id = f"outcome:{outcome}"
-        nodes.append(_outcome_node(outcome, outcome_items, requirement_by_work_item))
+        nodes.append(_outcome_node(outcome, outcome_items))
         for item in outcome_items:
-            node = _work_item_node(outcome, item, requirement_by_work_item)
+            node = _work_item_node(outcome, item)
             nodes.append(node)
             links.append(
                 ValueMapLink(

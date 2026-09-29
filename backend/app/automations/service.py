@@ -16,7 +16,6 @@ from app.models.issue import Issue
 from app.models.project import Project
 from app.models.release import Release
 from app.models.user import User
-from app.models.requirement import Requirement
 from app.models.test_run import TestRun
 from app.models.work_item import WorkItem
 from app.notifications.service import create_notification
@@ -52,18 +51,6 @@ STATUS_TARGETS: dict[str, tuple[type[Any], set[str]]] = {
         {"open", "triaged", "in_progress", "in_review", "resolved", "closed", "reopened"},
     ),
     "release": (Release, {"planning", "in_progress", "ready", "released", "cancelled"}),
-    "requirement": (
-        Requirement,
-        {
-            "draft",
-            "under_review",
-            "approved",
-            "in_progress",
-            "implemented",
-            "verified",
-            "rejected",
-        },
-    ),
     "test_run": (TestRun, {"planned", "in_progress", "completed", "blocked", "cancelled"}),
 }
 

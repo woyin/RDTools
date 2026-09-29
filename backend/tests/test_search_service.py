@@ -10,7 +10,6 @@ from app.core.config import get_settings
 from app.models.comment import Comment
 from app.models.issue import Issue
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.wiki import WikiPage, WikiSpace
 from app.models.work_item import WorkItem
 from app.search.embedding_service import EmbeddingService
@@ -35,12 +34,14 @@ async def seeded_project(db_session, seed_user, seed_project):
         reporter_id=seed_user.id,
     )
     db_session.add(work_item)
+    # JR-M08: requirements are requirement-kind work items.
     db_session.add(
-        Requirement(
+        WorkItem(
             title=f"{KEYWORD} requirement",
             description="requirement body",
             project_id=seed_project.id,
             reporter_id=seed_user.id,
+            requirement_kind="functional",
         )
     )
     db_session.add(

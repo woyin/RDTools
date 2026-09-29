@@ -244,45 +244,31 @@ def test_object_policies_reference_resolvable_models():
     import mcp_server.tools.sprints  # noqa: F401
     import mcp_server.tools.work_items  # noqa: F401
     """object 型策略必须给出可解析真实项目的模型与参数名。"""
-    from app.models.requirement import Requirement
     from app.models.sprint import Sprint
     from app.models.work_item import WorkItem
     from mcp_server.tool_policy import get_policy
 
     assert get_policy("get_work_item").model is WorkItem
-    assert get_policy("get_requirement").model is Requirement
     assert get_policy("get_sprint").model is Sprint
     assert get_policy("update_sprint").object_id_argument == "sprint_id"
-    for name in ("delete_requirement", "update_requirement", "start_sprint"):
-        assert get_policy(name).project_source == "object"
+    assert get_policy("start_sprint").project_source == "object"
+    # JR-M08: requirement tools answer a static "moved to work items" message
+    # without touching stored objects, so their policies degrade to plain
+    # permission checks (no object model resolution).
+    for name in ("get_requirement", "update_requirement", "delete_requirement"):
+        policy = get_policy(name)
+        assert policy is not None
+        assert policy.model is None
+        assert policy.resource == "requirements"
 
 
 @pytest.mark.asyncio
 @pytest.mark.asyncio
-async def test_requirement_tool_object_project_resolution(db_session, seed_user):
+async def test_requirement_tool_authorization_after_merge(db_session, seed_user):
     import mcp_server.tools.requirements  # noqa: F401
-    """Requirement 工具从存储记录解析项目：成员可读、非成员拒绝。"""
-    from app.models.requirement import Requirement
+    """JR-M08: requirement 工具降级为纯权限检查（工具本身不再读对象，返回迁移提示）。"""
     from mcp_server.tool_policy import authorize_tool_call
-
-    owner = User(
-        username=f"req-owner-{uuid.uuid4().hex[:6]}",
-        email=f"{uuid.uuid4().hex[:8]}@example.test",
-    )
-    db_session.add(owner)
-    await db_session.flush()
-    project = Project(
-        name=f"Req-{uuid.uuid4().hex[:6]}",
-        key=f"R{uuid.uuid4().hex[:6].upper()}",
-        owner_id=owner.id,
-    )
-    db_session.add(project)
-    await db_session.flush()
-    requirement = Requirement(
-        project_id=project.id, title="req", reporter_id=owner.id
-    )
-    db_session.add(requirement)
-    await db_session.flush()
+    from mcp_server.tools.requirements import get_requirement
 
     member = User(
         username=f"req-member-{uuid.uuid4().hex[:6]}",
@@ -290,17 +276,18 @@ async def test_requirement_tool_object_project_resolution(db_session, seed_user)
     )
     db_session.add(member)
     await db_session.flush()
-    db_session.add(ProjectMember(project_id=project.id, user_id=member.id))
 
     allowed = await authorize_tool_call(
-        db_session, member, "get_requirement", {"requirement_id": str(requirement.id)}
+        db_session, member, "get_requirement", {"requirement_id": str(uuid.uuid4())}
     )
     assert allowed.allowed is True
 
-    result = await authorize_tool_call(
-        db_session, seed_user, "get_requirement", {"requirement_id": str(requirement.id)}
-    )
-    assert result.allowed is False
+    # The tool itself surfaces the migration notice instead of entity data.
+    from mcp_server.session import set_current_user
+
+    set_current_user(member)
+    result = await get_requirement(requirement_id=str(uuid.uuid4()))
+    assert "并入" in result
 
 
 @pytest.mark.asyncio

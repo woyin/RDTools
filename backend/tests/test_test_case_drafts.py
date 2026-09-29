@@ -48,11 +48,15 @@ async def _client(app_instance):
 
 
 async def _create_requirement(client, project_id: str, title: str = "登录功能") -> str:
+    # JR-M08: requirements are requirement-kind work items.
     r = await client.post(
-        "/api/v1/requirements/",
-        json={"project_id": project_id, "title": title, "description": "用户登录"},
+        "/api/v1/work-items",
+        json={
+            "project_id": project_id, "title": title, "description": "用户登录",
+            "type": "story", "requirement_kind": "functional",
+        },
     )
-    assert r.status_code in (200, 201)
+    assert r.status_code in (200, 201), r.text
     return r.json()["id"]
 
 
@@ -126,7 +130,7 @@ async def test_adopt_draft_creates_formal_cases(db_session, app_client, seed_pro
         for case_id in adopted_ids:
             assert cases[case_id]["ai_generated"] is True
             assert cases[case_id]["status"] == "ready"
-            assert cases[case_id]["requirement_id"] == req_id
+            assert cases[case_id]["work_item_id"] == req_id
 
         # Pending list is empty after adoption.
         r = await c.get(f"/api/v1/test-cases/drafts?project_id={pid}")

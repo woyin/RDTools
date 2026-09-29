@@ -10,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.knowledge.learned_constraints import get_context_constraints
-from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem
 from app.models.work_item import WorkItem
 
@@ -92,14 +91,22 @@ class AIContextManager:
     async def _build_context(
         self, db: AsyncSession, project_id: uuid.UUID
     ) -> dict[str, Any]:
+        # JR-M08: requirement-kind items surface in the requirements section,
+        # so the work_items listing keeps the pre-merge shape.
         wi_result = await db.execute(
-            select(WorkItem).where(WorkItem.project_id == project_id)
+            select(WorkItem).where(
+                WorkItem.project_id == project_id,
+                WorkItem.requirement_kind.is_(None),
+            )
         )
         work_items = wi_result.scalars().all()
 
-        # Requirements
+        # Requirements (JR-M08: requirement-kind work items)
         req_result = await db.execute(
-            select(Requirement).where(Requirement.project_id == project_id)
+            select(WorkItem).where(
+                WorkItem.project_id == project_id,
+                WorkItem.requirement_kind.is_not(None),
+            )
         )
         requirements = req_result.scalars().all()
 
@@ -137,7 +144,7 @@ class AIContextManager:
                 {
                     "id": str(r.id),
                     "title": r.title,
-                    "type": r.type,
+                    "type": r.requirement_kind,
                     "status": r.status,
                     "priority": r.priority,
                     "acceptance_criteria": r.acceptance_criteria,

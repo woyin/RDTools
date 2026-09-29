@@ -22,7 +22,6 @@ from app.models.milestone import Milestone, MilestoneStatus
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.project import Project, ProjectStatus
 from app.models.repository import Repository
-from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus
 from app.models.team import ProjectMember, ProjectTeam, Team, TeamRole
 from app.models.user import User, UserKind, UserRole
@@ -373,8 +372,10 @@ async def project_overview(db: AsyncSession, project: Project) -> ProjectOvervie
     )
     work_item_counts = {row[0]: row[1] for row in wi_rows.all()}
 
-    # Requirement count.
-    req_count = await _count(db, Requirement, Requirement.project_id == project_id)
+    # Requirement count (JR-M08: requirements live on work items now).
+    req_count = await _count(
+        db, WorkItem, WorkItem.project_id == project_id, WorkItem.requirement_kind.is_not(None)
+    )
 
     # Sprint count + active sprint progress. Load all sprints once, then a
     # single grouped query for per-sprint item totals (avoids N+1 queries

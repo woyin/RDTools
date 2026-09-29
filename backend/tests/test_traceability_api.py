@@ -6,9 +6,9 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app.models.requirement import Requirement
 from app.models.team import ProjectMember
 from app.models.test_case import TestCase
+from app.models.work_item import WorkItem
 
 
 @pytest_asyncio.fixture
@@ -28,16 +28,21 @@ async def admin_setup(db_session, seed_user, seed_project):
 
 @pytest_asyncio.fixture
 async def seed_requirements(db_session, admin_setup, seed_user):
+    # JR-M08: requirements are requirement-kind work items.
     reqs = [
-        Requirement(
+        WorkItem(
             id=uuid.uuid4(), project_id=admin_setup.id,
             title="User login", description="Users can log in with email",
-            status="approved", priority="high", reporter_id=seed_user.id,
+            type="story", requirement_kind="functional",
+            status="ready_for_planning", priority="high", reporter_id=seed_user.id,
+            revision=1,
         ),
-        Requirement(
+        WorkItem(
             id=uuid.uuid4(), project_id=admin_setup.id,
             title="Data export", description="Export data as CSV",
-            status="draft", priority="medium", reporter_id=seed_user.id,
+            type="story", requirement_kind="functional",
+            status="needs_triage", priority="medium", reporter_id=seed_user.id,
+            revision=1,
         ),
     ]
     for r in reqs:
@@ -51,9 +56,9 @@ async def seed_test_cases(db_session, seed_requirements, admin_setup):
     req = seed_requirements[0]
     tc = TestCase(
         id=uuid.uuid4(), project_id=admin_setup.id,
-        requirement_id=req.id, title="Test login flow",
+        work_item_id=req.id, title="Test login flow",
         description="Verify login works", status="draft",
-        
+
     )
     db_session.add(tc)
     await db_session.flush()

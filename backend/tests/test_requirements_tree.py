@@ -1,89 +1,54 @@
-"""Performance and safety tests for requirement tree assembly."""
+"""Requirement hierarchy after JR-M08: trees live on work items.
 
-import uuid
-from datetime import UTC, datetime
-from typing import cast
+The old /requirements tree builder is gone (requirements merged into work
+items, endpoints answer 410). A requirement's parent/child structure is now
+the work item hierarchy (parent_id), so these tests cover the merged
+equivalent of the former tree tests.
+"""
 
+import httpx
 import pytest
-from sqlalchemy import select
 
-from app.models.requirement import Requirement
-from app.requirements.router import _build_tree
+pytestmark = pytest.mark.asyncio
 
 
-def _flatten(nodes):
-    result = []
-    for node in nodes:
-        result.append(node)
-        result.extend(_flatten(node.children))
-    return result
+async def _client(app_instance):
+    transport = httpx.ASGITransport(app=app_instance)
+    return httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
 
-@pytest.mark.asyncio
-async def test_requirement_tree_builder_handles_deep_tree_linearly(
-    db_session, seed_user, seed_project
-):
-    ids = [uuid.uuid4() for _ in range(100)]
-    db_session.add_all(
-        [
-            Requirement(
-                id=item_id,
-                project_id=seed_project.id,
-                reporter_id=seed_user.id,
-                parent_id=ids[index - 1] if index else None,
-                title=f"Requirement {index}",
-            )
-            for index, item_id in enumerate(ids)
-        ]
-    )
-    await db_session.flush()
-    rows = list(
-        (
-            await db_session.execute(
-                select(Requirement).where(Requirement.project_id == seed_project.id)
-            )
-        ).scalars()
-    )
-
-    tree = _build_tree(rows)
-    flattened = _flatten(tree)
-    assert len(flattened) == 100
-    assert flattened[0].id == ids[0]
-    assert flattened[-1].id == ids[-1]
+async def _create_item(c, pid: str, title: str, *, kind: str, type_: str, parent_id=None):
+    payload = {
+        "project_id": pid,
+        "title": title,
+        "type": type_,
+        "requirement_kind": kind,
+    }
+    if parent_id is not None:
+        payload["parent_id"] = parent_id
+    r = await c.post("/api/v1/work-items", json=payload)
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
 
 
-def test_requirement_tree_builder_ignores_cycles():
-    first_id = uuid.uuid4()
-    second_id = uuid.uuid4()
+async def test_requirement_tree_lives_on_work_items(db_session, app_client, seed_project):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        parent_id = await _create_item(
+            c, pid, "父需求", kind="business", type_="epic"
+        )
+        child_id = await _create_item(
+            c, pid, "子需求", kind="functional", type_="story", parent_id=parent_id
+        )
 
-    class RequirementStub:
-        def __init__(self, item_id, parent_id, title):
-            self.id = item_id
-            self.parent_id = parent_id
-            self.project_id = uuid.uuid4()
-            self.work_item_id = None
-            self.title = title
-            self.description = None
-            self.type = "functional"
-            self.priority = "medium"
-            self.status = "draft"
-            self.assignee_id = None
-            self.reporter_id = uuid.uuid4()
-            self.acceptance_criteria = None
-            self.notes = None
-            self.business_value = None
-            self.value_outcome = None
-            self.value_metric = None
-            self.stakeholder = None
-            self.sort_order = 0
-            self.created_at = datetime.now(UTC)
-            self.updated_at = self.created_at
+        r = await c.get(f"/api/v1/work-items/{child_id}")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["parent_id"] == parent_id
+        assert body["requirement_kind"] == "functional"
 
-    first = RequirementStub(first_id, second_id, "first")
-    second = RequirementStub(second_id, first_id, "second")
-
-    tree = _build_tree(cast(list[Requirement], [first, second]), parent_id=first_id)
-
-    assert [node.title for node in tree] == ["second"]
-    assert [node.title for node in tree[0].children] == ["first"]
-    assert tree[0].children[0].children == []
+        r = await c.get(f"/api/v1/work-items?project_id={pid}")
+        assert r.status_code == 200, r.text
+        items = r.json()
+        parent = next(i for i in items if i["id"] == parent_id)
+        assert parent["requirement_kind"] == "business"

@@ -11,7 +11,6 @@ import pytest
 import pytest_asyncio
 
 from app.ai.context import AIContextManager
-from app.models.requirement import Requirement
 from app.models.sprint import Sprint, SprintItem
 from app.models.work_item import WorkItem
 
@@ -37,21 +36,26 @@ async def seeded_project(db_session, seed_project, seed_user):
                 status="done",
                 priority="low",
             ),
-            Requirement(
+            # JR-M08: requirements are requirement-kind work items.
+            WorkItem(
                 project_id=seed_project.id,
                 title="需求一",
-                type="functional",
-                status="draft",
+                type="story",
+                requirement_kind="functional",
+                status="needs_triage",
                 priority="medium",
                 reporter_id=seed_user.id,
+                revision=1,
             ),
-            Requirement(
+            WorkItem(
                 project_id=seed_project.id,
                 title="需求二",
-                type="functional",
-                status="draft",
+                type="story",
+                requirement_kind="functional",
+                status="needs_triage",
                 priority="high",
                 reporter_id=seed_user.id,
+                revision=1,
             ),
         ]
     )
@@ -94,7 +98,7 @@ async def test_build_context_structure_and_statistics(db_session, seeded_project
     assert stats["requirement_count"] == 2
     assert stats["sprint_count"] == 1
     assert stats["work_item_status_counts"] == {"in_progress": 1, "done": 1}
-    assert stats["requirement_status_counts"] == {"draft": 2}
+    assert stats["requirement_status_counts"] == {"needs_triage": 2}
 
     wi_with_date = next(
         w for w in ctx["work_items"] if w["title"] == "任务一"

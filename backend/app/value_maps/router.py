@@ -10,7 +10,6 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.work_item import WorkItem
@@ -39,12 +38,9 @@ async def get_project_value_map(
         .where(WorkItem.project_id == project_id)
         .order_by(WorkItem.created_at.asc())
     )
-    requirement_result = await db.execute(
-        select(Requirement).where(Requirement.project_id == project_id)
-    )
+
     return build_value_map(
         project_id,
         list(result.scalars().all()),
         outcome_filter=outcome,
-        requirements=list(requirement_result.scalars().all()),
     )

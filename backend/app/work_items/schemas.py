@@ -68,6 +68,13 @@ class WorkItemCreate(BaseModel):
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     target_repository_id: uuid.UUID | None = None
     acceptance_items: list[AcceptanceItem] | None = None
+    # JR-M08: requirement merge — original requirement type and value fields
+    # live on the work item itself.
+    requirement_kind: str | None = Field(default=None, max_length=50)
+    business_value: str | None = None
+    value_outcome: str | None = Field(default=None, max_length=255)
+    value_metric: str | None = Field(default=None, max_length=255)
+    stakeholder: str | None = Field(default=None, max_length=255)
 
 
 class WorkItemUpdate(BaseModel):
@@ -98,6 +105,12 @@ class WorkItemUpdate(BaseModel):
     clarification_questions: list[ClarificationQuestion] | None = None
     target_repository_id: uuid.UUID | None = None
     acceptance_items: list[AcceptanceItem] | None = None
+    # JR-M08: requirement merge — original requirement type and value fields.
+    requirement_kind: str | None = Field(default=None, max_length=50)
+    business_value: str | None = None
+    value_outcome: str | None = Field(default=None, max_length=255)
+    value_metric: str | None = Field(default=None, max_length=255)
+    stakeholder: str | None = Field(default=None, max_length=255)
     # Optional during the public API compatibility window; RDTools clients
     # should always send the revision they read before changing status.
     expected_revision: int | None = Field(default=None, ge=1)
@@ -167,6 +180,12 @@ class WorkItemResponse(BaseModel):
     story_points: float | None = None
     resolution: WorkItemResolution | None = None
     labels: list[str] = Field(default_factory=list)
+    # JR-M08: requirement merge — original requirement type and value fields.
+    requirement_kind: str | None = None
+    business_value: str | None = None
+    value_outcome: str | None = None
+    value_metric: str | None = None
+    stakeholder: str | None = None
     created_at: datetime
     updated_at: datetime
 

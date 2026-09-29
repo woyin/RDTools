@@ -5,7 +5,7 @@ import uuid
 import httpx
 import pytest
 
-from app.models.requirement import Requirement
+from app.models.work_item import WorkItem
 from app.pm_assessment.service import PMAssessmentService
 
 
@@ -271,25 +271,37 @@ async def test_auto_score_record(db_session, app_client, seed_user, seed_project
 async def test_requirement_completion_counts_implemented_and_verified(
     db_session, seed_user, seed_project
 ):
+    # JR-M08: requirements are requirement-kind work items; completion counts
+    # the done class ({done, closed}).
     db_session.add_all(
         [
-            Requirement(
+            WorkItem(
                 project_id=seed_project.id,
                 reporter_id=seed_user.id,
-                title="Implemented",
-                status="implemented",
+                title="Done",
+                type="story",
+                requirement_kind="functional",
+                status="done",
+                resolution="done",
+                revision=1,
             ),
-            Requirement(
+            WorkItem(
                 project_id=seed_project.id,
                 reporter_id=seed_user.id,
-                title="Verified",
-                status="verified",
+                title="Closed",
+                type="story",
+                requirement_kind="functional",
+                status="closed",
+                revision=1,
             ),
-            Requirement(
+            WorkItem(
                 project_id=seed_project.id,
                 reporter_id=seed_user.id,
                 title="In progress",
+                type="story",
+                requirement_kind="functional",
                 status="in_progress",
+                revision=1,
             ),
         ]
     )

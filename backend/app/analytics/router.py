@@ -14,11 +14,11 @@ from app.models.approval import ApprovalRequest
 from app.models.issue import Issue
 from app.models.project import Project
 from app.models.release import Release
-from app.models.requirement import Requirement
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun, TestRunResult
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
+from app.models.work_item import WorkItem
 
 router = APIRouter(prefix="/analytics", tags=["研发度量"])
 
@@ -31,12 +31,19 @@ async def _ensure_project(db: AsyncSession, project_id: uuid.UUID) -> Project:
     return project
 
 
-async def _count_by(db: AsyncSession, model, field, project_id: uuid.UUID) -> dict[str, int]:
-    result = await db.execute(
-        select(field, func.count(model.id))
-        .where(model.project_id == project_id)
-        .group_by(field)
-    )
+async def _count_by(
+    db: AsyncSession,
+    model,
+    field,
+    project_id: uuid.UUID,
+    *,
+    kind_required: bool = False,
+) -> dict[str, int]:
+    stmt = select(field, func.count(model.id)).where(model.project_id == project_id)
+    if kind_required:
+        # JR-M08: requirement status rollups cover requirement-kind items only.
+        stmt = stmt.where(model.requirement_kind.is_not(None))
+    result = await db.execute(stmt.group_by(field))
     return {str(key): int(value) for key, value in result.all()}
 
 
@@ -51,13 +58,17 @@ async def project_overview(
     )
     project = await _ensure_project(db, project_id)
 
+    # JR-M08: requirement work items carry requirement_kind.
     requirement_total = await db.scalar(
-        select(func.count(Requirement.id)).where(Requirement.project_id == project_id)
+        select(func.count(WorkItem.id)).where(
+            WorkItem.project_id == project_id,
+            WorkItem.requirement_kind.is_not(None),
+        )
     )
     covered_requirements = await db.scalar(
-        select(func.count(func.distinct(TestCase.requirement_id))).where(
+        select(func.count(func.distinct(TestCase.work_item_id))).where(
             TestCase.project_id == project_id,
-            TestCase.requirement_id.is_not(None),
+            TestCase.work_item_id.is_not(None),
         )
     )
     test_result_counts = await db.execute(
@@ -77,7 +88,9 @@ async def project_overview(
         "requirements": {
             "total": int(requirement_total or 0),
             "covered_by_tests": int(covered_requirements or 0),
-            "by_status": await _count_by(db, Requirement, Requirement.status, project_id),
+            "by_status": await _count_by(
+                db, WorkItem, WorkItem.status, project_id, kind_required=True
+            ),
         },
         "issues": {
             "by_status": await _count_by(db, Issue, Issue.status, project_id),

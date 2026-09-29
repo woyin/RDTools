@@ -15,7 +15,6 @@ from app.ai.providers.base import AIProvider
 from app.ai.service import AIService, get_ai_service
 from app.main import app
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.user import User
 from app.models.work_item import WorkItem
 
@@ -66,11 +65,15 @@ async def _foreign_world(db_session, seed_user):
     )
     db_session.add(project)
     await db_session.flush()
-    requirement = Requirement(
+    # JR-M08: requirements are requirement-kind work items.
+    requirement = WorkItem(
         project_id=project.id,
         title="Secret requirement",
         description="internal only",
+        type="story",
+        requirement_kind="functional",
         reporter_id=stranger.id,
+        revision=1,
     )
     db_session.add(requirement)
     await db_session.flush()
@@ -96,10 +99,13 @@ async def test_cross_project_requirement_work_item_combination_rejected(
     db_session, app_client, seed_project, seed_user, counting_ai
 ):
     foreign_project, _ = await _foreign_world(db_session, seed_user)
-    requirement = Requirement(
+    requirement = WorkItem(
         project_id=foreign_project.id,
         title="Foreign req",
+        type="story",
+        requirement_kind="functional",
         reporter_id=seed_user.id,
+        revision=1,
     )
     db_session.add(requirement)
     await db_session.flush()

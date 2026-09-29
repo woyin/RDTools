@@ -8,8 +8,8 @@ import pytest
 
 from app.ai.service import get_ai_service
 from app.models.issue import Issue
-from app.models.requirement import Requirement
 from app.models.test_case import TestCase as CaseModel
+from app.models.work_item import WorkItem
 from app.models.test_run import TestRun as RunModel
 from app.models.test_run import TestRunResult as RunResultModel
 from app.models.user import UserRole
@@ -34,13 +34,17 @@ async def test_matrix_missing_project_is_404_for_admin(db_session, app_client, s
 async def test_matrix_rolls_up_issues_and_failed_results(
     db_session, app_client, seed_project, seed_user
 ):
-    requirement = Requirement(
+    # JR-M08: requirements are requirement-kind work items.
+    requirement = WorkItem(
         project_id=seed_project.id,
         title="Covered requirement",
         description="desc",
-        status="approved",
+        type="story",
+        requirement_kind="functional",
+        status="ready_for_planning",
         priority="high",
         reporter_id=seed_user.id,
+        revision=1,
     )
     db_session.add(requirement)
     await db_session.flush()
@@ -48,7 +52,7 @@ async def test_matrix_rolls_up_issues_and_failed_results(
 
     case = CaseModel(
         project_id=seed_project.id,
-        requirement_id=requirement.id,
+        work_item_id=requirement.id,
         title="Case one",
         status="draft",
     )
@@ -95,10 +99,13 @@ class _StubAI:
 @pytest.mark.asyncio
 async def test_ai_gap_analysis_returns_analysis(db_session, app_client, seed_project, seed_user):
     db_session.add(
-        Requirement(
+        WorkItem(
             project_id=seed_project.id,
             title="Gap requirement",
+            type="story",
+            requirement_kind="functional",
             reporter_id=seed_user.id,
+            revision=1,
         )
     )
     await db_session.flush()

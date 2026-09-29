@@ -131,7 +131,7 @@ async def get_work_item(item_id: str) -> str:
 async def create_work_item(
     title: str,
     project_id: str,
-    item_type: str = "requirement",
+    item_type: str = "story",
     priority: str = "medium",
     description: str | None = None,
     owner_id: str | None = None,
@@ -143,7 +143,7 @@ async def create_work_item(
     Args:
         title: 工作项标题（必填）
         project_id: 所属项目 UUID（必填）
-        item_type: 类型，默认 requirement
+        item_type: 类型，默认 story（需求请用 story/epic + requirement_kind）
         priority: 优先级，默认 medium
         description: 详细描述（可选）
         owner_id: 负责人 UUID（可选）

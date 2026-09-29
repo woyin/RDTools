@@ -27,10 +27,9 @@ import app.models  # noqa: F401 - register the complete SQLAlchemy metadata
 from app.core.database import Base
 from app.models.comment import Comment
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.user import User
 from app.models.wiki import WikiPage, WikiPageVersion, WikiSpace
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemType, WorkItemStatus
 from app.search import service as search_service
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -175,12 +174,17 @@ async def _seed_corpus(db, dataset: dict[str, Any]):
                 revision=source.get("revision", 1),
             )
         elif entity_type == "requirement":
-            row = Requirement(
+            # JR-M08: requirements are requirement-kind work items.
+            row = WorkItem(
                 id=source_id,
                 project_id=projects[project_key].id,
                 reporter_id=owners[project_key].id,
                 title=title,
                 description=body,
+                type=WorkItemType.story.value,
+                requirement_kind="functional",
+                status=WorkItemStatus.needs_triage.value,
+                revision=source.get("revision", 1),
             )
         elif entity_type == "wiki_page":
             row = WikiPage(

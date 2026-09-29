@@ -19,9 +19,9 @@ from app.models.pm_assessment import (
     AssessmentTemplate,
     DimensionScore,
 )
-from app.models.requirement import Requirement, RequirementStatus
 from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
 from app.models.work_item import WorkItem
+from app.work_items.categories import statuses_in_category
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
 from app.models.issue import Issue, IssueStatus
 from app.models.risk_alert import RiskAlert, RiskAlertStatus
@@ -268,8 +268,9 @@ class PMAssessmentService:
     async def _calc_requirement_completion(self, project_id: uuid.UUID, days: int) -> tuple[float, str]:
         """Requirement completion rate: % of requirements that are completed."""
         total_result = await self.db.execute(
-            select(func.count(Requirement.id)).where(
-                Requirement.project_id == project_id,
+            select(func.count(WorkItem.id)).where(
+                WorkItem.project_id == project_id,
+                WorkItem.requirement_kind.is_not(None),
             )
         )
         total = total_result.scalar() or 0
@@ -278,14 +279,10 @@ class PMAssessmentService:
             return 70.0, "无需求记录，默认给70分"
 
         done_result = await self.db.execute(
-            select(func.count(Requirement.id)).where(
-                Requirement.project_id == project_id,
-                Requirement.status.in_(
-                    [
-                        RequirementStatus.implemented.value,
-                        RequirementStatus.verified.value,
-                    ]
-                ),
+            select(func.count(WorkItem.id)).where(
+                WorkItem.project_id == project_id,
+                WorkItem.requirement_kind.is_not(None),
+                WorkItem.status.in_(sorted(statuses_in_category("done"))),
             )
         )
         done = done_result.scalar() or 0

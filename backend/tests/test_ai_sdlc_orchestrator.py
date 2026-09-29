@@ -4,7 +4,6 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.models.requirement import Requirement
 from app.models import test_case as test_case_models
 from app.models.work_item import WorkItem
 
@@ -54,27 +53,32 @@ async def test_ai_sdlc_apply_persists_requirements_work_items_tests_and_value_ma
     assert len(body["created_work_item_ids"]) == 4
     assert len(body["created_test_case_ids"]) >= 2
 
-    requirement_result = await db_session.execute(
-        select(Requirement).where(Requirement.project_id == seed_project.id).order_by(Requirement.sort_order)
+    # JR-M08: the plan creates requirement-kind work items; "requirement" ids
+    # in the response are those work item ids.
+    assert set(body["created_requirement_ids"]) == set(body["created_work_item_ids"])
+    work_item_result = await db_session.execute(
+        select(WorkItem).where(WorkItem.project_id == seed_project.id).order_by(WorkItem.created_at)
     )
-    requirements = list(requirement_result.scalars().all())
-    assert [req.type for req in requirements] == ["business", "stakeholder", "solution_functional", "transition"]
+    requirements = list(work_item_result.scalars().all())
+    assert len(requirements) == 4
+    assert [req.requirement_kind for req in requirements] == [
+        "business", "stakeholder", "solution_functional", "transition",
+    ]
     assert requirements[1].parent_id == requirements[0].id
     assert requirements[2].parent_id == requirements[1].id
     assert requirements[3].parent_id == requirements[0].id
     assert all(req.value_outcome == "提升企业客户续费率" for req in requirements)
+    assert all(req.source_summary == "ai_sdlc_orchestrator" for req in requirements)
 
-    work_item_result = await db_session.execute(select(WorkItem).where(WorkItem.project_id == seed_project.id))
-    work_items = list(work_item_result.scalars().all())
-    assert len(work_items) == 4
-    assert all("value:提升企业客户续费率" in (item.tags or "") for item in work_items)
-    assert any("requirement_type:solution_functional" in (item.tags or "") for item in work_items)
+    assert all("value:提升企业客户续费率" in (item.tags or "") for item in requirements)
+    assert any("requirement_type:solution_functional" in (item.tags or "") for item in requirements)
 
     test_case_result = await db_session.execute(select(test_case_models.TestCase).where(test_case_models.TestCase.project_id == seed_project.id))
     test_cases = list(test_case_result.scalars().all())
     assert len(test_cases) >= 2
     assert all(tc.ai_generated for tc in test_cases)
-    assert {tc.requirement_id for tc in test_cases} == {requirements[2].id}
+    assert {tc.work_item_id for tc in test_cases} == {requirements[2].id}
+    assert all(tc.requirement_id is None for tc in test_cases)
 
     async with await _client(app_client) as c:
         value_map = await c.get(f"/api/v1/value-map/projects/{seed_project.id}")
@@ -393,22 +397,19 @@ async def test_adopt_persistent_sdlc_draft_success(db_session, app_client, seed_
     assert receipt is not None
     assert receipt.decision is True
 
-    # Check Requirements hierarchy
-    reqs_res = await db_session.execute(
-        select(Requirement).where(Requirement.project_id == seed_project.id).order_by(Requirement.sort_order)
-    )
-    reqs = list(reqs_res.scalars().all())
-    assert len(reqs) == 4
-    assert reqs[1].parent_id == reqs[0].id
-    assert reqs[2].parent_id == reqs[1].id
-    assert reqs[3].parent_id == reqs[0].id
-
-    # Check WorkItems
+    # JR-M08: adopted requirements are requirement-kind work items.
+    assert set(adopted["created_requirement_ids"]) == set(adopted["created_work_item_ids"])
     wis_res = await db_session.execute(
-        select(WorkItem).where(WorkItem.project_id == seed_project.id)
+        select(WorkItem).where(WorkItem.project_id == seed_project.id).order_by(WorkItem.created_at)
     )
     wis = list(wis_res.scalars().all())
     assert len(wis) == 4
+    assert [wi.requirement_kind for wi in wis] == [
+        "business", "stakeholder", "solution_functional", "transition",
+    ]
+    assert wis[1].parent_id == wis[0].id
+    assert wis[2].parent_id == wis[1].id
+    assert wis[3].parent_id == wis[0].id
     for wi in wis:
         assert wi.source_summary == "ai_sdlc_draft"
 
@@ -420,7 +421,8 @@ async def test_adopt_persistent_sdlc_draft_success(db_session, app_client, seed_
     assert len(tcs) >= 2
     for tc in tcs:
         assert tc.ai_generated is True
-        assert tc.requirement_id == reqs[2].id
+        assert tc.work_item_id == wis[2].id
+        assert tc.requirement_id is None
 
 
 @pytest.mark.asyncio

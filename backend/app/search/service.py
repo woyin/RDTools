@@ -22,7 +22,6 @@ from app.models.comment import Comment
 from app.models.issue import Issue
 from app.models.project import Project
 from app.models.release import Release
-from app.models.requirement import Requirement
 from app.models.sprint import Sprint
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun
@@ -137,18 +136,20 @@ async def _search_requirement(
     db: AsyncSession, pattern: str, query: str, project_id: uuid.UUID | None,
     limit: int, title_score: float, body_score: float,
 ) -> list[SearchResultItem]:
-    q = select(Requirement).where(
-        or_(Requirement.title.ilike(pattern), Requirement.description.ilike(pattern))
+    # JR-M08: requirements live on work items (requirement_kind set).
+    q = select(WorkItem).where(
+        WorkItem.requirement_kind.is_not(None),
+        or_(WorkItem.title.ilike(pattern), WorkItem.description.ilike(pattern)),
     )
     if project_id:
-        q = q.where(Requirement.project_id == project_id)
-    rows = (await db.execute(q.order_by(Requirement.updated_at.desc()).limit(limit))).scalars().all()
+        q = q.where(WorkItem.project_id == project_id)
+    rows = (await db.execute(q.order_by(WorkItem.updated_at.desc()).limit(limit))).scalars().all()
     return [
         SearchResultItem(
             entity_type="requirement", entity_id=req.id, title=req.title,
             source_version=_content_version("requirement", req.title, req.description),
             snippet=_snippet(req.description, query), project_id=req.project_id,
-            status=getattr(req, "status", None), updated_at=req.updated_at,
+            status=req.status, updated_at=req.updated_at,
             score=title_score if query.lower() in req.title.lower() else body_score,
         )
         for req in rows
@@ -223,8 +224,6 @@ async def _search_comment(
             .where(Project.id == project_id),
             select(literal("work_item").label("entity_type"), WorkItem.id.label("entity_id"))
             .where(WorkItem.project_id == project_id),
-            select(literal("requirement"), Requirement.id)
-            .where(Requirement.project_id == project_id),
             select(literal("issue"), Issue.id)
             .where(Issue.project_id == project_id),
             select(literal("release"), Release.id)
@@ -487,15 +486,20 @@ async def quick_search(
             updated_at=wi.updated_at, score=2.0,
         ))
 
+    # JR-M08: requirement hits come from requirement-kind work items.
     for req in (await db.execute(
-        select(Requirement).where(Requirement.project_id == project_id, Requirement.title.ilike(pattern))
-        .order_by(Requirement.updated_at.desc()).limit(3)
+        select(WorkItem).where(
+            WorkItem.project_id == project_id,
+            WorkItem.requirement_kind.is_not(None),
+            WorkItem.title.ilike(pattern),
+        )
+        .order_by(WorkItem.updated_at.desc()).limit(3)
     )).scalars().all():
         results.append(SearchResultItem(
             entity_type="requirement", entity_id=req.id, title=req.title,
             source_version=_content_version("requirement", req.title, req.description),
             snippet=None, project_id=req.project_id,
-            status=getattr(req, "status", None), updated_at=req.updated_at, score=2.0,
+            status=req.status, updated_at=req.updated_at, score=2.0,
         ))
 
     latest_versions = (

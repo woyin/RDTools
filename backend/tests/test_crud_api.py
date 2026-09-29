@@ -92,17 +92,21 @@ async def test_team_crud(db_session, app_client, seed_user):
 
 @pytest.mark.asyncio
 async def test_requirement_create_and_list(db_session, app_client, seed_project):
+    # JR-M08: requirements are requirement-kind work items; the old
+    # /requirements CRUD answers 410 (covered in test_requirements_extra.py).
     async with await _client(app_client) as c:
         pid = str(seed_project.id)
-        r = await c.post("/api/v1/requirements/", json={
-            "title": "Req 1", "project_id": pid, "type": "functional",
+        r = await c.post("/api/v1/work-items", json={
+            "title": "Req 1", "project_id": pid,
+            "type": "story", "requirement_kind": "functional",
         })
-        assert r.status_code == 201
+        assert r.status_code in (200, 201), r.text
         rid = r.json()["id"]
+        assert r.json()["requirement_kind"] == "functional"
 
-        r = await c.get(f"/api/v1/requirements/?project_id={pid}")
+        r = await c.get(f"/api/v1/work-items?project_id={pid}")
         assert r.status_code == 200
-        assert any(req["id"] == rid for req in r.json())
+        assert any(item["id"] == rid for item in r.json())
 
 
 # ---------------------------------------------------------------------------

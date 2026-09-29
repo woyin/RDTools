@@ -23,13 +23,13 @@ from app.core.base_crud import crud_service, not_found_error
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.team import ProjectMember
 from app.models.test_case import TestCase
 from app.models.ai_decision import AIDecisionType
 from app.models.draft_adoption import DraftAdoption
 from app.models.test_case_draft import TestCaseDraft
 from app.models.user import UserRole
+from app.ai.entity_text import resolve_requirement_work_item_id
 from app.models.work_item import WorkItem
 from app.testing.schemas import (
     DraftAdoptResponse,
@@ -119,11 +119,12 @@ class TestCaseService:
         return list(result.scalars().all())
 
     async def list_by_requirement(self, requirement_id: uuid.UUID) -> list[TestCase]:
-        requirement = await self.db.get(Requirement, requirement_id)
-        if not requirement:
+        # JR-M08: the id may be a work item id or a pre-merge requirement id.
+        resolved_id = await resolve_requirement_work_item_id(self.db, str(requirement_id))
+        if resolved_id is None:
             raise not_found_error("需求")
         result = await self.db.execute(
-            select(TestCase).where(TestCase.requirement_id == requirement_id)
+            select(TestCase).where(TestCase.work_item_id == resolved_id)
         )
         return list(result.scalars().all())
 
@@ -134,6 +135,17 @@ class TestCaseService:
         return list(result.scalars().all())
 
     async def create_test_case(self, data: TestCaseCreate) -> TestCase:
+        # JR-M08: a requirement reference resolves to its work item; new rows
+        # no longer carry the legacy requirement_id.
+        if data.requirement_id is not None and data.work_item_id is None:
+            resolved_id = await resolve_requirement_work_item_id(
+                self.db, str(data.requirement_id)
+            )
+            if resolved_id is None:
+                raise not_found_error("需求")
+            data = data.model_copy(
+                update={"work_item_id": resolved_id, "requirement_id": None}
+            )
         return await self._crud.create(data)
 
     async def update_test_case(
@@ -165,7 +177,7 @@ class TestCaseService:
         call, and rejects cross-project requirement/work_item combinations.
         """
         work_item = None
-        requirement = None
+        requirement_item = None
         if work_item_id:
             work_item = await self.db.get(WorkItem, work_item_id)
             if not work_item:
@@ -176,15 +188,22 @@ class TestCaseService:
                     detail="事项未关联项目",
                 )
         if requirement_id:
-            requirement = await self.db.get(Requirement, requirement_id)
-            if not requirement:
+            # JR-M08: resolve a requirement reference (work item id or a
+            # pre-merge requirement id via legacy_id_map) to its work item.
+            resolved_id = await resolve_requirement_work_item_id(
+                self.db, str(requirement_id)
+            )
+            if resolved_id is None:
+                raise not_found_error("需求")
+            requirement_item = await self.db.get(WorkItem, resolved_id)
+            if requirement_item is None:
                 raise not_found_error("需求")
 
         source_project = (
             work_item.project_id if work_item is not None else None
-        ) or (requirement.project_id if requirement is not None else None)
-        if work_item is not None and requirement is not None:
-            if requirement.project_id != work_item.project_id:
+        ) or (requirement_item.project_id if requirement_item is not None else None)
+        if work_item is not None and requirement_item is not None:
+            if requirement_item.project_id != work_item.project_id:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="需求与事项不属于同一项目",
@@ -210,20 +229,13 @@ class TestCaseService:
             PermissionAction.view,
         )
 
-        if work_item is not None:
-            return (
-                work_item.title,
-                work_item.description or work_item.acceptance_criteria or "",
-                resolved_project,
-                work_item.revision,
-            )
-        assert requirement is not None
-        requirement_revision = getattr(requirement, "revision", None)
+        source = work_item if work_item is not None else requirement_item
+        assert source is not None
         return (
-            requirement.title,
-            requirement.description or requirement.acceptance_criteria or "",
+            source.title,
+            source.description or source.acceptance_criteria or "",
             resolved_project,
-            requirement_revision,
+            source.revision,
         )
 
     async def generate_draft(
@@ -247,10 +259,17 @@ class TestCaseService:
         if not isinstance(payload, dict):
             payload = {"raw_response": str(payload)}
         payload = self._with_stable_item_ids(payload)
+        # JR-M08: new drafts carry the resolved work item id so adopted test
+        # cases link to the requirement work item, not a legacy requirement id.
+        resolved_work_item_id = work_item_id
+        if resolved_work_item_id is None and requirement_id is not None:
+            resolved_work_item_id = await resolve_requirement_work_item_id(
+                self.db, str(requirement_id)
+            )
         draft = TestCaseDraft(
             project_id=source_project,
             requirement_id=requirement_id,
-            work_item_id=work_item_id,
+            work_item_id=resolved_work_item_id,
             suggested_by=principal.user.id,
             test_type=test_type,
             payload=payload,
@@ -556,9 +575,13 @@ class TestCaseService:
             if work_item is not None:
                 source_revision_now = work_item.revision
         elif draft.requirement_id is not None:
-            requirement = await self.db.get(Requirement, draft.requirement_id)
-            if requirement is not None:
-                source_revision_now = getattr(requirement, "revision", None)
+            resolved_id = await resolve_requirement_work_item_id(
+                self.db, str(draft.requirement_id)
+            )
+            if resolved_id is not None:
+                requirement_item = await self.db.get(WorkItem, resolved_id)
+                if requirement_item is not None:
+                    source_revision_now = requirement_item.revision
         if (
             source_revision_now is not None
             and source_revision_now != draft.source_revision

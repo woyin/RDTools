@@ -5,16 +5,16 @@ import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.entity_text import resolve_requirement_work_item_id
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.requirement import Requirement
 from app.models.user import User
+from app.models.work_item import WorkItem
 from app.work_items.access import WorkItemPrincipal
 from app.testing.schemas import (
     DraftAdoptRequest,
@@ -88,16 +88,17 @@ async def get_test_cases_by_requirement(
     current_user: User = Depends(get_current_user),
     service: TestCaseService = Depends(get_test_case_service),
 ):
-    result = await db.execute(
-        select(Requirement).where(Requirement.id == requirement_id)
-    )
-    requirement = result.scalar_one_or_none()
-    if not requirement:
+    # JR-M08: the id may be a work item id or a pre-merge requirement id.
+    resolved_id = await resolve_requirement_work_item_id(db, str(requirement_id))
+    if resolved_id is None:
+        raise HTTPException(status_code=404, detail="需求不存在")
+    source_item = await db.get(WorkItem, resolved_id)
+    if source_item is None or source_item.project_id is None:
         raise HTTPException(status_code=404, detail="需求不存在")
     await ensure_project_permission(
         db,
         current_user,
-        requirement.project_id,
+        source_item.project_id,
         PermissionResource.testing,
         PermissionAction.view,
     )

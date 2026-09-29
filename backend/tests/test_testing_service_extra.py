@@ -9,7 +9,6 @@ from fastapi import HTTPException
 
 from app.ai.service import get_ai_service
 from app.main import app
-from app.models.requirement import Requirement
 from app.models.test_case import TestCase as CaseModel
 from app.models.test_case_draft import TestCaseDraft as DraftModel
 from app.models.work_item import WorkItem
@@ -75,8 +74,10 @@ async def test_list_test_cases_filters_by_work_item(db_session, app_client, seed
 async def test_by_requirement_endpoint_and_service(
     db_session, app_client, seed_project, seed_user
 ):
-    requirement = Requirement(
-        project_id=seed_project.id, title="Req", reporter_id=seed_user.id
+    # JR-M08: requirements are requirement-kind work items.
+    requirement = WorkItem(
+        project_id=seed_project.id, title="Req", reporter_id=seed_user.id,
+        type="story", requirement_kind="functional", revision=1,
     )
     db_session.add(requirement)
     await db_session.flush()
@@ -84,7 +85,7 @@ async def test_by_requirement_endpoint_and_service(
     db_session.add(
         CaseModel(
             project_id=seed_project.id,
-            requirement_id=requirement.id,
+            work_item_id=requirement.id,
             title="Req case",
         )
     )

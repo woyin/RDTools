@@ -32,12 +32,15 @@ from app.core.permissions import ensure_project_permission
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.models.test_case import TestCase
 from app.models.user import User
 from app.models.work_item import WorkItem, WorkItemPriority, WorkItemStatus, WorkItemType
 from app.work_items.access import WorkItemPrincipal
-from app.work_items.commands import create_work_item as create_work_item_command
+from app.work_items.commands import (
+    allocate_work_item_number,
+    assign_backlog_tail_rank,
+    create_work_item as create_work_item_command,
+)
 from app.work_items.schemas import WorkItemCreate
 
 
@@ -191,53 +194,49 @@ async def ensure_project_exists(db: AsyncSession, project_id: uuid.UUID) -> None
 async def apply_sdlc_plan(db: AsyncSession, current_user: User, request: AISDLCRequest) -> AISDLCPlanResponse:
     await ensure_project_exists(db, request.project_id)
     plan = build_sdlc_plan(request)
-    created_requirements: list[Requirement] = []
+    # JR-M08: requirements merged into work items — the plan creates
+    # requirement-kind work items directly (epic roots, story children).
+    created_work_items: list[WorkItem] = []
     created_work_item_ids: list[uuid.UUID] = []
 
-    for index, draft in enumerate(plan.requirements):
-        parent_id = created_requirements[draft.parent_index].id if draft.parent_index is not None else None
+    for draft in plan.requirements:
+        parent_id = (
+            created_work_items[draft.parent_index].id
+            if draft.parent_index is not None
+            else None
+        )
         work_item = WorkItem(
             project_id=request.project_id,
             title=draft.title,
             description=draft.description,
-            type="requirement",
+            type=WorkItemType.epic.value if parent_id is None else WorkItemType.story.value,
             status="needs_triage",
             priority=draft.priority,
             reporter_id=current_user.id,
             acceptance_criteria=draft.acceptance_criteria,
             tags=_tags_for(draft),
-            source_summary="ai_sdlc_orchestrator",
-        )
-        db.add(work_item)
-        await db.flush()
-        requirement = Requirement(
-            project_id=request.project_id,
-            parent_id=parent_id,
-            work_item_id=work_item.id,
-            title=draft.title,
-            description=draft.description,
-            type=draft.type,
-            priority=draft.priority,
-            reporter_id=current_user.id,
-            acceptance_criteria=draft.acceptance_criteria,
+            requirement_kind=draft.type,
             business_value=draft.business_value,
             value_outcome=draft.value_outcome,
             value_metric=draft.value_metric,
             stakeholder=draft.stakeholder,
-            sort_order=index,
+            source_summary="ai_sdlc_orchestrator",
+            parent_id=parent_id,
         )
-        db.add(requirement)
+        if request.project_id:
+            work_item.number = await allocate_work_item_number(db, request.project_id)
+            await assign_backlog_tail_rank(db, work_item, request.project_id)
+        db.add(work_item)
         await db.flush()
-        created_requirements.append(requirement)
+        created_work_items.append(work_item)
         created_work_item_ids.append(work_item.id)
 
     created_test_case_ids: list[uuid.UUID] = []
     for draft in plan.test_cases:
-        requirement = created_requirements[draft.requirement_index]
+        target_work_item = created_work_items[draft.requirement_index]
         test_case = TestCase(
             project_id=request.project_id,
-            requirement_id=requirement.id,
-            work_item_id=requirement.work_item_id,
+            work_item_id=target_work_item.id,
             title=draft.title,
             description=draft.description,
             steps=draft.steps,
@@ -250,11 +249,10 @@ async def apply_sdlc_plan(db: AsyncSession, current_user: User, request: AISDLCR
         await db.flush()
         created_test_case_ids.append(test_case.id)
 
-    for requirement in created_requirements:
-        await db.refresh(requirement)
-
     plan.created = True
-    plan.created_requirement_ids = [requirement.id for requirement in created_requirements]
+    # Response shape unchanged: "requirement" ids are the work item ids that
+    # carry the requirement_kind (JR-M08).
+    plan.created_requirement_ids = created_work_item_ids
     plan.created_work_item_ids = created_work_item_ids
     plan.created_test_case_ids = created_test_case_ids
     return plan
@@ -596,23 +594,23 @@ async def _write_formal_sdlc_records(
             return WorkItemType.story
         return WorkItemType.subtask
 
-    # Topological creation: parents before children
-    remaining = list(enumerate(requirements))
-    item_to_entities: dict[str, tuple[WorkItem, Requirement]] = {}
+    # Topological creation: parents before children.
+    # JR-M08: requirements merged into work items — one WorkItem per draft
+    # entry, carrying requirement_kind and the value fields.
+    remaining = list(requirements)
+    item_to_entities: dict[str, WorkItem] = {}
     created_work_items: list[WorkItem] = []
-    created_requirements: list[Requirement] = []
 
     while remaining:
         progress = False
         next_remaining = []
-        for index, req in remaining:
+        for req in remaining:
             parent_item_id = req.get("parent_item_id")
             if parent_item_id is not None and parent_item_id not in item_to_entities:
-                next_remaining.append((index, req))
+                next_remaining.append(req)
                 continue
 
-            parent_req_id = item_to_entities[parent_item_id][1].id if parent_item_id else None
-            parent_wi_id = item_to_entities[parent_item_id][0].id if parent_item_id else None
+            parent_wi_id = item_to_entities[parent_item_id].id if parent_item_id else None
 
             prio = req.get("priority", "medium")
             try:
@@ -630,35 +628,19 @@ async def _write_formal_sdlc_records(
                 parent_id=parent_wi_id,
                 acceptance_criteria=req.get("acceptance_criteria"),
                 tags=_tags_for_dict(req),
+                requirement_kind=req["type"],
+                business_value=req.get("business_value"),
+                value_outcome=req.get("value_outcome"),
+                value_metric=req.get("value_metric"),
+                stakeholder=req.get("stakeholder"),
                 source_summary="ai_sdlc_draft",
             )
             work_item = await create_work_item_command(
                 db, principal, wi_create, entrypoint="ai_sdlc_adoption"
             )
 
-            requirement = Requirement(
-                project_id=draft.project_id,
-                parent_id=parent_req_id,
-                work_item_id=work_item.id,
-                title=req["title"],
-                description=req.get("description", ""),
-                type=req["type"],
-                priority=req.get("priority", "medium"),
-                reporter_id=principal.user.id,
-                acceptance_criteria=req.get("acceptance_criteria"),
-                business_value=req.get("business_value"),
-                value_outcome=req.get("value_outcome"),
-                value_metric=req.get("value_metric"),
-                stakeholder=req.get("stakeholder"),
-                sort_order=index,
-            )
-            db.add(requirement)
-            await db.flush()
-            await db.refresh(requirement)
-
-            item_to_entities[req["item_id"]] = (work_item, requirement)
+            item_to_entities[req["item_id"]] = work_item
             created_work_items.append(work_item)
-            created_requirements.append(requirement)
             progress = True
 
         if not progress and next_remaining:
@@ -669,10 +651,9 @@ async def _write_formal_sdlc_records(
     created_test_cases: list[TestCase] = []
     for tc in test_cases:
         req_ref = tc["requirement_item_id"]
-        target_wi, target_req = item_to_entities[req_ref]
+        target_wi = item_to_entities[req_ref]
         test_case = TestCase(
             project_id=draft.project_id,
-            requirement_id=target_req.id,
             work_item_id=target_wi.id,
             title=tc["title"],
             description=tc.get("description", ""),
@@ -690,8 +671,6 @@ async def _write_formal_sdlc_records(
     records: list[dict[str, Any]] = []
     for wi in created_work_items:
         records.append({"kind": "work_item", "id": str(wi.id)})
-    for req in created_requirements:
-        records.append({"kind": "requirement", "id": str(req.id)})
     for tc in created_test_cases:
         records.append({"kind": "test_case", "id": str(tc.id)})
     return records
