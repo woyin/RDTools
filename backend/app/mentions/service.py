@@ -67,6 +67,8 @@ async def notify_new_mentions(
     new_text: str | None,
     actor,
     entity_label: str,
+    related_entity_type: str | None = None,
+    related_entity_id=None,
 ) -> int:
     """Create mentioned notifications for mentions added by this edit.
 
@@ -89,6 +91,9 @@ async def notify_new_mentions(
             f"{actor_name} 提及了你",
             f"{actor_name} 在「{entity_label}」中提及了你",
             recipient_id=user_id,
+            related_entity_type=related_entity_type,
+            related_entity_id=related_entity_id,
+            mention_context="mention.added",
         )
         notified += 1
     return notified

@@ -14,7 +14,12 @@ from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.comment import Comment
 from app.models.user import User
-from app.mentions.service import notify_new_mentions
+from app.mentions.service import notify_new_mentions, resolve_project_mention_ids
+from app.notifications.work_item_events import (
+    ensure_watch,
+    notify_users,
+    watcher_ids as list_work_item_watcher_ids,
+)
 
 router = APIRouter(prefix="/comments", tags=["comments"])
 
@@ -82,6 +87,27 @@ async def create_comment(
     await db.flush()
     await db.refresh(comment)
     # JR-U02: mention notifications for newly mentioned project members.
+    # JR-U08: the commenter auto-watches; watchers hear about the new
+    # comment; each recipient gets exactly one notification — freshly
+    # mentioned users keep the mention notification and are excluded from
+    # the watcher one.
+    mentioned = await resolve_project_mention_ids(db, data.content, project_id)
+    for user_id in mentioned:
+        await ensure_watch(db, user_id, entity_id)
+    await ensure_watch(db, current_user.id, entity_id)
+    watcher_ids = await list_work_item_watcher_ids(db, entity_id)
+    actor_name = current_user.full_name or current_user.username
+    await notify_users(
+        db,
+        project_id=project_id,
+        event_type="comment.added",
+        actor=current_user,
+        recipient_ids=watcher_ids - mentioned,
+        title_for=lambda uid: f"{actor_name} 评论了「{entity_type}」",
+        message_for=lambda uid: f"{actor_name}：{data.content[:200]}",
+        related_entity_type=entity_type,
+        related_entity_id=entity_id,
+    )
     await notify_new_mentions(
         db,
         project_id=project_id,
@@ -89,6 +115,8 @@ async def create_comment(
         new_text=data.content,
         actor=current_user,
         entity_label="评论",
+        related_entity_type=entity_type,
+        related_entity_id=entity_id,
     )
     return _to_response(comment)
 
@@ -124,6 +152,8 @@ async def update_comment(
         new_text=data.content,
         actor=current_user,
         entity_label="评论",
+        related_entity_type=comment.entity_type,
+        related_entity_id=comment.entity_id,
     )
     return _to_response(comment)
 

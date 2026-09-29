@@ -165,6 +165,8 @@ async def start_sprint_endpoint(
     except SprintLifecycleError as exc:
         # Lifecycle validation happens before any mutation, so no rollback needed.
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    # JR-U08: sprint members hear that the sprint started.
+    await _notify_sprint_members(db, sprint, actor=current_user, event_type="sprint.started")
     return sprint
 
 
@@ -181,6 +183,9 @@ async def complete_sprint_endpoint(
         db, current_user, sprint.project_id,
         PermissionResource.sprints, PermissionAction.edit,
     )
+    # JR-U08: capture the member roster before complete_sprint settles the
+    # items (move_unfinished removes SprintItem rows).
+    ended_recipients = await _sprint_member_ids(db, sprint.id)
     try:
         outcome = await complete_sprint(
             db, sprint,
@@ -189,11 +194,52 @@ async def complete_sprint_endpoint(
         )
     except SprintLifecycleError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    # JR-U08: sprint members hear that the sprint completed (roster captured
+    # above, before the items were settled).
+    await _notify_sprint_members(
+        db, sprint, actor=current_user, event_type="sprint.ended",
+        recipient_ids=ended_recipients,
+    )
     return SprintCompleteResponse(
         completed_items=outcome["completed_items"],
         unfinished_items=outcome["unfinished_items"],
         moved_items=outcome["moved_items"],
         snapshot_date=outcome["snapshot_date"],
+    )
+
+
+async def _sprint_member_ids(db, sprint_id: uuid.UUID) -> set[uuid.UUID]:
+    """JR-U08: assignee/reviewer ids of a sprint's items."""
+    result = await db.execute(
+        select(SprintItem.assignee_id, SprintItem.reviewer_id).where(
+            SprintItem.sprint_id == sprint_id
+        )
+    )
+    return {uid for row in result.all() for uid in row if uid is not None}
+
+
+async def _notify_sprint_members(
+    db, sprint, *, actor, event_type: str, recipient_ids: set[uuid.UUID] | None = None
+) -> None:
+    """JR-U08: notify sprint item assignees/reviewers of a lifecycle change."""
+    from app.notifications.work_item_events import notify_users
+
+    if recipient_ids is None:
+        member_ids = await _sprint_member_ids(db, sprint.id)
+    else:
+        member_ids = recipient_ids
+    actor_name = actor.full_name or actor.username
+    label = "开始" if event_type == "sprint.started" else "完成"
+    await notify_users(
+        db,
+        project_id=sprint.project_id,
+        event_type=event_type,
+        actor=actor,
+        recipient_ids=member_ids,
+        title_for=lambda uid: f"迭代「{sprint.name}」已{label}",
+        message_for=lambda uid: f"{actor_name} {label}了迭代「{sprint.name}」",
+        related_entity_type="sprint",
+        related_entity_id=sprint.id,
     )
 
 

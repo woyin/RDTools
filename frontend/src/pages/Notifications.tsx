@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Bell, Mail, MessageSquare, Plus, Send, Webhook, X, type LucideIcon } from 'lucide-react';
-import { notificationsApi, projectsApi } from '../api/client';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Bell, CheckCheck, Mail, MessageSquare, Plus, Send, Webhook, X, type LucideIcon } from 'lucide-react';
+import { notificationsApi, projectsApi, workItemsApi } from '../api/client';
 
 type ChannelType = 'in_app' | 'webhook' | 'email' | 'slack';
 
@@ -14,18 +15,22 @@ interface NotificationChannel {
   project_id: string;
   name: string;
   channel_type: ChannelType;
-  target: string;
+  target: string | null;
   is_active: boolean;
 }
 
 interface NotificationRecord {
   id: string;
   project_id: string;
-  channel_id: string;
+  channel_id: string | null;
   title: string;
   message: string;
   status: string;
-  provider_response?: string;
+  provider_response?: string | null;
+  read_at: string | null;
+  related_entity_type: string | null;
+  related_entity_id: string | null;
+  created_at: string;
 }
 
 interface ChannelForm {
@@ -33,8 +38,6 @@ interface ChannelForm {
   channel_type: ChannelType;
   target: string;
 }
-
-const mockProjects: Project[] = [{ id: 'demo-project', name: 'RDTools 平台' }];
 
 const channelLabels: Record<ChannelType, string> = {
   in_app: '站内通知',
@@ -50,20 +53,13 @@ const channelIcons: Record<ChannelType, LucideIcon> = {
   slack: MessageSquare,
 };
 
-const mockChannels: NotificationChannel[] = [
-  { id: 'channel-1', project_id: 'demo-project', name: '默认站内通知', channel_type: 'in_app', target: '', is_active: true },
-  { id: 'channel-2', project_id: 'demo-project', name: '发布 Webhook', channel_type: 'webhook', target: 'https://example.com/webhook', is_active: true },
-];
-
-const mockNotifications: NotificationRecord[] = [
-  { id: 'n-1', project_id: 'demo-project', channel_id: 'channel-1', title: '发布就绪', message: 'v1.0 已进入发布准备。', status: 'sent', provider_response: 'delivered via in_app' },
-];
-
 export default function Notifications() {
-  const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(mockProjects[0].id);
-  const [channels, setChannels] = useState<NotificationChannel[]>(mockChannels);
-  const [notifications, setNotifications] = useState<NotificationRecord[]>(mockNotifications);
+  const navigate = useNavigate();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [channels, setChannels] = useState<NotificationChannel[]>([]);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState<ChannelForm>({ name: '', channel_type: 'in_app', target: '' });
 
@@ -71,34 +67,44 @@ export default function Notifications() {
     const loadProjects = async () => {
       try {
         const res = await projectsApi.list();
-        if (res.data?.length) {
-          setProjects(res.data);
-          setSelectedProjectId((current) => current || res.data[0].id);
-        }
+        const list: Project[] = res.data ?? [];
+        setProjects(list);
+        setSelectedProjectId((current) => current || list[0]?.id || '');
       } catch {
-        setProjects(mockProjects);
+        setProjects([]);
       }
     };
     loadProjects();
+  }, []);
+
+  const reloadNotifications = useCallback(async (projectId: string) => {
+    if (!projectId) return;
+    try {
+      const [notificationRes, unreadRes] = await Promise.all([
+        notificationsApi.list(projectId),
+        notificationsApi.unreadCount(projectId),
+      ]);
+      setNotifications(notificationRes.data ?? []);
+      setUnreadCount(unreadRes.data?.count ?? 0);
+    } catch {
+      setNotifications([]);
+      setUnreadCount(0);
+    }
   }, []);
 
   useEffect(() => {
     if (!selectedProjectId) return;
     const load = async () => {
       try {
-        const [channelRes, notificationRes] = await Promise.all([
-          notificationsApi.listChannels(selectedProjectId),
-          notificationsApi.list(selectedProjectId),
-        ]);
-        setChannels(channelRes.data?.length ? channelRes.data : []);
-        setNotifications(notificationRes.data?.length ? notificationRes.data : []);
+        const channelRes = await notificationsApi.listChannels(selectedProjectId);
+        setChannels(channelRes.data ?? []);
       } catch {
-        setChannels(mockChannels);
-        setNotifications(mockNotifications);
+        setChannels([]);
       }
+      await reloadNotifications(selectedProjectId);
     };
     load();
-  }, [selectedProjectId]);
+  }, [selectedProjectId, reloadNotifications]);
 
   const counts = useMemo(() => ({
     channels: channels.length,
@@ -113,7 +119,7 @@ export default function Notifications() {
       const res = await notificationsApi.createChannel(payload);
       setChannels([res.data, ...channels]);
     } catch {
-      setChannels([{ ...payload, id: `channel-${channels.length + 1}` }, ...channels]);
+      // 创建失败保持表单打开由后端错误提示；这里仅关闭弹窗。
     }
     setShowModal(false);
     setForm({ name: '', channel_type: 'in_app', target: '' });
@@ -121,32 +127,64 @@ export default function Notifications() {
 
   const sendTest = async (channel: NotificationChannel) => {
     try {
-      const res = await notificationsApi.send({
+      await notificationsApi.send({
         project_id: selectedProjectId,
         channel_id: channel.id,
         title: '测试通知',
         message: `来自 ${channel.name} 的测试通知`,
       });
-      setNotifications([res.data, ...notifications]);
+      await reloadNotifications(selectedProjectId);
     } catch {
-      setNotifications([{
-        id: `n-${notifications.length + 1}`,
-        project_id: selectedProjectId,
-        channel_id: channel.id,
-        title: '测试通知',
-        message: `来自 ${channel.name} 的测试通知`,
-        status: 'sent',
-        provider_response: `delivered via ${channel.channel_type}`,
-      }, ...notifications]);
+      // 发送失败静默处理；记录会在刷新后出现。
     }
+  };
+
+  const openNotification = async (notification: NotificationRecord) => {
+    if (!notification.read_at) {
+      try {
+        await notificationsApi.markRead(notification.id);
+      } catch {
+        // 标记已读失败不阻断跳转。
+      }
+      setUnreadCount((count) => Math.max(0, count - 1));
+      setNotifications((list) =>
+        list.map((item) =>
+          item.id === notification.id
+            ? { ...item, read_at: new Date().toISOString() }
+            : item,
+        ),
+      );
+    }
+    if (notification.related_entity_type === 'work_item' && notification.related_entity_id) {
+      try {
+        const res = await workItemsApi.get(notification.related_entity_id);
+        const key = res.data?.key || res.data?.canonical_key;
+        if (key) {
+          navigate(`/browse/${key}`);
+          return;
+        }
+      } catch {
+        // 取不到事项时退回列表视图。
+      }
+    }
+  };
+
+  const markAllRead = async () => {
+    if (!selectedProjectId) return;
+    try {
+      await notificationsApi.markAllRead(selectedProjectId);
+    } catch {
+      // 忽略错误，仍按已读刷新本地状态。
+    }
+    await reloadNotifications(selectedProjectId);
   };
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-800">通知集成</h1>
-          <p className="text-sm text-gray-500 mt-1">配置站内、Webhook、邮件和 Slack 通知渠道，并查看发送记录</p>
+          <h1 className="text-xl font-bold text-gray-800">通知中心</h1>
+          <p className="text-sm text-gray-500 mt-1">查看站内通知与未读消息，配置 Webhook、邮件和 Slack 通知渠道</p>
         </div>
         <div className="flex items-center gap-3">
           <select value={selectedProjectId || ''} onChange={(e) => setSelectedProjectId(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500">
@@ -160,9 +198,48 @@ export default function Notifications() {
       </div>
 
       <div className="grid grid-cols-3 gap-4">
+        <div data-testid="unread-badge" className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
+          <div className="text-sm text-gray-500">未读通知</div>
+          <div className="mt-3 text-2xl font-bold text-gray-800">{unreadCount}</div>
+        </div>
         <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm"><div className="text-sm text-gray-500">渠道数</div><div className="mt-3 text-2xl font-bold text-gray-800">{counts.channels}</div></div>
         <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm"><div className="text-sm text-gray-500">启用渠道</div><div className="mt-3 text-2xl font-bold text-gray-800">{counts.active}</div></div>
-        <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm"><div className="text-sm text-gray-500">已发送</div><div className="mt-3 text-2xl font-bold text-gray-800">{counts.sent}</div></div>
+      </div>
+
+      <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
+        <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+          <h2 className="font-semibold text-gray-800">站内通知</h2>
+          <button onClick={markAllRead} data-testid="mark-all-read" className="flex items-center gap-1 px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">
+            <CheckCheck className="w-4 h-4" />
+            全部已读
+          </button>
+        </div>
+        <div className="divide-y divide-gray-100">
+          {notifications.map((notification) => {
+            const unread = !notification.read_at;
+            const clickable = notification.related_entity_type === 'work_item' && notification.related_entity_id;
+            return (
+              <button
+                key={notification.id}
+                type="button"
+                onClick={() => openNotification(notification)}
+                data-testid="notification-row"
+                className={`w-full text-left p-4 flex items-start justify-between gap-3 ${clickable ? 'cursor-pointer hover:bg-gray-50' : 'cursor-default'}`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    {unread && <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" data-testid="unread-dot" />}
+                    <div className={`font-medium truncate ${unread ? 'text-gray-900' : 'text-gray-600'}`}>{notification.title}</div>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500">{notification.message}</p>
+                  <p className="mt-1 text-xs text-gray-400">{new Date(notification.created_at).toLocaleString()}</p>
+                </div>
+                <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full ${unread ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-500'}`}>{unread ? '未读' : '已读'}</span>
+              </button>
+            );
+          })}
+          {!notifications.length && <div className="p-10 text-center text-sm text-gray-500">暂无通知记录</div>}
+        </div>
       </div>
 
       <div className="grid grid-cols-[420px_1fr] gap-6">
@@ -187,23 +264,7 @@ export default function Notifications() {
                 </div>
               );
             })}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
-          <div className="p-4 border-b border-gray-100"><h2 className="font-semibold text-gray-800">发送记录</h2></div>
-          <div className="divide-y divide-gray-100">
-            {notifications.map((notification) => (
-              <div key={notification.id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="font-medium text-gray-800">{notification.title}</div>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700">{notification.status}</span>
-                </div>
-                <p className="mt-2 text-sm text-gray-500">{notification.message}</p>
-                <p className="mt-2 text-xs text-gray-400">{notification.provider_response}</p>
-              </div>
-            ))}
-            {!notifications.length && <div className="p-10 text-center text-sm text-gray-500">暂无通知记录</div>}
+            {!channels.length && <div className="p-8 text-center text-sm text-gray-500">暂无渠道</div>}
           </div>
         </div>
       </div>

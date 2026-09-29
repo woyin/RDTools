@@ -136,6 +136,13 @@ async def create_work_item(
     if labels_input and data.project_id:
         await apply_labels(db, work_item, labels_input, project_id=data.project_id)
 
+    # JR-U08: the reporter auto-watches the item they created; an initial
+    # owner auto-watches too and hears about later changes.
+    from app.notifications.work_item_events import ensure_watch
+
+    await ensure_watch(db, work_item.reporter_id, work_item.id)
+    await ensure_watch(db, work_item.owner_id, work_item.id)
+
     await AuditService.log_work_item_mutation(
         db,
         user_id=principal.user.id,
@@ -464,6 +471,7 @@ async def update_work_item(
 
     before_status: str = work_item.status
     before_revision: int = work_item.revision
+    previous_owner_id: uuid.UUID | None = work_item.owner_id
 
     if status_changed:
         try:
@@ -515,7 +523,17 @@ async def update_work_item(
         await apply_labels(db, work_item, labels_input, project_id=target_project_id)
 
     # JR-U02: description edits notify newly mentioned project members only.
+    mentioned_new: set[uuid.UUID] = set()
     if "description" in field_changes and target_project_id is not None:
+        from app.mentions.service import resolve_project_mention_ids
+
+        old_mention_ids = await resolve_project_mention_ids(
+            db, previous_description, target_project_id
+        )
+        mentioned_new = (
+            await resolve_project_mention_ids(db, work_item.description, target_project_id)
+            - old_mention_ids
+        )
         await notify_new_mentions(
             db,
             project_id=target_project_id,
@@ -523,6 +541,8 @@ async def update_work_item(
             new_text=work_item.description or "",
             actor=principal.user,
             entity_label=f"事项 {work_item.key or work_item_id}",
+            related_entity_type="work_item",
+            related_entity_id=work_item.id,
         )
 
     # One logical modification, one audit: the combined field+status change
@@ -542,6 +562,65 @@ async def update_work_item(
         ),
         actor_type=principal.user.actor_type,
     )
+
+    # JR-U08: assignment notification + merged status-change notification.
+    # Per the event catalog, watchers hear about status changes only — a
+    # plain field edit (title/description/labels…) produces no watcher
+    # notification, so the U02 mention contract stays intact.
+    from app.notifications.work_item_events import (
+        ensure_watch,
+        notify_users,
+        notify_watchers_of_changes,
+    )
+
+    # JR-U08: freshly mentioned users auto-watch the item they were pulled
+    # into (same rule as commenters/reporters/assignees).
+    for mentioned_id in sorted(mentioned_new, key=str):
+        await ensure_watch(db, mentioned_id, work_item.id)
+
+    if work_item.owner_id and work_item.owner_id != previous_owner_id:
+        await ensure_watch(db, work_item.owner_id, work_item.id)
+        actor_name = (
+            getattr(principal.user, "full_name", None)
+            or getattr(principal.user, "username", "有人")
+        )
+        await notify_users(
+            db,
+            project_id=target_project_id,
+            event_type="work_item.assigned",
+            actor=principal.user,
+            recipient_ids={work_item.owner_id},
+            title_for=lambda uid: f"{actor_name} 指派了你",
+            message_for=lambda uid: f"{actor_name} 将「{work_item.title}」指派给你",
+            related_entity_type="work_item",
+            related_entity_id=work_item.id,
+        )
+    changes: list[str] = []
+    if status_changed:
+        changes.append(f"状态 {before_status} → {work_item.status}")
+        newly_assigned = (
+            work_item.owner_id
+            if work_item.owner_id and work_item.owner_id != previous_owner_id
+            else None
+        )
+        if newly_assigned:
+            changes.append("负责人变更")
+        # Same-transaction field edits ride the status-change message so one
+        # write produces exactly one notification (merge rule).
+        for field in sorted(set(field_changes) - {"description", "owner_id", "status"}):
+            changes.append(f"更新 {field}")
+        if labels_input is not None:
+            changes.append("更新 labels")
+        await notify_watchers_of_changes(
+            db,
+            work_item=work_item,
+            actor=principal.user,
+            event_type="work_item.status_changed",
+            changes=changes,
+            # Freshly mentioned users already got the mention notification;
+            # the newly assigned owner already got the assignment one.
+            exclude_ids=mentioned_new | ({newly_assigned} if newly_assigned else set()),
+        )
     return work_item
 
 

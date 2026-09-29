@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { activitiesApi, attachmentsApi, commentsApi, teamsApi, workItemsApi } from '../../api/client';
+import { activitiesApi, attachmentsApi, commentsApi, teamsApi, watchesApi, workItemsApi } from '../../api/client';
 import MarkdownEditor from '../../components/MarkdownEditor';
 import MarkdownView from '../../components/MarkdownView';
 
@@ -95,6 +95,9 @@ export default function WorkItemDetailPage() {
   const [activities, setActivities] = useState<Array<{ id: string; action: string; created_at: string; user_name?: string }>>([]);
   const [conflict, setConflict] = useState(false);
   const [copied, setCopied] = useState(false);
+  // JR-U08: manual watch/unwatch of this item.
+  const [watching, setWatching] = useState(false);
+  const [watcherCount, setWatcherCount] = useState(0);
 
   // Draft form state (kept across conflict refreshes).
   const [titleDraft, setTitleDraft] = useState('');
@@ -155,6 +158,17 @@ export default function WorkItemDetailPage() {
             if (!cancelled) setMembers(mem.data as typeof members);
           } catch { /* members optional */ }
         }
+        // JR-U08: watch state (best effort — failures keep the button usable).
+        try {
+          const [checkRes, countRes] = await Promise.all([
+            watchesApi.check('work_item', data.id),
+            watchesApi.count('work_item', data.id),
+          ]);
+          if (!cancelled) {
+            setWatching(Boolean((checkRes.data as { watching?: boolean })?.watching));
+            setWatcherCount(Number((countRes.data as { count?: number })?.count ?? 0));
+          }
+        } catch { /* watch state optional */ }
       } catch (err) {
         if (cancelled) return;
         const status = (err as { response?: { status?: number } })?.response?.status;
@@ -170,6 +184,24 @@ export default function WorkItemDetailPage() {
     const m = members.find((entry) => entry.user_id === userId);
     return m?.full_name || m?.username || userId.slice(0, 8);
   }, [members]);
+
+  /** JR-U08: subscribe/unsubscribe the current user from this item. */
+  const toggleWatch = useCallback(async () => {
+    if (!item) return;
+    try {
+      if (watching) {
+        await watchesApi.remove('work_item', item.id);
+        setWatching(false);
+        setWatcherCount((count) => Math.max(0, count - 1));
+      } else {
+        await watchesApi.add({ entity_type: 'work_item', entity_id: item.id });
+        setWatching(true);
+        setWatcherCount((count) => count + 1);
+      }
+    } catch {
+      // 409-ish races are harmless; leave the state as-is.
+    }
+  }, [item, watching]);
 
   /** CAS save: PUT only changed fields with expected_revision; 409 keeps input. */
   const save = useCallback(async (changes: Record<string, unknown>) => {
@@ -276,6 +308,15 @@ export default function WorkItemDetailPage() {
           <button type="button" onClick={copyLink} className="text-blue-600 dark:text-blue-400 hover:underline" data-testid="copy-link">
             {copied ? '已复制' : '复制链接'}
           </button>
+          <button
+            type="button"
+            onClick={() => void toggleWatch()}
+            data-testid="watch-toggle"
+            className={`hover:underline ${watching ? 'text-amber-600 dark:text-amber-400' : 'text-blue-600 dark:text-blue-400'}`}
+          >
+            {watching ? '取消关注' : '关注'}
+          </button>
+          <span data-testid="watcher-count">{watcherCount} 人关注</span>
         </div>
         <input
           value={titleDraft}

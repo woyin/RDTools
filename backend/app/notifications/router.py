@@ -1,9 +1,10 @@
 """Notification router."""
 
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -79,6 +80,66 @@ async def update_channel(
     await db.flush()
     await db.refresh(channel)
     return channel
+
+
+@router.get("/unread-count", response_model=dict)
+async def unread_count(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U08: unread in-app notifications for the current user."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.analytics, PermissionAction.view
+    )
+    count = await db.scalar(
+        select(func.count(Notification.id)).where(
+            Notification.project_id == project_id,
+            Notification.recipient_id == current_user.id,
+            Notification.read_at.is_(None),
+        )
+    )
+    return {"count": count or 0}
+
+
+@router.post("/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_notification_read(
+    notification_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U08: mark one of my notifications as read."""
+    notification = await db.get(Notification, notification_id)
+    if notification is None or notification.recipient_id != current_user.id:
+        raise HTTPException(status_code=404, detail="通知不存在")
+    if notification.read_at is None:
+        notification.read_at = datetime.now(timezone.utc)
+        await db.flush()
+
+
+@router.post("/read-all", response_model=dict)
+async def mark_all_read(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U08: mark all my notifications in the project as read."""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.analytics, PermissionAction.view
+    )
+    from sqlalchemy import update
+
+    result = await db.execute(
+        update(Notification)
+        .where(
+            Notification.project_id == project_id,
+            Notification.recipient_id == current_user.id,
+            Notification.read_at.is_(None),
+        )
+        .values(read_at=datetime.now(timezone.utc))
+    )
+    await db.flush()
+    return {"marked": result.rowcount}
 
 
 @router.get("/", response_model=list[NotificationResponse])

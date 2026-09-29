@@ -54,6 +54,9 @@ class NotificationResponse(BaseModel):
     status: NotificationStatus
     provider_response: str | None = None
     sent_at: datetime | None = None
+    read_at: datetime | None = None
+    related_entity_type: str | None = None
+    related_entity_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
 

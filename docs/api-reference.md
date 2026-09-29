@@ -301,6 +301,18 @@ Common status codes:
 | PUT | `/notification-preferences/{preference_id}` | Yes | Update a notification preference |
 | DELETE | `/notification-preferences/{preference_id}` | Yes | Delete a notification preference |
 
+### Notifications (JR-U08)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/notifications/unread-count` | Yes | Count the caller's unread notifications (optional `project_id` scope) |
+| POST | `/notifications/{notification_id}/read` | Yes | Mark one of the caller's notifications as read (owner only) |
+| POST | `/notifications/read-all` | Yes | Mark all the caller's notifications as read (optional `project_id` scope) |
+
+Watch endpoints live under `/watches` (see the watches module); auto-watch is applied to
+reporters, assignees, commenters and mentioned users, and notification delivery respects
+per-event channel preferences from `/notification-preferences`.
+
 ### Audit Logs
 
 | Method | Path | Auth | Description |

@@ -31,6 +31,10 @@ async def create_notification(
     message: str,
     recipient_id: uuid.UUID | None = None,
     channel_id: uuid.UUID | None = None,
+    *,
+    related_entity_type: str | None = None,
+    related_entity_id: uuid.UUID | None = None,
+    mention_context: str | None = None,
 ) -> Notification:
     notification = Notification(
         project_id=project_id,
@@ -38,6 +42,9 @@ async def create_notification(
         recipient_id=recipient_id,
         title=title,
         message=message,
+        related_entity_type=related_entity_type,
+        related_entity_id=related_entity_id,
+        mention_context=mention_context,
     )
     db.add(notification)
     await db.flush()

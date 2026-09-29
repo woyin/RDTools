@@ -81,3 +81,5 @@ class Notification(BaseModelMixin, Base):
     mention_context: Mapped[str | None] = mapped_column(String(200), nullable=True)
     related_entity_type: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     related_entity_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # JR-U08: in-app read state; NULL means unread.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

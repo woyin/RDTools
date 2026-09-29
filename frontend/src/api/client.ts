@@ -80,6 +80,9 @@ export const notificationsApi = {
   updateChannel: (id: Id, data: Data) => api.put(`/notifications/channels/${id}`, data),
   list: (projectId: Id) => api.get('/notifications', { params: { project_id: projectId } }),
   send: (data: Data) => api.post('/notifications', data),
+  unreadCount: (projectId: Id) => api.get('/notifications/unread-count', { params: { project_id: projectId } }),
+  markRead: (id: Id) => api.post(`/notifications/${id}/read`),
+  markAllRead: (projectId: Id) => api.post('/notifications/read-all', null, { params: { project_id: projectId } }),
 };
 
 export const approvalsApi = {

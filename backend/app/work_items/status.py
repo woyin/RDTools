@@ -154,6 +154,18 @@ async def change_work_item_status(
                 after_revision=updated.revision,
                 actor_type=actor_type or user.actor_type,
             )
+            # JR-U08: watchers hear about the direct transition; the combined
+            # field+status path in commands.update_work_item dispatches its
+            # own merged notification instead.
+            from app.notifications.work_item_events import notify_watchers_of_changes
+
+            await notify_watchers_of_changes(
+                db,
+                work_item=work_item,
+                actor=user,
+                event_type="work_item.status_changed",
+                changes=[f"状态 {before_status} → {next_status}"],
+            )
         return updated
     if expected_revision is not None:
         raise WorkItemStatusConflict(work_item_id)
