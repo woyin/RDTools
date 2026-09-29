@@ -152,7 +152,7 @@ async def test_build_report_data_sprint_progress(db_session, seed_project):
     db_session.add(sprint)
     await db_session.flush()
     db_session.add(
-        SprintItem(sprint_id=sprint.id, work_item_id=items[0].id, title="Linked item")
+        SprintItem(sprint_id=sprint.id, work_item_id=items[0].id)
     )
     await db_session.flush()
 

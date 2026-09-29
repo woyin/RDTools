@@ -12,8 +12,11 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.service import AIService
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.work_item import WorkItem
+
+# JR-M09: "done" reads from the linked work item (done/closed).
+_DONE_STATUSES = ("done", "closed")
 from app.metrics.cycle_time import CycleTimeCalculator
 from app.metrics.throughput import ThroughputCalculator
 from app.work_items.categories import statuses_in_category
@@ -49,12 +52,16 @@ class PredictionEngine:
             return 0
         ps_ids = [ps.id for ps in past_sprints]
         all_items = (
-            await self.db.execute(select(SprintItem).where(SprintItem.sprint_id.in_(ps_ids)))
-        ).scalars().all()
+            await self.db.execute(
+                select(SprintItem.sprint_id, WorkItem.status)
+                .join(WorkItem, WorkItem.id == SprintItem.work_item_id)
+                .where(SprintItem.sprint_id.in_(ps_ids))
+            )
+        ).all()
         done_by_sprint: dict[uuid.UUID, int] = defaultdict(int)
-        for item in all_items:
-            if item.status == SprintItemStatus.done.value:
-                done_by_sprint[item.sprint_id] += 1
+        for sprint_id, status in all_items:
+            if status in _DONE_STATUSES:
+                done_by_sprint[sprint_id] += 1
         velocities = [done_by_sprint.get(ps.id, 0) for ps in past_sprints]
         return sum(velocities) / len(velocities) if velocities else 0
 
@@ -108,11 +115,15 @@ class PredictionEngine:
             return {"error": "Sprint not found"}
 
         items = (
-            await self.db.execute(select(SprintItem).where(SprintItem.sprint_id == sprint_id))
+            await self.db.execute(
+                select(WorkItem.status)
+                .join(SprintItem, SprintItem.work_item_id == WorkItem.id)
+                .where(SprintItem.sprint_id == sprint_id)
+            )
         ).scalars().all()
 
         total_items = len(items)
-        completed = sum(1 for i in items if i.status == SprintItemStatus.done.value)
+        completed = sum(1 for status in items if status in _DONE_STATUSES)
         remaining = total_items - completed
 
         now = datetime.now(UTC)

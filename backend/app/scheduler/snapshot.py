@@ -10,7 +10,10 @@ from app.core.database import async_session
 from app.core.observability.logging import get_logger
 
 logger = get_logger("app.scheduler.snapshot")
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus
+from app.models.sprint import Sprint, SprintItem
+
+# JR-M09: "done" reads from the linked work item (done/closed).
+_DONE_STATUSES = ("done", "closed")
 from app.models.sprint_snapshot import SprintSnapshot
 
 
@@ -94,18 +97,23 @@ async def _items_grouped_by_sprint(db: AsyncSession, sprint_ids: list) -> dict:
 def _build_snapshot(
     sprint: Sprint, items: list[SprintItem], snapshot_date: date
 ) -> SprintSnapshot:
-    """Aggregate a sprint's items into a snapshot row."""
-    done_items = [i for i in items if i.status == SprintItemStatus.done.value]
+    """Aggregate a sprint's items into a snapshot row.
+
+    JR-M09: state and story points live on the linked work item.
+    """
+    done_items = [i for i in items if i.work_item.status in _DONE_STATUSES]
     return SprintSnapshot(
         sprint_id=sprint.id,
         snapshot_date=snapshot_date,
         total_items=len(items),
         completed_items=len(done_items),
-        total_points=sum(i.story_points or 0 for i in items),
-        completed_points=sum(i.story_points or 0 for i in done_items),
+        total_points=sum(int(i.work_item.story_points or 0) for i in items),
+        completed_points=sum(
+            int(i.work_item.story_points or 0) for i in done_items
+        ),
         remaining_hours=sum(
-            i.story_points or 0
+            int(i.work_item.story_points or 0)
             for i in items
-            if i.status != SprintItemStatus.done.value
+            if i.work_item.status not in _DONE_STATUSES
         ),
     )

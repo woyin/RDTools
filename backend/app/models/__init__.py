@@ -102,8 +102,6 @@ from app.models.saved_filter import SavedFilter
 from app.models.sprint import (
     Sprint,
     SprintItem,
-    SprintItemStatus,
-    SprintItemType,
     SprintStatus,
 )
 from app.models.sprint_snapshot import SprintSnapshot
@@ -272,8 +270,6 @@ __all__ = [
     "SavedFilter",
     "Sprint",
     "SprintItem",
-    "SprintItemStatus",
-    "SprintItemType",
     "SprintStatus",
     "SprintSnapshot",
     "Team",

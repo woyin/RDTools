@@ -10,6 +10,8 @@ import uuid
 import httpx
 import pytest
 
+from app.models.sprint import Sprint
+
 
 async def _client(app_instance):
     transport = httpx.ASGITransport(app=app_instance)
@@ -81,9 +83,15 @@ async def test_remove_sprint_item_success_and_404(db_session, app_client, seed_p
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
         sid = await _create_sprint(c, pid)
+        # JR-M09: membership requires a real work item.
+        wi = await c.post(
+            "/api/v1/work-items/",
+            json={"title": "待移除事项", "project_id": pid},
+        )
+        assert wi.status_code == 201
         r = await c.post(
             f"/api/v1/sprints/{sid}/items",
-            json={"title": "待移除事项", "item_type": "task"},
+            json={"work_item_id": wi.json()["id"]},
         )
         assert r.status_code == 201, r.text
         item_id = r.json()["id"]
@@ -97,32 +105,45 @@ async def test_remove_sprint_item_success_and_404(db_session, app_client, seed_p
 
 @pytest.mark.asyncio
 async def test_board_groups_items_by_status(db_session, app_client, seed_project):
-    pid = str(seed_project.id)
+    # JR-M09: board buckets come from the linked work item status.
+    from app.models.sprint import SprintItem
+    from app.models.work_item import WorkItem
+
+    sprint = Sprint(
+        project_id=seed_project.id, name="看板迭代", status="active"
+    )
+    db_session.add(sprint)
+    await db_session.flush()
+
+    done_wi = WorkItem(
+        project_id=seed_project.id,
+        title="事项A",
+        type="task",
+        status="done",
+        priority="medium",
+        reporter_id=seed_project.owner_id,
+    )
+    triage_wi = WorkItem(
+        project_id=seed_project.id,
+        title="事项B",
+        type="bug",
+        status="needs_triage",
+        priority="high",
+        reporter_id=seed_project.owner_id,
+    )
+    db_session.add_all([done_wi, triage_wi])
+    await db_session.flush()
+    item_a = SprintItem(sprint_id=sprint.id, work_item_id=done_wi.id)
+    db_session.add(item_a)
+    db_session.add(SprintItem(sprint_id=sprint.id, work_item_id=triage_wi.id))
+    await db_session.commit()
+
     async with await _client(app_client) as c:
-        sid = await _create_sprint(c, pid)
-        r = await c.post(
-            f"/api/v1/sprints/{sid}/items",
-            json={"title": "事项A", "item_type": "task"},
-        )
-        assert r.status_code == 201
-        item_a = r.json()["id"]
-        r = await c.post(
-            f"/api/v1/sprints/{sid}/items",
-            json={"title": "事项B", "item_type": "bug"},
-        )
-        assert r.status_code == 201
-
-        # Move item A to done.
-        r = await c.put(
-            f"/api/v1/sprints/{sid}/items/{item_a}", json={"status": "done"}
-        )
-        assert r.status_code == 200
-
-        r = await c.get(f"/api/v1/sprints/{sid}/board")
+        r = await c.get(f"/api/v1/sprints/{sprint.id}/board")
         assert r.status_code == 200
         board = r.json()["board"]
         assert len(board["done"]) == 1
-        assert board["done"][0]["id"] == item_a
+        assert board["done"][0]["id"] == str(item_a.id)
         assert len(board["todo"]) == 1
 
 

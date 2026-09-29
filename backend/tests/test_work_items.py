@@ -68,7 +68,9 @@ def test_delivery_schemas_expose_work_item_links() -> None:
     assert TestCaseResponse.model_fields["work_item_id"]
     assert TestCaseGenerateRequest.model_fields["work_item_id"]
     assert SprintItemCreate.model_fields["work_item_id"]
-    assert SprintItemUpdate.model_fields["work_item_id"]
+    # JR-M09: a membership's work item link is immutable — the update
+    # schema only carries assignee_id/reviewer_id.
+    assert "work_item_id" not in SprintItemUpdate.model_fields
     assert SprintItemResponse.model_fields["work_item_id"]
 
 

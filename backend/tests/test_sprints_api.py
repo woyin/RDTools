@@ -1,6 +1,5 @@
 """Sprints API tests: CRUD, sprint items, board."""
 
-import uuid
 
 import httpx
 import pytest
@@ -24,26 +23,39 @@ async def test_sprint_items_crud(db_session, app_client, seed_project):
         })
         sid = r.json()["id"]
 
-        # Add item
-        r = await c.post(f"/api/v1/sprints/{sid}/items", json={
-            "work_item_id": str(uuid.uuid4()),
-            "item_type": "requirement",
+        # Add item (JR-M09: sprint items are pure membership of a real work item)
+        wi_res = await c.post("/api/v1/work-items/", json={
             "title": "Sprint task",
+            "project_id": pid,
+        })
+        assert wi_res.status_code == 201
+        wi_id = wi_res.json()["id"]
+
+        r = await c.post(f"/api/v1/sprints/{sid}/items", json={
+            "work_item_id": wi_id,
         })
         assert r.status_code == 201
         item_id = r.json()["id"]
+        assert r.json()["work_item_id"] == wi_id
+        assert r.json()["title"] == "Sprint task"
 
         # List items
         r = await c.get(f"/api/v1/sprints/{sid}/items")
         assert r.status_code == 200
         assert any(i["id"] == item_id for i in r.json())
 
-        # Update item
+        # Update item membership fields (assignee/reviewer only)
         r = await c.put(f"/api/v1/sprints/{sid}/items/{item_id}", json={
-            "status": "in_progress",
+            "assignee_id": str(seed_project.owner_id),
         })
         assert r.status_code == 200
-        assert r.json()["status"] == "in_progress"
+        assert r.json()["assignee_id"] == str(seed_project.owner_id)
+
+        # Duplicate membership in the same sprint is rejected (JR-M09)
+        dup = await c.post(f"/api/v1/sprints/{sid}/items", json={
+            "work_item_id": wi_id,
+        })
+        assert dup.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -232,17 +244,16 @@ async def test_sprint_item_done_status_does_not_mark_work_item_released(db_sessi
 
         item_res = await c.post(f"/api/v1/sprints/{sid}/items", json={
             "work_item_id": wi_id,
-            "item_type": "task",
-            "title": "待交付事项",
         })
         item_id = item_res.json()["id"]
 
-        # Mark sprint item as done
+        # Update the membership (executor) — JR-M09: membership must never
+        # touch the work item's delivery status; board reads work item status.
         update_item_res = await c.put(f"/api/v1/sprints/{sid}/items/{item_id}", json={
-            "status": "done",
+            "assignee_id": str(seed_project.owner_id),
         })
         assert update_item_res.status_code == 200
-        assert update_item_res.json()["status"] == "done"
+        assert update_item_res.json()["work_item_status"] == "in_progress"
 
         # WorkItem status must NOT be released!
         get_wi = await c.get(f"/api/v1/work-items/{wi_id}")
@@ -252,8 +263,8 @@ async def test_sprint_item_done_status_does_not_mark_work_item_released(db_sessi
 
 
 @pytest.mark.asyncio
-async def test_unlinked_historical_sprint_item_maintains_independent_fields(db_session, app_client, seed_project):
-    """T03: SprintItem without work_item_id retains its own independent title/description."""
+async def test_unlinked_sprint_items_are_rejected(db_session, app_client, seed_project):
+    """JR-M09: sprint items are pure membership; unlinked entries cannot be created."""
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
         sprint_res = await c.post("/api/v1/sprints/", json={
@@ -266,16 +277,5 @@ async def test_unlinked_historical_sprint_item_maintains_independent_fields(db_s
             "title": "纯手工迭代条目",
             "description": "未关联任何事项",
         })
-        assert item_res.status_code == 201
-        item_id = item_res.json()["id"]
-        assert item_res.json()["work_item_id"] is None
-        assert item_res.json()["title"] == "纯手工迭代条目"
-
-        update_item_res = await c.put(f"/api/v1/sprints/{sid}/items/{item_id}", json={
-            "title": "更新后的手工迭代条目",
-            "description": "更新后的未关联描述",
-        })
-        assert update_item_res.status_code == 200
-        assert update_item_res.json()["title"] == "更新后的手工迭代条目"
-        assert update_item_res.json()["description"] == "更新后的未关联描述"
+        assert item_res.status_code == 422
 

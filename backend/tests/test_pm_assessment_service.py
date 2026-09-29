@@ -15,7 +15,7 @@ from app.models.pm_assessment import (
     DimensionScore,
 )
 from app.models.risk_alert import RiskAlert, RiskAlertStatus
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.test_run import (
     TestRun as RunModel,
     TestRunResult as RunResultModel,
@@ -149,6 +149,23 @@ async def test_velocity_trend_no_done_items(db_session, seed_project):
     assert score == 70.0
 
 
+async def _membership_item(db, sprint, project, *, title, points, status="done"):
+    """JR-M09: sprint items are membership rows; done semantics live on the work item."""
+    wi = WorkItem(
+        title=title,
+        project_id=project.id,
+        reporter_id=project.owner_id,
+        type="task",
+        status=status,
+        story_points=points,
+    )
+    db.add(wi)
+    await db.flush()
+    db.add(SprintItem(sprint_id=sprint.id, work_item_id=wi.id))
+    await db.flush()
+    return wi
+
+
 @pytest.mark.asyncio
 async def test_velocity_trend_improving_scores_high(db_session, seed_project):
     older = Sprint(
@@ -161,19 +178,8 @@ async def test_velocity_trend_improving_scores_high(db_session, seed_project):
     )
     db_session.add_all([older, newer])
     await db_session.flush()
-    db_session.add_all(
-        [
-            SprintItem(
-                sprint_id=newer.id, title="big", status=SprintItemStatus.done.value,
-                story_points=20,
-            ),
-            SprintItem(
-                sprint_id=older.id, title="small", status=SprintItemStatus.done.value,
-                story_points=5,
-            ),
-        ]
-    )
-    await db_session.flush()
+    await _membership_item(db_session, newer, seed_project, title="big", points=20)
+    await _membership_item(db_session, older, seed_project, title="small", points=5)
     score, evidence = await PMAssessmentService(db_session)._calc_velocity_trend(
         seed_project.id, 30
     )
@@ -193,19 +199,8 @@ async def test_velocity_trend_declining_scores_low(db_session, seed_project):
     )
     db_session.add_all([older, newer])
     await db_session.flush()
-    db_session.add_all(
-        [
-            SprintItem(
-                sprint_id=newer.id, title="small", status=SprintItemStatus.done.value,
-                story_points=2,
-            ),
-            SprintItem(
-                sprint_id=older.id, title="big", status=SprintItemStatus.done.value,
-                story_points=20,
-            ),
-        ]
-    )
-    await db_session.flush()
+    await _membership_item(db_session, newer, seed_project, title="small", points=2)
+    await _membership_item(db_session, older, seed_project, title="big", points=20)
     score, _ = await PMAssessmentService(db_session)._calc_velocity_trend(
         seed_project.id, 30
     )
@@ -225,19 +220,8 @@ async def test_velocity_trend_stable_middle_band(db_session, seed_project):
     )
     db_session.add_all([older, newer])
     await db_session.flush()
-    db_session.add_all(
-        [
-            SprintItem(
-                sprint_id=newer.id, title="a", status=SprintItemStatus.done.value,
-                story_points=9,
-            ),
-            SprintItem(
-                sprint_id=older.id, title="b", status=SprintItemStatus.done.value,
-                story_points=11,
-            ),
-        ]
-    )
-    await db_session.flush()
+    await _membership_item(db_session, newer, seed_project, title="a", points=9)
+    await _membership_item(db_session, older, seed_project, title="b", points=11)
     score, _ = await PMAssessmentService(db_session)._calc_velocity_trend(
         seed_project.id, 30
     )

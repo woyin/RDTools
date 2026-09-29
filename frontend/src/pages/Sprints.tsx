@@ -131,30 +131,67 @@ const sprintStatusColors: Record<string, string> = {
   '已完成': 'bg-green-100 text-green-700 border-green-200',
 };
 
+// JR-M09：迭代条目是纯成员关系，状态/看板桶均由关联的工作事项状态推导。
+const WORK_ITEM_BUCKETS: Record<string, string> = {
+  needs_triage: 'todo',
+  needs_review: 'todo',
+  ready_for_planning: 'todo',
+  in_progress: 'in_progress',
+  needs_validation: 'in_review',
+  done: 'done',
+  closed: 'done',
+  // 兼容 mock 数据中的中文状态标签
+  '待办': 'todo',
+  '进行中': 'in_progress',
+  '评审中': 'in_review',
+  '已完成': 'done',
+};
+
+function itemBucket(status: string | null | undefined): string {
+  return WORK_ITEM_BUCKETS[status || ''] || 'todo';
+}
+
+function bucketLabel(status: string | null | undefined): string {
+  const labels: Record<string, string> = {
+    todo: '待办',
+    in_progress: '进行中',
+    in_review: '评审中',
+    done: '已完成',
+  };
+  return labels[itemBucket(status)] || '待办';
+}
+
 const boardColumns = [
-  { key: '待办', label: '待办', color: 'border-t-gray-400' },
-  { key: '进行中', label: '进行中', color: 'border-t-blue-500' },
-  { key: '评审中', label: '评审中', color: 'border-t-yellow-500' },
-  { key: '已完成', label: '已完成', color: 'border-t-green-500' },
+  { key: 'todo', label: '待办', color: 'border-t-gray-400' },
+  { key: 'in_progress', label: '进行中', color: 'border-t-blue-500' },
+  { key: 'in_review', label: '评审中', color: 'border-t-yellow-500' },
+  { key: 'done', label: '已完成', color: 'border-t-green-500' },
 ];
 
 const itemTypeColors: Record<string, string> = {
   '需求': 'bg-blue-100 text-blue-600',
+  'requirement': 'bg-blue-100 text-blue-600',
+  'story': 'bg-blue-100 text-blue-600',
+  'epic': 'bg-blue-100 text-blue-600',
   '测试': 'bg-orange-100 text-orange-600',
+  'task': 'bg-orange-100 text-orange-600',
+  'subtask': 'bg-orange-100 text-orange-600',
   '缺陷': 'bg-red-100 text-red-600',
+  'bug': 'bg-red-100 text-red-600',
 };
 
 function itemStatusClass(status: string) {
-  if (status === '已完成') return 'bg-green-100 text-green-700';
-  if (status === '进行中') return 'bg-blue-100 text-blue-700';
-  if (status === '评审中') return 'bg-yellow-100 text-yellow-700';
+  const bucket = itemBucket(status);
+  if (bucket === 'done') return 'bg-green-100 text-green-700';
+  if (bucket === 'in_progress') return 'bg-blue-100 text-blue-700';
+  if (bucket === 'in_review') return 'bg-yellow-100 text-yellow-700';
   return 'bg-gray-100 text-gray-600';
 }
 
 function computeProgress(sprint: Sprint) {
   const items = sprint.items || [];
   if (!items.length) return { percent: 0, done: 0, total: 0 };
-  const done = items.filter((i) => i.status === '已完成').length;
+  const done = items.filter((i) => itemBucket(i.status) === 'done').length;
   return { percent: (done / items.length) * 100, done, total: items.length };
 }
 
@@ -807,7 +844,7 @@ function SprintItemRow({
           )}
         </div>
 
-        <span className={`text-xs px-2 py-0.5 rounded-full ${itemStatusClass(item.status)}`}>{item.status}</span>
+        <span className={`text-xs px-2 py-0.5 rounded-full ${itemStatusClass(item.status)}`}>{bucketLabel(item.status)}</span>
       </div>
     </div>
   );
@@ -833,7 +870,7 @@ function BoardView({ sprints, activeSprint, setSelectedSprint }: {
 
       <div className="grid grid-cols-4 gap-4">
         {boardColumns.map((col) => {
-          const items = activeSprint?.items?.filter((i) => i.status === col.key) || [];
+          const items = activeSprint?.items?.filter((i) => itemBucket(i.status) === col.key) || [];
           return <BoardColumn key={col.key} col={col} items={items} />;
         })}
       </div>

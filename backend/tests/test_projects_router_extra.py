@@ -11,6 +11,7 @@ from app.code_agent.service import CodeAgentError
 from app.models.coding_agent_run import CodingAgentRun
 from app.models.repository import Repository
 from app.models.sprint import Sprint, SprintItem
+from app.models.work_item import WorkItem
 from app.projects.service import resolve_project_key
 
 
@@ -107,12 +108,18 @@ async def test_overview_reports_active_sprint_progress(db_session, app_client, s
     planned_sprint = Sprint(project_id=seed_project.id, name="S2", status="planning")
     db_session.add_all([active_sprint, planned_sprint])
     await db_session.flush()
-    db_session.add_all(
-        [
-            SprintItem(sprint_id=active_sprint.id, title="done item", status="done"),
-            SprintItem(sprint_id=active_sprint.id, title="todo item", status="todo"),
-        ]
-    )
+    # JR-M09: memberships point at work items; done semantics live on the item.
+    for title, status in (("done item", "done"), ("todo item", "needs_triage")):
+        wi = WorkItem(
+            title=title,
+            project_id=seed_project.id,
+            reporter_id=seed_project.owner_id,
+            type="task",
+            status=status,
+        )
+        db_session.add(wi)
+        await db_session.flush()
+        db_session.add(SprintItem(sprint_id=active_sprint.id, work_item_id=wi.id))
     await db_session.flush()
 
     async with await _client(app_client) as c:

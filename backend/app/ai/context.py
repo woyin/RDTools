@@ -68,10 +68,11 @@ class AIContextManager:
             "items": [
                 {
                     "id": str(item.id),
-                    "title": item.title,
-                    "status": item.status,
-                    "item_type": item.item_type,
-                    "story_points": item.story_points,
+                    "work_item_id": str(item.work_item_id),
+                    "title": item.work_item.title,
+                    "status": item.work_item.status,
+                    "item_type": item.work_item.type,
+                    "story_points": item.work_item.story_points,
                 }
                 for item in items
             ],

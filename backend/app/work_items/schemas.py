@@ -146,6 +146,16 @@ class WorkItemTransitionsResponse(BaseModel):
     transitions: list[WorkItemTransitionTarget]
 
 
+class WorkItemSprintBrief(BaseModel):
+    """JR-M09: the planning/active sprint the item currently belongs to."""
+
+    id: uuid.UUID
+    name: str
+    status: str
+
+    model_config = {"from_attributes": True}
+
+
 class WorkItemResponse(BaseModel):
     id: uuid.UUID
     title: str
@@ -186,6 +196,8 @@ class WorkItemResponse(BaseModel):
     value_outcome: str | None = None
     value_metric: str | None = None
     stakeholder: str | None = None
+    # JR-M09: current planning/active sprint membership (None otherwise).
+    sprint: WorkItemSprintBrief | None = None
     created_at: datetime
     updated_at: datetime
 

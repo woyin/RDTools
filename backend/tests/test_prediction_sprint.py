@@ -6,7 +6,23 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.metrics.prediction import PredictionEngine
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
+from app.models.work_item import WorkItem
+
+
+async def _membership_item(db, sprint, project, *, title, status="done"):
+    """JR-M09: sprint items are membership rows; done semantics live on the work item."""
+    wi = WorkItem(
+        title=title,
+        project_id=project.id,
+        reporter_id=project.owner_id,
+        type="task",
+        status=status,
+    )
+    db.add(wi)
+    await db.flush()
+    db.add(SprintItem(sprint_id=sprint.id, work_item_id=wi.id))
+    await db.flush()
 
 
 @pytest.mark.asyncio
@@ -26,10 +42,7 @@ async def test_predicts_completed_sprint(db_session, seed_project):
     await db_session.flush()
 
     for i in range(3):
-        db_session.add(SprintItem(
-            sprint_id=sprint.id, title=f"item {i}", status=SprintItemStatus.done.value,
-        ))
-    await db_session.flush()
+        await _membership_item(db_session, sprint, seed_project, title=f"item {i}")
 
     engine = PredictionEngine(db_session)
     result = await engine.predict_sprint_completion(sprint.id)
@@ -50,9 +63,10 @@ async def test_predicts_partially_done_sprint(db_session, seed_project):
     db_session.add(sprint)
     await db_session.flush()
 
-    db_session.add(SprintItem(sprint_id=sprint.id, title="done", status=SprintItemStatus.done.value))
-    db_session.add(SprintItem(sprint_id=sprint.id, title="todo", status=SprintItemStatus.todo.value))
-    await db_session.flush()
+    await _membership_item(db_session, sprint, seed_project, title="done")
+    await _membership_item(
+        db_session, sprint, seed_project, title="todo", status="needs_triage"
+    )
 
     engine = PredictionEngine(db_session)
     result = await engine.predict_sprint_completion(sprint.id)

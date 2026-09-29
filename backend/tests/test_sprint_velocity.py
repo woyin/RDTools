@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from app.metrics.sprint_velocity import SprintVelocityCalculator
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.work_item import WorkItem
 
 
@@ -23,12 +23,13 @@ async def _make_sprint(db, project_id, name="Sprint 1", status=SprintStatus.comp
     return sprint
 
 
-async def _add_item(db, sprint, *, points, status=SprintItemStatus.done.value, updated_at=None):
+async def _add_item(db, sprint, *, points, status="done", updated_at=None):
+    # JR-M09: sprint items are membership rows; done semantics live on the work item.
     wi = WorkItem(
         project_id=sprint.project_id,
         title="t",
         type="task",
-        status="done" if status == SprintItemStatus.done.value else "in_progress",
+        status=status,
         original_estimate=points,
     )
     db.add(wi)
@@ -36,12 +37,7 @@ async def _add_item(db, sprint, *, points, status=SprintItemStatus.done.value, u
     if updated_at:
         # Only meaningful for burndown; WorkItem.updated_at is server-defaulted.
         pass
-    item = SprintItem(
-        sprint_id=sprint.id,
-        work_item_id=wi.id,
-        title="t",
-        status=status,
-    )
+    item = SprintItem(sprint_id=sprint.id, work_item_id=wi.id)
     db.add(item)
     await db.flush()
     return item, wi
@@ -57,8 +53,8 @@ async def test_sprint_not_found(db_session):
 @pytest.mark.asyncio
 async def test_velocity_computes_planned_and_completed(db_session, seed_project):
     sprint = await _make_sprint(db_session, seed_project.id)
-    await _add_item(db_session, sprint, points=5, status=SprintItemStatus.done.value)
-    await _add_item(db_session, sprint, points=3, status=SprintItemStatus.todo.value)
+    await _add_item(db_session, sprint, points=5, status="done")
+    await _add_item(db_session, sprint, points=3, status="needs_triage")
 
     calc = SprintVelocityCalculator(db_session)
     result = await calc.get_sprint_velocity(sprint.id)
@@ -81,9 +77,9 @@ async def test_velocity_zero_planned_returns_zero_rate(db_session, seed_project)
 @pytest.mark.asyncio
 async def test_velocity_trend_averages_completed(db_session, seed_project):
     s1 = await _make_sprint(db_session, seed_project.id, name="S1")
-    await _add_item(db_session, s1, points=4, status=SprintItemStatus.done.value)
+    await _add_item(db_session, s1, points=4, status="done")
     s2 = await _make_sprint(db_session, seed_project.id, name="S2")
-    await _add_item(db_session, s2, points=6, status=SprintItemStatus.done.value)
+    await _add_item(db_session, s2, points=6, status="done")
 
     calc = SprintVelocityCalculator(db_session)
     result = await calc.get_velocity_trend(seed_project.id)
@@ -105,7 +101,7 @@ async def test_burndown_missing_dates(db_session, seed_project):
 @pytest.mark.asyncio
 async def test_burndown_builds_daily_series(db_session, seed_project):
     sprint = await _make_sprint(db_session, seed_project.id)
-    await _add_item(db_session, sprint, points=7, status=SprintItemStatus.done.value)
+    await _add_item(db_session, sprint, points=7, status="done")
 
     calc = SprintVelocityCalculator(db_session)
     result = await calc.get_burndown(sprint.id)

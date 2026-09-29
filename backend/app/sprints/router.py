@@ -11,9 +11,15 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.work_items.access import WorkItemPrincipal
 from app.models.permission import PermissionAction, PermissionResource
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintItemType
+from app.models.sprint import (
+    SPRINT_BOARD_BUCKETS,
+    Sprint,
+    SprintItem,
+    SprintStatus,
+)
 from app.models.team import ProjectMember
 from app.models.user import User, UserKind
+from app.models.work_item import WorkItem
 from app.sprints.schemas import (
     SprintCreate,
     SprintItemCreate,
@@ -165,34 +171,24 @@ async def _validate_agent_assignee(
 
 
 def project_sprint_item_response(item: SprintItem) -> SprintItemResponse:
-    """T03: Project authoritative business fields from WorkItem when linked."""
-    title = item.title
-    description = item.description
-    wi_status = None
-    wi_owner_id = None
-    wi_rev = None
-
-    if item.work_item is not None:
-        title = item.work_item.title
-        description = item.work_item.description
-        wi_status = item.work_item.status
-        wi_owner_id = item.work_item.owner_id
-        wi_rev = item.work_item.revision
-
+    """JR-M09: all business fields project from the linked work item."""
+    work_item = item.work_item
     return SprintItemResponse(
         id=item.id,
         sprint_id=item.sprint_id,
         work_item_id=item.work_item_id,
-        item_type=SprintItemType(item.item_type),
-        title=title,
-        description=description,
-        status=SprintItemStatus(item.status),
+        item_type=work_item.type,
+        title=work_item.title,
+        description=work_item.description,
+        status=work_item.status,
         assignee_id=item.assignee_id,
         reviewer_id=item.reviewer_id,
-        story_points=item.story_points,
-        work_item_status=wi_status,
-        work_item_owner_id=wi_owner_id,
-        work_item_revision=wi_rev,
+        story_points=work_item.story_points,
+        work_item_number=work_item.number,
+        work_item_key=f"{work_item.key}" if work_item.key else None,
+        work_item_status=work_item.status,
+        work_item_owner_id=work_item.owner_id,
+        work_item_revision=work_item.revision,
         created_at=item.created_at,
         updated_at=item.updated_at,
     )
@@ -220,6 +216,36 @@ async def add_sprint_item(
     await ensure_reviewer_eligible(
         db, project_id=sprint.project_id, reviewer_id=data.reviewer_id
     )
+    work_item = await db.get(WorkItem, data.work_item_id)
+    if work_item is None:
+        raise HTTPException(status_code=404, detail="工作事项不存在")
+    if work_item.project_id != sprint.project_id:
+        raise HTTPException(status_code=422, detail="工作事项不属于该迭代所在项目")
+
+    same_sprint = await db.execute(
+        select(SprintItem.id).where(
+            SprintItem.sprint_id == sprint_id,
+            SprintItem.work_item_id == data.work_item_id,
+        )
+    )
+    if same_sprint.first() is not None:
+        raise HTTPException(status_code=422, detail="该事项已在迭代中")
+
+    # JR-M09: a work item sits in at most one planning/active sprint.
+    if sprint.status in (SprintStatus.planning, SprintStatus.active):
+        existing = await db.execute(
+            select(SprintItem.id)
+            .join(Sprint, Sprint.id == SprintItem.sprint_id)
+            .where(
+                SprintItem.work_item_id == data.work_item_id,
+                Sprint.status.in_((SprintStatus.planning, SprintStatus.active)),
+            )
+        )
+        if existing.first() is not None:
+            raise HTTPException(
+                status_code=409, detail="该事项已在进行中的迭代中"
+            )
+
     item = SprintItem(sprint_id=sprint_id, **data.model_dump())
     db.add(item)
     await db.flush()
@@ -374,10 +400,6 @@ async def update_sprint_item(
             },
         )
     for field, value in update_data.items():
-        if item.work_item_id is not None and field in ("title", "description"):
-            # T03: Authoritative business title/description belongs to WorkItem.
-            # SprintItem does not overwrite or diverge from WorkItem.
-            continue
         setattr(item, field, value)
 
     await db.flush()
@@ -427,9 +449,14 @@ async def get_board(
     )
     items = result.scalars().all()
 
-    board: dict[str, list] = {s.value: [] for s in SprintItemStatus}
+    # JR-M09: board state comes from the linked work item, bucketed into the
+    # historical todo/in_progress/in_review/done columns.
+    board: dict[str, list] = {
+        bucket: [] for bucket in ("todo", "in_progress", "in_review", "done")
+    }
     for item in items:
-        board[item.status].append(project_sprint_item_response(item))
+        bucket = SPRINT_BOARD_BUCKETS.get(item.work_item.status, "todo")
+        board.setdefault(bucket, []).append(project_sprint_item_response(item))
 
     return {"sprint_id": sprint_id, "board": board}
 

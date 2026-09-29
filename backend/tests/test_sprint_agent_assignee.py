@@ -22,6 +22,24 @@ def _agent_row() -> User:
     )
 
 
+async def _add_item(
+    c: httpx.AsyncClient,
+    sid: str,
+    project_id: str,
+    title: str,
+    **extra,
+) -> httpx.Response:
+    """JR-M09: memberships require a real work item."""
+    wi = await c.post(
+        "/api/v1/work-items/", json={"title": title, "project_id": project_id}
+    )
+    assert wi.status_code == 201, wi.text
+    return await c.post(
+        f"/api/v1/sprints/{sid}/items",
+        json={"work_item_id": wi.json()["id"], **extra},
+    )
+
+
 async def _make_sprint(c: httpx.AsyncClient, project_id: str) -> str:
     r = await c.post(
         "/api/v1/sprints/", json={"project_id": project_id, "name": "Agent sprint"}
@@ -40,11 +58,10 @@ async def test_agent_project_member_can_be_assigned(db_session, app_client, seed
 
     async with await _client(app_client) as c:
         sid = await _make_sprint(c, str(seed_project.id))
-        r = await c.post(
-            f"/api/v1/sprints/{sid}/items",
-            json={"title": "Agent task", "assignee_id": str(agent.id)},
+        r = await _add_item(
+            c, sid, str(seed_project.id), "Agent task", assignee_id=str(agent.id)
         )
-    assert r.status_code == 201
+    assert r.status_code == 201, r.text
     assert r.json()["assignee_id"] == str(agent.id)
 
 
@@ -56,9 +73,8 @@ async def test_non_member_agent_assignment_rejected(db_session, app_client, seed
 
     async with await _client(app_client) as c:
         sid = await _make_sprint(c, str(seed_project.id))
-        r = await c.post(
-            f"/api/v1/sprints/{sid}/items",
-            json={"title": "Agent task", "assignee_id": str(agent.id)},
+        r = await _add_item(
+            c, sid, str(seed_project.id), "Agent task", assignee_id=str(agent.id)
         )
     assert r.status_code == 400
 
@@ -71,7 +87,8 @@ async def test_assignee_update_validates_agent_membership(db_session, app_client
 
     async with await _client(app_client) as c:
         sid = await _make_sprint(c, str(seed_project.id))
-        r = await c.post(f"/api/v1/sprints/{sid}/items", json={"title": "T"})
+        r = await _add_item(c, sid, str(seed_project.id), "T")
+        assert r.status_code == 201, r.text
         item_id = r.json()["id"]
         r2 = await c.put(
             f"/api/v1/sprints/{sid}/items/{item_id}",
@@ -84,8 +101,7 @@ async def test_assignee_update_validates_agent_membership(db_session, app_client
 async def test_human_assignee_behaviour_unchanged(db_session, app_client, seed_project, seed_user):
     async with await _client(app_client) as c:
         sid = await _make_sprint(c, str(seed_project.id))
-        r = await c.post(
-            f"/api/v1/sprints/{sid}/items",
-            json={"title": "Human task", "assignee_id": str(seed_user.id)},
+        r = await _add_item(
+            c, sid, str(seed_project.id), "Human task", assignee_id=str(seed_user.id)
         )
-    assert r.status_code == 201
+    assert r.status_code == 201, r.text

@@ -95,17 +95,20 @@ async def collect_schedule_candidates(
 
     sprint_items: list[dict[str, Any]] = []
     if sprint_id is not None:
+        # JR-M09: item fields live on the linked work item.
         rows = (
             await db.execute(
-                select(SprintItem).where(SprintItem.sprint_id == sprint_id)
+                select(SprintItem)
+                .join(WorkItem, SprintItem.work_item_id == WorkItem.id)
+                .where(SprintItem.sprint_id == sprint_id)
             )
         ).scalars().all()
         sprint_items = [
             {
                 "id": str(row.id),
-                "title": row.title,
-                "status": row.status,
-                "story_points": row.story_points,
+                "title": row.work_item.title,
+                "status": row.work_item.status,
+                "story_points": row.work_item.story_points,
             }
             for row in rows
         ]

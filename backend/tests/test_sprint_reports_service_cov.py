@@ -12,6 +12,7 @@ import pytest
 
 from app.models.sprint import Sprint, SprintItem
 from app.models.sprint_snapshot import SprintSnapshot
+from app.models.work_item import WorkItem
 from app.sprint_reports.service import SprintReportService
 
 
@@ -92,14 +93,24 @@ async def test_cumulative_flow_from_snapshots(db_session, seed_project):
 @pytest.mark.asyncio
 async def test_cumulative_flow_fallback_from_items(db_session, seed_project):
     sprint = await _make_sprint(db_session, seed_project.id)
-    for status in ("todo", "in_progress", "in_review", "done"):
-        db_session.add(
-            SprintItem(sprint_id=sprint.id, title=f"item-{status}", status=status)
+
+    async def _membership(status):
+        # JR-M09: buckets derive from the linked work item status.
+        wi = WorkItem(
+            title=f"wi-{status}",
+            project_id=seed_project.id,
+            reporter_id=seed_project.owner_id,
+            type="task",
+            status=status,
         )
+        db_session.add(wi)
+        await db_session.flush()
+        db_session.add(SprintItem(sprint_id=sprint.id, work_item_id=wi.id))
+
+    for status in ("needs_triage", "in_progress", "needs_validation", "done"):
+        await _membership(status)
     # Unknown status falls back to the todo bucket.
-    db_session.add(
-        SprintItem(sprint_id=sprint.id, title="item-weird", status="weird_status")
-    )
+    await _membership("weird_status")
     await db_session.flush()
 
     svc = SprintReportService(db_session)

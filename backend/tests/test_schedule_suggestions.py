@@ -58,20 +58,29 @@ async def test_generation_does_not_mutate_sprint(db_session, app_client, seed_pr
     """生成仅保存建议，迭代内容不变。"""
     from app.models.sprint import Sprint, SprintItem
 
+    from app.models.work_item import WorkItem
+
     sprint = Sprint(
         project_id=seed_project.id, name="S1", goal="g",
         start_date=None, end_date=None,
     )
     db_session.add(sprint)
     await db_session.flush()
-    db_session.add(SprintItem(
-        sprint_id=sprint.id, title="既有任务", status="planned", story_points=3,
-    ))
+    # JR-M09: sprint items are membership rows; points live on the work item.
+    existing_wi = WorkItem(
+        title="既有任务",
+        project_id=seed_project.id,
+        reporter_id=seed_user.id,
+        type="task",
+        status="needs_triage",
+        story_points=3,
+    )
+    db_session.add(existing_wi)
+    await db_session.flush()
+    db_session.add(SprintItem(sprint_id=sprint.id, work_item_id=existing_wi.id))
     await db_session.commit()
 
     # One real backlog item so the stub's first assignment is verifiable.
-    from app.models.work_item import WorkItem
-
     known = WorkItem(
         title="真实候选", project_id=seed_project.id, reporter_id=seed_user.id
     )
@@ -105,7 +114,8 @@ async def test_generation_does_not_mutate_sprint(db_session, app_client, seed_pr
         )
     ).scalars().all()
     assert len(rows) == 1  # sprint untouched
-    assert rows[0].title == "既有任务"
+    # JR-M09: item fields live on the linked work item.
+    assert rows[0].work_item.title == "既有任务"
 
     row = await db_session.get(AIScheduleSuggestion, uuid.UUID(suggestion_id))
     assert row.suggestion["plan"]["needs_correction"] == [1]  # hallucinated id flagged

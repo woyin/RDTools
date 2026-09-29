@@ -300,7 +300,18 @@ async def test_reviewer_change_via_endpoint_audited(db_session, app_client, seed
     sprint = _Sprint(project_id=seed_project.id, name="S", goal=None)
     db_session.add(sprint)
     await db_session.flush()
-    item = _SI(sprint_id=sprint.id, title="T", item_type="task")
+    # JR-M09: membership requires a real work item.
+    wi = WorkItem(
+        project_id=seed_project.id,
+        title="T",
+        type="task",
+        status="needs_triage",
+        priority="medium",
+        reporter_id=seed_project.owner_id,
+    )
+    db_session.add(wi)
+    await db_session.flush()
+    item = _SI(sprint_id=sprint.id, work_item_id=wi.id)
     db_session.add(item)
     await db_session.commit()
 

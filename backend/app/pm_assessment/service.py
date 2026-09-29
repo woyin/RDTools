@@ -19,8 +19,11 @@ from app.models.pm_assessment import (
     AssessmentTemplate,
     DimensionScore,
 )
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.work_item import WorkItem
+
+# JR-M09: "done" reads from the linked work item (done/closed).
+_DONE_STATUSES = ("done", "closed")
 from app.work_items.categories import statuses_in_category
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
 from app.models.risk_alert import RiskAlert, RiskAlertStatus
@@ -316,10 +319,11 @@ class PMAssessmentService:
         sprint_ids = [sp.id for sp in sprints]
         rows = (
             await self.db.execute(
-                select(SprintItem.sprint_id, func.sum(SprintItem.story_points))
+                select(SprintItem.sprint_id, func.sum(WorkItem.story_points))
+                .join(WorkItem, WorkItem.id == SprintItem.work_item_id)
                 .where(
                     SprintItem.sprint_id.in_(sprint_ids),
-                    SprintItem.status == SprintItemStatus.done.value,
+                    WorkItem.status.in_(("done", "closed")),
                 )
                 .group_by(SprintItem.sprint_id)
             )

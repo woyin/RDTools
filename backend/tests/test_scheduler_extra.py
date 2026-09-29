@@ -15,8 +15,9 @@ from sqlalchemy import select
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.approval import ApprovalRequest, ApprovalStatus
 from app.models.notification import Notification
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus
+from app.models.sprint import Sprint, SprintItem
 from app.models.sprint_snapshot import SprintSnapshot
+from app.models.work_item import WorkItem
 
 
 class _SessionCM:
@@ -71,28 +72,23 @@ async def test_take_daily_snapshots_computes_metrics_and_skips_done(
     db_session.add_all([sprint_a, sprint_b])
     await db_session.flush()
 
-    db_session.add_all(
-        [
-            SprintItem(
-                sprint_id=sprint_a.id,
-                title="done item",
-                status=SprintItemStatus.done.value,
-                story_points=5,
-            ),
-            SprintItem(
-                sprint_id=sprint_a.id,
-                title="open item",
-                status=SprintItemStatus.todo.value,
-                story_points=3,
-            ),
-            SprintItem(
-                sprint_id=sprint_a.id,
-                title="no points",
-                status=SprintItemStatus.in_progress.value,
-                story_points=None,
-            ),
-        ]
-    )
+    async def _membership(db, *, title, points, status):
+        # JR-M09: sprint items are membership rows; status/points live on the work item.
+        wi = WorkItem(
+            title=title,
+            project_id=seed_project.id,
+            reporter_id=seed_project.owner_id,
+            type="task",
+            status=status,
+            story_points=points,
+        )
+        db.add(wi)
+        await db.flush()
+        db.add(SprintItem(sprint_id=sprint_a.id, work_item_id=wi.id))
+
+    await _membership(db_session, title="done item", points=5, status="done")
+    await _membership(db_session, title="open item", points=3, status="needs_triage")
+    await _membership(db_session, title="no points", points=None, status="in_progress")
     await db_session.flush()
 
     created = await snapshot_mod.take_daily_snapshots()

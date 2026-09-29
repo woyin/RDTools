@@ -9,8 +9,11 @@ from typing import Any
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.work_item import WorkItem
+
+# JR-M09: the sprint board's "done" bucket covers finished work items.
+_DONE_STATUSES = ("done", "closed")
 
 
 class SprintVelocityCalculator:
@@ -35,7 +38,7 @@ class SprintVelocityCalculator:
 
     async def _work_item_map(self, items: list[SprintItem]) -> dict[uuid.UUID, WorkItem]:
         """Batch-load the work items referenced by sprint items."""
-        wi_ids = {item.work_item_id for item in items if item.work_item_id}
+        wi_ids = {item.work_item_id for item in items}
         if not wi_ids:
             return {}
         rows = (
@@ -50,8 +53,6 @@ class SprintVelocityCalculator:
         """Sum the estimated points across a sprint's items."""
         total = 0.0
         for item in items:
-            if item.work_item_id is None:
-                continue
             wi = wi_map.get(item.work_item_id)
             if wi:
                 total += wi.original_estimate or 1.0  # default to 1 if unset
@@ -61,15 +62,11 @@ class SprintVelocityCalculator:
     def _completed_points(
         items: list[SprintItem], wi_map: dict[uuid.UUID, WorkItem]
     ) -> float:
-        """Points of done sprint items."""
+        """Points of done sprint items (JR-M09: state from the work item)."""
         total = 0.0
         for item in items:
-            if item.status != SprintItemStatus.done.value:
-                continue
-            if item.work_item_id is None:
-                continue
             wi = wi_map.get(item.work_item_id)
-            if wi:
+            if wi and wi.status in _DONE_STATUSES:
                 total += wi.original_estimate or 1.0
         return total
 
@@ -94,7 +91,7 @@ class SprintVelocityCalculator:
             "completion_rate_pct": round(completion_rate, 1),
             "total_items": len(items),
             "completed_items": sum(
-                1 for i in items if i.status == SprintItemStatus.done.value
+                1 for i in items if wi_map[i.work_item_id].status in _DONE_STATUSES
             ),
         }
 
@@ -153,13 +150,11 @@ class SprintVelocityCalculator:
         """
         remaining = 0.0
         for item in items:
-            if item.work_item_id is None:
-                continue
             wi = wi_map.get(item.work_item_id)
             if not wi:
                 continue
             points = wi.original_estimate or 1.0
-            if item.status == SprintItemStatus.done.value:
+            if wi.status in _DONE_STATUSES:
                 if wi.updated_at and wi.updated_at > day_end:
                     remaining += points
             else:

@@ -69,15 +69,18 @@ async def seeded_project(db_session, seed_project, seed_user):
     )
     db_session.add(sprint)
     await db_session.flush()
-    db_session.add(
-        SprintItem(
-            sprint_id=sprint.id,
-            title="条目一",
-            item_type="task",
-            status="todo",
-            story_points=2,
-        )
+    # JR-M09: sprint items are membership rows; points live on the work item.
+    wi = WorkItem(
+        title="条目一",
+        project_id=seed_project.id,
+        reporter_id=seed_user.id,
+        type="task",
+        status="needs_triage",
+        story_points=2,
     )
+    db_session.add(wi)
+    await db_session.flush()
+    db_session.add(SprintItem(sprint_id=sprint.id, work_item_id=wi.id))
     await db_session.flush()
     await db_session.refresh(sprint)
     return sprint
@@ -89,15 +92,20 @@ async def test_build_context_structure_and_statistics(db_session, seeded_project
     ctx = await mgr.get_project_context(db_session, seeded_project.project_id)
 
     assert ctx["project_id"] == str(seeded_project.project_id)
-    assert len(ctx["work_items"]) == 2
+    # JR-M09: the sprint membership item is a real WorkItem now.
+    assert len(ctx["work_items"]) == 3
     assert len(ctx["requirements"]) == 2
     assert len(ctx["sprints"]) == 1
 
     stats = ctx["statistics"]
-    assert stats["work_item_count"] == 2
+    assert stats["work_item_count"] == 3
     assert stats["requirement_count"] == 2
     assert stats["sprint_count"] == 1
-    assert stats["work_item_status_counts"] == {"in_progress": 1, "done": 1}
+    assert stats["work_item_status_counts"] == {
+        "in_progress": 1,
+        "done": 1,
+        "needs_triage": 1,
+    }
     assert stats["requirement_status_counts"] == {"needs_triage": 2}
 
     wi_with_date = next(

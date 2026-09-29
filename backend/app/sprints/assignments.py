@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.ai_schedule import AIScheduleSuggestion
 from app.core.permissions import ensure_project_permission
 from app.models.project import Project
-from app.models.sprint import Sprint, SprintItem
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.team import ProjectMember
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User, UserKind
@@ -139,26 +139,38 @@ async def create_sprint_item_governed(
     principal: WorkItemPrincipal,
     *,
     sprint: Sprint,
-    work_item: WorkItem | None,
-    title: str,
+    work_item: WorkItem,
     assignee_id: uuid.UUID | None = None,
-    item_type: str = "task",
-    description: str | None = None,
 ) -> SprintItem:
-    """Create one SprintItem under the centralized rules (manual + AI path)."""
+    """Create one SprintItem under the centralized rules (manual + AI path).
+
+    JR-M09: membership requires a linked work item; a work item may sit in
+    at most one planning/active sprint at a time (409 on violation).
+    """
     await ensure_executor_eligible(
         db, project_id=sprint.project_id, assignee_id=assignee_id
     )
-    if work_item is not None:
-        await ensure_no_duplicate_sprint_item(
-            db, sprint_id=sprint.id, work_item_id=work_item.id
+    await ensure_no_duplicate_sprint_item(
+        db, sprint_id=sprint.id, work_item_id=work_item.id
+    )
+    if sprint.status in (SprintStatus.planning, SprintStatus.active):
+        conflicting = await db.execute(
+            select(SprintItem.id)
+            .join(Sprint, Sprint.id == SprintItem.sprint_id)
+            .where(
+                SprintItem.work_item_id == work_item.id,
+                Sprint.id != sprint.id,
+                Sprint.status.in_((SprintStatus.planning, SprintStatus.active)),
+            )
         )
+        if conflicting.first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="该事项已在进行中的迭代中",
+            )
     item = SprintItem(
         sprint_id=sprint.id,
-        work_item_id=work_item.id if work_item is not None else None,
-        title=title[:500],
-        description=description,
-        item_type=item_type,
+        work_item_id=work_item.id,
         assignee_id=assignee_id,
     )
     db.add(item)
@@ -208,21 +220,26 @@ async def apply_schedule_suggestion(
     sprint_id = uuid.UUID(request["sprint_id"])
     sprint = await ensure_sprint_in_project(db, sprint_id, suggestion.project_id)
 
-    resolved: list[tuple[WorkItem | None, dict[str, Any]]] = []
+    resolved: list[tuple[WorkItem, dict[str, Any]]] = []
     for entry in assignments:
         item_id = entry.get("item_id")
-        work_item: WorkItem | None = None
-        if item_id:
-            version = candidate_versions.get(item_id)
-            work_item = await ensure_work_item_schedulable(
-                db,
-                work_item_id=uuid.UUID(item_id),
-                project_id=suggestion.project_id,
-                expected_revision=version,
+        if not item_id:
+            # JR-M09: membership-only sprint items — every assignment must
+            # reference an existing work item.
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="建议中的每个分配都必须关联既有工作事项",
             )
-            await ensure_no_duplicate_sprint_item(
-                db, sprint_id=sprint_id, work_item_id=work_item.id
-            )
+        version = candidate_versions.get(item_id)
+        work_item = await ensure_work_item_schedulable(
+            db,
+            work_item_id=uuid.UUID(item_id),
+            project_id=suggestion.project_id,
+            expected_revision=version,
+        )
+        await ensure_no_duplicate_sprint_item(
+            db, sprint_id=sprint_id, work_item_id=work_item.id
+        )
         assignee_raw = entry.get("assignee_id")
         assignee_id = uuid.UUID(assignee_raw) if assignee_raw else None
         await ensure_executor_eligible(
@@ -241,11 +258,9 @@ async def apply_schedule_suggestion(
             principal,
             sprint=sprint,
             work_item=work_item,
-            title=entry.get("title") or (work_item.title if work_item else "未命名"),
             assignee_id=(
                 uuid.UUID(entry["assignee_id"]) if entry.get("assignee_id") else None
             ),
-            item_type=entry.get("item_type", "task"),
         )
         created.append({"id": str(item.id), "kind": "sprint_item"})
 

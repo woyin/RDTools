@@ -137,14 +137,18 @@ async def seed_sprint(db_session, seed_project):
     )
     db_session.add(sprint)
     await db_session.flush()
-    item = SprintItem(
-        sprint_id=sprint.id,
+    # JR-M09: sprint items are membership rows; points live on the work item.
+    wi = WorkItem(
         title="登录任务",
-        item_type="task",
-        status="todo",
+        project_id=seed_project.id,
+        reporter_id=seed_project.owner_id,
+        type="task",
+        status="needs_triage",
         story_points=3,
     )
-    db_session.add(item)
+    db_session.add(wi)
+    await db_session.flush()
+    db_session.add(SprintItem(sprint_id=sprint.id, work_item_id=wi.id))
     await db_session.flush()
     await db_session.refresh(sprint)
     return sprint

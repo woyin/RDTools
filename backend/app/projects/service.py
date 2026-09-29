@@ -22,7 +22,7 @@ from app.models.milestone import Milestone, MilestoneStatus
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.project import Project, ProjectStatus
 from app.models.repository import Repository
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus
+from app.models.sprint import Sprint, SprintItem
 from app.models.team import ProjectMember, ProjectTeam, Team, TeamRole
 from app.models.user import User, UserKind, UserRole
 from app.models.work_item import WorkItem
@@ -393,9 +393,10 @@ async def project_overview(db: AsyncSession, project: Project) -> ProjectOvervie
                 SprintItem.sprint_id,
                 func.count(SprintItem.id),
                 func.sum(
-                    (SprintItem.status == SprintItemStatus.done.value).cast(Integer)
+                    WorkItem.status.in_(("done", "closed")).cast(Integer)
                 ),
             )
+            .join(WorkItem, WorkItem.id == SprintItem.work_item_id)
             .where(SprintItem.sprint_id.in_(active_ids))
             .group_by(SprintItem.sprint_id)
         )

@@ -11330,18 +11330,13 @@ export interface components {
         SprintItemCreate: {
             /** Assignee Id */
             assignee_id?: string | null;
-            /** Description */
-            description?: string | null;
-            /** @default task */
-            item_type: components["schemas"]["SprintItemType"];
             /** Reviewer Id */
             reviewer_id?: string | null;
-            /** Story Points */
-            story_points?: number | null;
-            /** Title */
-            title: string;
-            /** Work Item Id */
-            work_item_id?: string | null;
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
         };
         /** SprintItemResponse */
         SprintItemResponse: {
@@ -11359,7 +11354,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            item_type: components["schemas"]["SprintItemType"];
+            /** Item Type */
+            item_type?: string | null;
             /** Reviewer Id */
             reviewer_id?: string | null;
             /**
@@ -11367,18 +11363,32 @@ export interface components {
              * Format: uuid
              */
             sprint_id: string;
-            status: components["schemas"]["SprintItemStatus"];
+            /**
+             * Status
+             * @default todo
+             */
+            status: string;
             /** Story Points */
             story_points?: number | null;
-            /** Title */
+            /**
+             * Title
+             * @default
+             */
             title: string;
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
-            /** Work Item Id */
-            work_item_id?: string | null;
+            /**
+             * Work Item Id
+             * Format: uuid
+             */
+            work_item_id: string;
+            /** Work Item Key */
+            work_item_key?: string | null;
+            /** Work Item Number */
+            work_item_number?: number | null;
             /** Work Item Owner Id */
             work_item_owner_id?: string | null;
             /** Work Item Revision */
@@ -11386,31 +11396,12 @@ export interface components {
             /** Work Item Status */
             work_item_status?: string | null;
         };
-        /**
-         * SprintItemStatus
-         * @enum {string}
-         */
-        SprintItemStatus: "todo" | "in_progress" | "in_review" | "done";
-        /**
-         * SprintItemType
-         * @enum {string}
-         */
-        SprintItemType: "requirement" | "task" | "bug";
         /** SprintItemUpdate */
         SprintItemUpdate: {
             /** Assignee Id */
             assignee_id?: string | null;
-            /** Description */
-            description?: string | null;
             /** Reviewer Id */
             reviewer_id?: string | null;
-            status?: components["schemas"]["SprintItemStatus"] | null;
-            /** Story Points */
-            story_points?: number | null;
-            /** Title */
-            title?: string | null;
-            /** Work Item Id */
-            work_item_id?: string | null;
         };
         /** SprintPlanningRequest */
         SprintPlanningRequest: {
@@ -13269,6 +13260,7 @@ export interface components {
             risk?: string | null;
             /** Source Summary */
             source_summary?: string | null;
+            sprint?: components["schemas"]["WorkItemSprintBrief"] | null;
             /** Stakeholder */
             stakeholder?: string | null;
             /** Start Date */
@@ -13297,6 +13289,21 @@ export interface components {
         WorkItemSecuritySet: {
             /** Security Level Id */
             security_level_id?: string | null;
+        };
+        /**
+         * WorkItemSprintBrief
+         * @description JR-M09: the planning/active sprint the item currently belongs to.
+         */
+        WorkItemSprintBrief: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
         };
         /**
          * WorkItemStatus

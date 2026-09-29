@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import String, cast, literal, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
 from app.models.label import Label
@@ -17,6 +18,7 @@ from app.models.project import Project
 from app.models.team import ProjectMember
 from app.models.user import User, UserRole
 from app.models.work_item import WorkItem
+from app.work_items.schemas import WorkItemResponse
 
 
 def list_work_items_query(
@@ -111,3 +113,43 @@ def tree_work_items_query(root_id: uuid.UUID) -> Select[tuple[WorkItem]]:
         .join(tree, tree.c.id == WorkItem.id)
         .order_by(tree.c.depth, WorkItem.created_at, WorkItem.id)
     )
+
+
+async def attach_sprint_info(
+    db: AsyncSession,
+    items: WorkItemResponse | list[WorkItemResponse],
+) -> WorkItemResponse | list[WorkItemResponse]:
+    """JR-M09: fill the sprint brief (planning/active membership) on
+    serialized work item responses. A work item sits in at most one
+    planning/active sprint, so the mapping is unambiguous."""
+    from app.models.sprint import Sprint, SprintItem, SprintStatus
+    from app.work_items.schemas import WorkItemSprintBrief
+
+    single = isinstance(items, WorkItemResponse)
+    responses = [items] if single else list(items)
+    ids = [r.id for r in responses]
+    if ids:
+        rows = (
+            await db.execute(
+                select(
+                    SprintItem.work_item_id,
+                    Sprint.id,
+                    Sprint.name,
+                    Sprint.status,
+                )
+                .join(Sprint, Sprint.id == SprintItem.sprint_id)
+                .where(
+                    SprintItem.work_item_id.in_(ids),
+                    Sprint.status.in_(
+                        (SprintStatus.planning, SprintStatus.active)
+                    ),
+                )
+            )
+        ).all()
+        by_wi = {
+            wi_id: WorkItemSprintBrief(id=sid, name=name, status=status)
+            for wi_id, sid, name, status in rows
+        }
+        for response in responses:
+            response.sprint = by_wi.get(response.id)
+    return items

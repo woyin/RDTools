@@ -29,7 +29,7 @@ from app.models.audit_log import AuditLog
 from app.models.integration import Integration, IntegrationEvent, IntegrationEventType
 from app.models.notification import Notification
 from app.models.release import Release, ReleaseItem, ReleaseStatus
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus, SprintStatus
+from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.team import ProjectMember
 from app.models.work_item import WorkItem
 from app.work_items.keys import allocate_work_item_number
@@ -553,23 +553,30 @@ async def _add_sprint(db, project_id, status, *, end_date, name="Sprint"):
     return sprint
 
 
-async def _add_sprint_items(db, sprint_id, done: int, todo: int):
+async def _add_sprint_items(db, project_id, sprint_id, done: int, todo: int):
+    # JR-M09: sprint items are membership rows; done/todo semantics live on work items.
     for i in range(done):
-        db.add(
-            SprintItem(
-                sprint_id=sprint_id,
-                title=f"done-{i}",
-                status=SprintItemStatus.done.value,
-            )
+        wi = WorkItem(
+            title=f"done-{i}",
+            project_id=project_id,
+            reporter_id=None,
+            type="task",
+            status="done",
         )
+        db.add(wi)
+        await db.flush()
+        db.add(SprintItem(sprint_id=sprint_id, work_item_id=wi.id))
     for i in range(todo):
-        db.add(
-            SprintItem(
-                sprint_id=sprint_id,
-                title=f"todo-{i}",
-                status=SprintItemStatus.todo.value,
-            )
+        wi = WorkItem(
+            title=f"todo-{i}",
+            project_id=project_id,
+            reporter_id=None,
+            type="task",
+            status="needs_triage",
         )
+        db.add(wi)
+        await db.flush()
+        db.add(SprintItem(sprint_id=sprint_id, work_item_id=wi.id))
     await db.flush()
 
 
@@ -583,7 +590,7 @@ async def test_predict_sprint_with_historical_velocity(db_session, seed_project)
         end_date=_now().date() - timedelta(days=10),
         name="Past 1",
     )
-    await _add_sprint_items(db_session, past1.id, done=3, todo=1)
+    await _add_sprint_items(db_session, seed_project.id, past1.id, done=3, todo=1)
     past2 = await _add_sprint(
         db_session,
         seed_project.id,
@@ -591,7 +598,7 @@ async def test_predict_sprint_with_historical_velocity(db_session, seed_project)
         end_date=_now().date() - timedelta(days=20),
         name="Past 2",
     )
-    await _add_sprint_items(db_session, past2.id, done=1, todo=0)
+    await _add_sprint_items(db_session, seed_project.id, past2.id, done=1, todo=0)
 
     current = await _add_sprint(
         db_session,
@@ -600,7 +607,7 @@ async def test_predict_sprint_with_historical_velocity(db_session, seed_project)
         end_date=_now().date() + timedelta(days=7),
         name="Current",
     )
-    await _add_sprint_items(db_session, current.id, done=1, todo=3)
+    await _add_sprint_items(db_session, seed_project.id, current.id, done=1, todo=3)
 
     engine = PredictionEngine(db_session)
     result = await engine.predict_sprint_completion(current.id)
@@ -626,7 +633,7 @@ async def test_predict_sprint_without_end_date_all_done(db_session, seed_project
     )
     db_session.add(sprint)
     await db_session.flush()
-    await _add_sprint_items(db_session, sprint.id, done=2, todo=0)
+    await _add_sprint_items(db_session, seed_project.id, sprint.id, done=2, todo=0)
 
     engine = PredictionEngine(db_session)
     result = await engine.predict_sprint_completion(sprint.id)
@@ -643,7 +650,7 @@ async def _sprint_with_remaining(db_session, project_id):
         end_date=_now().date() + timedelta(days=1),
         name="AI sprint",
     )
-    await _add_sprint_items(db_session, sprint.id, done=0, todo=4)
+    await _add_sprint_items(db_session, project_id, sprint.id, done=0, todo=4)
     return sprint
 
 

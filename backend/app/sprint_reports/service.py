@@ -10,7 +10,12 @@ from app.core.observability.logging import get_logger
 
 logger = get_logger("app.sprint_reports.service")
 
-from app.models.sprint import Sprint, SprintItem, SprintItemStatus
+from app.models.sprint import (
+    SPRINT_BOARD_BUCKETS,
+    Sprint,
+    SprintItem,
+)
+from app.models.work_item import WorkItem
 from app.models.sprint_snapshot import SprintSnapshot
 from app.sprint_reports.schemas import (
     BurndownData,
@@ -127,13 +132,18 @@ class SprintReportService:
         sprints = sprints_result.scalars().all()
 
         # Batch: sum story points per sprint in a single grouped query.
+        # JR-M09: points/state live on the work item; done bucket = done/closed.
         sprint_ids = [sp.id for sp in sprints]
         pts_rows = (
             await self.db.execute(
-                select(SprintItem.sprint_id, func.coalesce(func.sum(SprintItem.story_points), 0))
+                select(
+                    SprintItem.sprint_id,
+                    func.coalesce(func.sum(WorkItem.story_points), 0),
+                )
+                .join(WorkItem, WorkItem.id == SprintItem.work_item_id)
                 .where(
                     SprintItem.sprint_id.in_(sprint_ids),
-                    SprintItem.status == SprintItemStatus.done.value,
+                    WorkItem.status.in_(("done", "closed")),
                 )
                 .group_by(SprintItem.sprint_id)
             )
@@ -212,11 +222,8 @@ class SprintReportService:
         if not data_points and items:
             status_counts = {"todo": 0, "in_progress": 0, "in_review": 0, "done": 0}
             for item in items:
-                status_val = item.status
-                if status_val in status_counts:
-                    status_counts[status_val] += 1
-                else:
-                    status_counts["todo"] += 1
+                # JR-M09: bucket the linked work item's workflow status.
+                status_counts[SPRINT_BOARD_BUCKETS.get(item.work_item.status, "todo")] += 1
             data_points.append(
                 CumulativeFlowDataPoint(
                     date=date.today(),

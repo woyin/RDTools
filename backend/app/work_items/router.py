@@ -80,7 +80,7 @@ from app.work_items.status import (
     change_work_item_status,
     change_work_items_status,
 )
-from app.work_items.queries import tree_work_items_query
+from app.work_items.queries import attach_sprint_info, tree_work_items_query
 
 router = APIRouter(prefix="/work-items", tags=["统一事项池"])
 
@@ -118,7 +118,7 @@ async def list_work_items(
             limit=limit,
         )
     )
-    return result.scalars().all()
+    return await _with_sprint(db, list(result.scalars().all()))
 
 
 @router.post("/", response_model=WorkItemResponse, status_code=status.HTTP_201_CREATED)
@@ -127,11 +127,14 @@ async def create_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return await commands.create_work_item(
+    return await _with_sprint(
         db,
-        WorkItemPrincipal.from_request(current_user),
-        data,
-        entrypoint="http",
+        await commands.create_work_item(
+            db,
+            WorkItemPrincipal.from_request(current_user),
+            data,
+            entrypoint="http",
+        ),
     )
 
 
@@ -400,7 +403,7 @@ async def get_work_item_by_key(
     await ensure_work_item_access(
         db, WorkItemPrincipal.from_request(current_user), work_item
     )
-    return work_item
+    return await _with_sprint(db, work_item)
 
 
 @router.get("/{work_item_id}", response_model=WorkItemResponse)
@@ -409,9 +412,26 @@ async def get_work_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return await get_visible_work_item(
+    item = await get_visible_work_item(
         db, WorkItemPrincipal.from_request(current_user), work_item_id
     )
+    return await _with_sprint(db, item)
+
+
+async def _with_sprint(db: AsyncSession, value: object) -> object:
+    """JR-M09: fill response.sprint (planning/active membership) for ORM
+    items, serialized responses, or lists of either."""
+
+    def _as_response(item: object) -> WorkItemResponse:
+        if isinstance(item, WorkItemResponse):
+            return item
+        return WorkItemResponse.model_validate(item)
+
+    if value is None:
+        return value
+    if isinstance(value, list):
+        return await attach_sprint_info(db, [_as_response(i) for i in value])
+    return await attach_sprint_info(db, _as_response(value))
 
 
 @router.get("/{work_item_id}/specs", response_model=ExecutableSpecSetResponse)
@@ -497,12 +517,15 @@ async def update_work_item(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return await commands.update_work_item(
+        return await _with_sprint(
             db,
-            WorkItemPrincipal.from_request(current_user),
-            work_item_id,
-            data,
-            entrypoint="http",
+            await commands.update_work_item(
+                db,
+                WorkItemPrincipal.from_request(current_user),
+                work_item_id,
+                data,
+                entrypoint="http",
+            ),
         )
     except WorkItemStatusRejected as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -560,14 +583,17 @@ async def rank_work_item(
     """JR-M04: place the item between two neighbours via fractional rank."""
 
     try:
-        return await commands.rank_work_item(
+        return await _with_sprint(
             db,
-            WorkItemPrincipal.from_request(current_user),
-            work_item_id,
-            before_id=data.before_id,
-            after_id=data.after_id,
-            expected_revision=data.expected_revision,
-            entrypoint="http",
+            await commands.rank_work_item(
+                db,
+                WorkItemPrincipal.from_request(current_user),
+                work_item_id,
+                before_id=data.before_id,
+                after_id=data.after_id,
+                expected_revision=data.expected_revision,
+                entrypoint="http",
+            ),
         )
     except WorkItemStatusRejected as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -615,12 +641,15 @@ async def update_work_item_status(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return await change_work_item_status(
+        return await _with_sprint(
             db,
-            current_user,
-            work_item_id,
-            data.status.value,
-            expected_revision=data.expected_revision,
+            await change_work_item_status(
+                db,
+                current_user,
+                work_item_id,
+                data.status.value,
+                expected_revision=data.expected_revision,
+            ),
         )
     except WorkItemStatusRejected as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -796,6 +825,9 @@ async def bulk_operations(
     updated_items = await _bulk_update_items(db, principal, data, errors)
     result.updated.extend(WorkItemResponse.model_validate(item) for item in updated_items)
 
+    await attach_sprint_info(db, result.created)
+    await attach_sprint_info(db, result.updated)
+
     deleted_ids = await _bulk_delete_items(db, current_user, data, errors)
     result.deleted.extend(deleted_ids)
 
@@ -810,12 +842,15 @@ async def bulk_status_update(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return await change_work_items_status(
+        return await _with_sprint(
             db,
-            current_user,
-            data.ids,
-            data.status.value,
-            expected_revisions=data.expected_revisions,
+            await change_work_items_status(
+                db,
+                current_user,
+                data.ids,
+                data.status.value,
+                expected_revisions=data.expected_revisions,
+            ),
         )
     except BatchStatusTransitionRejected as exc:
         error_details = [
@@ -855,7 +890,7 @@ async def get_child_work_items(
         .where(WorkItem.parent_id == work_item_id)
         .order_by(WorkItem.created_at.asc())
     )
-    return result.scalars().all()
+    return await _with_sprint(db, list(result.scalars().all()))
 
 
 @router.get("/{work_item_id}/tree", response_model=list[WorkItemResponse])
@@ -871,7 +906,7 @@ async def get_work_item_tree(
         raise HTTPException(status_code=404, detail="事项不存在")
     root = all_items[0]
     await _ensure_work_item_permission(db, current_user, root, PermissionAction.view)
-    return all_items
+    return await _with_sprint(db, all_items)
 
 
 async def _ensure_work_item_permission(
