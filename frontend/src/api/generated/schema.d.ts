@@ -5966,6 +5966,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/by-key/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Work Item By Key
+         * @description JR-M01: resolve ``PROJ-N`` (canonical or a pre-move alias) to its item.
+         */
+        get: operations["get_work_item_by_key_api_v1_work_items_by_key__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/import": {
         parameters: {
             query?: never;
@@ -10517,6 +10537,8 @@ export interface components {
         ProjectUpdate: {
             /** Description */
             description?: string | null;
+            /** Key */
+            key?: string | null;
             /** Name */
             name?: string | null;
             /** Portfolio Id */
@@ -13674,6 +13696,8 @@ export interface components {
         WorkItemResponse: {
             /** Acceptance Criteria */
             acceptance_criteria?: string | null;
+            /** Canonical Key */
+            canonical_key?: string | null;
             /** Clarification Questions */
             clarification_questions?: components["schemas"]["ClarificationQuestion"][];
             /**
@@ -13697,6 +13721,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Key */
+            key?: string | null;
+            /** Number */
+            number?: number | null;
             /** Original Estimate */
             original_estimate?: number | null;
             /** Owner Id */
@@ -28233,6 +28261,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_work_item_by_key_api_v1_work_items_by_key__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemResponse"];
                 };
             };
             /** @description Validation Error */

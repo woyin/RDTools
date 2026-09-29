@@ -7,7 +7,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Date, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Date, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -67,6 +67,11 @@ class WorkItemLinkType(str, enum.Enum):
 
 class WorkItem(BaseModelMixin, Base):
     __tablename__ = "work_items"
+    # JR-M01: project-scoped sequential number; the composed key is
+    # ``{project.key}-{number}``. Items without a project keep key = None.
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_work_item_project_number"),
+    )
 
     portfolio_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("portfolios.id"), nullable=True, index=True
@@ -77,6 +82,8 @@ class WorkItem(BaseModelMixin, Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=True, index=True
     )
+    # JR-M01: allocated atomically from projects.next_work_item_number.
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
     )
@@ -118,6 +125,23 @@ class WorkItem(BaseModelMixin, Base):
     portfolio: Mapped["Portfolio | None"] = relationship(back_populates="work_items", lazy="selectin")
     team: Mapped["Team | None"] = relationship(lazy="selectin")
     project: Mapped["Project | None"] = relationship(back_populates="work_items", lazy="selectin")
+
+    @property
+    def key(self) -> str | None:
+        """JR-M01 canonical key: ``{project.key}-{number}`` or None."""
+
+        if self.number is None or self.project_id is None:
+            return None
+        project = self.project
+        if project is None:
+            return None
+        return f"{project.key}-{self.number}"
+
+    @property
+    def canonical_key(self) -> str | None:
+        """The key an alias resolution resolves to (same as :attr:`key`)."""
+
+        return self.key
     parent: Mapped["WorkItem | None"] = relationship(
         back_populates="children", remote_side="WorkItem.id", lazy="selectin"
     )
@@ -126,6 +150,22 @@ class WorkItem(BaseModelMixin, Base):
     reporter: Mapped["User | None"] = relationship(foreign_keys=[reporter_id], lazy="selectin")
     intake_sources: Mapped[list["IntakeSource"]] = relationship(
         back_populates="work_item", lazy="select", cascade="all, delete-orphan"
+    )
+
+
+class WorkItemKeyAlias(BaseModelMixin, Base):
+    """JR-M01: keys a work item carried before a cross-project move.
+
+    ``key`` is globally unique (project keys are unique, so composed keys
+    never collide); resolution through :func:`app.work_items.keys.resolve`
+    maps an old key back to the item's current identity.
+    """
+
+    __tablename__ = "work_item_key_aliases"
+
+    key: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    work_item_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
 

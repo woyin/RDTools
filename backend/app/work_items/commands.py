@@ -25,6 +25,7 @@ from app.work_items.access import (
     ensure_work_item_owner,
     get_visible_work_item,
 )
+from app.work_items.keys import allocate_work_item_number, record_key_alias
 from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 from app.work_items.status import (
     WorkItemStatusConflict,
@@ -62,6 +63,11 @@ async def create_work_item(
     )
 
     work_item = WorkItem(**data.model_dump(), reporter_id=principal.user.id)
+    if data.project_id:
+        # JR-M01: project-scoped number in the same transaction (UPDATE
+        # ... RETURNING serializes concurrent creators; a rollback of this
+        # transaction also rolls back the counter bump, leaving no gap).
+        work_item.number = await allocate_work_item_number(db, data.project_id)
     db.add(work_item)
     await db.flush()
     await db.refresh(work_item)
@@ -83,6 +89,29 @@ async def create_work_item(
         actor_type=principal.user.actor_type,
     )
     return work_item
+
+
+async def _rekey_for_project_move(
+    db: AsyncSession, work_item: WorkItem, target_project_id: uuid.UUID | None
+) -> None:
+    """JR-M01: hand out a fresh number when an item changes project.
+
+    The key the item carried under its current project is recorded as a
+    ``work_item_key_aliases`` row (idempotent) so ``GET
+    /work-items/by-key/{key}`` keeps resolving it to this item; the number
+    itself is cleared so the target-project allocation below cannot
+    collide with ``uq_work_item_project_number``. Items without a project
+    (or without a number yet) just draw a number if they gain one.
+    Called in the same transaction as the project_id field write.
+    """
+
+    old_key = work_item.key
+    if work_item.project_id is not None and work_item.number is not None:
+        if old_key is not None:
+            await record_key_alias(db, work_item.id, old_key)
+        work_item.number = None
+    if target_project_id is not None:
+        work_item.number = await allocate_work_item_number(db, target_project_id)
 
 
 async def update_work_item(
@@ -123,6 +152,10 @@ async def update_work_item(
             db, principal.user, update_data["project_id"],
             PermissionResource.work_items, PermissionAction.edit,
         )
+        # JR-M01: the old key keeps resolving via work_item_key_aliases and
+        # the item draws a fresh number in the target project — same
+        # transaction as the project_id field write below.
+        await _rekey_for_project_move(db, work_item, update_data["project_id"])
     if "target_repository_id" in update_data and update_data["target_repository_id"]:
         await ensure_repository_in_project(
             db, update_data["target_repository_id"], target_project_id

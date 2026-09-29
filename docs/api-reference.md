@@ -113,6 +113,7 @@ Common status codes:
 | POST | `/work-items/intake/preview` | Yes | Preview AI intake suggestion without saving |
 | POST | `/work-items/import` | Yes | Bulk import work items from raw text |
 | GET | `/work-items/{work_item_id}` | Yes | Get a single work item by ID |
+| GET | `/work-items/by-key/{key}` | Yes | Resolve a work item key (PROJ-N, including pre-move aliases) to its item |
 | PUT | `/work-items/{work_item_id}` | Yes | Update a work item |
 | PATCH | `/work-items/{work_item_id}/status` | Yes | Update work item status with transition validation |
 | POST | `/work-items/bulk` | Yes | Bulk create, update, or delete work items |

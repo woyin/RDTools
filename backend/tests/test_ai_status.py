@@ -16,7 +16,6 @@ from sqlalchemy import select
 
 from app.ai.providers.base import AIProvider
 from app.core.config import get_settings
-from app.main import app
 from app.models.ai_draft import AIDraft
 
 

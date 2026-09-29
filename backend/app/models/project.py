@@ -7,7 +7,7 @@ import uuid
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -48,6 +48,10 @@ class Project(BaseModelMixin, Base):
     portfolio_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("portfolios.id"), nullable=True, index=True
     )
+    # JR-M01: next work item number to hand out; incremented atomically via
+    # UPDATE ... RETURNING so concurrent creations never collide (no gaps on
+    # rollback because the counter bump rolls back with the insert).
+    next_work_item_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
     owner: Mapped["User"] = relationship(
         back_populates="owned_projects", lazy="selectin"

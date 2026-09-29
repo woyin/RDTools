@@ -26,6 +26,8 @@ from app.models.requirement import Requirement
 from app.models.sprint import Sprint
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun
+from app.models.work_item import WorkItemKeyAlias
+from app.work_items.keys import parse_work_item_key
 from app.models.wiki import WikiPage, WikiPageVersion, WikiSpace
 from app.models.work_item import WorkItem
 from app.search.embedding_service import EmbeddingService
@@ -90,11 +92,30 @@ async def _search_work_items(
     limit: int, title_score: float, body_score: float,
 ) -> list[SearchResultItem]:
     """Keyword search over work items (title + description + acceptance)."""
+    key_conditions: list = []
+    trimmed = query.strip()
+    # JR-M01: a query shaped like PROJ-12 hits the exact key first; moved
+    # items keep their old key resolvable through work_item_key_aliases.
+    parsed_key = parse_work_item_key(trimmed)
+    if parsed_key is not None:
+        project_key, key_number = parsed_key
+        key_conditions.append(
+            and_(
+                WorkItem.number == key_number,
+                WorkItem.project.has(Project.key == project_key),
+            )
+        )
+    key_conditions.append(
+        WorkItem.id.in_(
+            select(WorkItemKeyAlias.work_item_id).where(WorkItemKeyAlias.key == trimmed)
+        )
+    )
     q = select(WorkItem).where(
         or_(
             WorkItem.title.ilike(pattern),
             WorkItem.description.ilike(pattern),
             WorkItem.acceptance_criteria.ilike(pattern),
+            *key_conditions,
         )
     )
     if project_id:

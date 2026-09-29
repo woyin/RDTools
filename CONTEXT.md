@@ -1,12 +1,16 @@
 # RDTools
 
-RDTools 是面向内部研发团队的 AI-native 研发交付平台。它统一管理研发工作输入到交付的过程，并以 Agent 工作流、MCP 与可追溯性作为差异化能力；它不是 Jira、Confluence 或 GitLab 的功能复刻。
+RDTools 是面向内部研发团队的 AI-native 研发管理平台，目标是替代团队日常的 JIRA 使用：以统一的事项为核心覆盖看板、Backlog、迭代、搜索与通知，并把 AI 草稿嵌入这些流程（见 ADR-0014）。它不追求与 Jira、Confluence 或 GitLab 的全量功能对齐。
 
 ## Language
 
 **Work Item（事项）**:
 统一承载研发工作输入与交付跟踪的记录，可表示需求、缺陷、变更、任务、想法、决策跟进或技术债。
 _Avoid_: Ticket、Issue（除非特指缺陷）、待办
+
+**Work Item Key（事项编号）**:
+事项在其项目内的稳定人读标识，形如 `{项目key}-{序号}`（如 PROJ-1）；序号由项目计数器原子分配、回滚不留空号；事项跨项目移动后旧编号保留为别名、仍可解析到同一事项。
+_Avoid_: 事项 ID（UUID）、可变编号、重用编号
 
 **Intake Source（事项来源）**:
 事项进入 RDTools 时的原始上下文与出处，例如粘贴文本、会议记录、聊天摘录或客户反馈；它保留来源，不等同于事项本身。

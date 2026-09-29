@@ -15,6 +15,7 @@ from typing import Any, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.work_item import IntakeSource, WorkItem
+from app.work_items.keys import allocate_work_item_number
 from app.work_items.operations import load_work_items_in_order
 from app.work_items.service import suggestion_to_json_text
 
@@ -165,6 +166,9 @@ async def persist_intake(
         team_id=team_id,
         project_id=project_id,
     )
+    if project_id is not None:
+        # JR-M01: project-scoped number in the same transaction step.
+        work_item.number = await allocate_work_item_number(db, project_id)
     intake = IntakeSource(
         work_item=work_item,
         source_type=source_type,
@@ -203,6 +207,10 @@ async def persist_import(
         )
         for draft in drafts
     ]
+    if project_id is not None:
+        # JR-M01: sequential numbers for the whole batch, same transaction.
+        for work_item in work_items:
+            work_item.number = await allocate_work_item_number(db, project_id)
     intakes = [
         IntakeSource(
             work_item=work_item,

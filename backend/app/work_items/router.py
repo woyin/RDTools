@@ -21,6 +21,7 @@ from app.work_items.access import (
     visible_work_items_query,
 )
 from app.work_items import commands
+from app.work_items.keys import resolve_work_item_key
 from app.ai.drafts.schemas import (
     AIDraftDecisionRequest,
     AIDraftResponse,
@@ -376,6 +377,23 @@ async def import_work_items(
         created=[WorkItemResponse.model_validate(work_item) for work_item in created],
         failed=[IntakeImportFailure(**import_failure_dict(failure)) for failure in failures],
     )
+
+
+@router.get("/by-key/{key}", response_model=WorkItemResponse)
+async def get_work_item_by_key(
+    key: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-M01: resolve ``PROJ-N`` (canonical or a pre-move alias) to its item."""
+
+    work_item = await resolve_work_item_key(db, key)
+    if work_item is None:
+        raise HTTPException(status_code=404, detail=f"未找到事项 {key}")
+    await ensure_work_item_access(
+        db, WorkItemPrincipal.from_request(current_user), work_item
+    )
+    return work_item
 
 
 @router.get("/{work_item_id}", response_model=WorkItemResponse)

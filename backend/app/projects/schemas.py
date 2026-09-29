@@ -18,6 +18,9 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     name: str | None = None
+    # JR-M01: renamable while the project has no work items — the service
+    # answers 409 once item keys would be orphaned.
+    key: str | None = None
     description: str | None = None
     status: ProjectStatus | None = None
     portfolio_id: uuid.UUID | None = None

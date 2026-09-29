@@ -88,7 +88,6 @@ def test_ai_draft_receipts_are_backfilled_from_the_legacy_table(pg_engine_empty)
 
     from app.models.ai_draft import AIDraft, AIDraftKind
     from app.models.draft_adoption import DraftAdoption
-    from app.models.project import Project
     from app.models.test_case_draft import TestCaseDraft
     from app.models.user import User
 
@@ -109,17 +108,27 @@ def test_ai_draft_receipts_are_backfilled_from_the_legacy_table(pg_engine_empty)
                 )
                 db.add(user)
                 await db.flush()
-                project = Project(
-                    name=f"Migration {uuid.uuid4().hex[:6]}",
-                    key=f"M{uuid.uuid4().hex[:7].upper()}",
-                    owner_id=user.id,
+                # JR-M01: Project gained next_work_item_number, so the ORM
+                # model no longer matches the parent-revision schema; seed
+                # the project with the parent-era columns via raw SQL (same
+                # minimal shape the SQLite migration tests use).
+                project_id = uuid.uuid4()
+                await db.execute(
+                    text(
+                        "INSERT INTO projects (id, name, key, status, owner_id) "
+                        "VALUES (:id, :name, :key, 'active', :owner_id)"
+                    ),
+                    {
+                        "id": project_id,
+                        "name": f"Migration {uuid.uuid4().hex[:6]}",
+                        "key": f"M{uuid.uuid4().hex[:7].upper()}",
+                        "owner_id": user.id,
+                    },
                 )
-                db.add(project)
-                await db.flush()
                 db.add_all([
                     AIDraft(
                         id=draft_id,
-                        project_id=project.id,
+                        project_id=project_id,
                         kind=AIDraftKind.intake.value,
                         created_by=user.id,
                         payload={"title": "legacy generic receipt"},
@@ -128,7 +137,7 @@ def test_ai_draft_receipts_are_backfilled_from_the_legacy_table(pg_engine_empty)
                     # also belongs to the AIDraft being decided.
                     TestCaseDraft(
                         id=draft_id,
-                        project_id=project.id,
+                        project_id=project_id,
                         suggested_by=user.id,
                         test_type="functional",
                         payload={"test_cases": []},

@@ -213,6 +213,27 @@ async def update_project(
         )
         validate_status_transition(project, new_status)
 
+    # JR-M01: work item keys embed the project key, so a key change would
+    # silently orphan every existing ``PROJ-N`` reference — forbid it once
+    # the project has items (an empty project may still rename freely).
+    if "key" in update_data:
+        new_key = getattr(update_data["key"], "value", update_data["key"])
+        if new_key != project.key:
+            item_count = await db.scalar(
+                select(func.count(WorkItem.id)).where(WorkItem.project_id == project_id)
+            )
+            if item_count:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "项目已有事项，禁止修改 key：事项编号以项目 key 为前缀，"
+                        "变更会破坏既有事项编号（如 PROJ-1）"
+                    ),
+                )
+            clash = await db.scalar(select(Project.id).where(Project.key == new_key))
+            if clash is not None:
+                raise HTTPException(status_code=409, detail=f"项目 key 已存在: {new_key}")
+
     for field, value in update_data.items():
         setattr(project, field, getattr(value, "value", value))
 

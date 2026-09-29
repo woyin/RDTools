@@ -113,6 +113,9 @@ class WorkItemResponse(BaseModel):
     parent_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
     reporter_id: uuid.UUID | None = None
+    key: str | None = None
+    canonical_key: str | None = None
+    number: int | None = None
     acceptance_criteria: str | None = None
     execution_constraints: str | None = None
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
