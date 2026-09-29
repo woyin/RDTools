@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.ai.providers.base import AIEmptyResponseError
 from app.ai.providers.openai_provider import OpenAIProvider
 
 
@@ -44,11 +45,13 @@ class TestOpenAIProvider:
 
     @pytest.mark.asyncio
     async def test_chat_completion_empty_content(self, provider):
+        # JR-A02: an empty upstream answer is an explicit 502 ai_empty_response,
+        # never a silent empty draft.
         resp = _make_response("")
         provider.client.chat.completions.create = AsyncMock(return_value=resp)
 
-        result = await provider.chat_completion([{"role": "user", "content": "hi"}])
-        assert result == ""
+        with pytest.raises(AIEmptyResponseError):
+            await provider.chat_completion([{"role": "user", "content": "hi"}])
 
     @pytest.mark.asyncio
     async def test_chat_completion_passes_model_and_temperature(self, provider):
@@ -206,7 +209,7 @@ class TestOpenAIProvider:
         )
         provider.client.chat.completions.create = AsyncMock(return_value=response)
 
-        with pytest.raises(ValueError, match="no choices"):
+        with pytest.raises(AIEmptyResponseError, match="no choices"):
             await provider.chat_completion([{"role": "user", "content": "hi"}])
 
         assert len(observations) == 1

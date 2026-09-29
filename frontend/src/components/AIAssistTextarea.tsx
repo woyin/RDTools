@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Loader2, Sparkles, RefreshCw, Languages, FileText, CheckCircle, Type } from 'lucide-react';
 import { aiApi } from '../api/client';
+import useAIStatus, { AI_UNCONFIGURED_REASON } from '../hooks/useAIStatus';
 
 const ACTIONS = [
   { key: 'improve', label: '改进', icon: Sparkles },
@@ -31,6 +32,8 @@ export default function AIAssistTextarea({
   className = '',
 }: AIAssistTextareaProps) {
   const [loading, setLoading] = useState<Set<string>>(new Set());
+  const { status } = useAIStatus();
+  const aiUnavailable = status !== null && !status.configured;
 
   const handleAction = async (actionKey: string) => {
     if (loading.size > 0) return;
@@ -83,7 +86,8 @@ export default function AIAssistTextarea({
               key={key}
               type="button"
               onClick={() => handleAction(key)}
-              disabled={isLoading}
+              disabled={isLoading || aiUnavailable}
+              title={aiUnavailable ? AI_UNCONFIGURED_REASON : undefined}
               className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-gray-300 text-gray-600 hover:bg-gray-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {active ? (
@@ -96,6 +100,9 @@ export default function AIAssistTextarea({
           );
         })}
       </div>
+      {aiUnavailable && (
+        <p className="text-xs text-amber-600" role="note">{AI_UNCONFIGURED_REASON}</p>
+      )}
     </div>
   );
 }

@@ -47,11 +47,32 @@ from app.ai.schemas import (
     WeeklyReportRequest,
 )
 from app.ai.service import AIService, get_ai_service
+from app.ai.schemas import AIStatusResponse
+from app.ai.status import AiNotConfiguredError, ai_status
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
 
-router = APIRouter(prefix="/ai", tags=["AI 助手"])
+
+def require_ai_configured() -> None:
+    """Router guard: refuse every AI feature while no provider is set up."""
+    if not ai_status()["configured"]:
+        raise AiNotConfiguredError()
+
+
+router = APIRouter(
+    prefix="/ai", tags=["AI 助手"], dependencies=[Depends(require_ai_configured)],
+)
+
+# /status must stay reachable while unconfigured — it is exactly the endpoint
+# the frontend consults to decide whether AI features are usable.
+status_router = APIRouter(prefix="/ai", tags=["AI 助手"])
+
+
+@status_router.get("/status", response_model=AIStatusResponse)
+async def get_ai_status() -> AIStatusResponse:
+    """Report provider availability; never includes key material."""
+    return AIStatusResponse(**ai_status())
 
 
 # ---------------------------------------------------------------------------

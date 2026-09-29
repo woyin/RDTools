@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from app.ai.providers.base import AIEmptyResponseError
 from app.core.observability.logging import get_logger
 from app.work_items.specs import parse_gwt_text
 
@@ -228,6 +229,11 @@ async def analyze_requirement(
             )
             draft.clarification_questions.extend(fallback.clarification_questions)
         return draft
+    except AIEmptyResponseError:
+        # JR-A02: an empty upstream answer is an explicit upstream failure,
+        # not a degradation signal — surface it (502 ai_empty_response)
+        # instead of persisting a heuristic draft.
+        raise
     except Exception as exc:  # noqa: BLE001 — degrade, never crash intake
         logger.warning(
             "PO agent LLM path failed, using heuristic",

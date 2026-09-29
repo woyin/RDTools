@@ -19,6 +19,23 @@ class AIResponse(BaseModel):
     content: str
 
 
+class AIEmbeddingStatus(BaseModel):
+    available: bool
+    mode: str
+    model: str
+
+
+class AIStatusResponse(BaseModel):
+    """JR-A02: provider availability without any secret material."""
+
+    configured: bool
+    provider: str
+    model: str
+    api_host: str
+    embedding: AIEmbeddingStatus
+    stub_responses: bool
+
+
 class ClarifyRequest(BaseModel):
     requirement_text: str
 

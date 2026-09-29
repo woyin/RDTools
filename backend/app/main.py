@@ -14,6 +14,9 @@ from app.attachments.router import router as attachments_router
 from app.audit_logs.router import router as audit_logs_router
 from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
+from app.ai.router import status_router as ai_status_router
+from app.ai.providers.base import AIEmptyResponseError
+from app.ai.status import AiNotConfiguredError
 from app.ai_sdlc.router import router as ai_sdlc_router
 from app.code_agent.router import router as code_agent_router
 from app.delivery.router import router as delivery_publications_router
@@ -203,6 +206,7 @@ app.include_router(value_maps_router, prefix=API_PREFIX)
 app.include_router(sprints_router, prefix=API_PREFIX)
 app.include_router(releases_router, prefix=API_PREFIX)
 app.include_router(ai_router, prefix=API_PREFIX)
+app.include_router(ai_status_router, prefix=API_PREFIX)
 app.include_router(ai_sdlc_router, prefix=API_PREFIX)
 app.include_router(ai_agents_router, prefix=API_PREFIX)
 app.include_router(code_agent_router, prefix=API_PREFIX)
@@ -278,6 +282,28 @@ async def readiness_check():
 
     status_code = 200 if health_data["status"] == "ok" else 503
     return JSONResponse(content=health_data, status_code=status_code)
+
+
+@app.exception_handler(AiNotConfiguredError)
+async def _ai_not_configured_handler(request, exc: AiNotConfiguredError):
+    return JSONResponse(
+        status_code=503,
+        content={
+            "code": "ai_not_configured",
+            "message": "AI 服务未配置：请设置模型 API Key 或启用 ai.stub_responses",
+        },
+    )
+
+
+@app.exception_handler(AIEmptyResponseError)
+async def _ai_empty_response_handler(request, exc: AIEmptyResponseError):
+    return JSONResponse(
+        status_code=502,
+        content={
+            "code": "ai_empty_response",
+            "message": "上游 AI 返回了空内容，请重试或检查模型服务",
+        },
+    )
 
 
 @app.get("/metrics")

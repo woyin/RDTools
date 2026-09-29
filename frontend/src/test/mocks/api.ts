@@ -11,6 +11,7 @@ vi.mock('../../api/client', () => ({
   default: mockApi,
   api: mockApi,
   aiApi: {
+    status: vi.fn(() => Promise.resolve({ data: { configured: true, provider: 'openai', model: 'gpt-test', api_host: 'example.test', embedding: { available: true, mode: 'semantic', model: 'text-embedding-3-small' }, stub_responses: false } })),
     assist: vi.fn(() => Promise.resolve({ data: { result: '' } })),
     summarize: vi.fn(() => Promise.resolve({ data: { summary: 'Test summary', key_points: ['Point 1'] } })),
   },

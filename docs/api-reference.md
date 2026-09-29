@@ -147,6 +147,14 @@ Common status codes:
 
 ### AI Assistant
 
+#### Status
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/ai/status` | Yes | AI 可用性状态（configured/provider/model/api_host/embedding/stub_responses；永不返回 API Key） |
+
+未配置模型时，其余 `/ai/*` 端点返回 `503`，响应体为 `{"code": "ai_not_configured", "message": "..."}`，且不会向上游模型服务发起请求；上游返回空内容时返回 `502 ai_empty_response`，不产生 AI Draft 记录。
+
 #### Original Endpoints
 
 | Method | Path | Auth | Description |

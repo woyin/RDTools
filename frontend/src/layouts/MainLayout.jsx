@@ -42,6 +42,7 @@ import CommandPalette from '../components/CommandPalette';
 import ShortcutsHelp from '../components/ShortcutsHelp';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 import useAuth from '../hooks/useAuth';
+import useAIStatus, { AI_UNCONFIGURED_REASON } from '../hooks/useAIStatus';
 
 const navigationGroups = [
   {
@@ -294,6 +295,8 @@ export default function MainLayout() {
   }, [darkMode]);
 
   const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
+  const { status: aiStatus } = useAIStatus();
+  const showAiBanner = isAdmin && aiStatus !== null && !aiStatus.configured;
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -331,6 +334,12 @@ export default function MainLayout() {
 
       <div className="flex-1 flex flex-col overflow-hidden">
         <HeaderBar currentTitle={currentTitle} setSidebarOpen={setSidebarOpen} darkMode={darkMode} setDarkMode={setDarkMode} userInitial={userInitial} setShowHelp={setShowHelp} />
+
+        {showAiBanner && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-sm text-amber-800" role="alert">
+            {AI_UNCONFIGURED_REASON}
+          </div>
+        )}
 
         <main className="flex-1 overflow-auto p-4 sm:p-6">
           <Outlet />

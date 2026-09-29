@@ -188,6 +188,7 @@ export const releasesApi = {
 };
 
 export const aiApi = {
+  status: () => api.get('/ai/status'),
   clarify: (data: Data) => api.post('/ai/clarify', data),
   split: (data: Data) => api.post('/ai/split', data),
   brainstorm: (data: Data) => api.post('/ai/brainstorm', data),

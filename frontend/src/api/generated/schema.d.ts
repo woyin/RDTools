@@ -820,6 +820,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Status
+         * @description Report provider availability; never includes key material.
+         */
+        get: operations["get_ai_status_api_v1_ai_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/stream": {
         parameters: {
             query?: never;
@@ -6428,6 +6448,15 @@ export interface components {
          * @enum {string}
          */
         AIDraftStatus: "pending" | "accepted" | "rejected";
+        /** AIEmbeddingStatus */
+        AIEmbeddingStatus: {
+            /** Available */
+            available: boolean;
+            /** Mode */
+            mode: string;
+            /** Model */
+            model: string;
+        };
         /** AIRequest */
         AIRequest: {
             /** Messages */
@@ -6549,6 +6578,23 @@ export interface components {
              * @default functional
              */
             type: string;
+        };
+        /**
+         * AIStatusResponse
+         * @description JR-A02: provider availability without any secret material.
+         */
+        AIStatusResponse: {
+            /** Api Host */
+            api_host: string;
+            /** Configured */
+            configured: boolean;
+            embedding: components["schemas"]["AIEmbeddingStatus"];
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Stub Responses */
+            stub_responses: boolean;
         };
         /** AcceptanceChecklistRequest */
         AcceptanceChecklistRequest: {
@@ -15569,6 +15615,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_status_api_v1_ai_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIStatusResponse"];
                 };
             };
         };

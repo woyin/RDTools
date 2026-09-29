@@ -9,8 +9,30 @@ from collections.abc import AsyncGenerator
 # set before any test constructs Settings.
 os.environ.setdefault("RDTOOLS_DOTENV_DISABLED", "1")
 
+# JR-A02: test processes run with the E2E stub provider enabled by default so
+# router-level AI availability guards stay open; individual tests that need
+# the "unconfigured" behavior monkeypatch it back to False. Must run before
+# any test hits an /ai/* endpoint.
+from app.core.config import get_settings  # noqa: E402
+
+get_settings().ai.stub_responses = True
+
+import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+
+@pytest.fixture(autouse=True)
+def _ai_stub_responses_default():
+    """Keep the E2E stub enabled even after get_settings.cache_clear().
+
+    Some tests rebuild the cached Settings (which resets stub_responses to
+    its False default and would trip the JR-A02 availability guard with 503).
+    Tests that need the "unconfigured" behavior monkeypatch it to False
+    themselves, which takes precedence because it runs after this fixture.
+    """
+    get_settings().ai.stub_responses = True
+    yield
 
 import app.models  # noqa: F401
 from app.core.database import Base

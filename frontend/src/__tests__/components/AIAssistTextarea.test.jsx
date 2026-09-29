@@ -47,4 +47,34 @@ describe('AIAssistTextarea', () => {
       });
     });
   });
+
+  it('disables AI buttons with a Chinese reason while AI is unconfigured', async () => {
+    vi.mocked(aiApi.status).mockResolvedValueOnce({
+      data: {
+        configured: false,
+        provider: 'openai',
+        model: '',
+        api_host: '',
+        embedding: { available: false, mode: 'keyword', model: '' },
+        stub_responses: false,
+      },
+    });
+
+    render(<AIAssistTextarea value="test" onChange={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '改进' })).toBeDisabled();
+    });
+    expect(screen.getByRole('note')).toHaveTextContent('AI 服务未配置');
+    expect(screen.queryByText('AI 服务未配置')).toBeDefined();
+  });
+
+  it('keeps AI buttons usable once the status reports configured', async () => {
+    render(<AIAssistTextarea value="test" onChange={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '改进' })).toBeEnabled();
+    });
+    expect(screen.queryByRole('note')).toBeNull();
+  });
 });

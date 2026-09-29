@@ -87,6 +87,14 @@ async def notify_usage_observer(
         logger.warning("AI usage observer failed (%s)", type(exc).__name__)
 
 
+class AIEmptyResponseError(Exception):
+    """Upstream AI answered with no usable content (JR-A02).
+
+    Translated to HTTP 502 ``ai_empty_response`` by the app exception handler
+    so callers never persist empty AI drafts.
+    """
+
+
 class AIProvider(ABC):
     @abstractmethod
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
@@ -131,7 +139,10 @@ class ContextualAIProvider(AIProvider):
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
         token = _current_usage_context.set(self.context)
         try:
-            return await self._provider.chat_completion(messages, **kwargs)
+            result = await self._provider.chat_completion(messages, **kwargs)
+            if not isinstance(result, str) or not result.strip():
+                raise AIEmptyResponseError("Upstream AI returned empty content")
+            return result
         finally:
             _current_usage_context.reset(token)
 

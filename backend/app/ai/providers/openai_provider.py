@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
 from app.ai.providers.base import (
+    AIEmptyResponseError,
     AIProvider,
     AIUsageObservation,
     AIUsageObserver,
@@ -143,11 +144,13 @@ class OpenAIProvider(AIProvider):
             if not response.choices and isinstance(extra.get("data"), dict):
                 response = ChatCompletion.model_validate(extra["data"])
             if not response.choices:
-                raise ValueError("Upstream completion has no choices")
+                raise AIEmptyResponseError("Upstream completion has no choices")
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="chat_completion", status="success",
             )
             result = response.choices[0].message.content or ""
+            if not result.strip():
+                raise AIEmptyResponseError("Upstream completion has empty content")
             success = True
             return result
         except Exception as exc:
