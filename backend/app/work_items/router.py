@@ -40,6 +40,7 @@ from app.work_items.schemas import (
     IntakePreviewResponse,
     IntakeResponse,
     WorkItemCreate,
+    WorkItemRankRequest,
     WorkItemResponse,
     WorkItemStatusUpdate,
     WorkItemUpdate,
@@ -545,6 +546,36 @@ async def list_work_item_code_agent_runs(
         }
         for r in runs.scalars().all()
     ]
+
+
+@router.post("/{work_item_id}/rank", response_model=WorkItemResponse)
+async def rank_work_item(
+    work_item_id: uuid.UUID,
+    data: WorkItemRankRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-M04: place the item between two neighbours via fractional rank."""
+
+    try:
+        return await commands.rank_work_item(
+            db,
+            WorkItemPrincipal.from_request(current_user),
+            work_item_id,
+            before_id=data.before_id,
+            after_id=data.after_id,
+            expected_revision=data.expected_revision,
+            entrypoint="http",
+        )
+    except WorkItemStatusRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except WorkItemStatusConflict as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="事项已被其他人更新，请刷新后重试",
+        ) from exc
+    except WorkItemStatusNotFound as exc:
+        raise HTTPException(status_code=404, detail="排序参照事项不存在") from exc
 
 
 @router.patch("/{work_item_id}/status", response_model=WorkItemResponse)

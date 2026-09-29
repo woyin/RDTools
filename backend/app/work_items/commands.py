@@ -9,9 +9,11 @@ flush their writes; the caller owns the transaction boundary.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit_logs.service import AuditService
@@ -28,13 +30,53 @@ from app.work_items.access import (
 from app.work_items.hierarchy import validate_type_hierarchy
 from app.work_items.keys import allocate_work_item_number, record_key_alias
 from app.work_items.labels import apply_labels
+from app.work_items.ranking import backfill_rank_at, increment, midpoint
 from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 from app.work_items.status import (
     DONE_CLASS_STATUSES,
     WorkItemStatusConflict,
+    WorkItemStatusNotFound,
     WorkItemStatusRejected,
     change_work_item_status,
 )
+
+
+async def assign_backlog_tail_rank(
+    db: AsyncSession, work_item: WorkItem, project_id: uuid.UUID | None
+) -> None:
+    """JR-M04: place a newly created project item at the backlog tail."""
+
+    await assign_backlog_tail_ranks(db, [work_item], project_id)
+
+
+async def assign_backlog_tail_ranks(
+    db: AsyncSession,
+    work_items: Sequence[WorkItem],
+    project_id: uuid.UUID | None,
+) -> None:
+    """JR-M04: append a batch of project items at the backlog tail.
+
+    The current max rank is read once and successors are computed in
+    memory: inside a bulk import the pending items are not flushed yet,
+    so a per-item ``max(rank)`` query would hand every row the same tail
+    rank. Concurrent creators are serialized by the project-row lock
+    taken by the number allocation (UPDATE ... RETURNING) that precedes
+    this call on every project-scoped creation path, so the max-rank
+    read cannot race; the (project_id, rank) unique constraint backstops
+    it anyway.
+    """
+
+    if project_id is None or not work_items:
+        return
+    max_rank = (
+        await db.execute(
+            select(func.max(WorkItem.rank)).where(WorkItem.project_id == project_id)
+        )
+    ).scalar_one()
+    rank = max_rank or ""
+    for work_item in work_items:
+        rank = increment(rank)
+        work_item.rank = rank
 
 
 async def create_work_item(
@@ -85,6 +127,8 @@ async def create_work_item(
         # ... RETURNING serializes concurrent creators; a rollback of this
         # transaction also rolls back the counter bump, leaving no gap).
         work_item.number = await allocate_work_item_number(db, data.project_id)
+        # JR-M04: new items land at the backlog tail.
+        await assign_backlog_tail_rank(db, work_item, data.project_id)
     db.add(work_item)
     await db.flush()
     await db.refresh(work_item)
@@ -131,6 +175,191 @@ async def _rekey_for_project_move(
         work_item.number = None
     if target_project_id is not None:
         work_item.number = await allocate_work_item_number(db, target_project_id)
+
+
+async def _neighbor_rank(
+    db: AsyncSession, project_id: uuid.UUID, anchor_rank: str, *, after: bool
+) -> str | None:
+    """JR-M04: the rank adjacent to ``anchor_rank`` on the given side."""
+
+    comparison = WorkItem.rank > anchor_rank if after else WorkItem.rank < anchor_rank
+    result = await db.execute(
+        select(WorkItem.rank)
+        .where(WorkItem.project_id == project_id, comparison)
+        .order_by(WorkItem.rank.desc() if after is False else WorkItem.rank.asc())
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
+async def _rebalance_project_ranks(db: AsyncSession, project_id: uuid.UUID) -> None:
+    """JR-M04: rewrite the project's ranks as fixed-width sequence ranks.
+
+    Triggered when a midpoint would breach the length budget (or when no
+    gap is left); keeps every rank short without touching ordering
+    (rank, created_at, id is the stable fallback order).
+    """
+
+    result = await db.execute(
+        select(WorkItem.id)
+        .where(WorkItem.project_id == project_id)
+        .order_by(
+            WorkItem.rank.asc().nulls_last(),
+            WorkItem.created_at.asc(),
+            WorkItem.id.asc(),
+        )
+    )
+    for index, (work_item_id,) in enumerate(result.all()):
+        # Two passes: a temporary out-of-alphabet prefix guarantees every
+        # intermediate rank is unique (uq_work_item_project_rank) even when
+        # the rebalance shifts items onto ranks that are still occupied.
+        await db.execute(
+            update(WorkItem)
+            .where(WorkItem.id == work_item_id)
+            .values(rank=f"~{backfill_rank_at(index)}")
+        )
+    await db.flush()
+    result = await db.execute(
+        select(WorkItem.id, WorkItem.rank)
+        .where(WorkItem.project_id == project_id)
+        .order_by(WorkItem.rank.asc())
+    )
+    for work_item_id, rank in result.all():
+        await db.execute(
+            update(WorkItem)
+            .where(WorkItem.id == work_item_id)
+            .values(rank=rank[1:])
+        )
+    await db.flush()
+
+
+async def rank_work_item(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item_id: uuid.UUID,
+    *,
+    before_id: uuid.UUID | None = None,
+    after_id: uuid.UUID | None = None,
+    expected_revision: int | None = None,
+    entrypoint: str = "http",
+) -> WorkItem:
+    """JR-M04: place an item between two neighbours via fractional rank.
+
+    Exactly one of ``before_id`` / ``after_id`` anchors the position. The
+    write is a single compare-and-set on (id, expected_revision) so stale
+    placements fail instead of clobbering concurrent changes; whenever the
+    base62 midpoint would exceed the length budget, the project is
+    rebalanced first and the placement recomputed once.
+    """
+
+    if (before_id is None) == (after_id is None):
+        raise WorkItemStatusRejected(
+            "before_id 与 after_id 必须二选一"
+        )
+    work_item = await get_visible_work_item(
+        db, principal, work_item_id, PermissionAction.edit
+    )
+    if work_item.project_id is None:
+        raise WorkItemStatusRejected("事项不属于项目，无法参与项目排序")
+    project_id = work_item.project_id
+
+    anchor_id = before_id or after_id
+    assert anchor_id is not None
+    anchor = await db.get(WorkItem, anchor_id)
+    if anchor is None:
+        raise WorkItemStatusNotFound(anchor_id)
+    if anchor.project_id != project_id:
+        raise WorkItemStatusRejected("排序参照事项与事项不属于同一项目")
+
+    before_revision = work_item.revision
+    new_rank = await _compute_rank(
+        db,
+        project_id,
+        anchor_id=anchor_id,
+        use_before=before_id is not None,
+    )
+
+    guard_revision = (
+        expected_revision if expected_revision is not None else work_item.revision
+    )
+    try:
+        result = await db.execute(
+            update(WorkItem)
+            .where(WorkItem.id == work_item.id, WorkItem.revision == guard_revision)
+            .values(rank=new_rank, revision=WorkItem.revision + 1)
+            .returning(WorkItem.id)
+        )
+    except IntegrityError as exc:
+        # uq_work_item_project_rank: a concurrent placement took this gap
+        # first — surface it as the same 409 the CAS produces.
+        await db.rollback()
+        raise WorkItemStatusConflict(work_item.id) from exc
+    if result.scalar_one_or_none() is None:
+        raise WorkItemStatusConflict(work_item_id)
+    await db.refresh(work_item)
+
+    await AuditService.log_work_item_mutation(
+        db,
+        user_id=principal.user.id,
+        action="work_item.rank",
+        entity_id=str(work_item.id),
+        entrypoint=entrypoint,
+        from_status=work_item.status,
+        to_status=work_item.status,
+        before_revision=before_revision,
+        after_revision=work_item.revision,
+        changed_fields=["rank"],
+        extra={
+            "before_id": str(before_id) if before_id else None,
+            "after_id": str(after_id) if after_id else None,
+        },
+        actor_type=principal.user.actor_type,
+    )
+    return work_item
+
+
+async def _compute_rank(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    *,
+    anchor_id: uuid.UUID,
+    use_before: bool,
+) -> str:
+    """Midpoint against the anchor's live neighbours; rebalance + retry once.
+
+    The anchor rank is re-read from the database on every attempt: the
+    rebalance fallback rewrites the whole project, so ranks captured
+    before it are stale.
+    """
+
+    for attempt in (1, 2):
+        anchor_rank = (
+            await db.execute(select(WorkItem.rank).where(WorkItem.id == anchor_id))
+        ).scalar_one()
+        if anchor_rank is None:
+            # Unranked anchor (created by an out-of-scope path): normalise
+            # the project first so the anchor has a place in the order.
+            if attempt == 2:
+                raise WorkItemStatusRejected("排序参照事项无法参与排序")
+            await _rebalance_project_ranks(db, project_id)
+            continue
+        if use_before:
+            prev_rank = await _neighbor_rank(db, project_id, anchor_rank, after=False)
+            after_bound: str | None = anchor_rank
+        else:
+            prev_rank = anchor_rank
+            after_bound = await _neighbor_rank(
+                db, project_id, anchor_rank, after=True
+            )
+        try:
+            return midpoint(prev_rank, after_bound)
+        except ValueError:
+            # Budget exhausted or degenerate pair: normalise the whole
+            # project and recompute against the fresh (short) ranks.
+            if attempt == 2:
+                raise
+            await _rebalance_project_ranks(db, project_id)
+    raise AssertionError("unreachable")
 
 
 async def update_work_item(

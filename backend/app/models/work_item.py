@@ -7,7 +7,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Date, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Date, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -85,6 +85,13 @@ class WorkItem(BaseModelMixin, Base):
     # ``{project.key}-{number}``. Items without a project keep key = None.
     __table_args__ = (
         UniqueConstraint("project_id", "number", name="uq_work_item_project_number"),
+        # JR-M04: fractional-index backlog ranks; COLLATE "C" on PostgreSQL
+        # keeps index order bytewise so SQLite and PostgreSQL sort identically.
+        # The unique constraint turns concurrent placements onto the same gap
+        # into a clean conflict instead of silently duplicated ranks (NULL
+        # ranks stay allowed — items without a project).
+        Index("ix_work_items_project_rank", "project_id", "rank"),
+        UniqueConstraint("project_id", "rank", name="uq_work_item_project_rank"),
     )
 
     portfolio_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -98,6 +105,11 @@ class WorkItem(BaseModelMixin, Base):
     )
     # JR-M01: allocated atomically from projects.next_work_item_number.
     number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # JR-M04: fractional-index backlog rank (ASCII base62, ''-free; None =
+    # unranked / no project). See app/work_items/ranking.py.
+    rank: Mapped[str | None] = mapped_column(
+        String(64).with_variant(String(64, collation="C"), "postgresql"), nullable=True
+    )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("work_items.id"), nullable=True, index=True
     )

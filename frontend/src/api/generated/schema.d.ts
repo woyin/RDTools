@@ -6161,6 +6161,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/{work_item_id}/rank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rank Work Item
+         * @description JR-M04: place the item between two neighbours via fractional rank.
+         */
+        post: operations["rank_work_item_api_v1_work_items__work_item_id__rank_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/{work_item_id}/specs": {
         parameters: {
             query?: never;
@@ -13698,6 +13718,18 @@ export interface components {
          */
         WorkItemPriority: "critical" | "high" | "medium" | "low";
         /**
+         * WorkItemRankRequest
+         * @description JR-M04: fractional-index backlog placement (exactly one anchor).
+         */
+        WorkItemRankRequest: {
+            /** After Id */
+            after_id?: string | null;
+            /** Before Id */
+            before_id?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
+        };
+        /**
          * WorkItemResolution
          * @description JR-M03: how an item was resolved once it reached a done-class status.
          * @enum {string}
@@ -13749,6 +13781,8 @@ export interface components {
             priority: components["schemas"]["WorkItemPriority"];
             /** Project Id */
             project_id?: string | null;
+            /** Rank */
+            rank?: string | null;
             /** Remaining Estimate */
             remaining_estimate?: number | null;
             /** Reporter Id */
@@ -28713,6 +28747,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rank_work_item_api_v1_work_items__work_item_id__rank_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkItemRankRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemResponse"];
                 };
             };
             /** @description Validation Error */

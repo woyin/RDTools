@@ -108,6 +108,14 @@ class WorkItemStatusUpdate(BaseModel):
     expected_revision: int | None = Field(default=None, ge=1)
 
 
+class WorkItemRankRequest(BaseModel):
+    """JR-M04: fractional-index backlog placement (exactly one anchor)."""
+
+    before_id: uuid.UUID | None = None
+    after_id: uuid.UUID | None = None
+    expected_revision: int | None = Field(default=None, ge=1)
+
+
 class WorkItemResponse(BaseModel):
     id: uuid.UUID
     title: str
@@ -125,6 +133,8 @@ class WorkItemResponse(BaseModel):
     key: str | None = None
     canonical_key: str | None = None
     number: int | None = None
+    # JR-M04: fractional-index backlog rank (None = no project / unranked).
+    rank: str | None = None
     acceptance_criteria: str | None = None
     execution_constraints: str | None = None
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
