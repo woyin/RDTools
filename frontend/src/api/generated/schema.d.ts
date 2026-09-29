@@ -4409,6 +4409,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/rql/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rql Suggest
+         * @description JR-U05: RQL 补全 —— 字段名与字段候选值。
+         */
+        get: operations["rql_suggest_api_v1_search_rql_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search/suggest-filters": {
         parameters: {
             query?: never;
@@ -4423,6 +4443,28 @@ export interface paths {
          * @description AI-powered filter suggestions based on query context.
          */
         post: operations["suggest_filters_api_v1_search_suggest_filters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/work-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rql Search Work Items
+         * @description JR-U05: RQL 查询工作事项（强制附加可见项目范围）。
+         *
+         *     语法错误返回 400，detail 为 ``{message, position}``。
+         */
+        post: operations["rql_search_work_items_api_v1_search_work_items_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10968,6 +11010,43 @@ export interface components {
         RolePermissionUpdate: {
             /** Allowed */
             allowed: boolean;
+        };
+        /**
+         * RqlSearchRequest
+         * @description JR-U05: RQL 查询请求。
+         */
+        RqlSearchRequest: {
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 25
+             */
+            page_size: number;
+            /** Rql */
+            rql: string;
+        };
+        /**
+         * RqlSearchResponse
+         * @description JR-U05: RQL 查询结果（条目结构与工作事项列表一致）。
+         */
+        RqlSearchResponse: {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["WorkItemResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Rql */
+            rql: string;
+            /** Total */
+            total: number;
         };
         /** SDLCDraftAdoptResponse */
         SDLCDraftAdoptResponse: {
@@ -23867,6 +23946,40 @@ export interface operations {
             };
         };
     };
+    rql_suggest_api_v1_search_rql_suggest_get: {
+        parameters: {
+            query?: {
+                /** @description 字段名前缀 */
+                q?: string;
+                /** @description 给定字段时返回其候选值 */
+                field?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     suggest_filters_api_v1_search_suggest_filters_post: {
         parameters: {
             query?: never;
@@ -23887,6 +24000,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rql_search_work_items_api_v1_search_work_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RqlSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RqlSearchResponse"];
                 };
             };
             /** @description Validation Error */

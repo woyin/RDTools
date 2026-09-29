@@ -3,7 +3,8 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.schemas import NLQueryRequest, SuggestFiltersRequest, ExplainResultsRequest
@@ -13,8 +14,16 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
-from app.search.schemas import SearchResponse
+from app.search.rql import RqlError, compile_rql, parse
+from app.search.rql.fields import (
+    RQL_FIELDS,
+    RQL_FUNCTIONS,
+    SUGGEST_VALUES,
+)
+from app.search.schemas import RqlSearchRequest, RqlSearchResponse, SearchResponse
 from app.search.service import global_search, quick_search
+from app.work_items.queries import attach_sprint_info
+from app.work_items.schemas import WorkItemResponse
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -55,6 +64,55 @@ async def quick_search_endpoint(
         PermissionResource.analytics, PermissionAction.view,
     )
     return await quick_search(db, q, project_id, limit)
+
+
+@router.post("/work-items", response_model=RqlSearchResponse)
+async def rql_search_work_items(
+    data: RqlSearchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U05: RQL 查询工作事项（强制附加可见项目范围）。
+
+    语法错误返回 400，detail 为 ``{message, position}``。
+    """
+    try:
+        query = parse(data.rql)
+        stmt = compile_rql(query, current_user)
+    except RqlError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"message": exc.message, "position": exc.position},
+        ) from None
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    if total is None:
+        total = 0
+    offset = (data.page - 1) * data.page_size
+    rows = (
+        (await db.execute(stmt.offset(offset).limit(data.page_size))).scalars().all()
+    )
+    items = [WorkItemResponse.model_validate(row) for row in rows]
+    await attach_sprint_info(db, items)
+    return RqlSearchResponse(rql=data.rql, total=total, page=data.page, page_size=data.page_size, items=items)
+
+
+@router.get("/rql/suggest")
+async def rql_suggest(
+    q: str = Query("", max_length=100, description="字段名前缀"),
+    field: str | None = Query(None, max_length=100, description="给定字段时返回其候选值"),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U05: RQL 补全 —— 字段名与字段候选值。"""
+    if field is not None:
+        values = list(SUGGEST_VALUES.get(field, ()))
+        if field in ("assignee", "reporter", "sprint", "created", "updated", "due", "text"):
+            values.extend(RQL_FUNCTIONS)
+        prefix = q.strip().lower()
+        matched = [v for v in values if prefix in v.lower()] if prefix else values
+        return {"field": field, "suggestions": matched}
+    prefix = q.strip().lower()
+    matched = [f for f in RQL_FIELDS if f.lower().startswith(prefix)] if prefix else list(RQL_FIELDS)
+    return {"field": None, "suggestions": matched}
 
 
 @router.post("/nl-query")
