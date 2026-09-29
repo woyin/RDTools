@@ -133,6 +133,15 @@ class WorkItem(BaseModelMixin, Base):
     remaining_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
     completion_percentage: Mapped[float] = mapped_column(Float, default=0.0)
     source_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # JR-M08: merged Requirement provenance. requirement_kind is the
+    # normalized original requirement type (functional/non_functional legacy
+    # aliases folded to solution_*); non-NULL marks this item as a
+    # requirement-derived work item.
+    requirement_kind: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
+    business_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    value_outcome: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    value_metric: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    stakeholder: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # --- R05: executable task brief (all nullable; legacy rows stay valid) ---
     # Execution constraints / guardrails for an agent-driven run.

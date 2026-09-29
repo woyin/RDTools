@@ -52,6 +52,7 @@ from app.models.integration import (
     IntegrationEventType,
     IntegrationType,
 )
+from app.models.legacy_id_map import LegacyIdMap
 from app.models.notification import (
     Notification,
     NotificationChannel,
@@ -173,6 +174,7 @@ from app.models.workflow import WorkflowEntityType, WorkflowTransition
 __all__ = [
     "Component",
     "Label",
+    "LegacyIdMap",
     "WorkItemLabel",
     "WorkItemResolution",
     "WorkItemComponent",
