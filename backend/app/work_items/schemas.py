@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.models.work_item import (
     IntakeSourceType,
+    WorkItemLinkType,
     WorkItemPriority,
     WorkItemResolution,
     WorkItemStatus,
@@ -325,3 +326,37 @@ class IntakeDraftAdoptRequest(BaseModel):
 
     expected_revision: int = Field(ge=1)
     operation_id: str | None = Field(default=None, max_length=100)
+
+
+# ---------------------------------------------------------------------------
+# JR-U01: work item links (blocks / duplicates / relates_to).
+# ---------------------------------------------------------------------------
+
+
+class WorkItemLinkCreate(BaseModel):
+    link_type: WorkItemLinkType
+    target_id: uuid.UUID
+
+
+class WorkItemLinkItemBrief(BaseModel):
+    """The endpoint item of a link, in permalink-friendly form."""
+
+    id: uuid.UUID
+    key: str | None = None
+    title: str
+    status: WorkItemStatus
+    type: WorkItemType
+
+    model_config = {"from_attributes": True}
+
+
+class WorkItemLinkResponse(BaseModel):
+    id: uuid.UUID
+    link_type: WorkItemLinkType
+    source_id: uuid.UUID
+    target_id: uuid.UUID
+    # "outgoing" when the requested item is the link source, "incoming" otherwise.
+    direction: str
+    source: WorkItemLinkItemBrief
+    target: WorkItemLinkItemBrief
+    created_at: datetime

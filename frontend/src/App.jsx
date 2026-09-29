@@ -7,6 +7,8 @@ const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Workspace = lazy(() => import('./pages/Workspace'));
 const WorkItems = lazy(() => import('./pages/WorkItems'));
+// JR-U01: full-page work item detail with permalinks.
+const WorkItemDetailPage = lazy(() => import('./features/work-item-detail/WorkItemDetailPage'));
 const Insights = lazy(() => import('./pages/Insights'));
 const Projects = lazy(() => import('./pages/Projects'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
@@ -106,6 +108,7 @@ export default function App() {
           <Route index element={<Workspace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="work-items" element={<WorkItems />} />
+          <Route path="browse/:key" element={<WorkItemDetailPage />} />
           <Route path="insights" element={<FeatureGate module="insights"><Insights /></FeatureGate>} />
           <Route path="projects" element={<Projects />} />
           <Route path="projects/:id" element={<ProjectDetail />} />

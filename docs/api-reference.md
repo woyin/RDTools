@@ -122,6 +122,9 @@ Common status codes:
 | PUT | `/work-items/bulk/status` | Yes | Bulk update status for multiple work items |
 | GET | `/work-items/{work_item_id}/children` | Yes | Get direct child work items |
 | GET | `/work-items/{work_item_id}/tree` | Yes | Get full subtree rooted at a work item (BFS) |
+| GET | `/work-items/{work_item_id}/links` | Yes | List links touching a work item in both directions, with endpoint briefs (JR-U01) |
+| POST | `/work-items/{work_item_id}/links` | Yes | Create a link (`link_type`, `target_id`); self-links 422, duplicates 409 (JR-U01) |
+| DELETE | `/work-items/{work_item_id}/links/{link_id}` | Yes | Remove a link that touches the work item (JR-U01) |
 
 ### Custom Fields
 

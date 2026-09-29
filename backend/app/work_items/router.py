@@ -13,7 +13,8 @@ from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.coding_agent_run import CodingAgentRun
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemLink, WorkItemLinkType
+from app.audit_logs.service import AuditService
 from app.work_items.access import (
     WorkItemPrincipal,
     ensure_work_item_access,
@@ -40,6 +41,9 @@ from app.work_items.schemas import (
     IntakePreviewResponse,
     IntakeResponse,
     WorkItemCreate,
+    WorkItemLinkCreate,
+    WorkItemLinkItemBrief,
+    WorkItemLinkResponse,
     WorkItemRankRequest,
     WorkItemResponse,
     WorkItemStatusUpdate,
@@ -914,3 +918,136 @@ async def _ensure_work_item_permission(
 ) -> None:
     """Back-compat wrapper; new callers should use access.use cases directly."""
     await ensure_work_item_access(db, WorkItemPrincipal.from_request(user), work_item, action)
+
+
+# ---------------------------------------------------------------------------
+# JR-U01: work item links (blocks / duplicates / relates_to).
+# ---------------------------------------------------------------------------
+
+
+async def _link_brief(db: AsyncSession, item_ids: list[uuid.UUID]) -> dict[uuid.UUID, WorkItem]:
+    result = await db.execute(select(WorkItem).where(WorkItem.id.in_(item_ids)))
+    return {item.id: item for item in result.scalars().all()}
+
+
+def _link_response(
+    link: WorkItemLink,
+    items: dict[uuid.UUID, WorkItem],
+    work_item_id: uuid.UUID,
+) -> WorkItemLinkResponse:
+    source = items[link.source_id]
+    target = items[link.target_id]
+    return WorkItemLinkResponse(
+        id=link.id,
+        link_type=WorkItemLinkType(link.link_type),
+        source_id=link.source_id,
+        target_id=link.target_id,
+        direction="outgoing" if link.source_id == work_item_id else "incoming",
+        source=WorkItemLinkItemBrief.model_validate(source),
+        target=WorkItemLinkItemBrief.model_validate(target),
+        created_at=link.created_at,
+    )
+
+
+@router.get("/{work_item_id}/links", response_model=list[WorkItemLinkResponse])
+async def list_work_item_links(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U01: every link touching this item, both directions."""
+    await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id
+    )
+    result = await db.execute(
+        select(WorkItemLink).where(
+            (WorkItemLink.source_id == work_item_id)
+            | (WorkItemLink.target_id == work_item_id)
+        ).order_by(WorkItemLink.created_at.asc())
+    )
+    links = list(result.scalars().all())
+    if not links:
+        return []
+    item_ids = {link.source_id for link in links} | {link.target_id for link in links}
+    items = await _link_brief(db, sorted(item_ids))
+    return [_link_response(link, items, work_item_id) for link in links]
+
+
+@router.post(
+    "/{work_item_id}/links",
+    response_model=WorkItemLinkResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_work_item_link(
+    work_item_id: uuid.UUID,
+    data: WorkItemLinkCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U01: link this item to another with a typed relation."""
+    principal = WorkItemPrincipal.from_request(current_user)
+    source = await get_visible_work_item(db, principal, work_item_id)
+    if data.target_id == work_item_id:
+        raise HTTPException(status_code=422, detail="事项不能与自身建立关联")
+    target = await get_visible_work_item(db, principal, data.target_id)
+    duplicate = await db.execute(
+        select(WorkItemLink).where(
+            WorkItemLink.source_id == work_item_id,
+            WorkItemLink.target_id == data.target_id,
+            WorkItemLink.link_type == data.link_type.value,
+        )
+    )
+    if duplicate.scalar_one_or_none() is not None:
+        raise HTTPException(status_code=409, detail="该关联已存在")
+    link = WorkItemLink(
+        source_id=work_item_id,
+        target_id=data.target_id,
+        link_type=data.link_type.value,
+    )
+    db.add(link)
+    await db.flush()
+    await db.refresh(link)
+    await AuditService.log_action(
+        db,
+        user_id=current_user.id,
+        action="work_item.link_add",
+        entity_type="work_item",
+        entity_id=str(work_item_id),
+        changes={
+            "link_type": data.link_type.value,
+            "target_id": str(data.target_id),
+        },
+        actor_type=current_user.actor_type,
+    )
+    return _link_response(link, {source.id: source, target.id: target}, work_item_id)
+
+
+@router.delete("/{work_item_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_work_item_link(
+    work_item_id: uuid.UUID,
+    link_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """JR-U01: remove a link touching this item (either direction)."""
+    await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id
+    )
+    link = await db.get(WorkItemLink, link_id)
+    if link is None or work_item_id not in (link.source_id, link.target_id):
+        raise HTTPException(status_code=404, detail="关联不存在")
+    await db.delete(link)
+    await AuditService.log_action(
+        db,
+        user_id=current_user.id,
+        action="work_item.link_remove",
+        entity_type="work_item",
+        entity_id=str(work_item_id),
+        changes={
+            "link_type": link.link_type,
+            "other_id": str(
+                link.target_id if link.source_id == work_item_id else link.source_id
+            ),
+        },
+        actor_type=current_user.actor_type,
+    )

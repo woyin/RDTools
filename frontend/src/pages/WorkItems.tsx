@@ -24,6 +24,7 @@ type WorkItem = {
   // JR-M03: planning fields.
   number?: number | null;
   key?: string | null;
+  canonical_key?: string | null;
   story_points?: number | null;
   resolution?: string | null;
   labels?: string[];
@@ -107,7 +108,7 @@ export default function WorkItems() {
   const [activeDraft, setActiveDraft] = useState<IntakeDraft | null>(null);
   const autoCollapsed = useRef(false);
   const [initialLoadSettled, setInitialLoadSettled] = useState(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // JR-M06: /issues redirects here with ?type=bug — honor the defect filter
   // from the URL on first load (unknown values fall back to 'all').
   const initialType = searchParams.get('type');
@@ -141,7 +142,16 @@ export default function WorkItems() {
         setIntakeOpen(false);
       }
       setItems(res.data || []);
-      setSelected((current) => current || res.data?.[0] || null);
+      // JR-U01: ?selected=KEY opens the matching item in the side panel.
+      const requestedKey = searchParams.get('selected');
+      const byKey = requestedKey
+        ? (res.data || []).find((i: WorkItem) => i.key === requestedKey || i.canonical_key === requestedKey)
+        : undefined;
+      if (byKey) {
+        setSelected(byKey);
+      } else {
+        setSelected((current) => current || res.data?.[0] || null);
+      }
     } catch {
       setItems([]);
       setSelected(null);
@@ -273,6 +283,18 @@ export default function WorkItems() {
     await loadPendingDrafts();
   };
 
+  // JR-U01: selecting an item keeps ?selected=KEY in the URL (shareable panel state).
+  const selectItem = (item: WorkItem | null | ((prev: WorkItem | null) => WorkItem | null)) => {
+    setSelected(item);
+    if (typeof item === 'function') return; // updater form carries no key for the URL
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (item?.key) next.set('selected', item.key);
+      else next.delete('selected');
+      return next;
+    }, { replace: true });
+  };
+
   const moveItem = async (item: WorkItem, status: string) => {
     setStatusError(false);
     try {
@@ -383,12 +405,12 @@ export default function WorkItems() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
         {view === 'board' ? (
-          <BoardView grouped={filteredGrouped} setSelected={setSelected} />
+          <BoardView grouped={filteredGrouped} setSelected={selectItem} />
         ) : (
-          <ListView items={filteredItems} setSelected={setSelected} />
+          <ListView items={filteredItems} setSelected={selectItem} />
         )}
 
-        <DetailPanel brief={brief} selected={selected} moveItem={moveItem} onClose={() => setSelected(null)} itemsCount={items.length} onChanged={reloadQuietly} />
+        <DetailPanel brief={brief} selected={selected} moveItem={moveItem} onClose={() => selectItem(null)} itemsCount={items.length} onChanged={reloadQuietly} />
       </div>
     </div>
   );

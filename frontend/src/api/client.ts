@@ -296,6 +296,15 @@ export const workItemsApi = {
   intake: (data: Data) => api.post('/work-items/intake', data),
   create: (data: Data) => api.post('/work-items', data),
   get: (id: Id) => api.get(`/work-items/${id}`),
+  getByKey: (key: string) => api.get(`/work-items/by-key/${encodeURIComponent(key)}`),
+  transitions: (id: Id) => api.get(`/work-items/${id}/transitions`),
+  children: (id: Id) => api.get(`/work-items/${id}/children`),
+  links: {
+    list: (id: Id) => api.get(`/work-items/${id}/links`),
+    create: (id: Id, data: Data) => api.post(`/work-items/${id}/links`, data),
+    remove: (id: Id, linkId: Id) => api.delete(`/work-items/${id}/links/${linkId}`),
+  },
+  rank: (id: Id, data: Data) => api.post(`/work-items/${id}/rank`, data),
   update: (id: Id, data: Data) => api.put(`/work-items/${id}`, data),
   updateStatus: (id: Id, status: string, expectedRevision: number) => api.patch(
     `/work-items/${id}/status`,
@@ -335,6 +344,10 @@ export const commentsApi = {
 
 export const activitiesApi = {
   list: (projectId: Id, limit = 20) => api.get('/activities', { params: { project_id: projectId, limit } }),
+  // JR-U01: entity-scoped history for the work item detail page.
+  listEntity: (projectId: Id, entityType: string, entityId: Id, limit = 50) => api.get('/activities', {
+    params: { project_id: projectId, entity_type: entityType, entity_id: entityId, limit },
+  }),
 };
 
 export const teamsApi = {

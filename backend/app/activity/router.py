@@ -39,6 +39,8 @@ async def list_activities(
     project_id: uuid.UUID,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    entity_type: str | None = Query(None, max_length=100),
+    entity_id: uuid.UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -54,5 +56,10 @@ async def list_activities(
     )
     if project_id:
         query = query.where(ActivityLog.project_id == project_id)
+    # JR-U01: entity-scoped history for the work item detail page.
+    if entity_type is not None:
+        query = query.where(ActivityLog.entity_type == entity_type)
+    if entity_id is not None:
+        query = query.where(ActivityLog.entity_id == entity_id)
     result = await db.execute(query)
     return [_to_response(a) for a in result.scalars().all()]

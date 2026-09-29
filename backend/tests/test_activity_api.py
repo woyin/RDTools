@@ -105,3 +105,37 @@ async def test_list_activities_validates_limit(app_client, seed_project):
             params={"project_id": str(seed_project.id), "limit": 0},
         )
         assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_list_activities_filters_by_entity(app_client, db_session, seed_user, seed_project):
+    """JR-U01: entity_type/entity_id filters scope history to one entity."""
+    shared_entity = uuid.uuid4()
+    await log_activity(
+        db_session, seed_user.id, "update", "work_item", shared_entity, "Item",
+        project_id=seed_project.id,
+    )
+    await log_activity(
+        db_session, seed_user.id, "create", "work_item", uuid.uuid4(), "Other item",
+        project_id=seed_project.id,
+    )
+    await log_activity(
+        db_session, seed_user.id, "comment", "work_item", shared_entity, "Item",
+        project_id=seed_project.id,
+    )
+    await db_session.commit()
+
+    transport = httpx.ASGITransport(app=app_client)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        resp = await client.get(
+            "/api/v1/activities/",
+            params={
+                "project_id": str(seed_project.id),
+                "entity_type": "work_item",
+                "entity_id": str(shared_entity),
+            },
+        )
+        assert resp.status_code == 200
+        items = resp.json()
+        assert sorted(a["action"] for a in items) == ["comment", "update"]
+        assert all(a["entity_id"] == str(shared_entity) for a in items)

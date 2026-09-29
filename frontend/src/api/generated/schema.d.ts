@@ -5985,6 +5985,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/{work_item_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Work Item Links
+         * @description JR-U01: every link touching this item, both directions.
+         */
+        get: operations["list_work_item_links_api_v1_work_items__work_item_id__links_get"];
+        put?: never;
+        /**
+         * Create Work Item Link
+         * @description JR-U01: link this item to another with a typed relation.
+         */
+        post: operations["create_work_item_link_api_v1_work_items__work_item_id__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/{work_item_id}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Work Item Link
+         * @description JR-U01: remove a link touching this item (either direction).
+         */
+        delete: operations["delete_work_item_link_api_v1_work_items__work_item_id__links__link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/{work_item_id}/rank": {
         parameters: {
             query?: never;
@@ -13174,6 +13218,65 @@ export interface components {
             /** Value Outcome */
             value_outcome?: string | null;
         };
+        /** WorkItemLinkCreate */
+        WorkItemLinkCreate: {
+            link_type: components["schemas"]["WorkItemLinkType"];
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
+        /**
+         * WorkItemLinkItemBrief
+         * @description The endpoint item of a link, in permalink-friendly form.
+         */
+        WorkItemLinkItemBrief: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Key */
+            key?: string | null;
+            status: components["schemas"]["WorkItemStatus"];
+            /** Title */
+            title: string;
+            type: components["schemas"]["WorkItemType"];
+        };
+        /** WorkItemLinkResponse */
+        WorkItemLinkResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Direction */
+            direction: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            link_type: components["schemas"]["WorkItemLinkType"];
+            source: components["schemas"]["WorkItemLinkItemBrief"];
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            target: components["schemas"]["WorkItemLinkItemBrief"];
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
+        /**
+         * WorkItemLinkType
+         * @enum {string}
+         */
+        WorkItemLinkType: "blocks" | "blocked_by" | "duplicates" | "relates_to";
         /**
          * WorkItemPriority
          * @enum {string}
@@ -13677,6 +13780,8 @@ export interface operations {
                 project_id: string;
                 limit?: number;
                 offset?: number;
+                entity_type?: string | null;
+                entity_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -27751,6 +27856,102 @@ export interface operations {
                         [key: string]: unknown;
                     }[];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_work_item_links_api_v1_work_items__work_item_id__links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemLinkResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_work_item_link_api_v1_work_items__work_item_id__links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkItemLinkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemLinkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_work_item_link_api_v1_work_items__work_item_id__links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
