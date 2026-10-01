@@ -19,9 +19,10 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission, get_project_role
 from app.models.component import Component, WorkItemComponent
-from app.models.work_item import WorkItem
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
+
+from app.work_items.access import WorkItemPrincipal, get_visible_work_item
 
 router = APIRouter(prefix="/components", tags=["components"])
 
@@ -193,12 +194,7 @@ async def list_work_item_components(
     current_user: User = Depends(get_current_user),
 ):
     """List components linked to a work item."""
-    wi = await db.get(WorkItem, work_item_id)
-    if not wi:
-        raise HTTPException(status_code=404, detail="工作项不存在")
-    await ensure_project_permission(
-        db, current_user, wi.project_id, PermissionResource.projects, PermissionAction.view
-    )
+    await get_visible_work_item(db, WorkItemPrincipal.from_request(current_user), work_item_id)
     result = await db.execute(
         select(WorkItemComponent).where(WorkItemComponent.work_item_id == work_item_id)
     )
@@ -226,6 +222,9 @@ async def add_work_item_component(
     current_user: User = Depends(get_current_user),
 ):
     """Link a component to a work item."""
+    item = await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id, PermissionAction.edit,
+    )
     # Check component exists and user has permission on its project
     comp_result = await db.execute(
         select(Component).where(Component.id == data.component_id)
@@ -233,9 +232,8 @@ async def add_work_item_component(
     component = comp_result.scalar_one_or_none()
     if not component:
         raise HTTPException(status_code=404, detail="组件不存在")
-    await ensure_project_permission(
-        db, current_user, component.project_id, PermissionResource.projects, PermissionAction.edit
-    )
+    if component.project_id != item.project_id:
+        raise HTTPException(status_code=422, detail="组件必须属于事项所在项目")
 
     # Check not already linked
     existing = await db.execute(
@@ -270,11 +268,8 @@ async def remove_work_item_component(
     current_user: User = Depends(get_current_user),
 ):
     """Unlink a component from a work item."""
-    wi = await db.get(WorkItem, work_item_id)
-    if not wi:
-        raise HTTPException(status_code=404, detail="工作项不存在")
-    await ensure_project_permission(
-        db, current_user, wi.project_id, PermissionResource.projects, PermissionAction.edit
+    await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id, PermissionAction.edit,
     )
     result = cast(CursorResult[Any], await db.execute(
         delete(WorkItemComponent).where(

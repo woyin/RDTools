@@ -21,10 +21,15 @@ test('permalink opens the detail page and edits flow end to end', async ({ page,
   const projects = await api('GET', '/api/v1/projects');
   const project = projects.find((p: { name: string }) => p.name === 'E2E Project');
 
+  const epic = await api('POST', '/api/v1/work-items', { title: 'U01 父级史诗', project_id: project.id, type: 'epic' });
+  const component = await api('POST', `/api/v1/components/projects/${project.id}`, { name: `U01 模块 ${Date.now()}` });
+  const version = await api('POST', `/api/v1/versions/projects/${project.id}`, { name: `U01-v${Date.now()}` });
+
   // Seed two items via API; the UI legs exercise the detail page on them.
   const source = await api('POST', '/api/v1/work-items', {
     title: 'U01 详情页事项',
     project_id: project.id,
+    parent_id: epic.id,
   });
   const target = await api('POST', '/api/v1/work-items', {
     title: 'U01 关联目标事项',
@@ -42,6 +47,14 @@ test('permalink opens the detail page and edits flow end to end', async ({ page,
   await expect(page.getByTestId('work-item-detail-page')).toBeVisible();
   await expect(page.getByTestId('detail-key')).toHaveText(source.key);
   await expect(page.getByTestId('detail-title-input')).toHaveValue('U01 详情页事项');
+
+  await expect(page.getByTestId('detail-parent-link')).toContainText(epic.key);
+  await page.getByTestId('detail-priority-select').selectOption('critical');
+  await expect.poll(async () => (await api('GET', `/api/v1/work-items/${source.id}`)).priority).toBe('critical');
+  await page.getByTestId('detail-component-select').selectOption(component.id);
+  await expect(page.getByRole('button', { name: `移除组件 ${component.name}` })).toBeVisible();
+  await page.getByTestId('detail-fix-version-select').selectOption(version.id);
+  await expect(page.getByRole('button', { name: `移除修复版本 ${version.name}` })).toBeVisible();
 
   // 2. Change status through the transitions dropdown.
   const statusSelect = page.getByTestId('detail-status-select');
@@ -75,6 +88,20 @@ test('permalink opens the detail page and edits flow end to end', async ({ page,
   await expect(page.getByTestId('work-item-detail-page')).toBeVisible();
   await expect(page.getByTestId('detail-subtasks')).toContainText('U01 内联子任务');
   await expect(page.getByTestId('detail-links')).toContainText(target.key);
+  await expect(page.getByTestId('detail-parent-link')).toContainText(epic.key);
+  await expect(page.getByTestId('detail-priority-select')).toHaveValue('critical');
+
+  // The pool renders the same component and failures retain the entered title.
+  await page.goto(`/work-items?selected=${source.key}`);
+  await expect(page.getByTestId('detail-key')).toHaveText(source.key);
+  await page.route(`**/api/v1/work-items/${source.id}`, async (route) => {
+    if (route.request().method() === 'PUT') await route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'title'], msg: '标题保存被拒绝' }] } });
+    else await route.continue();
+  });
+  await page.getByTestId('detail-title-input').fill('保留的失败输入');
+  await page.getByTestId('detail-title-input').blur();
+  await expect(page.getByTestId('detail-save-error')).toContainText('标题保存被拒绝');
+  await expect(page.getByTestId('detail-title-input')).toHaveValue('保留的失败输入');
 });
 
 test('an unknown key shows the not-found page', async ({ page, request }) => {

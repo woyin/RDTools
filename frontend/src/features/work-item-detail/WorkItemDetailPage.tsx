@@ -16,6 +16,8 @@ import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjec
 import TimeTrackingPanel from './TimeTrackingPanel';
 import RequirementAIPanel from './RequirementAIPanel';
 import DuplicateWarning from '../../components/DuplicateWarning';
+import PlanningAssociationsPanel from './PlanningAssociationsPanel';
+import { describeApiError } from '../../lib/apiError';
 
 type WorkItem = {
   id: string;
@@ -60,7 +62,7 @@ const typeLabels: Record<string, string> = {
 };
 
 const priorityLabels: Record<string, string> = {
-  urgent: '紧急', high: '高', medium: '中', low: '低',
+  critical: '紧急', high: '高', medium: '中', low: '低',
 };
 
 const resolutionLabels: Record<string, string> = {
@@ -71,13 +73,6 @@ const resolutionLabels: Record<string, string> = {
 const linkTypeLabels: Record<string, string> = {
   blocks: '阻塞', blocked_by: '被阻塞', duplicates: '重复', relates_to: '关联',
 };
-
-function describeApiError(error: unknown): string {
-  const responseDetail = (error as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail;
-  if (typeof responseDetail === 'string') return responseDetail;
-  return error instanceof Error ? error.message : '请求失败，请重试';
-}
 
 function NotFound({ code }: { code: 'not_found' | 'forbidden' }) {
   const forbidden = code === 'forbidden';
@@ -97,6 +92,11 @@ function NotFound({ code }: { code: 'not_found' | 'forbidden' }) {
 
 export default function WorkItemDetailPage() {
   const { key = '' } = useParams();
+  return <WorkItemDetail key={key} itemKey={key} />;
+}
+
+export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: string; itemId?: string; onChanged?: () => void }) {
+  const key = itemKey;
   const navigate = useNavigate();
 
   const [item, setItem] = useState<WorkItem | null>(null);
@@ -112,6 +112,7 @@ export default function WorkItemDetailPage() {
   const [gitLinks, setGitLinks] = useState<Array<{ id: string; link_type: string; external_id: string; title: string; url?: string | null; branch?: string | null; author?: string | null; integration_name: string; provider: string }>>([]);
   const [gitLinksError, setGitLinksError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [copied, setCopied] = useState(false);
   // JR-U08: manual watch/unwatch of this item.
   const [watching, setWatching] = useState(false);
@@ -143,10 +144,10 @@ export default function WorkItemDetailPage() {
       setErrorKind(null);
       setLinkActionError('');
       try {
-        const res = await workItemsApi.getByKey(key);
+        const res = itemId ? await workItemsApi.get(itemId) : await workItemsApi.getByKey(key);
         if (cancelled) return;
         const data = res.data as WorkItem;
-        if (!aliasRedirected.current && data.canonical_key && data.canonical_key.toLowerCase() !== key.toLowerCase()) {
+        if (!itemId && !aliasRedirected.current && data.canonical_key && data.canonical_key.toLowerCase() !== key.toLowerCase()) {
           aliasRedirected.current = true;
           navigate(`/browse/${data.canonical_key}`, { replace: true });
           return;
@@ -221,7 +222,7 @@ export default function WorkItemDetailPage() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, itemId]);
 
   useEffect(() => {
     if (!item?.key || !item.project_id) return;
@@ -252,15 +253,14 @@ export default function WorkItemDetailPage() {
         setWatching(true);
         setWatcherCount((count) => count + 1);
       }
-    } catch {
-      // 409-ish races are harmless; leave the state as-is.
-    }
+    } catch (err) { setSaveError(`关注保存失败：${describeApiError(err)}`); }
   }, [item, watching]);
 
   /** CAS save: PUT only changed fields with expected_revision; 409 keeps input. */
   const save = useCallback(async (changes: Record<string, unknown>) => {
     if (!item || saving) return;
     setSaving(true);
+    setSaveError('');
     try {
       const res = await workItemsApi.update(item.id, {
         ...changes,
@@ -268,14 +268,15 @@ export default function WorkItemDetailPage() {
       });
       setConflict(false);
       applyItem(res.data as WorkItem);
+      onChanged?.();
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 409) setConflict(true);
-      else throw err;
+      setSaveError(`保存失败：${describeApiError(err)}`);
     } finally {
       setSaving(false);
     }
-  }, [item, saving, applyItem]);
+  }, [item, saving, applyItem, onChanged]);
 
   const refreshKeepingInput = useCallback(async () => {
     if (!item) return;
@@ -309,14 +310,15 @@ export default function WorkItemDetailPage() {
   });
 
   const copyLink = useCallback(() => {
-    navigator.clipboard?.writeText(window.location.href).then(() => {
+    navigator.clipboard?.writeText(item?.key ? `${window.location.origin}/browse/${item.key}` : window.location.href).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }).catch(() => undefined);
-  }, []);
+  }, [item?.key]);
 
   const addChild = useCallback(async () => {
     if (!item || !newSubtaskTitle.trim() || !item.project_id) return;
+    try {
     const res = await workItemsApi.create({
       title: newSubtaskTitle.trim(),
       project_id: item.project_id,
@@ -325,6 +327,7 @@ export default function WorkItemDetailPage() {
     });
     setChildren((prev) => [...prev, res.data as WorkItem]);
     setNewSubtaskTitle('');
+    } catch (err) { setSaveError(`创建子任务失败：${describeApiError(err)}`); }
   }, [item, newSubtaskTitle]);
 
   const addLink = useCallback(async () => {
@@ -356,9 +359,11 @@ export default function WorkItemDetailPage() {
 
   const addComment = useCallback(async () => {
     if (!item || !newComment.trim()) return;
+    try {
     const res = await commentsApi.create('work_item', item.id, { content: newComment.trim() });
     setComments((prev) => [...prev, res.data as typeof comments[number]]);
     setNewComment('');
+    } catch (err) { setSaveError(`评论保存失败：${describeApiError(err)}`); }
   }, [item, newComment]);
 
   const commitLabels = useCallback(() => {
@@ -375,7 +380,7 @@ export default function WorkItemDetailPage() {
   const otherLinks = links.filter((l) => l.direction === 'incoming' || l.direction === 'outgoing');
 
   return (
-    <div className="p-6 max-w-6xl mx-auto" data-testid="work-item-detail-page">
+    <div className="p-6 max-w-6xl mx-auto text-gray-900 dark:text-gray-100" data-testid="work-item-detail-page">
       {conflict && (
         <div className="mb-4 rounded border border-amber-300 bg-amber-50 dark:bg-amber-900/30 px-4 py-2 text-sm text-amber-800 dark:text-amber-200 flex items-center justify-between" data-testid="conflict-banner">
           <span>事项已被其他人更新，你的修改尚未保存且未丢失。</span>
@@ -383,6 +388,7 @@ export default function WorkItemDetailPage() {
         </div>
       )}
 
+      {saveError && <p role="alert" data-testid="detail-save-error" className="mb-3 text-red-600 dark:text-red-300">{saveError}</p>}
       {/* Header */}
       <div className="mb-4">
         <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 mb-1">
@@ -739,15 +745,8 @@ export default function WorkItemDetailPage() {
                   </select>
                 </dd>
               </div>
-              {item.parent_id && (
-                <div>
-                  <dt className="text-xs text-gray-500">父级</dt>
-                  <dd className="text-gray-800 dark:text-gray-100">
-                    {children.length === 0 && <span className="text-gray-400">{item.parent_id.slice(0, 8)}</span>}
-                  </dd>
-                </div>
-              )}
             </dl>
+            <PlanningAssociationsPanel item={item} onSave={save} />
           </div>
         </aside>
       </div>

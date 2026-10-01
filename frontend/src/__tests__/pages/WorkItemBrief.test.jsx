@@ -14,6 +14,10 @@ const { workItemsApi, reposApi, intakeDraftsApi, filtersApi, searchApi, teamsApi
     intake: vi.fn(),
     previewIntake: vi.fn(),
     updateStatus: vi.fn(),
+    get: vi.fn(),
+    transitions: vi.fn(),
+    children: vi.fn(),
+    links: { list: vi.fn() },
     update: vi.fn(),
   },
   reposApi: { list: vi.fn() },
@@ -30,7 +34,8 @@ const { workItemsApi, reposApi, intakeDraftsApi, filtersApi, searchApi, teamsApi
   },
 }));
 
-vi.mock('../../api/client', () => ({
+vi.mock('../../api/client', async (original) => ({
+  ...await original(),
   workItemsApi,
   reposApi,
   intakeDraftsApi,
@@ -67,6 +72,10 @@ function renderPage(initialEntries) {
 
 function seeded() {
   workItemsApi.list.mockResolvedValue({ data: ITEMS });
+  workItemsApi.get.mockResolvedValue({ data: ITEMS[0] });
+  workItemsApi.transitions.mockResolvedValue({ data: { transitions: [] } });
+  workItemsApi.children.mockResolvedValue({ data: [] });
+  workItemsApi.links.list.mockResolvedValue({ data: [] });
   reposApi.list.mockResolvedValue({
     data: [{ id: 'repo-9', name: '主仓库' }],
   });
@@ -88,7 +97,7 @@ function seeded() {
 }
 
 async function openDetailAndEdit(user) {
-  await user.click((await screen.findAllByText('真实事项'))[0]);
+  await user.click(await screen.findByTestId('detail-title-input'));
   await screen.findByTestId('work-item-brief');
   await user.type(screen.getByTestId('brief-constraints'), '只改登录模块');
   await user.click(screen.getByTestId('brief-add-entry'));
@@ -109,7 +118,7 @@ describe('WorkItems task-brief editor (R06)', () => {
   it('lists missing pre-execution requirements without blocking a save', async () => {
     const user = userEvent.setup();
     renderPage(['/work-items']);
-    await user.click((await screen.findAllByText('真实事项'))[0]);
+    await user.click(await screen.findByTestId('detail-title-input'));
 
     expect(await screen.findByTestId('brief-missing')).toHaveTextContent(/目标仓库/);
 
@@ -132,7 +141,7 @@ describe('WorkItems task-brief editor (R06)', () => {
     workItemsApi.update.mockRejectedValue(new Error('backend down'));
     const user = userEvent.setup();
     renderPage(['/work-items']);
-    await user.click((await screen.findAllByText('真实事项'))[0]);
+    await user.click(await screen.findByTestId('detail-title-input'));
 
     await openDetailAndEdit(user);
     await user.click(screen.getByTestId('brief-save'));
@@ -144,7 +153,7 @@ describe('WorkItems task-brief editor (R06)', () => {
   it('shows required unanswered questions and saves their answers with the brief', async () => {
     const user = userEvent.setup();
     renderPage(['/work-items']);
-    await user.click((await screen.findAllByText('真实事项'))[0]);
+    await user.click(await screen.findByTestId('detail-title-input'));
 
     expect(await screen.findByTestId('brief-clarification-blockers')).toHaveTextContent('Who is the user?');
     await user.type(screen.getByLabelText('回答：Who is the user?'), 'Project owner');
@@ -163,7 +172,7 @@ describe('WorkItems task-brief editor (R06)', () => {
     workItemsApi.update.mockRejectedValue({ response: { status: 409 } });
     const user = userEvent.setup();
     renderPage(['/work-items']);
-    await user.click((await screen.findAllByText('真实事项'))[0]);
+    await user.click(await screen.findByTestId('detail-title-input'));
 
     await openDetailAndEdit(user);
     await user.click(screen.getByTestId('brief-save'));
@@ -188,6 +197,10 @@ describe('WorkItems persisted intake drafts (D10)', () => {
     vi.clearAllMocks();
     localStorage.setItem('selectedProjectId', 'p-1');
     workItemsApi.list.mockResolvedValue({ data: ITEMS });
+  workItemsApi.get.mockResolvedValue({ data: ITEMS[0] });
+  workItemsApi.transitions.mockResolvedValue({ data: { transitions: [] } });
+  workItemsApi.children.mockResolvedValue({ data: [] });
+  workItemsApi.links.list.mockResolvedValue({ data: [] });
     reposApi.list.mockResolvedValue({ data: [] });
     workItemsApi.update.mockResolvedValue({ data: ITEMS[0] });
     workItemsApi.intake.mockResolvedValue({
@@ -240,8 +253,8 @@ describe('WorkItems persisted intake drafts (D10)', () => {
       expected_revision: 2,
     })));
     expect(mockedIntake.adopt.mock.calls[0][1]).not.toHaveProperty('title');
-    // The created item (backend receipt) enters the pool.
-    expect(await screen.findAllByText('深色模式切换').then((els) => els.length)).toBeGreaterThan(0);
+    // The shared detail reloads the created receipt through the item API.
+    await waitFor(() => expect(workItemsApi.get).toHaveBeenCalledWith('created-1'));
   });
 
   it('loads the newest persisted revision when resuming a draft', async () => {

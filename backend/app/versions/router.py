@@ -25,6 +25,8 @@ from app.versions.schemas import (
     WorkItemVersionResponse,
 )
 
+from app.work_items.access import WorkItemPrincipal, get_visible_work_item
+
 router = APIRouter(prefix="/versions", tags=["versions"])
 
 
@@ -260,6 +262,7 @@ async def list_work_item_versions(
     current_user: User = Depends(get_current_user),
 ):
     """List versions linked to a work item (both affects and fix)."""
+    await get_visible_work_item(db, WorkItemPrincipal.from_request(current_user), work_item_id)
     result = await db.execute(
         select(WorkItemVersion).where(WorkItemVersion.work_item_id == work_item_id)
     )
@@ -289,6 +292,9 @@ async def add_work_item_version(
     current_user: User = Depends(get_current_user),
 ):
     """Link a version to a work item (as affects or fix version)."""
+    item = await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id, PermissionAction.edit,
+    )
     if data.version_type not in ("affects", "fix"):
         raise HTTPException(status_code=400, detail="version_type 必须是 'affects' 或 'fix'")
 
@@ -299,6 +305,9 @@ async def add_work_item_version(
     version = ver_result.scalar_one_or_none()
     if not version:
         raise HTTPException(status_code=404, detail="版本不存在")
+
+    if version.project_id != item.project_id:
+        raise HTTPException(status_code=422, detail="版本必须属于事项所在项目")
 
     # Check not already linked with same type
     existing = await db.execute(
@@ -340,6 +349,9 @@ async def remove_work_item_version(
     current_user: User = Depends(get_current_user),
 ):
     """Unlink a version from a work item."""
+    await get_visible_work_item(
+        db, WorkItemPrincipal.from_request(current_user), work_item_id, PermissionAction.edit,
+    )
     result = cast(CursorResult[Any], await db.execute(
         delete(WorkItemVersion).where(
             WorkItemVersion.id == link_id,

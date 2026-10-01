@@ -7,7 +7,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
-const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi } = vi.hoisted(() => ({
+const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi, componentsApi, versionsApi } = vi.hoisted(() => ({
   workItemsApi: {
     getByKey: vi.fn(),
     get: vi.fn(),
@@ -31,9 +31,11 @@ const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitI
   authApi: { me: vi.fn() },
   projectsApi: { aiFeatures: vi.fn() },
   testCasesApi: { generateDraft: vi.fn() },
+  componentsApi: { list: vi.fn(), listWorkItemComponents: vi.fn(), addWorkItemComponent: vi.fn(), removeWorkItemComponent: vi.fn() },
+  versionsApi: { list: vi.fn(), listWorkItemVersions: vi.fn(), addWorkItemVersion: vi.fn(), removeWorkItemVersion: vi.fn() },
 }));
 
-vi.mock('../../../api/client', () => ({ workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi }));
+vi.mock('../../../api/client', () => ({ workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi, componentsApi, versionsApi }));
 import WorkItemDetailPage from '../../../features/work-item-detail/WorkItemDetailPage';
 
 const ITEM = {
@@ -74,6 +76,10 @@ function renderPage(key = 'PROJ-7') {
 }
 
 function seedHappyPath(overrides: Record<string, unknown> = {}) {
+  componentsApi.list.mockResolvedValue({ data: [{ id: 'component-1', name: '登录模块' }] });
+  componentsApi.listWorkItemComponents.mockResolvedValue({ data: [] });
+  versionsApi.list.mockResolvedValue({ data: [{ id: 'version-1', name: 'v1.0' }] });
+  versionsApi.listWorkItemVersions.mockResolvedValue({ data: [] });
   workItemsApi.getByKey.mockResolvedValue({ data: { ...ITEM, ...overrides } });
   workItemsApi.transitions.mockResolvedValue({
     data: { work_item_id: ITEM.id, current_status: 'in_progress', current_category: 'active', transitions: [{ to_status: 'needs_validation', to_category: 'review', source: 'workflow' }] },
@@ -98,6 +104,40 @@ describe('WorkItemDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     seedHappyPath();
+  });
+
+  it('sends critical for the urgent priority and shows structured save failures', async () => {
+    workItemsApi.update.mockRejectedValue({ response: { status: 422, data: { detail: [{ loc: ['body', 'priority'], msg: 'Invalid priority' }] } } });
+    renderPage();
+    await screen.findByTestId('detail-priority-select');
+    await userEvent.selectOptions(screen.getByTestId('detail-priority-select'), 'critical');
+    await waitFor(() => expect(workItemsApi.update).toHaveBeenCalledWith('wi-1', { priority: 'critical', expected_revision: 5 }));
+    expect(await screen.findByTestId('detail-save-error')).toHaveTextContent('Invalid priority');
+  });
+
+  it('shows the parent key even with children and allows editing the parent', async () => {
+    seedHappyPath({ parent_id: 'epic-1' });
+    workItemsApi.get.mockResolvedValue({ data: { id: 'epic-1', key: 'PROJ-1', title: '登录史诗', type: 'epic', project_id: 'p-1' } });
+    workItemsApi.children.mockResolvedValue({ data: [{ ...ITEM, id: 'child-1', key: 'PROJ-8' }] });
+    renderPage();
+    expect(await screen.findByTestId('detail-parent-link')).toHaveTextContent('PROJ-1 登录史诗');
+    expect(screen.getByTestId('detail-parent-input')).toBeInTheDocument();
+  });
+
+  it('adds and removes real component and fix-version associations', async () => {
+    componentsApi.addWorkItemComponent.mockResolvedValue({ data: { component_id: 'component-1', component_name: '登录模块' } });
+    versionsApi.addWorkItemVersion.mockResolvedValue({ data: { id: 'link-1', version_id: 'version-1', version_name: 'v1.0', version_type: 'fix' } });
+    renderPage();
+    await screen.findByTestId('detail-component-select');
+    await waitFor(() => expect(screen.getByRole('option', { name: '登录模块' })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByTestId('detail-component-select'), 'component-1');
+    expect(await screen.findByRole('button', { name: '移除组件 登录模块' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '移除组件 登录模块' }));
+    expect(componentsApi.removeWorkItemComponent).toHaveBeenCalledWith('wi-1', 'component-1');
+    await userEvent.selectOptions(screen.getByTestId('detail-fix-version-select'), 'version-1');
+    expect(versionsApi.addWorkItemVersion).toHaveBeenCalledWith('wi-1', { version_id: 'version-1', version_type: 'fix' });
+    await userEvent.click(await screen.findByRole('button', { name: '移除修复版本 v1.0' }));
+    expect(versionsApi.removeWorkItemVersion).toHaveBeenCalledWith('wi-1', 'link-1');
   });
 
   it('loads by key and renders header, fields and history', async () => {

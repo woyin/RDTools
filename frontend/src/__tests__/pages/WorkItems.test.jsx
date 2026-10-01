@@ -10,6 +10,11 @@ const { workItemsApi, searchApi, filtersApi } = vi.hoisted(() => ({
     list: vi.fn(),
     previewIntake: vi.fn(),
     updateStatus: vi.fn(),
+    update: vi.fn(),
+    get: vi.fn(),
+    transitions: vi.fn(),
+    children: vi.fn(),
+    links: { list: vi.fn() },
   },
   searchApi: {
     rqlSearch: vi.fn(),
@@ -24,7 +29,7 @@ const { workItemsApi, searchApi, filtersApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../api/client', () => ({ workItemsApi, searchApi, filtersApi }));
+vi.mock('../../api/client', async (original) => ({ ...await original(), workItemsApi, searchApi, filtersApi }));
 
 import WorkItems from '../../pages/WorkItems';
 
@@ -79,17 +84,21 @@ describe('WorkItems', () => {
         revision: 3,
       }],
     });
-    workItemsApi.updateStatus.mockRejectedValue(new Error('network unavailable'));
+    workItemsApi.get.mockResolvedValue({ data: { id: 'work-item-1', title: '真实事项', type: 'task', status: 'needs_triage', priority: 'medium', revision: 3 } });
+    workItemsApi.transitions.mockResolvedValue({ data: { transitions: [{ to_status: 'needs_review' }] } });
+    workItemsApi.children.mockResolvedValue({ data: [] });
+    workItemsApi.links.list.mockResolvedValue({ data: [] });
+    workItemsApi.update.mockRejectedValue(new Error('network unavailable'));
     const user = userEvent.setup();
 
     render(React.createElement(MemoryRouter, null, React.createElement(WorkItems)));
 
-    await screen.findAllByText('真实事项');
-    await user.click(screen.getByRole('button', { name: '待评审' }));
+    await screen.findByTestId('detail-title-input');
+    await user.selectOptions(screen.getByTestId('detail-status-select'), 'needs_review');
 
-    expect(await screen.findByText('无法更新事项，请重试。')).toBeInTheDocument();
-    expect(workItemsApi.updateStatus).toHaveBeenCalledWith('work-item-1', 'needs_review', 3);
-    expect(screen.getByRole('button', { name: '待整理' })).toBeInTheDocument();
+    expect(await screen.findByTestId('detail-save-error')).toHaveTextContent('network unavailable');
+    expect(workItemsApi.update).toHaveBeenCalledWith('work-item-1', { status: 'needs_review', expected_revision: 3 });
+    expect(screen.getByTestId('detail-status-select')).toHaveValue('needs_triage');
   });
 
   it('JR-U06: ?type=bug lands as an initial RQL query and runs the search', async () => {
