@@ -108,6 +108,8 @@ async def test_list_users_only_returns_project_members(db_session, app_client, s
         usernames = [u["username"] for u in r.json()]
         assert seed_user.username in usernames
         assert "outsider" not in usernames
+        owner = next(user for user in r.json() if user["id"] == str(seed_user.id))
+        assert owner["user_kind"] == "human"
 
 
 @pytest.mark.asyncio

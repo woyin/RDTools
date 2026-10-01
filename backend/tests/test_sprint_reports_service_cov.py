@@ -1,9 +1,4 @@
-"""Coverage tests for app/sprint_reports/service.py branches.
-
-Targets: ValueError branches for missing sprints (burndown/burnup/
-cumulative flow), cumulative flow built from snapshots, and the fallback
-point built from current sprint items (including unknown statuses).
-"""
+"""Coverage tests for missing and incomplete sprint report history."""
 
 import uuid
 from datetime import date, timedelta
@@ -78,20 +73,13 @@ async def test_cumulative_flow_from_snapshots(db_session, seed_project):
 
     svc = SprintReportService(db_session)
     data = await svc.get_cumulative_flow(sprint.id)
-    assert len(data.data_points) == 2
-    first = data.data_points[0]
-    # remaining = 7 -> todo=2, in_progress=2, in_review=3, done=3
-    assert (first.todo, first.in_progress, first.in_review, first.done) == (
-        2,
-        2,
-        3,
-        3,
-    )
-    assert data.data_points[1].done == 5
+    assert data.data_points == []
+    assert data.history_warning is not None
+    assert "没有状态分类明细" in data.history_warning
 
 
 @pytest.mark.asyncio
-async def test_cumulative_flow_fallback_from_items(db_session, seed_project):
+async def test_cumulative_flow_does_not_treat_current_items_as_history(db_session, seed_project):
     sprint = await _make_sprint(db_session, seed_project.id)
 
     async def _membership(status):
@@ -115,13 +103,8 @@ async def test_cumulative_flow_fallback_from_items(db_session, seed_project):
 
     svc = SprintReportService(db_session)
     data = await svc.get_cumulative_flow(sprint.id)
-    assert len(data.data_points) == 1
-    point = data.data_points[0]
-    assert point.date == date.today()
-    assert point.todo == 2  # todo + weird_status
-    assert point.in_progress == 1
-    assert point.in_review == 1
-    assert point.done == 1
+    assert data.data_points == []
+    assert data.history_warning == "尚无每日快照，无法生成历史趋势。"
 
 
 @pytest.mark.asyncio

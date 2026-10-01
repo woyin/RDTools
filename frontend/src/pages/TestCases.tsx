@@ -26,6 +26,7 @@ type TestCase = {
   steps?: string | null;
   expected?: string;
   expected_result?: string | null;
+  covered_acceptance_item_ids?: string[];
 };
 
 type Requirement = { id: number | string; title: string };
@@ -425,6 +426,7 @@ function TestCaseDetailModal({ testCase, requirements, onClose }: {
           <div><label className="block text-xs font-medium text-gray-500 mb-1">关联需求</label><p className="text-sm text-gray-700">{resolveRequirementTitle(testCase, requirements)}</p></div>
           <div><label className="block text-xs font-medium text-gray-500 mb-1">测试步骤</label><pre className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3 whitespace-pre-wrap">{testCase.steps}</pre></div>
           <div><label className="block text-xs font-medium text-gray-500 mb-1">预期结果</label><p className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3">{testCase.expected_result || testCase.expected}</p></div>
+          {testCase.covered_acceptance_item_ids && testCase.covered_acceptance_item_ids.length > 0 && <div><label className="block text-xs font-medium text-gray-500 mb-1">覆盖验收项</label><ul className="list-disc pl-5 text-sm text-gray-700">{testCase.covered_acceptance_item_ids.map((id) => <li key={id}>{id}</li>)}</ul></div>}
         </div>
       </div>
     </div>

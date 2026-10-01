@@ -35,6 +35,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { workItemsApi } from '../../api/client';
 import useAuth from '../../hooks/useAuth';
+import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjectStream';
 
 interface BoardColumn {
   key: string;
@@ -64,6 +65,7 @@ interface BoardData {
   mode: string;
   sprint: { id: string; name: string } | null;
   columns: BoardColumn[];
+  unmapped_statuses: { key: string; name: string }[];
   items: BoardItem[];
   epic_titles: Record<string, string>;
   users: Record<string, string>;
@@ -93,7 +95,7 @@ let lastDragEndAt = 0;
 
 function bucketOf(item: BoardItem, columns: BoardColumn[]): string {
   const col = columns.find((c) => c.statuses.includes(item.status));
-  return col ? col.key : columns[0]?.key ?? 'todo';
+  return col ? col.key : 'unmapped';
 }
 
 const BoardCard = memo(function BoardCard({ item }: { item: BoardItem }) {
@@ -243,6 +245,30 @@ export default function ProjectBoardPage() {
     loadBoard();
   }, [loadBoard]);
 
+  // JR-U10: live updates — someone else moves a card, this board reloads
+  // within a beat. Own events are suppressed (skipUserIds); remote events
+  // are debounced so a burst of moves collapses into one reload.
+  const liveReloadTimer = useRef<number | null>(null);
+  useProjectStream(data?.project_id ?? null, {
+    onEvent: useCallback(
+      (event: ProjectStreamEvent) => {
+        if (event.entity_type !== 'work_item' && event.entity_type !== 'comment') return;
+        if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+        liveReloadTimer.current = window.setTimeout(() => {
+          liveReloadTimer.current = null;
+          void loadBoard();
+        }, 400);
+      },
+      [loadBoard],
+    ),
+  });
+  useEffect(
+    () => () => {
+      if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+    },
+    [],
+  );
+
   // First-render measurement (500-card performance evidence).
   useEffect(() => {
     if (data && !measuredRef.current) {
@@ -277,6 +303,16 @@ export default function ProjectBoardPage() {
       (map[bucketOf(item, data?.columns ?? [])] ??= []).push(item);
     }
     return map;
+  }, [data, filteredItems]);
+
+  const unmappedItems = useMemo(() => {
+    if (!data) return [];
+    return (data.unmapped_statuses ?? [])
+      .map((status) => ({
+        ...status,
+        items: filteredItems.filter((item) => item.status === status.key),
+      }))
+      .filter((status) => status.items.length > 0);
   }, [data, filteredItems]);
 
   const laneGroups = useMemo<LaneGroup[]>(() => {
@@ -562,6 +598,43 @@ export default function ProjectBoardPage() {
           ))}
         </div>
       </DndContext>
+
+      {(data.unmapped_statuses ?? []).length > 0 && (
+        <section
+          data-testid="unmapped-status-items"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-4"
+        >
+          <h2 className="font-medium text-amber-900">有状态尚未映射到看板列</h2>
+          <p className="mt-1 text-sm text-amber-800">
+            这些事项会保留在此处。请在工作流设置中把状态加入看板列。
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {unmappedItems.map((status) => (
+              <div
+                key={status.key}
+                data-testid={`unmapped-status-${status.key}`}
+                className="min-w-64 rounded border border-amber-200 bg-white p-3"
+              >
+                <h3 className="text-sm font-medium text-gray-800">
+                  {status.name} <span className="text-gray-500">({status.items.length})</span>
+                </h3>
+                <ul className="mt-2 space-y-2">
+                  {status.items.map((item) => (
+                    <li key={item.id}>
+                      <a
+                        className="block text-sm text-indigo-700 hover:underline"
+                        href={`/browse/${item.key}`}
+                      >
+                        <span className="font-mono">{item.key}</span> · {item.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {pendingChoice && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" data-testid="status-choice-overlay">

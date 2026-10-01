@@ -137,6 +137,9 @@ class AIService(BaseAIService):
     async def analyze_requirement(self, text: str, types=None): return await self._requirement.analyze_requirement(text, types)
     async def decompose_requirement(self, text: str, strategy: str = "horizontal"): return await self._requirement.decompose_requirement(text, strategy)
     async def generate_stories(self, text: str): return await self._requirement.generate_stories(text)
+    async def refine_work_item(self, snapshot: dict): return await self._requirement.refine_work_item(snapshot)
+    async def decompose_work_item(self, snapshot: dict, *, mode: str = "children"): return await self._requirement.decompose_work_item(snapshot, mode=mode)
+    async def summarize_work_item(self, source_text: str, *, max_length: str = "medium"): return await self._requirement.summarize_work_item(source_text, max_length=max_length)
     async def analyze_dependencies(self, items_json: str, desc: str = ""): return await self._requirement.analyze_dependencies(items_json, desc)
 
     # ==================================================================

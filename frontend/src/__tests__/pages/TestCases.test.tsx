@@ -20,6 +20,7 @@ vi.mock('../../api/client', () => ({
     listDrafts: vi.fn().mockResolvedValue(response([])),
     getDraft: vi.fn(),
     generateDraft: vi.fn(),
+    updateDraft: vi.fn(),
     adoptDraft: vi.fn(),
     rejectDraft: vi.fn(),
     create: vi.fn(),
@@ -150,6 +151,45 @@ describe('TestCases pending draft review (D06)', () => {
     expect(mockedTestCases.rejectDraft).toHaveBeenCalledWith('draft-rejected', expect.objectContaining({
       feedback: '需要补充场景',
       expected_revision: 1,
+    }));
+  });
+
+  it('lets reviewers edit and persist acceptance coverage before adoption', async () => {
+    const payload = {
+      acceptance_items: [
+        { id: 'ac-1', text: '密码错误时拒绝登录' },
+        { id: 'ac-2', text: '连续失败后锁定账号' },
+      ],
+      test_cases: [{
+        item_id: 'case-1',
+        title: '错误密码拒绝登录',
+        covered_acceptance_item_ids: ['ac-1'],
+      }],
+    };
+    mockedTestCases.getDraft.mockResolvedValue(response({
+      id: 'draft-coverage', revision: 1, test_type: 'functional', accepted: null, payload,
+    }));
+    mockedTestCases.updateDraft.mockResolvedValue(response({
+      id: 'draft-coverage', revision: 2, test_type: 'functional', accepted: null,
+      payload: { ...payload, test_cases: [{ ...payload.test_cases[0], covered_acceptance_item_ids: ['ac-1', 'ac-2'] }] },
+    }));
+
+    renderPage('?draft_id=draft-coverage');
+    expect(await screen.findByLabelText('条目 1 覆盖验收项 密码错误时拒绝登录')).toBeChecked();
+    const secondCriterion = screen.getByLabelText('条目 1 覆盖验收项 连续失败后锁定账号');
+    expect(secondCriterion).not.toBeChecked();
+    await userEvent.click(secondCriterion);
+    await userEvent.click(screen.getByTestId('draft-save'));
+
+    await waitFor(() => expect(mockedTestCases.updateDraft).toHaveBeenCalledWith('draft-coverage', {
+      expected_revision: 1,
+      items: [{
+        item_id: 'case-1',
+        title: '错误密码拒绝登录',
+        steps: null,
+        expected_result: null,
+        covered_acceptance_item_ids: ['ac-1', 'ac-2'],
+      }],
     }));
   });
 

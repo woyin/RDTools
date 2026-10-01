@@ -129,6 +129,19 @@ async def create_comment(
         related_entity_type=entity_type,
         related_entity_id=entity_id,
     )
+
+    # JR-U10: durable project-stream event for live detail updates.
+    from app.events.project_stream import append_project_event
+
+    await append_project_event(
+        db,
+        project_id=project_id,
+        user_id=current_user.id,
+        action="comment.added",
+        entity_type=entity_type,
+        entity_id=entity_id,
+        entity_title=f"{entity_type} 评论",
+    )
     return _to_response(comment)
 
 

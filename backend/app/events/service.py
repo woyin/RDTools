@@ -102,6 +102,76 @@ class EventStreamService:
             if pubsub is not None:
                 await close_run_hints(pubsub)
 
+    async def subscribe_project_events(
+        self,
+        project_id: str,
+        *,
+        after_cursor: str | None = None,
+        disconnect_check: Callable[[], Awaitable[bool]] | None = None,
+        idle_timeout: float = 15.0,
+    ) -> AsyncGenerator[dict[str, Any] | None, None]:
+        """Replay durable project events and use Redis only to wake the DB reader (JR-U10).
+
+        ``after_cursor`` is the commit-visible project sequence handed back via
+        SSE ``id:`` lines; EventSource reconnects send it as ``Last-Event-ID``.
+        Yields ``None`` when ``idle_timeout`` elapses without an event so the
+        SSE layer can emit a keepalive comment instead of cancelling the
+        generator (cancelling ``__anext__`` would close it).
+        """
+        import time as _time
+
+        from app.core.database import async_session
+
+        session_factory = self._session_factory or async_session
+        from app.events.project_stream import (
+            activity_after_cursor,
+            project_event_message,
+        )
+        from app.events.redis_notify import (
+            close_project_hints,
+            subscribe_project_hints,
+            wait_for_project_hint,
+        )
+
+        cursor = after_cursor
+        pubsub = await subscribe_project_hints(uuid.UUID(project_id))
+        try:
+            idle_deadline = _time.monotonic() + idle_timeout
+            while True:
+                if disconnect_check is not None and await disconnect_check():
+                    return
+                async with session_factory() as db:
+                    activities = await activity_after_cursor(
+                        db, project_id=project_id, after_cursor=cursor
+                    )
+                if activities:
+                    for activity in activities:
+                        message = project_event_message(activity)
+                        cursor = message["id"]
+                        yield message
+                    idle_deadline = _time.monotonic() + idle_timeout
+                    continue
+
+                remaining = idle_deadline - _time.monotonic()
+                if remaining <= 0:
+                    yield None
+                    idle_deadline = _time.monotonic() + idle_timeout
+                    continue
+
+                wait_slice = min(remaining, self._redis_wait_seconds)
+                if pubsub is None:
+                    await asyncio.sleep(min(wait_slice, self._run_event_poll_seconds))
+                    continue
+                hint = await wait_for_project_hint(
+                    pubsub, project_id=uuid.UUID(project_id), timeout=wait_slice
+                )
+                if hint is None:
+                    await close_project_hints(pubsub)
+                    pubsub = None
+        finally:
+            if pubsub is not None:
+                await close_project_hints(pubsub)
+
     async def get_recent_events(
         self, db: AsyncSession, project_id: str, limit: int = 50
     ) -> list[dict]:

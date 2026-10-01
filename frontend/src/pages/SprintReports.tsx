@@ -1,193 +1,311 @@
-import { useState, useEffect } from 'react';
-import { sprintReportsApi, sprintsApi } from '../api/client';
+import { useEffect, useMemo, useState } from 'react';
+import { projectsApi, sprintReportsApi, sprintsApi } from '../api/client';
 import BurndownChart from '../components/charts/BurndownChart';
 import BurnupChart from '../components/charts/BurnupChart';
 import VelocityChart from '../components/charts/VelocityChart';
 import CumulativeFlowChart from '../components/charts/CumulativeFlowChart';
 import ChartWidget from '../components/charts/ChartWidget';
+import ManagementReports from '../features/projects/ManagementReports';
+import AIProjectReports from '../features/projects/AIProjectReports';
+import {
+  toBurnupChartData,
+  toBurndownChartData,
+  type BurndownReport,
+  type BurnupReport,
+  type CumulativeFlowReport,
+  type VelocityReport,
+} from '../lib/sprintReports';
+
+interface Project {
+  id: string;
+  key?: string;
+  name: string;
+}
 
 interface Sprint {
   id: string;
   name: string;
 }
 
-interface BurndownPoint {
-  date: string;
-  ideal: number;
-  actual: number;
+interface ReportState<T> {
+  data: T | null;
+  error: string;
+  loading: boolean;
 }
 
-interface BurnupPoint {
-  date: string;
-  total: number;
-  completed: number;
+const emptyReport = <T,>(): ReportState<T> => ({ data: null, error: '', loading: false });
+
+function responseErrorMessage(error: unknown, fallback: string): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detail === 'string' ? detail : fallback;
 }
 
-interface VelocityPoint {
-  sprint: string;
-  total_points: number;
-  completed_points: number;
+function ScopeChangeTable({ report }: { report: BurndownReport | BurnupReport | null }) {
+  if (!report?.scope_change_line.length) return null;
+  return (
+    <div className="mt-3 overflow-x-auto border-t border-gray-100 pt-3">
+      <h4 className="mb-2 text-xs font-semibold text-gray-600">范围变化（相邻快照对账）</h4>
+      <table className="w-full text-left text-xs text-gray-600">
+        <thead>
+          <tr className="text-gray-400">
+            <th className="pb-1 pr-3 font-medium">日期</th>
+            <th className="pb-1 pr-3 font-medium">加入</th>
+            <th className="pb-1 pr-3 font-medium">移出</th>
+            <th className="pb-1 pr-3 font-medium">估算调整</th>
+            <th className="pb-1 font-medium">净范围变化</th>
+          </tr>
+        </thead>
+        <tbody>
+          {report.scope_change_line.map((change) => (
+            <tr key={change.date}>
+              <td className="py-1 pr-3 whitespace-nowrap">{change.date}</td>
+              <td className="py-1 pr-3">{change.added_items} 项 / {change.added_points} 点{change.added_unknown_story_points_count > 0 ? ` / ${change.added_unknown_story_points_count} 项未估算` : ''}</td>
+              <td className="py-1 pr-3">{change.removed_items} 项 / {change.removed_points} 点{change.removed_unknown_story_points_count > 0 ? ` / ${change.removed_unknown_story_points_count} 项未估算` : ''}</td>
+              <td className="py-1 pr-3">{change.estimate_adjustment_points} 点{change.unknown_estimate_adjustment_count > 0 ? ` / ${change.unknown_estimate_adjustment_count} 项未知` : ''}</td>
+              <td className="py-1">{change.net_scope_points > 0 ? '+' : ''}{change.net_scope_points} 点</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-interface FlowPoint {
-  date: string;
-  needs_triage: number;
-  in_progress: number;
-  needs_validation: number;
-  done: number;
-  closed: number;
-  // Allow arbitrary status columns from the API.
-  [key: string]: unknown;
+function ReportWarning({ children }: { children: string | null | undefined }) {
+  if (!children) return null;
+  return <p role="note" className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">{children}</p>;
 }
-
-const mockSprints: Sprint[] = [
-  { id: '1', name: 'Sprint 1' },
-  { id: '2', name: 'Sprint 2' },
-  { id: '3', name: 'Sprint 3 - 进行中' },
-];
-
-const mockBurndown: BurndownPoint[] = [
-  { date: '01-01', ideal: 40, actual: 40 },
-  { date: '01-03', ideal: 34, actual: 38 },
-  { date: '01-05', ideal: 28, actual: 32 },
-  { date: '01-07', ideal: 22, actual: 25 },
-  { date: '01-09', ideal: 16, actual: 20 },
-  { date: '01-11', ideal: 10, actual: 14 },
-  { date: '01-14', ideal: 0, actual: 8 },
-];
-
-const mockBurnup: BurnupPoint[] = [
-  { date: '01-01', total: 40, completed: 0 },
-  { date: '01-03', total: 42, completed: 4 },
-  { date: '01-05', total: 42, completed: 10 },
-  { date: '01-07', total: 44, completed: 18 },
-  { date: '01-09', total: 44, completed: 25 },
-  { date: '01-11', total: 46, completed: 32 },
-  { date: '01-14', total: 46, completed: 38 },
-];
-
-const mockVelocity: VelocityPoint[] = [
-  { sprint: 'Sprint 1', total_points: 30, completed_points: 28 },
-  { sprint: 'Sprint 2', total_points: 35, completed_points: 32 },
-  { sprint: 'Sprint 3', total_points: 40, completed_points: 36 },
-  { sprint: 'Sprint 4', total_points: 38, completed_points: 38 },
-  { sprint: 'Sprint 5', total_points: 42, completed_points: 30 },
-];
-
-const mockCumulativeFlow: FlowPoint[] = [
-  { date: '01-01', needs_triage: 10, in_progress: 5, needs_validation: 0, done: 0, closed: 0 },
-  { date: '01-03', needs_triage: 8, in_progress: 8, needs_validation: 3, done: 2, closed: 0 },
-  { date: '01-05', needs_triage: 6, in_progress: 10, needs_validation: 5, done: 6, closed: 1 },
-  { date: '01-07', needs_triage: 4, in_progress: 12, needs_validation: 6, done: 10, closed: 3 },
-  { date: '01-09', needs_triage: 3, in_progress: 8, needs_validation: 8, done: 16, closed: 5 },
-  { date: '01-11', needs_triage: 2, in_progress: 6, needs_validation: 6, done: 22, closed: 8 },
-  { date: '01-14', needs_triage: 1, in_progress: 4, needs_validation: 4, done: 26, closed: 12 },
-];
 
 export default function SprintReports() {
-  const [sprints, setSprints] = useState<Sprint[]>(mockSprints);
-  const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
-  const [burndownData, setBurndownData] = useState<BurndownPoint[]>(mockBurndown);
-  const [burnupData, setBurnupData] = useState<BurnupPoint[]>(mockBurnup);
-  const [velocityData, setVelocityData] = useState<VelocityPoint[]>(mockVelocity);
-  const [cumulativeFlowData, setCumulativeFlowData] = useState<FlowPoint[]>(mockCumulativeFlow);
-  const [loading, setLoading] = useState<{ burndown: boolean; burnup: boolean }>({ burndown: false, burnup: false });
+  const requestedProjectId = new URLSearchParams(window.location.search).get('project_id');
+  const requestedSprintId = new URLSearchParams(window.location.search).get('sprint_id');
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [projectError, setProjectError] = useState('');
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [selectedSprintId, setSelectedSprintId] = useState<string | null>(null);
+  const [sprintsLoading, setSprintsLoading] = useState(false);
+  const [sprintsError, setSprintsError] = useState('');
+  const [burndown, setBurndown] = useState<ReportState<BurndownReport>>(emptyReport);
+  const [burnup, setBurnup] = useState<ReportState<BurnupReport>>(emptyReport);
+  const [flow, setFlow] = useState<ReportState<CumulativeFlowReport>>(emptyReport);
+  const [velocity, setVelocity] = useState<ReportState<VelocityReport>>(emptyReport);
 
   useEffect(() => {
-    const loadSprints = async () => {
-      try {
-        const res = await sprintsApi.list();
-        if (res.data?.length) {
-          setSprints(res.data);
-          setSelectedSprint(res.data[0]);
-        } else {
-          setSelectedSprint(mockSprints[0]);
-        }
-      } catch {
-        setSelectedSprint(mockSprints[0]);
-      }
+    let active = true;
+    setProjectLoading(true);
+    setProjectError('');
+    projectsApi.list().then((response) => {
+      if (!active) return;
+      const available = response.data as Project[];
+      setProjects(available);
+      const preferredId = requestedProjectId || localStorage.getItem('selectedProjectId');
+      const selected = available.find((project) => String(project.id) === preferredId) || available[0];
+      setSelectedProjectId(selected ? String(selected.id) : null);
+    }).catch(() => {
+      if (active) setProjectError('项目加载失败，请刷新重试');
+    }).finally(() => {
+      if (active) setProjectLoading(false);
+    });
+    return () => { active = false; };
+  }, [requestedProjectId]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const projectId = String((event as CustomEvent<{ projectId?: string }>).detail?.projectId || '');
+      if (!projectId) return;
+      setSelectedProjectId(projectId);
+      setSelectedSprintId(null);
+      localStorage.setItem('selectedProjectId', projectId);
     };
-    loadSprints();
+    document.addEventListener('rdtools:project-changed', handler);
+    return () => document.removeEventListener('rdtools:project-changed', handler);
   }, []);
 
   useEffect(() => {
-    if (!selectedSprint) return;
-    const loadReport = async () => {
-      setLoading({ burndown: true, burnup: true });
-      try {
-        const [bd, bu] = await Promise.all([
-          sprintReportsApi.burndown(selectedSprint.id),
-          sprintReportsApi.burnup(selectedSprint.id),
-        ]);
-        if (bd.data?.length) setBurndownData(bd.data);
-        if (bu.data?.length) setBurnupData(bu.data);
-      } catch { /* keep mock data */ }
-      setLoading({ burndown: false, burnup: false });
-    };
-    loadReport();
-  }, [selectedSprint]);
+    if (!selectedProjectId) {
+      setSprints([]);
+      setSelectedSprintId(null);
+      return undefined;
+    }
+    let active = true;
+    setSprintsLoading(true);
+    setSprintsError('');
+    setSprints([]);
+    setSelectedSprintId(null);
+    sprintsApi.list(selectedProjectId).then((response) => {
+      if (!active) return;
+      const available = response.data as Sprint[];
+      setSprints(available);
+      const queryProjectId = new URLSearchParams(window.location.search).get('project_id');
+      const preferredId = queryProjectId === selectedProjectId ? requestedSprintId : null;
+      const selected = available.find((sprint) => String(sprint.id) === preferredId) || available[0];
+      setSelectedSprintId(selected ? String(selected.id) : null);
+    }).catch((error: unknown) => {
+      if (active) setSprintsError(responseErrorMessage(error, '迭代加载失败，请刷新重试'));
+    }).finally(() => {
+      if (active) setSprintsLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedProjectId, requestedSprintId]);
 
   useEffect(() => {
-    const loadVelocity = async () => {
-      try {
-        const res = await sprintReportsApi.velocity('1');
-        if (res.data?.length) setVelocityData(res.data);
-      } catch { /* keep mock */ }
-    };
-    loadVelocity();
-
-    if (selectedSprint) {
-      const loadCF = async () => {
-        try {
-          const res = await sprintReportsApi.cumulativeFlow(selectedSprint.id);
-          if (res.data?.length) setCumulativeFlowData(res.data);
-        } catch { /* keep mock */ }
-      };
-      loadCF();
+    if (!selectedProjectId) {
+      setVelocity(emptyReport());
+      return undefined;
     }
-  }, [selectedSprint]);
+    let active = true;
+    setVelocity({ data: null, error: '', loading: true });
+    sprintReportsApi.velocity(selectedProjectId).then((response) => {
+      if (active) setVelocity({ data: response.data as VelocityReport, error: '', loading: false });
+    }).catch((error: unknown) => {
+      if (active) setVelocity({ data: null, error: responseErrorMessage(error, '速率数据加载失败'), loading: false });
+    });
+    return () => { active = false; };
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedSprintId) {
+      setBurndown(emptyReport());
+      setBurnup(emptyReport());
+      setFlow(emptyReport());
+      return undefined;
+    }
+    let active = true;
+    setBurndown({ data: null, error: '', loading: true });
+    setBurnup({ data: null, error: '', loading: true });
+    setFlow({ data: null, error: '', loading: true });
+    void sprintReportsApi.burndown(selectedSprintId).then((response) => {
+      if (active) setBurndown({ data: response.data as BurndownReport, error: '', loading: false });
+    }).catch((error: unknown) => {
+      if (active) setBurndown({ data: null, error: responseErrorMessage(error, '燃尽数据加载失败'), loading: false });
+    });
+    void sprintReportsApi.burnup(selectedSprintId).then((response) => {
+      if (active) setBurnup({ data: response.data as BurnupReport, error: '', loading: false });
+    }).catch((error: unknown) => {
+      if (active) setBurnup({ data: null, error: responseErrorMessage(error, '燃起数据加载失败'), loading: false });
+    });
+    void sprintReportsApi.cumulativeFlow(selectedSprintId).then((response) => {
+      if (active) setFlow({ data: response.data as CumulativeFlowReport, error: '', loading: false });
+    }).catch((error: unknown) => {
+      if (active) setFlow({ data: null, error: responseErrorMessage(error, '累积流量数据加载失败'), loading: false });
+    });
+    return () => { active = false; };
+  }, [selectedSprintId]);
+
+  const selectedSprint = sprints.find((sprint) => String(sprint.id) === selectedSprintId) || null;
+  const burndownChartData = useMemo(() => burndown.data ? toBurndownChartData(burndown.data) : [], [burndown.data]);
+  const burnupChartData = useMemo(() => burnup.data ? toBurnupChartData(burnup.data) : [], [burnup.data]);
+
+  const changeProject = (projectId: string) => {
+    setSelectedProjectId(projectId || null);
+    setSelectedSprintId(null);
+    localStorage.setItem('selectedProjectId', projectId);
+    document.dispatchEvent(new CustomEvent('rdtools:project-changed', { detail: { projectId } }));
+    const params = new URLSearchParams(window.location.search);
+    params.set('project_id', projectId);
+    params.delete('sprint_id');
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+  };
+
+  const changeSprint = (sprintId: string) => {
+    setSelectedSprintId(sprintId || null);
+    const params = new URLSearchParams(window.location.search);
+    if (sprintId) params.set('sprint_id', sprintId);
+    else params.delete('sprint_id');
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+  };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-gray-800">迭代报告</h1>
-          <p className="mt-1 text-sm text-gray-500">查看迭代进度、速率和累积流量</p>
+          <p className="mt-1 text-sm text-gray-500">按故事点和状态分类查看燃尽、燃起、迭代速率与累积流量</p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-gray-500">选择迭代:</span>
-          <select
-            value={selectedSprint?.id || ''}
-            onChange={(e) => {
-              const s = sprints.find((sp) => String(sp.id) === e.target.value);
-              setSelectedSprint(s || null);
-            }}
-            className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500"
-          >
-            {sprints.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-gray-500">
+            项目
+            <select aria-label="项目" value={selectedProjectId || ''} disabled={projectLoading || projects.length === 0} onChange={(event) => changeProject(event.target.value)} className="max-w-56 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700">
+              {!projects.length && <option value="">{projectLoading ? '加载项目…' : '无可用项目'}</option>}
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.key ? `${project.key} · ` : ''}{project.name}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-gray-500">
+            迭代
+            <select aria-label="迭代" value={selectedSprintId || ''} disabled={sprintsLoading || sprints.length === 0} onChange={(event) => changeSprint(event.target.value)} className="max-w-56 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700">
+              {!sprints.length && <option value="">{sprintsLoading ? '加载迭代…' : '无可用迭代'}</option>}
+              {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
+            </select>
+          </label>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {projectLoading && <p role="status" className="text-sm text-gray-500">正在加载项目…</p>}
+      {projectError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{projectError}</p>}
+      {!projectLoading && !projectError && projects.length === 0 && <p className="rounded-md bg-gray-50 px-3 py-3 text-sm text-gray-500">暂无可用项目</p>}
+      {sprintsLoading && <p role="status" className="text-sm text-gray-500">正在加载迭代…</p>}
+      {sprintsError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{sprintsError}</p>}
+      {!sprintsLoading && !sprintsError && selectedProjectId && sprints.length === 0 && <p className="rounded-md bg-gray-50 px-3 py-3 text-sm text-gray-500">该项目暂无迭代，报告数据不可用。</p>}
+      {selectedSprint && <p className="text-sm text-gray-500">当前迭代：<span className="font-medium text-gray-700">{selectedSprint.name}</span></p>}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ChartWidget title="燃尽图">
-          <BurndownChart data={burndownData} loading={loading.burndown} />
+          {burndown.error && <p role="alert" className="mb-2 text-sm text-red-700">{burndown.error}</p>}
+          <BurndownChart data={burndownChartData} loading={burndown.loading} />
+          <ReportWarning>{burndown.data?.history_warning}</ReportWarning>
+          <ScopeChangeTable report={burndown.data} />
         </ChartWidget>
 
         <ChartWidget title="燃起图">
-          <BurnupChart data={burnupData} loading={loading.burnup} />
+          {burnup.error && <p role="alert" className="mb-2 text-sm text-red-700">{burnup.error}</p>}
+          <BurnupChart data={burnupChartData} loading={burnup.loading} />
+          <ReportWarning>{burnup.data?.history_warning}</ReportWarning>
+          <ScopeChangeTable report={burnup.data} />
         </ChartWidget>
 
         <ChartWidget title="迭代速率">
-          <VelocityChart data={velocityData} />
+          {velocity.error && <p role="alert" className="mb-2 text-sm text-red-700">{velocity.error}</p>}
+          <VelocityChart data={velocity.data?.sprints ?? []} loading={velocity.loading} />
+          {velocity.data?.average_velocity !== null && velocity.data?.average_velocity !== undefined && <p className="mt-2 text-xs text-gray-500">已知完成故事点的平均速率：{velocity.data.average_velocity}</p>}
+          <ReportWarning>{velocity.data?.history_warning}</ReportWarning>
+          {velocity.data?.sprints.some((sprint) => sprint.history_warning) && (
+            <ul className="mt-2 space-y-1 text-xs text-amber-800">
+              {velocity.data.sprints.filter((sprint) => sprint.history_warning).map((sprint) => <li key={sprint.sprint_id}>{sprint.sprint_name}：{sprint.history_warning}</li>)}
+            </ul>
+          )}
+          {velocity.data?.sprints.some((sprint) => sprint.unknown_story_points_count > 0) && (
+            <p className="mt-2 text-xs text-amber-800">未估算事项：{velocity.data.sprints.filter((sprint) => sprint.unknown_story_points_count > 0).map((sprint) => `${sprint.sprint_name} ${sprint.unknown_story_points_count} 项`).join('；')}</p>
+          )}
         </ChartWidget>
 
-        <ChartWidget title="累积流量图">
-          <CumulativeFlowChart data={cumulativeFlowData} />
+        <ChartWidget title="累积流量图（事项数量）">
+          {flow.error && <p role="alert" className="mb-2 text-sm text-red-700">{flow.error}</p>}
+          <CumulativeFlowChart data={flow.data?.data_points ?? []} loading={flow.loading} />
+          <ReportWarning>{flow.data?.history_warning}</ReportWarning>
+          {flow.data?.data_points.length ? (
+            <details className="mt-2 text-xs text-gray-600">
+              <summary className="cursor-pointer">查看每日故事点与未知估算数</summary>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead><tr className="text-gray-400"><th className="pr-3 font-medium">日期</th><th className="pr-3 font-medium">待办</th><th className="pr-3 font-medium">进行中</th><th className="pr-3 font-medium">已完成</th><th className="font-medium">未估算</th></tr></thead>
+                  <tbody>{flow.data.data_points.map((point) => <tr key={point.date}>
+                    <td className="py-1 pr-3">{point.date}</td>
+                    <td className="py-1 pr-3">{point.todo} 项 / {point.todo_points} 点</td>
+                    <td className="py-1 pr-3">{point.in_progress} 项 / {point.in_progress_points} 点</td>
+                    <td className="py-1 pr-3">{point.done} 项 / {point.done_points} 点</td>
+                    <td className="py-1">{point.unknown_story_points_count} 项</td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+            </details>
+          ) : null}
         </ChartWidget>
       </div>
+
+      <ManagementReports projectId={selectedProjectId} />
+      <AIProjectReports projectId={selectedProjectId} />
     </div>
   );
 }

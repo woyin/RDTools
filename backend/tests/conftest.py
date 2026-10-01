@@ -3,6 +3,7 @@
 import os
 import uuid
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
 # JR-A01: tests must never read the developer's local .env — test outcomes
 # must not depend on local secrets or trigger real provider calls. Must be
@@ -19,6 +20,8 @@ get_settings().ai.stub_responses = True
 
 import pytest
 import pytest_asyncio
+import aiosqlite
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 
@@ -42,15 +45,38 @@ from app.main import app
 from app.models.project import Project
 from app.models.user import User
 
+@pytest.fixture(scope="session")
+def _sqlite_schema_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build the empty schema once, without sharing test connections or data."""
+    path = tmp_path_factory.mktemp("sqlite-schema") / "template.db"
+    engine = create_engine(f"sqlite:///{path}")
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+    return path
+
+
 @pytest_asyncio.fixture
-async def db_session() -> AsyncGenerator[AsyncSession, None]:
+async def db_session(_sqlite_schema_template: Path) -> AsyncGenerator[AsyncSession, None]:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
-    async with Session() as session:
-        yield session
-    await engine.dispose()
+    try:
+        async with engine.begin() as conn:
+            raw = await conn.get_raw_connection()
+            target = raw.driver_connection
+            assert isinstance(target, aiosqlite.Connection)
+            # The public SQLite backup API copies the schema to this test's
+            # own in-memory connection. The template is opened read-only;
+            # commits and DDL in a test cannot contaminate later tests.
+            async with aiosqlite.connect(
+                _sqlite_schema_template.as_uri() + "?mode=ro", uri=True
+            ) as source:
+                await source.backup(target)
+        Session = async_sessionmaker(engine, expire_on_commit=False)
+        async with Session() as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 @pytest_asyncio.fixture
 async def seed_user(db_session: AsyncSession) -> User:

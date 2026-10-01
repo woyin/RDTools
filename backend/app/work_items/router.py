@@ -16,7 +16,9 @@ from app.metrics.wip import DEFAULT_WIP_LIMITS
 from app.models.coding_agent_run import CodingAgentRun
 from app.models.project import Project
 from app.models.sprint import SPRINT_BOARD_BUCKETS, Sprint, SprintItem, SprintStatus
+from app.models.lean_kanban import KanbanBoard, KanbanColumn
 from app.models.work_item import WorkItem, WorkItemLink, WorkItemLinkType, WorkItemType
+from app.work_items.categories import statuses_in_category
 from app.audit_logs.service import AuditService
 from app.work_items.access import (
     WorkItemPrincipal,
@@ -24,14 +26,26 @@ from app.work_items.access import (
     get_visible_work_item,
     visible_work_items_query,
 )
+from app.work_items.dependencies import (
+    WorkItemLinkConflict,
+    WorkItemLinkScopeError,
+    create_work_item_link as create_dependency_link,
+)
 from app.work_items import commands
 from app.work_items.keys import resolve_work_item_key
 from app.ai.drafts.schemas import (
+    AIDecompositionGenerateRequest,
     AIDraftDecisionRequest,
     AIDraftResponse,
+    AcceptanceChecklistReviewUpdate,
+    DecompositionReviewUpdate,
     IntakeDraftReviewUpdate,
+    RequirementRefinementUpdate,
+    TriageReviewUpdate,
 )
 from app.work_items.schemas import (
+    IntakeDraftBatchAdoptRequest,
+    IntakeDraftBatchCreate,
     IntakeDraftAdoptRequest,
     IntakeDraftCreate,
     BulkEditRequest,
@@ -93,6 +107,7 @@ from app.work_items.status import (
 )
 from app.work_items.queries import attach_sprint_info, tree_work_items_query
 from app.work_items.operations import BulkEditRejected, bulk_edit_work_items
+from app.workflows.statuses import list_project_statuses, status_category_for
 
 router = APIRouter(prefix="/work-items", tags=["统一事项池"])
 
@@ -163,6 +178,9 @@ async def intake_work_item(
             db, current_user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
+        from app.ai.features import ensure_ai_feature_enabled
+
+        await ensure_ai_feature_enabled(db, data.project_id, "requirement.create")
     suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
     work_item, intake = await persist_intake(
         db,
@@ -199,12 +217,16 @@ async def create_intake_preview_draft(
     from app.core.permissions import ensure_project_permission
     from app.models.permission import PermissionAction, PermissionResource
 
+    principal = WorkItemPrincipal.from_request(current_user)
+    principal._ensure_scope_allows_project(data.project_id)
     if data.project_id:
         await ensure_project_permission(
             db, current_user, data.project_id,
             PermissionResource.work_items, PermissionAction.create,
         )
-    principal = WorkItemPrincipal.from_request(current_user)
+        from app.ai.features import ensure_ai_feature_enabled
+
+        await ensure_ai_feature_enabled(db, data.project_id, "requirement.create")
     source_work_item = None
     if data.source_work_item_id is not None:
         source_work_item = await get_visible_work_item(
@@ -225,6 +247,8 @@ async def create_intake_preview_draft(
                 project_id=data.project_id,
                 user_id=current_user.id,
                 task_type="intake_draft",
+                feature_id="requirement.create",
+                model_name=getattr(provider, "model", None),
                 subject_id=str(draft_id),
                 draft_id=draft_id,
                 work_item_id=(
@@ -283,6 +307,381 @@ async def create_intake_preview_draft(
         ai_generation_model=getattr(provider, "model", None),
     )
     return AIDraftResponse.model_validate(draft)
+
+
+@router.post(
+    "/intake/drafts/batch",
+    response_model=list[AIDraftResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_intake_preview_draft_batch(
+    data: IntakeDraftBatchCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    """Generate a bounded set of persisted intake drafts for quick creation."""
+    principal = WorkItemPrincipal.from_request(current_user)
+    principal._ensure_scope_allows_project(data.project_id)
+    await ensure_project_permission(
+        db, current_user, data.project_id,
+        PermissionResource.work_items, PermissionAction.create,
+    )
+    from app.ai.features import ensure_ai_feature_enabled
+    from app.ai.providers.base import AIUsageContext, bind_usage_context
+
+    await ensure_ai_feature_enabled(db, data.project_id, "requirement.create")
+    batch_id = uuid.uuid4()
+    raw_provider = getattr(ai_service, "provider", None)
+    if raw_provider is None:
+        raise HTTPException(status_code=503, detail="AI provider is unavailable")
+    usage_context = AIUsageContext(
+            project_id=data.project_id,
+            user_id=current_user.id,
+            task_type="intake_draft",
+            feature_id="requirement.create",
+            model_name=getattr(raw_provider, "model", None),
+            subject_id=f"batch:{batch_id}",
+            prompt_version="requirement.parse.v1",
+        )
+    provider = bind_usage_context(raw_provider, usage_context)
+    generated = await AIService(provider=provider, usage_context=usage_context).parse_requirements(
+        data.raw_text,
+        source=f"source_type={data.source_type.value}; source_reference={data.source_reference or ''}",
+    )
+    requirements = generated.get("requirements")
+    if not isinstance(requirements, list) or not requirements or len(requirements) > 20:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "ai_invalid_draft_response", "message": "模型未返回 1 至 20 条可审阅事项草稿"},
+        )
+    drafts = []
+    for candidate in requirements:
+        if not isinstance(candidate, dict):
+            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
+        title = candidate.get("title")
+        description = candidate.get("description")
+        if not isinstance(title, str) or not title.strip() or not isinstance(description, str):
+            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
+        item_type = str(candidate.get("type") or "task").lower()
+        item_type = {"feature": "requirement", "enhancement": "change"}.get(item_type, item_type)
+        if item_type not in {value.value for value in WorkItemType}:
+            item_type = "task"
+        priority = str(candidate.get("priority") or "medium").lower()
+        if priority not in {"critical", "high", "medium", "low"}:
+            priority = "medium"
+        questions = candidate.get("clarification_questions", [])
+        if not isinstance(questions, list):
+            questions = []
+        suggestion = {
+            "title": title.strip(),
+            "description": description,
+            "type": item_type,
+            "priority": priority,
+            "acceptance_criteria": candidate.get("acceptance_criteria"),
+            "labels": candidate.get("labels", []) if isinstance(candidate.get("labels"), list) else [],
+            "component_suggestions": candidate.get("component_suggestions", []) if isinstance(candidate.get("component_suggestions"), list) else [],
+            "parent_suggestion": candidate.get("parent_suggestion"),
+            "reason": candidate.get("reason"),
+        }
+        po_draft = {
+            **suggestion,
+            "intent_summary": description,
+            "clarification_questions": [str(question) for question in questions],
+            "scope": [],
+            "non_goals": [],
+            "edge_cases": [],
+            "executable_specs": [],
+            "mode": "llm",
+        }
+        draft = await create_intake_draft(
+            db,
+            principal,
+            project_id=data.project_id,
+            raw_text=data.raw_text,
+            source_type=data.source_type.value,
+            source_url=data.source_url,
+            source_reference=data.source_reference,
+            suggestion=suggestion,
+            po_draft=po_draft,
+            ai_generation_mode="llm",
+            ai_generation_model=getattr(raw_provider, "model", None),
+            prompt_version="requirement.parse.v1",
+        )
+        drafts.append(AIDraftResponse.model_validate(draft))
+    return drafts
+
+
+@router.post("/intake/drafts/batch/adopt", response_model=list[WorkItemResponse])
+async def adopt_intake_preview_draft_batch(
+    data: IntakeDraftBatchAdoptRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Adopt selected intake drafts in one request transaction, all or none."""
+    from app.models.ai_draft import AIDraft
+
+    draft_ids = [item.draft_id for item in data.items]
+    drafts = list((await db.scalars(
+        select(AIDraft).where(AIDraft.id.in_(draft_ids), AIDraft.kind == "intake")
+    )).all())
+    by_id = {draft.id: draft for draft in drafts}
+    if len(by_id) != len(draft_ids):
+        raise HTTPException(status_code=404, detail="一个或多个草稿不存在")
+    if len({draft.project_id for draft in drafts}) != 1:
+        raise HTTPException(status_code=422, detail="批量采纳的草稿必须属于同一项目")
+    principal = WorkItemPrincipal.from_request(current_user)
+    created_ids: list[uuid.UUID] = []
+    for item in data.items:
+        result = await adopt_intake_draft(
+            db,
+            principal,
+            item.draft_id,
+            AIDraftDecisionRequest(
+                decision="accept",
+                expected_revision=item.expected_revision,
+                operation_id=item.operation_id,
+            ),
+        )
+        if result.get("work_item_id") is None:
+            raise HTTPException(status_code=409, detail="批量采纳中有草稿未创建事项")
+        created_ids.append(uuid.UUID(result["work_item_id"]))
+    items = {
+        item.id: item
+        for item in (await db.scalars(select(WorkItem).where(WorkItem.id.in_(created_ids)))).all()
+    }
+    return [WorkItemResponse.model_validate(items[item_id]) for item_id in created_ids]
+
+
+@router.post("/{work_item_id}/ai/refinement-drafts", response_model=AIDraftResponse)
+async def create_requirement_refinement_draft(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    principal = WorkItemPrincipal.from_request(current_user)
+    item = await get_visible_work_item(db, principal, work_item_id, PermissionAction.view)
+    if item.project_id is None:
+        raise HTTPException(status_code=422, detail="AI 需求草稿需要项目内事项")
+    from app.ai.features import ensure_ai_feature_enabled
+    from app.ai.providers.base import AIUsageContext, bind_usage_context
+    from app.work_items.ai_requirement_drafts import create_refinement_draft
+
+    await ensure_ai_feature_enabled(db, item.project_id, "requirement.refine")
+    model = getattr(ai_service.provider, "model", None)
+    context = AIUsageContext(
+        project_id=item.project_id,
+        user_id=current_user.id,
+        task_type="requirement_refinement",
+        feature_id="requirement.refine",
+        model_name=model,
+        subject_id=str(item.id),
+        work_item_id=item.id,
+        prompt_version="requirement.refine.v1",
+    )
+    provider = bind_usage_context(ai_service.provider, context)
+    scoped_service = AIService(provider=provider, usage_context=context)
+    draft = await create_refinement_draft(
+        db, principal, item.id, ai_service=scoped_service, generation_model=model,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.put("/ai-drafts/{draft_id}/refinement", response_model=AIDraftResponse)
+async def review_requirement_refinement_draft(
+    draft_id: uuid.UUID,
+    data: RequirementRefinementUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_requirement_drafts import update_refinement_draft
+
+    draft = await update_refinement_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.post("/ai-drafts/{draft_id}/refinement/decision")
+async def decide_requirement_refinement_draft(
+    draft_id: uuid.UUID,
+    data: AIDraftDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_requirement_drafts import adopt_refinement_draft
+
+    result = await adopt_refinement_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    item = await db.get(WorkItem, uuid.UUID(result["work_item_id"]))
+    return {"result": result, "work_item": WorkItemResponse.model_validate(item) if item else None}
+
+
+@router.post("/{work_item_id}/ai/triage-drafts", response_model=AIDraftResponse)
+async def create_work_item_triage_draft(
+    work_item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    principal = WorkItemPrincipal.from_request(current_user)
+    item = await get_visible_work_item(db, principal, work_item_id, PermissionAction.edit)
+    if item.project_id is None:
+        raise HTTPException(status_code=422, detail="事项分诊需要项目内事项")
+    from app.ai.features import ensure_ai_feature_enabled
+    from app.ai.providers.base import AIUsageContext, bind_usage_context
+    from app.work_items.ai_triage_drafts import create_triage_draft
+
+    await ensure_ai_feature_enabled(db, item.project_id, "work_item.triage")
+    model = getattr(ai_service.provider, "model", None)
+    context = AIUsageContext(
+        project_id=item.project_id,
+        user_id=current_user.id,
+        task_type="work_item_triage",
+        feature_id="work_item.triage",
+        model_name=model,
+        subject_id=str(item.id),
+        work_item_id=item.id,
+        prompt_version="work-item-triage.v1",
+    )
+    provider = bind_usage_context(ai_service.provider, context)
+    scoped_service = AIService(provider=provider, usage_context=context)
+    draft = await create_triage_draft(
+        db, principal, item.id, ai_service=scoped_service, generation_model=model,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.put("/ai-drafts/{draft_id}/triage", response_model=AIDraftResponse)
+async def review_work_item_triage_draft(
+    draft_id: uuid.UUID,
+    data: TriageReviewUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_triage_drafts import update_triage_draft
+
+    draft = await update_triage_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.post("/ai-drafts/{draft_id}/triage/decision")
+async def decide_work_item_triage_draft(
+    draft_id: uuid.UUID,
+    data: AIDraftDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_triage_drafts import decide_triage_draft
+
+    result = await decide_triage_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    item = await db.get(WorkItem, uuid.UUID(result["work_item_id"]))
+    return {"result": result, "work_item": WorkItemResponse.model_validate(item) if item else None}
+
+
+@router.post("/{work_item_id}/ai/decomposition-drafts", response_model=AIDraftResponse)
+async def create_work_item_decomposition_draft(
+    work_item_id: uuid.UUID,
+    data: AIDecompositionGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+):
+    principal = WorkItemPrincipal.from_request(current_user)
+    item = await get_visible_work_item(db, principal, work_item_id, PermissionAction.view)
+    if item.project_id is None:
+        raise HTTPException(status_code=422, detail="AI 子项草稿需要项目内事项")
+    from app.ai.features import ensure_ai_feature_enabled
+    from app.ai.providers.base import AIUsageContext, bind_usage_context
+    from app.work_items.ai_requirement_drafts import create_decomposition_draft
+
+    await ensure_ai_feature_enabled(db, item.project_id, "requirement.decompose")
+    model = getattr(ai_service.provider, "model", None)
+    context = AIUsageContext(
+        project_id=item.project_id,
+        user_id=current_user.id,
+        task_type="work_item_decomposition",
+        feature_id="requirement.decompose",
+        model_name=model,
+        subject_id=str(item.id),
+        work_item_id=item.id,
+        prompt_version=("requirement.decompose.v1" if data.mode == "children" else "requirement.acceptance-items.v1"),
+    )
+    provider = bind_usage_context(ai_service.provider, context)
+    scoped_service = AIService(provider=provider, usage_context=context)
+    draft = await create_decomposition_draft(
+        db,
+        principal,
+        item.id,
+        ai_service=scoped_service,
+        generation_model=model,
+        mode=data.mode,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.put("/ai-drafts/{draft_id}/decomposition", response_model=AIDraftResponse)
+async def review_work_item_decomposition_draft(
+    draft_id: uuid.UUID,
+    data: DecompositionReviewUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_requirement_drafts import update_decomposition_draft
+
+    draft = await update_decomposition_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.put("/ai-drafts/{draft_id}/acceptance", response_model=AIDraftResponse)
+async def review_acceptance_checklist_draft(
+    draft_id: uuid.UUID,
+    data: AcceptanceChecklistReviewUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_requirement_drafts import update_acceptance_draft
+
+    draft = await update_acceptance_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    return AIDraftResponse.model_validate(draft)
+
+
+@router.post("/ai-drafts/{draft_id}/decomposition/decision")
+async def decide_work_item_decomposition_draft(
+    draft_id: uuid.UUID,
+    data: AIDraftDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.work_items.ai_requirement_drafts import adopt_decomposition_draft
+
+    result = await adopt_decomposition_draft(
+        db, WorkItemPrincipal.from_request(current_user), draft_id, data,
+    )
+    created_ids = [
+        uuid.UUID(row["id"] if isinstance(row, dict) else row)
+        for row in result.get("created", [])
+    ]
+    created_rows = (
+        list((await db.scalars(select(WorkItem).where(WorkItem.id.in_(created_ids)))).all())
+        if created_ids else []
+    )
+    created_by_id = {item.id: item for item in created_rows}
+    created = [created_by_id[item_id] for item_id in created_ids if item_id in created_by_id]
+    return {
+        "result": result,
+        "work_items": [WorkItemResponse.model_validate(item) for item in created],
+    }
 
 
 @router.get("/intake/drafts", response_model=list[AIDraftResponse])
@@ -467,7 +866,10 @@ async def get_project_board(
             select(WorkItem)
             .where(
                 WorkItem.project_id == proj.id,
-                WorkItem.status.notin_(_DONE_STATUSES),
+                # Preserve the established backlog behavior for the two
+                # built-in terminal states. Project-defined done states stay
+                # visible so users can see and configure their board mapping.
+                WorkItem.status.notin_(statuses_in_category("done")),
                 WorkItem.id.not_in(planned),
             )
             .order_by(WorkItem.rank.asc().nulls_last(), WorkItem.created_at.asc())
@@ -477,15 +879,47 @@ async def get_project_board(
     responses = [WorkItemResponse.model_validate(item) for item in items]
     await attach_sprint_info(db, responses)
 
-    statuses_by_column: dict[str, list[str]] = {}
-    for status_value, bucket in SPRINT_BOARD_BUCKETS.items():
-        statuses_by_column.setdefault(bucket, []).append(status_value)
-    columns = [
-        BoardColumn(
-            key=bucket,
-            label=_BOARD_COLUMN_LABELS[bucket],
-            statuses=statuses_by_column.get(bucket, []),
-            wip_limit=(
+    board = await db.scalar(
+        select(KanbanBoard)
+        .where(KanbanBoard.project_id == proj.id, KanbanBoard.is_active.is_(True))
+        .order_by(KanbanBoard.created_at, KanbanBoard.id)
+    )
+    configured_columns: list[tuple[str, str, list[str], int | None]] = []
+    if board is not None:
+        kanban_columns = list(
+            (
+                await db.scalars(
+                    select(KanbanColumn)
+                    .where(KanbanColumn.board_id == board.id)
+                    .order_by(KanbanColumn.sort_order, KanbanColumn.created_at)
+                )
+            ).all()
+        )
+        for column in kanban_columns:
+            column_statuses = list(column.statuses or [column.status_key])
+            default_key = {
+                "needs_triage": "todo",
+                "in_progress": "in_progress",
+                "needs_validation": "in_review",
+                "done": "done",
+            }.get(column.status_key)
+            configured_columns.append(
+                (
+                    default_key or str(column.id),
+                    column.name,
+                    column_statuses,
+                    column.wip_limit,
+                )
+            )
+    if not configured_columns:
+        statuses_by_column: dict[str, list[str]] = {}
+        for status_value, bucket in SPRINT_BOARD_BUCKETS.items():
+            statuses_by_column.setdefault(bucket, []).append(status_value)
+        configured_columns = [
+            (
+                bucket,
+                _BOARD_COLUMN_LABELS[bucket],
+                statuses_by_column.get(bucket, []),
                 max(
                     (
                         DEFAULT_WIP_LIMITS.get(s, 0)
@@ -493,10 +927,20 @@ async def get_project_board(
                     ),
                     default=0,
                 )
-                or None
-            ),
-        )
-        for bucket in _BOARD_COLUMN_ORDER
+                or None,
+            )
+            for bucket in _BOARD_COLUMN_ORDER
+        ]
+    columns = [
+        BoardColumn(key=key, label=label, statuses=statuses, wip_limit=wip_limit)
+        for key, label, statuses, wip_limit in configured_columns
+    ]
+    mapped_statuses = {status_key for column in columns for status_key in column.statuses}
+    project_statuses = await list_project_statuses(db, proj.id)
+    unmapped_statuses = [
+        {"key": row.key, "name": row.name}
+        for row in project_statuses
+        if row.is_active and row.key not in mapped_statuses
     ]
 
     parent_ids = {item.parent_id for item in items if item.parent_id is not None}
@@ -522,6 +966,7 @@ async def get_project_board(
         mode=mode,
         sprint=ProjectBoardSprint(id=sprint.id, name=sprint.name) if sprint is not None else None,
         columns=columns,
+        unmapped_statuses=unmapped_statuses,
         items=responses,
         epic_titles=epic_titles,
         users=users,
@@ -755,7 +1200,6 @@ async def list_work_item_transitions(
 ):
     """JR-W01: targets the current user can reach from the item's status."""
 
-    from app.work_items.categories import status_category
     from app.work_items.transitions import allowed_transitions
 
     item = await get_visible_work_item(
@@ -764,7 +1208,7 @@ async def list_work_item_transitions(
     return WorkItemTransitionsResponse(
         work_item_id=item.id,
         current_status=item.status,
-        current_category=status_category(item.status),
+        current_category=await status_category_for(db, item.project_id, item.status),
         transitions=[
             WorkItemTransitionTarget(**target)
             for target in await allowed_transitions(db, current_user, item)
@@ -786,7 +1230,7 @@ async def update_work_item_status(
                 db,
                 current_user,
                 work_item_id,
-                data.status.value,
+                getattr(data.status, "value", data.status),
                 expected_revision=data.expected_revision,
             ),
         )
@@ -987,7 +1431,7 @@ async def bulk_status_update(
                 db,
                 current_user,
                 data.ids,
-                data.status.value,
+                getattr(data.status, "value", data.status),
                 expected_revisions=data.expected_revisions,
             ),
         )
@@ -1099,17 +1543,24 @@ def _link_response(
     link: WorkItemLink,
     items: dict[uuid.UUID, WorkItem],
     work_item_id: uuid.UUID,
+    blocker_done: bool | None = None,
 ) -> WorkItemLinkResponse:
-    source = items[link.source_id]
-    target = items[link.target_id]
+    source_id, target_id = link.source_id, link.target_id
+    link_type = link.link_type
+    if link_type == WorkItemLinkType.blocked_by.value:
+        source_id, target_id = target_id, source_id
+        link_type = WorkItemLinkType.blocks.value
+    source = items[source_id]
+    target = items[target_id]
     return WorkItemLinkResponse(
         id=link.id,
-        link_type=WorkItemLinkType(link.link_type),
-        source_id=link.source_id,
-        target_id=link.target_id,
-        direction="outgoing" if link.source_id == work_item_id else "incoming",
+        link_type=WorkItemLinkType(link_type),
+        source_id=source_id,
+        target_id=target_id,
+        direction="outgoing" if source_id == work_item_id else "incoming",
         source=WorkItemLinkItemBrief.model_validate(source),
         target=WorkItemLinkItemBrief.model_validate(target),
+        blocker_done=blocker_done if link_type == WorkItemLinkType.blocks.value else None,
         created_at=link.created_at,
     )
 
@@ -1135,7 +1586,35 @@ async def list_work_item_links(
         return []
     item_ids = {link.source_id for link in links} | {link.target_id for link in links}
     items = await _link_brief(db, sorted(item_ids))
-    return [_link_response(link, items, work_item_id) for link in links]
+    visible_links: list[WorkItemLinkResponse] = []
+    principal = WorkItemPrincipal.from_request(current_user)
+    for link in links:
+        source = items.get(link.source_id)
+        target = items.get(link.target_id)
+        if source is None or target is None:
+            continue
+        try:
+            await ensure_work_item_access(db, principal, source, PermissionAction.view)
+            await ensure_work_item_access(db, principal, target, PermissionAction.view)
+        except HTTPException:
+            # A link never grants visibility to its other endpoint.
+            continue
+        source_id = link.target_id if link.link_type == "blocked_by" else link.source_id
+        blocker = items.get(source_id)
+        category = (
+            await status_category_for(db, blocker.project_id, blocker.status)
+            if blocker is not None and link.link_type in {"blocks", "blocked_by"}
+            else None
+        )
+        visible_links.append(
+            _link_response(
+                link,
+                items,
+                work_item_id,
+                blocker_done=(category == "done") if category is not None else None,
+            )
+        )
+    return visible_links
 
 
 @router.post(
@@ -1151,27 +1630,18 @@ async def create_work_item_link(
 ):
     """JR-U01: link this item to another with a typed relation."""
     principal = WorkItemPrincipal.from_request(current_user)
-    source = await get_visible_work_item(db, principal, work_item_id)
-    if data.target_id == work_item_id:
-        raise HTTPException(status_code=422, detail="事项不能与自身建立关联")
-    target = await get_visible_work_item(db, principal, data.target_id)
-    duplicate = await db.execute(
-        select(WorkItemLink).where(
-            WorkItemLink.source_id == work_item_id,
-            WorkItemLink.target_id == data.target_id,
-            WorkItemLink.link_type == data.link_type.value,
-        )
+    source = await get_visible_work_item(
+        db, principal, work_item_id, PermissionAction.edit
     )
-    if duplicate.scalar_one_or_none() is not None:
-        raise HTTPException(status_code=409, detail="该关联已存在")
-    link = WorkItemLink(
-        source_id=work_item_id,
-        target_id=data.target_id,
-        link_type=data.link_type.value,
+    target = await get_visible_work_item(
+        db, principal, data.target_id, PermissionAction.edit
     )
-    db.add(link)
-    await db.flush()
-    await db.refresh(link)
+    try:
+        link = await create_dependency_link(db, source, target, data.link_type.value)
+    except WorkItemLinkScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except WorkItemLinkConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await AuditService.log_action(
         db,
         user_id=current_user.id,
@@ -1179,12 +1649,23 @@ async def create_work_item_link(
         entity_type="work_item",
         entity_id=str(work_item_id),
         changes={
-            "link_type": data.link_type.value,
-            "target_id": str(data.target_id),
+            "link_type": link.link_type,
+            "target_id": str(link.target_id),
         },
         actor_type=current_user.actor_type,
     )
-    return _link_response(link, {source.id: source, target.id: target}, work_item_id)
+    canonical_source = target if link.source_id == target.id else source
+    category = (
+        await status_category_for(db, canonical_source.project_id, canonical_source.status)
+        if link.link_type == WorkItemLinkType.blocks.value
+        else None
+    )
+    return _link_response(
+        link,
+        {source.id: source, target.id: target},
+        work_item_id,
+        blocker_done=(category == "done") if category is not None else None,
+    )
 
 
 @router.delete("/{work_item_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1195,12 +1676,17 @@ async def delete_work_item_link(
     current_user: User = Depends(get_current_user),
 ):
     """JR-U01: remove a link touching this item (either direction)."""
-    await get_visible_work_item(
-        db, WorkItemPrincipal.from_request(current_user), work_item_id
-    )
+    principal = WorkItemPrincipal.from_request(current_user)
+    await get_visible_work_item(db, principal, work_item_id, PermissionAction.edit)
     link = await db.get(WorkItemLink, link_id)
     if link is None or work_item_id not in (link.source_id, link.target_id):
         raise HTTPException(status_code=404, detail="关联不存在")
+    source = await db.get(WorkItem, link.source_id)
+    target = await db.get(WorkItem, link.target_id)
+    if source is None or target is None:
+        raise HTTPException(status_code=404, detail="关联不存在")
+    await ensure_work_item_access(db, principal, source, PermissionAction.edit)
+    await ensure_work_item_access(db, principal, target, PermissionAction.edit)
     await db.delete(link)
     await AuditService.log_action(
         db,

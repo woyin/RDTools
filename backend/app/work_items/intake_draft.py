@@ -27,6 +27,7 @@ from app.core.permissions import ensure_project_permission
 from app.audit_logs.service import AuditService
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
 from app.models.project import Project
+from app.models.component import Component, WorkItemComponent
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.work_item import WorkItem, IntakeSource
 from app.work_items.access import WorkItemPrincipal, get_visible_work_item
@@ -58,6 +59,7 @@ async def create_intake_draft(
     po_draft: dict | None = None,
     source_work_item: WorkItem | None = None,
     draft_id: uuid.UUID | None = None,
+    prompt_version: str = "po-agent-v2",
 ) -> AIDraft:
     """Persist the model-generated preview as a typed review draft.
 
@@ -83,6 +85,9 @@ async def create_intake_draft(
             ensure_ascii=False,
             separators=(",", ":"),
         ).encode("utf-8")).hexdigest()
+    else:
+        source_digest = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
+        source_ref = f"intake_text:{source_digest}"
     proposals = []
     allowed_assertions = {
         "unit_test", "api_contract", "regex_output", "manual_observation"
@@ -136,6 +141,13 @@ async def create_intake_draft(
         "edge_cases": [str(item) for item in po.get("edge_cases", [])],
         "po_mode": po.get("mode", "heuristic"),
         "reviewed_revision": None,
+        "labels": [str(item) for item in suggestion.get("labels", [])],
+        "parent_id": suggestion.get("parent_id"),
+        "owner_id": None,
+        "component_ids": [],
+        "component_suggestions": [str(item) for item in suggestion.get("component_suggestions", [])],
+        "parent_suggestion": suggestion.get("parent_suggestion"),
+        "suggestion_reason": suggestion.get("reason"),
     }
     create = AIDraftCreate(
         kind=AIDraftKind.intake,
@@ -146,7 +158,7 @@ async def create_intake_draft(
         source_hash=source_digest,
         generation_mode=ai_generation_mode,
         generation_model=ai_generation_model,
-        prompt_version="po-agent-v2",
+        prompt_version=prompt_version,
     )
     create.validate_payload()
 
@@ -335,6 +347,7 @@ async def adopt_intake_draft(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="草稿不存在")
     if draft.kind != AIDraftKind.intake.value:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="不是 Intake 草稿")
+    principal._ensure_scope_allows_project(draft.project_id)
 
     from app.core.permissions import ensure_project_permission
     from app.models.permission import PermissionAction, PermissionResource
@@ -410,10 +423,26 @@ async def adopt_intake_draft(
                 execution_constraints=constraints,
                 clarification_questions=payload.get("clarification_questions", []),
                 project_id=draft.project_id,
+                parent_id=payload.get("parent_id"),
+                owner_id=payload.get("owner_id"),
+                labels=payload.get("labels", []),
             )
             work_item = await create_work_item_command(
                 db, principal, create, entrypoint="intake_draft"
             )
+            component_ids = [uuid.UUID(str(value)) for value in payload.get("component_ids", [])]
+            if component_ids:
+                components = list((await db.scalars(
+                    select(Component).where(
+                        Component.id.in_(component_ids), Component.project_id == draft.project_id
+                    )
+                )).all())
+                if len(components) != len(set(component_ids)):
+                    raise HTTPException(status_code=422, detail="组件必须属于当前项目")
+                db.add_all(
+                    WorkItemComponent(work_item_id=work_item.id, component_id=component.id)
+                    for component in components
+                )
 
         current_set = await read_executable_specs(db, principal, work_item.id)
         proposals_by_id = {

@@ -2,22 +2,42 @@ import { useState } from 'react';
 import { FileText, Loader2, X, Check, ChevronRight } from 'lucide-react';
 import { aiApi } from '../api/client';
 
-type SummaryData = { summary?: string; key_points?: string[] };
+type SummaryData = {
+  summary?: string;
+  key_points?: string[];
+  source_revision?: number | null;
+  cached?: boolean;
+};
 
-export default function SummaryButton({ text, label = '摘要' }: { text: string; label?: string }) {
+export default function SummaryButton({
+  text = '',
+  workItemId,
+  projectId,
+  sourceRevision,
+  label = '摘要',
+}: { text?: string; workItemId?: string; projectId?: string; sourceRevision?: number; label?: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<SummaryData | null>(null);
+  const [error, setError] = useState('');
+  const stale = Boolean(summary && sourceRevision !== undefined && summary.source_revision !== sourceRevision);
 
   const handleSummarize = async () => {
-    if (summary) { setOpen(true); return; }
+    if (summary && !stale) { setOpen(true); return; }
     setLoading(true);
+    setError('');
     try {
-      const { data } = await aiApi.summarize({ text, max_length: 'medium' });
+      const { data } = await aiApi.summarize({
+        ...(workItemId
+          ? { work_item_id: workItemId, ...(projectId ? { project_id: projectId } : {}) }
+          : { text, ...(projectId ? { project_id: projectId } : {}) }),
+        max_length: 'medium',
+      });
       setSummary(data);
       setOpen(true);
-    } catch (err) {
-      console.warn('Summarize failed:', err);
+    } catch (reason) {
+      const detail = (reason as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : '摘要生成失败，请稍后重试。');
     } finally {
       setLoading(false);
     }
@@ -28,12 +48,13 @@ export default function SummaryButton({ text, label = '摘要' }: { text: string
       <button
         type="button"
         onClick={handleSummarize}
-        disabled={loading || !text}
+        disabled={loading || (!text && !workItemId)}
         className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       >
         {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-        {label}
+        {loading ? '生成中…' : stale ? '摘要已过期，重新生成' : label}
       </button>
+      {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
 
       {open && summary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setOpen(false)}>
@@ -45,6 +66,7 @@ export default function SummaryButton({ text, label = '摘要' }: { text: string
               </button>
             </div>
             <div className="px-5 py-4 space-y-4">
+              {stale && <p role="status" className="rounded bg-amber-50 p-2 text-xs text-amber-800">事项已经变化；当前摘要基于较早版本，请重新生成。</p>}
               <div>
                 <p className="text-sm text-gray-700 leading-relaxed">{summary.summary}</p>
               </div>

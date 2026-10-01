@@ -49,6 +49,11 @@ async def test_time_log_crud(db_session, app_client, seed_project):
         assert r.status_code == 200
         assert r.json()["hours"] == 5.0
 
+        r = await c.get(f"/api/v1/time-logs/summary?work_item_id={wi_id}")
+        assert r.status_code == 200
+        assert r.json()["total_hours"] == 5.0
+        assert r.json()["entry_count"] == 1
+
         # Delete
         r = await c.delete(f"/api/v1/time-logs/{log_id}")
         assert r.status_code == 204
@@ -57,6 +62,10 @@ async def test_time_log_crud(db_session, app_client, seed_project):
         r = await c.get(f"/api/v1/time-logs/?work_item_id={wi_id}")
         assert r.status_code == 200
         assert all(l["id"] != log_id for l in r.json())
+        r = await c.get(f"/api/v1/time-logs/summary?work_item_id={wi_id}")
+        assert r.status_code == 200
+        assert r.json()["total_hours"] == 0.0
+        assert r.json()["entry_count"] == 0
 
 
 @pytest.mark.asyncio

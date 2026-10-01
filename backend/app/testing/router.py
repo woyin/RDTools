@@ -138,6 +138,7 @@ async def generate_test_case_draft(
         work_item_id=request.work_item_id,
         test_type=request.test_type.value,
         ai_service=ai_service,
+        acceptance_item_ids=request.acceptance_item_ids,
     )
 
 

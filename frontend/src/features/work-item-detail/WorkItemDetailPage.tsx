@@ -8,9 +8,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { activitiesApi, attachmentsApi, commentsApi, teamsApi, watchesApi, workItemsApi } from '../../api/client';
+import { activitiesApi, attachmentsApi, commentsApi, gitIntegrationApi, teamsApi, watchesApi, workItemsApi } from '../../api/client';
+import { currentUserId, rememberRecentWorkItem } from '../../lib/recentWorkItems';
 import MarkdownEditor from '../../components/MarkdownEditor';
 import MarkdownView from '../../components/MarkdownView';
+import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjectStream';
+import TimeTrackingPanel from './TimeTrackingPanel';
+import RequirementAIPanel from './RequirementAIPanel';
+import DuplicateWarning from '../../components/DuplicateWarning';
 
 type WorkItem = {
   id: string;
@@ -30,8 +35,11 @@ type WorkItem = {
   story_points?: number | null;
   resolution?: string | null;
   labels?: string[];
+  acceptance_items?: Array<{ id?: string | null; text: string }> | null;
   start_date?: string | null;
   due_date?: string | null;
+  original_estimate?: number | null;
+  remaining_estimate?: number | null;
   sprint?: { id: string; name: string; status: string } | null;
 };
 
@@ -64,6 +72,13 @@ const linkTypeLabels: Record<string, string> = {
   blocks: '阻塞', blocked_by: '被阻塞', duplicates: '重复', relates_to: '关联',
 };
 
+function describeApiError(error: unknown): string {
+  const responseDetail = (error as { response?: { data?: { detail?: unknown } } })
+    ?.response?.data?.detail;
+  if (typeof responseDetail === 'string') return responseDetail;
+  return error instanceof Error ? error.message : '请求失败，请重试';
+}
+
 function NotFound({ code }: { code: 'not_found' | 'forbidden' }) {
   const forbidden = code === 'forbidden';
   return (
@@ -89,10 +104,13 @@ export default function WorkItemDetailPage() {
   const [transitions, setTransitions] = useState<Array<{ to_status: string; to_category: string; source: string }>>([]);
   const [members, setMembers] = useState<Array<{ user_id: string; username?: string; full_name?: string }>>([]);
   const [children, setChildren] = useState<WorkItem[]>([]);
-  const [links, setLinks] = useState<Array<{ id: string; link_type: string; direction: string; source: { id: string; key?: string | null; title: string; status: string }; target: { id: string; key?: string | null; title: string; status: string } }>>([]);
+  const [links, setLinks] = useState<Array<{ id: string; link_type: string; direction: string; blocker_done?: boolean | null; source: { id: string; key?: string | null; title: string; status: string }; target: { id: string; key?: string | null; title: string; status: string } }>>([]);
+  const [linkActionError, setLinkActionError] = useState('');
   const [attachments, setAttachments] = useState<Array<{ id: string; filename: string }>>([]);
   const [comments, setComments] = useState<Array<{ id: string; content: string; user_name?: string; created_at: string }>>([]);
   const [activities, setActivities] = useState<Array<{ id: string; action: string; created_at: string; user_name?: string }>>([]);
+  const [gitLinks, setGitLinks] = useState<Array<{ id: string; link_type: string; external_id: string; title: string; url?: string | null; branch?: string | null; author?: string | null; integration_name: string; provider: string }>>([]);
+  const [gitLinksError, setGitLinksError] = useState('');
   const [conflict, setConflict] = useState(false);
   const [copied, setCopied] = useState(false);
   // JR-U08: manual watch/unwatch of this item.
@@ -123,6 +141,7 @@ export default function WorkItemDetailPage() {
     let cancelled = false;
     (async () => {
       setErrorKind(null);
+      setLinkActionError('');
       try {
         const res = await workItemsApi.getByKey(key);
         if (cancelled) return;
@@ -139,7 +158,10 @@ export default function WorkItemDetailPage() {
         } catch { /* transitions optional */ }
         const [kids, linkList, atts, cmts, acts] = await Promise.all([
           workItemsApi.children(data.id).catch(() => ({ data: [] })),
-          workItemsApi.links.list(data.id).catch(() => ({ data: [] })),
+          workItemsApi.links.list(data.id).catch((err) => {
+            if (!cancelled) setLinkActionError(`关联加载失败：${describeApiError(err)}`);
+            return { data: [] };
+          }),
           attachmentsApi.list('work_item', data.id).catch(() => ({ data: [] })),
           commentsApi.list('work_item', data.id).catch(() => ({ data: [] })),
           data.project_id
@@ -152,10 +174,32 @@ export default function WorkItemDetailPage() {
         setAttachments(atts.data as typeof attachments);
         setComments(cmts.data as typeof comments);
         setActivities(acts.data as typeof activities);
+        setGitLinksError('');
+        if (data.project_id && typeof gitIntegrationApi?.workItemLinks === 'function') {
+          try {
+            const gitResponse = await gitIntegrationApi.workItemLinks(data.id);
+            if (!cancelled) setGitLinks((gitResponse.data as { links?: typeof gitLinks }).links || []);
+          } catch (gitError) {
+            if (!cancelled) setGitLinksError(`Git 关联加载失败：${describeApiError(gitError)}`);
+          }
+        } else {
+          setGitLinks([]);
+        }
         if (data.project_id) {
           try {
-            const mem = await teamsApi.listMembers(data.project_id);
-            if (!cancelled) setMembers(mem.data as typeof members);
+            const users = await teamsApi.listUsers(data.project_id);
+            if (!cancelled) {
+              setMembers((users.data as Array<{
+                id: string;
+                username: string;
+                full_name?: string | null;
+                user_kind?: string;
+              }>).filter((user) => user.user_kind !== 'agent').map((user) => ({
+                user_id: user.id,
+                username: user.username,
+                full_name: user.full_name ?? undefined,
+              })));
+            }
           } catch { /* members optional */ }
         }
         // JR-U08: watch state (best effort — failures keep the button usable).
@@ -178,6 +222,16 @@ export default function WorkItemDetailPage() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  useEffect(() => {
+    if (!item?.key || !item.project_id) return;
+    rememberRecentWorkItem(currentUserId(), {
+      id: item.id,
+      key: item.canonical_key || item.key,
+      title: item.title,
+      project_id: String(item.project_id),
+    });
+  }, [item?.id, item?.key, item?.canonical_key, item?.title, item?.project_id]);
 
   const memberName = useCallback((userId?: string | null) => {
     if (!userId) return '—';
@@ -233,6 +287,27 @@ export default function WorkItemDetailPage() {
     } catch { /* keep state */ }
   }, [item]);
 
+  // JR-U10: live detail — a colleague's edit (status, assignee, fields) or
+  // comment lands here without a manual refresh. Own events are suppressed
+  // by the hook; while a conflict banner is up we do not fight the user's
+  // resolution.
+  useProjectStream(item?.project_id ?? null, {
+    onEvent: useCallback(
+      (event: ProjectStreamEvent) => {
+        if (!item || event.entity_id !== item.id) return;
+        if (event.entity_type === 'work_item') {
+          if (!conflict) void refreshKeepingInput();
+        } else if (event.entity_type === 'comment') {
+          commentsApi
+            .list('work_item', item.id)
+            .then((res) => setComments(res.data as typeof comments))
+            .catch(() => undefined);
+        }
+      },
+      [item, conflict, refreshKeepingInput],
+    ),
+  });
+
   const copyLink = useCallback(() => {
     navigator.clipboard?.writeText(window.location.href).then(() => {
       setCopied(true);
@@ -254,6 +329,7 @@ export default function WorkItemDetailPage() {
 
   const addLink = useCallback(async () => {
     if (!item || !newLinkTarget.trim()) return;
+    setLinkActionError('');
     try {
       const target = await workItemsApi.getByKey(newLinkTarget.trim());
       const res = await workItemsApi.links.create(item.id, {
@@ -262,13 +338,20 @@ export default function WorkItemDetailPage() {
       });
       setLinks((prev) => [...prev, res.data as typeof links[number]]);
       setNewLinkTarget('');
-    } catch { /* unknown key or conflict: surfaced by silent catch for now */ }
+    } catch (error: unknown) {
+      setLinkActionError(`添加关联失败：${describeApiError(error)}`);
+    }
   }, [item, newLinkType, newLinkTarget]);
 
   const removeLink = useCallback(async (linkId: string) => {
     if (!item) return;
-    await workItemsApi.links.remove(item.id, linkId);
-    setLinks((prev) => prev.filter((l) => l.id !== linkId));
+    setLinkActionError('');
+    try {
+      await workItemsApi.links.remove(item.id, linkId);
+      setLinks((prev) => prev.filter((l) => l.id !== linkId));
+    } catch (error: unknown) {
+      setLinkActionError(`移除关联失败：${describeApiError(error)}`);
+    }
   }, [item]);
 
   const addComment = useCallback(async () => {
@@ -353,6 +436,14 @@ export default function WorkItemDetailPage() {
             )}
           </section>
 
+          <DuplicateWarning
+            title={item.title}
+            description={item.description || ''}
+            projectId={item.project_id || undefined}
+            workItemId={item.id}
+            onLinked={() => void workItemsApi.links.list(item.id).then((response) => setLinks(response.data as typeof links)).catch(() => undefined)}
+          />
+
           <section className={panel} data-testid="detail-subtasks">
             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">子任务（{children.length}）</h3>
             <ul className="mb-2 space-y-1">
@@ -382,20 +473,30 @@ export default function WorkItemDetailPage() {
             <ul className="mb-2 space-y-1">
               {otherLinks.map((l) => {
                 const other = l.direction === 'outgoing' ? l.target : l.source;
+                const linkLabel = l.link_type === 'blocks'
+                  ? (l.direction === 'incoming' ? '被阻塞' : '阻塞')
+                  : (linkTypeLabels[l.link_type] || l.link_type);
                 return (
                   <li key={l.id} className="flex items-center gap-2 text-sm">
-                    <span className="text-xs text-gray-500">{linkTypeLabels[l.link_type] || l.link_type}</span>
+                    <span className="text-xs text-gray-500">{linkLabel}</span>
                     <Link to={`/browse/${other.key}`} className="font-mono text-xs text-blue-600 dark:text-blue-400">{other.key}</Link>
                     <span className="text-gray-800 dark:text-gray-100">{other.title}</span>
+                    {l.link_type === 'blocks' && l.direction === 'incoming' && (
+                      <span className={`text-xs ${l.blocker_done ? 'text-green-700' : 'text-amber-700'}`}>
+                        {l.blocker_done === true ? '前置已完成' : l.blocker_done === false ? '前置未完成' : '前置状态未知'}
+                      </span>
+                    )}
                     <button type="button" onClick={() => void removeLink(l.id)} className="ml-auto text-xs text-red-500" data-testid="remove-link-btn">移除</button>
                   </li>
                 );
               })}
             </ul>
+            {linkActionError && <p role="alert" data-testid="link-action-error" className="mb-2 text-sm text-red-700">{linkActionError}</p>}
             <div className="flex gap-2">
               <select value={newLinkType} onChange={(e) => setNewLinkType(e.target.value)} className={input} data-testid="link-type-select">
                 <option value="relates_to">关联</option>
                 <option value="blocks">阻塞</option>
+                <option value="blocked_by">被阻塞于</option>
                 <option value="duplicates">重复</option>
               </select>
               <input
@@ -459,15 +560,48 @@ export default function WorkItemDetailPage() {
             </ul>
           </section>
 
-          {/* JR-U01: placeholder panels for upcoming milestones. */}
-          <section className={panel} data-testid="detail-development-placeholder">
-            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">开发</h3>
-            <p className="text-sm text-gray-400">开发面板占位：代码库与分支关联将在后续里程碑提供。</p>
+          <TimeTrackingPanel
+            workItemId={item.id}
+            revision={item.revision ?? 1}
+            originalEstimate={item.original_estimate ?? null}
+            remainingEstimate={item.remaining_estimate ?? null}
+            onSaveEstimates={async (values) => {
+              const response = await workItemsApi.update(item.id, {
+                ...values,
+                expected_revision: item.revision,
+              });
+              applyItem(response.data as WorkItem);
+            }}
+          />
+
+          <section className={panel} data-testid="detail-git-links">
+            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">开发关联（{gitLinks.length}）</h3>
+            {gitLinksError && <p role="alert" className="mb-2 text-sm text-red-700">{gitLinksError}</p>}
+            {gitLinks.length ? (
+              <ul className="space-y-2">
+                {gitLinks.map((link) => (
+                  <li key={link.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{link.link_type === 'pull_request' ? 'PR' : link.link_type === 'commit' ? '提交' : '分支'}</span>
+                    {link.url ? <a href={link.url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{link.title || link.external_id}</a> : <span className="font-mono text-xs text-gray-700">{link.title || link.external_id}</span>}
+                    {link.branch && <span className="font-mono text-xs text-gray-500">{link.branch}</span>}
+                    <span className="text-xs text-gray-400">{link.integration_name} · {link.provider}{link.author ? ` · ${link.author}` : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : !gitLinksError ? (
+              <p className="text-sm text-gray-400">暂无关联提交、分支或 PR。请在 Git 提交信息、分支名或 PR 标题/描述中加入事项编号。</p>
+            ) : null}
           </section>
-          <section className={panel} data-testid="detail-ai-placeholder">
-            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">AI</h3>
-            <p className="text-sm text-gray-400">AI 面板占位：AI 辅助操作将在后续里程碑提供。</p>
-          </section>
+          <RequirementAIPanel
+            workItemId={item.id}
+            projectId={item.project_id}
+            sourceRevision={item.revision ?? 1}
+            acceptanceItems={item.acceptance_items}
+            onUpdated={(updated) => {
+              if (updated && typeof updated === 'object' && 'id' in updated) applyItem(updated as WorkItem);
+              void workItemsApi.children(item.id).then((response) => setChildren(response.data || [])).catch(() => undefined);
+            }}
+          />
         </div>
 
         {/* Fields sidebar */}

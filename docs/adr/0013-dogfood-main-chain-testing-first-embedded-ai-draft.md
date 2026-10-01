@@ -1,6 +1,6 @@
 # ADR-0013: Dogfood-driven main-chain completion — testing first, embedded AI Draft assistance before Agent autonomy
 
-Status: accepted (2026-08-12)
+Status: accepted (2026-08-12); the closed "Jira-parity interpretation" is partially superseded by [ADR-0014](0014-jira-replacement-core-with-embedded-ai.md) (2026-09-28)
 
 ## Context
 

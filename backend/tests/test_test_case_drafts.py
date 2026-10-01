@@ -99,6 +99,112 @@ async def test_generate_draft_from_work_item(db_session, app_client, seed_projec
 
 
 @pytest.mark.asyncio
+async def test_acceptance_coverage_is_filtered_reviewed_and_persisted_on_adoption(
+    db_session, app_client, seed_project
+):
+    from sqlalchemy import select
+    from app.models.test_case import TestCase
+
+    response = {
+        "test_cases": [{
+            "title": "必须校验验证码",
+            "steps": "输入错误验证码并提交",
+            "expected": "提示验证码无效",
+            "covered_acceptance_item_ids": ["ac-1", "hallucinated"],
+        }]
+    }
+    app.dependency_overrides[get_ai_service] = _override_ai_service(json.dumps(response))
+    async with await _client(app_client) as client:
+        created = await client.post("/api/v1/work-items/", json={
+            "title": "注册验证码",
+            "project_id": str(seed_project.id),
+            "type": "requirement",
+            "acceptance_items": [
+                {"id": "ac-1", "text": "错误验证码不得创建账号"},
+                {"id": "ac-2", "text": "验证码过期后可重新获取"},
+            ],
+        })
+        assert created.status_code == 201, created.text
+        work_item_id = created.json()["id"]
+        generated = await client.post("/api/v1/test-cases/drafts/generate", json={
+            "work_item_id": work_item_id,
+            "test_type": "functional",
+            "acceptance_item_ids": ["ac-1"],
+        })
+        assert generated.status_code == 201, generated.text
+        draft = generated.json()
+        assert draft["payload"]["acceptance_items"] == [
+            {"id": "ac-1", "text": "错误验证码不得创建账号"},
+        ]
+        assert draft["payload"]["test_cases"][0]["covered_acceptance_item_ids"] == ["ac-1"]
+
+        forged = await client.put(
+            f"/api/v1/test-cases/drafts/{draft['id']}",
+            json={
+                "expected_revision": 1,
+                "items": [{
+                    "item_id": draft["payload"]["test_cases"][0]["item_id"],
+                    "title": "必须校验验证码",
+                    "covered_acceptance_item_ids": ["ac-2"],
+                }],
+            },
+        )
+        assert forged.status_code == 422
+
+        reviewed = await client.put(
+            f"/api/v1/test-cases/drafts/{draft['id']}",
+            json={
+                "expected_revision": 1,
+                "items": [{
+                    "item_id": draft["payload"]["test_cases"][0]["item_id"],
+                    "title": "必须校验验证码",
+                    "steps": "输入错误验证码并提交",
+                    "expected_result": "提示验证码无效",
+                    "covered_acceptance_item_ids": ["ac-1"],
+                }],
+            },
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        adopted = await client.post(
+            f"/api/v1/test-cases/drafts/{draft['id']}/adopt",
+            json={"expected_revision": 2, "operation_id": "coverage-adopt"},
+        )
+        assert adopted.status_code == 200, adopted.text
+        cases = list((await db_session.scalars(
+            select(TestCase).where(TestCase.work_item_id == uuid.UUID(work_item_id))
+        )).all())
+        assert len(cases) == 1
+        assert cases[0].covered_acceptance_item_ids == ["ac-1"]
+
+
+@pytest.mark.asyncio
+async def test_test_draft_feature_disable_blocks_provider_call(app_client, seed_project):
+    class CountingProvider(AIProvider):
+        def __init__(self):
+            self.calls = 0
+
+        async def chat_completion(self, messages, **kwargs):
+            self.calls += 1
+            return json.dumps(GENERATED)
+
+        async def stream_completion(self, messages, **kwargs):
+            yield ""
+
+    provider = CountingProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    seed_project.ai_settings = {"enabled_features": {"test.draft": False}}
+    async with await _client(app_client) as client:
+        created = await client.post("/api/v1/work-items/", json={
+            "title": "功能需求", "project_id": str(seed_project.id),
+        })
+        response = await client.post("/api/v1/test-cases/drafts/generate", json={
+            "work_item_id": created.json()["id"], "test_type": "functional",
+        })
+    assert response.status_code == 403
+    assert provider.calls == 0
+
+
+@pytest.mark.asyncio
 async def test_generate_draft_requires_source(db_session, app_client, seed_project, ai_overrides):
     async with await _client(app_client) as c:
         r = await c.post(

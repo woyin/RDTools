@@ -53,6 +53,8 @@ async def seed():
     from app.models.project import Project
     from app.models.user import User
     from app.models.work_item import WorkItem
+    from app.lean_kanban.service import ensure_default_board
+    from app.workflows.statuses import ensure_project_statuses
 
     engine = create_async_engine({db_url!r})
     async with engine.begin() as conn:
@@ -70,6 +72,8 @@ async def seed():
         project = Project(name="E2E Project", key="E2E", owner_id=admin.id)
         db.add(project)
         await db.flush()
+        await ensure_project_statuses(db, project.id)
+        await ensure_default_board(db, project.id)
         db.add_all([
             WorkItem(title="E2E 主链事项", project_id=project.id, reporter_id=admin.id,
                      status="needs_triage"),

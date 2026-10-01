@@ -1,7 +1,7 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
 export default function BurndownChart({ data = [], loading = false }: {
-  data?: { date: string; ideal: number; actual: number }[];
+  data?: { date: string; ideal: number | null; actual: number | null }[];
   loading?: boolean;
 }) {
   if (loading) {

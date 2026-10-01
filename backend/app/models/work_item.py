@@ -16,6 +16,7 @@ from app.models.base import BaseModelMixin
 
 if TYPE_CHECKING:
     from app.models.label import Label
+    from app.models.milestone import Milestone
     from app.models.portfolio import Portfolio
     from app.models.project import Project
     from app.models.team import Team
@@ -105,6 +106,9 @@ class WorkItem(BaseModelMixin, Base):
     )
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("projects.id"), nullable=True, index=True
+    )
+    milestone_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("milestones.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # JR-M01: allocated atomically from projects.next_work_item_number.
     number: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -196,6 +200,7 @@ class WorkItem(BaseModelMixin, Base):
     children: Mapped[list["WorkItem"]] = relationship(back_populates="parent", lazy="select")
     owner: Mapped["User | None"] = relationship(foreign_keys=[owner_id], lazy="selectin")
     reporter: Mapped["User | None"] = relationship(foreign_keys=[reporter_id], lazy="selectin")
+    milestone: Mapped["Milestone | None"] = relationship(lazy="selectin")
     intake_sources: Mapped[list["IntakeSource"]] = relationship(
         back_populates="work_item", lazy="select", cascade="all, delete-orphan"
     )

@@ -1,17 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, X, ExternalLink } from 'lucide-react';
-import { aiEnhancementApi } from '../api/client';
+import { aiEnhancementApi, projectsApi, workItemsApi } from '../api/client';
 
-type DuplicateItem = { title?: string; status?: string; url?: string };
+type DuplicateItem = { id?: string; key?: string | null; title?: string; status?: string; url?: string; reason?: string };
 
-export default function DuplicateWarning({ title, description, entityType = 'work_item', projectId, threshold = 3 }: {
+export default function DuplicateWarning({ title, description, entityType = 'work_item', projectId, workItemId, onLinked, threshold = 3 }: {
   title?: string;
   description?: string;
   entityType?: string;
   projectId?: string;
+  workItemId?: string;
+  onLinked?: () => void;
   threshold?: number;
 }) {
   const [duplicates, setDuplicates] = useState<DuplicateItem[] | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [linkingId, setLinkingId] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevKey = useRef('');
 
@@ -19,9 +25,24 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
   const visibleDuplicates = (title?.length ?? 0) >= 3 ? duplicates : null;
 
   useEffect(() => {
-    if (!title || title.length < 3) return;
+    let active = true;
+    setEnabled(false);
+    setDuplicates(null);
+    prevKey.current = '';
+    if (!projectId || typeof projectsApi?.aiFeatures !== 'function') return () => { active = false; };
+    projectsApi.aiFeatures(projectId).then((response) => {
+      if (!active) return;
+      const features = (response.data as { features?: { id: string; enabled: boolean }[] }).features || [];
+      setEnabled(features.some((feature) => feature.id === 'duplicate.detect' && feature.enabled));
+    }).catch(() => { if (active) setEnabled(false); });
+    return () => { active = false; };
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!enabled || !projectId || !title || title.length < 3) return;
     if (searchKey === prevKey.current) return;
     prevKey.current = searchKey;
+    setDuplicates(null);
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
@@ -42,9 +63,25 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
       }
     }, 600);
     return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [title, description, projectId, searchKey, threshold]);
+  }, [enabled, title, description, projectId, searchKey, threshold]);
 
-  if (!visibleDuplicates?.length) return null;
+  const linkAsDuplicate = async (candidate: DuplicateItem) => {
+    if (!workItemId || !candidate.id || linkingId) return;
+    setLinkingId(candidate.id);
+    setError('');
+    setNotice('');
+    try {
+      await workItemsApi.links.create(workItemId, { link_type: 'duplicates', target_id: candidate.id });
+      setNotice(`已关联重复事项${candidate.key ? ` ${candidate.key}` : ''}。`);
+      onLinked?.();
+    } catch {
+      setError('关联失败；请检查事项权限或刷新后重试。');
+    } finally {
+      setLinkingId('');
+    }
+  };
+
+  if (!enabled || !visibleDuplicates?.length) return null;
 
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
@@ -60,7 +97,11 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
       <ul className="space-y-1.5">
         {visibleDuplicates.map((item, i) => (
           <li key={i} className="flex items-center justify-between text-xs text-amber-700 bg-white rounded px-2.5 py-1.5 border border-amber-100">
-            <span className="truncate flex-1">{item.title || 'Unknown'}</span>
+            <span className="min-w-0 flex-1 truncate">
+              {item.key && <span className="mr-1 font-mono">{item.key}</span>}
+              {item.title || '未知事项'}
+              {item.reason && <span className="ml-1 text-amber-600">· {item.reason}</span>}
+            </span>
             <span className="flex items-center gap-1 shrink-0 ml-2">
               {item.status && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-600">{item.status}</span>
@@ -70,10 +111,15 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
                   <ExternalLink className="w-3 h-3" />
                 </a>
               )}
+              {workItemId && item.id && <button type="button" disabled={Boolean(linkingId)} onClick={() => void linkAsDuplicate(item)} className="rounded border border-amber-300 px-2 py-1 text-[10px] disabled:opacity-50">
+                {linkingId === item.id ? '关联中…' : '关联为重复'}
+              </button>}
             </span>
           </li>
         ))}
       </ul>
+      {notice && <p role="status" className="text-xs text-green-800">{notice}</p>}
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </div>
   );
 }

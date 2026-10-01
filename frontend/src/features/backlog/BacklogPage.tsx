@@ -12,7 +12,7 @@
  * - Left: epic panel filtering every section by parent epic.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   DndContext,
@@ -26,6 +26,7 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { sprintsApi, workItemsApi } from '../../api/client';
+import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjectStream';
 
 interface PlanItem {
   workItemId: string;
@@ -230,7 +231,7 @@ export default function BacklogPage() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [sprints, setSprints] = useState<SprintT[]>([]);
   const [itemsBySprint, setItemsBySprint] = useState<Record<string, PlanItem[]>>({});
-  const [capacities, setCapacities] = useState<Record<string, { label: string; hours: number }[]>>({});
+  const [capacities, setCapacities] = useState<Record<string, { label: string; userId: string; hoursPerDay: number | null }[]>>({});
   const [backlog, setBacklog] = useState<PlanItem[]>([]);
   const [epics, setEpics] = useState<EpicInfo[]>([]);
   const [epicFilter, setEpicFilter] = useState<string | null>(null);
@@ -271,17 +272,37 @@ export default function BacklogPage() {
       setSprints(ordered);
 
       const bySprint: Record<string, PlanItem[]> = {};
-      const caps: Record<string, { label: string; hours: number }[]> = {};
+      const caps: Record<string, { label: string; userId: string; hoursPerDay: number | null }[]> = {};
       for (const sprint of ordered) {
         const itemsRes = await sprintsApi.listItems(sprint.id);
         const rows = (itemsRes.data as Array<Record<string, unknown>>).map(toPlanItemFromMembership);
         rows.sort((a, b) => (a.rank ?? '~').localeCompare(b.rank ?? '~'));
         bySprint[sprint.id] = rows;
         const capRes = await sprintsApi.listCapacities(board.project_id, sprint.id);
-        caps[sprint.id] = (capRes.data as Array<Record<string, unknown>>).map((row) => ({
-          label: (row.capacity_kind as string) === 'agent' ? 'agent' : '成员',
-          hours: Number(row.available_hours_per_day ?? 0),
-        }));
+        const capacityByUser = new Map<string, { project: Record<string, unknown> | null; sprint: Record<string, unknown> | null }>();
+        for (const row of capRes.data as Array<Record<string, unknown>>) {
+          const userId = String(row.user_id ?? '');
+          const previous = capacityByUser.get(userId) ?? { project: null, sprint: null };
+          if (row.sprint_id === sprint.id) previous.sprint = row;
+          else previous.project = row;
+          capacityByUser.set(userId, previous);
+        }
+        caps[sprint.id] = [...capacityByUser.values()]
+          .filter(({ project, sprint: sprintCapacity }) =>
+            (sprintCapacity ?? project)?.capacity_kind !== 'agent'
+          )
+          .map(({ project, sprint: sprintCapacity }) => {
+            const row = { ...(project ?? {}), ...(sprintCapacity ?? {}) };
+            return {
+              label: '成员',
+              userId: String(row.user_id ?? ''),
+              hoursPerDay:
+                typeof row.available_hours_per_day === 'number' &&
+                typeof project?.capacity_share === 'number'
+                  ? Number(row.available_hours_per_day) * Number(project.capacity_share)
+                  : null,
+            };
+          });
       }
       setItemsBySprint(bySprint);
       setCapacities(caps);
@@ -310,6 +331,30 @@ export default function BacklogPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // JR-U10: live backlog — remote creations/edits re-rank or move items;
+  // debounce bursts into one reload and never react to our own writes
+  // (the hook suppresses events from the current user).
+  const liveReloadTimer = useRef<number | null>(null);
+  useProjectStream(projectId, {
+    onEvent: useCallback(
+      (event: ProjectStreamEvent) => {
+        if (event.entity_type !== 'work_item') return;
+        if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+        liveReloadTimer.current = window.setTimeout(() => {
+          liveReloadTimer.current = null;
+          void load();
+        }, 400);
+      },
+      [load],
+    ),
+  });
+  useEffect(
+    () => () => {
+      if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+    },
+    [],
+  );
 
   const applyEpicFilter = useCallback(
     (items: PlanItem[]) =>
@@ -580,14 +625,15 @@ export default function BacklogPage() {
             {sprints.map((sprint) => {
               const items = applyEpicFilter(itemsBySprint[sprint.id] ?? []);
               const capRows = capacities[sprint.id] ?? [];
-              const totalHours = capRows.reduce((s, c) => s + c.hours, 0);
+              const knownHours = capRows.reduce((s, c) => s + (c.hoursPerDay ?? 0), 0);
+              const unknownCapacityCount = capRows.filter((c) => c.hoursPerDay === null).length;
               const controls = (
                 <>
-                  {capRows.length > 0 && (
-                    <span className="rounded bg-slate-200 px-2 py-0.5 text-xs text-slate-600">
-                      容量 {capRows.length} 执行者 · {totalHours}h/天
-                    </span>
-                  )}
+                  <span className="rounded bg-slate-200 px-2 py-0.5 text-xs text-slate-600">
+                    {capRows.length === 0
+                      ? '人类容量尚未配置'
+                      : `人类容量 ${knownHours}h/天已知${unknownCapacityCount > 0 ? ` · ${unknownCapacityCount} 人容量未知` : ''}`}
+                  </span>
                   {sprint.status === 'planning' && (
                     <button
                       type="button"

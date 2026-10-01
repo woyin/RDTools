@@ -1,7 +1,7 @@
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
 export default function BurnupChart({ data = [], loading = false }: {
-  data?: { date: string; total: number; completed: number }[];
+  data?: { date: string; total: number | null; completed: number | null }[];
   loading?: boolean;
 }) {
   if (loading) {

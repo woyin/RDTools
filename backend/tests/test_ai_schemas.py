@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 
+import uuid
+
 import pytest
 from pydantic import ValidationError
 
@@ -35,7 +37,10 @@ class TestAIRequestSchemas:
             AIRequest()
 
     def test_ai_request_valid(self):
-        req = AIRequest(messages=[{"role": "user", "content": "hello"}])
+        req = AIRequest(
+            project_id=uuid.uuid4(),
+            messages=[{"role": "user", "content": "hello"}],
+        )
         assert req.messages == [{"role": "user", "content": "hello"}]
 
     def test_ai_response(self):
@@ -111,7 +116,7 @@ class TestAIRequestSchemas:
         assert req.candidates == []
 
     def test_summarize_request_default_max_length(self):
-        req = SummarizeRequest(text="long text")
+        req = SummarizeRequest(project_id=uuid.uuid4(), text="long text")
         assert req.max_length == "medium"
 
     def test_summarize_response(self):

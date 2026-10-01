@@ -2,7 +2,7 @@
  * mixed-team capacity overview display, and independent reviewer assignment.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { sprintsApi, aiApi, teamsApi } from '../../api/client';
 vi.mock('../../api/client', () => ({
   sprintsApi: {
     list: vi.fn(),
+    listItems: vi.fn(),
     create: vi.fn(),
     updateItem: vi.fn(),
     applyScheduleSuggestion: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('../../api/client', () => ({
     suggestSchedule: vi.fn(),
   },
   teamsApi: {
-    listMembers: vi.fn(),
+    listUsers: vi.fn(),
   },
 }));
 
@@ -64,6 +65,7 @@ const SAMPLE_CAPACITIES = [
     user_id: 'user-human-1',
     capacity_kind: 'human',
     available_hours_per_day: 7.5,
+    capacity_share: 1,
     max_review_slots: 3,
     revision: 1,
   },
@@ -78,18 +80,20 @@ const SAMPLE_CAPACITIES = [
   },
 ];
 
-const SAMPLE_MEMBERS = [
+const SAMPLE_USERS = [
   {
-    id: 'mem-1',
-    user_id: 'user-human-1',
-    role: 'developer',
-    user: { id: 'user-human-1', username: '李工程师', user_kind: 'human' },
+    id: 'user-human-1',
+    username: 'li',
+    full_name: '李工程师',
+    user_kind: 'human',
+    role: 'member',
   },
   {
-    id: 'mem-2',
-    user_id: 'user-agent-1',
-    role: 'developer',
-    user: { id: 'user-agent-1', username: 'Claude Code Agent', user_kind: 'agent' },
+    id: 'user-agent-1',
+    username: 'claude-agent',
+    full_name: 'Claude Code Agent',
+    user_kind: 'agent',
+    role: 'member',
   },
 ];
 
@@ -136,8 +140,21 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedSprints.list.mockResolvedValue(response(SAMPLE_SPRINTS));
+  mockedSprints.listItems.mockResolvedValue(response([
+    {
+      id: 'item-101',
+      work_item_id: 'wi-101',
+      title: '已有排期任务',
+      status: 'in_progress',
+      work_item_status: 'in_progress',
+      item_type: 'requirement',
+      assignee_id: null,
+      work_item_owner_id: 'user-human-1',
+      reviewer_id: null,
+    },
+  ]));
   mockedSprints.listCapacities.mockResolvedValue(response(SAMPLE_CAPACITIES as never));
-  mockedTeams.listMembers.mockResolvedValue(response(SAMPLE_MEMBERS as never));
+  mockedTeams.listUsers.mockResolvedValue(response(SAMPLE_USERS as never));
 });
 
 describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () => {
@@ -174,7 +191,7 @@ describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () 
     renderPage();
     await waitFor(() => {
       expect(screen.getByTestId('capacity-overview-bar')).toBeInTheDocument();
-      expect(screen.getByText(/人类总工时/)).toBeInTheDocument();
+      expect(screen.getByText(/项目人类可用工时/)).toBeInTheDocument();
       expect(screen.getByText('7.5h')).toBeInTheDocument();
       expect(screen.getByText('3')).toBeInTheDocument(); // review slots
       expect(screen.getByText(/Agent 并发上限/)).toBeInTheDocument();
@@ -198,8 +215,8 @@ describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () 
     expect(reviewerSelect).toBeInTheDocument();
 
     // Ensure human member李工程师 is an option, but Claude Code Agent is NOT an option (agents cannot review)
-    expect(screen.getByRole('option', { name: '李工程师' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Claude Code Agent' })).not.toBeInTheDocument();
+    expect(within(reviewerSelect).getByRole('option', { name: '李工程师' })).toBeInTheDocument();
+    expect(within(reviewerSelect).queryByRole('option', { name: 'Claude Code Agent' })).not.toBeInTheDocument();
 
     await user.selectOptions(reviewerSelect, 'user-human-1');
 
@@ -210,6 +227,27 @@ describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () 
         { reviewer_id: 'user-human-1' },
       );
     });
+  });
+
+  it('assigns and clears an executor without changing the work item owner', async () => {
+    mockedSprints.updateItem.mockResolvedValue(response({ id: 'item-101' }));
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByText('Sprint 1 - 核心功能'));
+    const executorSelect = await screen.findByLabelText('执行者-item-101');
+    expect(within(executorSelect).getByRole('option', { name: '李工程师' })).toBeInTheDocument();
+    expect(within(executorSelect).getByRole('option', { name: /Claude Code Agent（Agent）/ })).toBeInTheDocument();
+
+    await user.selectOptions(executorSelect, 'user-agent-1');
+    await waitFor(() => expect(mockedSprints.updateItem).toHaveBeenLastCalledWith(
+      'sprint-1', 'item-101', { assignee_id: 'user-agent-1' },
+    ));
+
+    await user.selectOptions(executorSelect, '');
+    await waitFor(() => expect(mockedSprints.updateItem).toHaveBeenLastCalledWith(
+      'sprint-1', 'item-101', { assignee_id: null },
+    ));
   });
 
   it('atomically adopts schedule suggestion and refreshes sprint items on success', async () => {

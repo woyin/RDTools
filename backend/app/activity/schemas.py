@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 class ActivityResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID | None = None
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None = None
     action: str
     entity_type: str
     entity_id: uuid.UUID

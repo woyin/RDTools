@@ -76,7 +76,7 @@ async def test_non_member_agent_assignment_rejected(db_session, app_client, seed
         r = await _add_item(
             c, sid, str(seed_project.id), "Agent task", assignee_id=str(agent.id)
         )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -94,7 +94,7 @@ async def test_assignee_update_validates_agent_membership(db_session, app_client
             f"/api/v1/sprints/{sid}/items/{item_id}",
             json={"assignee_id": str(agent.id)},
         )
-    assert r2.status_code == 400
+    assert r2.status_code == 422
 
 
 @pytest.mark.asyncio

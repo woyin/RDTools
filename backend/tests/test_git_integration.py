@@ -167,7 +167,7 @@ async def _seed_integration_world(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_push_advances_linked_item_within_integration_project(
+async def test_push_links_item_without_changing_status(
     db_session: AsyncSession,
 ):
     integration, review_item, _ = await _seed_integration_world(db_session)
@@ -182,11 +182,11 @@ async def test_push_advances_linked_item_within_integration_project(
     result = await service.handle_push(db_session, str(integration.id), payload)
     assert result["work_items_matched"] == 1
     details = result["details"][0]
-    assert details.get("status") == "in_progress"
+    assert details.get("linked") is True
 
     await db_session.refresh(review_item)
-    assert review_item.status == "in_progress"
-    assert review_item.revision == 2
+    assert review_item.status == "ready_for_planning"
+    assert review_item.revision == 1
 
 
 @pytest.mark.asyncio
@@ -211,7 +211,7 @@ async def test_forged_cross_project_reference_is_not_advanced(
 
 
 @pytest.mark.asyncio
-async def test_invalid_workflow_transition_leaves_status_untouched(
+async def test_git_link_does_not_attempt_workflow_transition(
     db_session: AsyncSession,
 ):
     integration, review_item, _ = await _seed_integration_world(db_session)
@@ -228,9 +228,7 @@ async def test_invalid_workflow_transition_leaves_status_untouched(
     }
     result = await service.handle_push(db_session, str(integration.id), payload)
     details = result["details"][0]
-    assert details.get("skipped", "").startswith("no_transition_from_") or (
-        details.get("skipped", "").startswith("invalid_transition")
-    )
+    assert details.get("linked") is True
     await db_session.refresh(review_item)
     assert review_item.status == "done"
 
@@ -240,8 +238,8 @@ async def test_duplicate_delivery_does_not_re_advance_or_re_audit(
     db_session: AsyncSession,
 ):
 
-    from app.audit_logs.service import AuditService  # noqa: F401
     from app.models.audit_log import AuditLog
+    from app.models.integration import GitWorkItemLink
 
     integration, review_item, _ = await _seed_integration_world(db_session)
     service = GitIntegrationService()
@@ -253,7 +251,7 @@ async def test_duplicate_delivery_does_not_re_advance_or_re_audit(
         ],
     }
     first = await service.handle_push(db_session, str(integration.id), payload)
-    assert first["details"][0].get("status") == "in_progress"
+    assert first["details"][0].get("linked") is True
     revision_after_first = review_item.revision
 
     # Redelivery of the same head SHA: nothing may advance again.
@@ -270,5 +268,80 @@ async def test_duplicate_delivery_does_not_re_advance_or_re_audit(
             )
         )
     ).scalars().all()
-    assert len(audits) == 1
-    assert audits[0].actor_type == "system"
+    assert len(audits) == 0
+    links = (await db_session.scalars(
+        select(GitWorkItemLink).where(GitWorkItemLink.work_item_id == review_item.id)
+    )).all()
+    assert len(links) == 2  # one commit plus one branch
+
+
+@pytest.mark.asyncio
+async def test_project_key_in_commit_branch_and_pr_persists_links(
+    db_session: AsyncSession, app_client, seed_project, seed_user,
+):
+    import httpx
+
+    from app.models.integration import GitWorkItemLink
+
+    item = WorkItem(
+        project_id=seed_project.id,
+        number=31,
+        title="Implement account recovery",
+        status="in_progress",
+        reporter_id=seed_user.id,
+    )
+    integration = Integration(
+        project_id=seed_project.id,
+        integration_type="github",
+        name="Primary repository",
+        webhook_token="g" * 64,
+    )
+    db_session.add_all([item, integration])
+    await db_session.flush()
+    key = f"{seed_project.key}-31"
+
+    service = GitIntegrationService()
+    push_result = await service.handle_push(
+        db_session,
+        str(integration.id),
+        {
+            "ref": f"refs/heads/feature/{key}-account-recovery",
+            "after": "head-31",
+            "commits": [{
+                "id": "commit-31",
+                "message": f"Add recovery flow {key}",
+                "url": "https://github.com/acme/app/commit/commit-31",
+                "author": {"name": "Ari"},
+            }],
+        },
+    )
+    assert push_result["work_items_matched"] == 1
+
+    pr_result = await service.handle_pr_event(
+        db_session,
+        str(integration.id),
+        {
+            "action": "opened",
+            "number": 18,
+            "pull_request": {
+                "number": 18,
+                "title": f"Review {key} account recovery",
+                "body": "Add recovery validation.",
+                "html_url": "https://github.com/acme/app/pull/18",
+                "head": {"ref": f"feature/{key}-account-recovery"},
+            },
+        },
+    )
+    assert pr_result["linked_work_items"] == [{"work_item_id": str(item.id), "key": key}]
+    types = set((await db_session.scalars(
+        select(GitWorkItemLink.link_type).where(GitWorkItemLink.work_item_id == item.id)
+    )).all())
+    assert types == {"commit", "branch", "pull_request"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_client), base_url="http://test"
+    ) as client:
+        response = await client.get(f"/api/v1/git-integration/work-items/{item.id}/links")
+    assert response.status_code == 200, response.text
+    assert {link["link_type"] for link in response.json()["links"]} == types
+    assert all(link["integration_name"] == "Primary repository" for link in response.json()["links"])

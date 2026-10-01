@@ -62,6 +62,11 @@ class FakeStreamProvider:
         yield "你好"
         yield "世界"
 
+    async def chat_completion(self, messages, **kwargs):
+        self.last_messages = messages
+        self.last_kwargs = kwargs
+        return json.dumps({"assignments": [], "risks": []}, ensure_ascii=False)
+
 
 class FakeAIService:
     """Service double: deterministic payloads, no provider access."""
@@ -207,15 +212,19 @@ async def test_generate_test_cases_passes_test_type(app_client, fake_service):
 
 
 @pytest.mark.asyncio
-async def test_chat_returns_ai_response(app_client, fake_service):
+async def test_chat_returns_project_scoped_ai_response(app_client, fake_service, seed_project):
     resp = await _post(
         app_client,
         f"{BASE}/chat",
-        {"messages": [{"role": "user", "content": "hi"}]},
+        {
+            "project_id": str(seed_project.id),
+            "messages": [{"role": "user", "content": "hi"}],
+        },
     )
     assert resp.status_code == 200
-    assert resp.json() == {"content": "chat-reply"}
-    fake_service.chat.assert_awaited_once()
+    assert resp.json() == {"content": '{"assignments": [], "risks": []}', "citations": []}
+    assert fake_service.provider.last_messages[0]["role"] == "system"
+    assert str(seed_project.id) in fake_service.provider.last_messages[0]["content"]
 
 
 # ---------------------------------------------------------------------------
@@ -420,9 +429,9 @@ async def test_suggest_schedule_with_project_context(
         {"project_id": str(seed_work_item.project_id)},
     )
     assert resp.status_code == 200
-    items_json, stats_json = fake_service.suggest_schedule.await_args.args[:2]
-    assert "用户登录" in items_json
-    assert "work_item_count" in stats_json
+    prompt = fake_service.provider.last_messages[-1]["content"]
+    assert "用户登录" in prompt
+    assert "capacity_story_points" in prompt
 
 
 @pytest.mark.asyncio
@@ -468,11 +477,8 @@ async def test_retrospective_with_sprint_context(
         f"{BASE}/retrospective",
         {"sprint_id": str(seed_sprint.id)},
     )
-    assert resp.status_code == 200
-    text = fake_service.retrospective.await_args.args[0]
-    parsed = json.loads(text)
-    assert parsed["sprint"]["name"] == "Sprint 1"
-    assert parsed["items"][0]["title"] == "登录任务"
+    assert resp.status_code == 410
+    fake_service.retrospective.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

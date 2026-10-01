@@ -174,6 +174,8 @@ async def analyze_requirement(
         raw = await provider.chat_completion(
             [{"role": "user", "content": _LLM_PROMPT.format(requirement_text=requirement_text)}]
         )
+        if not isinstance(raw, str) or not raw.strip():
+            raise AIEmptyResponseError("AI provider returned an empty response")
         data = json.loads(_extract_json(raw))
         item_type = str(data.get("type") or "task")
         if item_type not in {

@@ -209,9 +209,9 @@ async def test_simulate_active_rule(db_session, app_client, seed_project):
         )
         assert r.status_code == 200
         body = r.json()
-        assert body["status"] == "success"
-        assert "manual" in body["result"]
-        assert body["event_payload"] == "ping"
+        assert body["status"] == "skipped"
+        assert "未执行动作" in body["result"]
+        assert body["event_payload"] is None
 
 
 @pytest.mark.asyncio

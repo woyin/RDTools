@@ -126,6 +126,7 @@ function DependencyLegend({ dependencies, taskMap, onDelete }: {
             {taskMap[dep.predecessor_id]?.title?.substring(0, 10) || '...'}
             <ArrowRight className="w-3 h-3" />
             {taskMap[dep.successor_id]?.title?.substring(0, 10) || '...'}
+            {dep.origin === 'work_item_link' && <span className="text-indigo-600">事项阻塞</span>}
             <button onClick={() => onDelete(dep.id)} className="text-red-400 hover:text-red-600 ml-1"><X className="w-3 h-3" /></button>
           </span>
         ))}

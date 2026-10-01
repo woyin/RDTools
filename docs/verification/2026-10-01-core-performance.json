@@ -1,0 +1,111 @@
+{
+  "machine": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "processor": "arm",
+    "logical_cpus": 10,
+    "memory_gib": 24.0,
+    "postgres": "PostgreSQL 17.10 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit"
+  },
+  "dataset": {
+    "project_count": 5,
+    "work_item_count": 5000,
+    "sprint_count": 20,
+    "focus_project_key": "PF2FFD9C1",
+    "focus_project_item_count": 1000,
+    "active_board_cards": 500,
+    "logged_hours_rows": 5000
+  },
+  "protocol": {
+    "concurrency": 1,
+    "warm_iterations_per_operation": 20,
+    "cache_note": "first_hit_ms is the first handler call after seeding, not a forced cold database cache; warm samples expire ORM state and reuse PostgreSQL's normal caches",
+    "timing_note": "direct FastAPI handler timing includes response model construction/serialization, excludes HTTP network and browser rendering",
+    "transaction_note": "all seed and rank changes are in one transaction rolled back at exit"
+  },
+  "operations": {
+    "rql_search": {
+      "first_hit_ms": 19.2,
+      "first_hit_queries": 8,
+      "rows_returned": 25,
+      "warm_p50_ms": 8.21,
+      "warm_p95_ms": 10.97,
+      "warm_median_queries": 8,
+      "warm_max_queries": 8,
+      "iterations": 20,
+      "p95_target_ms": 500,
+      "p95_target_met": true
+    },
+    "board_active_sprint_500": {
+      "first_hit_ms": 50.33,
+      "first_hit_queries": 15,
+      "rows_returned": 500,
+      "warm_p50_ms": 45.22,
+      "warm_p95_ms": 56.63,
+      "warm_median_queries": 15,
+      "warm_max_queries": 15,
+      "iterations": 20,
+      "p95_target_ms": 800,
+      "p95_target_met": true
+    },
+    "backlog": {
+      "first_hit_ms": 33.89,
+      "first_hit_queries": 12,
+      "rows_returned": 400,
+      "warm_p50_ms": 42.23,
+      "warm_p95_ms": 81.53,
+      "warm_median_queries": 12,
+      "warm_max_queries": 12,
+      "iterations": 20,
+      "p95_target_ms": 800,
+      "p95_target_met": true
+    },
+    "work_item_detail": {
+      "first_hit_ms": 10.91,
+      "first_hit_queries": 8,
+      "rows_returned": 1,
+      "warm_p50_ms": 7.36,
+      "warm_p95_ms": 10.34,
+      "warm_median_queries": 8,
+      "warm_max_queries": 8,
+      "iterations": 20,
+      "p95_target_ms": 300,
+      "p95_target_met": true
+    },
+    "work_item_rank": {
+      "first_hit_ms": 41.03,
+      "first_hit_queries": 23,
+      "rows_returned": 1,
+      "warm_p50_ms": 22.79,
+      "warm_p95_ms": 28.86,
+      "warm_median_queries": 23,
+      "warm_max_queries": 23,
+      "iterations": 20,
+      "p95_target_ms": 150,
+      "p95_target_met": true
+    },
+    "people_workload_report": {
+      "first_hit_ms": 71.34,
+      "first_hit_queries": 19,
+      "rows_returned": 1,
+      "warm_p50_ms": 60.19,
+      "warm_p95_ms": 115.4,
+      "warm_median_queries": 19,
+      "warm_max_queries": 19,
+      "iterations": 20,
+      "p95_target_ms": 800,
+      "p95_target_met": true
+    },
+    "management_report": {
+      "first_hit_ms": 136.86,
+      "first_hit_queries": 32,
+      "rows_returned": 1,
+      "warm_p50_ms": 117.13,
+      "warm_p95_ms": 168.61,
+      "warm_median_queries": 32,
+      "warm_max_queries": 32,
+      "iterations": 20,
+      "p95_target_ms": 800,
+      "p95_target_met": true
+    }
+  }
+}

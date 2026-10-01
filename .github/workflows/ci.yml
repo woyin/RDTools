@@ -29,6 +29,9 @@ jobs:
       - name: Run tests
         run: uv run --extra dev pytest
 
+      - name: Evaluate core AI features with deterministic stub
+        run: uv run --frozen python -m evals.features.runner --mode stub
+
       - name: Compile application
         run: uv run python -m compileall app
 

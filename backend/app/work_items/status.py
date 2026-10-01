@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fastapi import HTTPException, status as http_status
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit_logs.service import AuditService
@@ -24,9 +24,11 @@ from app.models.project import Project
 from app.models.team import MemberRole, ProjectMember
 from app.models.user import User, UserRole
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
-from app.models.work_item import WorkItem
-from app.work_items.categories import statuses_in_category
+from app.models.workflow_status import WorkflowStatus
+from app.models.work_item import WorkItem, WorkItemLink
+from app.work_items.categories import STATUS_CATEGORIES, statuses_in_category
 from app.work_items.service import ALLOWED_TRANSITIONS, ensure_configured_status_transition
+from app.workflows.statuses import ensure_status_is_active, status_category_for
 
 
 StatusFailureCode = Literal["not_found", "invalid_transition", "revision_conflict"]
@@ -103,6 +105,18 @@ async def change_work_item_status(
     before_revision = work_item.revision
 
     try:
+        await ensure_status_is_active(db, work_item.project_id, next_status)
+    except HTTPException as exc:
+        raise WorkItemStatusRejected(str(exc.detail)) from exc
+
+    next_category = await status_category_for(db, work_item.project_id, next_status)
+
+    if next_category in {"in_progress", "done"}:
+        blocked = await _items_with_open_blockers(db, [work_item])
+        if work_item.id in blocked:
+            raise WorkItemStatusRejected("存在未完成的前置事项")
+
+    try:
         await ensure_configured_status_transition(
             db,
             work_item.project_id,
@@ -120,7 +134,7 @@ async def change_work_item_status(
     # JR-M03: entering a done-class status without an explicit resolution
     # defaults to ``done``; leaving the done class always clears it.
     resolution_values: dict[str, str | None] = {}
-    if next_status in DONE_CLASS_STATUSES:
+    if next_category == "done":
         if not work_item.resolution:
             resolution_values["resolution"] = "done"
     elif work_item.resolution is not None:
@@ -166,6 +180,19 @@ async def change_work_item_status(
                 event_type="work_item.status_changed",
                 changes=[f"状态 {before_status} → {next_status}"],
                 email_prefix="事项更新",
+            )
+            # JR-U10: durable project-stream event (only on direct entry
+            # points; the combined field+status path emits its own event).
+            from app.events.project_stream import append_project_event
+
+            await append_project_event(
+                db,
+                project_id=work_item.project_id,
+                user_id=user.id,
+                action="work_item.status_change",
+                entity_type="work_item",
+                entity_id=work_item.id,
+                entity_title=work_item.title,
             )
         return updated
     if expected_revision is not None:
@@ -335,18 +362,97 @@ async def change_work_items_status(
     )
 
     existing_rows = [by_id[item_id] for item_id in unique_ids if item_id in by_id]
+    category_by_item: dict[uuid.UUID, str] = {}
+    project_ids = {
+        work_item.project_id
+        for work_item in existing_rows
+        if work_item.project_id is not None
+    }
+    status_rows = (
+        await db.execute(
+            select(
+                WorkflowStatus.project_id,
+                WorkflowStatus.is_active,
+                WorkflowStatus.category,
+            ).where(
+                WorkflowStatus.project_id.in_(project_ids),
+                WorkflowStatus.key == next_status,
+            )
+        )
+    ).all() if project_ids and next_status not in STATUS_CATEGORIES else []
+    status_by_project = {
+        project_id: (is_active, category)
+        for project_id, is_active, category in status_rows
+    }
+    for work_item in existing_rows:
+        status_info = status_by_project.get(work_item.project_id)
+        if status_info is not None and not status_info[0]:
+            failures.append(
+                StatusTransitionFailure(
+                    work_item_id=work_item.id,
+                    code="invalid_transition",
+                    reason=f"状态 {next_status} 已停用",
+                )
+            )
+            continue
+        category = status_info[1] if status_info is not None else STATUS_CATEGORIES.get(next_status)
+        if category is None:
+            failures.append(
+                StatusTransitionFailure(
+                    work_item_id=work_item.id,
+                    code="invalid_transition",
+                    reason=f"项目中不存在有效状态 {next_status}",
+                )
+            )
+            continue
+        category_by_item[work_item.id] = category
     allowed_custom = await _load_custom_transition_keys(db, existing_rows, next_status)
     failures.extend(
         _transition_rule_failures(existing_rows, next_status, expected_revisions, allowed_custom)
     )
 
+    if category_by_item and any(
+        category_by_item.get(item.id) in {"in_progress", "done"}
+        for item in existing_rows
+    ):
+        blocked_ids = await _items_with_open_blockers(db, existing_rows)
+        failures.extend(
+            StatusTransitionFailure(
+                work_item_id=item.id,
+                code="invalid_transition",
+                reason="存在未完成的前置事项",
+            )
+            for item in existing_rows
+            if item.id in blocked_ids
+            and category_by_item.get(item.id) in {"in_progress", "done"}
+        )
+
     if failures:
         raise BatchStatusTransitionRejected(failures)
 
+    done_without_resolution = [
+        item.id
+        for item in existing_rows
+        if category_by_item.get(item.id) == "done" and not item.resolution
+    ]
+    leaving_done = [
+        item.id
+        for item in existing_rows
+        if category_by_item.get(item.id) != "done" and item.resolution is not None
+    ]
+    resolution_update = case(
+        (WorkItem.id.in_(done_without_resolution), "done"),
+        (WorkItem.id.in_(leaving_done), None),
+        else_=WorkItem.resolution,
+    )
     result = await db.execute(
         update(WorkItem)
         .where(or_(*_per_item_conditions(unique_ids, expected_revisions)))
-        .values(status=next_status, revision=WorkItem.revision + 1)
+        .values(
+            status=next_status,
+            revision=WorkItem.revision + 1,
+            resolution=resolution_update,
+        )
         .returning(WorkItem)
     )
     updated_by_id = {work_item.id: work_item for work_item in result.scalars().all()}
@@ -402,6 +508,92 @@ async def ensure_work_item_status_permission(
             status_code=http_status.HTTP_403_FORBIDDEN,
             detail="无权访问该事项",
         )
+
+
+async def _items_with_open_blockers(
+    db: AsyncSession, items: Sequence[WorkItem]
+) -> set[uuid.UUID]:
+    """Return dependent item IDs whose project enforces an unfinished blocker.
+
+    ``blocks`` is the canonical persisted direction. Legacy ``blocked_by``
+    links are interpreted in reverse so older rows retain their meaning.
+    Only status category ``done`` resolves a blocker, including custom states.
+    """
+    requested = {item.id: item for item in items if item.project_id is not None}
+    if not requested:
+        return set()
+    project_ids = {item.project_id for item in requested.values()}
+    enabled_projects = set(
+        (
+            await db.scalars(
+                select(Project.id).where(
+                    Project.id.in_(project_ids),
+                    Project.block_on_dependencies.is_(True),
+                )
+            )
+        ).all()
+    )
+    requested = {
+        item_id: item
+        for item_id, item in requested.items()
+        if item.project_id in enabled_projects
+    }
+    if not requested:
+        return set()
+
+    links = (
+        await db.execute(
+            select(WorkItemLink).where(
+                (
+                    (WorkItemLink.link_type == "blocks")
+                    & (WorkItemLink.target_id.in_(requested))
+                )
+                | (
+                    (WorkItemLink.link_type == "blocked_by")
+                    & (WorkItemLink.source_id.in_(requested))
+                )
+            )
+        )
+    ).scalars().all()
+    blocker_to_dependents: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for link in links:
+        if link.link_type == "blocks":
+            blocker_id, dependent_id = link.source_id, link.target_id
+        else:
+            dependent_id, blocker_id = link.source_id, link.target_id
+        dependent = requested.get(dependent_id)
+        if dependent is None:
+            continue
+        blocker_to_dependents.setdefault(blocker_id, set()).add(dependent_id)
+    if not blocker_to_dependents:
+        return set()
+
+    blockers = (
+        await db.execute(
+            select(WorkItem).where(WorkItem.id.in_(blocker_to_dependents))
+        )
+    ).scalars().all()
+    blocked: set[uuid.UUID] = set()
+    category_cache: dict[tuple[uuid.UUID | None, str], str | None] = {}
+    for blocker in blockers:
+        same_project_dependents = {
+            dependent_id
+            for dependent_id in blocker_to_dependents.get(blocker.id, ())
+            if requested[dependent_id].project_id == blocker.project_id
+        }
+        if not same_project_dependents:
+            continue
+        cache_key = (blocker.project_id, blocker.status)
+        if cache_key not in category_cache:
+            try:
+                category_cache[cache_key] = await status_category_for(
+                    db, blocker.project_id, blocker.status
+                )
+            except HTTPException:
+                category_cache[cache_key] = None
+        if category_cache[cache_key] != "done":
+            blocked.update(same_project_dependents)
+    return blocked
 
 
 async def _load_project_roles(

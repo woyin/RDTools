@@ -86,5 +86,8 @@ class UserListResponse(BaseModel):
     email: str
     full_name: str | None = None
     role: str
+    user_kind: str = "human"
+
+    model_config = ConfigDict(from_attributes=True)
 
     model_config = ConfigDict(from_attributes=True)

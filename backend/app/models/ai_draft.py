@@ -27,6 +27,10 @@ class AIDraftKind(str, enum.Enum):
     sdlc = "sdlc"
     test_summary = "test_summary"
     defect_analysis = "defect_analysis"
+    requirement_refinement = "requirement_refinement"
+    work_item_decomposition = "work_item_decomposition"
+    work_item_triage = "work_item_triage"
+    project_report = "project_report"
 
 
 class AIDraftStatus(str, enum.Enum):

@@ -8,7 +8,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const { workItemsApi, reposApi, intakeDraftsApi, filtersApi, searchApi, teamsApi } = vi.hoisted(() => ({
+const { workItemsApi, reposApi, intakeDraftsApi, filtersApi, searchApi, teamsApi, projectsApi } = vi.hoisted(() => ({
   workItemsApi: {
     list: vi.fn(),
     intake: vi.fn(),
@@ -20,6 +20,7 @@ const { workItemsApi, reposApi, intakeDraftsApi, filtersApi, searchApi, teamsApi
   filtersApi: { list: vi.fn(), save: vi.fn(), update: vi.fn(), search: vi.fn() },
   searchApi: { rqlSearch: vi.fn(), rqlSuggest: vi.fn(), rqlExport: vi.fn() },
   teamsApi: { listMembers: vi.fn().mockResolvedValue({ data: [] }) },
+  projectsApi: { aiFeatures: vi.fn() },
   intakeDraftsApi: {
     create: vi.fn(),
     list: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('../../api/client', () => ({
   filtersApi,
   searchApi,
   teamsApi,
+  projectsApi,
 }));
 import WorkItems from '../../pages/WorkItems';
 
@@ -99,6 +101,7 @@ async function openDetailAndEdit(user) {
 describe('WorkItems task-brief editor (R06)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [] } });
     localStorage.setItem('selectedProjectId', 'p-1');
     seeded();
   });

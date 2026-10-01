@@ -1,22 +1,19 @@
 import { useState, useRef, useEffect, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Bot, Send, User, Sparkles, Split, TestTube2, MessageSquare, ChevronDown, type LucideIcon } from 'lucide-react';
-import { aiApi } from '../api/client';
+import { aiApi, projectsApi, workItemsApi } from '../api/client';
 
 type Project = { id: number | string; name: string };
-type Requirement = { id: number | string; title: string; project_id?: number | string; description?: string };
-type Message = { role: 'user' | 'assistant'; content: string; timestamp: string };
-
-const mockProjects: Project[] = [
-  { id: 1, name: '智能客服系统' },
-  { id: 2, name: '数据分析平台' },
-  { id: 3, name: '移动办公APP' },
-];
-
-const mockRequirements: Requirement[] = [
-  { id: 1, title: '用户注册功能', project_id: 1 },
-  { id: 2, title: '智能路由分配', project_id: 1 },
-  { id: 3, title: '数据看板', project_id: 2 },
-];
+type Requirement = {
+  id: number | string;
+  title: string;
+  project_id?: number | string;
+  description?: string;
+  status?: string;
+  requirement_kind?: string | null;
+};
+type Citation = { work_item_id: string; key: string; title: string };
+type Message = { role: 'user' | 'assistant'; content: string; timestamp: string; citations?: Citation[] };
 
 const quickActions: { key: string; label: string; icon: LucideIcon; color: string; description: string }[] = [
   { key: 'clarify', label: '需求澄清', icon: Sparkles, color: 'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50', description: '分析需求的完整性和清晰度' },
@@ -25,111 +22,49 @@ const quickActions: { key: string; label: string; icon: LucideIcon; color: strin
   { key: 'chat', label: '自由对话', icon: MessageSquare, color: 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-300 dark:hover:bg-green-900/50', description: '与AI助手自由交流' },
 ];
 
-const mockResponses: Record<string, string> = {
-  clarify: `## 需求澄清分析
-
-**当前需求**: 用户注册功能
-
-### 需要澄清的问题:
-
-1. **注册方式**: 目前只提到邮箱注册，是否需要支持手机号注册？
-2. **验证流程**: 邮箱验证是否必须在注册后立即完成？
-3. **密码规则**: 密码强度要求是什么？（长度、特殊字符等）
-4. **用户协议**: 是否需要用户同意服务条款和隐私政策？
-5. **防机器人**: 是否需要验证码（图形/短信）？
-
-### 建议补充:
-- 增加注册失败的错误处理说明
-- 明确邮箱格式验证规则
-- 定义重复注册的处理方式`,
-
-  split: `## 需求拆分建议
-
-**原始需求**: 用户注册功能
-
-### 建议拆分为以下子需求:
-
-1. **基础注册表单** (2天)
-   - 邮箱输入和格式校验
-   - 密码输入和强度校验
-   - 提交按钮和加载状态
-
-2. **邮箱验证功能** (1.5天)
-   - 发送验证邮件
-   - 验证链接处理
-   - 重发验证邮件
-
-3. **注册后处理** (1天)
-   - 创建用户记录
-   - 发送欢迎邮件
-   - 引导至首页
-
-4. **异常处理** (1天)
-   - 重复邮箱提示
-   - 网络错误处理
-   - 服务端错误处理
-
-**预估总工时**: 5.5天`,
-
-  test: `## 自动生成测试用例
-
-**需求**: 用户注册功能
-
-### 测试用例:
-
-| # | 用例名称 | 类型 | 预期结果 |
-|---|---------|------|---------|
-| 1 | 正常邮箱注册 | 正向 | 注册成功 |
-| 2 | 无效邮箱格式 | 反向 | 提示格式错误 |
-| 3 | 已注册邮箱 | 反向 | 提示已注册 |
-| 4 | 弱密码注册 | 反向 | 提示密码过弱 |
-| 5 | 空字段提交 | 反向 | 提示必填 |
-| 6 | 并发注册 | 性能 | 正确处理 |
-
-共生成 **6** 个测试用例`,
-
-  chat: '你好！我是RDTools AI助手。我可以帮助你进行需求分析、需求拆分、生成测试用例等工作。请问有什么可以帮到你的吗？',
-};
-
-const ACTION_API_CALLS: Record<string, (text: string) => Promise<{ data?: unknown }>> = {
-  clarify: (text) => aiApi.clarify({ requirement_text: text }),
-  split: (text) => aiApi.split({ requirement_text: text, requirement_type: 'functional' }),
-  test: (text) => aiApi.generateTestCases({ requirement_text: text, test_type: 'functional' }),
-};
-
-function findRequirement(selectedRequirement: string): Requirement | undefined {
-  return mockRequirements.find((r) => String(r.id) === String(selectedRequirement));
-}
-
-function buildRequirementText(content: string, actionType: string | null, selectedRequirement: string) {
-  if (actionType && actionType !== 'chat') {
-    const record = findRequirement(selectedRequirement);
-    return `${record?.title || content}\n${record?.description || ''}`.trim();
+function extractContent(res: { data?: unknown }): unknown {
+  const data = res.data as Record<string, unknown> | undefined;
+  if (typeof data?.content === 'string') return data;
+  const content = data?.content || data?.suggestions || data?.generated_cases || res.data;
+  if (content === undefined || content === null || content === '') {
+    throw new Error('AI 服务没有返回内容，请重试');
   }
   return content;
 }
 
-function extractContent(res: { data?: unknown }): unknown {
-  const data = res.data as Record<string, unknown> | undefined;
-  return data?.content || data?.suggestions || data?.generated_cases || res.data;
-}
-
 function assistantMessage(content: unknown): Message {
-  const text = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
-  return { role: 'assistant', content: text, timestamp: new Date().toLocaleTimeString() };
+  const data = typeof content === 'object' && content !== null ? content as Record<string, unknown> : null;
+  const message = typeof data?.content === 'string' ? data.content : content;
+  const text = typeof message === 'string' ? message : JSON.stringify(message, null, 2);
+  const citations = Array.isArray(data?.citations)
+    ? data.citations.filter((entry): entry is Citation => Boolean(entry && typeof entry === 'object' && 'key' in entry && 'title' in entry && 'work_item_id' in entry))
+    : [];
+  return { role: 'assistant', content: text, timestamp: new Date().toLocaleTimeString(), citations };
 }
 
-async function callAi(actionType: string | null, requirementText: string, messages: Message[], userMsg: Message) {
-  if (actionType && actionType !== 'chat' && ACTION_API_CALLS[actionType]) {
-    return ACTION_API_CALLS[actionType](requirementText);
-  }
+async function callAi(projectId: string, workItemId: string | null, messages: Message[], userMsg: Message) {
   const nextMessages = [...messages, userMsg].map(({ role, content }) => ({ role, content }));
-  return aiApi.chat({ messages: nextMessages });
+  return aiApi.chat({ project_id: projectId, work_item_id: workItemId, messages: nextMessages });
+}
+
+function requestError(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  const detail = response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((item) => typeof item === 'object' && item !== null && 'msg' in item
+      ? String((item as { msg: unknown }).msg)
+      : String(item)).join('；');
+  }
+  if (response?.status === 403) return '没有权限读取此项目或调用 AI 服务';
+  if (response?.status) return `请求失败（HTTP ${response.status}），请重试`;
+  if (error instanceof Error && error.message) return error.message;
+  return '网络请求失败，请检查连接后重试';
 }
 
 const initialMessage: Message = {
   role: 'assistant',
-  content: '你好！我是RDTools AI助手 🤖\n\n我可以帮助你:\n- 📋 分析和澄清需求\n- ✂️ 拆分大需求为子任务\n- 🧪 自动生成测试用例\n- 💬 解答研发流程问题\n\n请选择下方快捷操作或直接输入你的问题。',
+  content: '你好！我是 RDTools 项目助手。请先选择项目；我会基于当前有权查看的事项回答，可以整理需求、讨论拆分与测试建议。涉及修改的内容请在对应页面确认。',
   timestamp: new Date().toLocaleTimeString(),
 };
 
@@ -137,44 +72,101 @@ export default function AIAssistant() {
   const [messages, setMessages] = useState<Message[]>([initialMessage]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [selectedProject, setSelectedProject] = useState('');
+  const [selectedProject, setSelectedProject] = useState(() => localStorage.getItem('selectedProjectId') || '');
   const [selectedRequirement, setSelectedRequirement] = useState('');
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsEmpty, setProjectsEmpty] = useState(false);
+  const [requirements, setRequirements] = useState<Requirement[]>([]);
+  const [contextError, setContextError] = useState('');
+  const [contextLoading, setContextLoading] = useState(false);
+  const [requestErrorText, setRequestErrorText] = useState('');
   const [showContext, setShowContext] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages]);
 
-  const filteredRequirements = selectedProject
-    ? mockRequirements.filter((r) => String(r.project_id) === String(selectedProject))
-    : mockRequirements;
+  useEffect(() => {
+    let active = true;
+    projectsApi.list()
+      .then((res) => {
+        if (!active) return;
+        const records = (res.data || []) as Project[];
+        setProjects(records);
+        setProjectsEmpty(records.length === 0);
+        setContextError('');
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setProjectsEmpty(false);
+          setContextError(requestError(error));
+        }
+      });
+    return () => { active = false; };
+  }, []);
 
-  const sendMessage = async (content: string, actionType: string | null = null) => {
+  useEffect(() => {
+    let active = true;
+    setSelectedRequirement('');
+    if (!selectedProject) {
+      setRequirements([]);
+      return () => { active = false; };
+    }
+    setContextLoading(true);
+    setContextError('');
+    workItemsApi.list({ project_id: selectedProject, limit: 200 })
+      .then((res) => {
+        if (!active) return;
+        setRequirements(((res.data || []) as Requirement[]).filter((item) => item.requirement_kind));
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setRequirements([]);
+          setContextError(requestError(error));
+        }
+      })
+      .finally(() => { if (active) setContextLoading(false); });
+    return () => { active = false; };
+  }, [selectedProject]);
+
+  const selectedRequirementRecord = requirements.find((r) => String(r.id) === String(selectedRequirement));
+
+  const sendMessage = async (content: string, _actionType: string | null = null) => {
+    if (!selectedProject) {
+      setInput(content);
+      setRequestErrorText('请先选择一个项目，再使用 AI 助手');
+      return;
+    }
     const userMsg: Message = { role: 'user', content, timestamp: new Date().toLocaleTimeString() };
     setMessages((prev) => [...prev, userMsg]);
-    setInput('');
     setLoading(true);
+    setRequestErrorText('');
 
     try {
-      const requirementText = buildRequirementText(content, actionType, selectedRequirement);
-      const res = await callAi(actionType, requirementText, messages, userMsg);
+      const res = await callAi(
+        selectedProject,
+        selectedRequirement ? String(selectedRequirement) : null,
+        messages,
+        userMsg,
+      );
       setMessages((prev) => [...prev, assistantMessage(extractContent(res))]);
-    } catch {
-      const fallback = actionType && mockResponses[actionType] ? mockResponses[actionType] : mockResponses.chat;
-      setMessages((prev) => [...prev, assistantMessage(fallback)]);
+      setInput('');
+    } catch (error: unknown) {
+      setInput(content);
+      setRequestErrorText(requestError(error));
     } finally {
       setLoading(false);
     }
   };
 
   const handleQuickAction = (action: { key: string; label: string; icon: LucideIcon; color: string; description: string }) => {
-    const req = findRequirement(selectedRequirement);
+    const req = selectedRequirementRecord;
     const actionMessages: Record<string, string> = {
-      clarify: `请帮我澄清需求: ${req?.title || '用户注册功能'}`,
-      split: `请帮我拆分需求: ${req?.title || '用户注册功能'}`,
-      test: `请为需求生成测试用例: ${req?.title || '用户注册功能'}`,
-      chat: '你好，请介绍一下你能做什么？',
+      clarify: req ? `请帮我澄清需求：${req.title}` : '请帮我澄清当前输入的需求。',
+      split: req ? `请帮我拆分需求：${req.title}` : '请帮我拆分当前输入的需求。',
+      test: req ? `请为需求生成测试用例：${req.title}` : '请为当前输入的需求生成测试用例。',
+          chat: '请介绍一下当前项目里你可以帮助我处理哪些问题。',
     };
     sendMessage(actionMessages[action.key], action.key);
   };
@@ -216,28 +208,39 @@ export default function AIAssistant() {
         {showContext && (
           <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">项目</label>
+              <label htmlFor="assistant-project" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">项目</label>
               <select
+                id="assistant-project"
                 value={selectedProject}
                 onChange={(e) => { setSelectedProject(e.target.value); setSelectedRequirement(''); }}
                 className="w-full px-3 py-1.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-lg text-sm outline-none"
               >
                 <option value="">全部项目</option>
-                {mockProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">需求</label>
+              <label htmlFor="assistant-requirement" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">需求</label>
               <select
+                id="assistant-requirement"
                 value={selectedRequirement}
                 onChange={(e) => setSelectedRequirement(e.target.value)}
+                disabled={!selectedProject || contextLoading}
                 className="w-full px-3 py-1.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-lg text-sm outline-none"
               >
                 <option value="">全部需求</option>
-                {filteredRequirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+                {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
               </select>
             </div>
+            {projectsEmpty && <p role="status" className="col-span-2 text-xs text-gray-500">当前账号暂无可用项目</p>}
+            {!contextError && !contextLoading && selectedProject && requirements.length === 0 && (
+              <p role="status" className="col-span-2 text-xs text-gray-500">该项目暂无需求事项</p>
+            )}
+            {contextError && <p role="alert" className="col-span-2 text-xs text-red-700">上下文加载失败：{contextError}</p>}
           </div>
+        )}
+        {!showContext && contextError && (
+          <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">项目上下文加载失败：{contextError}</p>
         )}
       </div>
 
@@ -276,6 +279,11 @@ export default function AIAssistant() {
                   : 'bg-gray-50 dark:bg-gray-750 text-gray-800 dark:text-gray-100 rounded-tl-md'
               }`}>
                 <div className="whitespace-pre-wrap">{msg.content}</div>
+                {msg.citations && msg.citations.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2 border-t border-gray-200 pt-2 text-xs">
+                    {msg.citations.map((citation) => <Link key={citation.work_item_id} to={`/browse/${citation.key}`} className="rounded bg-indigo-100 px-2 py-1 text-indigo-700 hover:underline">{citation.key} · {citation.title}</Link>)}
+                  </div>
+                )}
               </div>
               <div className="text-xs text-gray-400 dark:text-gray-500 mt-1 px-1">{msg.timestamp}</div>
             </div>
@@ -302,24 +310,24 @@ export default function AIAssistant() {
           <div className="flex flex-wrap gap-2 justify-center">
             <button
               type="button"
-              onClick={() => setInput('分析用户注册需求的完整性')}
+              onClick={() => setInput('请分析这条需求是否清晰、完整，并指出需要补充的信息')}
               className="px-4 py-2 text-sm border border-indigo-200 text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors"
             >
-              分析用户注册需求的完整性
+              如何判断需求是否完整？
             </button>
             <button
               type="button"
-              onClick={() => setInput('把登录功能拆分成子任务')}
+              onClick={() => setInput('请把这条需求拆分成可执行的子任务')}
               className="px-4 py-2 text-sm border border-indigo-200 text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors"
             >
-              把登录功能拆分成子任务
+              拆分当前需求
             </button>
             <button
               type="button"
-              onClick={() => setInput('为数据看板生成测试用例')}
+              onClick={() => setInput('请根据当前需求列出主要测试场景')}
               className="px-4 py-2 text-sm border border-indigo-200 text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors"
             >
-              为数据看板生成测试用例
+              生成需求测试场景
             </button>
           </div>
         )}
@@ -345,6 +353,12 @@ export default function AIAssistant() {
           <Send className="w-4 h-4" />
         </button>
       </form>
+      {requestErrorText && (
+        <div role="alert" className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <span>AI 请求失败：{requestErrorText}。输入内容已保留，可修改后重试。</span>
+          <button type="button" onClick={() => void sendMessage(input.trim())} disabled={!input.trim() || loading} className="shrink-0 font-medium underline disabled:opacity-50">重试</button>
+        </div>
+      )}
       <div className="mt-1.5 text-xs text-gray-400 dark:text-gray-500 text-right px-1">Enter 发送 · Shift+Enter 换行</div>
     </div>
   );

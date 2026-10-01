@@ -6,7 +6,6 @@ const ALL_OFF = Object.fromEntries(
     'insights',
     'repos',
     'traceability',
-    'gantt',
     'lean_kanban',
     'ai_agent',
     'ai_sdlc',
@@ -23,13 +22,12 @@ const ALL_OFF = Object.fromEntries(
 const allModules = navigationGroups.flatMap((g) => g.items.filter((i) => i.module).map((i) => i.module));
 
 describe('filterNavigation (JR-B01)', () => {
-  it('defines exactly the 14 optional modules', () => {
+  it('defines exactly the 13 optional modules', () => {
     expect(allModules.sort()).toEqual(
       [
         'insights',
         'repos',
         'traceability',
-        'gantt',
         'lean_kanban',
         'ai_agent',
         'ai_sdlc',
@@ -50,7 +48,7 @@ describe('filterNavigation (JR-B01)', () => {
     expect(names).not.toContain('洞察');
     expect(names).not.toContain('代码');
     expect(names).not.toContain('追踪矩阵');
-    expect(names).not.toContain('甘特图');
+    expect(names).toContain('时间线');
     expect(names).not.toContain('精益看板');
     expect(names).not.toContain('AI Agent');
     expect(names).not.toContain('AI SDLC');
@@ -66,7 +64,7 @@ describe('filterNavigation (JR-B01)', () => {
   it('keeps core modules when optional modules are off', () => {
     const filtered = filterNavigation(navigationGroups, ALL_OFF);
     const names = filtered.flatMap((g) => g.items.map((i) => i.name));
-    for (const core of ['工作台', '仪表盘', '事项池', '计划', '验证', '测试执行', '发布', '知识', '项目', '审批中心', 'AI助手']) {
+    for (const core of ['工作台', '仪表盘', '事项池', '计划', '时间线', '验证', '测试执行', '发布', '知识', '项目', '审批中心', 'AI助手']) {
       expect(names).toContain(core);
     }
   });

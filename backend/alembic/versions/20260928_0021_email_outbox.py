@@ -12,6 +12,8 @@ worker (no SMTP on the request path).
 from alembic import op
 import sqlalchemy as sa
 
+from app.core.types import GUID
+
 # revision identifiers, used by Alembic.
 revision = "20260928_0021"
 down_revision = "20260928_0020"
@@ -22,12 +24,12 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         "email_outbox",
-        sa.Column("id", sa.String(32), primary_key=True),
+        sa.Column("id", GUID(), primary_key=True),
         sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
         sa.Column(
             "notification_id",
-            sa.String(32),
+            GUID(),
             sa.ForeignKey("notifications.id", ondelete="SET NULL"),
             nullable=True,
         ),

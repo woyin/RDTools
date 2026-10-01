@@ -12,9 +12,16 @@ def _client(app_instance):
 
 
 async def _create_task(c, project_id: str, title: str) -> dict:
-    r = await c.post(
-        "/api/v1/gantt/tasks", json={"project_id": project_id, "title": title}
+    item = await c.post(
+        "/api/v1/work-items/", json={"project_id": project_id, "type": "task", "title": title}
     )
+    assert item.status_code == 201, item.text
+    r = await c.post("/api/v1/gantt/tasks", json={
+        "project_id": project_id,
+        "title": title,
+        "linked_entity_type": "work_item",
+        "linked_entity_id": item.json()["id"],
+    })
     assert r.status_code == 201, r.text
     return r.json()
 

@@ -1,5 +1,7 @@
 # API Reference
 
+Current contract notes (2026-10-01): project-scoped custom work item statuses, workload planning, dependency governance, the unified WorkItem/Milestone timeline, management reports, AI review drafts, and project-scoped AI automation are implemented. AI automation creates review drafts only; a person must confirm adoption or publication. The stub evaluation report does not establish live model quality or team acceptance. The authenticated legacy `/issues` and `/requirements` CRUD endpoints return 410; use unified work items. Jira data import is outside the product scope.
+
 ## Base URL
 
 | Environment | Base URL |
@@ -83,6 +85,31 @@ Common status codes:
 
 ---
 
+## Work Item Workflow Statuses
+
+Statuses are scoped to a project. `WorkItem.status` stores the stable status
+key. Built-in statuses are created for each project; custom status keys use
+lowercase slugs. Status categories are `todo`, `in_progress`, and `done` and
+drive lifecycle behavior such as resolution defaults and sprint completion.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/workflows/statuses?project_id={uuid}` | List built-in and custom statuses in display order |
+| `POST` | `/workflows/statuses` | Create a custom status (`project_id`, `key`, `name`, `category`, optional `position`) |
+| `PUT` | `/workflows/statuses/{status_id}` | Rename, reorder, or deactivate a custom status |
+| `GET` | `/workflows?project_id={uuid}&entity_type=work_item` | List transition rules |
+| `POST` | `/workflows/` | Add a transition rule using status keys |
+
+Built-in statuses cannot be deactivated. Custom statuses with work items cannot
+be deactivated; the `409` response includes `work_item_count`. A custom status
+must have an active transition rule to be used as a transition target. Board
+columns accept a `statuses` array to map multiple keys; unmapped statuses are
+returned in `GET /work-items/board` and remain visible on the project board.
+RQL `status` matches either a key or its project display name, and
+`statusCategory` matches the lifecycle category.
+
+---
+
 ## Endpoints by Module
 
 ### Features
@@ -127,6 +154,8 @@ Common status codes:
 | POST | `/work-items/{work_item_id}/links` | Yes | Create a link (`link_type`, `target_id`); self-links 422, duplicates 409 (JR-U01) |
 | DELETE | `/work-items/{work_item_id}/links/{link_id}` | Yes | Remove a link that touches the work item (JR-U01) |
 
+The current link handlers validate endpoint visibility but do not enforce the planned dependency write permission/cycle rules. JR-PM03 also verifies target-side read scope; do not treat a visible link endpoint as proof that dependency governance is complete.
+
 ### Custom Fields
 
 | Method | Path | Auth | Description |
@@ -148,6 +177,19 @@ Common status codes:
 | PUT | `/filters/{filter_id}` | Yes | Update a saved filter |
 | DELETE | `/filters/{filter_id}` | Yes | Delete a saved filter |
 
+### Project Timeline (JR-PM04)
+
+The default project timeline reads WorkItems, WorkItemLinks, and project Milestones. It does not depend on the legacy `gantt` feature flag. Date edits use the normal WorkItem update endpoint with `expected_revision`; an item's optional `milestone_id` must reference a milestone from the same project.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/projects/{project_id}/timeline` | Yes | List visible work items, milestones, canonical blocker edges, and undated-item count |
+| GET | `/gantt/projects/{project_id}/migration-report` | Yes | Report legacy task/dependency mappings, unmapped rows, and compatibility reasons |
+| GET | `/gantt/projects/{project_id}/tasks` | Yes | Read retained legacy Gantt task rows |
+| GET | `/gantt/projects/{project_id}/timeline` | Yes | Compatibility read of retained legacy Gantt rows plus canonical dependency projections |
+
+Standalone legacy Gantt task creation returns `409`; a compatibility row may only reference an existing WorkItem. Legacy task edit/delete/reorder is read-only. New dependencies are written to WorkItemLink; unsupported historical dependencies remain compatibility-readable.
+
 ### RQL Search (JR-U05/JR-U06)
 
 | Method | Path | Auth | Description |
@@ -158,6 +200,8 @@ Common status codes:
 
 ### Time Logs
 
+TimeLog stores actual hours; WorkItem original/remaining estimates and story points are separate. List, summary, and write operations enforce access through the associated visible work item; recorded hours must be positive.
+
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | POST | `/time-logs` | Yes | Create a time log entry |
@@ -165,6 +209,14 @@ Common status codes:
 | GET | `/time-logs/summary` | Yes | Get time summary for a work item |
 | PUT | `/time-logs/{log_id}` | Yes | Update a time log entry |
 | DELETE | `/time-logs/{log_id}` | Yes | Delete a time log entry |
+
+### Project Planning and Management Reports
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/projects/{project_id}/workload?date_from=&date_to=` | Yes | Summarize member capacity and assigned work for a project date range |
+| GET | `/projects/{project_id}/timeline` | Yes | Read canonical work item, milestone, and dependency schedule data |
+| GET | `/reports/projects/{project_id}/management?date_from=&date_to=` | Yes | Reconcile project work, time, capacity, blockers, and defects for a date range |
 
 ### AI Assistant
 
@@ -208,6 +260,55 @@ Common status codes:
 | POST | `/ai/analyze-dependencies` | Yes | Analyze work item dependencies in a project |
 | POST | `/ai/estimate-effort` | Yes | Estimate effort for a work item |
 | POST | `/ai/stream` | Yes | SSE streaming chat with the AI assistant |
+
+#### Project-scoped AI controls and review drafts
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/projects/{project_id}/ai-features` | Yes | Read project AI feature switches |
+| GET | `/projects/{project_id}/ai-settings` | Yes | Read project switches, budget, usage, and adoption metrics |
+| PUT | `/projects/{project_id}/ai-settings` | Yes | Update project feature switches and monthly budget |
+| POST | `/ai/summarize` | Yes | Summarize a visible work item and cache its exact source revision |
+| POST | `/work-items/{work_item_id}/ai/refinement-drafts` | Yes | Create a refinement draft; adoption requires a separate decision |
+| POST | `/work-items/{work_item_id}/ai/decomposition-drafts` | Yes | Create child item drafts; adoption remains explicit |
+| POST | `/work-items/{work_item_id}/ai/triage-drafts` | Yes | Create a triage suggestion draft |
+| PUT | `/work-items/ai-drafts/{draft_id}/refinement` | Yes | Edit a refinement draft with revision checking |
+| POST | `/work-items/ai-drafts/{draft_id}/refinement/decision` | Yes | Accept or reject a refinement draft with an idempotent receipt |
+| PUT | `/work-items/ai-drafts/{draft_id}/decomposition` | Yes | Edit a decomposition draft with revision checking |
+| POST | `/work-items/ai-drafts/{draft_id}/decomposition/decision` | Yes | Accept or reject a decomposition draft with an idempotent receipt |
+| POST | `/ai/project-reports/drafts` | Yes | Generate a report draft from code-computed metrics and cited work items |
+| GET | `/ai/project-reports/drafts?project_id={uuid}` | Yes | List project report drafts |
+| PUT | `/ai/project-reports/drafts/{draft_id}` | Yes | Edit a report narrative with revision checking |
+| POST | `/ai/project-reports/drafts/{draft_id}/decision` | Yes | Accept or reject a report draft with an idempotent receipt |
+| GET | `/ai/project-reports?project_id={uuid}` | Yes | List reports explicitly accepted for publication |
+
+AI feature switches and the caller's project permissions are checked at each
+entry point. Unknown model pricing remains unknown. The project assistant is
+read-only and returns citations for cited work items.
+
+#### AI automation drafts
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/automations/?project_id={uuid}` | Yes | List project automation rules |
+| POST | `/automations/` | Yes | Create a rule; AI rules start disabled until an administrator enables them |
+| PUT | `/automations/{rule_id}` | Yes | Update a rule; changes increment its version and queued jobs revalidate it |
+| GET | `/automations/{rule_id}/runs` | Yes | List runs with source, draft, model, and usage attribution |
+| POST | `/automations/{rule_id}/runs/{run_id}/cancel` | Yes | Request cancellation of a pending or running job |
+| POST | `/automations/{rule_id}/runs/{run_id}/retry` | Yes | Retry a failed job, up to three attempts |
+| POST | `/automations/{rule_id}/simulate` | Yes | Preview a rule without executing its action |
+
+Supported AI triggers are work item creation, work item update, and weekly
+schedule. They generate refinement or weekly report drafts only; they do not
+adopt drafts, change work items, or publish reports.
+
+#### Git work item links
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/git-integration/work-items/{work_item_id}/links` | Yes | List visible commit, branch, and pull request links for a work item |
+
+Git links do not drive work item status transitions.
 
 ### Risks
 

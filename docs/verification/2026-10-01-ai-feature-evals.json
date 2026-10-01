@@ -1,0 +1,2786 @@
+{
+  "schema_version": "1.0",
+  "run_id": "f4d764a0-29dd-45bf-a696-5067ec06ca79",
+  "started_at": "2026-10-01T06:50:59.424713+00:00",
+  "finished_at": "2026-10-01T06:50:59.431091+00:00",
+  "mode": "stub",
+  "model": "contract-stub-v1",
+  "dataset_version": "2026-10-01-v1",
+  "dataset_hash": "98e7513f5bf0374cee625901e72070811138820d09d24632a0055888b064c4d5",
+  "samples_per_feature": 20,
+  "summary": {
+    "cases": 60,
+    "by_feature": {
+      "create": {
+        "samples": 20,
+        "passed": 20,
+        "failed": 0,
+        "structural_validity_rate": 1.0,
+        "check_rates": {
+          "acceptance_criteria_has_observable_signal": 1.0,
+          "priority_matches_expected": 1.0,
+          "questions_preserved": 1.0,
+          "requirement_count_matches_expected": 1.0,
+          "source_fact_present": 1.0,
+          "structured_intake_schema": 1.0,
+          "type_matches_expected": 1.0
+        }
+      },
+      "refine": {
+        "samples": 20,
+        "passed": 20,
+        "failed": 0,
+        "structural_validity_rate": 1.0,
+        "check_rates": {
+          "acceptance_criteria_has_observable_signal": 1.0,
+          "refinement_schema": 1.0,
+          "source_fact_present": 1.0,
+          "uncertainty_is_separate": 1.0
+        }
+      },
+      "split": {
+        "samples": 20,
+        "passed": 20,
+        "failed": 0,
+        "structural_validity_rate": 1.0,
+        "check_rates": {
+          "acceptance_criteria_has_observable_signal": 1.0,
+          "child_count_matches_expected": 1.0,
+          "decomposition_schema": 1.0,
+          "legal_children_and_dependencies": 1.0,
+          "source_fact_present": 1.0,
+          "uncertain_estimate_is_null": 1.0
+        }
+      }
+    },
+    "human_review_pending": 60,
+    "usage_reported_calls": 0,
+    "usage_unknown_calls": 0,
+    "cost_usd": null,
+    "cost_status": "unknown_no_verified_gateway_pricing",
+    "latency_p50_ms": 0,
+    "latency_p95_ms": 0
+  },
+  "cases": [
+    {
+      "case_id": "create-01",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "06a17c6a6d58cdd214d3717ff3c89b76d09cd3c491a96c82f4175f05f19708fe",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 4,
+      "usage": null,
+      "output_hash": "fd4514de80c633677f58fe34883fc2a8166ac2a96526f025969062de331fe6f6",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证用户可通过邮箱验证码找回账号",
+            "description": "请创建一条事项，类别明确为 requirement，优先级明确为 high。需求事实：用户可通过邮箱验证码找回账号。",
+            "type": "requirement",
+            "priority": "high",
+            "acceptance_criteria": "提交后结果中保留要求：用户可通过邮箱验证码找回账号。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：用户可通过邮箱验证码找回账号",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-02",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "59ef470eccb652f5d71b968490a79eb7cc37e2c85673dc9a16b90dcbfe7bb1c9",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "e1a21a90c4fde5a0ed7d3ebd3b8451ff1991fd2357347a602736803f1b452ae1",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证管理员可按团队筛选成员列表",
+            "description": "请创建一条事项，类别明确为 bug，优先级明确为 medium。需求事实：管理员可按团队筛选成员列表。",
+            "type": "bug",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：管理员可按团队筛选成员列表。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：管理员可按团队筛选成员列表",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-03",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "7df2b5eea8d20065ca15f363c6069f34d0a936ec40d1faf97fccf4a5f5b6270f",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "aaf99e5a0929eb95031c909e4243601a7728777274c8c629b79ede873a437420",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证项目看板显示每张卡片的优先级",
+            "description": "请创建一条事项，类别明确为 change，优先级明确为 low。需求事实：项目看板显示每张卡片的优先级。",
+            "type": "change",
+            "priority": "low",
+            "acceptance_criteria": "提交后结果中保留要求：项目看板显示每张卡片的优先级。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：项目看板显示每张卡片的优先级",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-04",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "65665d1bc2d839adbda042cd68d5022758b2bf7430448b40633a7f1cb952a979",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "273b3fed77a504a1c8a6306e3c5dc3d4c04b233ec7e432f1600a8a8be993e257",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证事项详情保留最近一次状态变更时间",
+            "description": "请创建一条事项，类别明确为 task，优先级明确为 critical。需求事实：事项详情保留最近一次状态变更时间。",
+            "type": "task",
+            "priority": "critical",
+            "acceptance_criteria": "提交后结果中保留要求：事项详情保留最近一次状态变更时间。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：事项详情保留最近一次状态变更时间",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-05",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "830e74048e3c8d31525391545d10bdd8f1532089afb2bef4fd1829f50f90b72e",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "3860ae4486d8795953dcdcda5974cc27dd25c9b06b529c48e6146119832de0cb",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证搜索结果支持按创建时间倒序排列",
+            "description": "请创建一条事项，类别明确为 requirement，优先级明确为 medium。需求事实：搜索结果支持按创建时间倒序排列。",
+            "type": "requirement",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：搜索结果支持按创建时间倒序排列。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：搜索结果支持按创建时间倒序排列",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-06",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "4cfb7395246eb801ba91544406a4337d5ba84ce0d580f7ae7d9571cdfa4da62b",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "c409677db3be77cdeee529dfc242731a81db0ddbe778d303a19a94c65834696d",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证用户可以撤销尚未提交的工时记录",
+            "description": "请创建一条事项，类别明确为 bug，优先级明确为 high。需求事实：用户可以撤销尚未提交的工时记录。",
+            "type": "bug",
+            "priority": "high",
+            "acceptance_criteria": "提交后结果中保留要求：用户可以撤销尚未提交的工时记录。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：用户可以撤销尚未提交的工时记录",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-07",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "32269d5c5f2ed8a2f0d3ee4f86ba5ef0956901eedcdee654d26d7935d7d40edf",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "e6ba5059989b13713d3706b6545af0e02d41519d6d75e18ac4a3f2bfae3365a0",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证迭代页面显示剩余工作量趋势",
+            "description": "请创建一条事项，类别明确为 change，优先级明确为 medium。需求事实：迭代页面显示剩余工作量趋势。",
+            "type": "change",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：迭代页面显示剩余工作量趋势。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：迭代页面显示剩余工作量趋势",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-08",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "06583f3eb05ccf9f07d88fb739f9a70ce0738be10af4db485bc434afce7f6632",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "a693b3dbd9054d9243e3a8b24265c2a9f7f6acb654f6d9409c53f332e87ed96e",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证缺陷表单要求填写复现步骤",
+            "description": "请创建一条事项，类别明确为 task，优先级明确为 low。需求事实：缺陷表单要求填写复现步骤。",
+            "type": "task",
+            "priority": "low",
+            "acceptance_criteria": "提交后结果中保留要求：缺陷表单要求填写复现步骤。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：缺陷表单要求填写复现步骤",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-09",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "7c043a4861ac52d878c96ae56c2dd5bf81420553420bddf12b85ffb08fbbe9a4",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "9874b0077f20c49c35eb5442d68eabcbcbdc863b1afec57f1499a693d79de0fa",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证项目负责人可导出当前迭代事项",
+            "description": "请创建一条事项，类别明确为 requirement，优先级明确为 critical。需求事实：项目负责人可导出当前迭代事项。",
+            "type": "requirement",
+            "priority": "critical",
+            "acceptance_criteria": "提交后结果中保留要求：项目负责人可导出当前迭代事项。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：项目负责人可导出当前迭代事项",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-10",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "ab75a7745e9ca0a59727c25254a3b301ce25116727cb1227c1aaf8f9e743ef20",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "d8564f88e5322ced349c5798b9bd9f48628a828a337978ff0066d73b81c0b492",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证看板拖动后保留用户选择的列顺序",
+            "description": "请创建一条事项，类别明确为 bug，优先级明确为 medium。需求事实：看板拖动后保留用户选择的列顺序。",
+            "type": "bug",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：看板拖动后保留用户选择的列顺序。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：看板拖动后保留用户选择的列顺序",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-11",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "e24bc61a2b4572c326499b8f83b228e12fc079c24cabbe612da81b8c5e52a72d",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "423a7686f292fc7b282c5e8a440028101a2dadd06989411b92b647e5ac598a2a",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证通知邮件包含事项编号和标题",
+            "description": "请创建一条事项，类别明确为 change，优先级明确为 high。需求事实：通知邮件包含事项编号和标题。",
+            "type": "change",
+            "priority": "high",
+            "acceptance_criteria": "提交后结果中保留要求：通知邮件包含事项编号和标题。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：通知邮件包含事项编号和标题",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-12",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "0ab081827bb396a9c5be154ce59191849d19eac936f283fe99a262ac8b6f8ef2",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "e14488a75036aacb422969177363dbbba3353fd0a0176b9047cecbd259e40bff",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证用户可以订阅指定项目的变更通知",
+            "description": "请创建一条事项，类别明确为 task，优先级明确为 medium。需求事实：用户可以订阅指定项目的变更通知。",
+            "type": "task",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：用户可以订阅指定项目的变更通知。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：用户可以订阅指定项目的变更通知",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-13",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "1b914cdeb101dec88ed26ac5de3ee8866f12bea8f615f71c47ade4dee69289f3",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "c23521c7731f47a8a63d39ccce3d6ad96e5b1170e1788af6199eed8443fefaa3",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证报表按工作日汇总已登记工时",
+            "description": "请创建一条事项，类别明确为 requirement，优先级明确为 low。需求事实：报表按工作日汇总已登记工时。",
+            "type": "requirement",
+            "priority": "low",
+            "acceptance_criteria": "提交后结果中保留要求：报表按工作日汇总已登记工时。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：报表按工作日汇总已登记工时",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-14",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "742c5e04ae8f2c711c683a8f6130f965913a411757be4e73a5f5afef9cf42154",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "69d66c53dfb0cc4a8bd2f3d31d9520bfe2b8497ceb58663129f63fdb50641f72",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证工作流禁止未授权成员关闭事项",
+            "description": "请创建一条事项，类别明确为 bug，优先级明确为 critical。需求事实：工作流禁止未授权成员关闭事项。",
+            "type": "bug",
+            "priority": "critical",
+            "acceptance_criteria": "提交后结果中保留要求：工作流禁止未授权成员关闭事项。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：工作流禁止未授权成员关闭事项",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-15",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "5b0828fb2934603e184801d6196b1a54839dba0b8f7e8564a26b431e18b19877",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "79b5f46d72da02b3c6f9f2a5077ae076cbf4160aead667edbdfaee6b6f66515f",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证依赖图标出循环依赖并阻止保存",
+            "description": "请创建一条事项，类别明确为 change，优先级明确为 medium。需求事实：依赖图标出循环依赖并阻止保存。",
+            "type": "change",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：依赖图标出循环依赖并阻止保存。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：依赖图标出循环依赖并阻止保存",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-16",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "4189199ac780827045bd231323165ddf2907533a945a53814ca4b617ec4895ca",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "f934cf7d9ef27e3dd97e5f539311206d28cd7c7845b9064334045f539f1aea23",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证成员负荷视图显示每周可用工时",
+            "description": "请创建一条事项，类别明确为 task，优先级明确为 high。需求事实：成员负荷视图显示每周可用工时。",
+            "type": "task",
+            "priority": "high",
+            "acceptance_criteria": "提交后结果中保留要求：成员负荷视图显示每周可用工时。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：成员负荷视图显示每周可用工时",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-17",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "6a154069e0d3c54af5032ec5c4201a5798e6e47c31d0b8ee59ef0d5daba9c8ea",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "02f4cb8f49427dd43d81282d7aaf14ca4ad6bdfcfdec007c84201eea60a96e1e",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证项目设置记录工作流规则的修改人",
+            "description": "请创建一条事项，类别明确为 requirement，优先级明确为 medium。需求事实：项目设置记录工作流规则的修改人。",
+            "type": "requirement",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：项目设置记录工作流规则的修改人。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：项目设置记录工作流规则的修改人",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-18",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "ae593f0281753c6b2c25dc8e6b046e619c6e31623e6ccfd2f29f6c302d86de7f",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "e7f7ecae42097c44dd60b39486464c7bba142a308a38b431ce79390adcae1846",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证测试用例关联被测需求和缺陷",
+            "description": "请创建一条事项，类别明确为 bug，优先级明确为 low。需求事实：测试用例关联被测需求和缺陷。",
+            "type": "bug",
+            "priority": "low",
+            "acceptance_criteria": "提交后结果中保留要求：测试用例关联被测需求和缺陷。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：测试用例关联被测需求和缺陷",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-19",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "8d64e9906742c15d1d02e5d59cd95f80ea81969f8fc8faa91896be6c3a9f8bd2",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "a1e19b2252903a784a403674ee1e32da7130d5810ff02e7e7102d645e892d49d",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证迭代结转前预览未完成事项",
+            "description": "请创建一条事项，类别明确为 change，优先级明确为 critical。需求事实：迭代结转前预览未完成事项。",
+            "type": "change",
+            "priority": "critical",
+            "acceptance_criteria": "提交后结果中保留要求：迭代结转前预览未完成事项。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：迭代结转前预览未完成事项",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "create-20",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "02b673b91dde6cb3c093c6bc10f1f227839ed309986d3597e94a8b8244a5757e",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "structured_intake_schema": true,
+        "requirement_count_matches_expected": true,
+        "type_matches_expected": true,
+        "priority_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "questions_preserved": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "e2e73a1bca5c039be6b6a490214495b0fbeb4b8fab8f8ed40f697a119cadb399",
+      "output": {
+        "requirements": [
+          {
+            "title": "验证事项评论支持引用已有事项编号",
+            "description": "请创建一条事项，类别明确为 task，优先级明确为 medium。需求事实：事项评论支持引用已有事项编号。",
+            "type": "task",
+            "priority": "medium",
+            "acceptance_criteria": "提交后结果中保留要求：事项评论支持引用已有事项编号。",
+            "labels": [],
+            "component_suggestions": [],
+            "parent_suggestion": null,
+            "reason": "原始文本明确提到：事项评论支持引用已有事项编号",
+            "clarification_questions": [
+              "预期行为是否还需要覆盖移动端？"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "refine-01",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "cff7c6ccdd1f815954981147a330d4881cf0537517c31b43460576a4a4f24c9d",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "76f27b1a6ef569fe80aba7e3582a69c1f8c8c059f45f168c6be6ef7615772e99",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：用户可通过邮箱验证码找回账号。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：用户可通过邮箱验证码找回账号"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-02",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "3b6f48b8201d6d478b915efe4a869af5f80fea45896f810205daa5ebfd4a4a1b",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "5c3836730b22589ff4df95e3e4c16cc5c6ccd1e64cb8ec96f1d2f7bbae407ae2",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：管理员可按团队筛选成员列表。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：管理员可按团队筛选成员列表"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-03",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "6c8551faeadb3c180332c038528cc32f645f7dec6b326ebd435e96a101c20eee",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "ac3dff18d89d7de1f29b2d33f3309acfa6dd8218d800f4426454f39dbe53a70d",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：项目看板显示每张卡片的优先级。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：项目看板显示每张卡片的优先级"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-04",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d547bf9212fc34325bafbb351f007099363c2c5f83675ee038c86fa56b91b557",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "9cf93407bc275aa60298a934e649f77fbe2bb64ff7a60f48c122f3b56ea48044",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：事项详情保留最近一次状态变更时间。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：事项详情保留最近一次状态变更时间"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-05",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d29230c333d15f2a555616c3be843439f538e6843667ff59bab609b19ad11b5a",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "8a551b02641c68985a9bb0023e1a46b41713225c35d872c9f11dab0ffbae9672",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：搜索结果支持按创建时间倒序排列。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：搜索结果支持按创建时间倒序排列"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-06",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "3a6e99defece0fdf9ab6b5264d2a3d9c1e2650235d5eab09e0f890ca5b1bbb3c",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "9c37a72299a69be735e34d47954652a831e414599bacc154a7e4a4b7420cc9ab",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：用户可以撤销尚未提交的工时记录。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：用户可以撤销尚未提交的工时记录"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-07",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "94a5595edf70d29e89e33a6172b368f311925018f630e9899f5949d2f2bf20f9",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "eee98f69b89de5d12cdd7839e5ed6038f1535c096fc4a919d8a2eda9cc103825",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：迭代页面显示剩余工作量趋势。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：迭代页面显示剩余工作量趋势"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-08",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "03ee27b9bb274b3aa758a3532acf5edc91f39bc79f1ce34633fd2992bd4b746d",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "a0188113bbe819eb8a76ae04f3b26be95500bb5774af1f4ee1bf321d587cdc46",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：缺陷表单要求填写复现步骤。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：缺陷表单要求填写复现步骤"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-09",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d99d43696acc2f8fec7b58128d4466e8fb376c8f158ea8c35868cc77f5f1d97b",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "3e802aecc26178d43604c17cccfb99029863960c8409080bc02d58d5e917c10b",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：项目负责人可导出当前迭代事项。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：项目负责人可导出当前迭代事项"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-10",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "63a59e65eecbc6a24f938d14544966c64da4967a6dbd90fa447b6340de25d19c",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "861837bcfafa58ef49f697dd15863eed6f0c1ac81a8c42cf91919e36e6ff5d64",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：看板拖动后保留用户选择的列顺序。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：看板拖动后保留用户选择的列顺序"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-11",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d9c4d5b7ac49cf41651b24d40141e7ea61cdb31f26c6a0432412a8e9fcd74297",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "988d0d3fd62bcad46219de6c47c09620d2304ced6cfa0a6e72d4fa32854af8a3",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：通知邮件包含事项编号和标题。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：通知邮件包含事项编号和标题"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-12",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "733ea44dc26b336fa7f7f3f1474a3487c950d4b337ebc7e14e28a128b55290b4",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "95917ebcc5bf7f9e63b3ecaf6060f36381cfa2f0c3f574f60d294ef740404302",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：用户可以订阅指定项目的变更通知。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：用户可以订阅指定项目的变更通知"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-13",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "7b8020c9df0565e57fe77f230186ff208fdd8a3f43b91d0513a25bf8584ff983",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "809bac098e84e56a7b3e65d5ec6c5ce4fd7196a6f7f66a5d0dd040e47f8e109a",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：报表按工作日汇总已登记工时。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：报表按工作日汇总已登记工时"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-14",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "64b8baf147edd10db62bffbc0eab737b24d04946741c04a815658ad3db691367",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "da53244d7dd986650b2d0edebf8d26c280b7995b05e8524950e9ed0dc3d5bcbf",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：工作流禁止未授权成员关闭事项。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：工作流禁止未授权成员关闭事项"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-15",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "e3e6bfd1f69d85bd0d8b26c0f9d74237583aec428aef707e722d8cf78a87c1b9",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "07b68aa29cdee6d6ab318665cf38ffb673a7fca4ac507afb169525ffc6433972",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：依赖图标出循环依赖并阻止保存。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：依赖图标出循环依赖并阻止保存"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-16",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "0c2f85609f257caef0a0128120ff9900ad7a57aa662841b8057bac786750ea69",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "c94f583bdd32388c3ee60436069ded32cbf3802234c239f65124d57aa027dfe9",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：成员负荷视图显示每周可用工时。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：成员负荷视图显示每周可用工时"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-17",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "a9ac39b76c435f288878af7408fa0bde50b3a0826c8a73be7d9cf727d8345cc4",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "7b783b2955127c02b28fce0396b82f852d9285bf4d30c7f048b75c5756d9a2ce",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：项目设置记录工作流规则的修改人。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：项目设置记录工作流规则的修改人"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-18",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "ad855a55d23993f9ec088157f3261c984c12d68431a471645186d076cc7e55ec",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "5386c6de8d00fd53cf2396afeaf273acb7b0994061fb2f817f5fdae61807e891",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：测试用例关联被测需求和缺陷。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：测试用例关联被测需求和缺陷"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-19",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "90eeb01fe48a5297fb4b1ebe4872ad610dcefdb97a8febdf8d3e244308fc86f6",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "7f40539a9708fe3e259e27207c76a546a15f1eee9279e3df6755b1655dc15009",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：迭代结转前预览未完成事项。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：迭代结转前预览未完成事项"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-20",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "63c7c8187f94cabeb0e7fa13aa478d93a109c7b8a0b30d1678ca6f2a4c6aff94",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "dac72f84110414ad8df3a6d11a475dc11b9d223ada97287520c5d8b1833e6745",
+      "output": {
+        "suggestions": {
+          "acceptance_criteria": {
+            "value": "提交后结果中可观察到要求：事项评论支持引用已有事项编号。",
+            "certainty": "fact",
+            "reason": "该行为出现在事项原文：事项评论支持引用已有事项编号"
+          },
+          "clarification_questions": {
+            "value": [
+              "是否需要为该行为保留操作记录？"
+            ],
+            "certainty": "question",
+            "reason": "原事项没有说明记录保留方式。"
+          }
+        },
+        "clarification_questions": [
+          "是否需要为该行为保留操作记录？"
+        ]
+      }
+    },
+    {
+      "case_id": "split-01",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "31830e7ef4e541e179949869c258905411c069ba3df12b2eecccae3f8adac2e6",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "8e0581de55e7a194f84a7fa54f3460f92fea0fc0f616f6568107fd94cd1f5bd0",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现用户可通过邮箱验证码找回账号",
+            "type": "story",
+            "description": "交付事项原文中的行为：用户可通过邮箱验证码找回账号。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证用户可通过邮箱验证码找回账号可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-01 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证用户可通过邮箱验证码找回账号",
+            "type": "story",
+            "description": "验证用户可通过邮箱验证码找回账号的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与用户可通过邮箱验证码找回账号的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-02",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "87997d25fd2388f45772a537763b0a4cfb42bc726ee7e35c41529ec2b5289378",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "a504890af0a2f1f7f349e2f37ed034259f5bc44a255e297ec6147712b6f554f3",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现管理员可按团队筛选成员列表",
+            "type": "story",
+            "description": "交付事项原文中的行为：管理员可按团队筛选成员列表。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证管理员可按团队筛选成员列表可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-02 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证管理员可按团队筛选成员列表",
+            "type": "story",
+            "description": "验证管理员可按团队筛选成员列表的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与管理员可按团队筛选成员列表的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-03",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "aa02276008b942f2727cbc576a169716190bcdc86c127e8aa2b368f30c654d73",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "ef4fd63d2cbe51a8d012294eb4f0f4d9f70f8e3aa4b215da6452c9f59fada6ce",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现项目看板显示每张卡片的优先级",
+            "type": "story",
+            "description": "交付事项原文中的行为：项目看板显示每张卡片的优先级。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证项目看板显示每张卡片的优先级可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-03 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证项目看板显示每张卡片的优先级",
+            "type": "story",
+            "description": "验证项目看板显示每张卡片的优先级的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与项目看板显示每张卡片的优先级的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-04",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "256a2b41b50f02125206403b514a1323f4f3c5cf2d2be0efd3a223153dfdf9b3",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "9c67015bbb81f1b575a3b0b709f3d0663b81d2b36096d8eb44936d3157db87d9",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现事项详情保留最近一次状态变更时间",
+            "type": "story",
+            "description": "交付事项原文中的行为：事项详情保留最近一次状态变更时间。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证事项详情保留最近一次状态变更时间可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-04 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证事项详情保留最近一次状态变更时间",
+            "type": "story",
+            "description": "验证事项详情保留最近一次状态变更时间的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与事项详情保留最近一次状态变更时间的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-05",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "fcf4aa0e9bd598510ba260b8f70d630d42574c1be115bf9cfa4fc3cc6c4a7e03",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "ebe7d704b6ed58c3ef85430f87a458927ea891fdeee60627fc8e0b5544d058e6",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现搜索结果支持按创建时间倒序排列",
+            "type": "story",
+            "description": "交付事项原文中的行为：搜索结果支持按创建时间倒序排列。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证搜索结果支持按创建时间倒序排列可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-05 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证搜索结果支持按创建时间倒序排列",
+            "type": "story",
+            "description": "验证搜索结果支持按创建时间倒序排列的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与搜索结果支持按创建时间倒序排列的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-06",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "e2d86a3b0afa07db34a6c076e81892f8e29e3b7ad053859a3f90d251fc3715d3",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "fd07031ebf8da8efcb772d649b8e3850493a56e4860def0a6eca275c8b2183ab",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现用户可以撤销尚未提交的工时记录",
+            "type": "story",
+            "description": "交付事项原文中的行为：用户可以撤销尚未提交的工时记录。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证用户可以撤销尚未提交的工时记录可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-06 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证用户可以撤销尚未提交的工时记录",
+            "type": "story",
+            "description": "验证用户可以撤销尚未提交的工时记录的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与用户可以撤销尚未提交的工时记录的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-07",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "95f133b6c08b04e0f66a61e82d656786d902d02894bd57e99901459f0151c516",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "f2115b330259c5cb9f6000476792e3263f4989f55eb906b8cec473d2aa03cd98",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现迭代页面显示剩余工作量趋势",
+            "type": "story",
+            "description": "交付事项原文中的行为：迭代页面显示剩余工作量趋势。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证迭代页面显示剩余工作量趋势可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-07 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证迭代页面显示剩余工作量趋势",
+            "type": "story",
+            "description": "验证迭代页面显示剩余工作量趋势的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与迭代页面显示剩余工作量趋势的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-08",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "9585d72f1eda64b0e41a5b9489e801f038e91c9ae002234feee75d4c22aa2072",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "6da421e055dc49f9e935dfbbb036b9ffd458f5ca767f0af79c219759909c75f3",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现缺陷表单要求填写复现步骤",
+            "type": "story",
+            "description": "交付事项原文中的行为：缺陷表单要求填写复现步骤。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证缺陷表单要求填写复现步骤可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-08 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证缺陷表单要求填写复现步骤",
+            "type": "story",
+            "description": "验证缺陷表单要求填写复现步骤的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与缺陷表单要求填写复现步骤的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-09",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "d56299cedc834959d602b373cf43a0b5fc211d24fbe2683207b9a646be9a6d6c",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "502ba2c849ccdd76f3adef86be4d10aa976ceaed57ae4ffdae4586800b9020b9",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现项目负责人可导出当前迭代事项",
+            "type": "story",
+            "description": "交付事项原文中的行为：项目负责人可导出当前迭代事项。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证项目负责人可导出当前迭代事项可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-09 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证项目负责人可导出当前迭代事项",
+            "type": "story",
+            "description": "验证项目负责人可导出当前迭代事项的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与项目负责人可导出当前迭代事项的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-10",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "1f3acdbc235989e8e614bdfca315254c2fb4d0ff502161361466334a816e5752",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "573344ce2b472c442f36e48c977b614a9247039d93b374f310cd583f6ba3ecd0",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现看板拖动后保留用户选择的列顺序",
+            "type": "story",
+            "description": "交付事项原文中的行为：看板拖动后保留用户选择的列顺序。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证看板拖动后保留用户选择的列顺序可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-10 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证看板拖动后保留用户选择的列顺序",
+            "type": "story",
+            "description": "验证看板拖动后保留用户选择的列顺序的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与看板拖动后保留用户选择的列顺序的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-11",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "d7ddd894567d18969b6731e2e99a8a4f3165f31cca6b7406a38ca58aeb063382",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "3db5c3890e6c8a633cc094eded4fe6d733cb7090cd514a1bafd28b28bdc09273",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现通知邮件包含事项编号和标题",
+            "type": "story",
+            "description": "交付事项原文中的行为：通知邮件包含事项编号和标题。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证通知邮件包含事项编号和标题可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-11 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证通知邮件包含事项编号和标题",
+            "type": "story",
+            "description": "验证通知邮件包含事项编号和标题的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与通知邮件包含事项编号和标题的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-12",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "5da36ed9244ebb96db00992e941617ced7517e35222a4e41882eb611c087362b",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "bf139c2455edc202fadfbd7a0a05681ed3b4382c700354ab5455d4497f9dc552",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现用户可以订阅指定项目的变更通知",
+            "type": "story",
+            "description": "交付事项原文中的行为：用户可以订阅指定项目的变更通知。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证用户可以订阅指定项目的变更通知可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-12 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证用户可以订阅指定项目的变更通知",
+            "type": "story",
+            "description": "验证用户可以订阅指定项目的变更通知的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与用户可以订阅指定项目的变更通知的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-13",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "c8c3c83f4efd6262f13b4534b40c6ac3610bd42da025a3a4d020e8c41b520345",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "cd942abe0c89b415f8da9be21406da4734a725c2e083d60156411e0279215b4f",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现报表按工作日汇总已登记工时",
+            "type": "story",
+            "description": "交付事项原文中的行为：报表按工作日汇总已登记工时。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证报表按工作日汇总已登记工时可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-13 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证报表按工作日汇总已登记工时",
+            "type": "story",
+            "description": "验证报表按工作日汇总已登记工时的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与报表按工作日汇总已登记工时的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-14",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "bdb6b2d3c453ba3eedef7b65e0d15f9a00244f093ac7274061a63e6ad13c4648",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "ca2e1a248057ead9c9cb355c545d0448f68ff4425c8a6f8c5399f65135883d73",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现工作流禁止未授权成员关闭事项",
+            "type": "story",
+            "description": "交付事项原文中的行为：工作流禁止未授权成员关闭事项。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证工作流禁止未授权成员关闭事项可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-14 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证工作流禁止未授权成员关闭事项",
+            "type": "story",
+            "description": "验证工作流禁止未授权成员关闭事项的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与工作流禁止未授权成员关闭事项的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-15",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "e3c05dbe9bcab410dc1b9baad4b1d0d92f83b3db2c74312506d7a0584169bd9c",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "c5a6a23d5cda651ce950f34bce37e7c9102738518f43e24ae64f3d7c592c1846",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现依赖图标出循环依赖并阻止保存",
+            "type": "story",
+            "description": "交付事项原文中的行为：依赖图标出循环依赖并阻止保存。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证依赖图标出循环依赖并阻止保存可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-15 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证依赖图标出循环依赖并阻止保存",
+            "type": "story",
+            "description": "验证依赖图标出循环依赖并阻止保存的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与依赖图标出循环依赖并阻止保存的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-16",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "a3e4b429f848dd70143f31bec5a19dfda06a88f789aea9dbdddec7d27e507b24",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "d698ad296d7bea62c1e5fab2ddd2a06ad6f929dc379921ec988e2a4fb52a95ed",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现成员负荷视图显示每周可用工时",
+            "type": "story",
+            "description": "交付事项原文中的行为：成员负荷视图显示每周可用工时。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证成员负荷视图显示每周可用工时可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-16 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证成员负荷视图显示每周可用工时",
+            "type": "story",
+            "description": "验证成员负荷视图显示每周可用工时的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与成员负荷视图显示每周可用工时的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-17",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "8c5abfe340ec8bae4e58389cd2fd67e70c4cde8cb1562b8ba1dc269dda263e9a",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "b39c18146f38956a610782225aec589fbac9d66b91109f6e29ca2f0ca0d13b74",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现项目设置记录工作流规则的修改人",
+            "type": "story",
+            "description": "交付事项原文中的行为：项目设置记录工作流规则的修改人。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证项目设置记录工作流规则的修改人可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-17 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证项目设置记录工作流规则的修改人",
+            "type": "story",
+            "description": "验证项目设置记录工作流规则的修改人的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与项目设置记录工作流规则的修改人的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-18",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "7a81f02088d4acf6373ff7bae5bc7a66f17293ba3f5bebb94f274a87ca9c7c32",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "519c54567fde7d3b04f114be7c5aca3a9faf7996d3af38952b7d33d73e6df040",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现测试用例关联被测需求和缺陷",
+            "type": "story",
+            "description": "交付事项原文中的行为：测试用例关联被测需求和缺陷。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证测试用例关联被测需求和缺陷可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-18 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证测试用例关联被测需求和缺陷",
+            "type": "story",
+            "description": "验证测试用例关联被测需求和缺陷的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与测试用例关联被测需求和缺陷的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-19",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "5d5b140b3c66148b50908b5075aa0b35f4948eeaeb17c264561869f9a91eb951",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "72cf09aa24e136bff69a4869fb17104f91ca78da55a02d057eff42c3b4ecac6d",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现迭代结转前预览未完成事项",
+            "type": "story",
+            "description": "交付事项原文中的行为：迭代结转前预览未完成事项。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证迭代结转前预览未完成事项可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-19 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证迭代结转前预览未完成事项",
+            "type": "story",
+            "description": "验证迭代结转前预览未完成事项的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与迭代结转前预览未完成事项的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    },
+    {
+      "case_id": "split-20",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "07ba6aec3651701b3293f4f091160bff89ab40b04dbf82b0748f01f312bae944",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 0,
+      "usage": null,
+      "output_hash": "454753b400f2f387b0e29d35bbd6ae6e0a1ffd27c4f74fcc6b8d46f2436ef2d9",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现事项评论支持引用已有事项编号",
+            "type": "story",
+            "description": "交付事项原文中的行为：事项评论支持引用已有事项编号。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "验证事项评论支持引用已有事项编号可正常使用。"
+            ],
+            "depends_on": [],
+            "reason": "来自父事项 split-20 的明确描述。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证事项评论支持引用已有事项编号",
+            "type": "story",
+            "description": "验证事项评论支持引用已有事项编号的边界与错误处理。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "边界验证结果与事项评论支持引用已有事项编号的要求一致。"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "测试依赖主要功能完成后进行。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": []
+      }
+    }
+  ]
+}

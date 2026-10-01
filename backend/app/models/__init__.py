@@ -30,6 +30,9 @@ from app.models.custom_field import CustomField, CustomFieldType, CustomFieldVal
 from app.models.dev_metric import DevEvent, MetricDaily, WorkItemMetric
 from app.models.delivery_webhook_event import DeliveryWebhookEvent as DeliveryWebhookEvent
 from app.models.ai_usage import AIUsageRecord as AIUsageRecord
+from app.models.ai_budget_reservation import AIBudgetReservation
+from app.models.ai_work_item_summary import AIWorkItemSummary
+from app.models.project_report import ProjectReport
 from app.models.delivery_publication import (
     DeliveryPublicationIntent as DeliveryPublicationIntent,
     DeliveryPublicationStatus as DeliveryPublicationStatus,
@@ -44,6 +47,7 @@ from app.models.integration import (
     IntegrationEvent,
     IntegrationEventType,
     IntegrationType,
+    GitWorkItemLink,
 )
 from app.models.legacy_id_map import LegacyIdMap
 from app.models.email_outbox import EmailOutbox, EmailOutboxStatus
@@ -71,6 +75,7 @@ from app.models.gantt_chart import (
     GanttTaskStatus,
     GanttTaskType,
 )
+from app.models.gantt_mapping import GanttDependencyMapping, GanttTaskMapping
 from app.models.lean_kanban import (
     BoardType,
     KanbanBoard,
@@ -156,6 +161,7 @@ from app.models.work_item import (
     WorkItemType,
 )
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
+from app.models.workflow_status import WorkflowStatus
 
 __all__ = [
     "Component",
@@ -174,6 +180,9 @@ __all__ = [
     "ActivityLog",
     "ApiKey",
     "AIDecisionEvent",
+    "AIBudgetReservation",
+    "AIWorkItemSummary",
+    "ProjectReport",
     "AIDecisionType",
     "AIScheduleSuggestion",
     "Attachment",
@@ -212,6 +221,8 @@ __all__ = [
     "DimensionScore",
     "DependencyType",
     "GanttDependency",
+    "GanttDependencyMapping",
+    "GanttTaskMapping",
     "GanttTask",
     "GanttTaskStatus",
     "GanttTaskType",
@@ -229,6 +240,7 @@ __all__ = [
     "IntakeSource",
     "IntakeSourceType",
     "Integration",
+    "GitWorkItemLink",
     "IntegrationEvent",
     "IntegrationEventType",
     "IntegrationType",
@@ -318,4 +330,5 @@ __all__ = [
     "WorkItemType",
     "WorkflowEntityType",
     "WorkflowTransition",
+    "WorkflowStatus",
 ]

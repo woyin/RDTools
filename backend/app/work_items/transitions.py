@@ -22,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.permissions import get_project_role
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
 from app.models.work_item import WorkItem
-from app.work_items.categories import status_category
 from app.work_items.service import ALLOWED_TRANSITIONS
+from app.workflows.statuses import status_category_for
 
 
 async def _rule_targets_by_scope(
@@ -75,7 +75,15 @@ async def allowed_transitions(
             if rule.role_required in allowed_roles:
                 targets[rule.to_status] = "workflow_rule"
 
-    return [
-        {"to_status": to_status, "to_category": status_category(to_status), "source": source}
-        for to_status, source in sorted(targets.items())
-    ]
+    result = []
+    for to_status, source in sorted(targets.items()):
+        result.append(
+            {
+                "to_status": to_status,
+                "to_category": await status_category_for(
+                    db, work_item.project_id, to_status
+                ),
+                "source": source,
+            }
+        )
+    return result

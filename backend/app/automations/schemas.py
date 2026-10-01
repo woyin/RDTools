@@ -38,6 +38,8 @@ class AutomationRuleResponse(BaseModel):
     action: AutomationAction
     condition: str | None = None
     action_config: str | None = None
+    created_by_id: uuid.UUID | None = None
+    version: int = 1
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -56,6 +58,16 @@ class AutomationRunResponse(BaseModel):
     event_payload: str | None = None
     result: str | None = None
     executed_at: datetime | None = None
+    draft_id: uuid.UUID | None = None
+    reviewer_id: uuid.UUID | None = None
+    source_ref: str | None = None
+    source_revision: int | None = None
+    rule_version: int | None = None
+    error_code: str | None = None
+    model_name: str | None = None
+    token_usage: int | None = None
+    cost_usd: str | None = None
+    usage_unknown: bool = False
     created_at: datetime
     updated_at: datetime
 

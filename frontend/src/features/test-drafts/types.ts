@@ -6,7 +6,13 @@ export interface DraftReviewItem {
   title: string;
   steps: string;
   expected_result: string;
+  covered_acceptance_item_ids: string[];
   selected: boolean;
+}
+
+export interface DraftAcceptanceItem {
+  id: string;
+  text: string;
 }
 
 export type DraftConflictState = 'none' | 'conflict' | 'decided';

@@ -3,7 +3,7 @@
  * clicking the notification navigates to the item permalink (/browse/KEY).
  * Watch/auto-watch backend semantics are covered by test_work_item_notifications.py. */
 import { expect, test } from '@playwright/test';
-import { backendBaseUrl, loginViaApi, seededAdmin } from './fixtures/auth';
+import { backendBaseUrl, loginViaApi } from './fixtures/auth';
 
 async function makeApi(request: import('@playwright/test').APIRequestContext, token: string) {
   return async (method: string, path: string, data?: unknown) => {

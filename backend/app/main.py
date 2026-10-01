@@ -5,6 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -143,6 +144,27 @@ app = FastAPI(
     version=settings.app.version,
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_handler(
+    request, exc: RequestValidationError
+) -> JSONResponse:
+    """Return stable 422 details without echoing request values.
+
+    Pydantic's error ``input`` can contain NaN/Infinity, which is not valid
+    JSON and used to turn an ordinary numeric validation error into a 500.
+    Omitting submitted values also avoids reflecting sensitive request data.
+    """
+    errors = [
+        {
+            key: value
+            for key, value in error.items()
+            if key not in {"input", "ctx"}
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 # --- Trailing-slash normalization ---
 # Frontend axios calls /projects (no slash) but routes are registered as

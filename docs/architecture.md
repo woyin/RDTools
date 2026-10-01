@@ -1,12 +1,14 @@
 # Architecture & Design
 
-AI delivery capability status (2026-09-26, baseline `672c329`): domain models and
-independent review are present, but the durable worker, isolated coding executor,
-external PR publication, CI evidence, and work-item acceptance are not yet an
-accepted end-to-end workflow. `open_pr` currently creates a local sandbox commit;
-the lifecycle benchmark is a function-composition simulation, not a deployment test.
-See the [current gap evidence](plans/2026-09-26-ai-native-gap-closure/00-gap-analysis.md)
-and [implementation plan](plans/2026-09-26-ai-native-gap-closure/README.md).
+Current product scope (2026-09-30): basic traditional and agile project management,
+including time tracking, personnel allocation, dependencies, custom workflows,
+defects and reports, with embedded requirement refinement and decomposition.
+Jira data import is excluded. See the [active plan](plans/2026-09-28-jira-replacement/README.md),
+[current code gaps](plans/2026-09-28-jira-replacement/00-gap-analysis.md) and
+[current targeted evidence](verification/2026-09-30-product-planning-baseline.md).
+The scope is a target, not a statement that all features are accepted.
+The autonomous delivery line remains frozen; its [historical evidence](archive/plans/2026-09-26-ai-native-gap-closure/README.md)
+is retained separately.
 
 ## 1. Tech Stack
 
@@ -65,13 +67,19 @@ Two primary dependencies are injected across routers:
 
 ### Overview
 
-The schema spans 20+ tables across five sub-projects (SP1–SP5):
+The current management core uses WorkItem as the single issue entity.
+Requirements and defects were absorbed into it; legacy `/requirements` and
+`/issues` routers return authenticated 410 responses. WorkItem carries project
+number/key, rank, story points, labels, resolution, requirement and defect fields,
+estimates, source context and revision. SprintItem is membership plus executor and
+reviewer, with title/status/points projected from WorkItem.
 
-- **SP1**: Work item extensions, custom fields, saved filters, time logs
-- **SP2**: AI schedule suggestions, risk alerts
-- **SP3**: Sprint snapshots, dashboards, dashboard widgets
-- **SP4**: Integrations, integration events, outbound webhooks, webhook delivery logs
-- **SP5**: Attachments, notification preferences, audit logs
+TimeLog records actual hours; ExecutorCapacity records human availability separately
+from agent limits; WorkItemLink records item relations; project Milestone records
+checkpoints. GanttTask/GanttDependency currently remain independent models with
+optional entity links, so the unified timeline in JR-PM04 is planned, not delivered.
+Custom statuses are also planned: current lifecycle categories map seven built-in
+keys in `work_items/categories.py`.
 
 ### GUID Type
 
@@ -159,7 +167,7 @@ The active provider is selected at runtime from `settings.ai.default_provider`.
 
 ### Feature-Level Overrides
 
-Individual AI features can override the default provider via config or constructor injection.
+Services may receive a provider through constructor injection. The project-level AI feature registry and switches in JR-AI00 are planned; do not infer their availability from the module-wide provider configuration.
 
 ### Caching
 
@@ -171,7 +179,9 @@ The `/ai/stream` endpoint returns a `StreamingResponse` with `media_type="text/e
 
 ### Graceful Degradation
 
-When a JSON response is expected but parsing fails, the system falls back to a `raw_response` wrapper instead of raising an error, ensuring the UI always receives usable data.
+The provider settings resolver loads only model settings from process environment, backend/.env and repository .env, with process environment winning. `/ai/status` reports configuration and semantic/keyword mode without credentials. Missing configuration and empty model responses have explicit errors; embeddings are disabled when no model is configured.
+
+Some legacy services still wrap unparsed text as `raw_response`; that is not a valid typed draft. AIAssistant also still displays fixed responses on failures. The planned core flows must reject invalid structured output and preserve user input, rather than presenting those fallbacks as successful AI results.
 
 ---
 
@@ -354,10 +364,15 @@ Can be overridden via environment variables with `RDTOOLS_OBSERVABILITY__` prefi
 
 ## 11. AI-Native Implementation Baseline
 
-The task-level implementation plan lives in
-[`docs/plans/2026-09-12-ai-native-implementation/`](plans/2026-09-12-ai-native-implementation/README.md)
-(128 tasks, 6 work groups). Its [baseline record](plans/2026-09-12-ai-native-implementation/baseline.md)
-pins the starting SHA, route/tool inventory, Alembic head, and full-check results.
+The active task cards live in
+[the project-management plan](plans/2026-09-28-jira-replacement/tasks.md).
+The earlier 128-task program is [archived](archive/plans/2026-09-12-ai-native-implementation/README.md);
+its starting inventory is historical, not a current roadmap.
+
+Existing notification outbox and project event-stream code are reusable. JR-U10
+includes uncommitted stream changes; the current targeted service tests do not
+prove browser reconnection or deployment acceptance. Time-log read scope and
+work-item-link write/target scope require the planned PM01/PM03 negative checks.
 
 Three existing compatibility semantics bind later tasks until their own task explicitly changes them:
 

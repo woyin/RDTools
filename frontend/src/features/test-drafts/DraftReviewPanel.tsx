@@ -104,6 +104,19 @@ export function DraftReviewPanel({ review, onDecision }: {
             aria-label={`条目 ${index + 1} 预期结果`}
             className="w-full mt-1 px-2 py-1 border border-gray-200 rounded text-xs outline-none focus:border-indigo-400"
           />
+          {review.coverageItems.length > 0 && <fieldset className="mt-2 rounded border border-gray-200 p-2">
+            <legend className="px-1 text-xs font-medium text-gray-600">覆盖的验收项</legend>
+            {review.coverageItems.map((criterion) => <label key={criterion.id} className="flex items-start gap-2 py-1 text-xs text-gray-700">
+              <input
+                type="checkbox"
+                checked={item.covered_acceptance_item_ids.includes(criterion.id)}
+                onChange={() => review.toggleCoverage(index, criterion.id)}
+                aria-label={`条目 ${index + 1} 覆盖验收项 ${criterion.text}`}
+                data-testid="draft-coverage-option"
+              />
+              <span>{criterion.text}</span>
+            </label>)}
+          </fieldset>}
         </div>
       ))}
 

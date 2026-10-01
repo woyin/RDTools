@@ -15,6 +15,8 @@ from app.models.sprint import Sprint, SprintItem
 # JR-M09: "done" reads from the linked work item (done/closed).
 _DONE_STATUSES = ("done", "closed")
 from app.models.sprint_snapshot import SprintSnapshot
+from app.workflows.statuses import done_status_keys, status_category_for
+from app.work_items.categories import STATUS_CATEGORIES
 
 
 async def take_daily_snapshots(
@@ -61,8 +63,17 @@ async def _take_daily_snapshots(
     for sprint in sprints:
         if sprint.id in already_done:
             continue
+        sprint_items = items_by_sprint.get(sprint.id, [])
+        done_statuses = await done_status_keys(db, sprint.project_id)
+        status_categories: dict[str, str] = {}
+        for item in sprint_items:
+            status = item.work_item.status
+            if status not in status_categories:
+                status_categories[status] = await status_category_for(
+                    db, sprint.project_id, status
+                )
         db.add(_build_snapshot(
-            sprint, items_by_sprint.get(sprint.id, []), snapshot_date
+            sprint, sprint_items, snapshot_date, done_statuses, status_categories
         ))
         created += 1
 
@@ -95,25 +106,55 @@ async def _items_grouped_by_sprint(db: AsyncSession, sprint_ids: list) -> dict:
 
 
 def _build_snapshot(
-    sprint: Sprint, items: list[SprintItem], snapshot_date: date
+    sprint: Sprint,
+    items: list[SprintItem],
+    snapshot_date: date,
+    done_statuses: set[str] | None = None,
+    status_categories: dict[str, str] | None = None,
 ) -> SprintSnapshot:
     """Aggregate a sprint's items into a snapshot row.
 
     JR-M09: state and story points live on the linked work item.
     """
-    done_items = [i for i in items if i.work_item.status in _DONE_STATUSES]
+    statuses = set(_DONE_STATUSES) if done_statuses is None else done_statuses
+    categories = status_categories or {}
+    def category_for(item: SprintItem) -> str:
+        status = item.work_item.status
+        return categories.get(status) or (
+            "done" if status in statuses else STATUS_CATEGORIES.get(status, "todo")
+        )
+
+    snapshot_items = [
+        {
+            "work_item_id": str(item.work_item_id),
+            "story_points": (
+                float(item.work_item.story_points)
+                if item.work_item.story_points is not None else None
+            ),
+            "category": category_for(item),
+        }
+        for item in items
+    ]
+    done_items = [item for item in items if category_for(item) == "done"]
+    total_points = sum(
+        float(item.work_item.story_points)
+        for item in items if item.work_item.story_points is not None
+    )
+    completed_points = sum(
+        float(item.work_item.story_points)
+        for item in done_items if item.work_item.story_points is not None
+    )
     return SprintSnapshot(
         sprint_id=sprint.id,
         snapshot_date=snapshot_date,
         total_items=len(items),
         completed_items=len(done_items),
-        total_points=sum(int(i.work_item.story_points or 0) for i in items),
-        completed_points=sum(
-            int(i.work_item.story_points or 0) for i in done_items
-        ),
+        total_points=total_points,
+        completed_points=completed_points,
         remaining_hours=sum(
-            int(i.work_item.story_points or 0)
+            float(i.work_item.remaining_estimate or 0)
             for i in items
-            if i.work_item.status not in _DONE_STATUSES
+            if category_for(i) != "done"
         ),
+        snapshot_items=snapshot_items,
     )

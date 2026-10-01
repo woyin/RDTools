@@ -1,0 +1,268 @@
+"""Project report drafts keep numbers authoritative and publication explicit."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+import uuid
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+
+from app.ai.providers.base import AIProvider
+from app.ai.service import AIService, get_ai_service
+from app.main import app
+from app.models.ai_draft import AIDraft
+from app.models.project_report import ProjectReport
+from app.models.work_item import WorkItem
+
+
+class ReportProvider(AIProvider):
+    def __init__(self, report: dict | None = None, response: str = "项目工作正在推进"):
+        self.report = report or {
+            "summary": "项目交付保持清晰，团队围绕已确认目标协作。",
+            "highlights": [],
+            "risks": [],
+            "next_steps": [],
+        }
+        self.response = response
+        self.calls: list[list[dict[str, str]]] = []
+
+    async def chat_completion(self, messages, **kwargs):
+        self.calls.append(messages)
+        if self.response:
+            return self.response
+        content = json.loads(messages[-1]["content"])
+        references = content["visible_work_items"]
+        if references:
+            self.report["highlights"] = [{
+                "text": "关键事项持续向预期方向推进。",
+                "work_item_ids": [references[0]["id"]],
+            }]
+        return json.dumps(self.report, ensure_ascii=False)
+
+    async def stream_completion(self, messages, **kwargs):
+        yield await self.chat_completion(messages, **kwargs)
+
+
+class SequencedProvider(ReportProvider):
+    def __init__(self, responses: list[str]):
+        super().__init__(response="")
+        self.responses = responses
+
+    async def chat_completion(self, messages, **kwargs):
+        self.calls.append(messages)
+        return self.responses.pop(0)
+
+
+async def _client(app_client):
+    return AsyncClient(transport=ASGITransport(app=app_client), base_url="http://test")
+
+
+@pytest.mark.asyncio
+async def test_report_numbers_are_authoritative_and_publish_requires_decision(
+    db_session, app_client, seed_project, seed_user,
+):
+    item = WorkItem(
+        project_id=seed_project.id,
+        number=1,
+        title="Fix the checkout timeout",
+        type="story",
+        status="in_progress",
+        owner_id=seed_user.id,
+    )
+    db_session.add(item)
+    await db_session.flush()
+    await db_session.refresh(item)
+    provider = ReportProvider(response="")
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        generated = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+        assert generated.status_code == 200, generated.text
+        draft = generated.json()
+        assert draft["status"] == "pending"
+        assert draft["payload"]["metrics"]["visible_work_item_count"] == 1
+        assert draft["payload"]["metrics"]["work_hours"]["actual_hours"] == 0
+        assert draft["payload"]["narrative"]["highlights"][0]["work_item_ids"] == [str(item.id)]
+        assert await db_session.scalar(select(ProjectReport.id)) is None
+
+        published = await client.post(
+            f"/api/v1/ai/project-reports/drafts/{draft['id']}/decision",
+            json={
+                "decision": "accept",
+                "expected_revision": draft["revision"],
+                "operation_id": str(uuid.uuid4()),
+            },
+        )
+        assert published.status_code == 200, published.text
+        assert len(published.json()["created"]) == 1
+        history = await client.get(
+            "/api/v1/ai/project-reports", params={"project_id": str(seed_project.id)}
+        )
+
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["metrics"]["work_hours"]["actual_hours"] == 0
+    assert provider.calls
+    prompt_context = json.loads(provider.calls[0][-1]["content"])
+    assert prompt_context["authoritative_metrics"]["visible_work_item_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
+    db_session, app_client, seed_project,
+):
+    provider = ReportProvider(response=json.dumps({
+        "summary": "今天完成 8 项工作。",
+        "highlights": [], "risks": [], "next_steps": [],
+    }, ensure_ascii=False))
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+
+    assert response.status_code == 502
+    assert await db_session.scalar(select(AIDraft.id)) is None
+
+
+@pytest.mark.asyncio
+async def test_report_feature_disabled_blocks_provider_call(
+    app_client, seed_project,
+):
+    seed_project.ai_settings = {"enabled_features": {"report.draft": False}}
+    provider = ReportProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+
+    assert response.status_code == 403
+    assert provider.calls == []
+
+
+@pytest.mark.asyncio
+async def test_project_assistant_requires_enabled_project_scope(
+    app_client, seed_project,
+):
+    seed_project.ai_settings = {"enabled_features": {"assistant": False}}
+    provider = ReportProvider(response="不应被调用")
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/chat",
+            json={
+                "project_id": str(seed_project.id),
+                "messages": [{"role": "user", "content": "总结这个项目"}],
+            },
+        )
+
+    assert response.status_code == 403
+    assert provider.calls == []
+
+
+@pytest.mark.asyncio
+async def test_assistant_citations_are_resolved_and_scoped_to_real_project_items(
+    db_session, app_client, seed_project, seed_user,
+):
+    item = WorkItem(
+        project_id=seed_project.id,
+        number=42,
+        title="Restore account access",
+        status="in_progress",
+        owner_id=seed_user.id,
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    provider = ReportProvider(response=f"查看 {seed_project.key}-42 的事项详情。")
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/chat",
+            json={
+                "project_id": str(seed_project.id),
+                "messages": [{"role": "user", "content": "有哪些事项需要关注？"}],
+            },
+        )
+    assert response.status_code == 200
+    assert response.json()["citations"] == [{
+        "work_item_id": str(item.id),
+        "key": f"{seed_project.key}-42",
+        "title": item.title,
+    }]
+
+    provider.response = f"请检查 {seed_project.key}-9999。"
+    async with await _client(app_client) as client:
+        hallucinated = await client.post(
+            "/api/v1/ai/chat",
+            json={
+                "project_id": str(seed_project.id),
+                "messages": [{"role": "user", "content": "总结一下"}],
+            },
+        )
+    assert hallucinated.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_assistant_rql_tool_uses_project_and_item_visibility_scope(
+    db_session, app_client, seed_project, seed_user,
+):
+    visible_item = WorkItem(
+        project_id=seed_project.id,
+        number=17,
+        title="Investigate session timeout",
+        status="in_progress",
+        owner_id=seed_user.id,
+    )
+    db_session.add(visible_item)
+    await db_session.flush()
+    provider = SequencedProvider([
+        json.dumps({
+            "tool": "search_work_items",
+            "arguments": {"rql": 'status = "in_progress"'},
+        }),
+        f"我找到 {seed_project.key}-17。",
+    ])
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/chat",
+            json={
+                "project_id": str(seed_project.id),
+                "messages": [{"role": "user", "content": "找出进行中的事项"}],
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    assert len(provider.calls) == 2
+    tool_message = provider.calls[1][-1]["content"]
+    assert '"key": "' + seed_project.key + '-17"' in tool_message
+    assert response.json()["citations"][0]["work_item_id"] == str(visible_item.id)

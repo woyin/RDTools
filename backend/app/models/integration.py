@@ -6,7 +6,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -86,3 +86,33 @@ class IntegrationEvent(BaseModelMixin, Base):
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     integration: Mapped["Integration"] = relationship(back_populates="events", lazy="selectin")
+
+
+class GitWorkItemLink(BaseModelMixin, Base):
+    """Durable commit, branch, and PR associations for a project work item."""
+
+    __tablename__ = "git_work_item_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "integration_id", "link_type", "external_id", "work_item_id",
+            name="uq_git_work_item_link_external",
+        ),
+        Index("ix_git_work_item_links_item_created", "work_item_id", "created_at"),
+    )
+
+    integration_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("integrations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    work_item_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    link_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    author: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    details: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)

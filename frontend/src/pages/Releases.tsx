@@ -36,6 +36,7 @@ const statusLabels: Record<ReleaseStatus, string> = {
 };
 
 export default function Releases() {
+  const requestedProjectId = new URLSearchParams(window.location.search).get('project_id');
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [releases, setReleases] = useState<Release[]>([]);
@@ -62,7 +63,9 @@ export default function Releases() {
         const res = await projectsApi.list();
         if (!active) return;
         setProjects(res.data);
-        setSelectedProjectId(res.data[0]?.id ?? null);
+        const preferred = requestedProjectId || localStorage.getItem('selectedProjectId');
+        const selected = res.data.find((project: Project) => project.id === preferred) || res.data[0];
+        setSelectedProjectId(selected?.id ?? null);
       } catch {
         if (active) setProjectError('项目加载失败，请重试');
       } finally {
@@ -71,7 +74,7 @@ export default function Releases() {
     };
     void loadProjects();
     return () => { active = false; };
-  }, [projectReload]);
+  }, [projectReload, requestedProjectId]);
 
   useEffect(() => {
     if (!selectedProjectId) return;
@@ -109,6 +112,7 @@ export default function Releases() {
   const changeProject = (projectId: string) => {
     setLoadedProjectId(null);
     setSelectedProjectId(projectId);
+    localStorage.setItem('selectedProjectId', projectId);
     setReleases([]);
     setWorkItems(null);
     setListError('');

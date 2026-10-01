@@ -84,7 +84,7 @@ const SPRINTS = [
   { id: 'sprint-planning', name: '迭代二', goal: null, status: 'planning' },
 ];
 
-function setupApi(options: { backlogItems?: unknown[]; memberships?: unknown[] } = {}) {
+function setupApi(options: { backlogItems?: unknown[]; memberships?: unknown[]; capacityRows?: unknown[] } = {}) {
   const backlog = options.backlogItems ?? [boardItem({ id: 'wi-1', key: 'PRJ-1' })];
   const memberships = options.memberships ?? [
     membership({ work_item_id: 'wi-9', work_item_key: 'PRJ-9' }),
@@ -108,7 +108,13 @@ function setupApi(options: { backlogItems?: unknown[]; memberships?: unknown[] }
   mockedSprintList.mockResolvedValue(response(SPRINTS));
   mockedListItems.mockResolvedValue(response(memberships));
   mockedListCapacities.mockResolvedValue(
-    response([{ capacity_kind: 'human', available_hours_per_day: 6 }]),
+    response(options.capacityRows ?? [{
+      capacity_kind: 'human',
+      user_id: 'user-1',
+      sprint_id: null,
+      available_hours_per_day: 6,
+      capacity_share: 1,
+    }]),
   );
 }
 
@@ -147,7 +153,20 @@ describe('BacklogPage', () => {
     setupApi();
     renderPage();
     const active = await screen.findByTestId('plan-section-sprint-sprint-active');
-    expect(within(active).getByText('容量 1 执行者 · 6h/天')).toBeTruthy();
+    expect(within(active).getByText('人类容量 6h/天已知')).toBeTruthy();
+  });
+
+  it('marks project capacity as unknown when the project share is missing', async () => {
+    setupApi({ capacityRows: [{
+      capacity_kind: 'human',
+      user_id: 'user-1',
+      sprint_id: null,
+      available_hours_per_day: 6,
+      capacity_share: null,
+    }] });
+    renderPage();
+    const active = await screen.findByTestId('plan-section-sprint-sprint-active');
+    expect(within(active).getByText('人类容量 0h/天已知 · 1 人容量未知')).toBeTruthy();
   });
 
   it('filters sections by epic from the left panel', async () => {

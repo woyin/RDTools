@@ -21,6 +21,8 @@ export interface GanttDependency {
   successor_id: string;
   dep_type?: DepType;
   lag_days?: number;
+  origin?: 'gantt' | 'work_item_link';
+  blocker_done?: boolean | number | null;
 }
 
 export interface GanttTimeline {

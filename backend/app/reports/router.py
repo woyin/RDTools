@@ -1,6 +1,9 @@
 """Reports export router: PDF and Excel generation."""
 
-from fastapi import APIRouter, Depends
+from datetime import date
+import uuid
+
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,10 +12,73 @@ from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
+from app.reports.management import (
+    build_project_management_report,
+    project_management_report_csv,
+)
+from app.reports.management_schemas import ProjectManagementReport
 from app.reports.schemas import ReportExportRequest
 from app.reports.service import ReportService
 
 router = APIRouter(prefix="/reports", tags=["报告导出"])
+
+
+async def _project_management_report(
+    project_id: uuid.UUID,
+    date_from: date,
+    date_to: date,
+    as_of: date | None,
+    db: AsyncSession,
+    current_user: User,
+) -> ProjectManagementReport:
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.view
+    )
+    return await build_project_management_report(
+        db,
+        project_id=project_id,
+        user=current_user,
+        date_from=date_from,
+        date_to=date_to,
+        as_of=as_of or date.today(),
+    )
+
+
+@router.get("/projects/{project_id}/management", response_model=ProjectManagementReport)
+async def get_project_management_report(
+    project_id: uuid.UUID,
+    date_from: date,
+    date_to: date,
+    as_of: date | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return permission-scoped work-hour, people, risk and defect reports."""
+    return await _project_management_report(
+        project_id, date_from, date_to, as_of, db, current_user
+    )
+
+
+@router.get("/projects/{project_id}/management.csv")
+async def export_project_management_report_csv(
+    project_id: uuid.UUID,
+    date_from: date,
+    date_to: date,
+    as_of: date | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Export the same aggregate response as CSV, under the same permission scope."""
+    report = await _project_management_report(
+        project_id, date_from, date_to, as_of, db, current_user
+    )
+    return Response(
+        content="\ufeff" + project_management_report_csv(report),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": "attachment; filename=project-management-report.csv"
+        },
+    )
 
 
 async def _check_report_permission(

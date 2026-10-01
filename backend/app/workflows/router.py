@@ -19,6 +19,7 @@ from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
+from app.models.workflow_status import WorkflowStatus
 from app.work_items.service import invalidate_workflow_transition_cache
 from app.workflows.schemas import (
     WorkflowEdge,
@@ -28,6 +29,16 @@ from app.workflows.schemas import (
     WorkflowTransitionCreate,
     WorkflowTransitionResponse,
     WorkflowTransitionUpdate,
+    WorkflowStatusCreate,
+    WorkflowStatusResponse,
+    WorkflowStatusUpdate,
+)
+from app.workflows.statuses import (
+    STATUS_CATEGORY_NAMES,
+    disable_status,
+    is_system_status,
+    list_project_statuses,
+    validate_status_key,
 )
 
 router = APIRouter(prefix="/workflows", tags=["工作流管理"])
@@ -70,7 +81,7 @@ WORKFLOW_TEMPLATES: dict[WorkflowEntityType, list[dict]] = {
 
 async def _ensure_owner(
     db: AsyncSession, user: User, project_id: uuid.UUID | None, team_id: uuid.UUID | None
-) -> None:
+) -> uuid.UUID:
     """Permission check for editing a workflow.
 
     Team-scoped workflows require administer permission on the team's project
@@ -91,6 +102,99 @@ async def _ensure_owner(
     await ensure_project_permission(
         db, user, pid, PermissionResource.processes, PermissionAction.administer
     )
+    return pid
+
+
+async def _validate_work_item_transition_statuses(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    from_status: str,
+    to_status: str,
+) -> None:
+    from app.workflows.statuses import ensure_status_is_active
+
+    await ensure_status_is_active(db, project_id, from_status)
+    await ensure_status_is_active(db, project_id, to_status)
+
+
+@router.get("/statuses", response_model=list[WorkflowStatusResponse])
+async def list_work_item_statuses(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    await ensure_project_permission(
+        db,
+        current_user,
+        project_id,
+        PermissionResource.work_items,
+        PermissionAction.view,
+    )
+    return await list_project_statuses(db, project_id)
+
+
+@router.post(
+    "/statuses",
+    response_model=WorkflowStatusResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_work_item_status(
+    data: WorkflowStatusCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    await _ensure_owner(db, current_user, data.project_id, None)
+    key = validate_status_key(data.key)
+    if is_system_status(key):
+        raise HTTPException(status_code=409, detail="不能创建系统保留状态 key")
+    if data.category not in STATUS_CATEGORY_NAMES:
+        raise HTTPException(status_code=422, detail="状态分类必须是 todo、in_progress 或 done")
+    exists = await db.scalar(
+        select(WorkflowStatus.id).where(
+            WorkflowStatus.project_id == data.project_id,
+            WorkflowStatus.key == key,
+        )
+    )
+    if exists is not None:
+        raise HTTPException(status_code=409, detail="该项目已存在此状态 key")
+    status_row = WorkflowStatus(
+        project_id=data.project_id,
+        key=key,
+        name=data.name.strip(),
+        category=data.category,
+        position=data.position,
+        is_system=False,
+        is_active=True,
+    )
+    db.add(status_row)
+    await db.flush()
+    await db.refresh(status_row)
+    return status_row
+
+
+@router.put("/statuses/{status_id}", response_model=WorkflowStatusResponse)
+async def update_work_item_status_definition(
+    status_id: uuid.UUID,
+    data: WorkflowStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    status_row = await db.get(WorkflowStatus, status_id)
+    if status_row is None:
+        raise HTTPException(status_code=404, detail="事项状态不存在")
+    await _ensure_owner(db, current_user, status_row.project_id, None)
+    update_data = data.model_dump(exclude_unset=True)
+    if status_row.is_system and "is_active" in update_data:
+        raise HTTPException(status_code=409, detail="系统状态不能启停")
+    if update_data.get("is_active") is False and status_row.is_active:
+        await disable_status(db, status_row)
+        update_data.pop("is_active", None)
+    for field, value in update_data.items():
+        setattr(status_row, field, value)
+    db.info.pop("rdtools_workflow_status_cache", None)
+    await db.flush()
+    await db.refresh(status_row)
+    return status_row
 
 
 @router.get("/", response_model=list[WorkflowTransitionResponse])
@@ -124,7 +228,11 @@ async def create_workflow_transition(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _ensure_owner(db, current_user, data.project_id, data.team_id)
+    project_id = await _ensure_owner(db, current_user, data.project_id, data.team_id)
+    if data.entity_type == WorkflowEntityType.work_item:
+        await _validate_work_item_transition_statuses(
+            db, project_id, data.from_status, data.to_status
+        )
     transition = WorkflowTransition(**data.model_dump())
     db.add(transition)
     await db.flush()
@@ -172,8 +280,18 @@ async def update_workflow_transition(
     if not transition:
         raise HTTPException(status_code=404, detail="工作流流转不存在")
 
-    await _ensure_owner(db, current_user, transition.project_id, transition.team_id)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    project_id = await _ensure_owner(db, current_user, transition.project_id, transition.team_id)
+    update_data = data.model_dump(exclude_unset=True)
+    if transition.entity_type == WorkflowEntityType.work_item and any(
+        field in update_data for field in ("from_status", "to_status")
+    ):
+        await _validate_work_item_transition_statuses(
+            db,
+            project_id,
+            update_data.get("from_status", transition.from_status),
+            update_data.get("to_status", transition.to_status),
+        )
+    for field, value in update_data.items():
         setattr(transition, field, value)
     await db.flush()
     await db.refresh(transition)
@@ -277,4 +395,3 @@ async def get_workflow_graph(
         project_id=project_id, team_id=team_id, entity_type=entity_type,
         nodes=list(nodes.values()), edges=edges,
     )
-

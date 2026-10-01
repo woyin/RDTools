@@ -7,7 +7,7 @@ import uuid
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -51,6 +51,27 @@ class Project(BaseModelMixin, Base):
     # UPDATE ... RETURNING so concurrent creations never collide (no gaps on
     # rollback because the counter bump rolls back with the insert).
     next_work_item_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    event_sequence: Mapped[int] = mapped_column(
+        BigInteger, default=0, server_default="0", nullable=False
+    )
+    # Monday=0 through Sunday=6. Missing project configuration means the
+    # conventional Monday-Friday work week.
+    working_days: Mapped[list[int]] = mapped_column(
+        JSON,
+        default=lambda: [0, 1, 2, 3, 4],
+        server_default="[0,1,2,3,4]",
+        nullable=False,
+    )
+    # PM03: default behavior keeps status changes open while dependency risk
+    # remains visible. Projects may opt into enforcing blockers centrally.
+    block_on_dependencies: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    # AI feature switches and monthly budget are project-owned settings. An
+    # empty object preserves the legacy behavior (registered features enabled).
+    ai_settings: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default="{}", nullable=False
+    )
 
     owner: Mapped["User"] = relationship(
         back_populates="owned_projects", lazy="selectin"

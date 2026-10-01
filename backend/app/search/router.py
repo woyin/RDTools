@@ -2,6 +2,7 @@
 
 import json
 import uuid
+import re
 
 import csv
 import io
@@ -14,12 +15,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.schemas import NLQueryRequest, SuggestFiltersRequest, ExplainResultsRequest
-from app.ai.service import AIService
+from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
+from app.models.project import Project
+from app.models.work_item import WorkItem
 from app.search.rql import RqlError, compile_rql, parse
 from app.search.rql.fields import (
     RQL_FIELDS,
@@ -176,12 +179,78 @@ async def rql_suggest(
 @router.post("/nl-query")
 async def nl_query(
     data: NLQueryRequest,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
 ):
-    """Parse natural language into structured query filters using AI."""
-    service = AIService()
-    result = await service.parse_nl_query(data.query)
-    return {"status": "success", "data": result}
+    """Convert natural language to validated, project-scoped RQL results."""
+    from app.ai.features import ensure_ai_feature_enabled
+    from app.ai.providers.base import AIUsageContext, bind_usage_context
+    from app.work_items.access import WorkItemPrincipal
+
+    if data.project_id is None:
+        raise HTTPException(status_code=422, detail="自然语言搜索需要项目范围")
+    project_id = data.project_id
+    WorkItemPrincipal.from_request(current_user)._ensure_scope_allows_project(project_id)
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.work_items, PermissionAction.view,
+    )
+    await ensure_ai_feature_enabled(db, project_id, "search.semantic")
+    usage_context = AIUsageContext(
+        project_id=project_id,
+        user_id=current_user.id,
+        task_type="natural_language_search",
+        feature_id="search.semantic",
+        model_name=getattr(ai_service.provider, "model", None),
+        prompt_version="natural-language-rql.v1",
+    )
+    scoped_service = AIService(
+        provider=bind_usage_context(ai_service.provider, usage_context),
+        usage_context=usage_context,
+    )
+    field_guide = (
+        f"字段：{', '.join(RQL_FIELDS)}；可排序字段：{', '.join(('type', 'status', 'priority', 'resolution', 'storyPoints', 'requirementKind', 'created', 'updated', 'due'))}。"
+        "运算符：= != ~ !~ > >= < <= IN NOT IN IS EMPTY IS NOT EMPTY；逻辑：AND OR NOT、括号；排序：ORDER BY 字段 ASC|DESC。"
+    )
+    result = await scoped_service.parse_nl_query(data.query, field_guide)
+    rql = result.get("rql") if isinstance(result, dict) else None
+    if not isinstance(rql, str) or not rql.strip():
+        raise HTTPException(status_code=422, detail={"code": "ai_query_not_expressible"})
+    project_key = await db.scalar(select(Project.key).where(Project.id == project_id))
+    if project_key is None:
+        raise HTTPException(status_code=404, detail="项目不存在")
+    order_by = re.search(r"\s+ORDER\s+BY\s+", rql, flags=re.IGNORECASE)
+    if order_by:
+        where_clause = rql[:order_by.start()].strip()
+        order_clause = rql[order_by.start():].strip()
+        rql = f"({where_clause}) AND project = '{project_key}' {order_clause}"
+    else:
+        rql = f"({rql.strip()}) AND project = '{project_key}'"
+    try:
+        query = parse(rql)
+        stmt = compile_rql(query, current_user).where(WorkItem.project_id == project_id)
+    except RqlError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "ai_invalid_rql", "message": exc.message, "position": exc.position},
+        ) from None
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = (await db.execute(stmt.limit(50))).scalars().all()
+    items = [WorkItemResponse.model_validate(row) for row in rows]
+    await attach_sprint_info(db, items)
+    confidence = result.get("confidence")
+    if not isinstance(confidence, int | float) or isinstance(confidence, bool):
+        confidence = None
+    else:
+        confidence = max(0.0, min(float(confidence), 1.0))
+    return {"status": "success", "data": {
+        "rql": rql,
+        "explanation": result.get("explanation"),
+        "confidence": confidence,
+        "total": total,
+        "items": items,
+    }}
 
 
 @router.post("/suggest-filters")

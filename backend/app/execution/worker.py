@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime
 
 from app.core.observability.logging import get_logger
 from app.execution.jobs import DEFAULT_LEASE_SECONDS
@@ -199,6 +200,10 @@ class AgentJobRunner:
             if job is None:
                 return
             if job.cancel_requested:
+                if job.action == "scheduled_task" and (job.payload or {}).get("kind") == "ai_automation":
+                    from app.automations.ai_drafts import mark_ai_automation_cancelled
+
+                    await mark_ai_automation_cancelled(db, job.payload or {})
                 await self._complete_cancellation(
                     db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 )
@@ -334,8 +339,35 @@ class AgentJobRunner:
                 idempotency_key=job.idempotency_key,
             )
 
+            if kind == "ai_automation":
+                from app.automations.ai_drafts import mark_ai_automation_running
+
+                await mark_ai_automation_running(db, payload)
             await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
             await db.commit()
+            if kind == "ai_automation":
+                from app.automations.ai_drafts import execute_ai_automation
+
+                run = await execute_ai_automation(db, job)
+                await db.refresh(job)
+                outcome = (
+                    ExecutionJobStatus.cancelled
+                    if run.status == "cancelled" or job.cancel_requested
+                    else ExecutionJobStatus.failed
+                    if run.status == "failed"
+                    else ExecutionJobStatus.succeeded
+                )
+                await job_ops.complete_job(
+                    db,
+                    job_id=job_id,
+                    lease_token=lease_token,
+                    worker_id=worker_id,
+                    outcome=outcome,
+                    error_code=run.error_code if outcome == ExecutionJobStatus.failed else None,
+                    error_detail="AI automation draft run failed" if outcome == ExecutionJobStatus.failed else None,
+                )
+                await db.commit()
+                return
             if kind == "daily_snapshot":
                 from app.scheduler.snapshot import take_daily_snapshots
 
@@ -369,14 +401,53 @@ class AgentJobRunner:
             fresh_job = await db.get(ExecutionJob, job_id, populate_existing=True)
             if fresh_job is None or fresh_job.lease_token != lease_token:
                 raise job_ops.JobLeaseError(job_id, "scheduled job lease was lost") from exc
+            is_ai_automation = (
+                isinstance(fresh_job.payload, dict)
+                and fresh_job.payload.get("kind") == "ai_automation"
+            )
+            error_code = "scheduled_task_failed"
+            if is_ai_automation:
+                error_code = "ai_automation_failed"
+                from app.automations.ai_drafts import automation_idempotency_key
+                from app.models.automation import AutomationRun, AutomationRunStatus
+                from sqlalchemy import select
+
+                dedupe_key = fresh_job.payload.get("dedupe_key")
+                run = await db.scalar(select(AutomationRun).where(
+                    AutomationRun.idempotency_key == automation_idempotency_key(str(dedupe_key)),
+                )) if isinstance(dedupe_key, str) else None
+                if run is not None:
+                    run.status = AutomationRunStatus.failed.value
+                    run.result = "执行失败，查看错误代码"
+                    if isinstance(exc, TimeoutError):
+                        error_code = "provider_timeout"
+                    elif isinstance(exc, ValueError) and str(exc) in {
+                        "automation_source_invalid", "automation_draft_kind_invalid",
+                        "automation_dedupe_key_missing", "automation_run_missing",
+                    }:
+                        error_code = str(exc)
+                    else:
+                        exception_detail = getattr(exc, "detail", None)
+                        candidate = exception_detail.get("code") if isinstance(exception_detail, dict) else None
+                        if isinstance(candidate, str) and candidate.replace("_", "").isalnum():
+                            error_code = candidate[:50]
+                    run.error_code = error_code
+                    run.executed_at = datetime.now(UTC)
             await job_ops.complete_job(
                 db,
                 job_id=job_id,
                 lease_token=lease_token,
                 worker_id=worker_id,
                 outcome=ExecutionJobStatus.failed,
-                error_code="scheduled_task_failed",
-                error_detail=redact_execution_text(type(exc).__name__) or "task failed",
+                error_code=(
+                    error_code
+                    if is_ai_automation else "scheduled_task_failed"
+                ),
+                error_detail=(
+                    "AI automation draft failed"
+                    if is_ai_automation
+                    else redact_execution_text(type(exc).__name__) or "task failed"
+                ),
             )
             await db.commit()
 

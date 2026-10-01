@@ -9,8 +9,8 @@
 本测试不经过 HTTP/MCP 入口或独立 worker，不调用真实模型、容器、托管平台、CI 或部署。
 测试直接创建事项/产物并调用各函数；产物使用固定摘要而非真实文件，规则未通过验证也能将事项置为 done。
 下表的历史断言结果保留，但仅表示模拟中的函数行为，不能作为真实交付验收。
-当前差距与后续入口级验证见 [差距分析 E09](../plans/2026-09-26-ai-native-gap-closure/00-gap-analysis.md)
-及 [AN-V01 / AN-L01](../plans/2026-09-26-ai-native-gap-closure/06-validation.md)。
+当前差距与后续入口级验证见 [差距分析 E09](../archive/plans/2026-09-26-ai-native-gap-closure/00-gap-analysis.md)
+及 [AN-V01 / AN-L01](../archive/plans/2026-09-26-ai-native-gap-closure/06-validation.md)。
 
 ## 1. 评测目标
 

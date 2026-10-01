@@ -147,7 +147,7 @@ export default function App() {
           <Route path="csv-import" element={<CSVImport />} />
           <Route path="versions" element={<VersionManagement />} />
           <Route path="pm-assessment" element={<FeatureGate module="pm_assessment"><PMAssessment /></FeatureGate>} />
-          <Route path="gantt" element={<FeatureGate module="gantt"><GanttChartPage /></FeatureGate>} />
+          <Route path="gantt" element={<GanttChartPage />} />
           <Route path="lean-kanban" element={<FeatureGate module="lean_kanban"><LeanKanban /></FeatureGate>} />
           <Route path="five-whys" element={<FeatureGate module="five_whys"><FiveWhys /></FeatureGate>} />
           <Route path="*" element={<Navigate to="/" replace />} />

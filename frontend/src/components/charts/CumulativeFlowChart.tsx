@@ -1,23 +1,19 @@
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 
 const STATUS_COLORS: Record<string, string> = {
-  needs_triage: '#9ca3af',
+  todo: '#9ca3af',
   in_progress: '#3b82f6',
-  needs_validation: '#f59e0b',
   done: '#10b981',
-  closed: '#8b5cf6',
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  needs_triage: '待整理',
+  todo: '待办',
   in_progress: '进行中',
-  needs_validation: '待验证',
   done: '已完成',
-  closed: '已关闭',
 };
 
 export default function CumulativeFlowChart({ data = [], statuses = [], loading = false }: {
-  data?: Record<string, unknown>[];
+  data?: { date: string; todo?: number; in_progress?: number; done?: number }[];
   statuses?: string[];
   loading?: boolean;
 }) {
@@ -29,7 +25,7 @@ export default function CumulativeFlowChart({ data = [], statuses = [], loading 
     return <div className="h-64 flex items-center justify-center text-sm text-gray-400">暂无累积流量数据</div>;
   }
 
-  const activeStatuses = statuses.length > 0 ? statuses : Object.keys(STATUS_COLORS);
+  const activeStatuses = statuses.length > 0 ? statuses : ['todo', 'in_progress', 'done'];
 
   return (
     <ResponsiveContainer width="100%" height={300}>

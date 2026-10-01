@@ -1,7 +1,7 @@
 /**
  * JR-B01: navigation definition + module feature filtering.
  *
- * The default navigation focuses on core modules (项目、事项、迭代、报表、
+ * The default navigation focuses on core modules (项目、事项、迭代、时间线、报表、
  * 版本/发布、测试用例/执行、Wiki、审批与 AI 草稿、通知、设置). Optional
  * modules stay hidden until enabled via RDTOOLS_FEATURES__* on the backend
  * (GET /api/v1/features). Items without a `module` key are always shown;
@@ -16,6 +16,7 @@ export const navigationGroups = [
       { name: '仪表盘', href: '/dashboard', icon: 'chart', adminOnly: false },
       { name: '事项池', href: '/work-items', icon: 'file', adminOnly: false },
       { name: '计划', href: '/sprints', icon: 'zap', adminOnly: false },
+      { name: '时间线', href: '/gantt', icon: 'calendar', adminOnly: false },
     ],
   },
   {
@@ -35,7 +36,6 @@ export const navigationGroups = [
   {
     label: '协作',
     items: [
-      { name: '甘特图', href: '/gantt', icon: 'calendar', adminOnly: false, module: 'gantt' },
       { name: '精益看板', href: '/lean-kanban', icon: 'grid', adminOnly: false, module: 'lean_kanban' },
       { name: 'AI助手', href: '/ai', icon: 'bot', adminOnly: false },
       { name: 'AI Agent', href: '/ai-agent', icon: 'bot', adminOnly: false, module: 'ai_agent' },

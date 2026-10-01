@@ -3,27 +3,37 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
-const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi } = vi.hoisted(() => ({
+const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi } = vi.hoisted(() => ({
   workItemsApi: {
     getByKey: vi.fn(),
     get: vi.fn(),
     transitions: vi.fn(),
     children: vi.fn(),
+    ai: {
+      createTriageDraft: vi.fn(),
+      reviewTriageDraft: vi.fn(),
+      decideTriageDraft: vi.fn(),
+    },
     update: vi.fn(),
     create: vi.fn(),
     links: { list: vi.fn(), create: vi.fn(), remove: vi.fn() },
   },
-  teamsApi: { listMembers: vi.fn() },
+  teamsApi: { listUsers: vi.fn() },
   attachmentsApi: { list: vi.fn() },
   commentsApi: { list: vi.fn(), create: vi.fn() },
   activitiesApi: { listEntity: vi.fn() },
+  gitIntegrationApi: { workItemLinks: vi.fn() },
+  timeLogsApi: { list: vi.fn(), summary: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+  authApi: { me: vi.fn() },
+  projectsApi: { aiFeatures: vi.fn() },
+  testCasesApi: { generateDraft: vi.fn() },
 }));
 
-vi.mock('../../../api/client', () => ({ workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi }));
+vi.mock('../../../api/client', () => ({ workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitIntegrationApi, timeLogsApi, authApi, projectsApi, testCasesApi }));
 import WorkItemDetailPage from '../../../features/work-item-detail/WorkItemDetailPage';
 
 const ITEM = {
@@ -40,6 +50,8 @@ const ITEM = {
   owner_id: null,
   reporter_id: 'u-9',
   story_points: null,
+  original_estimate: null,
+  remaining_estimate: null,
   resolution: null,
   labels: ['前端'],
   sprint: null,
@@ -55,6 +67,7 @@ function renderPage(key = 'PROJ-7') {
     <MemoryRouter initialEntries={[`/browse/${key}`]}>
       <Routes>
         <Route path="/browse/:key" element={<><WorkItemDetailPage /><LocationProbe /></>} />
+        <Route path="/test-cases" element={<div data-testid="test-cases-route" />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -70,7 +83,15 @@ function seedHappyPath(overrides: Record<string, unknown> = {}) {
   attachmentsApi.list.mockResolvedValue({ data: [] });
   commentsApi.list.mockResolvedValue({ data: [] });
   activitiesApi.listEntity.mockResolvedValue({ data: [{ id: 'a-1', action: '创建了事项', created_at: '2026-09-28T10:00:00Z' }] });
-  teamsApi.listMembers.mockResolvedValue({ data: [{ user_id: 'u-9', username: 'alice' }] });
+  gitIntegrationApi.workItemLinks.mockResolvedValue({ data: { links: [] } });
+  teamsApi.listUsers.mockResolvedValue({ data: [{ id: 'u-9', username: 'alice', user_kind: 'human' }] });
+  timeLogsApi.list.mockResolvedValue({ data: [] });
+  timeLogsApi.summary.mockResolvedValue({ data: { total_hours: 0, entry_count: 0, by_activity: {} } });
+  timeLogsApi.create.mockResolvedValue({ data: {} });
+  timeLogsApi.update.mockResolvedValue({ data: {} });
+  timeLogsApi.delete.mockResolvedValue({ data: {} });
+  authApi.me.mockResolvedValue({ data: { id: 'u-9', role: 'developer' } });
+  projectsApi.aiFeatures.mockResolvedValue({ data: { features: [] } });
 }
 
 describe('WorkItemDetailPage', () => {
@@ -88,10 +109,30 @@ describe('WorkItemDetailPage', () => {
     expect(workItemsApi.getByKey).toHaveBeenCalledWith('PROJ-7');
   });
 
+  it('shows persisted Git commit, branch and pull request links', async () => {
+    gitIntegrationApi.workItemLinks.mockResolvedValue({ data: { links: [
+      { id: 'git-1', link_type: 'commit', external_id: 'abc123', title: 'Implement login', branch: 'feature/PROJ-7-login', integration_name: 'GitHub', provider: 'github', url: 'https://github.com/org/repo/commit/abc123', author: 'alice' },
+    ] } });
+    renderPage();
+    expect(await screen.findByTestId('detail-git-links')).toHaveTextContent('Implement login');
+    expect(screen.getByTestId('detail-git-links').querySelector('a')).toHaveAttribute('href', 'https://github.com/org/repo/commit/abc123');
+  });
+
+  it('includes the project owner in the human owner picker while excluding agents', async () => {
+    teamsApi.listUsers.mockResolvedValue({ data: [
+      { id: 'owner-1', username: 'owner', full_name: '项目负责人', user_kind: 'human' },
+      { id: 'agent-1', username: 'agent', full_name: '自动化 Agent', user_kind: 'agent' },
+    ] });
+    renderPage();
+    const ownerPicker = await screen.findByTestId('detail-assignee-select');
+    expect(within(ownerPicker).getByRole('option', { name: '项目负责人' })).toBeInTheDocument();
+    expect(within(ownerPicker).queryByRole('option', { name: '自动化 Agent' })).not.toBeInTheDocument();
+  });
+
   it('redirects an alias key to the canonical key', async () => {
     seedHappyPath({ canonical_key: 'PROJ-10' });
     renderPage('proj-7');
-    expect(await screen.findByTestId('location')).toHaveTextContent('/browse/PROJ-10');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/browse/PROJ-10'));
     expect(workItemsApi.getByKey).toHaveBeenCalledWith('proj-7');
   });
 
@@ -112,6 +153,66 @@ describe('WorkItemDetailPage', () => {
     await userEvent.selectOptions(screen.getByTestId('detail-status-select'), 'needs_validation');
     await waitFor(() => expect(workItemsApi.update).toHaveBeenCalledWith('wi-1', { status: 'needs_validation', expected_revision: 5 }));
     expect(screen.queryByTestId('conflict-banner')).not.toBeInTheDocument();
+  });
+
+  it('keeps AI triage recommendations as a draft until explicit confirmation', async () => {
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [{ id: 'work_item.triage', enabled: true }] } });
+    const draft = {
+      id: 'draft-1',
+      revision: 1,
+      source_revision: ITEM.revision,
+      payload: {
+        suggestions: {
+          owner_id: { value: 'u-9', reason: '负责过登录模块' },
+          type: { value: 'task', reason: '包含明确交付动作' },
+          priority: { value: 'medium', reason: '无紧急影响描述' },
+        },
+        recommendations: [{ user_id: 'u-9', name: 'alice', score: 90, reason: '负责过登录模块' }],
+      },
+    };
+    workItemsApi.ai.createTriageDraft.mockResolvedValue({ data: draft });
+    workItemsApi.ai.reviewTriageDraft.mockResolvedValue({ data: { ...draft, revision: 2 } });
+    workItemsApi.ai.decideTriageDraft.mockResolvedValue({ data: { work_item: { ...ITEM, type: 'task', priority: 'medium', revision: 6 } } });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: '生成分诊建议' }));
+    expect(await screen.findByLabelText('事项分诊草稿')).toBeInTheDocument();
+    expect(workItemsApi.ai.decideTriageDraft).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '采纳分诊建议' }));
+    await waitFor(() => expect(workItemsApi.ai.reviewTriageDraft).toHaveBeenCalledWith('draft-1', {
+      expected_revision: 1,
+      owner_id: 'u-9',
+      type: 'task',
+      priority: 'medium',
+    }));
+    await waitFor(() => expect(workItemsApi.ai.decideTriageDraft).toHaveBeenCalledWith('draft-1', {
+      decision: 'accept',
+      expected_revision: 2,
+      selected_fields: ['owner_id', 'type', 'priority'],
+      operation_id: expect.any(String),
+    }));
+  });
+
+  it('starts a test case draft from selected acceptance item ids', async () => {
+    seedHappyPath({ acceptance_items: [
+      { id: 'ac-1', text: '错误验证码不创建账号' },
+      { id: 'ac-2', text: '过期验证码可重新获取' },
+    ] });
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [{ id: 'test.draft', enabled: true }] } });
+    testCasesApi.generateDraft.mockResolvedValue({ data: { id: 'test-draft-1' } });
+    renderPage();
+
+    expect(await screen.findByLabelText('纳入验收项 错误验证码不创建账号')).toBeChecked();
+    expect(screen.getByLabelText('纳入验收项 过期验证码可重新获取')).toBeChecked();
+    await userEvent.click(screen.getByLabelText('纳入验收项 过期验证码可重新获取'));
+    await userEvent.click(screen.getByRole('button', { name: '生成测试用例草稿' }));
+    await waitFor(() => expect(testCasesApi.generateDraft).toHaveBeenCalledWith({
+      work_item_id: 'wi-1',
+      acceptance_item_ids: ['ac-1'],
+      test_type: 'functional',
+    }));
+    expect(await screen.findByTestId('test-cases-route')).toBeInTheDocument();
   });
 
   it('on 409 shows a conflict banner, keeps the edited input and refreshes on demand', async () => {
@@ -155,6 +256,28 @@ describe('WorkItemDetailPage', () => {
     expect(await screen.findByTestId('remove-link-btn')).toBeInTheDocument();
   });
 
+  it('shows the dependency direction, unresolved blocker risk, and link failures', async () => {
+    workItemsApi.links.list.mockResolvedValue({ data: [{
+      id: 'incoming-1',
+      link_type: 'blocks',
+      direction: 'incoming',
+      blocker_done: false,
+      source: { id: 'wi-3', key: 'PROJ-9', title: '前置事项', status: 'in_progress' },
+      target: { id: 'wi-1', key: 'PROJ-7', title: '登录页崩溃', status: 'needs_triage' },
+    }] });
+    workItemsApi.getByKey.mockResolvedValueOnce({ data: ITEM });
+    workItemsApi.links.create.mockRejectedValue(new Error('cycle rejected'));
+    renderPage();
+    await screen.findByTestId('work-item-detail-page');
+    expect(await screen.findByText('被阻塞')).toBeInTheDocument();
+    expect(screen.getByText('前置未完成')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByTestId('link-type-select'), 'blocks');
+    await userEvent.type(screen.getByTestId('link-target-input'), 'PROJ-9');
+    await userEvent.click(screen.getByTestId('add-link-btn'));
+    expect(await screen.findByTestId('link-action-error')).toHaveTextContent('添加关联失败：cycle rejected');
+  });
+
   it('adds a comment', async () => {
     commentsApi.create.mockResolvedValue({ data: { id: 'c-1', content: '修复中', user_name: 'alice', created_at: '2026-09-28T10:00:00Z' } });
     renderPage();
@@ -163,5 +286,23 @@ describe('WorkItemDetailPage', () => {
     await userEvent.click(screen.getByTestId('add-comment-btn'));
     await waitFor(() => expect(commentsApi.create).toHaveBeenCalledWith('work_item', 'wi-1', { content: '修复中' }));
     expect(await screen.findByText('修复中')).toBeInTheDocument();
+  });
+
+  it('shows time totals and records a time log without changing issue state', async () => {
+    timeLogsApi.summary.mockResolvedValue({ data: { total_hours: 2.5, entry_count: 1, by_activity: { development: 2.5 } } });
+    timeLogsApi.create.mockResolvedValue({ data: { id: 'time-2' } });
+    renderPage();
+    expect(await screen.findByTestId('detail-time-tracking')).toBeInTheDocument();
+    expect(await screen.findByTestId('time-log-total')).toHaveTextContent('2.5 小时');
+
+    await userEvent.type(screen.getByLabelText('登记工时'), '1.25');
+    await userEvent.type(screen.getByLabelText('工时说明'), '实现重试');
+    await userEvent.click(screen.getByTestId('create-time-log'));
+
+    await waitFor(() => expect(timeLogsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      work_item_id: 'wi-1', hours: 1.25, activity_type: 'development', description: '实现重试',
+    })));
+    expect(workItemsApi.update).not.toHaveBeenCalled();
+    expect(screen.getByTestId('detail-status-select')).toHaveValue('in_progress');
   });
 });

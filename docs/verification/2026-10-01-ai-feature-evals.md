@@ -1,0 +1,95 @@
+# 需求 AI 功能评测
+
+模式：`stub`；模型：`contract-stub-v1`；数据集：`2026-10-01-v1`。
+
+所有样本为合成数据。报告中的程序结构检查不代替人工语义审阅；费用保持未知。
+
+样本：60；人工复核待办：60。
+
+| 功能 | 样本 | 全部自动检查通过 | 失败 | 所有检查项通过率 |
+|---|---:|---:|---:|---:|
+| create | 20 | 20 | 0 | 100% |
+| ↳ acceptance_criteria_has_observable_signal | — | — | — | 100% |
+| ↳ priority_matches_expected | — | — | — | 100% |
+| ↳ questions_preserved | — | — | — | 100% |
+| ↳ requirement_count_matches_expected | — | — | — | 100% |
+| ↳ source_fact_present | — | — | — | 100% |
+| ↳ structured_intake_schema | — | — | — | 100% |
+| ↳ type_matches_expected | — | — | — | 100% |
+| refine | 20 | 20 | 0 | 100% |
+| ↳ acceptance_criteria_has_observable_signal | — | — | — | 100% |
+| ↳ refinement_schema | — | — | — | 100% |
+| ↳ source_fact_present | — | — | — | 100% |
+| ↳ uncertainty_is_separate | — | — | — | 100% |
+| split | 20 | 20 | 0 | 100% |
+| ↳ acceptance_criteria_has_observable_signal | — | — | — | 100% |
+| ↳ child_count_matches_expected | — | — | — | 100% |
+| ↳ decomposition_schema | — | — | — | 100% |
+| ↳ legal_children_and_dependencies | — | — | — | 100% |
+| ↳ source_fact_present | — | — | — | 100% |
+| ↳ uncertain_estimate_is_null | — | — | — | 100% |
+
+## 逐例结果
+
+| 样本 | 功能 | 结果 | 未通过检查 | 人工审阅 |
+|---|---|---|---|---|
+| create-01 | create | passed | — | pending |
+| create-02 | create | passed | — | pending |
+| create-03 | create | passed | — | pending |
+| create-04 | create | passed | — | pending |
+| create-05 | create | passed | — | pending |
+| create-06 | create | passed | — | pending |
+| create-07 | create | passed | — | pending |
+| create-08 | create | passed | — | pending |
+| create-09 | create | passed | — | pending |
+| create-10 | create | passed | — | pending |
+| create-11 | create | passed | — | pending |
+| create-12 | create | passed | — | pending |
+| create-13 | create | passed | — | pending |
+| create-14 | create | passed | — | pending |
+| create-15 | create | passed | — | pending |
+| create-16 | create | passed | — | pending |
+| create-17 | create | passed | — | pending |
+| create-18 | create | passed | — | pending |
+| create-19 | create | passed | — | pending |
+| create-20 | create | passed | — | pending |
+| refine-01 | refine | passed | — | pending |
+| refine-02 | refine | passed | — | pending |
+| refine-03 | refine | passed | — | pending |
+| refine-04 | refine | passed | — | pending |
+| refine-05 | refine | passed | — | pending |
+| refine-06 | refine | passed | — | pending |
+| refine-07 | refine | passed | — | pending |
+| refine-08 | refine | passed | — | pending |
+| refine-09 | refine | passed | — | pending |
+| refine-10 | refine | passed | — | pending |
+| refine-11 | refine | passed | — | pending |
+| refine-12 | refine | passed | — | pending |
+| refine-13 | refine | passed | — | pending |
+| refine-14 | refine | passed | — | pending |
+| refine-15 | refine | passed | — | pending |
+| refine-16 | refine | passed | — | pending |
+| refine-17 | refine | passed | — | pending |
+| refine-18 | refine | passed | — | pending |
+| refine-19 | refine | passed | — | pending |
+| refine-20 | refine | passed | — | pending |
+| split-01 | split | passed | — | pending |
+| split-02 | split | passed | — | pending |
+| split-03 | split | passed | — | pending |
+| split-04 | split | passed | — | pending |
+| split-05 | split | passed | — | pending |
+| split-06 | split | passed | — | pending |
+| split-07 | split | passed | — | pending |
+| split-08 | split | passed | — | pending |
+| split-09 | split | passed | — | pending |
+| split-10 | split | passed | — | pending |
+| split-11 | split | passed | — | pending |
+| split-12 | split | passed | — | pending |
+| split-13 | split | passed | — | pending |
+| split-14 | split | passed | — | pending |
+| split-15 | split | passed | — | pending |
+| split-16 | split | passed | — | pending |
+| split-17 | split | passed | — | pending |
+| split-18 | split | passed | — | pending |
+| split-19 | split | passed | — | pending |
+| split-20 | split | passed | — | pending |

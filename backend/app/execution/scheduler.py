@@ -24,7 +24,7 @@ from app.models.project import Project
 
 logger = get_logger("app.execution.scheduler")
 
-SCHEDULED_KINDS = {"daily_snapshot", "ai_health", "workspace_sweep"}
+SCHEDULED_KINDS = {"daily_snapshot", "ai_health", "workspace_sweep", "ai_automation"}
 SCHEDULER_LOCK_ID = 6_248_119_287_300_928
 SCHEDULER_POLL_SECONDS = 60
 WORKSPACE_SWEEP_INTERVAL_MINUTES = 15
@@ -56,6 +56,8 @@ def scheduled_task_idempotency_key(
     day: date | None = None,
     window_start: datetime | None = None,
 ) -> str:
+    if kind == "ai_automation":
+        raise ValueError("AI automation jobs use rule-and-source idempotency keys")
     if kind not in SCHEDULED_KINDS:
         raise ValueError(f"unsupported scheduled task: {kind}")
     if kind == "workspace_sweep":
@@ -86,6 +88,15 @@ def validate_scheduled_task_payload(
     if scheduled_for.tzinfo is None:
         raise ValueError("scheduled task window must include a timezone")
     scheduled_for = scheduled_for.astimezone(UTC)
+    if kind == "ai_automation":
+        dedupe_key = payload.get("dedupe_key")
+        if not isinstance(dedupe_key, str) or not dedupe_key:
+            raise ValueError("AI automation source key is missing")
+        from app.automations.ai_drafts import automation_idempotency_key
+
+        if idempotency_key != automation_idempotency_key(dedupe_key):
+            raise ValueError("AI automation source does not match its idempotency key")
+        return kind, scheduled_for
     if kind == "workspace_sweep":
         if _sweep_window_start(scheduled_for) != scheduled_for:
             raise ValueError("workspace sweep window is not aligned")
@@ -242,6 +253,39 @@ async def run_scheduler_once(
                 window_start=sweep_start,
             )
             created_count += int(sweep_created)
+
+            # Weekly AI automations write durable intents only. The worker
+            # rechecks rule state, project permission, feature switch and
+            # budget immediately before a provider call.
+            if current.weekday() == 0 and current.hour >= 9:
+                from app.automations.ai_drafts import enqueue_ai_automation
+                from app.models.automation import AutomationAction, AutomationRule
+
+                prior_monday = today - timedelta(days=7)
+                prior_sunday = prior_monday + timedelta(days=6)
+                weekly_rules = list((await db.scalars(
+                    select(AutomationRule).where(
+                        AutomationRule.project_id == project_id,
+                        AutomationRule.trigger == "weekly_schedule",
+                        AutomationRule.action == AutomationAction.generate_ai_draft.value,
+                        AutomationRule.is_active.is_(True),
+                    ).order_by(AutomationRule.id)
+                )).all())
+                for rule in weekly_rules:
+                    created = await enqueue_ai_automation(
+                        db,
+                        rule=rule,
+                        trigger="weekly_schedule",
+                        source_ref=f"weekly_report:{prior_monday.isoformat()}:{prior_sunday.isoformat()}",
+                        source_revision=None,
+                        dedupe_key=f"{rule.id}:{rule.version}:weekly:{prior_monday.isoformat()}",
+                        scheduled_for=current,
+                        extra_payload={
+                            "week_start": prior_monday.isoformat(),
+                            "week_end": prior_sunday.isoformat(),
+                        },
+                    )
+                    created_count += int(created)
         await db.commit()
     return created_count
 

@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { searchApi, filtersApi, workItemsApi, teamsApi } = vi.hoisted(() => ({
+const { searchApi, filtersApi, workItemsApi, teamsApi, projectsApi } = vi.hoisted(() => ({
   searchApi: {
     rqlSearch: vi.fn(),
     rqlSuggest: vi.fn(),
     rqlExport: vi.fn(),
+    nlQuery: vi.fn(),
   },
   filtersApi: {
     search: vi.fn(),
@@ -22,9 +23,10 @@ const { searchApi, filtersApi, workItemsApi, teamsApi } = vi.hoisted(() => ({
   teamsApi: {
     listMembers: vi.fn(),
   },
+  projectsApi: { aiFeatures: vi.fn() },
 }));
 
-vi.mock('../../../api/client', () => ({ searchApi, filtersApi, workItemsApi, teamsApi }));
+vi.mock('../../../api/client', () => ({ searchApi, filtersApi, workItemsApi, teamsApi, projectsApi }));
 
 import ItemNavigator from '../../../features/work-item-navigator/ItemNavigator';
 
@@ -61,6 +63,7 @@ describe('ItemNavigator', () => {
     vi.clearAllMocks();
     localStorage.clear();
     filtersApi.list.mockResolvedValue({ data: [] });
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [] } });
     teamsApi.listMembers.mockResolvedValue({
       data: [{ user_id: 'user-9', username: 'alice', full_name: '张三' }],
     });
@@ -81,6 +84,28 @@ describe('ItemNavigator', () => {
     );
     expect(screen.getByTestId('results-total')).toHaveTextContent('共 1 条');
     expect(screen.getByTestId('page-indicator')).toHaveTextContent('1 / 1');
+  });
+
+  it('converts natural language to server-validated project-scoped RQL', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('selectedProjectId', 'project-1');
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [{ id: 'search.semantic', enabled: true }] } });
+    searchApi.nlQuery.mockResolvedValue({ data: { data: {
+      rql: "type = 'bug' AND statusCategory = in_progress",
+      explanation: '查找当前项目的进行中缺陷',
+      total: 1,
+      items: [row],
+    } } });
+
+    renderNavigator();
+    const queryInput = await screen.findByLabelText('自然语言搜索', { selector: 'input' });
+    await user.type(queryInput, '找进行中的缺陷');
+    await user.click(screen.getByRole('button', { name: '转换并搜索' }));
+
+    expect(await screen.findByTestId('results-table')).toBeInTheDocument();
+    expect(searchApi.nlQuery).toHaveBeenCalledWith({ query: '找进行中的缺陷', project_id: 'project-1' });
+    expect(screen.getByTestId('rql-input')).toHaveValue("type = 'bug' AND statusCategory = in_progress");
+    expect(screen.getByTestId('results-total')).toHaveTextContent('共 1 条');
   });
 
   it('JR-U06: switching to advanced mode carries the conditions over (no loss)', async () => {

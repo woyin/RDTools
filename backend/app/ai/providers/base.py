@@ -59,6 +59,9 @@ class AIUsageContext:
     work_item_id: UUID | None = None
     draft_id: UUID | None = None
     prompt_version: str | None = None
+    feature_id: str | None = None
+    budget_reservation_id: UUID | None = None
+    model_name: str | None = None
 
 
 _current_usage_context: ContextVar[AIUsageContext | None] = ContextVar(
@@ -137,24 +140,58 @@ class ContextualAIProvider(AIProvider):
         return getattr(self._provider, name)
 
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
-        token = _current_usage_context.set(self.context)
+        from app.ai.budget import reserve_ai_budget, release_ai_budget
+
+        reservation_id = await reserve_ai_budget(self.context, messages, kwargs)
+        context = self.context
+        if reservation_id is not None:
+            from dataclasses import replace
+
+            context = replace(context, budget_reservation_id=reservation_id)
+        token = _current_usage_context.set(context)
+        succeeded = False
         try:
             result = await self._provider.chat_completion(messages, **kwargs)
             if not isinstance(result, str) or not result.strip():
                 raise AIEmptyResponseError("Upstream AI returned empty content")
+            succeeded = True
             return result
         finally:
             _current_usage_context.reset(token)
+            if reservation_id is not None:
+                if succeeded:
+                    from app.ai.budget import settle_unreported_ai_budget
+
+                    await settle_unreported_ai_budget(reservation_id)
+                else:
+                    await release_ai_budget(reservation_id)
 
     async def stream_completion(
         self, messages: list[dict[str, str]], **kwargs
     ) -> AsyncGenerator[str, None]:
-        token = _current_usage_context.set(self.context)
+        from app.ai.budget import reserve_ai_budget, release_ai_budget
+
+        reservation_id = await reserve_ai_budget(self.context, messages, kwargs)
+        context = self.context
+        if reservation_id is not None:
+            from dataclasses import replace
+
+            context = replace(context, budget_reservation_id=reservation_id)
+        token = _current_usage_context.set(context)
+        succeeded = False
         try:
             async for chunk in self._provider.stream_completion(messages, **kwargs):
                 yield chunk
+            succeeded = True
         finally:
             _current_usage_context.reset(token)
+            if reservation_id is not None:
+                if succeeded:
+                    from app.ai.budget import settle_unreported_ai_budget
+
+                    await settle_unreported_ai_budget(reservation_id)
+                else:
+                    await release_ai_budget(reservation_id)
 
     async def embedding(self, text: str, **kwargs) -> list[float]:
         token = _current_usage_context.set(self.context)

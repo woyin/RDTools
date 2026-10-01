@@ -48,6 +48,7 @@ class TestCaseResponse(BaseModel):
     type: TestCaseType
     assignee_id: uuid.UUID | None = None
     ai_generated: bool
+    covered_acceptance_item_ids: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -58,6 +59,7 @@ class TestCaseGenerateRequest(BaseModel):
     requirement_id: uuid.UUID | None = None
     work_item_id: uuid.UUID | None = None
     test_type: TestCaseType = TestCaseType.functional
+    acceptance_item_ids: list[str] | None = Field(default=None, max_length=100)
 
 
 class TestCaseDraftResponse(BaseModel):
@@ -89,6 +91,7 @@ class DraftEditItem(BaseModel):
     title: str = Field(min_length=1)
     steps: str | None = None
     expected_result: str | None = None
+    covered_acceptance_item_ids: list[str] = Field(default_factory=list, max_length=100)
 
 
 class DraftEditRequest(BaseModel):

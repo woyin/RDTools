@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 
@@ -67,23 +68,42 @@ async def replay_run_events(
 async def stream_events(
     project_id: uuid.UUID,
     request: Request,
+    after: str | None = Query(None, description="Project event sequence to resume from"),
+    db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    """SSE endpoint for real-time project activity stream.
+    """SSE endpoint for the durable project activity stream (JR-U10).
 
-    Usage: `EventSource('/api/v1/events/projects/{project_id}/stream')`
+    Visibility is enforced before the first byte: a user without project
+    view access is rejected instead of silently receiving no events.
+    Events carry ``id:`` cursor lines; EventSource reconnects resend them
+    as ``Last-Event-ID`` so a reconnect never loses events.
+    Usage: `EventSource('/api/v1/events/projects/{project_id}/stream?token=...')`
     """
+    await ensure_project_permission(
+        db, _user, project_id, PermissionResource.projects, PermissionAction.view
+    )
+
+    # Explicit query parameter wins; otherwise resume from Last-Event-ID.
+    cursor = after or request.headers.get("last-event-id") or None
 
     async def event_generator():
-        # Send recent events first
-        # Note: we can't easily get db session in generator, so just subscribe
-        async for event in event_service.subscribe(str(project_id)):
-            if await request.is_disconnected():
-                await event_service.broadcast(
-                    str(project_id), {"type": "disconnect"}
+        try:
+            async for event in event_service.subscribe_project_events(
+                str(project_id), after_cursor=cursor
+            ):
+                if await request.is_disconnected():
+                    return
+                if event is None:  # idle keepalive sentinel
+                    yield ": keepalive\n\n"
+                    continue
+                yield (
+                    f"id: {event['id']}\n"
+                    f"event: {event.get('type') or 'message'}\n"
+                    f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                 )
-                break
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except asyncio.CancelledError:
+            raise
 
     return StreamingResponse(
         event_generator(),

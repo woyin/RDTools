@@ -16,6 +16,7 @@ from app.models.team import ProjectMember
 from app.models.sprint import Sprint, SprintItem
 from app.models.user import User
 from app.models.work_item import WorkItem
+from app.models.workflow_status import WorkflowStatus
 from app.search.rql import RqlError, compile_rql, parse
 
 
@@ -198,6 +199,38 @@ async def test_status_category_and_enum_fields(db_session, dataset):
 
     rows = await run_query(db_session, dataset["user"], "resolution IS NOT EMPTY")
     assert [r.title for r in rows] == ["Login Flow 登录"]
+
+
+@pytest.mark.asyncio
+async def test_custom_status_matches_key_name_and_lifecycle_category(
+    db_session, seed_user, seed_project
+):
+    db_session.add(
+        WorkflowStatus(
+            project_id=seed_project.id,
+            key="awaiting_qa",
+            name="等待 QA",
+            category="done",
+            position=80,
+            is_system=False,
+            is_active=True,
+        )
+    )
+    item = await add_item(
+        db_session,
+        seed_project,
+        "自定义完成状态事项",
+        reporter_id=seed_user.id,
+        status="awaiting_qa",
+    )
+    await db_session.commit()
+
+    assert await run_query(db_session, seed_user, "status = awaiting_qa") == [item]
+    assert await run_query(db_session, seed_user, 'status = "等待 QA"') == [item]
+    assert await run_query(
+        db_session, seed_user, 'status IN ("等待 QA", awaiting_qa)'
+    ) == [item]
+    assert await run_query(db_session, seed_user, "statusCategory = done") == [item]
 
 
 @pytest.mark.asyncio

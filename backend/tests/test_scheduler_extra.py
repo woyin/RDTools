@@ -72,7 +72,7 @@ async def test_take_daily_snapshots_computes_metrics_and_skips_done(
     db_session.add_all([sprint_a, sprint_b])
     await db_session.flush()
 
-    async def _membership(db, *, title, points, status):
+    async def _membership(db, *, title, points, status, remaining_estimate):
         # JR-M09: sprint items are membership rows; status/points live on the work item.
         wi = WorkItem(
             title=title,
@@ -81,14 +81,15 @@ async def test_take_daily_snapshots_computes_metrics_and_skips_done(
             type="task",
             status=status,
             story_points=points,
+            remaining_estimate=remaining_estimate,
         )
         db.add(wi)
         await db.flush()
         db.add(SprintItem(sprint_id=sprint_a.id, work_item_id=wi.id))
 
-    await _membership(db_session, title="done item", points=5, status="done")
-    await _membership(db_session, title="open item", points=3, status="needs_triage")
-    await _membership(db_session, title="no points", points=None, status="in_progress")
+    await _membership(db_session, title="done item", points=5, status="done", remaining_estimate=0)
+    await _membership(db_session, title="open item", points=3, status="needs_triage", remaining_estimate=4)
+    await _membership(db_session, title="no points", points=None, status="in_progress", remaining_estimate=None)
     await db_session.flush()
 
     created = await snapshot_mod.take_daily_snapshots()
@@ -101,7 +102,7 @@ async def test_take_daily_snapshots_computes_metrics_and_skips_done(
     assert snap_a.completed_items == 1
     assert snap_a.total_points == 8
     assert snap_a.completed_points == 5
-    assert snap_a.remaining_hours == 3  # points of not-done items
+    assert snap_a.remaining_hours == 4  # remaining estimate hours, separate from story points
     snap_b = by_sprint[sprint_b.id]
     assert snap_b.total_items == 0
     assert snap_b.total_points == 0

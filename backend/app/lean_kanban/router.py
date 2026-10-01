@@ -20,6 +20,7 @@ router = APIRouter(prefix="/kanban", tags=["精益看板"])
 class ColumnCreate(BaseModel):
     name: str
     status_key: str
+    statuses: list[str] | None = None
     wip_limit: int | None = None
     color: str | None = None
     sort_order: int = 0
@@ -61,6 +62,7 @@ class BoardUpdate(BaseModel):
 
 class ColumnUpdate(BaseModel):
     name: str | None = None
+    statuses: list[str] | None = None
     wip_limit: int | None = None
     color: str | None = None
     sort_order: int | None = None

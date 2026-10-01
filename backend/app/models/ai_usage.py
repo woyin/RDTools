@@ -42,6 +42,12 @@ class AIUsageRecord(TimezoneAwareModelMixin, Base):
 
     # Attribution context
     task_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)  # intake, sdlc, schedule, test, agent
+    feature_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    budget_reservation_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey(
+            "ai_budget_reservations.id", ondelete="SET NULL", name="fk_ai_usage_budget_reservation"
+        ), nullable=True, index=True
+    )
     subject_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     job_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)

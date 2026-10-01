@@ -35,6 +35,7 @@ def _content_hash(draft_id: uuid.UUID, request: AIDraftDecisionRequest) -> str:
             "decision": request.decision,
             "expected_revision": request.expected_revision,
             "note": request.note or "",
+            "selected_fields": sorted(request.selected_fields),
         },
         ensure_ascii=False,
         sort_keys=True,

@@ -12,6 +12,7 @@ from app.ai.service import AIService
 from app.core.observability.logging import get_logger
 from app.models.work_item import WorkItemStatus
 from app.models.workflow import WorkflowEntityType, WorkflowTransition
+from app.work_items.categories import STATUS_CATEGORIES
 
 logger = get_logger("app.work_items.service")
 
@@ -134,6 +135,10 @@ async def ensure_configured_status_transition(
     if None in matched_team_ids:
         logger.info("Configured (project) transition: %s -> %s", current, next_status)
         return
+    if current not in STATUS_CATEGORIES or next_status not in STATUS_CATEGORIES:
+        raise ValueError(
+            f"自定义状态必须配置流转规则：{current} → {next_status}"
+        )
     # Fallback to the fixed workflow.
     ensure_status_transition(current, next_status)
 

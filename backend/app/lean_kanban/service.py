@@ -13,6 +13,7 @@ from datetime import datetime
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.permissions import ensure_project_permission
 from app.models.lean_kanban import (
@@ -26,6 +27,13 @@ from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.work_item import WorkItem
 from app.work_items.categories import statuses_in_category
+from app.work_items.status import (
+    WorkItemStatusConflict,
+    WorkItemStatusNotFound,
+    WorkItemStatusRejected,
+    change_work_item_status,
+)
+from app.work_items.transitions import allowed_transitions
 
 
 # JR-W01: default board columns; every built-in status is covered by exactly
@@ -85,7 +93,15 @@ async def authorize_project(
 
 
 async def load_board(db: AsyncSession, board_id: uuid.UUID) -> KanbanBoard:
-    board = await db.get(KanbanBoard, board_id)
+    result = await db.execute(
+        select(KanbanBoard)
+        .options(
+            selectinload(KanbanBoard.columns),
+            selectinload(KanbanBoard.swimlanes),
+        )
+        .where(KanbanBoard.id == board_id)
+    )
+    board = result.scalar_one_or_none()
     if not board:
         raise HTTPException(status_code=404, detail="看板不存在")
     return board
@@ -289,7 +305,8 @@ async def ensure_default_board(db: AsyncSession, project_id: uuid.UUID) -> Kanba
 # ---------------------------------------------------------------------------
 
 async def add_column(db: AsyncSession, board_id: uuid.UUID, data: dict) -> dict:
-    await load_board(db, board_id)
+    board = await load_board(db, board_id)
+    await _ensure_column_statuses(db, board, data)
     col = KanbanColumn(board_id=board_id, **data)
     db.add(col)
     await db.flush()
@@ -300,12 +317,32 @@ async def add_column(db: AsyncSession, board_id: uuid.UUID, data: dict) -> dict:
 async def update_column(
     db: AsyncSession, board_id: uuid.UUID, column_id: uuid.UUID, update_data: dict
 ) -> dict:
-    await load_board(db, board_id)
+    board = await load_board(db, board_id)
     col = await _load_column(db, board_id, column_id)
+    await _ensure_column_statuses(db, board, update_data, fallback=col)
     for field, value in update_data.items():
         setattr(col, field, value)
     await db.flush()
     return {"id": str(col.id)}
+
+
+async def _ensure_column_statuses(
+    db: AsyncSession,
+    board: KanbanBoard,
+    values: dict,
+    *,
+    fallback: KanbanColumn | None = None,
+) -> None:
+    if board.project_id is None:
+        return
+    from app.workflows.statuses import ensure_status_is_active
+
+    statuses = values.get("statuses")
+    if statuses is None:
+        statuses = [values.get("status_key", fallback.status_key if fallback else None)]
+    for key in statuses:
+        if key is not None:
+            await ensure_status_is_active(db, board.project_id, key)
 
 
 async def delete_column(
@@ -325,25 +362,66 @@ async def move_card(
     db: AsyncSession, user: User, board_id: uuid.UUID, work_item_id: uuid.UUID, to_column: str
 ) -> dict:
     """Move a work item card to a new column and log the move."""
-    await load_board(db, board_id)
+    board = await load_board(db, board_id)
 
     wi = await db.get(WorkItem, work_item_id)
     if not wi:
         raise HTTPException(status_code=404, detail="工作项不存在")
+    if wi.project_id != board.project_id:
+        raise HTTPException(status_code=404, detail="工作项不属于此看板项目")
 
     old_status = wi.status
-    wi.status = to_column
+    target_column = next(
+        (
+            column
+            for column in board.columns
+            if str(column.id) == to_column
+            or column.status_key == to_column
+            or to_column in column_status_keys(column)
+        ),
+        None,
+    )
+    candidates = (
+        set(column_status_keys(target_column))
+        if target_column is not None
+        else {to_column}
+    )
+    targets = {
+        item["to_status"]
+        for item in await allowed_transitions(db, user, wi)
+        if item["to_status"] in candidates
+    }
+    if len(targets) != 1:
+        if not targets:
+            raise HTTPException(status_code=422, detail="当前状态不能流转到目标看板列")
+        raise HTTPException(status_code=422, detail="目标看板列包含多个可选状态，请直接传入状态 key")
+    target_status = next(iter(targets))
+    try:
+        await change_work_item_status(
+            db,
+            user,
+            work_item_id,
+            target_status,
+            work_item=wi,
+            entrypoint="kanban",
+        )
+    except WorkItemStatusRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except WorkItemStatusConflict as exc:
+        raise HTTPException(status_code=409, detail="事项已被其他人更新，请刷新后重试") from exc
+    except WorkItemStatusNotFound as exc:
+        raise HTTPException(status_code=404, detail="工作项不存在") from exc
 
     db.add(KanbanCardMove(
         board_id=board_id,
         work_item_id=work_item_id,
         from_column=old_status,
-        to_column=to_column,
+        to_column=target_column.status_key if target_column is not None else target_status,
         moved_by_id=user.id,
         actor_type=user.actor_type,
     ))
     await db.flush()
-    return {"work_item_id": str(wi.id), "from": old_status, "to": to_column}
+    return {"work_item_id": str(wi.id), "from": old_status, "to": target_status}
 
 
 # ---------------------------------------------------------------------------

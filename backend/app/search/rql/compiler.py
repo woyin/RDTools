@@ -27,6 +27,7 @@ from app.models.project import Project
 from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.team import ProjectMember
 from app.models.user import User, UserRole
+from app.models.workflow_status import WorkflowStatus
 from app.models.work_item import WorkItem, WorkItemKeyAlias
 from app.search.rql.errors import RqlError
 from app.search.rql.fields import STATUS_CATEGORIES
@@ -331,9 +332,26 @@ def _compile_equality(cmp: Comparison, user: User) -> ColumnElement[bool]:
     if field == "statusCategory":
         return _compile_status_category(cmp)
 
+    if field == "status":
+        values = [_as_string(v, cmp.position) for v in cmp.values]
+        names = select(WorkItem.id).join(
+            WorkflowStatus,
+            (WorkflowStatus.project_id == WorkItem.project_id)
+            & (WorkflowStatus.key == WorkItem.status),
+        ).where(WorkflowStatus.name.in_(values), WorkflowStatus.is_active.is_(True))
+        condition = or_(WorkItem.status.in_(values), WorkItem.id.in_(names))
+        if op in ("=", "in"):
+            return condition
+        if op in ("!=", "not_in"):
+            return ~condition
+        if op == "is_empty":
+            return WorkItem.status.is_(None)
+        if op == "is_not_empty":
+            return WorkItem.status.isnot(None)
+        raise RqlError("status 字段不支持该运算符", cmp.position)
+
     column = {
         "type": WorkItem.type,
-        "status": WorkItem.status,
         "priority": WorkItem.priority,
         "resolution": WorkItem.resolution,
         "requirementKind": WorkItem.requirement_kind,
@@ -509,12 +527,21 @@ def _compile_status_category(cmp: Comparison) -> ColumnElement[bool]:
     categories = [str(v).lower() for v in cmp.values if not isinstance(v, Function)]
     if len(categories) != len(cmp.values):
         raise RqlError("statusCategory 字段不支持函数", cmp.position)
-    unknown = [c for c in categories if c not in STATUS_CATEGORIES]
+    allowed_categories = {"todo", "in_progress", "done"}
+    unknown = [c for c in categories if c not in allowed_categories]
     if unknown:
         raise RqlError(f"未知状态类别 {unknown[0]}", cmp.position)
-    statuses = [s for c in categories for s in STATUS_CATEGORIES[c]]
+    static_statuses = {
+        status for category in categories for status in STATUS_CATEGORIES.get(category, ())
+    }
+    dynamic_statuses = select(WorkflowStatus.key).where(
+        WorkflowStatus.project_id == WorkItem.project_id,
+        WorkflowStatus.category.in_(categories),
+        WorkflowStatus.is_active.is_(True),
+    )
+    condition = or_(WorkItem.status.in_(static_statuses), WorkItem.status.in_(dynamic_statuses))
     if op in ("=", "in"):
-        return WorkItem.status.in_(statuses)
+        return condition
     if op in ("!=", "not_in"):
-        return ~WorkItem.status.in_(statuses)
+        return ~condition
     raise RqlError("statusCategory 字段不支持该运算符", cmp.position)

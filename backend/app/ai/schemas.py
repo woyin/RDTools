@@ -1,9 +1,11 @@
 """AI Pydantic schemas."""
 
 import enum
-from typing import Any
+import uuid
+from datetime import date
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, FiniteFloat, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -12,11 +14,33 @@ from pydantic import BaseModel
 
 
 class AIRequest(BaseModel):
-    messages: list[dict[str, str]]
+    project_id: uuid.UUID
+    work_item_id: uuid.UUID | None = None
+    messages: list[dict[str, str]] = Field(min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def validate_messages(self) -> "AIRequest":
+        if any(message.get("role") not in {"user", "assistant"} for message in self.messages):
+            raise ValueError("只接受 user / assistant 消息，system 指令由服务端管理")
+        if not any(
+            message.get("role") == "user" and message.get("content", "").strip()
+            for message in self.messages
+        ):
+            raise ValueError("messages 至少要有一条用户消息")
+        if any(len(message.get("content", "")) > 10_000 for message in self.messages):
+            raise ValueError("单条消息不能超过 10000 个字符")
+        return self
+
+
+class AIWorkItemCitation(BaseModel):
+    work_item_id: uuid.UUID
+    key: str
+    title: str
 
 
 class AIResponse(BaseModel):
     content: str
+    citations: list[AIWorkItemCitation] = Field(default_factory=list)
 
 
 class AIEmbeddingStatus(BaseModel):
@@ -103,8 +127,9 @@ class AcceptanceReportRequest(BaseModel):
 
 
 class SuggestScheduleRequest(BaseModel):
-    project_id: str | None = None
-    sprint_id: str | None = None
+    project_id: uuid.UUID
+    sprint_id: uuid.UUID | None = None
+    capacity_story_points: FiniteFloat | None = Field(default=None, ge=0)
 
 
 class DetectRisksRequest(BaseModel):
@@ -125,6 +150,50 @@ class DailyReportRequest(BaseModel):
 
 class WeeklyReportRequest(BaseModel):
     week_start: str | None = None
+
+
+class ProjectReportDraftRequest(BaseModel):
+    project_id: uuid.UUID
+    report_type: Literal["daily", "weekly", "retrospective"]
+    date_from: date | None = None
+    date_to: date | None = None
+    sprint_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_period(self) -> "ProjectReportDraftRequest":
+        if self.report_type == "retrospective":
+            if self.sprint_id is None:
+                raise ValueError("迭代回顾必须指定 sprint_id")
+            if self.date_from is not None or self.date_to is not None:
+                raise ValueError("迭代回顾日期由迭代确定")
+        else:
+            if self.sprint_id is not None or self.date_from is None or self.date_to is None:
+                raise ValueError("站会与周报必须指定日期区间，且不能指定迭代")
+            if self.date_to < self.date_from:
+                raise ValueError("结束日期不能早于开始日期")
+            day_span = (self.date_to - self.date_from).days
+            if day_span > 31:
+                raise ValueError("AI 报告区间不能超过 32 天")
+            if self.report_type == "daily" and day_span != 0:
+                raise ValueError("站会报告必须是单日区间")
+            if self.report_type == "weekly" and day_span > 6:
+                raise ValueError("周报区间不能超过 7 天")
+        return self
+
+
+class ProjectReportNarrativeEntry(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    work_item_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+
+class ProjectReportDraftUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    expected_revision: int = Field(ge=1)
+    summary: str = Field(min_length=1, max_length=5000)
+    highlights: list[ProjectReportNarrativeEntry] = Field(default_factory=list, max_length=50)
+    risks: list[ProjectReportNarrativeEntry] = Field(default_factory=list, max_length=50)
+    next_steps: list[ProjectReportNarrativeEntry] = Field(default_factory=list, max_length=50)
 
 
 class AnalyzeDependenciesRequest(BaseModel):
@@ -198,13 +267,25 @@ class SemanticSearchRequest(BaseModel):
 
 
 class SummarizeRequest(BaseModel):
-    text: str
-    max_length: str = "medium"  # short, medium, detailed
+    work_item_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    text: str | None = Field(default=None, max_length=50_000)
+    max_length: Literal["short", "medium", "detailed"] = "medium"
+
+    @model_validator(mode="after")
+    def require_source(self) -> "SummarizeRequest":
+        if self.work_item_id is None and (not self.text or self.project_id is None):
+            raise ValueError("summary requires a work_item_id or text with project_id")
+        return self
 
 
 class SummarizeResponse(BaseModel):
     summary: str
     key_points: list[str]
+    cached: bool = False
+    stale: bool = False
+    source_revision: int | None = None
+    source_hash: str | None = None
 
 
 class AssistAction(str, enum.Enum):
@@ -274,7 +355,7 @@ class SprintBurndownPredictionRequest(BaseModel):
 
 class NLQueryRequest(BaseModel):
     query: str
-    project_id: str | None = None
+    project_id: uuid.UUID | None = None
 
 
 class SuggestFiltersRequest(BaseModel):

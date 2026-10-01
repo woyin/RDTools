@@ -6,7 +6,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy import Date, Float, ForeignKey, Integer, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -26,9 +26,13 @@ class SprintSnapshot(BaseModelMixin, Base):
     snapshot_date: Mapped[date] = mapped_column(Date, nullable=False)
     total_items: Mapped[int] = mapped_column(Integer, default=0)
     completed_items: Mapped[int] = mapped_column(Integer, default=0)
-    total_points: Mapped[int] = mapped_column(Integer, default=0)
-    completed_points: Mapped[int] = mapped_column(Integer, default=0)
-    remaining_hours: Mapped[int] = mapped_column(Integer, default=0)
+    total_points: Mapped[float] = mapped_column(Float, default=0)
+    completed_points: Mapped[float] = mapped_column(Float, default=0)
+    remaining_hours: Mapped[float] = mapped_column(Float, default=0)
+    # Daily item identity and category preserve scope changes and real flow
+    # history. NULL distinguishes legacy aggregate snapshots from snapshots
+    # that actually contain per-item history.
+    snapshot_items: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
 
     sprint: Mapped["Sprint"] = relationship(lazy="selectin")
 

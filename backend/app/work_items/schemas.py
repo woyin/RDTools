@@ -4,16 +4,17 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
 
 from app.models.work_item import (
     IntakeSourceType,
     WorkItemLinkType,
     WorkItemPriority,
     WorkItemResolution,
-    WorkItemStatus,
     WorkItemType,
 )
+
+NonNegativeHours = Annotated[FiniteFloat, Field(ge=0)]
 
 
 class IntakeCreate(BaseModel):
@@ -44,11 +45,12 @@ class WorkItemCreate(BaseModel):
     title: str
     description: str | None = None
     type: WorkItemType = WorkItemType.requirement
-    status: WorkItemStatus = WorkItemStatus.needs_triage
+    status: str = "needs_triage"
     priority: WorkItemPriority = WorkItemPriority.medium
     portfolio_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
+    milestone_id: uuid.UUID | None = None
     parent_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
@@ -57,8 +59,8 @@ class WorkItemCreate(BaseModel):
     due_date: date | None = None
     source_summary: str | None = None
     start_date: date | None = None
-    original_estimate: float | None = None
-    remaining_estimate: float | None = None
+    original_estimate: NonNegativeHours | None = None
+    remaining_estimate: NonNegativeHours | None = None
     completion_percentage: float = 0.0
     # JR-M03: planning fields.
     story_points: float | None = Field(default=None, ge=0)
@@ -77,16 +79,27 @@ class WorkItemCreate(BaseModel):
     value_metric: str | None = Field(default=None, max_length=255)
     stakeholder: str | None = Field(default=None, max_length=255)
 
+    @model_validator(mode="after")
+    def validate_planning_dates(self) -> "WorkItemCreate":
+        if (
+            self.start_date is not None
+            and self.due_date is not None
+            and self.start_date > self.due_date
+        ):
+            raise ValueError("开始日期不能晚于截止日期")
+        return self
+
 
 class WorkItemUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     type: WorkItemType | None = None
-    status: WorkItemStatus | None = None
+    status: str | None = None
     priority: WorkItemPriority | None = None
     portfolio_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
+    milestone_id: uuid.UUID | None = None
     parent_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
     acceptance_criteria: str | None = None
@@ -95,8 +108,8 @@ class WorkItemUpdate(BaseModel):
     due_date: date | None = None
     source_summary: str | None = None
     start_date: date | None = None
-    original_estimate: float | None = None
-    remaining_estimate: float | None = None
+    original_estimate: NonNegativeHours | None = None
+    remaining_estimate: NonNegativeHours | None = None
     completion_percentage: float | None = None
     # JR-M03: planning fields.
     story_points: float | None = Field(default=None, ge=0)
@@ -118,7 +131,7 @@ class WorkItemUpdate(BaseModel):
 
 
 class WorkItemStatusUpdate(BaseModel):
-    status: WorkItemStatus
+    status: str
     expected_revision: int | None = Field(default=None, ge=1)
 
 
@@ -162,12 +175,13 @@ class WorkItemResponse(BaseModel):
     title: str
     description: str | None = None
     type: WorkItemType
-    status: WorkItemStatus
+    status: str
     revision: int
     priority: WorkItemPriority
     portfolio_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
+    milestone_id: uuid.UUID | None = None
     parent_id: uuid.UUID | None = None
     owner_id: uuid.UUID | None = None
     reporter_id: uuid.UUID | None = None
@@ -177,6 +191,7 @@ class WorkItemResponse(BaseModel):
     # JR-M04: fractional-index backlog rank (None = no project / unranked).
     rank: str | None = None
     acceptance_criteria: str | None = None
+    acceptance_items: list[AcceptanceItem] | None = None
     execution_constraints: str | None = None
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     risk: str | None = None
@@ -184,8 +199,8 @@ class WorkItemResponse(BaseModel):
     due_date: date | None = None
     source_summary: str | None = None
     start_date: date | None = None
-    original_estimate: float | None = None
-    remaining_estimate: float | None = None
+    original_estimate: NonNegativeHours | None = None
+    remaining_estimate: NonNegativeHours | None = None
     completion_percentage: float = 0.0
     # JR-M03: planning fields (labels serialized as name strings).
     story_points: float | None = None
@@ -272,7 +287,7 @@ class BulkUpdateItem(BaseModel):
     title: str | None = None
     description: str | None = None
     type: WorkItemType | None = None
-    status: WorkItemStatus | None = None
+    status: str | None = None
     priority: WorkItemPriority | None = None
     owner_id: uuid.UUID | None = None
     tags: str | None = None
@@ -299,7 +314,7 @@ class BulkOperationRequest(BaseModel):
 
 class BulkStatusUpdateRequest(BaseModel):
     ids: list[uuid.UUID] = Field(min_length=1)
-    status: WorkItemStatus
+    status: str
     expected_revisions: dict[uuid.UUID, Annotated[int, Field(ge=1)]] | None = None
 
 
@@ -314,7 +329,7 @@ class BulkEditRequest(BaseModel):
 
     ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
     expected_revisions: dict[uuid.UUID, Annotated[int, Field(ge=1)]] | None = None
-    status: WorkItemStatus | None = None
+    status: str | None = None
     owner_id: uuid.UUID | None = None
     priority: WorkItemPriority | None = None
     labels_add: list[str] | None = None
@@ -348,6 +363,34 @@ class IntakeDraftCreate(BaseModel):
     source_work_item_id: uuid.UUID | None = None
 
 
+class IntakeDraftBatchCreate(BaseModel):
+    """Generate several persisted, reviewable intake drafts from one source."""
+
+    project_id: uuid.UUID
+    raw_text: str = Field(min_length=1, max_length=50_000)
+    source_type: IntakeSourceType = IntakeSourceType.pasted_text
+    source_url: str | None = None
+    source_reference: str | None = None
+
+
+class IntakeDraftBatchAdoptItem(BaseModel):
+    draft_id: uuid.UUID
+    expected_revision: int = Field(ge=1)
+    operation_id: str = Field(min_length=1, max_length=100)
+
+
+class IntakeDraftBatchAdoptRequest(BaseModel):
+    items: list[IntakeDraftBatchAdoptItem] = Field(min_length=1, max_length=50)
+
+    @field_validator("items")
+    @classmethod
+    def unique_drafts(cls, items: list[IntakeDraftBatchAdoptItem]):
+        ids = [item.draft_id for item in items]
+        if len(ids) != len(set(ids)):
+            raise ValueError("同一草稿只能在批量采纳中出现一次")
+        return items
+
+
 class IntakeDraftAdoptRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -371,7 +414,7 @@ class WorkItemLinkItemBrief(BaseModel):
     id: uuid.UUID
     key: str | None = None
     title: str
-    status: WorkItemStatus
+    status: str
     type: WorkItemType
 
     model_config = {"from_attributes": True}
@@ -386,6 +429,9 @@ class WorkItemLinkResponse(BaseModel):
     direction: str
     source: WorkItemLinkItemBrief
     target: WorkItemLinkItemBrief
+    # For a canonical blocks edge, expose the blocker category so clients can
+    # show unresolved risk without inferring completion from a status name.
+    blocker_done: bool | None = None
     created_at: datetime
 
 
@@ -415,6 +461,7 @@ class ProjectBoardResponse(BaseModel):
     mode: str
     sprint: ProjectBoardSprint | None = None
     columns: list[BoardColumn] = Field(default_factory=list)
+    unmapped_statuses: list[dict[str, str]] = Field(default_factory=list)
     items: list[WorkItemResponse] = Field(default_factory=list)
     epic_titles: dict[str, str] = Field(default_factory=dict)
     users: dict[str, str] = Field(default_factory=dict)

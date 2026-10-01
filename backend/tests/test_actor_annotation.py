@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit_logs.service import AuditService
 from app.lean_kanban import service as kanban_service
 from app.models.lean_kanban import KanbanBoard, KanbanCardMove
+from app.models.team import ProjectMember
 from app.models.user import User, UserKind
 from app.models.work_item import WorkItem
 
@@ -22,8 +23,14 @@ async def test_move_card_records_agent_actor(db_session: AsyncSession, seed_proj
     )
     db_session.add(agent)
     board = KanbanBoard(project_id=seed_project.id, name="b")
-    work_item = WorkItem(title="Card", project_id=seed_project.id)
+    work_item = WorkItem(
+        title="Card", project_id=seed_project.id, status="needs_validation"
+    )
     db_session.add_all([board, work_item])
+    await db_session.flush()
+    db_session.add(
+        ProjectMember(project_id=seed_project.id, user_id=agent.id, role="member")
+    )
     await db_session.flush()
 
     await kanban_service.move_card(db_session, agent, board.id, work_item.id, "done")

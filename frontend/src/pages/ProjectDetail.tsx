@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileText, TestTube2, Zap, BarChart3, Calendar, Users, type LucideIcon } from 'lucide-react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, FileText, TestTube2, Zap, BarChart3, Calendar, Users, Settings, type LucideIcon } from 'lucide-react';
 import { projectsApi, workItemsApi, testCasesApi, sprintsApi } from '../api/client';
+import ProjectWorkload from '../features/projects/ProjectWorkload';
+import ProjectTimeline from '../features/projects/ProjectTimeline';
+import ProjectAISettings from '../features/projects/ProjectAISettings';
 
 type Project = {
   id: number | string;
@@ -11,36 +14,12 @@ type Project = {
   description?: string;
   created_at?: string;
   updated_at?: string;
-  owner?: string;
+  owner_id?: string;
 };
 
-type Requirement = { id: number | string; title: string; type: string; status: string; priority: string };
-type TestCase = { id: number | string; title: string; type: string; status: string; requirement_title?: string };
+type Requirement = { id: number | string; title: string; requirement_kind: string; status: string; priority: string };
+type TestCase = { id: number | string; title: string; type: string; status: string; work_item_id?: string | null };
 type Sprint = { id: number | string; name: string; status: string; start_date?: string; end_date?: string; goal?: string };
-
-const mockProject: Project = {
-  id: 1, name: '智能客服系统', key: 'ICS', status: '进行中',
-  description: '基于AI的智能客户服务系统，支持多渠道接入和自动回复。项目目标是提升客户满意度至95%以上，降低人工客服成本30%。',
-  created_at: '2024-01-01', updated_at: '2024-01-15', owner: '张三',
-};
-
-const mockRequirements: Requirement[] = [
-  { id: 1, title: '用户登录功能优化', type: '功能需求', status: '进行中', priority: 'high' },
-  { id: 2, title: '智能路由分配', type: '功能需求', status: '已批准', priority: 'high' },
-  { id: 3, title: '系统响应时间小于2秒', type: '非功能需求', status: '已批准', priority: 'medium' },
-  { id: 4, title: '历史会话查询', type: '功能需求', status: '草稿', priority: 'low' },
-];
-
-const mockTestCases: TestCase[] = [
-  { id: 1, title: '用户登录-正常流程', type: '功能测试', status: '通过', requirement_title: '用户登录功能优化' },
-  { id: 2, title: '用户登录-密码错误', type: '功能测试', status: '通过', requirement_title: '用户登录功能优化' },
-  { id: 3, title: '并发登录测试', type: '性能测试', status: '未执行', requirement_title: '系统响应时间小于2秒' },
-];
-
-const mockSprints: Sprint[] = [
-  { id: 1, name: 'Sprint 1', status: '已完成', start_date: '2024-01-01', end_date: '2024-01-14', goal: '完成核心登录和路由功能' },
-  { id: 2, name: 'Sprint 2', status: '进行中', start_date: '2024-01-15', end_date: '2024-01-28', goal: '实现智能分配和历史查询' },
-];
 
 const statusColors: Record<string, string> = {
   '进行中': 'bg-blue-100 text-blue-700',
@@ -65,47 +44,101 @@ const tabs: { key: string; label: string; icon: LucideIcon }[] = [
   { key: 'requirements', label: '需求', icon: FileText },
   { key: 'tests', label: '测试', icon: TestTube2 },
   { key: 'sprints', label: '迭代', icon: Zap },
+  { key: 'timeline', label: '时间线', icon: Calendar },
+  { key: 'workload', label: '人员负荷', icon: Users },
+  { key: 'ai-settings', label: 'AI 设置', icon: Settings },
 ];
 
-async function safeFetch(promise: Promise<{ data?: unknown }>): Promise<unknown> {
-  try {
-    const res = await promise;
-    return res?.data ?? null;
-  } catch {
-    return null;
-  }
+function requestError(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  if (typeof response?.data?.detail === 'string') return response.data.detail;
+  if (response?.status === 403) return '没有权限查看此项目';
+  if (response?.status) return `请求失败（HTTP ${response.status}）`;
+  return error instanceof Error ? error.message : '网络请求失败';
 }
 
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('overview');
-  const [project, setProject] = useState<Project>(mockProject);
-  const [requirements, setRequirements] = useState<Requirement[]>(mockRequirements);
-  const [testCases, setTestCases] = useState<TestCase[]>(mockTestCases);
-  const [sprints, setSprints] = useState<Sprint[]>(mockSprints);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'overview');
+  const [project, setProject] = useState<Project | null>(null);
+  const [requirements, setRequirements] = useState<Requirement[]>([]);
+  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    const load = async () => {
-      const [projectData, reqData, testData, sprintData] = await Promise.all([
-        safeFetch(projectsApi.get(id as string)),
-        safeFetch(workItemsApi.list({ project_id: id as string })),
-        safeFetch(testCasesApi.list(id as string)),
-        safeFetch(sprintsApi.list(id as string)),
-      ]);
-      if (projectData) setProject(projectData as Project);
-      if ((reqData as { requirement_kind?: string | null }[] | null)?.length) {
-        setRequirements(
-          (reqData as unknown as (Requirement & { requirement_kind?: string | null })[]).filter(
-            (item) => item.requirement_kind,
-          ),
-        );
+    const requestedTab = searchParams.get('tab');
+    if (requestedTab && tabs.some((tab) => tab.key === requestedTab)) setActiveTab(requestedTab);
+    else if (!requestedTab) setActiveTab('overview');
+  }, [searchParams]);
+
+  const selectTab = (tab: string) => {
+    setActiveTab(tab);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (tab === 'overview') next.delete('tab');
+      else next.set('tab', tab);
+      return next;
+    }, { replace: true });
+  };
+
+  useEffect(() => {
+    if (!id) {
+      setLoadError('缺少项目编号');
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    setSectionErrors({});
+    Promise.allSettled([
+      projectsApi.get(id),
+      workItemsApi.list({ project_id: id, limit: 200 }),
+      testCasesApi.list(id),
+      sprintsApi.list(id),
+    ]).then(([projectResult, requirementsResult, testCasesResult, sprintsResult]) => {
+      if (!active) return;
+      if (projectResult.status === 'fulfilled') {
+        setProject(projectResult.value.data as Project);
+      } else {
+        setProject(null);
+        setLoadError(requestError(projectResult.reason));
       }
-      if ((testData as TestCase[] | null)?.length) setTestCases(testData as TestCase[]);
-      if ((sprintData as Sprint[] | null)?.length) setSprints(sprintData as Sprint[]);
-    };
-    load();
-  }, [id]);
+      if (requirementsResult.status === 'fulfilled') {
+        setRequirements(((requirementsResult.value.data || []) as Requirement[]).filter((item) => item.requirement_kind));
+      } else {
+        setRequirements([]);
+        setSectionErrors((current) => ({ ...current, requirements: requestError(requirementsResult.reason) }));
+      }
+      if (testCasesResult.status === 'fulfilled') setTestCases((testCasesResult.value.data || []) as TestCase[]);
+      else {
+        setTestCases([]);
+        setSectionErrors((current) => ({ ...current, tests: requestError(testCasesResult.reason) }));
+      }
+      if (sprintsResult.status === 'fulfilled') setSprints((sprintsResult.value.data || []) as Sprint[]);
+      else {
+        setSprints([]);
+        setSectionErrors((current) => ({ ...current, sprints: requestError(sprintsResult.reason) }));
+      }
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, reloadKey]);
+
+  if (loading) return <div role="status" className="p-8 text-center text-sm text-gray-500">正在加载项目…</div>;
+  if (loadError || !project) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700" role="alert">
+        <p>无法加载项目：{loadError || '项目不存在或无权访问'}</p>
+        <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 font-medium underline">重试</button>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -132,7 +165,7 @@ export default function ProjectDetail() {
           {tabs.map((tab) => (
             <button
               key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => selectTab(tab.key)}
               className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab.key
                   ? 'border-indigo-600 text-indigo-600'
@@ -169,7 +202,7 @@ export default function ProjectDetail() {
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
             <h3 className="font-semibold text-gray-800 mb-4">项目信息</h3>
             <div className="grid grid-cols-2 gap-4 text-sm">
-              <div className="flex items-center gap-2"><Users className="w-4 h-4 text-gray-400" /><span className="text-gray-500">负责人:</span><span className="text-gray-800">{project.owner}</span></div>
+              <div className="flex items-center gap-2"><Users className="w-4 h-4 text-gray-400" /><span className="text-gray-500">负责人编号:</span><span className="text-gray-800">{project.owner_id || '—'}</span></div>
               <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-gray-400" /><span className="text-gray-500">创建时间:</span><span className="text-gray-800">{project.created_at}</span></div>
               <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-gray-400" /><span className="text-gray-500">最后更新:</span><span className="text-gray-800">{project.updated_at}</span></div>
             </div>
@@ -189,10 +222,12 @@ export default function ProjectDetail() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
+              {sectionErrors.requirements && <tr><td colSpan={4} className="p-4 text-sm text-red-600" role="alert">需求加载失败：{sectionErrors.requirements}</td></tr>}
+              {!sectionErrors.requirements && requirements.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-sm text-gray-500">该项目暂无需求事项</td></tr>}
               {requirements.map((req) => (
                 <tr key={req.id} className="hover:bg-gray-50 cursor-pointer transition-colors">
                   <td className="p-4 text-sm font-medium text-gray-800">{req.title}</td>
-                  <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${typeColors[req.type] || 'bg-gray-100 text-gray-600'}`}>{req.type}</span></td>
+                  <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${typeColors[req.requirement_kind] || 'bg-gray-100 text-gray-600'}`}>{req.requirement_kind}</span></td>
                   <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${statusColors[req.status] || 'bg-gray-100 text-gray-600'}`}>{req.status}</span></td>
                   <td className="p-4"><span className={`text-xs font-medium ${req.priority === 'high' ? 'text-red-500' : req.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>{req.priority === 'high' ? '高' : req.priority === 'medium' ? '中' : '低'}</span></td>
                 </tr>
@@ -214,12 +249,14 @@ export default function ProjectDetail() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
+              {sectionErrors.tests && <tr><td colSpan={4} className="p-4 text-sm text-red-600" role="alert">测试用例加载失败：{sectionErrors.tests}</td></tr>}
+              {!sectionErrors.tests && testCases.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-sm text-gray-500">该项目暂无测试用例</td></tr>}
               {testCases.map((tc) => (
                 <tr key={tc.id} className="hover:bg-gray-50 cursor-pointer transition-colors">
                   <td className="p-4 text-sm font-medium text-gray-800">{tc.title}</td>
                   <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${typeColors[tc.type] || 'bg-gray-100 text-gray-600'}`}>{tc.type}</span></td>
                   <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${statusColors[tc.status] || 'bg-gray-100 text-gray-600'}`}>{tc.status}</span></td>
-                  <td className="p-4 text-sm text-gray-500">{tc.requirement_title}</td>
+                  <td className="p-4 text-sm text-gray-500">{tc.work_item_id || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -229,6 +266,8 @@ export default function ProjectDetail() {
 
       {activeTab === 'sprints' && (
         <div className="space-y-4">
+          {sectionErrors.sprints && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">迭代加载失败：{sectionErrors.sprints}</p>}
+          {!sectionErrors.sprints && sprints.length === 0 && <p className="rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">该项目暂无迭代</p>}
           {sprints.map((sprint) => (
             <div key={sprint.id} className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
               <div className="flex items-center justify-between mb-2">
@@ -243,6 +282,10 @@ export default function ProjectDetail() {
           ))}
         </div>
       )}
+
+      {activeTab === 'workload' && <ProjectWorkload projectId={String(project.id)} />}
+      {activeTab === 'timeline' && <ProjectTimeline projectId={String(project.id)} />}
+      {activeTab === 'ai-settings' && <ProjectAISettings projectId={String(project.id)} />}
     </div>
   );
 }

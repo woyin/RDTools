@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,12 +35,12 @@ from app.work_items.labels import apply_labels
 from app.work_items.ranking import backfill_rank_at, increment, midpoint
 from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 from app.work_items.status import (
-    DONE_CLASS_STATUSES,
     WorkItemStatusConflict,
     WorkItemStatusNotFound,
     WorkItemStatusRejected,
     change_work_item_status,
 )
+from app.workflows.statuses import ensure_status_is_active, status_category_for
 
 
 async def assign_backlog_tail_rank(
@@ -106,6 +107,7 @@ async def create_work_item(
         portfolio_id=data.portfolio_id,
         team_id=data.team_id,
         parent_id=data.parent_id,
+        milestone_id=data.milestone_id,
     )
     # JR-M02: epic/story/subtask hierarchy rules apply on every write path.
     await validate_type_hierarchy(
@@ -120,7 +122,10 @@ async def create_work_item(
     labels_input = create_data.pop("labels", None)
     work_item = WorkItem(**create_data, reporter_id=principal.user.id)
     create_status = getattr(data.status, "value", data.status)
-    if create_status in DONE_CLASS_STATUSES and not work_item.resolution:
+    await ensure_status_is_active(db, data.project_id, create_status)
+    if (
+        await status_category_for(db, data.project_id, create_status)
+    ) == "done" and not work_item.resolution:
         # JR-M03: entering the done class at creation defaults resolution.
         work_item.resolution = WorkItemResolution.done.value
     if data.project_id:
@@ -161,6 +166,30 @@ async def create_work_item(
         },
         actor_type=principal.user.actor_type,
     )
+
+    # JR-U10: durable project-stream event for live board/backlog updates.
+    from app.events.project_stream import append_project_event
+
+    await append_project_event(
+        db,
+        project_id=work_item.project_id,
+        user_id=principal.user.id,
+        action="work_item.create",
+        entity_type="work_item",
+        entity_id=work_item.id,
+        entity_title=work_item.title,
+    )
+    if work_item.project_id is not None:
+        from app.automations.ai_drafts import enqueue_work_item_automation
+
+        await enqueue_work_item_automation(
+            db,
+            project_id=work_item.project_id,
+            work_item_id=work_item.id,
+            revision=work_item.revision,
+            trigger="work_item_created",
+            entrypoint=entrypoint,
+        )
     return work_item
 
 
@@ -325,6 +354,30 @@ async def rank_work_item(
         },
         actor_type=principal.user.actor_type,
     )
+
+    # JR-U10: durable project-stream event so other clients reorder live.
+    from app.events.project_stream import append_project_event
+
+    await append_project_event(
+        db,
+        project_id=work_item.project_id,
+        user_id=principal.user.id,
+        action="work_item.rank",
+        entity_type="work_item",
+        entity_id=work_item.id,
+        entity_title=work_item.title,
+    )
+    if work_item.project_id is not None:
+        from app.automations.ai_drafts import enqueue_work_item_automation
+
+        await enqueue_work_item_automation(
+            db,
+            project_id=work_item.project_id,
+            work_item_id=work_item.id,
+            revision=work_item.revision,
+            trigger="work_item_updated",
+            entrypoint=entrypoint,
+        )
     return work_item
 
 
@@ -399,6 +452,15 @@ async def update_work_item(
     if not update_data:
         return work_item
 
+    effective_start_date = update_data.get("start_date", work_item.start_date)
+    effective_due_date = update_data.get("due_date", work_item.due_date)
+    if (
+        effective_start_date is not None
+        and effective_due_date is not None
+        and effective_start_date > effective_due_date
+    ):
+        raise HTTPException(status_code=422, detail="开始日期不能晚于截止日期")
+
     requested_status = update_data.pop("status", None)
     expected_revision = update_data.pop("expected_revision", None)
     # JR-M03: labels are associations, not columns — popped before the
@@ -426,13 +488,14 @@ async def update_work_item(
         )
     if "owner_id" in update_data:
         await ensure_work_item_owner(db, update_data["owner_id"], target_project_id)
-    if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id")):
+    if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id", "milestone_id", "project_id")):
         await ensure_work_item_associations(
             db,
             project_id=target_project_id,
             portfolio_id=update_data.get("portfolio_id", work_item.portfolio_id),
             team_id=update_data.get("team_id", work_item.team_id),
             parent_id=update_data.get("parent_id", work_item.parent_id),
+            milestone_id=update_data.get("milestone_id", work_item.milestone_id),
             work_item_id=work_item.id,
         )
     # JR-M02: re-validate the hierarchy against the effective type/parent
@@ -458,7 +521,10 @@ async def update_work_item(
     status_changed = (
         requested_status is not None and new_status != work_item.status
     )
-    if status_changed and new_status not in DONE_CLASS_STATUSES:
+    if (
+        status_changed
+        and await status_category_for(db, target_project_id, new_status) != "done"
+    ):
         # JR-M03: leaving the done class always clears the resolution — an
         # explicit value sent alongside a leaving transition is dropped.
         update_data.pop("resolution", None)
@@ -626,6 +692,19 @@ async def update_work_item(
             exclude_ids=mentioned_new | ({newly_assigned} if newly_assigned else set()),
             email_prefix="事项更新",
         )
+
+    # JR-U10: durable project-stream event for live board/backlog updates.
+    from app.events.project_stream import append_project_event
+
+    await append_project_event(
+        db,
+        project_id=work_item.project_id,
+        user_id=principal.user.id,
+        action="work_item.status_change" if status_changed else "work_item.update",
+        entity_type="work_item",
+        entity_id=work_item.id,
+        entity_title=work_item.title,
+    )
     return work_item
 
 

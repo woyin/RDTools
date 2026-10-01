@@ -159,7 +159,7 @@ class TestCaseService:
         principal: WorkItemPrincipal,
         requirement_id: uuid.UUID | None,
         work_item_id: uuid.UUID | None,
-    ) -> tuple[str, str, uuid.UUID, int | None]:
+    ) -> tuple[str, str, uuid.UUID, int | None, WorkItem]:
         """Resolve the source record and return its prompt material and revision.
 
         Enforces view permission on the resolved project BEFORE any model
@@ -225,6 +225,7 @@ class TestCaseService:
             source.description or source.acceptance_criteria or "",
             resolved_project,
             source.revision,
+            source,
         )
 
     async def generate_draft(
@@ -234,27 +235,97 @@ class TestCaseService:
         work_item_id: uuid.UUID | None,
         test_type: str,
         ai_service: AIService,
+        acceptance_item_ids: list[str] | None = None,
     ) -> TestCaseDraft:
-        source_title, source_description, source_project, source_revision = (
+        source_title, source_description, source_project, source_revision, source_item = (
             await self._load_generation_source(
                 principal, requirement_id, work_item_id
             )
         )
-        source_text = f"{source_title}\n{source_description}"
-        payload = await ai_service.generate_test_cases(
-            text=source_text,
-            test_type=test_type,
+        raw_acceptance_items = source_item.acceptance_items or []
+        available_acceptance_items = {
+            str(entry.get("id")): {
+                "id": str(entry.get("id")),
+                "text": str(entry.get("text", "")),
+            }
+            for entry in raw_acceptance_items
+            if isinstance(entry, dict) and entry.get("id") and entry.get("text")
+        }
+        selected_ids = (
+            list(available_acceptance_items)
+            if acceptance_item_ids is None
+            else acceptance_item_ids
         )
+        if len(selected_ids) != len(set(selected_ids)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="验收项 ID 存在重复",
+            )
+        if any(item_id not in available_acceptance_items for item_id in selected_ids):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="选中的验收项不属于来源事项",
+            )
+        selected_acceptance_items = [
+            available_acceptance_items[item_id] for item_id in selected_ids
+        ]
+        source_text = f"事项：{source_title}\n描述：{source_description}"
+        if selected_acceptance_items:
+            source_text += "\n验收项（只可使用这些 ID 建立覆盖关系）：\n" + "\n".join(
+                f"- ID: {entry['id']}；内容: {entry['text']}"
+                for entry in selected_acceptance_items
+            )
+
+        from app.ai.features import ensure_ai_feature_enabled
+        from app.ai.providers.base import AIUsageContext, bind_usage_context
+
+        await ensure_ai_feature_enabled(self.db, source_project, "test.draft")
+        resolved_work_item_id = source_item.id
+        provider = getattr(ai_service, "provider", None)
+        model = getattr(provider, "model", None)
+        context = AIUsageContext(
+            project_id=source_project,
+            user_id=principal.user.id,
+            task_type="test_case_generation",
+            feature_id="test.draft",
+            model_name=model,
+            subject_id=str(resolved_work_item_id),
+            work_item_id=resolved_work_item_id,
+            prompt_version="testing.generate_test_cases",
+        )
+        if provider is None:
+            # Keep service-level test doubles and legacy facades usable; the
+            # production AIService always has a provider and receives full
+            # usage/budget attribution below.
+            payload = await ai_service.generate_test_cases(
+                text=source_text,
+                test_type=test_type,
+            )
+        else:
+            contextual_service = AIService(
+                provider=bind_usage_context(provider, context),
+                usage_context=context,
+            )
+            payload = await contextual_service.generate_test_cases(
+                text=source_text,
+                test_type=test_type,
+            )
         if not isinstance(payload, dict):
             payload = {"raw_response": str(payload)}
         payload = self._with_stable_item_ids(payload)
-        # JR-M08: new drafts carry the resolved work item id so adopted test
-        # cases link to the requirement work item, not a legacy requirement id.
-        resolved_work_item_id = work_item_id
-        if resolved_work_item_id is None and requirement_id is not None:
-            resolved_work_item_id = await resolve_requirement_work_item_id(
-                self.db, str(requirement_id)
-            )
+        cases = payload.get("test_cases")
+        if isinstance(cases, list) and selected_acceptance_items:
+            allowed_coverage = set(selected_ids)
+            for case in cases:
+                if not isinstance(case, dict):
+                    continue
+                suggested_coverage = case.get("covered_acceptance_item_ids", [])
+                case["covered_acceptance_item_ids"] = list(dict.fromkeys(
+                    str(item_id)
+                    for item_id in suggested_coverage
+                    if str(item_id) in allowed_coverage
+                )) if isinstance(suggested_coverage, list) else []
+            payload["acceptance_items"] = selected_acceptance_items
         draft = TestCaseDraft(
             project_id=source_project,
             work_item_id=resolved_work_item_id,
@@ -319,6 +390,14 @@ class TestCaseService:
         """Build one TestCase from a draft item; None for malformed entries."""
         if not isinstance(item, dict) or not item.get("title"):
             return None
+        allowed_coverage = {
+            str(entry.get("id"))
+            for entry in (draft.payload.get("acceptance_items") or [])
+            if isinstance(entry, dict) and entry.get("id")
+        }
+        raw_coverage = item.get("covered_acceptance_item_ids", [])
+        if not isinstance(raw_coverage, list):
+            raw_coverage = []
         test_case = TestCase(
             project_id=draft.project_id,
             work_item_id=draft.work_item_id,
@@ -328,6 +407,11 @@ class TestCaseService:
             type=draft.test_type,
             status="ready",
             ai_generated=True,
+            covered_acceptance_item_ids=[
+                str(acceptance_id)
+                for acceptance_id in raw_coverage
+                if str(acceptance_id) in allowed_coverage
+            ],
         )
         self.db.add(test_case)
         return test_case
@@ -448,6 +532,11 @@ class TestCaseService:
                     existing_ids.add(str(item["item_id"]))
 
         normalized: list[dict] = []
+        coverage_items = {
+            str(entry.get("id"))
+            for entry in (draft.payload.get("acceptance_items") or [])
+            if isinstance(entry, dict) and entry.get("id")
+        }
         for index, entry in enumerate(data.items):
             if not entry.title.strip():
                 raise _HTTPException(
@@ -464,14 +553,23 @@ class TestCaseService:
                 )
             else:
                 item_id = uuid.uuid4().hex
-            normalized.append(
-                {
-                    "item_id": item_id,
-                    "title": entry.title.strip(),
-                    "steps": entry.steps,
-                    "expected_result": entry.expected_result,
-                }
-            )
+            invalid_coverage = set(entry.covered_acceptance_item_ids) - coverage_items
+            if invalid_coverage:
+                raise _HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"第 {index + 1} 条引用了不属于该草稿的验收项",
+                )
+            normalized_item = {
+                "item_id": item_id,
+                "title": entry.title.strip(),
+                "steps": entry.steps,
+                "expected_result": entry.expected_result,
+            }
+            if coverage_items:
+                normalized_item["covered_acceptance_item_ids"] = list(dict.fromkeys(
+                    entry.covered_acceptance_item_ids
+                ))
+            normalized.append(normalized_item)
 
         from sqlalchemy import update as _update
 
@@ -483,7 +581,10 @@ class TestCaseService:
                 TestCaseDraft.accepted.is_(None),
             )
             .values(
-                payload={"test_cases": normalized},
+                payload={
+                    "test_cases": normalized,
+                    **({"acceptance_items": draft.payload["acceptance_items"]} if coverage_items else {}),
+                },
                 revision=TestCaseDraft.revision + 1,
             )
             .returning(TestCaseDraft.id)

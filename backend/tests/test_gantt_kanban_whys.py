@@ -3,6 +3,11 @@
 
 import httpx
 import pytest
+import uuid
+
+from app.models.work_item import WorkItemLink
+from app.models.gantt_chart import GanttDependency, GanttTask
+from app.models.gantt_mapping import GanttDependencyMapping, GanttTaskMapping
 
 
 
@@ -14,6 +19,21 @@ async def _client(app_instance):
 # ===========================================================================
 # Gantt Chart Tests
 # ===========================================================================
+
+async def _create_work_item_gantt_reference(client, project_id: str, title: str) -> dict:
+    item_response = await client.post(
+        "/api/v1/work-items/", json={"title": title, "type": "task", "project_id": project_id}
+    )
+    assert item_response.status_code == 201, item_response.text
+    item = item_response.json()
+    task_response = await client.post("/api/v1/gantt/tasks", json={
+        "project_id": project_id,
+        "title": "ignored mirror title",
+        "linked_entity_type": "work_item",
+        "linked_entity_id": item["id"],
+    })
+    assert task_response.status_code == 201, task_response.text
+    return task_response.json()
 
 @pytest.mark.asyncio
 async def test_gantt_create_task(db_session, app_client, seed_user, seed_project):
@@ -27,8 +47,18 @@ async def test_gantt_create_task(db_session, app_client, seed_user, seed_project
             "end_date": "2026-01-15",
             "progress": 0.5,
         })
-        assert r.status_code == 201
-        data = r.json()
+        assert r.status_code == 409
+        assert "事项池创建事项" in r.json()["detail"]
+        item = await c.post("/api/v1/work-items/", json={
+            "title": "设计阶段", "type": "task", "project_id": pid,
+            "start_date": "2026-01-01", "due_date": "2026-01-15",
+            "completion_percentage": 50,
+        })
+        assert item.status_code == 201, item.text
+        data = (await c.post("/api/v1/gantt/tasks", json={
+            "project_id": pid, "title": "镜像引用", "linked_entity_type": "work_item",
+            "linked_entity_id": item.json()["id"],
+        })).json()
         assert data["title"] == "设计阶段"
         assert data["progress"] == 0.5
 
@@ -37,8 +67,8 @@ async def test_gantt_create_task(db_session, app_client, seed_user, seed_project
 async def test_gantt_list_tasks(db_session, app_client, seed_user, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Task A"})
-        await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Task B"})
+        await _create_work_item_gantt_reference(c, pid, "Task A")
+        await _create_work_item_gantt_reference(c, pid, "Task B")
         r = await c.get(f"/api/v1/gantt/projects/{pid}/tasks")
         assert r.status_code == 200
         assert len(r.json()) >= 2
@@ -48,31 +78,34 @@ async def test_gantt_list_tasks(db_session, app_client, seed_user, seed_project)
 async def test_gantt_update_task(db_session, app_client, seed_user, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        r = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Before"})
+        item = await c.post("/api/v1/work-items/", json={"title": "Before", "type": "task", "project_id": pid})
+        r = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Before", "linked_entity_type": "work_item", "linked_entity_id": item.json()["id"]})
         task_id = r.json()["id"]
         r = await c.put(f"/api/v1/gantt/tasks/{task_id}", json={"title": "After", "progress": 0.8})
-        assert r.status_code == 200
-        assert r.json()["title"] == "After"
-        assert r.json()["progress"] == 0.8
+        assert r.status_code == 409
+        stored_item = await c.get(f"/api/v1/work-items/{item.json()['id']}")
+        assert stored_item.json()["title"] == "Before"
 
 
 @pytest.mark.asyncio
 async def test_gantt_delete_task(db_session, app_client, seed_user, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        r = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Delete Me"})
+        item = await c.post("/api/v1/work-items/", json={"title": "Delete Me", "type": "task", "project_id": pid})
+        r = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Delete Me", "linked_entity_type": "work_item", "linked_entity_id": item.json()["id"]})
         task_id = r.json()["id"]
         r = await c.delete(f"/api/v1/gantt/tasks/{task_id}")
-        assert r.status_code == 204
+        assert r.status_code == 409
+        assert (await c.get(f"/api/v1/work-items/{item.json()['id']}")).status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_gantt_dependency(db_session, app_client, seed_user, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        r1 = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Task 1"})
-        r2 = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "Task 2"})
-        id1, id2 = r1.json()["id"], r2.json()["id"]
+        r1 = await _create_work_item_gantt_reference(c, pid, "Task 1")
+        r2 = await _create_work_item_gantt_reference(c, pid, "Task 2")
+        id1, id2 = r1["id"], r2["id"]
 
         # Create dependency
         r = await c.post("/api/v1/gantt/dependencies", json={
@@ -93,12 +126,72 @@ async def test_gantt_dependency(db_session, app_client, seed_user, seed_project)
 
 
 @pytest.mark.asyncio
+async def test_gantt_projects_canonical_work_item_block_direction(
+    db_session, app_client, seed_project
+):
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        blocker = (await c.post(
+            "/api/v1/work-items/", json={"title": "Blocker", "project_id": pid}
+        )).json()
+        dependent = (await c.post(
+            "/api/v1/work-items/", json={"title": "Dependent", "project_id": pid}
+        )).json()
+        gantt_blocker = (await c.post("/api/v1/gantt/tasks", json={
+            "project_id": pid,
+            "title": "Blocker timeline row",
+            "linked_entity_type": "work_item",
+            "linked_entity_id": blocker["id"],
+        })).json()
+        gantt_dependent = (await c.post("/api/v1/gantt/tasks", json={
+            "project_id": pid,
+            "title": "Dependent timeline row",
+            "linked_entity_type": "work_item",
+            "linked_entity_id": dependent["id"],
+        })).json()
+
+        created = await c.post("/api/v1/gantt/dependencies", json={
+            "predecessor_id": gantt_blocker["id"],
+            "successor_id": gantt_dependent["id"],
+            "dep_type": "finish_to_start",
+        })
+        assert created.status_code == 201, created.text
+        assert created.json()["origin"] == "work_item_link"
+
+        listed = await c.get(f"/api/v1/gantt/projects/{pid}/dependencies")
+        projected = [dep for dep in listed.json() if dep["origin"] == "work_item_link"]
+        assert len(projected) == 1
+        assert projected[0]["predecessor_id"] == gantt_blocker["id"]
+        assert projected[0]["successor_id"] == gantt_dependent["id"]
+
+        timeline = await c.get(f"/api/v1/gantt/projects/{pid}/timeline")
+        projected_timeline = [
+            dep for dep in timeline.json()["dependencies"]
+            if dep["origin"] == "work_item_link"
+        ]
+        assert len(projected_timeline) == 1
+        reverse_cycle = await c.post("/api/v1/gantt/dependencies", json={
+            "predecessor_id": gantt_dependent["id"],
+            "successor_id": gantt_blocker["id"],
+        })
+        assert reverse_cycle.status_code == 409
+
+        removed = await c.delete(f"/api/v1/gantt/dependencies/{created.json()['id']}")
+        assert removed.status_code == 204
+        assert await db_session.get(WorkItemLink, uuid.UUID(created.json()["id"])) is None
+
+
+@pytest.mark.asyncio
 async def test_gantt_timeline(db_session, app_client, seed_user, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
+        item = await c.post("/api/v1/work-items/", json={
+            "project_id": pid, "title": "Timeline Task", "type": "task",
+            "start_date": "2026-01-01", "due_date": "2026-01-31",
+        })
         await c.post("/api/v1/gantt/tasks", json={
-            "project_id": pid, "title": "Timeline Task",
-            "start_date": "2026-01-01", "end_date": "2026-01-31",
+            "project_id": pid, "title": "Timeline Task", "linked_entity_type": "work_item",
+            "linked_entity_id": item.json()["id"],
         })
         r = await c.get(f"/api/v1/gantt/projects/{pid}/timeline")
         assert r.status_code == 200
@@ -108,16 +201,82 @@ async def test_gantt_timeline(db_session, app_client, seed_user, seed_project):
 
 
 @pytest.mark.asyncio
+async def test_gantt_migration_report_lists_unmapped_rows(
+    db_session, app_client, seed_project
+):
+    legacy_task = GanttTask(
+        project_id=seed_project.id,
+        title="未映射的旧汇总",
+        task_type="summary",
+        status="on_hold",
+    )
+    db_session.add(legacy_task)
+    await db_session.flush()
+    db_session.add(GanttTaskMapping(
+        project_id=seed_project.id,
+        legacy_task_id=legacy_task.id,
+        target_entity_type=None,
+        target_entity_id=None,
+        mapping_status="unmapped",
+        notes="旧关联无效",
+    ))
+    await db_session.flush()
+
+    async with await _client(app_client) as c:
+        response = await c.get(
+            f"/api/v1/gantt/projects/{seed_project.id}/migration-report"
+        )
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["tasks"]["total"] == 1
+    assert report["tasks"]["unmapped"] == 1
+    assert report["tasks"]["items"][0]["legacy_id"] == str(legacy_task.id)
+    assert report["tasks"]["items"][0]["notes"] == "旧关联无效"
+    assert report["dependencies"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_legacy_dependency_remains_read_only_compatibility_data(
+    db_session, app_client, seed_project
+):
+    first = GanttTask(project_id=seed_project.id, title="旧任务一")
+    second = GanttTask(project_id=seed_project.id, title="旧任务二")
+    db_session.add_all([first, second])
+    await db_session.flush()
+    dependency = GanttDependency(
+        predecessor_id=first.id,
+        successor_id=second.id,
+        dep_type="start_to_start",
+        lag_days=1,
+    )
+    db_session.add(dependency)
+    await db_session.flush()
+    db_session.add(GanttDependencyMapping(
+        project_id=seed_project.id,
+        legacy_dependency_id=dependency.id,
+        work_item_link_id=None,
+        mapping_status="compatibility_only",
+        notes="约束不支持投影",
+    ))
+    await db_session.flush()
+
+    async with await _client(app_client) as c:
+        response = await c.delete(f"/api/v1/gantt/dependencies/{dependency.id}")
+    assert response.status_code == 409
+    assert await db_session.get(GanttDependency, dependency.id) is not None
+
+
+@pytest.mark.asyncio
 async def test_gantt_reorder(db_session, app_client, seed_user, seed_project):
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        r1 = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "A", "sort_order": 0})
-        r2 = await c.post("/api/v1/gantt/tasks", json={"project_id": pid, "title": "B", "sort_order": 1})
-        id1, id2 = r1.json()["id"], r2.json()["id"]
+        r1 = await _create_work_item_gantt_reference(c, pid, "A")
+        r2 = await _create_work_item_gantt_reference(c, pid, "B")
+        id1, id2 = r1["id"], r2["id"]
         r = await c.put("/api/v1/gantt/projects/reorder-tasks", json={
             "items": [{"id": id1, "sort_order": 1}, {"id": id2, "sort_order": 0}]
         })
-        assert r.status_code == 200
+        assert r.status_code == 409
 
 
 # ===========================================================================
@@ -188,7 +347,7 @@ async def test_kanban_add_column(db_session, app_client, seed_user, seed_project
         r = await c.post("/api/v1/kanban/boards", json={"name": "Col Board", "project_id": pid})
         board_id = r.json()["id"]
         r = await c.post(f"/api/v1/kanban/boards/{board_id}/columns", json={
-            "name": "Review", "status_key": "in_review", "wip_limit": 3,
+            "name": "Review", "status_key": "needs_validation", "wip_limit": 3,
         })
         assert r.status_code == 201
 

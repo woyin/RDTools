@@ -11,8 +11,10 @@ the migration round-trip test or the adapted test_sprints_api.py:
 
 import httpx
 import pytest
+from datetime import date
 
 from app.models.sprint import Sprint, SprintItem
+from app.models.sprint_snapshot import SprintSnapshot
 from app.models.work_item import WorkItem
 
 
@@ -81,7 +83,7 @@ async def test_velocity_report_counts_work_item_story_points(
     db_session.add(sprint)
     await db_session.flush()
 
-    async def _member(title: str, status: str, points: float | None) -> None:
+    async def _member(title: str, status: str, points: float | None) -> WorkItem:
         wi = WorkItem(
             project_id=seed_project.id,
             title=title,
@@ -94,11 +96,37 @@ async def test_velocity_report_counts_work_item_story_points(
         db_session.add(wi)
         await db_session.flush()
         db_session.add(SprintItem(sprint_id=sprint.id, work_item_id=wi.id))
+        return wi
 
     # Fixed dataset: done 5 + closed 3 count; in_progress 8 does not.
-    await _member("已完成条目", "done", 5)
-    await _member("关闭条目", "closed", 3)
-    await _member("进行中条目", "in_progress", 8)
+    done = await _member("已完成条目", "done", 5)
+    closed = await _member("关闭条目", "closed", 3)
+    doing = await _member("进行中条目", "in_progress", 8)
+    db_session.add(SprintSnapshot(
+        sprint_id=sprint.id,
+        snapshot_date=date(2026, 9, 29),
+        total_items=3,
+        completed_items=0,
+        total_points=16,
+        completed_points=0,
+        snapshot_items=[
+            {"work_item_id": str(item.id), "story_points": item.story_points, "category": "todo"}
+            for item in (done, closed, doing)
+        ],
+    ))
+    db_session.add(SprintSnapshot(
+        sprint_id=sprint.id,
+        snapshot_date=date(2026, 9, 30),
+        total_items=3,
+        completed_items=2,
+        total_points=16,
+        completed_points=8,
+        snapshot_items=[
+            {"work_item_id": str(done.id), "story_points": 5, "category": "done"},
+            {"work_item_id": str(closed.id), "story_points": 3, "category": "done"},
+            {"work_item_id": str(doing.id), "story_points": 8, "category": "in_progress"},
+        ],
+    ))
     await db_session.commit()
 
     async with await _client(app_client) as c:

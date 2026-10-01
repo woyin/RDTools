@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.sprint import Sprint, SprintItem, SprintStatus
 from app.models.sprint_snapshot import SprintSnapshot
 from app.scheduler.snapshot import _build_snapshot
+from app.workflows.statuses import done_status_keys, status_category_for
 
 
 class SprintLifecycleError(Exception):
@@ -78,9 +79,9 @@ async def complete_sprint(
         select(SprintItem).where(SprintItem.sprint_id == sprint.id)
     )
     items = list(result.scalars().all())
-    _DONE_STATUSES = ("done", "closed")
-    done_items = [i for i in items if i.work_item.status in _DONE_STATUSES]
-    unfinished = [i for i in items if i.work_item.status not in _DONE_STATUSES]
+    done_statuses = await done_status_keys(db, sprint.project_id)
+    done_items = [i for i in items if i.work_item.status in done_statuses]
+    unfinished = [i for i in items if i.work_item.status not in done_statuses]
 
     moved = 0
     if move_unfinished == "backlog":
@@ -109,7 +110,9 @@ async def complete_sprint(
                 moved += 1
 
     snapshot_date = datetime.now(UTC).date()
-    snapshot = await _upsert_snapshot(db, sprint, items, snapshot_date)
+    snapshot = await _upsert_snapshot(
+        db, sprint, items, snapshot_date, done_statuses=done_statuses
+    )
 
     sprint.status = SprintStatus.completed
     await db.flush()
@@ -125,7 +128,12 @@ async def complete_sprint(
 
 
 async def _upsert_snapshot(
-    db: AsyncSession, sprint: Sprint, items: list[SprintItem], snapshot_date: date
+    db: AsyncSession,
+    sprint: Sprint,
+    items: list[SprintItem],
+    snapshot_date: date,
+    *,
+    done_statuses: set[str] | None = None,
 ) -> SprintSnapshot:
     """Write today's final snapshot, replacing any same-day row (idempotent)."""
     existing = await db.scalar(
@@ -137,7 +145,18 @@ async def _upsert_snapshot(
     if existing is not None:
         await db.delete(existing)
         await db.flush()
-    snapshot = _build_snapshot(sprint, items, snapshot_date)
+    if done_statuses is None:
+        done_statuses = await done_status_keys(db, sprint.project_id)
+    status_categories: dict[str, str] = {}
+    for item in items:
+        status = item.work_item.status
+        if status not in status_categories:
+            status_categories[status] = await status_category_for(
+                db, sprint.project_id, status
+            )
+    snapshot = _build_snapshot(
+        sprint, items, snapshot_date, done_statuses, status_categories
+    )
     db.add(snapshot)
     await db.flush()
     return snapshot

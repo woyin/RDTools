@@ -1,4 +1,4 @@
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
@@ -36,8 +36,9 @@ import {
   Calendar,
   LayoutGrid,
   HelpCircle,
+  Plus,
 } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import CommandPalette from '../components/CommandPalette';
 import ShortcutsHelp from '../components/ShortcutsHelp';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
@@ -45,6 +46,8 @@ import useAuth from '../hooks/useAuth';
 import useAIStatus, { AI_UNCONFIGURED_REASON } from '../hooks/useAIStatus';
 import useFeatures from '../hooks/useFeatures';
 import { navigationGroups, filterNavigation } from '../lib/navigation';
+import { projectsApi } from '../api/client';
+import QuickCreateDialog from '../features/create-work-item/QuickCreateDialog';
 
 // Icon string keys (see src/lib/navigation.js) mapped to lucide components.
 const iconMap = {
@@ -145,9 +148,56 @@ function NavItem({ item, onNavigate }) {
   );
 }
 
-function SidebarNav({ navGroups, isAdmin, onNavigate }) {
+function ProjectNavigation({ project, location, onNavigate }) {
+  if (!project) return null;
+  const id = String(project.id);
+  const links = [
+    { label: '看板', to: `/projects/${project.key}/board` },
+    { label: 'Backlog', to: `/projects/${project.key}/backlog` },
+    { label: '事项', to: `/work-items?project_id=${encodeURIComponent(id)}` },
+    { label: '时间线', to: `/projects/${id}?tab=timeline` },
+    { label: '工时与人员', to: `/projects/${id}?tab=workload` },
+    { label: '迭代管理', to: `/sprints?project_id=${encodeURIComponent(id)}` },
+    { label: '迭代报表', to: `/sprint-reports?project_id=${encodeURIComponent(id)}` },
+    { label: '版本与发布', to: `/releases?project_id=${encodeURIComponent(id)}` },
+    { label: '测试用例', to: `/test-cases?project_id=${encodeURIComponent(id)}` },
+    { label: 'Wiki', to: `/wiki?project_id=${encodeURIComponent(id)}` },
+    { label: '项目设置', to: `/projects/${id}?tab=overview` },
+  ];
+  const activeTab = new URLSearchParams(location.search).get('tab');
+
+  return (
+    <div className="border-b border-slate-700 px-3 pb-3">
+      <div className="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        当前项目 · {project.key}
+      </div>
+      {links.map((item) => {
+        const [path, query] = item.to.split('?');
+        const params = new URLSearchParams(query || '');
+        const isActive = location.pathname === path &&
+          (params.has('tab') ? activeTab === params.get('tab') : true);
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            onClick={onNavigate}
+            aria-current={isActive ? 'page' : undefined}
+            className={`block rounded-lg px-3 py-2 text-sm transition-colors ${
+              isActive ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+            }`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function SidebarNav({ navGroups, isAdmin, onNavigate, project, location }) {
   return (
     <nav className="overflow-y-auto flex-1 min-h-0 px-3 py-4 space-y-1">
+      <ProjectNavigation project={project} location={location} onNavigate={onNavigate} />
       {navGroups.map((group) => {
         if (group.label === '管理' && !isAdmin) return null;
         return (
@@ -203,7 +253,10 @@ function SidebarFooter({ userInitial, displayName, displayRole, darkMode, setDar
   );
 }
 
-function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userInitial, setShowHelp }) {
+function HeaderBar({
+  currentTitle, setSidebarOpen, darkMode, setDarkMode, userInitial, setShowHelp,
+  projects, selectedProjectId, projectLoading, projectError, onProjectChange, onQuickCreate,
+}) {
   return (
     <header className="h-16 bg-white dark:bg-gray-850 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
       <div className="flex items-center gap-3">
@@ -216,6 +269,28 @@ function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userIn
         <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">RDTools / {currentTitle}</h2>
       </div>
       <div className="flex items-center gap-3">
+        <label className="hidden items-center gap-2 text-xs text-gray-500 sm:flex">
+          项目
+          <select
+            aria-label="切换项目"
+            value={selectedProjectId}
+            onChange={(event) => onProjectChange(event.target.value)}
+            disabled={projectLoading || !projects.length}
+            title={projectError || undefined}
+            className="max-w-48 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+          >
+            {!projects.length && <option value="">{projectLoading ? '加载项目…' : '无可用项目'}</option>}
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.key} · {project.name}</option>)}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={onQuickCreate}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+        >
+          <Plus className="h-4 w-4" />
+          <span className="hidden sm:inline">创建</span>
+        </button>
         <button
           onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))}
           className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
@@ -250,10 +325,18 @@ function HeaderBar({ currentTitle, setSidebarOpen, darkMode, setDarkMode, userIn
 
 export default function MainLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentTitle = pageTitles[location.pathname] || '工作台';
   const { showHelp, setShowHelp } = useKeyboardShortcuts();
   const { user, roleLabel, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [projects, setProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState(() => localStorage.getItem('selectedProjectId') || '');
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [projectError, setProjectError] = useState('');
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [createdNotice, setCreatedNotice] = useState(null);
+  const noticeTimer = useRef(null);
   const [darkMode, setDarkMode] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('theme') === 'dark' ||
@@ -272,11 +355,92 @@ export default function MainLayout() {
     }
   }, [darkMode]);
 
+  useEffect(() => {
+    let active = true;
+    projectsApi.list().then((response) => {
+      if (!active) return;
+      const available = response.data || [];
+      setProjects(available);
+      const storedId = localStorage.getItem('selectedProjectId') || '';
+      const selected = available.find((project) => String(project.id) === storedId)
+        || available[0];
+      if (selected) {
+        setSelectedProjectId(String(selected.id));
+        localStorage.setItem('selectedProjectId', String(selected.id));
+        localStorage.setItem('selectedProjectKey', selected.key);
+      }
+      setProjectError('');
+    }).catch(() => {
+      if (active) setProjectError('项目切换器加载失败');
+    }).finally(() => { if (active) setProjectLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const routeProjectKey = location.pathname.match(/^\/projects\/([^/]+)(?:\/(?:board|backlog))?$/)?.[1];
+  useEffect(() => {
+    if (!routeProjectKey) return;
+    const project = projects.find((candidate) => String(candidate.id) === routeProjectKey || candidate.key === routeProjectKey);
+    if (!project || String(project.id) === selectedProjectId) return;
+    setSelectedProjectId(String(project.id));
+    localStorage.setItem('selectedProjectId', String(project.id));
+    localStorage.setItem('selectedProjectKey', project.key);
+  }, [routeProjectKey, projects, selectedProjectId]);
+
+  useEffect(() => {
+    const handler = (event) => {
+      const projectId = String(event.detail?.projectId || '');
+      if (!projectId) return;
+      setSelectedProjectId(projectId);
+      const project = projects.find((candidate) => String(candidate.id) === projectId);
+      if (project) {
+        localStorage.setItem('selectedProjectId', projectId);
+        localStorage.setItem('selectedProjectKey', project.key);
+      }
+    };
+    document.addEventListener('rdtools:project-changed', handler);
+    return () => document.removeEventListener('rdtools:project-changed', handler);
+  }, [projects]);
+
+  useEffect(() => {
+    const handler = () => setQuickCreateOpen(true);
+    document.addEventListener('rdtools:quick-create', handler);
+    return () => document.removeEventListener('rdtools:quick-create', handler);
+  }, []);
+
+  useEffect(() => () => {
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+  }, []);
+
   const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
   const { status: aiStatus } = useAIStatus();
   const showAiBanner = isAdmin && aiStatus !== null && !aiStatus.configured;
   const { features } = useFeatures();
   const navGroups = filterNavigation(navigationGroups, features);
+  const selectedProject = projects.find((project) => String(project.id) === selectedProjectId) || null;
+
+  const changeProject = (projectId) => {
+    const project = projects.find((candidate) => String(candidate.id) === projectId);
+    if (!project) return;
+    setSelectedProjectId(String(project.id));
+    localStorage.setItem('selectedProjectId', String(project.id));
+    localStorage.setItem('selectedProjectKey', project.key);
+    document.dispatchEvent(new CustomEvent('rdtools:project-changed', { detail: { projectId: String(project.id) } }));
+    if (location.pathname.endsWith('/board')) navigate(`/projects/${project.key}/board`);
+    else if (location.pathname.endsWith('/backlog')) navigate(`/projects/${project.key}/backlog`);
+    else if (location.pathname === '/sprint-reports') navigate(`/sprint-reports?project_id=${encodeURIComponent(project.id)}`);
+    else navigate(`/projects/${project.id}`);
+  };
+
+  const handleCreated = (item, keepOpen, warning) => {
+    setCreatedNotice({
+      text: warning || `已创建 ${item.key || item.title}`,
+      item,
+      kind: warning ? 'warning' : 'success',
+    });
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setCreatedNotice(null), 8000);
+    setQuickCreateOpen(keepOpen);
+  };
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -307,13 +471,28 @@ export default function MainLayout() {
           </button>
         </div>
 
-        <SidebarNav navGroups={navGroups} isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
+        <SidebarNav navGroups={navGroups} isAdmin={isAdmin} project={selectedProject} location={location} onNavigate={() => setSidebarOpen(false)} />
 
         <SidebarFooter userInitial={userInitial} displayName={displayName} displayRole={displayRole} darkMode={darkMode} setDarkMode={setDarkMode} logout={logout} />
       </aside>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        <HeaderBar currentTitle={currentTitle} setSidebarOpen={setSidebarOpen} darkMode={darkMode} setDarkMode={setDarkMode} userInitial={userInitial} setShowHelp={setShowHelp} />
+        <HeaderBar
+          currentTitle={currentTitle}
+          setSidebarOpen={setSidebarOpen}
+          darkMode={darkMode}
+          setDarkMode={setDarkMode}
+          userInitial={userInitial}
+          setShowHelp={setShowHelp}
+          projects={projects}
+          selectedProjectId={selectedProjectId}
+          projectLoading={projectLoading}
+          projectError={projectError}
+          onProjectChange={changeProject}
+          onQuickCreate={() => setQuickCreateOpen(true)}
+        />
+
+        {projectError && <p role="alert" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">{projectError}</p>}
 
         {showAiBanner && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-sm text-amber-800" role="alert">
@@ -327,8 +506,26 @@ export default function MainLayout() {
       </div>
 
       {/* Global overlays */}
-      <CommandPalette />
+      <CommandPalette projectId={selectedProjectId} userId={String(user?.id || 'session')} onQuickCreate={() => setQuickCreateOpen(true)} />
       <ShortcutsHelp isOpen={showHelp} onClose={() => setShowHelp(false)} />
+      <QuickCreateDialog
+        isOpen={quickCreateOpen}
+        initialProjectId={selectedProjectId}
+        onClose={() => setQuickCreateOpen(false)}
+        onCreated={handleCreated}
+      />
+      {createdNotice && (
+        <div role="status" className={`fixed bottom-5 right-5 z-[70] flex max-w-lg items-center gap-3 rounded-lg px-4 py-3 text-sm shadow-lg ${createdNotice.kind === 'warning' ? 'bg-amber-100 text-amber-900' : 'bg-slate-900 text-white'}`}>
+          <span>{createdNotice.text}</span>
+          {createdNotice.item?.key && (
+            <button type="button" className="shrink-0 font-semibold underline" onClick={() => {
+              navigate(`/browse/${createdNotice.item.key}`);
+              setCreatedNotice(null);
+            }}>打开事项</button>
+          )}
+          <button type="button" aria-label="关闭通知" onClick={() => setCreatedNotice(null)} className="shrink-0 opacity-75 hover:opacity-100">×</button>
+        </div>
+      )}
     </div>
   );
 }

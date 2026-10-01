@@ -23,6 +23,7 @@ export type SprintItem = {
   title: string;
   status: string;
   assignee: string;
+  assignee_id?: string | null;
   type: string;
   reviewer?: string;
   reviewer_id?: string | null;
@@ -51,6 +52,7 @@ export type SuggestedAssignment = {
   item_type?: string;
   reason?: string;
   warnings?: string[];
+  story_points?: number | null;
 };
 
 export type ScheduleSuggestion = {
@@ -62,6 +64,12 @@ export type ScheduleSuggestion = {
     assignments?: SuggestedAssignment[];
     candidate_versions?: Record<string, number>;
     risks?: string[];
+    warnings?: string[];
+    planning_validation?: {
+      capacity_story_points?: number | null;
+      planned_story_points?: number;
+      unknown_story_points_count?: number;
+    };
   };
 };
 
@@ -72,6 +80,8 @@ export type ExecutorCapacityRecord = {
   user_id: string;
   capacity_kind: 'human' | 'agent';
   available_hours_per_day?: number | null;
+  capacity_share?: number | null;
+  unavailable_dates?: string[];
   max_review_slots?: number | null;
   max_concurrency?: number | null;
   token_budget?: number | null;
@@ -90,41 +100,6 @@ export type ProjectMemberItem = {
   };
 };
 
-const mockSprints: Sprint[] = [
-  {
-    id: 1, name: 'Sprint 1 - 基础功能', status: '已完成',
-    start_date: '2024-01-01', end_date: '2024-01-14',
-    goal: '完成用户注册登录和基础权限管理功能',
-    items: [
-      { id: 101, title: '用户注册功能开发', status: '已完成', assignee: '李四', type: '需求' },
-      { id: 102, title: '用户登录功能开发', status: '已完成', assignee: '王五', type: '需求' },
-      { id: 103, title: '注册登录接口测试', status: '已完成', assignee: '赵六', type: '测试' },
-    ],
-  },
-  {
-    id: 2, name: 'Sprint 2 - 核心业务', status: '进行中',
-    start_date: '2024-01-15', end_date: '2024-01-28',
-    goal: '实现智能路由分配和数据看板功能',
-    items: [
-      { id: 201, title: '智能路由算法设计', status: '已完成', assignee: '李四', type: '需求' },
-      { id: 202, title: '数据看板前端开发', status: '进行中', assignee: '王五', type: '需求' },
-      { id: 203, title: '路由分配接口联调', status: '进行中', assignee: '张三', type: '需求' },
-      { id: 204, title: '性能基准测试', status: '评审中', assignee: '赵六', type: '测试' },
-      { id: 205, title: '数据看板UI设计', status: '待办', assignee: '钱七', type: '需求' },
-      { id: 206, title: '历史会话查询', status: '待办', assignee: '李四', type: '需求' },
-    ],
-  },
-  {
-    id: 3, name: 'Sprint 3 - 优化完善', status: '规划中',
-    start_date: '2024-01-29', end_date: '2024-02-11',
-    goal: '性能优化和用户体验改善',
-    items: [
-      { id: 301, title: 'API响应时间优化', status: '待办', assignee: '李四', type: '需求' },
-      { id: 302, title: '前端加载速度优化', status: '待办', assignee: '王五', type: '需求' },
-    ],
-  },
-];
-
 const sprintStatusColors: Record<string, string> = {
   '规划中': 'bg-yellow-100 text-yellow-700 border-yellow-200',
   '进行中': 'bg-blue-100 text-blue-700 border-blue-200',
@@ -140,11 +115,6 @@ const WORK_ITEM_BUCKETS: Record<string, string> = {
   needs_validation: 'in_review',
   done: 'done',
   closed: 'done',
-  // 兼容 mock 数据中的中文状态标签
-  '待办': 'todo',
-  '进行中': 'in_progress',
-  '评审中': 'in_review',
-  '已完成': 'done',
 };
 
 function itemBucket(status: string | null | undefined): string {
@@ -197,8 +167,61 @@ function computeProgress(sprint: Sprint) {
 
 type NewSprint = { name: string; start_date: string; end_date: string; goal: string };
 
+const SPRINT_STATUS_LABELS: Record<string, string> = {
+  planning: '规划中', active: '进行中', completed: '已完成', cancelled: '已取消',
+};
+
+function requestError(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  if (typeof response?.data?.detail === 'string') return response.data.detail;
+  if (response?.status === 403) return '没有权限查看或修改此项目的迭代';
+  if (response?.status) return `请求失败（HTTP ${response.status}）`;
+  return error instanceof Error ? error.message : '网络请求失败';
+}
+
+async function fetchProjectSprints(projectId: string): Promise<Sprint[]> {
+  const response = await sprintsApi.list(projectId);
+  const sprintRows = (response.data || []) as Array<Omit<Sprint, 'items'> & { status: string }>;
+  return Promise.all(sprintRows.map(async (row) => {
+    const itemResponse = await sprintsApi.listItems(String(row.id));
+    const itemRows = (itemResponse.data || []) as Array<{
+      id: string;
+      work_item_id: string;
+      title: string;
+      status: string;
+      item_type?: string | null;
+      assignee_id?: string | null;
+      reviewer_id?: string | null;
+      work_item_owner_id?: string | null;
+      work_item_status?: string | null;
+    }>;
+    return {
+      ...row,
+      status: SPRINT_STATUS_LABELS[row.status] || row.status,
+      items: itemRows.map((item) => ({
+        id: item.id,
+        work_item_id: item.work_item_id,
+        title: item.title,
+        status: item.work_item_status || item.status,
+        assignee: item.assignee_id || '',
+        assignee_id: item.assignee_id,
+        work_item_owner_id: item.work_item_owner_id,
+        reviewer_id: item.reviewer_id,
+        type: item.item_type || 'task',
+      })),
+    };
+  }));
+}
+
 export default function Sprints() {
-  const [sprints, setSprints] = useState<Sprint[]>(mockSprints);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [sprintsLoading, setSprintsLoading] = useState(true);
+  const [sprintsError, setSprintsError] = useState('');
+  const [teamDataError, setTeamDataError] = useState('');
+  const [reviewerError, setReviewerError] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [reloadSprintsKey, setReloadSprintsKey] = useState(0);
   const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
   const [viewMode, setViewMode] = useState('list');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -217,52 +240,108 @@ export default function Sprints() {
   const [capacities, setCapacities] = useState<ExecutorCapacityRecord[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectMemberItem[]>([]);
   const [updatingReviewerItemId, setUpdatingReviewerItemId] = useState<string | number | null>(null);
+  const [updatingAssigneeItemId, setUpdatingAssigneeItemId] = useState<string | number | null>(null);
+  const [assigneeError, setAssigneeError] = useState('');
 
   const currentProjectId = (localStorage.getItem('selectedProjectId') || undefined) as string | undefined;
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await sprintsApi.list(currentProjectId);
-        if (res.data?.length) setSprints(res.data);
-      } catch {
-        /* keep mock sprints */
+    let active = true;
+    setSprintsLoading(true);
+    setSprintsError('');
+    if (!currentProjectId) {
+      setSprints([]);
+      setSelectedSprint(null);
+      setSprintsError('请先选择一个项目以查看迭代');
+      setSprintsLoading(false);
+      return () => { active = false; };
+    }
+    fetchProjectSprints(currentProjectId).then((records) => {
+      if (active) {
+        setSprints(records);
+        setSelectedSprint((current) => current ? records.find((sprint) => String(sprint.id) === String(current.id)) || null : null);
       }
-    };
-    load();
-  }, [currentProjectId]);
+    }).catch((error: unknown) => {
+      if (active) {
+        setSprints([]);
+        setSelectedSprint(null);
+        setSprintsError(requestError(error));
+      }
+    }).finally(() => { if (active) setSprintsLoading(false); });
+    return () => { active = false; };
+  }, [currentProjectId, reloadSprintsKey]);
 
-  // Load capacities and project members for T05
+  // Load capacities and project members for T05.
   useEffect(() => {
-    if (!currentProjectId) return;
+    let active = true;
+    setCapacities([]);
+    setProjectMembers([]);
+    setTeamDataError('');
+    if (!currentProjectId) return () => { active = false; };
     const loadTeamData = async () => {
-      try {
-        const capRes = await sprintsApi.listCapacities(currentProjectId);
-        if (capRes.data) setCapacities(capRes.data);
-      } catch {
-        /* ignore */
-      }
-      try {
-        const memRes = await teamsApi.listMembers(currentProjectId);
-        if (memRes.data) setProjectMembers(memRes.data);
-      } catch {
-        /* ignore */
-      }
+      const results = await Promise.allSettled([
+        sprintsApi.listCapacities(currentProjectId),
+        teamsApi.listUsers(currentProjectId),
+      ]);
+      if (!active) return;
+      const [capacityResult, membersResult] = results;
+      if (capacityResult.status === 'fulfilled') setCapacities(capacityResult.value.data || []);
+      else setTeamDataError(`人员容量加载失败：${requestError(capacityResult.reason)}`);
+      if (membersResult.status === 'fulfilled') {
+        const users = membersResult.value.data as Array<{
+          id: string;
+          username: string;
+          full_name?: string | null;
+          user_kind?: string;
+          role?: string;
+        }>;
+        setProjectMembers(users.map((user) => ({
+          id: user.id,
+          user_id: user.id,
+          role: user.role || 'member',
+          user: {
+            id: user.id,
+            username: user.full_name || user.username,
+            user_kind: user.user_kind || 'human',
+          },
+        })));
+      } else setTeamDataError((current) => `${current ? `${current}；` : ''}项目成员加载失败：${requestError(membersResult.reason)}`);
     };
-    loadTeamData();
+    void loadTeamData();
+    return () => { active = false; };
   }, [currentProjectId]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    try {
-      const res = await sprintsApi.create(newSprint);
-      setSprints([...sprints, res.data]);
-    } catch {
-      setSprints([...sprints, { ...newSprint, id: Date.now(), status: '规划中', items: [] }]);
+    setCreateError('');
+    if (!currentProjectId) {
+      setCreateError('请先选择项目，再创建迭代');
+      return;
     }
-    setShowCreateModal(false);
-    setNewSprint({ name: '', start_date: '', end_date: '', goal: '' });
+    setCreating(true);
+    try {
+      const res = await sprintsApi.create({
+        ...newSprint,
+        project_id: currentProjectId,
+        start_date: newSprint.start_date || null,
+        end_date: newSprint.end_date || null,
+      });
+      const created = res.data as Sprint;
+      setSprints((current) => [...current, { ...created, status: SPRINT_STATUS_LABELS[created.status] || created.status, items: [] }]);
+      setShowCreateModal(false);
+      setNewSprint({ name: '', start_date: '', end_date: '', goal: '' });
+    } catch (error: unknown) {
+      setCreateError(requestError(error));
+    } finally {
+      setCreating(false);
+    }
   };
+
+  /*
+   * Schedule and adoption use the same persisted sprint list, so refreshing
+   * after a successful write always rereads the API and its real item links.
+   */
+  const refreshSprints = () => setReloadSprintsKey((value) => value + 1);
 
   const activeSprint = selectedSprint || sprints.find((s) => s.status === '进行中') || sprints[0];
 
@@ -271,6 +350,11 @@ export default function Sprints() {
     setSuggestionError('');
     setConflictWarning(false);
     setAdoptSuccess(false);
+
+    if (!activeSprint) {
+      setSuggestionError(currentProjectId ? '当前项目还没有迭代，请先创建迭代' : '请先选择一个项目');
+      return;
+    }
 
     if (!suggestion && activeSprint && currentProjectId) {
       setSuggestionLoading(true);
@@ -288,8 +372,7 @@ export default function Sprints() {
           suggestion: payload,
         });
       } catch (err) {
-        const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
-        setSuggestionError(typeof detail === 'string' ? detail : '生成排期建议失败');
+        setSuggestionError(requestError(err));
       } finally {
         setSuggestionLoading(false);
       }
@@ -309,13 +392,7 @@ export default function Sprints() {
         assignments,
       });
       setAdoptSuccess(true);
-      // Reload sprints to reflect new scheduled items
-      try {
-        const res = await sprintsApi.list(currentProjectId);
-        if (res.data?.length) setSprints(res.data);
-      } catch {
-        /* keep mock */
-      }
+      refreshSprints();
     } catch (err: unknown) {
       const resp = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response;
       if (resp?.status === 409) {
@@ -347,8 +424,7 @@ export default function Sprints() {
         suggestion: res.data?.suggestion || {},
       });
     } catch (err) {
-      const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
-      setSuggestionError(typeof detail === 'string' ? detail : '刷新排期建议失败');
+      setSuggestionError(requestError(err));
     } finally {
       setSuggestionLoading(false);
     }
@@ -357,6 +433,7 @@ export default function Sprints() {
   const handleUpdateReviewer = async (item: SprintItem, reviewerId: string) => {
     if (!activeSprint) return;
     setUpdatingReviewerItemId(item.id);
+    setReviewerError('');
     try {
       await sprintsApi.updateItem(String(activeSprint.id), String(item.id), {
         reviewer_id: reviewerId || null,
@@ -376,10 +453,37 @@ export default function Sprints() {
             : s
         )
       );
-    } catch {
-      /* ignore */
+    } catch (error: unknown) {
+      setReviewerError(`更新评审人失败：${requestError(error)}`);
     } finally {
       setUpdatingReviewerItemId(null);
+    }
+  };
+
+  const handleUpdateAssignee = async (item: SprintItem, assigneeId: string) => {
+    if (!activeSprint) return;
+    setUpdatingAssigneeItemId(item.id);
+    setAssigneeError('');
+    try {
+      await sprintsApi.updateItem(String(activeSprint.id), String(item.id), {
+        assignee_id: assigneeId || null,
+      });
+      const assignee = projectMembers.find((member) => member.user_id === assigneeId);
+      const assigneeName = assignee?.user?.username || '';
+      setSprints((current) => current.map((sprint) =>
+        sprint.id === activeSprint.id
+          ? {
+              ...sprint,
+              items: (sprint.items || []).map((row) => row.id === item.id
+                ? { ...row, assignee_id: assigneeId || null, assignee: assigneeName }
+                : row),
+            }
+          : sprint,
+      ));
+    } catch (error: unknown) {
+      setAssigneeError(`更新执行者失败：${requestError(error)}`);
+    } finally {
+      setUpdatingAssigneeItemId(null);
     }
   };
 
@@ -433,8 +537,23 @@ export default function Sprints() {
 
       {/* T05: Capacity overview bar */}
       <CapacityOverviewBar capacities={capacities} />
+      {teamDataError && <p role="alert" className="mb-4 text-sm text-red-600">{teamDataError}</p>}
+      {assigneeError && <p role="alert" className="mb-4 text-sm text-red-600">{assigneeError}</p>}
+      {reviewerError && <p role="alert" className="mb-4 text-sm text-red-600">{reviewerError}</p>}
 
-      {viewMode === 'list' ? (
+      {sprintsLoading ? (
+        <p role="status" className="rounded-xl border border-gray-100 bg-white p-8 text-center text-sm text-gray-500">正在加载迭代…</p>
+      ) : sprintsError ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+          <p>{sprintsError}</p>
+          {currentProjectId && <button type="button" onClick={refreshSprints} className="mt-2 font-medium underline">重试</button>}
+        </div>
+      ) : sprints.length === 0 ? (
+        <div className="rounded-xl border border-gray-100 bg-white p-8 text-center text-sm text-gray-500">
+          <p>该项目暂无迭代</p>
+          {currentProjectId && <button type="button" onClick={() => setShowCreateModal(true)} className="mt-3 font-medium text-indigo-600 hover:underline">创建第一个迭代</button>}
+        </div>
+      ) : viewMode === 'list' ? (
         <div className="space-y-4">
           {sprints.map((sprint) => (
             <SprintListItem
@@ -443,19 +562,24 @@ export default function Sprints() {
               isSelected={selectedSprint?.id === sprint.id}
               onSelect={() => setSelectedSprint(sprint)}
               humanReviewers={humanReviewerCandidates}
+              executors={projectMembers}
+              onUpdateAssignee={handleUpdateAssignee}
+              updatingAssigneeItemId={updatingAssigneeItemId}
               onUpdateReviewer={handleUpdateReviewer}
               updatingReviewerItemId={updatingReviewerItemId}
             />
           ))}
         </div>
       ) : (
-        <BoardView sprints={sprints} activeSprint={activeSprint} setSelectedSprint={setSelectedSprint} />
+        <BoardView sprints={sprints} activeSprint={activeSprint} setSelectedSprint={setSelectedSprint} executors={projectMembers} />
       )}
 
       {showCreateModal && (
         <CreateSprintModal
           newSprint={newSprint}
           setNewSprint={setNewSprint}
+          error={createError}
+          creating={creating}
           onClose={() => setShowCreateModal(false)}
           onSubmit={handleCreate}
         />
@@ -486,7 +610,14 @@ function CapacityOverviewBar({ capacities }: { capacities: ExecutorCapacityRecor
   const humanCaps = capacities.filter((c) => c.capacity_kind === 'human');
   const agentCaps = capacities.filter((c) => c.capacity_kind === 'agent');
 
-  const totalHumanHours = humanCaps.reduce((sum, c) => sum + (c.available_hours_per_day || 0), 0);
+  const knownHumanHours = humanCaps.reduce((sum, c) => (
+    c.available_hours_per_day != null && c.capacity_share != null
+      ? sum + c.available_hours_per_day * c.capacity_share
+      : sum
+  ), 0);
+  const unknownHumanCapacityCount = humanCaps.filter(
+    (c) => c.available_hours_per_day == null || c.capacity_share == null,
+  ).length;
   const totalReviewSlots = humanCaps.reduce((sum, c) => sum + (c.max_review_slots || 0), 0);
   const totalAgentConcurrency = agentCaps.reduce((sum, c) => sum + (c.max_concurrency || 0), 0);
   const totalTokenBudget = agentCaps.reduce((sum, c) => sum + (c.token_budget || 0), 0);
@@ -495,11 +626,20 @@ function CapacityOverviewBar({ capacities }: { capacities: ExecutorCapacityRecor
     <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="capacity-overview-bar">
       <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
         <div className="flex items-center justify-between text-xs text-blue-700">
-          <span className="flex items-center gap-1 font-medium"><User className="h-3.5 w-3.5" /> 人类总工时</span>
+          <span className="flex items-center gap-1 font-medium"><User className="h-3.5 w-3.5" /> 项目人类可用工时</span>
           <Gauge className="h-3.5 w-3.5" />
         </div>
-        <div className="mt-2 text-lg font-bold text-blue-900">{totalHumanHours}h <span className="text-xs font-normal text-blue-600">/天</span></div>
-        <p className="mt-1 text-[11px] text-blue-600">团队共 {humanCaps.length} 名人类成员</p>
+        <div className="mt-2 text-lg font-bold text-blue-900">
+          {humanCaps.length === 0 ? '未知' : `${Number(knownHumanHours.toFixed(2))}h`}
+          {humanCaps.length > 0 && <span className="text-xs font-normal text-blue-600">/天已知</span>}
+        </div>
+        <p className="mt-1 text-[11px] text-blue-600">
+          {humanCaps.length === 0
+            ? '尚未配置人类容量'
+            : unknownHumanCapacityCount > 0
+              ? `${unknownHumanCapacityCount} 人份额或工时未知`
+              : `已配置 ${humanCaps.length} 名人类成员`}
+        </p>
       </div>
 
       <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
@@ -558,6 +698,7 @@ function ScheduleSuggestionDrawer({
   const assignments = suggestion?.suggestion.assignments || suggestion?.suggestion.items || [];
   const versions = suggestion?.suggestion.candidate_versions || {};
   const risks = suggestion?.suggestion.risks || [];
+  const warnings = suggestion?.suggestion.warnings || [];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" data-testid="schedule-suggestion-drawer">
@@ -630,6 +771,13 @@ function ScheduleSuggestionDrawer({
                 </div>
               )}
 
+              {warnings.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4" data-testid="schedule-planning-warnings">
+                <h4 className="text-xs font-semibold text-amber-900">容量与依赖核对</h4>
+                <ul className="mt-2 space-y-1 text-xs text-amber-800">
+                  {warnings.map((warning, idx) => <li key={idx}>• {warning}</li>)}
+                </ul>
+              </div>}
+
               <div>
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-gray-800">
@@ -672,7 +820,8 @@ function ScheduleSuggestionDrawer({
                                   </span>
                                 )}
                               </div>
-                              <h4 className="mt-1 text-sm font-medium text-gray-900">{item.title}</h4>
+                          <h4 className="mt-1 text-sm font-medium text-gray-900">{item.title}</h4>
+                              {item.story_points !== null && item.story_points !== undefined && <p className="mt-1 text-xs text-gray-500">{item.story_points} 故事点</p>}
                             </div>
 
                             <div className="flex shrink-0 items-center gap-1.5">
@@ -730,6 +879,9 @@ function SprintListItem({
   isSelected,
   onSelect,
   humanReviewers,
+  executors,
+  onUpdateAssignee,
+  updatingAssigneeItemId,
   onUpdateReviewer,
   updatingReviewerItemId,
 }: {
@@ -737,6 +889,9 @@ function SprintListItem({
   isSelected: boolean;
   onSelect: () => void;
   humanReviewers: ProjectMemberItem[];
+  executors: ProjectMemberItem[];
+  onUpdateAssignee: (item: SprintItem, assigneeId: string) => void;
+  updatingAssigneeItemId: string | number | null;
   onUpdateReviewer: (item: SprintItem, reviewerId: string) => void;
   updatingReviewerItemId: string | number | null;
 }) {
@@ -785,6 +940,9 @@ function SprintListItem({
                 key={item.id}
                 item={item}
                 humanReviewers={humanReviewers}
+                executors={executors}
+                onUpdateAssignee={onUpdateAssignee}
+                isAssigneeUpdating={updatingAssigneeItemId === item.id}
                 onUpdateReviewer={onUpdateReviewer}
                 isUpdating={updatingReviewerItemId === item.id}
               />
@@ -799,11 +957,17 @@ function SprintListItem({
 function SprintItemRow({
   item,
   humanReviewers,
+  executors,
+  onUpdateAssignee,
+  isAssigneeUpdating,
   onUpdateReviewer,
   isUpdating,
 }: {
   item: SprintItem;
   humanReviewers: ProjectMemberItem[];
+  executors: ProjectMemberItem[];
+  onUpdateAssignee: (item: SprintItem, assigneeId: string) => void;
+  isAssigneeUpdating: boolean;
   onUpdateReviewer: (item: SprintItem, reviewerId: string) => void;
   isUpdating: boolean;
 }) {
@@ -816,9 +980,30 @@ function SprintItemRow({
 
       <div className="flex items-center gap-4">
         {/* Executor */}
-        <div className="flex items-center gap-1.5 text-xs text-gray-600">
+        <div className="flex items-center gap-1.5 text-xs text-gray-600" onClick={(e) => e.stopPropagation()}>
           <span className="text-gray-400">执行者:</span>
-          <span className="font-medium text-gray-700">{item.assignee || '未分配'}</span>
+          {executors.length > 0 ? (
+            <select
+              value={item.assignee_id || ''}
+              onChange={(e) => onUpdateAssignee(item, e.target.value)}
+              disabled={isAssigneeUpdating}
+              className="rounded border border-gray-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
+              aria-label={`执行者-${item.id}`}
+            >
+              <option value="">
+                {item.work_item_owner_id
+                  ? `跟随事项负责人（${executors.find((member) => member.user_id === item.work_item_owner_id)?.user?.username || '已配置'}）`
+                  : '未配置事项负责人'}
+              </option>
+              {executors.map((member) => (
+                <option key={member.user_id} value={member.user_id}>
+                  {member.user?.username || member.user_id}{member.user?.user_kind === 'agent' ? '（Agent）' : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="font-medium text-gray-700">{item.assignee || '跟随事项负责人'}</span>
+          )}
         </div>
 
         {/* Independent Reviewer Selection (T05) */}
@@ -850,10 +1035,11 @@ function SprintItemRow({
   );
 }
 
-function BoardView({ sprints, activeSprint, setSelectedSprint }: {
+function BoardView({ sprints, activeSprint, setSelectedSprint, executors }: {
   sprints: Sprint[];
   activeSprint?: Sprint;
   setSelectedSprint: Dispatch<SetStateAction<Sprint | null>>;
+  executors: ProjectMemberItem[];
 }) {
   return (
     <div>
@@ -870,7 +1056,16 @@ function BoardView({ sprints, activeSprint, setSelectedSprint }: {
 
       <div className="grid grid-cols-4 gap-4">
         {boardColumns.map((col) => {
-          const items = activeSprint?.items?.filter((i) => itemBucket(i.status) === col.key) || [];
+          const items = activeSprint?.items
+            ?.filter((item) => itemBucket(item.status) === col.key)
+            .map((item) => {
+              const effectiveExecutorId = item.assignee_id || item.work_item_owner_id;
+              const executor = executors.find((candidate) => candidate.user_id === effectiveExecutorId);
+              return {
+                ...item,
+                assignee: executor?.user?.username || (effectiveExecutorId ? '已指定成员' : '未分配'),
+              };
+            }) || [];
           return <BoardColumn key={col.key} col={col} items={items} />;
         })}
       </div>
@@ -911,9 +1106,11 @@ function BoardItemCard({ item }: { item: SprintItem }) {
   );
 }
 
-function CreateSprintModal({ newSprint, setNewSprint, onClose, onSubmit }: {
+function CreateSprintModal({ newSprint, setNewSprint, error, creating, onClose, onSubmit }: {
   newSprint: NewSprint;
   setNewSprint: Dispatch<SetStateAction<NewSprint>>;
+  error: string;
+  creating: boolean;
   onClose: () => void;
   onSubmit: (e: FormEvent) => void;
 }) {
@@ -926,10 +1123,12 @@ function CreateSprintModal({ newSprint, setNewSprint, onClose, onSubmit }: {
             <X className="w-5 h-5" />
           </button>
         </div>
+        {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">创建失败：{error}</p>}
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">迭代名称 *</label>
+            <label htmlFor="sprint-name" className="block text-sm font-medium text-gray-700 mb-1">迭代名称 *</label>
             <input
+              id="sprint-name"
               type="text"
               required
               value={newSprint.name}
@@ -978,9 +1177,10 @@ function CreateSprintModal({ newSprint, setNewSprint, onClose, onSubmit }: {
             </button>
             <button
               type="submit"
+              disabled={creating}
               className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700"
             >
-              创建
+              {creating ? '正在创建…' : '创建'}
             </button>
           </div>
         </form>

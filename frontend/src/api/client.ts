@@ -31,9 +31,17 @@ type Data = unknown;
 export const projectsApi = {
   list: () => api.get('/projects'),
   get: (id: Id) => api.get(`/projects/${id}`),
+  workload: (id: Id, params: Params = {}) => api.get(`/projects/${id}/workload`, { params }),
+  timeline: (id: Id) => api.get(`/projects/${id}/timeline`),
+  aiSettings: (id: Id) => api.get(`/projects/${id}/ai-settings`),
+  aiFeatures: (id: Id) => api.get(`/projects/${id}/ai-features`),
+  updateAISettings: (id: Id, data: Data) => api.put(`/projects/${id}/ai-settings`, data),
   create: (data: Data) => api.post('/projects', data),
   update: (id: Id, data: Data) => api.put(`/projects/${id}`, data),
   delete: (id: Id) => api.delete(`/projects/${id}`),
+  createMilestone: (id: Id, data: Data) => api.post(`/projects/${id}/milestones`, data),
+  updateMilestone: (id: Id, milestoneId: Id, data: Data) => api.put(`/projects/${id}/milestones/${milestoneId}`, data),
+  deleteMilestone: (id: Id, milestoneId: Id) => api.delete(`/projects/${id}/milestones/${milestoneId}`),
 };
 
 export const analyticsApi = {
@@ -58,6 +66,9 @@ export const permissionsApi = {
 
 export const workflowsApi = {
   list: (params: Params = {}) => api.get('/workflows', { params }),
+  listStatuses: (projectId: Id) => api.get('/workflows/statuses', { params: { project_id: projectId } }),
+  createStatus: (data: Data) => api.post('/workflows/statuses', data),
+  updateStatus: (id: Id, data: Data) => api.put(`/workflows/statuses/${id}`, data),
   graph: (params: Params = {}) => api.get('/workflows/graph', { params }),
   create: (data: Data) => api.post('/workflows', data),
   createFromTemplate: (data: Data) => api.post('/workflows/from-template', data),
@@ -71,6 +82,8 @@ export const automationsApi = {
   update: (id: Id, data: Data) => api.put(`/automations/${id}`, data),
   delete: (id: Id) => api.delete(`/automations/${id}`),
   listRuns: (id: Id) => api.get(`/automations/${id}/runs`),
+  cancelRun: (id: Id, runId: Id) => api.post(`/automations/${id}/runs/${runId}/cancel`),
+  retryRun: (id: Id, runId: Id) => api.post(`/automations/${id}/runs/${runId}/retry`),
   simulate: (id: Id, data: Data) => api.post(`/automations/${id}/simulate`, data),
 };
 
@@ -193,6 +206,11 @@ export const aiApi = {
   brainstorm: (data: Data) => api.post('/ai/brainstorm', data),
   generateTestCases: (data: Data) => api.post('/ai/generate-test-cases', data),
   chat: (data: Data) => api.post('/ai/chat', data),
+  createProjectReportDraft: (data: Data) => api.post('/ai/project-reports/drafts', data),
+  listProjectReportDrafts: (projectId: Id) => api.get('/ai/project-reports/drafts', { params: { project_id: projectId } }),
+  updateProjectReportDraft: (draftId: Id, data: Data) => api.put(`/ai/project-reports/drafts/${draftId}`, data),
+  decideProjectReportDraft: (draftId: Id, data: Data) => api.post(`/ai/project-reports/drafts/${draftId}/decision`, data),
+  listProjectReports: (projectId: Id) => api.get('/ai/project-reports', { params: { project_id: projectId } }),
   assist: (data: Data) => api.post('/ai/assist', data),
   summarize: (data: Data) => api.post('/ai/summarize', data),
   // Cross-domain insight
@@ -288,6 +306,8 @@ export const portfoliosApi = {
 
 export const intakeDraftsApi = {
   create: (data: Data) => api.post('/work-items/intake/drafts', data),
+  generateBatch: (data: Data) => api.post('/work-items/intake/drafts/batch', data),
+  adoptBatch: (data: Data) => api.post('/work-items/intake/drafts/batch/adopt', data),
   list: (params: Params = {}) => api.get('/work-items/intake/drafts', { params }),
   get: (draftId: Id) => api.get(`/work-items/intake/drafts/${draftId}`),
   review: (draftId: Id, data: Data) => api.put(`/work-items/intake/drafts/${draftId}`, data),
@@ -304,6 +324,18 @@ export const workItemsApi = {
   intake: (data: Data) => api.post('/work-items/intake', data),
   create: (data: Data) => api.post('/work-items', data),
   get: (id: Id) => api.get(`/work-items/${id}`),
+  ai: {
+    createTriageDraft: (id: Id) => api.post(`/work-items/${id}/ai/triage-drafts`),
+    reviewTriageDraft: (draftId: Id, data: Data) => api.put(`/work-items/ai-drafts/${draftId}/triage`, data),
+    decideTriageDraft: (draftId: Id, data: Data) => api.post(`/work-items/ai-drafts/${draftId}/triage/decision`, data),
+    createRefinementDraft: (id: Id) => api.post(`/work-items/${id}/ai/refinement-drafts`),
+    reviewRefinementDraft: (draftId: Id, data: Data) => api.put(`/work-items/ai-drafts/${draftId}/refinement`, data),
+    decideRefinementDraft: (draftId: Id, data: Data) => api.post(`/work-items/ai-drafts/${draftId}/refinement/decision`, data),
+    createDecompositionDraft: (id: Id, data: Data) => api.post(`/work-items/${id}/ai/decomposition-drafts`, data),
+    reviewDecompositionDraft: (draftId: Id, data: Data) => api.put(`/work-items/ai-drafts/${draftId}/decomposition`, data),
+    reviewAcceptanceDraft: (draftId: Id, data: Data) => api.put(`/work-items/ai-drafts/${draftId}/acceptance`, data),
+    decideDecompositionDraft: (draftId: Id, data: Data) => api.post(`/work-items/ai-drafts/${draftId}/decomposition/decision`, data),
+  },
   getByKey: (key: string) => api.get(`/work-items/by-key/${encodeURIComponent(key)}`),
   transitions: (id: Id) => api.get(`/work-items/${id}/transitions`),
   children: (id: Id) => api.get(`/work-items/${id}/children`),
@@ -408,7 +440,9 @@ export const filtersApi = {
 
 export const timeLogsApi = {
   create: (data: Data) => api.post('/time-logs', data),
-  list: (workItemId: Id) => api.get('/time-logs', { params: { work_item_id: workItemId } }),
+  list: (workItemId?: Id, params: Params = {}) => api.get('/time-logs', {
+    params: { ...params, ...(workItemId ? { work_item_id: workItemId } : {}) },
+  }),
   update: (id: Id, data: Data) => api.put(`/time-logs/${id}`, data),
   delete: (id: Id) => api.delete(`/time-logs/${id}`),
   summary: (workItemId: Id) => api.get('/time-logs/summary', { params: { work_item_id: workItemId } }),
@@ -425,6 +459,14 @@ export const sprintReportsApi = {
   burnup: (sprintId: Id) => api.get(`/sprints/${sprintId}/burnup`),
   velocity: (projectId: Id, limit = 10) => api.get(`/sprints/projects/${projectId}/velocity`, { params: { limit } }),
   cumulativeFlow: (sprintId: Id) => api.get(`/sprints/${sprintId}/cumulative-flow`),
+};
+
+export const managementReportsApi = {
+  get: (projectId: Id, params: { date_from: string; date_to: string; as_of: string }) => api.get(`/reports/projects/${projectId}/management`, { params }),
+  exportCsv: (projectId: Id, params: { date_from: string; date_to: string; as_of: string }) => api.get(`/reports/projects/${projectId}/management.csv`, {
+    params,
+    responseType: 'blob',
+  }),
 };
 
 export const defectAnalysisApi = {
@@ -461,6 +503,10 @@ export const integrationsApi = {
   testConnection: (data: Data) => api.post('/integrations/test-connection', data),
   sync: (id: Id) => api.post(`/integrations/${id}/sync`),
   listEvents: (id: Id, limit = 50) => api.get(`/integrations/${id}/events`, { params: { limit } }),
+};
+
+export const gitIntegrationApi = {
+  workItemLinks: (workItemId: Id) => api.get(`/git-integration/work-items/${workItemId}/links`),
 };
 
 export const outboundWebhooksApi = {
@@ -525,7 +571,8 @@ export const componentsApi = {
 // New features: Global Search
 export const searchApi = {
   search: (params: Params) => api.get('/search', { params }),
-  quick: (q: string, limit = 10) => api.get('/search/quick', { params: { q, limit } }),
+  quick: (q: string, projectId: Id, limit = 10) =>
+    api.get('/search/quick', { params: { q, project_id: projectId, limit } }),
   nlQuery: (data: Data) => api.post('/search/nl-query', data),
   suggestFilters: (data: Data) => api.post('/search/suggest-filters', data),
   explainResults: (data: Data) => api.post('/search/explain-results', data),
@@ -646,6 +693,7 @@ export const ganttApi = {
   deleteDependency: (id: Id) => api.delete(`/gantt/dependencies/${id}`),
   reorderTasks: (items: unknown[]) => api.put('/gantt/tasks/reorder', { items }),
   getTimeline: (projectId: Id) => api.get(`/gantt/projects/${projectId}/timeline`),
+  getMigrationReport: (projectId: Id) => api.get(`/gantt/projects/${projectId}/migration-report`),
 };
 
 // Lean Kanban APIs

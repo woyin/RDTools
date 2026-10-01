@@ -209,7 +209,7 @@ async def test_retrospective_endpoint(app_client):
             "/api/v1/ai/retrospective",
             json={},
         )
-    assert resp.status_code == 200
+    assert resp.status_code == 410
 
 
 @pytest.mark.asyncio
@@ -221,7 +221,7 @@ async def test_daily_report_endpoint(app_client):
             "/api/v1/ai/daily-report",
             json={"date": "2026-05-20"},
         )
-    assert resp.status_code == 200
+    assert resp.status_code == 410
 
 
 @pytest.mark.asyncio
@@ -233,7 +233,7 @@ async def test_weekly_report_endpoint(app_client):
             "/api/v1/ai/weekly-report",
             json={"week_start": "2026-05-18"},
         )
-    assert resp.status_code == 200
+    assert resp.status_code == 410
 
 
 @pytest.mark.asyncio

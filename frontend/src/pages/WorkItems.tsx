@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Bot, BookOpen, Bug, CheckCircle2, ChevronDown, ClipboardList, FileText, GitBranch, Landmark, Lightbulb, ListTree, Repeat, Save, Send, Wrench, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { intakeDraftsApi, workItemsApi } from '../api/client';
@@ -117,10 +117,12 @@ export default function WorkItems() {
     initialType && ['epic', 'story', 'subtask', 'requirement', 'bug', 'task'].includes(initialType)
       ? `type = '${initialType}'`
       : '';
+  const projectFilter = searchParams.get('project_id');
+  const requestedKey = searchParams.get('selected');
   const brief = useWorkItemBrief();
   const reloadQuietly = async () => {
     try {
-      const res = await workItemsApi.list({ limit: 100 });
+      const res = await workItemsApi.list({ ...(projectFilter ? { project_id: projectFilter } : {}), limit: 100 });
       if (res.data) {
         setItems(res.data);
         setSelected((current) =>
@@ -130,10 +132,10 @@ export default function WorkItems() {
     } catch { /* keep current view */ }
   };
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoadError(false);
     try {
-      const res = await workItemsApi.list({ limit: 100 });
+      const res = await workItemsApi.list({ ...(projectFilter ? { project_id: projectFilter } : {}), limit: 100 });
       // JR-M09: collapse inline with the first load so the panel never shows
       // as expanded and then snaps shut once items arrive (E2E race).
       if ((res.data || []).length > 0 && !autoCollapsed.current) {
@@ -141,16 +143,9 @@ export default function WorkItems() {
         setIntakeOpen(false);
       }
       setItems(res.data || []);
-      // JR-U01: ?selected=KEY opens the matching item in the side panel.
-      const requestedKey = searchParams.get('selected');
-      const byKey = requestedKey
-        ? (res.data || []).find((i: WorkItem) => i.key === requestedKey || i.canonical_key === requestedKey)
-        : undefined;
-      if (byKey) {
-        setSelected(byKey);
-      } else {
-        setSelected((current) => current || res.data?.[0] || null);
-      }
+      setSelected((current) => (current && res.data?.some((item: WorkItem) => item.id === current.id))
+        ? current
+        : res.data?.[0] || null);
     } catch {
       setItems([]);
       setSelected(null);
@@ -158,30 +153,30 @@ export default function WorkItems() {
     } finally {
       setInitialLoadSettled(true);
     }
-  };
+  }, [projectFilter]);
 
-  const loadPendingDrafts = async () => {
+  const loadPendingDrafts = useCallback(async () => {
     try {
       const res = await intakeDraftsApi.list({ pending_only: true });
       setPendingDrafts(res.data || []);
     } catch {
       setPendingDrafts([]); // never fabricate drafts
     }
-  };
+  }, []);
 
   useEffect(() => {
     load();
     void loadPendingDrafts();
-  }, []);
+  }, [load, loadPendingDrafts]);
 
-  // ?focus=<id> deep link: select that item once the list arrives.
+  // Stable project-scoped and item-key links select the matching row once it loads.
   useEffect(() => {
     const focusId = searchParams.get('focus');
-    if (!focusId) return;
-    setSelected((current) =>
-      current && current.id === focusId ? current : items.find((i) => i.id === focusId) || current,
-    );
-  }, [items, searchParams]);
+    const focused = requestedKey
+      ? items.find((item) => item.key === requestedKey || item.canonical_key === requestedKey)
+      : focusId ? items.find((item) => item.id === focusId) : undefined;
+    if (focused) setSelected(focused);
+  }, [items, requestedKey, searchParams]);
 
 
 

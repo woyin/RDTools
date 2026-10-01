@@ -12,15 +12,15 @@ from app.core.permissions import ensure_project_permission
 from app.work_items.access import WorkItemPrincipal
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.sprint import (
-    SPRINT_BOARD_BUCKETS,
     Sprint,
     SprintItem,
     SprintStatus,
 )
-from app.models.team import ProjectMember
-from app.models.user import User, UserKind
+from app.workflows.statuses import status_category_for
+from app.models.user import User
 from app.models.work_item import WorkItem
 from app.sprints.lifecycle import SprintLifecycleError, complete_sprint, start_sprint
+from app.sprints.assignments import ensure_executor_eligible
 from app.sprints.schemas import (
     SprintCompleteRequest,
     SprintCompleteResponse,
@@ -245,28 +245,6 @@ async def _notify_sprint_members(
     )
 
 
-async def _validate_agent_assignee(
-    db: AsyncSession, project_id: uuid.UUID, assignee_id: uuid.UUID | None
-) -> None:
-    """Agent assignees must be agent-kind users and project members.
-
-    Human assignees keep the historical no-validation behaviour.
-    """
-    if assignee_id is None:
-        return
-    user = await db.get(User, assignee_id)
-    if user is None or user.user_kind != UserKind.agent.value:
-        return
-    member = await db.execute(
-        select(ProjectMember).where(
-            ProjectMember.project_id == project_id,
-            ProjectMember.user_id == assignee_id,
-        )
-    )
-    if member.scalar_one_or_none() is None:
-        raise HTTPException(status_code=400, detail="Agent 指派对象必须是项目成员")
-
-
 # --- Sprint Items ---
 
 
@@ -311,7 +289,9 @@ async def add_sprint_item(
         db, current_user, sprint.project_id,
         PermissionResource.sprints, PermissionAction.edit,
     )
-    await _validate_agent_assignee(db, sprint.project_id, data.assignee_id)
+    await ensure_executor_eligible(
+        db, project_id=sprint.project_id, assignee_id=data.assignee_id
+    )
     from app.sprints.assignments import ensure_reviewer_eligible
 
     await ensure_reviewer_eligible(
@@ -479,7 +459,9 @@ async def update_sprint_item(
 
     update_data = data.model_dump(exclude_unset=True)
     if "assignee_id" in update_data:
-        await _validate_agent_assignee(db, sprint.project_id, update_data["assignee_id"])
+        await ensure_executor_eligible(
+            db, project_id=sprint.project_id, assignee_id=update_data["assignee_id"]
+        )
     if "reviewer_id" in update_data:
         from app.sprints.assignments import ensure_reviewer_eligible
         from app.audit_logs.service import AuditService
@@ -556,7 +538,14 @@ async def get_board(
         bucket: [] for bucket in ("todo", "in_progress", "in_review", "done")
     }
     for item in items:
-        bucket = SPRINT_BOARD_BUCKETS.get(item.work_item.status, "todo")
+        category = await status_category_for(
+            db, sprint.project_id, item.work_item.status
+        )
+        bucket = (
+            "in_review"
+            if item.work_item.status == "needs_validation"
+            else category
+        )
         board.setdefault(bucket, []).append(project_sprint_item_response(item))
 
     return {"sprint_id": sprint_id, "board": board}

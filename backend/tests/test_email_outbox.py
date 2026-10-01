@@ -97,7 +97,18 @@ class _MiniSMTPServer:
 
 
 @pytest_asyncio.fixture
-async def smtp_server():
+async def smtp_server(monkeypatch):
+    import smtplib
+
+    smtp = smtplib.SMTP
+
+    def local_smtp(*args, **kwargs):
+        # EHLO identity is fixture data, not the workstation's DNS result.
+        # Keep the real SMTP client and local TCP server/protocol coverage.
+        kwargs.setdefault("local_hostname", "test.rdtools")
+        return smtp(*args, **kwargs)
+
+    monkeypatch.setattr(smtplib, "SMTP", local_smtp)
     server = _MiniSMTPServer()
     tcp = await asyncio.start_server(server._handle, "127.0.0.1", 0)
     server.port = tcp.sockets[0].getsockname()[1]
@@ -213,6 +224,22 @@ class _SharedSessionFactory:
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_local_smtp_does_not_resolve_machine_hostname(
+    db_session, client, seed_project, user_b, member_b, enable_email, monkeypatch
+):
+    import socket
+
+    def forbidden_lookup(*args, **kwargs):
+        raise AssertionError("local SMTP integration must not wait for environmental DNS")
+
+    monkeypatch.setattr(socket, "getfqdn", forbidden_lookup)
+    await _assign_item_to_b(client, seed_project, user_b)
+    stats = await process_email_outbox(lambda: _SharedSessionFactory(db_session))
+    assert stats["sent"] == 1
+    assert len(enable_email.messages) == 1
 
 
 @pytest.mark.asyncio

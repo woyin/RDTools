@@ -7,8 +7,7 @@
  */
 import { defineConfig } from '@playwright/test';
 
-// The vite dev proxy targets http://localhost:8000, so the isolated
-// backend must listen there for the browser's /api calls to reach it.
+// The isolated backend and Vite proxy share this configurable port.
 const BACKEND_PORT = process.env.E2E_BACKEND_PORT ?? '8000';
 const FRONTEND_PORT = 3100;
 

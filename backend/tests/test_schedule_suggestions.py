@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.ai.schedule_drafts import (
     collect_schedule_candidates,
     flag_unverifiable_assignments,
+    normalize_schedule_suggestion,
 )
 from app.work_items.access import WorkItemPrincipal
 from app.ai.providers.base import AIProvider
@@ -159,3 +160,38 @@ def test_unverifiable_assignments_flagged():
     assert flagged["needs_correction"] == [1]
     # Original payload not mutated.
     assert "needs_correction" not in suggestion
+
+
+def test_schedule_suggestion_reorders_blocked_items_and_warns_over_capacity():
+    blocker_id = str(uuid.uuid4())
+    dependent_id = str(uuid.uuid4())
+    suggestion = normalize_schedule_suggestion(
+        {
+            "assignments": [
+                {"item_id": dependent_id, "assignee": "not-a-member"},
+                {"item_id": str(uuid.uuid4())},
+                {"item_id": blocker_id},
+            ],
+            "risks": [],
+            "warnings": [],
+        },
+        {
+            "candidates": [
+                {"id": blocker_id, "title": "先决事项", "type": "task", "story_points": 3, "blocked_by": []},
+                {"id": dependent_id, "title": "后续事项", "type": "story", "story_points": 5, "blocked_by": [{"id": blocker_id, "status": "in_progress"}]},
+            ],
+            "executors": [],
+        },
+        7,
+    )
+
+    assert [item["item_id"] for item in suggestion["assignments"]] == [blocker_id, dependent_id]
+    assert suggestion["needs_correction"] == [1]
+    assert suggestion["planning_validation"] == {
+        "capacity_story_points": 7,
+        "planned_story_points": 8,
+        "unknown_story_points_count": 0,
+    }
+    assert any("调整了建议顺序" in warning for warning in suggestion["warnings"])
+    assert any("超过迭代容量" in warning for warning in suggestion["warnings"])
+    assert any("当前项目成员" in warning for warning in suggestion["warnings"])

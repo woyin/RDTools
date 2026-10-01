@@ -1,13 +1,15 @@
 # RDTools
 
-RDTools 是面向小型团队的研发流程管理平台，覆盖项目、工作项、需求、测试、发布、审批与 AI 辅助工作流。
+RDTools 面向研发团队，目标是替代日常的传统项目管理与敏捷管理，覆盖工时、人员分配、依赖、看板、迭代、缺陷、报表和自定义工作流，并内嵌需求完善、拆分及可控 AI 自动化。不需要迁移 JIRA 数据。
+
+当前功能与尚待交付的能力见 [用户指南](docs/user-guide.md)；范围、差距及实施顺序见 [最新计划](docs/plans/2026-09-28-jira-replacement/README.md)。计划不代表已实现或已通过团队验收，全部文档入口见 [docs/README.md](docs/README.md)。
 
 - 前端：React + Vite
 - 后端：FastAPI + SQLAlchemy（异步）
 - 数据库：本地开发默认 SQLite；生产环境 PostgreSQL
 - 数据库演进：Alembic
 
-架构、领域术语和关键设计决策分别见 [架构文档](docs/architecture.md)、[项目上下文](CONTEXT.md) 与 [ADR](docs/adr/)。
+架构、领域术语和关键设计决策分别见 [架构文档](docs/architecture.md)、[项目上下文](CONTEXT.md) 与 [ADR](docs/adr)。
 
 ## 快速开始（本地开发）
 
@@ -124,6 +126,7 @@ uv run alembic revision --autogenerate -m "describe_change"
 ```bash
 cp .env.example .env
 # 替换所有占位符；每个 secret 都应使用不同的随机值。
+# 当前服务只支持一个 Web worker；将 .env 中 WEB_CONCURRENCY 设为 1。
 openssl rand -hex 32
 
 docker compose up -d --build

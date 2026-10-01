@@ -15,7 +15,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { filtersApi, searchApi, teamsApi, workItemsApi } from '../../api/client';
+import { filtersApi, projectsApi, searchApi, teamsApi, workItemsApi } from '../../api/client';
+import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjectStream';
 
 interface RqlItem {
   id: string;
@@ -208,9 +209,26 @@ export default function ItemNavigator({
   const [bulkAssignee, setBulkAssignee] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [members, setMembers] = useState<MemberT[]>([]);
+  const [nlEnabled, setNlEnabled] = useState(false);
+  const [nlText, setNlText] = useState('');
+  const [nlBusy, setNlBusy] = useState(false);
+  const [nlError, setNlError] = useState('');
+  const [nlExplanation, setNlExplanation] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const projectId = localStorage.getItem('selectedProjectId') || '';
+
+  useEffect(() => {
+    let active = true;
+    setNlEnabled(false);
+    if (!projectId || typeof projectsApi?.aiFeatures !== 'function') return () => { active = false; };
+    projectsApi.aiFeatures(projectId).then((response) => {
+      if (!active) return;
+      const features = (response.data as { features?: { id: string; enabled: boolean }[] }).features || [];
+      setNlEnabled(features.some((feature) => feature.id === 'search.semantic' && feature.enabled));
+    }).catch(() => { if (active) setNlEnabled(false); });
+    return () => { active = false; };
+  }, [projectId]);
 
   const effectiveRql = useMemo(() => {
     if (sortOverride) {
@@ -274,6 +292,37 @@ export default function ItemNavigator({
     [pageSize, setSearchParams],
   );
 
+  const executeNaturalLanguage = async () => {
+    if (!projectId || !nlText.trim() || nlBusy) return;
+    setNlBusy(true);
+    setNlError('');
+    setNlExplanation('');
+    setError(null);
+    try {
+      const response = await searchApi.nlQuery({ query: nlText.trim(), project_id: projectId });
+      const data = (response.data as { data?: { rql?: string; explanation?: string; total?: number; items?: RqlItem[] } }).data;
+      if (!data?.rql || !Array.isArray(data.items)) throw new Error('AI 返回的查询无效');
+      setRqlText(data.rql);
+      setMode('advanced');
+      setSortOverride(null);
+      setSelectedIds(new Set());
+      setResults({ total: Number(data.total || 0), items: data.items.slice(0, pageSize) });
+      setPage(1);
+      setNlExplanation(data.explanation || '已转换为经过校验的项目内 RQL 查询。');
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        next.set('q', data.rql || '');
+        return next;
+      }, { replace: true });
+    } catch (reason) {
+      const detail = (reason as { response?: { data?: { detail?: { message?: string } | string } } })?.response?.data?.detail;
+      setNlError(typeof detail === 'string' ? detail : typeof detail === 'object' && detail?.message ? detail.message : reason instanceof Error ? reason.message : '自然语言搜索失败，请重试。');
+      setResults(null);
+    } finally {
+      setNlBusy(false);
+    }
+  };
+
   useEffect(() => {
     void loadFilters();
     if (projectId) {
@@ -295,6 +344,34 @@ export default function ItemNavigator({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // JR-U10: live result list — remote edits/deletes refresh the current page
+  // (own events are suppressed by the hook). RQL/page are read through refs
+  // so the subscription does not need to re-open on every keystroke.
+  const liveRqlRef = useRef('');
+  liveRqlRef.current = effectiveRql;
+  const livePageRef = useRef(1);
+  livePageRef.current = page;
+  const liveReloadTimer = useRef<number | null>(null);
+  useProjectStream(projectId || null, {
+    onEvent: useCallback(
+      (event: ProjectStreamEvent) => {
+        if (event.entity_type !== 'work_item') return;
+        if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+        liveReloadTimer.current = window.setTimeout(() => {
+          liveReloadTimer.current = null;
+          if (liveRqlRef.current.trim()) void execute(liveRqlRef.current, livePageRef.current);
+        }, 500);
+      },
+      [execute],
+    ),
+  });
+  useEffect(
+    () => () => {
+      if (liveReloadTimer.current) window.clearTimeout(liveReloadTimer.current);
+    },
+    [],
+  );
 
   const switchToAdvanced = () => {
     const generated = buildRqlFromConditions(conditions, orderField, orderDir);
@@ -532,6 +609,16 @@ export default function ItemNavigator({
           </button>
         </div>
       </div>
+
+      {nlEnabled && <section className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3" aria-label="自然语言搜索">
+        <label className="block text-sm font-medium text-indigo-900" htmlFor="natural-language-query">自然语言搜索</label>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <input id="natural-language-query" aria-label="自然语言搜索" value={nlText} onChange={(event) => setNlText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void executeNaturalLanguage(); }} placeholder="例如：找出本周更新的高优先级缺陷" className="min-w-0 flex-1 rounded border border-indigo-200 bg-white px-3 py-2 text-sm" />
+          <button type="button" disabled={nlBusy || !nlText.trim()} onClick={() => void executeNaturalLanguage()} className="rounded bg-indigo-700 px-3 py-2 text-sm text-white disabled:opacity-50">{nlBusy ? '正在转换…' : '转换并搜索'}</button>
+        </div>
+        {nlExplanation && <p role="status" className="mt-2 text-xs text-indigo-800">{nlExplanation}</p>}
+        {nlError && <p role="alert" className="mt-2 text-xs text-red-700">{nlError}</p>}
+      </section>}
 
       {/* Basic mode */}
       {mode === 'basic' && (

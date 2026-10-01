@@ -7,7 +7,7 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { testCasesApi } from '../../api/client';
-import type { DraftConflictState, DraftDecisionResult, DraftReviewItem } from './types';
+import type { DraftAcceptanceItem, DraftConflictState, DraftDecisionResult, DraftReviewItem } from './types';
 
 function makeOperationId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -21,15 +21,19 @@ interface ServerDraftItem {
   title?: string;
   steps?: string | null;
   expected_result?: string | null;
+  covered_acceptance_item_ids?: string[];
 }
 
-export function itemsFromServer(payload: { test_cases?: ServerDraftItem[] } | undefined): DraftReviewItem[] {
+type ServerDraftPayload = { test_cases?: ServerDraftItem[]; acceptance_items?: DraftAcceptanceItem[] };
+
+export function itemsFromServer(payload: ServerDraftPayload | undefined): DraftReviewItem[] {
   const cases = payload?.test_cases ?? [];
   return cases.map((item) => ({
     item_id: item.item_id ?? null,
     title: item.title ?? '',
     steps: item.steps ?? '',
     expected_result: item.expected_result ?? '',
+    covered_acceptance_item_ids: item.covered_acceptance_item_ids ?? [],
     selected: true,
   }));
 }
@@ -38,6 +42,7 @@ export interface DraftReview {
   draftId: string | null;
   revision: number | null;
   items: DraftReviewItem[];
+  coverageItems: DraftAcceptanceItem[];
   operationId: string;
   saving: boolean;
   adopting: boolean;
@@ -50,6 +55,7 @@ export interface DraftReview {
   load: (draftId: string) => Promise<void>;
   editItem: (index: number, field: 'title' | 'steps' | 'expected_result', value: string) => void;
   toggleItem: (index: number) => void;
+  toggleCoverage: (index: number, acceptanceItemId: string) => void;
   save: () => Promise<boolean>;
   adopt: () => Promise<DraftDecisionResult | null>;
   reject: (reason: string) => Promise<boolean>;
@@ -61,6 +67,7 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
   const [draftId, setDraftId] = useState<string | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
   const [items, setItems] = useState<DraftReviewItem[]>([]);
+  const [coverageItems, setCoverageItems] = useState<DraftAcceptanceItem[]>([]);
   const operationIdRef = useRef<string>(makeOperationId());
   // Synchronous re-entry guard: state alone is stale for a same-tick
   // double click, which would fire the decision twice.
@@ -84,6 +91,7 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
       setDraftId(res.data.id);
       setRevision(res.data.revision ?? 1);
       setItems(itemsFromServer(res.data.payload));
+      setCoverageItems(res.data.payload.acceptance_items ?? []);
     } catch {
       setError('草稿加载失败，可能已被处理或无权访问');
     }
@@ -95,6 +103,16 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
 
   const toggleItem = useCallback((index: number) => {
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, selected: !item.selected } : item)));
+  }, []);
+
+  const toggleCoverage = useCallback((index: number, acceptanceItemId: string) => {
+    setItems((prev) => prev.map((item, i) => {
+      if (i !== index) return item;
+      const current = new Set(item.covered_acceptance_item_ids);
+      if (current.has(acceptanceItemId)) current.delete(acceptanceItemId);
+      else current.add(acceptanceItemId);
+      return { ...item, covered_acceptance_item_ids: [...current] };
+    }));
   }, []);
 
   const save = useCallback(async (): Promise<boolean> => {
@@ -110,11 +128,13 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
           title: item.title,
           steps: item.steps || null,
           expected_result: item.expected_result || null,
+          covered_acceptance_item_ids: item.covered_acceptance_item_ids,
         })),
       });
       // State advances only from the backend receipt.
       setRevision(res.data.revision);
       setItems(itemsFromServer(res.data.payload));
+      setCoverageItems(res.data.payload.acceptance_items ?? []);
       await onChanged();
       return true;
     } catch (err) {
@@ -208,6 +228,7 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
     setDraftId(null);
     setRevision(null);
     setItems([]);
+    setCoverageItems([]);
     setError('');
     setConflict('none');
     setDecision(null);
@@ -216,8 +237,8 @@ export function useDraftReview(onChanged: () => Promise<void> | void): DraftRevi
   }, []);
 
   return {
-    draftId, revision, items, operationId: operationIdRef.current,
+    draftId, revision, items, coverageItems, operationId: operationIdRef.current,
     saving, adopting, rejecting, error, conflict, decision, rejected,
-    load, editItem, toggleItem, save, adopt, reject, reloadAfterConflict, reset,
+    load, editItem, toggleItem, toggleCoverage, save, adopt, reject, reloadAfterConflict, reset,
   };
 }

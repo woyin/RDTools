@@ -269,7 +269,7 @@ async def bulk_edit_work_items(
                 db,
                 user,
                 ids,
-                data.status.value,
+                getattr(data.status, "value", data.status),
                 expected_revisions=data.expected_revisions,
             )
         except BatchStatusTransitionRejected as exc:

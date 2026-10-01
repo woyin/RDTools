@@ -140,6 +140,14 @@ async def test_empty_upstream_response_creates_no_intake_draft(
     monkeypatch.setattr(settings.ai.providers.openai, "api_key", "sk-test")
     monkeypatch.setattr("app.ai.service.get_provider", lambda: _EmptyProvider())
 
+    async def no_budget_reservation(*_args, **_kwargs):
+        return None
+
+    # Budget reservations use the app's global session; this route-level test
+    # uses an isolated request session, so leave the budget behavior to its
+    # dedicated project-control tests and exercise the provider response here.
+    monkeypatch.setattr("app.ai.budget.reserve_ai_budget", no_budget_reservation)
+
     res = await client.post(
         "/api/v1/work-items/intake/drafts",
         json={"project_id": str(seed_project.id), "raw_text": "做一个需求"},

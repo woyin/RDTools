@@ -13,7 +13,7 @@ const outputPath = join(frontendRoot, 'src/api/generated/schema.d.ts');
 try {
   execFileSync(
     'uv',
-    ['run', '--directory', 'backend', 'python', 'scripts/export_openapi.py', schemaPath],
+    ['run', '--directory', 'backend', 'python3', 'scripts/export_openapi.py', schemaPath],
     { cwd: repositoryRoot, stdio: 'inherit' },
   );
   execFileSync(

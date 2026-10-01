@@ -38,6 +38,8 @@ def _attribution_values(
     work_item_id: uuid.UUID | None,
     draft_id: uuid.UUID | None,
     prompt_version: str | None,
+    feature_id: str | None,
+    budget_reservation_id: uuid.UUID | None,
 ) -> tuple[Any, ...]:
     return (
         project_id,
@@ -52,6 +54,8 @@ def _attribution_values(
         work_item_id,
         draft_id,
         prompt_version,
+        feature_id,
+        budget_reservation_id,
     )
 
 
@@ -69,6 +73,8 @@ def _existing_attribution(record: AIUsageRecord) -> tuple[Any, ...]:
         work_item_id=record.work_item_id,
         draft_id=record.draft_id,
         prompt_version=record.prompt_version,
+        feature_id=record.feature_id,
+        budget_reservation_id=record.budget_reservation_id,
     )
 
 
@@ -93,6 +99,8 @@ async def record_ai_usage(
     work_item_id: uuid.UUID | None = None,
     draft_id: uuid.UUID | None = None,
     prompt_version: str | None = None,
+    feature_id: str | None = None,
+    budget_reservation_id: uuid.UUID | None = None,
     pricing_version: str = "2026-q1",
     outcome_status: str = "success",
     provider_request_id: str | None = None,
@@ -130,6 +138,8 @@ async def record_ai_usage(
         work_item_id=work_item_id,
         draft_id=draft_id,
         prompt_version=prompt_version,
+        feature_id=feature_id,
+        budget_reservation_id=budget_reservation_id,
     )
     existing = await db.scalar(
         select(AIUsageRecord).where(AIUsageRecord.call_id == call_id)
@@ -176,6 +186,8 @@ async def record_ai_usage(
         provider=provider,
         model=model,
         prompt_version=prompt_version,
+        feature_id=feature_id,
+        budget_reservation_id=budget_reservation_id,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         cached_tokens=cached_tokens,
@@ -241,7 +253,7 @@ async def persist_provider_observation(observation: AIUsageObservation) -> None:
     details = json.dumps(dict(observation.provider_details), ensure_ascii=False)
     try:
         async with async_session() as session:
-            await record_ai_usage(
+            _, record = await record_ai_usage(
                 session,
                 call_id=observation.call_id,
                 project_id=context.project_id,
@@ -261,9 +273,16 @@ async def persist_provider_observation(observation: AIUsageObservation) -> None:
                 work_item_id=context.work_item_id,
                 draft_id=context.draft_id,
                 prompt_version=context.prompt_version,
+                feature_id=context.feature_id,
+                budget_reservation_id=context.budget_reservation_id,
                 outcome_status=observation.status,
                 provider_request_id=observation.request_id,
                 provider_details=details,
+            )
+            from app.ai.budget import settle_ai_budget
+
+            await settle_ai_budget(
+                session, context.budget_reservation_id, observation, record,
             )
             await session.commit()
     except Exception as exc:

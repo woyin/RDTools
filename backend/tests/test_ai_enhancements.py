@@ -249,19 +249,12 @@ class TestAIEnhancementEndpoints:
             assert res.json()["status"] == "success"
 
     async def test_suggest_assignment_endpoint(self, client):
-        """Test the suggest-assignment endpoint."""
-        with patch.object(AIService, 'suggest_assignment', new_callable=AsyncMock) as mock:
-            mock.return_value = {
-                "recommendations": [
-                    {"user_id": str(uuid.uuid4()), "name": "Alice", "score": 95},
-                ],
-                "best_match": str(uuid.uuid4()),
-            }
-            res = await client.post("/api/v1/ai/suggest-assignment", json={
-                "work_item_description": "Fix auth module bug",
-                "team_members": [{"id": "u1", "name": "Alice", "skills": ["python"]}],
-            })
-            assert res.status_code == 200
+        """Unscoped member-list assignment was replaced by governed drafts."""
+        res = await client.post("/api/v1/ai/suggest-assignment", json={
+            "work_item_description": "Fix auth module bug",
+            "team_members": [{"id": "u1", "name": "Alice", "skills": ["python"]}],
+        })
+        assert res.status_code == 410
 
     async def test_analyze_test_failure_endpoint(self, client):
         """Test the analyze-test-failure endpoint."""

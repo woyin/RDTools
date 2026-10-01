@@ -1,6 +1,5 @@
 """Extra coverage tests for app.events (SSE stream endpoint and recent events)."""
 
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -15,14 +14,6 @@ from app.models.activity import ActivityLog
 async def _client(app_instance):
     transport = httpx.ASGITransport(app=app_instance)
     return httpx.AsyncClient(transport=transport, base_url="http://testserver")
-
-
-async def _wait_for_subscriber(pid: str, timeout: float = 5.0):
-    for _ in range(int(timeout / 0.01)):
-        if event_service._subscribers.get(pid):
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("SSE subscriber never registered")
 
 
 @pytest.mark.asyncio
@@ -56,23 +47,43 @@ async def test_recent_events_returns_seeded_logs(db_session, app_client, seed_us
 
 
 @pytest.mark.asyncio
-async def test_sse_stream_yields_broadcast_events(app_client, seed_project):
+async def test_recent_events_supports_system_actor(db_session, app_client, seed_project):
+    log = ActivityLog(
+        project_id=seed_project.id,
+        user_id=None,
+        action="automation.status_change",
+        entity_type="work_item",
+        entity_id=uuid.uuid4(),
+        entity_title="自动流转",
+        created_at=datetime.now(),
+    )
+    db_session.add(log)
+    await db_session.flush()
+
+    async with await _client(app_client) as client:
+        response = await client.get(
+            f"/api/v1/events/projects/{seed_project.id}/recent"
+        )
+
+    assert response.status_code == 200
+    event = next(item for item in response.json() if item["action"] == log.action)
+    assert event["user_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_sse_stream_yields_project_events(app_client, seed_project, monkeypatch):
+    async def finite_events(*args, **kwargs):
+        yield {"id": "1", "type": "ping", "value": 1}
+        yield {"id": "2", "type": "disconnect"}
+
+    monkeypatch.setattr(event_service, "subscribe_project_events", finite_events)
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        task = asyncio.create_task(
-            c.get(f"/api/v1/events/projects/{pid}/stream"))
-        await _wait_for_subscriber(pid)
-
-        await event_service.broadcast(pid, {"type": "ping", "value": 1})
-        # A "disconnect"-type event terminates the subscription generator.
-        await event_service.broadcast(pid, {"type": "disconnect"})
-
-        resp = await task
+        resp = await c.get(f"/api/v1/events/projects/{pid}/stream")
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/event-stream")
     assert '"type": "ping"' in resp.text
     assert '"type": "disconnect"' in resp.text
-    assert pid not in event_service._subscribers
 
 
 @pytest.mark.asyncio
@@ -80,18 +91,15 @@ async def test_sse_stream_client_disconnect_branch(app_client, seed_project, mon
     async def always_disconnected(self):
         return True
 
+    async def finite_events(*args, **kwargs):
+        yield {"id": "1", "type": "ping"}
+
     monkeypatch.setattr(Request, "is_disconnected", always_disconnected)
+    monkeypatch.setattr(event_service, "subscribe_project_events", finite_events)
     pid = str(seed_project.id)
     async with await _client(app_client) as c:
-        task = asyncio.create_task(
-            c.get(f"/api/v1/events/projects/{pid}/stream"))
-        await _wait_for_subscriber(pid)
+        resp = await c.get(f"/api/v1/events/projects/{pid}/stream")
 
-        await event_service.broadcast(pid, {"type": "ping"})
-        resp = await task
-
-    # Generator detected disconnect, broadcast {"type": "disconnect"} and broke
-    # before yielding anything.
+    # The route exits its response stream after observing disconnection.
     assert resp.status_code == 200
     assert resp.text == ""
-    assert pid not in event_service._subscribers

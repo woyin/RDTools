@@ -1,6 +1,6 @@
 # RDTools
 
-RDTools 是面向内部研发团队的 AI-native 研发管理平台，目标是替代团队日常的 JIRA 使用：以统一的事项为核心覆盖看板、Backlog、迭代、搜索与通知，并把 AI 草稿嵌入这些流程（见 ADR-0014）。它不追求与 Jira、Confluence 或 GitLab 的全量功能对齐。
+RDTools 是面向内部研发团队的 AI-native 研发管理平台，目标是替代团队日常的传统项目与敏捷管理：围绕统一事项覆盖工时、人员分配、依赖、看板、Backlog、迭代、缺陷、报表、自定义工作流及协作，并把需求完善、拆分与其他 AI 草稿嵌入这些流程（见 ADR-0014、ADR-0015）。目标范围不代表全部能力已交付；不迁移 JIRA 数据，也不追求 Jira、Confluence 或 GitLab 全量对齐。
 
 ## Language
 

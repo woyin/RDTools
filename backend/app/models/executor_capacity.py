@@ -11,7 +11,7 @@ import enum
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Float, ForeignKey, Integer, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -48,6 +48,12 @@ class ExecutorCapacity(TimezoneAwareModelMixin, Base):
     # Human capacity metrics
     available_hours_per_day: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_review_slots: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Fraction of this person's total human capacity reserved for this
+    # project. NULL means the project share has not been configured.
+    capacity_share: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unavailable_dates: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default="[]", nullable=False
+    )
 
     # Agent execution limits & budgets
     max_concurrency: Mapped[int | None] = mapped_column(Integer, nullable=True)

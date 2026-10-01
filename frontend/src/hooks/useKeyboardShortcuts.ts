@@ -16,7 +16,7 @@ const GOTO_ROUTES: Record<string, string> = {
   d: '/dashboard',
   w: '/work-items',
   p: '/projects',
-  i: '/issues',
+  i: '/work-items',
   a: '/ai',
   s: '/sprints',
   r: '/requirements',
@@ -32,7 +32,10 @@ function handleShortcutKey(
 ): void {
   switch (e.key) {
     case 'c':
-      if (!isInputFocused()) { navigate('/work-items?create=1'); e.preventDefault(); }
+      if (!isInputFocused()) {
+        document.dispatchEvent(new CustomEvent('rdtools:quick-create'));
+        e.preventDefault();
+      }
       break;
     case '/':
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
@@ -60,7 +63,16 @@ export default function useKeyboardShortcuts() {
       if (pendingKey.current === 'g') {
         if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
         pendingKey.current = null;
-        const route = GOTO_ROUTES[e.key];
+        const selectedProjectId = localStorage.getItem('selectedProjectId');
+        const selectedProjectKey = localStorage.getItem('selectedProjectKey');
+        const projectRoute = selectedProjectId && selectedProjectKey
+          ? {
+              b: `/projects/${selectedProjectKey}/board`,
+              l: `/projects/${selectedProjectKey}/backlog`,
+              i: `/work-items?project_id=${encodeURIComponent(selectedProjectId)}`,
+            }[e.key]
+          : undefined;
+        const route = projectRoute || GOTO_ROUTES[e.key];
         if (route) { navigate(route); e.preventDefault(); }
         return;
       }
@@ -86,12 +98,14 @@ export default function useKeyboardShortcuts() {
 
 export const SHORTCUTS = [
   { keys: ['⌘/Ctrl', 'K'], description: '打开命令面板（搜索）' },
-  { keys: ['c'], description: '创建新工作项' },
+  { keys: ['c'], description: '快速创建事项' },
   { keys: ['/'], description: '聚焦搜索' },
+  { keys: ['g', 'b'], description: '前往当前项目看板' },
+  { keys: ['g', 'l'], description: '前往当前项目 Backlog' },
+  { keys: ['g', 'i'], description: '前往当前项目事项' },
   { keys: ['g', 'd'], description: '前往仪表盘' },
   { keys: ['g', 'w'], description: '前往工作项' },
   { keys: ['g', 'p'], description: '前往项目' },
-  { keys: ['g', 'i'], description: '前往问题' },
   { keys: ['g', 'a'], description: 'AI 助手' },
   { keys: ['g', 's'], description: '前往迭代' },
   { keys: ['g', 'r'], description: '前往需求' },

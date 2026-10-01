@@ -18,8 +18,14 @@ vi.mock('../../api/client', () => ({
   aiEnhancementApi: {
     detectDuplicates: vi.fn(() => Promise.resolve({ data: { data: { duplicates: [] } } })),
   },
+  projectsApi: {
+    aiFeatures: vi.fn(() => Promise.resolve({ data: { features: [{ id: 'duplicate.detect', enabled: true }] } })),
+  },
+  workItemsApi: {
+    list: vi.fn(),
+    links: { create: vi.fn(() => Promise.resolve({ data: {} })) },
+  },
   authApi: { me: vi.fn(() => Promise.resolve({ data: { id: '1', name: 'Test', role: 'admin' } })) },
   searchApi: { search: vi.fn() },
   wikiApi: { listPages: vi.fn(), getComments: vi.fn() },
-  workItemsApi: { list: vi.fn() },
 }));

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
 
@@ -75,6 +77,49 @@ class RequirementAIService(BaseAIService):
             [{"role": "user", "content": prompt}],
             temperature=0.3,
             max_tokens=1024,
+        )
+        return self._parse_json(response)
+
+    async def refine_work_item(self, snapshot: dict) -> dict:
+        prompt = prompts.get(
+            "requirement", "refine_work_item",
+            work_item=json.dumps(snapshot, ensure_ascii=False, sort_keys=True),
+        )
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=2048,
+        )
+        return self._parse_json(response)
+
+    async def decompose_work_item(self, snapshot: dict, *, mode: str = "children") -> dict:
+        prompt_name = "decompose_work_item" if mode == "children" else "acceptance_items"
+        prompt = prompts.get(
+            "requirement", prompt_name,
+            work_item=json.dumps(snapshot, ensure_ascii=False, sort_keys=True),
+        )
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=3072,
+        )
+        return self._parse_json(response)
+
+    async def summarize_work_item(self, source_text: str, *, max_length: str = "medium") -> dict:
+        guides = {
+            "short": "用不超过100字总结",
+            "medium": "用不超过250字总结",
+            "detailed": "用不超过800字总结",
+        }
+        prompt = prompts.get(
+            "requirement", "summarize",
+            length_guide=guides[max_length],
+            text=source_text,
+        )
+        response = await self.provider.chat_completion(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=1536,
         )
         return self._parse_json(response)
 

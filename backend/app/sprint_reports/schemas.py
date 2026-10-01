@@ -3,7 +3,7 @@
 import uuid
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SnapshotPoint(BaseModel):
@@ -20,15 +20,17 @@ class SnapshotPoint(BaseModel):
 
 
 class BurndownData(BaseModel):
-    """Burndown chart data: ideal line + actual line."""
+    """Story-point remaining history and explicit sprint scope changes."""
 
     sprint_id: uuid.UUID
     sprint_name: str
     start_date: date | None = None
     end_date: date | None = None
-    total_points: int = 0
-    ideal_line: list[dict] = []
-    actual_line: list[dict] = []
+    total_points: float | None = None
+    ideal_line: list[dict] = Field(default_factory=list)
+    actual_line: list[dict] = Field(default_factory=list)
+    scope_change_line: list[dict] = Field(default_factory=list)
+    history_warning: str | None = None
 
 
 class BurnupData(BaseModel):
@@ -38,8 +40,10 @@ class BurnupData(BaseModel):
     sprint_name: str
     start_date: date | None = None
     end_date: date | None = None
-    scope_line: list[dict] = []
-    completed_line: list[dict] = []
+    scope_line: list[dict] = Field(default_factory=list)
+    completed_line: list[dict] = Field(default_factory=list)
+    scope_change_line: list[dict] = Field(default_factory=list)
+    history_warning: str | None = None
 
 
 class VelocityDataPoint(BaseModel):
@@ -47,25 +51,34 @@ class VelocityDataPoint(BaseModel):
 
     sprint_id: uuid.UUID
     sprint_name: str
-    completed_points: int
+    planned_points: float | None = None
+    completed_points: float | None = None
+    unknown_story_points_count: int = 0
+    history_available: bool = True
+    history_warning: str | None = None
 
 
 class VelocityData(BaseModel):
     """Velocity chart data across multiple sprints."""
 
     project_id: uuid.UUID
-    sprints: list[VelocityDataPoint] = []
-    average_velocity: float = 0.0
+    sprints: list[VelocityDataPoint] = Field(default_factory=list)
+    average_velocity: float | None = None
+    history_warning: str | None = None
 
 
 class CumulativeFlowDataPoint(BaseModel):
-    """Cumulative flow data for a single day."""
+    """Real item counts and story points by lifecycle category on one date."""
 
     date: date
     todo: int = 0
     in_progress: int = 0
-    in_review: int = 0
     done: int = 0
+    todo_points: float = 0
+    in_progress_points: float = 0
+    done_points: float = 0
+    item_count: int = 0
+    unknown_story_points_count: int = 0
 
 
 class CumulativeFlowData(BaseModel):
@@ -73,4 +86,5 @@ class CumulativeFlowData(BaseModel):
 
     sprint_id: uuid.UUID
     sprint_name: str
-    data_points: list[CumulativeFlowDataPoint] = []
+    data_points: list[CumulativeFlowDataPoint] = Field(default_factory=list)
+    history_warning: str | None = None

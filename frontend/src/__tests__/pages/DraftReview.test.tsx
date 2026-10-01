@@ -62,8 +62,14 @@ describe('useDraftReview (D07)', () => {
     expect(mocked.updateDraft).toHaveBeenCalledWith('d-1', {
       expected_revision: 1,
       items: [
-        { item_id: 'i-1', title: 'case A v2', steps: 's', expected_result: 'e' },
-        { item_id: 'i-2', title: 'case B', steps: null, expected_result: null },
+        {
+          item_id: 'i-1', title: 'case A v2', steps: 's', expected_result: 'e',
+          covered_acceptance_item_ids: [],
+        },
+        {
+          item_id: 'i-2', title: 'case B', steps: null, expected_result: null,
+          covered_acceptance_item_ids: [],
+        },
       ],
     });
     expect(hook.result.current.revision).toBe(2);

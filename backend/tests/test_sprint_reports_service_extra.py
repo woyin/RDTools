@@ -82,10 +82,9 @@ async def test_cumulative_flow_from_snapshots(db_session, sprint):
 
     svc = SprintReportService(db_session)
     flow = await svc.get_cumulative_flow(sprint.id)
-    assert len(flow.data_points) == 1
-    point = flow.data_points[0]
-    assert point.done == 4
-    assert point.todo + point.in_progress + point.in_review == 6
+    assert flow.data_points == []
+    assert flow.history_warning is not None
+    assert "没有状态分类明细" in flow.history_warning
 
 
 @pytest.mark.asyncio
@@ -111,9 +110,5 @@ async def test_cumulative_flow_from_items_without_snapshots(
 
     svc = SprintReportService(db_session)
     flow = await svc.get_cumulative_flow(sprint.id)
-    assert len(flow.data_points) == 1
-    point = flow.data_points[0]
-    # unknown status falls back into the todo bucket
-    assert point.todo == 2
-    assert point.in_progress == 1
-    assert point.done == 1
+    assert flow.data_points == []
+    assert flow.history_warning == "尚无每日快照，无法生成历史趋势。"

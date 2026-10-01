@@ -7,7 +7,7 @@ import uuid
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, String, Text
+from sqlalchemy import Boolean, ForeignKey, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -72,6 +72,9 @@ class TestCase(BaseModelMixin, Base):
         GUID(), ForeignKey("users.id"), index=True, nullable=True
     )
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
+    covered_acceptance_item_ids: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default="[]", nullable=False,
+    )
 
     work_item: Mapped["WorkItem | None"] = relationship(lazy="selectin")
     assignee: Mapped["User | None"] = relationship(lazy="selectin")

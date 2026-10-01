@@ -269,4 +269,25 @@ class MutatingAIService(BaseAIService):
             [{"role": "user", "content": prompt}], temperature=0.1, max_tokens=512,
         )
         parsed = self._parse_json(response)
-        return {"duplicates": parsed.get("duplicates", []), "total_checked": len(existing_items)}
+        by_id = {str(item.id): item for item in existing_items}
+        duplicates = []
+        for candidate in parsed.get("duplicates", []):
+            if not isinstance(candidate, dict):
+                continue
+            item = by_id.get(str(candidate.get("id", "")))
+            if item is None:
+                continue
+            similarity = candidate.get("similarity")
+            if not isinstance(similarity, int | float) or isinstance(similarity, bool):
+                similarity = None
+            else:
+                similarity = max(0.0, min(float(similarity), 1.0))
+            duplicates.append({
+                "id": str(item.id),
+                "key": item.key,
+                "title": item.title,
+                "status": item.status,
+                "similarity": similarity,
+                "reason": str(candidate.get("reason", ""))[:500],
+            })
+        return {"duplicates": duplicates, "total_checked": len(existing_items)}

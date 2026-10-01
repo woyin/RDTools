@@ -185,6 +185,10 @@ async def create_project(db: AsyncSession, user: User, data: dict) -> Project:
     db.add(project)
     await db.flush()
 
+    from app.workflows.statuses import ensure_project_statuses
+
+    await ensure_project_statuses(db, project.id)
+
     # JR-W01: every project gets a default board (待处理/进行中/待验证/完成)
     # covering all statuses; local import avoids the projects<->kanban cycle.
     from app.lean_kanban.service import ensure_default_board

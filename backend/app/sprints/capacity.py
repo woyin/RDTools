@@ -13,7 +13,7 @@ import uuid
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.executor_capacity import CapacityKind, ExecutorCapacity
@@ -77,6 +77,13 @@ def _validate_kind_metrics(user: User, data: Any) -> None:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Agent 成员不能配置人类工时",
             )
+        if getattr(data, "capacity_share", None) is not None or getattr(
+            data, "unavailable_dates", []
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Agent 成员不能配置人类容量份额或不可用日期",
+            )
 
 
 async def upsert_executor_capacity(
@@ -88,6 +95,11 @@ async def upsert_executor_capacity(
     _validate_kind_metrics(user, data)
 
     if data.sprint_id is not None:
+        if data.capacity_share is not None or data.unavailable_dates:
+            raise HTTPException(
+                status_code=422,
+                detail="容量份额和不可用日期必须配置在项目级容量",
+            )
         sprint = await db.get(Sprint, data.sprint_id)
         if sprint is None or sprint.project_id != project_id:
             raise HTTPException(status_code=422, detail="迭代不存在或不属于该项目")
@@ -97,14 +109,26 @@ async def upsert_executor_capacity(
         ExecutorCapacity.project_id == project_id,
         ExecutorCapacity.user_id == data.user_id,
         ExecutorCapacity.sprint_id == data.sprint_id,
-    )
+    ).with_for_update()
     existing = (await db.execute(stmt)).scalar_one_or_none()
 
     kind_val = CapacityKind.agent.value if user.user_kind == UserKind.agent.value else CapacityKind.human.value
 
     if existing is not None:
+        if (
+            data.expected_revision is not None
+            and data.expected_revision != existing.revision
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="容量配置已被其他人修改，请刷新后重试",
+            )
         existing.available_hours_per_day = data.available_hours_per_day
         existing.max_review_slots = data.max_review_slots
+        existing.capacity_share = data.capacity_share
+        existing.unavailable_dates = [
+            value.isoformat() for value in data.unavailable_dates
+        ]
         existing.max_concurrency = data.max_concurrency
         existing.token_budget = data.token_budget
         existing.timeout_seconds_budget = data.timeout_seconds_budget
@@ -112,6 +136,11 @@ async def upsert_executor_capacity(
         existing.revision += 1
         record = existing
     else:
+        if data.expected_revision is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="容量配置已被删除，请刷新后重试",
+            )
         record = ExecutorCapacity(
             project_id=project_id,
             sprint_id=data.sprint_id,
@@ -119,6 +148,8 @@ async def upsert_executor_capacity(
             capacity_kind=kind_val,
             available_hours_per_day=data.available_hours_per_day,
             max_review_slots=data.max_review_slots,
+            capacity_share=data.capacity_share,
+            unavailable_dates=[value.isoformat() for value in data.unavailable_dates],
             max_concurrency=data.max_concurrency,
             token_budget=data.token_budget,
             timeout_seconds_budget=data.timeout_seconds_budget,
@@ -138,6 +169,13 @@ async def list_executor_capacities(
 ) -> list[ExecutorCapacity]:
     stmt = select(ExecutorCapacity).where(ExecutorCapacity.project_id == project_id)
     if sprint_id is not None:
-        stmt = stmt.where(ExecutorCapacity.sprint_id == sprint_id)
+        stmt = stmt.where(
+            or_(
+                ExecutorCapacity.sprint_id == sprint_id,
+                ExecutorCapacity.sprint_id.is_(None),
+            )
+        )
+    else:
+        stmt = stmt.where(ExecutorCapacity.sprint_id.is_(None))
     result = await db.execute(stmt)
     return list(result.scalars().all())

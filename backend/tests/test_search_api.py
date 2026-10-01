@@ -123,14 +123,29 @@ class TestGlobalSearch:
 
 @pytest.mark.asyncio
 class TestAIAssistedSearch:
-    async def test_nl_query(self, client, monkeypatch):
-        async def fake_parse(self, query):
-            return {"filters": {"status": "open"}, "raw": query}
+    async def test_nl_query(self, client, seed_project, monkeypatch):
+        async def fake_parse(self, query, entities=""):
+            return {"rql": "statusCategory = in_progress", "explanation": query, "confidence": 0.9}
 
         monkeypatch.setattr("app.ai.service.AIService.parse_nl_query", fake_parse)
-        res = await client.post("/api/v1/search/nl-query", json={"query": "打开的缺陷"})
+        res = await client.post("/api/v1/search/nl-query", json={
+            "query": "进行中的事项", "project_id": str(seed_project.id),
+        })
         assert res.status_code == 200
         assert res.json()["status"] == "success"
+        assert res.json()["data"]["rql"] == f"(statusCategory = in_progress) AND project = '{seed_project.key}'"
+        assert res.json()["data"]["total"] == 0
+
+    async def test_nl_query_rejects_invalid_rql_without_execution(self, client, seed_project, monkeypatch):
+        async def fake_parse(self, query, entities=""):
+            return {"rql": "status = done; DROP TABLE work_items"}
+
+        monkeypatch.setattr("app.ai.service.AIService.parse_nl_query", fake_parse)
+        res = await client.post("/api/v1/search/nl-query", json={
+            "query": "全部事项", "project_id": str(seed_project.id),
+        })
+        assert res.status_code == 422
+        assert res.json()["detail"]["code"] == "ai_invalid_rql"
 
     async def test_suggest_filters(self, client, monkeypatch):
         async def fake_suggest(self, query_context):

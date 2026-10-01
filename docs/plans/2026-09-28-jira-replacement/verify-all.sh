@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Full gate run for the 2026-09-28 Jira replacement plan.
+# Used by the implementing agent at every milestone end and by the acceptor.
+#
+# Usage: bash docs/plans/2026-09-28-jira-replacement/verify-all.sh
+#        [--gates BE,TYPE,LINT] [--skip-e2e]
+# Default: all gates. Selected gates and --skip-e2e are partial verification.
+# Exit code is non-zero if any gate fails. PostgreSQL tests must actually run:
+# a run where they are skipped counts as a failure.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+SKIP_E2E=0
+SELECTED_GATES=""
+RUN_STARTED=$SECONDS
+
+usage() {
+  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e]"
+  echo "Gates: BE,BE-COV,COMPILE,TYPE,LINT,EVAL,MIG,PG,API,FE-LINT,FE-TEST,FE-TYPE,FE-BUILD,E2E"
+  echo "Without --gates every gate runs; a selected run is not full verification."
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --gates)
+      if [[ $# -lt 2 || -z "$2" ]]; then usage >&2; exit 2; fi
+      SELECTED_GATES="$2"
+      shift 2
+      ;;
+    --skip-e2e) SKIP_E2E=1; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+if [[ -n "$SELECTED_GATES" ]]; then
+  if [[ "$SELECTED_GATES" == ,* || "$SELECTED_GATES" == *, || "$SELECTED_GATES" == *,,* ]]; then
+    echo "Invalid gate list: $SELECTED_GATES" >&2; exit 2
+  fi
+  IFS=',' read -r -a requested_gates <<< "$SELECTED_GATES"
+  for requested in "${requested_gates[@]}"; do
+    case "$requested" in
+      BE|BE-COV|COMPILE|TYPE|LINT|EVAL|MIG|PG|API|FE-LINT|FE-TEST|FE-TYPE|FE-BUILD|E2E) ;;
+      *) echo "Unknown gate: $requested" >&2; usage >&2; exit 2 ;;
+    esac
+  done
+fi
+
+if [[ -n "$SELECTED_GATES" || $SKIP_E2E -eq 1 ]]; then
+  echo "Partial verification: ${SELECTED_GATES:-all gates except E2E}"
+else
+  echo "Full verification: all gates"
+fi
+
+PG_CONTAINER=rdtools-test-pg
+PG_PORT=56432
+PG_URL="postgresql+asyncpg://rdtools:rdtools@127.0.0.1:${PG_PORT}/rdtools_test"
+
+declare -a RESULTS=()
+FAILED=0
+
+gate() {
+  local name="$1"; shift
+  if [[ -n "$SELECTED_GATES" ]]; then
+    case ",$SELECTED_GATES," in
+      *,"$name",*) ;;
+      *) RESULTS+=("SKIP  $name (not selected)"); return 0 ;;
+    esac
+  fi
+  if [[ "$name" == "E2E" && $SKIP_E2E -eq 1 ]]; then
+    RESULTS+=("SKIP  E2E (--skip-e2e)"); return 0
+  fi
+  local started=$SECONDS
+  echo
+  echo "===== [$name] $*"
+  if "$@"; then
+    RESULTS+=("PASS  $name ($((SECONDS - started))s)")
+  else
+    RESULTS+=("FAIL  $name ($((SECONDS - started))s)")
+    FAILED=1
+  fi
+}
+
+ensure_postgres() {
+  if ! docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
+    docker run -d --name "$PG_CONTAINER" \
+      -e POSTGRES_USER=rdtools -e POSTGRES_PASSWORD=rdtools -e POSTGRES_DB=rdtools_test \
+      -p "${PG_PORT}:5432" postgres:17-alpine >/dev/null || return 1
+  elif [[ "$(docker inspect -f '{{.State.Running}}' "$PG_CONTAINER")" != "true" ]]; then
+    docker start "$PG_CONTAINER" >/dev/null || return 1
+  fi
+  for _ in $(seq 1 30); do
+    docker exec "$PG_CONTAINER" pg_isready -U rdtools -d rdtools_test >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  echo "PostgreSQL did not become ready"; return 1
+}
+
+# Mirrors CI: the default suite runs without a PostgreSQL URL.
+backend_tests()    { (cd "$ROOT/backend" && env -u RDTOOLS_TEST_POSTGRES_URL uv run --extra dev pytest -q --durations=15); }
+backend_coverage() {
+  (cd "$ROOT/backend" && env -u RDTOOLS_TEST_POSTGRES_URL uv run --extra dev pytest -q \
+    --cov=app.work_items.status --cov=app.work_items.intake \
+    --cov=app.work_items.operations --cov=app.work_items.queries \
+    --cov-branch --cov-fail-under=90 \
+    tests/test_work_item_status_use_case.py tests/test_work_items_api.py \
+    tests/test_work_item_intake.py tests/test_work_item_queries.py \
+    tests/test_bulk_edit.py tests/test_dependency_governance.py \
+    tests/test_custom_workflow_statuses.py \
+    tests/test_work_item_entrypoint_contract.py tests/test_work_items_extra.py)
+}
+backend_compile()  { (cd "$ROOT/backend" && uv run python -m compileall -q app); }
+backend_types()    { (cd "$ROOT/backend" && uv run pyright app scripts evals); }
+backend_lint()     { (cd "$ROOT/backend" && uv run ruff check app scripts evals); }
+feature_evaluation_stub() { (cd "$ROOT/backend" && uv run --frozen python -m evals.features.runner --mode stub); }
+migrations() {
+  local dir; dir="$(mktemp -d)" || return 1
+  local code=0
+  (cd "$ROOT/backend" && \
+    RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$dir/rdtools.db" uv run --extra dev alembic upgrade head && \
+    RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$dir/rdtools.db" uv run --extra dev alembic check && \
+    RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$dir/rdtools.db" uv run --extra dev alembic downgrade -1 && \
+    RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$dir/rdtools.db" uv run --extra dev alembic upgrade head) || code=$?
+  rm -rf "$dir"
+  return "$code"
+}
+postgres_tests() {
+  ensure_postgres || return 1
+  local log code
+  log="$(mktemp)" || return 1
+  (cd "$ROOT/backend" && RDTOOLS_TEST_POSTGRES_URL="$PG_URL" uv run --frozen --extra dev python -m pytest -q -rs --durations=15 tests/postgres 2>&1) | tee "$log"
+  code=${PIPESTATUS[0]}
+  if [[ $code -eq 0 ]] && grep -Eq '[0-9]+ skipped' "$log"; then
+    echo "PostgreSQL tests were skipped; this counts as a failure"
+    code=1
+  fi
+  rm -f "$log"
+  return "$code"
+}
+api_types_drift() {
+  local generated="$ROOT/frontend/src/api/generated/schema.d.ts"
+  local snapshot_dir snapshot status=0
+  snapshot_dir="$(mktemp -d)" || return 1
+  snapshot="$snapshot_dir/schema.d.ts"
+  cp "$generated" "$snapshot" || { rm -rf "$snapshot_dir"; return 1; }
+
+  if ! (cd "$ROOT/frontend" && npm run --silent generate:api-types >/dev/null); then
+    status=1
+  elif ! cmp -s "$snapshot" "$generated"; then
+    diff -u "$snapshot" "$generated" || true
+    echo "Generated API types differ from the checked-in schema" >&2
+    status=1
+  fi
+
+  # The gate is a read-only drift check. Preserve staged and unstaged changes
+  # even when generation finds a stale schema or fails partway through.
+  cp "$snapshot" "$generated" || status=1
+  rm -rf "$snapshot_dir"
+  return "$status"
+}
+frontend_lint()    { (cd "$ROOT/frontend" && npm run --silent lint); }
+frontend_tests()   { (cd "$ROOT/frontend" && npm test --silent); }
+frontend_types()   { (cd "$ROOT/frontend" && npm run --silent typecheck); }
+frontend_build()   { (cd "$ROOT/frontend" && npm run --silent build >/dev/null); }
+e2e()              { (cd "$ROOT/frontend" && npm run --silent test:e2e); }
+
+gate "BE"        backend_tests
+gate "BE-COV"    backend_coverage
+gate "COMPILE"   backend_compile
+gate "TYPE"      backend_types
+gate "LINT"      backend_lint
+gate "EVAL"      feature_evaluation_stub
+gate "MIG"       migrations
+gate "PG"        postgres_tests
+gate "API"       api_types_drift
+gate "FE-LINT"   frontend_lint
+gate "FE-TEST"   frontend_tests
+gate "FE-TYPE"   frontend_types
+gate "FE-BUILD"  frontend_build
+gate "E2E" e2e
+
+echo
+echo "===== Summary"
+printf '%s\n' "${RESULTS[@]}"
+echo "Elapsed: $((SECONDS - RUN_STARTED))s"
+exit $FAILED

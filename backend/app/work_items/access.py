@@ -24,6 +24,7 @@ from app.core.execution_context import (
 )
 from app.core.permissions import ensure_project_permission, get_project_role
 from app.models.permission import PermissionAction, PermissionResource
+from app.models.milestone import Milestone
 from app.models.portfolio import Portfolio
 from app.models.project import Project
 from app.models.team import ProjectTeam, Team
@@ -172,6 +173,7 @@ async def ensure_work_item_associations(
     portfolio_id: uuid.UUID | None = None,
     team_id: uuid.UUID | None = None,
     parent_id: uuid.UUID | None = None,
+    milestone_id: uuid.UUID | None = None,
     work_item_id: uuid.UUID | None = None,
 ) -> None:
     """Reject cross-project parent/team/portfolio combinations.
@@ -189,6 +191,13 @@ async def ensure_work_item_associations(
             raise HTTPException(status_code=422, detail="父事项不存在")
         if parent.project_id != project_id:
             raise HTTPException(status_code=422, detail="父事项与事项不属于同一项目")
+
+    if milestone_id is not None:
+        milestone = await db.get(Milestone, milestone_id)
+        if milestone is None:
+            raise HTTPException(status_code=422, detail="关联里程碑不存在")
+        if milestone.project_id != project_id:
+            raise HTTPException(status_code=422, detail="里程碑与事项不属于同一项目")
 
     if team_id is not None:
         team = await db.get(Team, team_id)

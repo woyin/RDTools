@@ -1,8 +1,10 @@
 # ADR-0001: Agent-Native Roadmap supersedes the Jira parity and AI-era gap lists
 
-Status: accepted (2026-07-28); **vertical slice implemented** (see "Implementation Status" below)
+Status: accepted (2026-07-28); **vertical slice implemented** (see "Implementation Status" below); positioning partially superseded by [ADR-0014](0014-jira-replacement-core-with-embedded-ai.md) (2026-09-28)
 
 ## Context
+
+The original comparison and gap lists below are now in [the archive](../archive/README.md). Their paths describe the historical decision inputs, not active execution locations. Current scope is supplemented by [ADR-0015](0015-basic-project-management-and-no-jira-import.md).
 
 RDTools carried two competing strategy docs:
 

@@ -22,8 +22,8 @@ requirement:
     主题：{text}
 
   parse: |-
-    你是一个需求解析专家。从以下非结构化文本中提取结构化需求。输出 JSON：
-    {"requirements": [{"title": "需求标题", "description": "描述", "type": "feature/bug/enhancement", "priority": "high/medium/low"}]}{project_context_section}
+    你是一个需求解析专家。从以下非结构化文本中提取相互独立、可交付的事项草稿。只依据原文，信息不足时写入 clarification_questions，不要补造事实。输出 JSON：
+    {"requirements": [{"title": "需求标题", "description": "Markdown 描述", "type": "requirement/bug/change/task", "priority": "critical/high/medium/low", "acceptance_criteria": "可验证的初始验收标准", "labels": ["明确出现的标签"], "component_suggestions": ["候选组件名称"], "parent_suggestion": "候选史诗标题或 null", "reason": "从原文拆成此事项的依据", "clarification_questions": ["仍需用户确认的问题"]}]}{project_context_section}
 
     原始文本：{text}
 
@@ -48,6 +48,27 @@ requirement:
 
     需求：{text}
 
+  refine_work_item: |-
+    你是需求分析助手。基于事项当前字段提出可审阅的改进建议。只能引用输入中存在的事实；不确定内容标记 assumption，缺失信息标记 question，并写出理由。不要执行任何修改。只输出 JSON：
+    {"suggestions": {"title": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "description": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "acceptance_criteria": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "risk": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "execution_constraints": {"value": "", "certainty": "fact|assumption|question", "reason": ""}}, "clarification_questions": ["需用户回答的问题"]}
+    当前事项：{work_item}
+
+  decompose_work_item: |-
+    将事项拆分为可交付子项。仅从原文提取依据；估算故事点仅在信息足够时给出，并写估算依据，否则为 null。depends_on 只允许引用本结果内子项的 id。类型和父子层级必须合法，问题与假设分开。只输出 JSON：
+    {"items": [{"id": "item-1", "title": "", "type": "story|task|bug|change|subtask", "description": "", "story_points": null, "estimate_basis": null, "acceptance_criteria": [""], "depends_on": [], "reason": ""}], "clarification_questions": ["需确认问题"], "assumptions": ["假设"]}
+    父事项：{work_item}
+
+  acceptance_items: |-
+    根据事项描述生成可验证的验收清单。只使用有依据的要求；含糊处列为 clarification_questions，不要编造默认行为。只输出 JSON：
+    {"items": [{"id": "criterion-1", "text": "可观察、可验证的条件"}], "clarification_questions": ["需确认问题"]}
+    当前事项：{work_item}
+
+  summarize: |-
+    你是研发事项摘要助手。只总结输入中明确的信息，不推断或补充事实；待确认事项保留不确定性。请{length_guide}，提取关键要点。只输出 JSON：
+    {"summary": "事项摘要", "key_points": ["明确要点"]}
+    事项资料：
+    {text}
+
   dependencies: |-
     你是一个依赖关系分析专家。分析以下工作项之间的依赖关系。
     输出 JSON：
@@ -59,7 +80,7 @@ testing:
   generate_test_cases: |-
     你是一个测试用例生成专家。根据以下需求生成 {test_type} 类型的测试用例。
     输出 JSON：
-    {"test_cases": [{"title": "用例标题", "steps": "步骤", "expected": "预期结果", "type": "positive/negative/boundary"}]}
+    {"test_cases": [{"title": "用例标题", "steps": "步骤", "expected": "预期结果", "type": "positive/negative/boundary", "covered_acceptance_item_ids": ["仅从输入验收项 ID 中选择"]}]}
 
     需求：{text}
 
@@ -113,10 +134,12 @@ testing:
 
 project:
   suggest_schedule: |-
-    你是一个排期建议专家。根据工作项和团队信息建议 {sprint_duration} 天的迭代排期。
+    你是一个迭代规划专家。只能使用输入中的事项 ID 和团队成员 ID。尽量满足阻塞顺序与故事点容量；不得把被阻塞事项排在它的阻塞事项之前。输入包含未知容量时明确写入风险，不要编造点数。
     输出 JSON：
-    {"sprint_goal": "目标", "items": [{"id": "id", "title": "标题", "estimated_hours": 8, "suggested_assignee": "人员"}], "risks": ["风险"]}{team_section}
+    {"sprint_goal": "目标", "assignments": [{"item_id": "给定事项 ID", "assignee_id": "给定成员 ID 或 null", "reason": "安排理由"}], "risks": ["风险"], "warnings": ["容量或依赖警告"]}
 
+    规划窗口：{sprint_duration} 天
+    容量与依赖上下文：{team_section}
     工作项：{work_items}
 
   detect_risks: |-
@@ -196,7 +219,7 @@ analysis:
     {"ready": true/false, "score": 85, "dimensions": [{"name": "功能完成度", "score": 90, "detail": "..."}, {"name": "缺陷状态", "score": 70, "detail": "..."}, {"name": "测试覆盖", "score": 80, "detail": "..."}, {"name": "风险水平", "score": 85, "detail": "..."}], "risks": ["风险1"], "recommendation": "建议文本"}
 
   suggest_assignment: |-
-    你是一个智能分配专家。根据工作项描述和团队成员信息推荐最佳负责人。
+    你是一个工作项分诊专家。根据工作项和项目成员信息提出可解释的分诊建议。
 
     工作项描述：
     {work_item}
@@ -204,8 +227,10 @@ analysis:
     团队成员：
     {team}
 
+    只能从所给项目成员中推荐负责人。type 只能是 requirement、bug、change、task、idea、decision_follow_up、technical_debt、epic、story、subtask 之一；priority 只能是 critical、high、medium、low 之一。信息不足时将 suggested_type 或 suggested_priority 设为 null。不要虚构成员或信息。
+
     输出 JSON：
-    {"recommendations": [{"user_id": "uuid", "name": "姓名", "score": 95, "reason": "匹配原因"}], "best_match": "uuid"}
+    {"recommendations": [{"user_id": "uuid", "name": "姓名", "score": 95, "reason": "匹配原因"}], "best_match": "uuid", "suggested_type": "bug|requirement|...|null", "type_reason": "判断依据", "suggested_priority": "high|medium|low|critical|null", "priority_reason": "判断依据"}
 
   review_code_change: |-
     你是一个资深代码审查专家。审查以下代码变更。
@@ -312,6 +337,10 @@ chat:
 
   summarize: |-
     你是文档摘要专家。请对以下文本进行{length_guide}。提取3-5个关键要点。输出 JSON 格式：{'summary': '总结内容', 'key_points': ['要点1', '要点2']}
+    只能总结输入中明确的信息，不要推断或补充事实。待确认事项请保留不确定性。
+
+    文本：
+    {text}
 
 insight:
   cross_domain_insight: |-
@@ -444,15 +473,16 @@ sprint_intelligence:
 
 nl_query:
   parse_nl_query: |-
-    你是一个自然语言查询解析专家。将用户的自然语言查询转换为结构化查询条件。
+    你是 RDTools RQL 查询助手。将用户的自然语言查询转换为一条 RQL 查询表达式。只能使用下列字段和语法；不要输出 SQL，也不要输出其他项目管理实体。
 
     用户查询：{query}
 
-    可用实体和字段：
+    可用 RQL 字段和语法：
     {available_entities}
 
     输出 JSON：
-    {"parsed": true, "entity_type": "work_item|requirement|issue|sprint|release|test_run", "filters": [{"field": "字段名", "operator": "eq|ne|in|gt|lt|gte|lte|contains|between", "value": "值"}], "sort": {"field": "字段", "direction": "asc|desc"}, "text_search": "全文搜索关键词（如有）", "confidence": 0.9, "explanation": "查询意图解释", "suggested_query": "优化后的查询建议（如有）"}
+    {"rql": "statusCategory = in_progress AND text ~ '登录' ORDER BY updated DESC", "confidence": 0.9, "explanation": "查询含义"}
+    如果查询无法表达，返回 {"rql": "", "confidence": 0, "explanation": "无法表达的原因"}。
 
   suggest_filters: |-
     你是一个搜索助手。根据以下查询上下文推荐常用的过滤条件组合。
