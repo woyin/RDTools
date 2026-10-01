@@ -6,8 +6,7 @@
 1. POST /api/v1/ai/chat                    —— 普通补全；
 2. POST /api/v1/ai/stream                  —— SSE 流式补全；
 3. POST /api/v1/work-items/intake/drafts   —— 需求解析草稿（结构化 JSON）；
-4. POST /api/v1/ai/daily-report            —— 摘要类接口（/ai/summarize 尚未实现，
-   自主决策：沿用现有 summary 相关接口）。
+4. POST /api/v1/ai/project-reports/drafts  —— 项目报告草稿（不采纳、不写正式报告）。
 
 断言每条路径输出非空且结构合法，并断言用量账本（ai_usage_records）记录的
 model 等于配置的模型（而非默认 gpt-5.4）。无凭据时打印 SKIP 并以 0 退出，
@@ -169,12 +168,15 @@ async def _call_paths(
         async with httpx.AsyncClient(
             transport=transport, base_url="http://smoke.test", timeout=timeout,
         ) as client:
+            async def post(path: str, **kwargs):
+                return await asyncio.wait_for(client.post(path, **kwargs), timeout=180.0)
+
             # 1. /ai/chat
             started = time.perf_counter()
             try:
-                resp = await client.post(
+                resp = await post(
                     f"{API}/ai/chat",
-                    json={"messages": [{"role": "user", "content": CHAT_PROMPT}]},
+                    json={"project_id": str(project.id), "messages": [{"role": "user", "content": CHAT_PROMPT}]},
                 )
                 elapsed = int((time.perf_counter() - started) * 1000)
                 content = resp.json().get("content", "") if resp.status_code == 200 else ""
@@ -195,9 +197,9 @@ async def _call_paths(
             # 2. /ai/stream (SSE)
             started = time.perf_counter()
             try:
-                resp = await client.post(
+                resp = await post(
                     f"{API}/ai/stream",
-                    json={"messages": [{"role": "user", "content": CHAT_PROMPT}]},
+                    json={"project_id": str(project.id), "messages": [{"role": "user", "content": CHAT_PROMPT}]},
                 )
                 elapsed = int((time.perf_counter() - started) * 1000)
                 chunks = _sse_contents(resp.text) if resp.status_code == 200 else []
@@ -219,7 +221,7 @@ async def _call_paths(
             # 3. 需求解析草稿（结构化 JSON，持久化 AIDraft）
             started = time.perf_counter()
             try:
-                resp = await client.post(
+                resp = await post(
                     f"{API}/work-items/intake/drafts",
                     json={"project_id": str(project.id), "raw_text": DRAFT_RAW_TEXT},
                 )
@@ -242,25 +244,28 @@ async def _call_paths(
                     detail=f"异常: {type(exc).__name__}",
                 ))
 
-            # 4. 摘要类接口（/ai/summarize 未实现 → daily-report）
+            # 4. 项目报告草稿：仅生成，不采纳。
             started = time.perf_counter()
             try:
-                resp = await client.post(f"{API}/ai/daily-report", json={"date": None})
+                today = datetime.now(timezone.utc).date().isoformat()
+                resp = await post(f"{API}/ai/project-reports/drafts", json={
+                    "project_id": str(project.id), "report_type": "daily",
+                    "date_from": today, "date_to": today,
+                })
                 elapsed = int((time.perf_counter() - started) * 1000)
-                # generate_daily_report 返回 _parse_json 的结构化 dict（解析失败时
-                # 回退 {"raw_response": ...}），因此合法结构 = 非空 dict。
                 body = resp.json() if resp.status_code == 200 else {}
-                structured = isinstance(body, dict) and len(body) > 0
+                payload = body.get("payload") if isinstance(body, dict) else None
+                structured = bool(body.get("id")) and isinstance(payload, dict) and isinstance(payload.get("narrative"), dict)
                 results.append(PathResult(
-                    name="POST /ai/daily-report",
+                    name="POST /ai/project-reports/drafts",
                     ok=resp.status_code == 200 and structured,
                     http_status=resp.status_code,
                     latency_ms=elapsed,
-                    detail="结构化报告（dict 非空）" if structured else "报告为空或非 dict",
+                    detail="结构化报告草稿已持久化" if structured else "缺少草稿或 narrative",
                 ))
             except Exception as exc:  # pragma: no cover
                 results.append(PathResult(
-                    name="POST /ai/daily-report", ok=False,
+                    name="POST /ai/project-reports/drafts", ok=False,
                     latency_ms=int((time.perf_counter() - started) * 1000),
                     detail=f"异常: {type(exc).__name__}",
                 ))
@@ -339,6 +344,11 @@ async def run(cfg: SmokeModelConfig, report_path: Path) -> int:
     db_path = Path(tmp_dir) / "smoke.db"
     # 必须在导入 app.* 之前设置：app.core.database 在模块导入时读取 Settings。
     os.environ["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
+    os.environ["RDTOOLS_AI__DEFAULT_PROVIDER"] = "openai"
+    os.environ["RDTOOLS_AI__STUB_RESPONSES"] = "false"
+    os.environ["RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE"] = cfg.api_base
+    os.environ["RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY"] = cfg.api_key
+    os.environ["RDTOOLS_AI__PROVIDERS__OPENAI__MODEL"] = cfg.model
 
     try:
         user, project = await _seed(db_path)
