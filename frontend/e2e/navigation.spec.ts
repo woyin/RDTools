@@ -68,6 +68,20 @@ test('command palette jumps to an item by key and project sequences navigate', a
   await search.press('Enter');
   await expect(page.getByTestId('work-item-detail-page')).toBeVisible();
   await expect(page.getByTestId('detail-key')).toHaveText(created.key);
+  await expect(page.getByTestId('detail-title-input')).toHaveValue(created.title);
+  await expect(palette).toBeHidden();
+  const projectSwitcher = page.getByRole('banner').getByLabel('切换项目');
+  await expect(projectSwitcher).toBeEnabled();
+  await expect(projectSwitcher).toHaveValue(String(project.id));
+
+  // Leave the palette's input focus and observe the global shortcut listener
+  // before sending the two-key sequence; DOM visibility alone is not readiness.
+  await page.getByTestId('detail-key').click();
+  await page.keyboard.press('?');
+  const shortcutsHeading = page.getByRole('heading', { name: '键盘快捷键', exact: true });
+  await expect(shortcutsHeading).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(shortcutsHeading).toBeHidden();
 
   await page.keyboard.press('g');
   await page.keyboard.press('b');
