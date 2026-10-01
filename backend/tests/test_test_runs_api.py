@@ -125,3 +125,37 @@ async def test_failed_result_allocates_resolvable_project_key(app_client, seed_p
         resolved = await c.get(f"/api/v1/work-items/by-key/{bug['key']}")
         assert resolved.status_code == 200
         assert resolved.json()['id'] == bug_id
+
+
+@pytest.mark.parametrize('source_type', ['epic', 'story', 'requirement', 'subtask'])
+@pytest.mark.asyncio
+async def test_failed_result_preserves_valid_hierarchy(app_client, seed_project, source_type):
+    async with await _client(app_client) as c:
+        epic = (await c.post('/api/v1/work-items/', json={
+            'project_id': str(seed_project.id), 'type': 'epic', 'title': 'Parent epic',
+        })).json()
+        story = (await c.post('/api/v1/work-items/', json={
+            'project_id': str(seed_project.id), 'type': 'story', 'title': 'Source story', 'parent_id': epic['id'],
+        })).json()
+        source = epic if source_type == 'epic' else story
+        if source_type in ('requirement', 'subtask'):
+            source = (await c.post('/api/v1/work-items/', json={
+                'project_id': str(seed_project.id), 'type': source_type, 'title': 'Source',
+                'parent_id': story['id'] if source_type == 'subtask' else epic['id'],
+            })).json()
+        run = (await c.post('/api/v1/test-runs/', json={
+            'project_id': str(seed_project.id), 'name': 'Hierarchy regression', 'work_item_id': source['id'],
+        })).json()
+        result = await c.post(f"/api/v1/test-runs/{run['id']}/results", json={
+            'status': 'failed', 'create_bug_on_failure': True,
+        })
+        assert result.status_code == 201
+        body = result.json()
+        bug = (await c.get(f"/api/v1/work-items/{body['bug_work_item_id']}")).json()
+        assert bug['parent_id'] == epic['id']
+        assert body['work_item_id'] == source['id']
+        links = (await c.get(f"/api/v1/work-items/{bug['id']}/links")).json()
+        assert any(link['link_type'] == 'relates_to' for link in links)
+        # Editing through the normal API must accept the generated hierarchy.
+        edited = await c.put(f"/api/v1/work-items/{bug['id']}", json={'parent_id': bug['parent_id']})
+        assert edited.status_code == 200, edited.text

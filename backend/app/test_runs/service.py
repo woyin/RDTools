@@ -21,7 +21,9 @@ from app.core.workflows import ensure_workflow_transition
 from app.models.test_case import TestCase
 from app.models.test_run import TestRun, TestRunResult, TestRunResultStatus
 from app.models.user import User
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemLink
+from app.work_items.access import ensure_work_item_associations
+from app.work_items.hierarchy import validate_type_hierarchy
 from app.models.workflow import WorkflowEntityType
 from app.test_runs.schemas import (
     TestRunCreate,
@@ -166,11 +168,33 @@ class TestRunService:
             else None
         )
         case_title = f" · {case_part.title}" if case_part is not None else ""
+        source_id = data.work_item_id or run.work_item_id
+        parent_id = None
+        cursor_id = source_id
+        seen: set[uuid.UUID] = set()
+        # A tested story is provenance, not a legal bug parent. Reuse its
+        # same-project epic ancestor; retain the tested item on the result.
+        while cursor_id is not None and cursor_id not in seen:
+            seen.add(cursor_id)
+            source = await self.db.get(WorkItem, cursor_id)
+            if source is None or source.project_id != run.project_id:
+                break
+            if source.type == "epic":
+                parent_id = source.id
+                break
+            cursor_id = source.parent_id
+        await ensure_work_item_associations(
+            self.db, project_id=run.project_id, portfolio_id=None,
+            team_id=None, parent_id=parent_id,
+        )
+        await validate_type_hierarchy(
+            self.db, item_type="bug", parent_id=parent_id, project_id=run.project_id,
+        )
         bug = WorkItem(
             portfolio_id=None,
             team_id=None,
             project_id=run.project_id,
-            parent_id=data.work_item_id or run.work_item_id,
+            parent_id=parent_id,
             title=f"测试失败：{run.name}{case_title}",
             description=data.actual_result or data.failure_analysis or "测试执行失败",
             type="bug",
@@ -185,6 +209,13 @@ class TestRunService:
         bug.number = await allocate_work_item_number(self.db, run.project_id)
         self.db.add(bug)
         await self.db.flush()
+        if source_id and source_id in seen:
+            source = await self.db.get(WorkItem, source_id)
+            if source is not None and source.project_id == run.project_id:
+                self.db.add(WorkItemLink(
+                    source_id=bug.id, target_id=source_id, link_type="relates_to",
+                ))
+                await self.db.flush()
         return bug.id
 
     async def get_defect_origin(self, bug_work_item_id: uuid.UUID) -> TestRun | None:
