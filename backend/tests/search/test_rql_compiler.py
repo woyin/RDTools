@@ -502,3 +502,14 @@ def test_unsupported_combinations_raise_with_position(rql):
     error = _compile_error(rql)
     assert error.position >= 0
     assert error.message
+
+
+@pytest.mark.asyncio
+async def test_key_sort_uses_project_key_then_numeric_sequence(db_session, seed_project, seed_user):
+    ten = await add_item(db_session, seed_project, 'Ten', number=10)
+    two = await add_item(db_session, seed_project, 'Two', number=2)
+    one = await add_item(db_session, seed_project, 'One', number=1)
+    stmt = compile_rql(parse('type = task ORDER BY key ASC'), seed_user)
+    assert [item.id for item in (await db_session.scalars(stmt)).all()] == [one.id, two.id, ten.id]
+    descending = compile_rql(parse('type = task ORDER BY key DESC'), seed_user)
+    assert [item.id for item in (await db_session.scalars(descending)).all()] == [ten.id, two.id, one.id]

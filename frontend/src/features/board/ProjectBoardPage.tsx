@@ -106,7 +106,7 @@ const BoardCard = memo(function BoardCard({ item }: { item: BoardItem }) {
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid={`board-card-${item.key}`}
-      className={`bg-white rounded border border-gray-200 p-2 mb-2 shadow-sm cursor-grab active:cursor-grabbing hover:border-blue-400 ${
+      className={`bg-white dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700 p-2 mb-2 shadow-sm cursor-grab active:cursor-grabbing hover:border-blue-400 ${
         isDragging ? 'opacity-40' : ''
       }`}
       {...attributes}
@@ -116,19 +116,19 @@ const BoardCard = memo(function BoardCard({ item }: { item: BoardItem }) {
       }}
     >
       <div className="flex items-center gap-1 mb-1 flex-wrap">
-        <span className={`text-xs px-1 rounded ${TYPE_COLORS[item.type] ?? 'bg-gray-100 text-gray-600'}`}>
+        <span className={`text-xs px-1 rounded ${TYPE_COLORS[item.type] ?? 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
           {TYPE_LABELS[item.type] ?? item.type}
         </span>
-        <span className="text-xs text-gray-500 font-mono">{item.key}</span>
+        <span className="text-xs text-gray-500 dark:text-gray-400 font-mono">{item.key}</span>
         {item.priority && (
-          <span className="text-xs text-gray-500">· {PRIORITY_LABELS[item.priority] ?? item.priority}</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">· {PRIORITY_LABELS[item.priority] ?? item.priority}</span>
         )}
-        {item.story_points != null && <span className="text-xs text-gray-500">· {item.story_points} 点</span>}
+        {item.story_points != null && <span className="text-xs text-gray-500 dark:text-gray-400">· {item.story_points} 点</span>}
       </div>
-      <div className="text-sm text-gray-800 break-words">{item.title}</div>
+      <div className="text-sm text-gray-800 dark:text-gray-100 break-words">{item.title}</div>
       <div className="flex items-center gap-1 mt-1 flex-wrap">
         {item.labels.map((label) => (
-          <span key={label} className="text-xs bg-gray-100 text-gray-600 px-1 rounded">{label}</span>
+          <span key={label} className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-1 rounded">{label}</span>
         ))}
       </div>
     </div>
@@ -161,20 +161,20 @@ function BoardColumnView({
       ref={setNodeRef}
       data-testid={`board-column-${column.key}`}
       className={`flex flex-col w-72 shrink-0 rounded-lg p-2 transition-opacity ${
-        isOver ? 'bg-blue-50 ring-2 ring-blue-300' : 'bg-gray-50'
+        isOver ? 'bg-blue-50 ring-2 ring-blue-300' : 'bg-gray-50 dark:bg-gray-850'
       } ${disabled ? 'opacity-40 pointer-events-none' : ''}`}
     >
       <div
         data-testid={`board-column-header-${column.key}`}
         className={`flex items-center justify-between px-2 py-1 mb-2 rounded ${
-          wipOver ? 'bg-red-100 text-red-700' : 'text-gray-700'
+          wipOver ? 'bg-red-100 text-red-700' : 'text-gray-700 dark:text-gray-200'
         }`}
       >
         <span className="text-sm font-medium">
           {column.label}
           {wipOver && <span data-testid={`board-wip-over-${column.key}`}> ⚠ WIP 超限</span>}
         </span>
-        <span className="text-xs text-gray-500">
+        <span className="text-xs text-gray-500 dark:text-gray-400">
           {items.length}
           {column.wip_limit != null ? ` / ${column.wip_limit}` : ''}
         </span>
@@ -184,7 +184,7 @@ function BoardColumnView({
           {groups.map((lane) => (
             <div key={lane.key || '__all'}>
               {swimlane !== 'none' && (
-                <div className="text-xs text-gray-500 font-medium px-2 py-1 border-t border-gray-200 mt-1">
+                <div className="text-xs text-gray-500 dark:text-gray-400 font-medium px-2 py-1 border-t border-gray-200 dark:border-gray-700 mt-1">
                   {lane.label}
                 </div>
               )}
@@ -484,7 +484,7 @@ export default function ProjectBoardPage() {
   );
 
   if (loading) {
-    return <div className="p-6 text-sm text-gray-500" data-testid="board-loading">看板加载中...</div>;
+    return <div className="p-6 text-sm text-gray-500 dark:text-gray-400" data-testid="board-loading">看板加载中...</div>;
   }
   if (loadError || !data) {
     return (
@@ -498,9 +498,9 @@ export default function ProjectBoardPage() {
   }
 
   return (
-    <div className="p-4 h-full flex flex-col">
+    <div className="p-4 h-full flex flex-col text-gray-900 dark:text-gray-100">
       <div className="flex items-center gap-3 mb-3 flex-wrap">
-        <h1 className="text-lg font-semibold text-gray-800" data-testid="board-title">
+        <h1 className="text-lg font-semibold text-gray-800 dark:text-gray-100" data-testid="board-title">
           看板 · {data.project_key}
         </h1>
         {data.mode === 'sprint' && data.sprint ? (
@@ -508,7 +508,7 @@ export default function ProjectBoardPage() {
             迭代：{data.sprint.name}
           </span>
         ) : (
-          <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded" data-testid="board-mode-backlog">
+          <span className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded" data-testid="board-mode-backlog">
             全部未完成事项
           </span>
         )}
@@ -613,16 +613,16 @@ export default function ProjectBoardPage() {
               <div
                 key={status.key}
                 data-testid={`unmapped-status-${status.key}`}
-                className="min-w-64 rounded border border-amber-200 bg-white p-3"
+                className="min-w-64 rounded border border-amber-200 bg-white dark:bg-gray-800 p-3"
               >
-                <h3 className="text-sm font-medium text-gray-800">
-                  {status.name} <span className="text-gray-500">({status.items.length})</span>
+                <h3 className="text-sm font-medium text-gray-800 dark:text-gray-100">
+                  {status.name} <span className="text-gray-500 dark:text-gray-400">({status.items.length})</span>
                 </h3>
                 <ul className="mt-2 space-y-2">
                   {status.items.map((item) => (
                     <li key={item.id}>
                       <a
-                        className="block text-sm text-indigo-700 hover:underline"
+                        className="block text-sm text-indigo-700 dark:text-indigo-300 hover:underline"
                         href={`/browse/${item.key}`}
                       >
                         <span className="font-mono">{item.key}</span> · {item.title}
@@ -638,8 +638,8 @@ export default function ProjectBoardPage() {
 
       {pendingChoice && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" data-testid="status-choice-overlay">
-          <div className="bg-white rounded-lg p-4 shadow-lg">
-            <div className="text-sm font-medium text-gray-800 mb-2">选择目标状态</div>
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-4 shadow-lg">
+            <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-2">选择目标状态</div>
             <div className="flex flex-col gap-2">
               {pendingChoice.options.map((status) => (
                 <button
@@ -657,7 +657,7 @@ export default function ProjectBoardPage() {
               ))}
             </div>
             <button
-              className="mt-3 text-sm text-gray-500 underline"
+              className="mt-3 text-sm text-gray-500 dark:text-gray-400 underline"
               data-testid="status-choice-cancel"
               onClick={() => setPendingChoice(null)}
             >

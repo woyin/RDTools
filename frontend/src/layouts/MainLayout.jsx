@@ -326,7 +326,11 @@ function HeaderBar({
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const currentTitle = pageTitles[location.pathname] || '工作台';
+  const projectPage = location.pathname.match(/^\/projects\/[^/]+(?:\/(board|backlog|timeline|reports))?$/);
+  const currentTitle = pageTitles[location.pathname]
+    || (location.pathname.startsWith('/browse/') ? '事项详情' : null)
+    || (projectPage ? ({ board: '项目看板', backlog: '待办与迭代', timeline: '项目时间线', reports: '项目管理报表' }[projectPage[1]] || '项目详情') : null)
+    || '工作台';
   const { showHelp, setShowHelp } = useKeyboardShortcuts();
   const { user, roleLabel, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);

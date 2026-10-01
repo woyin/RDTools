@@ -63,6 +63,7 @@ const BASIC_FIELDS: Array<{ value: string; label: string; operators: string[] }>
 ];
 
 const SORTABLE_FIELDS = [
+  { value: 'key', label: '事项编号' },
   { value: 'created', label: '创建时间' },
   { value: 'updated', label: '更新时间' },
   { value: 'priority', label: '优先级' },
@@ -567,7 +568,7 @@ export default function ItemNavigator({
           type="button"
           data-testid="mode-basic"
           onClick={() => mode === 'advanced' && switchToBasic()}
-          className={`rounded px-3 py-1.5 text-sm ${mode === 'basic' ? 'bg-gray-900 text-white' : 'border border-gray-200 text-gray-600'}`}
+          className={`rounded px-3 py-1.5 text-sm ${mode === 'basic' ? 'bg-gray-900 text-white' : 'border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}
         >
           基础模式
         </button>
@@ -575,12 +576,12 @@ export default function ItemNavigator({
           type="button"
           data-testid="mode-advanced"
           onClick={() => mode === 'basic' && switchToAdvanced()}
-          className={`rounded px-3 py-1.5 text-sm ${mode === 'advanced' ? 'bg-gray-900 text-white' : 'border border-gray-200 text-gray-600'}`}
+          className={`rounded px-3 py-1.5 text-sm ${mode === 'advanced' ? 'bg-gray-900 text-white' : 'border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}
         >
           高级模式 (RQL)
         </button>
         <div className="ml-auto flex items-center gap-2">
-          <div className="flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-xs">
+          <div className="flex items-center gap-1 rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-xs">
             {ALL_COLUMNS.filter((c) => !c.always).map((c) => (
               <label key={c.value} className="flex items-center gap-1">
                 <input
@@ -603,26 +604,26 @@ export default function ItemNavigator({
             type="button"
             data-testid="export-csv"
             onClick={exportCsv}
-            className="rounded border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+            className="rounded border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
           >
             导出 CSV
           </button>
         </div>
       </div>
 
-      {nlEnabled && <section className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3" aria-label="自然语言搜索">
-        <label className="block text-sm font-medium text-indigo-900" htmlFor="natural-language-query">自然语言搜索</label>
+      {nlEnabled && <section className="rounded-lg border border-indigo-100 bg-indigo-50 dark:bg-indigo-950/60 p-3" aria-label="自然语言搜索">
+        <label className="block text-sm font-medium text-indigo-900 dark:text-indigo-200" htmlFor="natural-language-query">自然语言搜索</label>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-          <input id="natural-language-query" aria-label="自然语言搜索" value={nlText} onChange={(event) => setNlText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void executeNaturalLanguage(); }} placeholder="例如：找出本周更新的高优先级缺陷" className="min-w-0 flex-1 rounded border border-indigo-200 bg-white px-3 py-2 text-sm" />
+          <input id="natural-language-query" aria-label="自然语言搜索" value={nlText} onChange={(event) => setNlText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void executeNaturalLanguage(); }} placeholder="例如：找出本周更新的高优先级缺陷" className="min-w-0 flex-1 rounded border border-indigo-200 bg-white dark:bg-gray-800 px-3 py-2 text-sm" />
           <button type="button" disabled={nlBusy || !nlText.trim()} onClick={() => void executeNaturalLanguage()} className="rounded bg-indigo-700 px-3 py-2 text-sm text-white disabled:opacity-50">{nlBusy ? '正在转换…' : '转换并搜索'}</button>
         </div>
-        {nlExplanation && <p role="status" className="mt-2 text-xs text-indigo-800">{nlExplanation}</p>}
+        {nlExplanation && <p role="status" className="mt-2 text-xs text-indigo-800 dark:text-indigo-200">{nlExplanation}</p>}
         {nlError && <p role="alert" className="mt-2 text-xs text-red-700">{nlError}</p>}
       </section>}
 
       {/* Basic mode */}
       {mode === 'basic' && (
-        <div className="rounded-lg border border-gray-200 bg-white p-3" data-testid="basic-panel">
+        <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3" data-testid="basic-panel">
           {conditions.map((cond, idx) => {
             const fieldDef = BASIC_FIELDS.find((f) => f.value === cond.field) ?? BASIC_FIELDS[0];
             return (
@@ -635,7 +636,7 @@ export default function ItemNavigator({
                     next[idx] = { ...cond, field: e.target.value, operator: '=' };
                     setConditions(next);
                   }}
-                  className="rounded border border-gray-200 px-2 py-1.5 text-sm"
+                  className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-sm"
                 >
                   {BASIC_FIELDS.map((f) => (
                     <option key={f.value} value={f.value}>{f.label}</option>
@@ -649,7 +650,7 @@ export default function ItemNavigator({
                     next[idx] = { ...cond, operator: e.target.value };
                     setConditions(next);
                   }}
-                  className="rounded border border-gray-200 px-2 py-1.5 text-sm"
+                  className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-sm"
                 >
                   {fieldDef.operators.map((op) => (
                     <option key={op} value={op}>{op}</option>
@@ -665,7 +666,7 @@ export default function ItemNavigator({
                       next[idx] = { ...cond, value: e.target.value };
                       setConditions(next);
                     }}
-                    className="flex-1 rounded border border-gray-200 px-2 py-1.5 text-sm"
+                    className="flex-1 rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-sm"
                   />
                 )}
                 <button
@@ -684,7 +685,7 @@ export default function ItemNavigator({
               type="button"
               data-testid="cond-add"
               onClick={() => setConditions([...conditions, { field: 'type', operator: '=', value: '' }])}
-              className="rounded border border-gray-200 px-3 py-1.5 text-sm text-gray-600"
+              className="rounded border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-300"
             >
               添加条件
             </button>
@@ -692,7 +693,7 @@ export default function ItemNavigator({
               value={orderField}
               data-testid="order-field"
               onChange={(e) => setOrderField(e.target.value)}
-              className="rounded border border-gray-200 px-2 py-1.5 text-sm"
+              className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-sm"
             >
               {SORTABLE_FIELDS.map((f) => (
                 <option key={f.value} value={f.value}>按{f.label}排序</option>
@@ -702,7 +703,7 @@ export default function ItemNavigator({
               value={orderDir}
               data-testid="order-dir"
               onChange={(e) => setOrderDir(e.target.value as 'ASC' | 'DESC')}
-              className="rounded border border-gray-200 px-2 py-1.5 text-sm"
+              className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-sm"
             >
               <option value="DESC">倒序</option>
               <option value="ASC">正序</option>
@@ -721,7 +722,7 @@ export default function ItemNavigator({
 
       {/* Advanced mode */}
       {mode === 'advanced' && (
-        <div className="rounded-lg border border-gray-200 bg-white p-3" data-testid="advanced-panel">
+        <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3" data-testid="advanced-panel">
           <textarea
             ref={textareaRef}
             value={rqlText}
@@ -730,7 +731,7 @@ export default function ItemNavigator({
             onKeyUp={suggestForCaret}
             rows={3}
             placeholder="例如: type = 'bug' AND status IN ('needs_triage', 'in_progress') ORDER BY priority ASC"
-            className="w-full rounded border border-gray-200 p-2 font-mono text-sm outline-none focus:border-indigo-400"
+            className="w-full rounded border border-gray-200 dark:border-gray-700 p-2 font-mono text-sm outline-none focus:border-indigo-400"
           />
           {suggestions.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1" data-testid="rql-suggestions">
@@ -739,7 +740,7 @@ export default function ItemNavigator({
                   key={s}
                   type="button"
                   onClick={() => applySuggestion(s)}
-                  className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700"
+                  className="rounded bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-xs text-indigo-700 dark:text-indigo-300"
                 >
                   {s}
                 </button>
@@ -771,16 +772,16 @@ export default function ItemNavigator({
       )}
 
       {/* Saved filters */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-slate-50 p-2" data-testid="saved-filters">
-        <span className="text-xs font-medium text-gray-500">保存的过滤器：</span>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-slate-50 p-2" data-testid="saved-filters">
+        <span className="text-xs font-medium text-gray-500 dark:text-gray-400">保存的过滤器：</span>
         {savedFilters.length === 0 && <span className="text-xs text-gray-400">暂无</span>}
         {savedFilters.map((f) => (
-          <span key={f.id} className="flex items-center gap-1 rounded-full bg-white px-2 py-1 text-xs shadow-sm">
+          <span key={f.id} className="flex items-center gap-1 rounded-full bg-white dark:bg-gray-800 px-2 py-1 text-xs shadow-sm">
             <button
               type="button"
               data-testid={`apply-filter-${f.id}`}
               onClick={() => applyFilter(f)}
-              className="text-gray-700 hover:text-indigo-600"
+              className="text-gray-700 dark:text-gray-200 hover:text-indigo-600"
             >
               {f.favorite ? '★ ' : ''}{f.name}{f.is_shared ? ' · 共享' : ''}
             </button>
@@ -801,9 +802,9 @@ export default function ItemNavigator({
           onChange={(e) => setSaveName(e.target.value)}
           placeholder="保存当前查询为…"
           data-testid="save-filter-name"
-          className="rounded border border-gray-200 px-2 py-1 text-xs"
+          className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-xs"
         />
-        <label className="flex items-center gap-1 text-xs text-gray-600">
+        <label className="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300">
           <input type="checkbox" checked={saveShared} onChange={(e) => setSaveShared(e.target.checked)} data-testid="save-filter-shared" />
           项目共享
         </label>
@@ -819,13 +820,13 @@ export default function ItemNavigator({
 
       {/* Bulk edit bar (JR-U07) */}
       {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 p-2" data-testid="bulk-bar">
-          <span className="text-xs font-medium text-indigo-900" data-testid="bulk-count">已选 {selectedIds.size} 项</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 dark:bg-indigo-950 p-2" data-testid="bulk-bar">
+          <span className="text-xs font-medium text-indigo-900 dark:text-indigo-200" data-testid="bulk-count">已选 {selectedIds.size} 项</span>
           <select
             value={bulkStatus}
             data-testid="bulk-status-select"
             onChange={(e) => setBulkStatus(e.target.value)}
-            className="rounded border border-gray-200 px-2 py-1 text-sm"
+            className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-sm"
           >
             <option value="">状态：不修改</option>
             {ALL_STATUSES.map((s) => (
@@ -836,7 +837,7 @@ export default function ItemNavigator({
             value={bulkAssignee}
             data-testid="bulk-assignee-select"
             onChange={(e) => setBulkAssignee(e.target.value)}
-            className="rounded border border-gray-200 px-2 py-1 text-sm"
+            className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-sm"
           >
             <option value="">负责人：不修改</option>
             {members.map((m) => (
@@ -858,7 +859,7 @@ export default function ItemNavigator({
             type="button"
             data-testid="bulk-clear"
             onClick={() => setSelectedIds(new Set())}
-            className="rounded border border-gray-300 px-3 py-1 text-sm text-gray-600"
+            className="rounded border border-gray-300 dark:border-gray-600 px-3 py-1 text-sm text-gray-600 dark:text-gray-300"
           >
             取消选择
           </button>
@@ -867,9 +868,9 @@ export default function ItemNavigator({
 
       {/* Results table */}
       {results && (
-        <div className="overflow-hidden rounded-lg border border-gray-200" data-testid="results-table">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs text-gray-500">
+        <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700" data-testid="results-table">
+          <table className="w-full text-sm text-gray-900 dark:text-gray-100">
+            <thead className="bg-gray-50 dark:bg-gray-850 text-left text-xs text-gray-500 dark:text-gray-400">
               <tr>
                 <th className="w-8 px-2 py-2">
                   <input
@@ -887,7 +888,7 @@ export default function ItemNavigator({
                         type="button"
                         data-testid={`sort-by-${c.value}`}
                         onClick={() => headerSort(c.value === 'updated_at' ? 'updated' : c.value)}
-                        className="hover:text-gray-800"
+                        className="hover:text-gray-800 dark:hover:text-gray-100"
                       >
                         {c.label}
                         {sortOverride?.field === (c.value === 'updated_at' ? 'updated' : c.value) && (sortOverride.dir === 'ASC' ? ' ↑' : ' ↓')}
@@ -905,7 +906,7 @@ export default function ItemNavigator({
                   key={item.id}
                   data-testid={`result-row-${item.key}`}
                   onClick={() => onSelect(item as unknown as Parameters<typeof onSelect>[0])}
-                  className="cursor-pointer border-t border-gray-100 hover:bg-indigo-50"
+                  className="cursor-pointer border-t border-gray-100 dark:border-gray-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
                   <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
                     <input
@@ -919,6 +920,7 @@ export default function ItemNavigator({
                   {visibleColumns.map((c) => (
                     <td key={c.value} className="px-3 py-2">
                       {c.value === 'type' ? (TYPE_LABELS[item.type] ?? item.type)
+                        : c.value === 'status' ? (STATUS_LABELS[item.status] ?? item.status)
                         : c.value === 'priority' ? (PRIORITY_LABELS[item.priority ?? ''] ?? '—')
                         : c.value === 'story_points' ? (item.story_points ?? '—')
                         : c.value === 'updated_at' ? new Date(item.updated_at).toLocaleDateString()
@@ -932,7 +934,7 @@ export default function ItemNavigator({
               )}
             </tbody>
           </table>
-          <div className="flex items-center justify-between border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
+          <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
             <span data-testid="results-total">共 {results.total} 条</span>
             <div className="flex items-center gap-2">
               <button
@@ -940,7 +942,7 @@ export default function ItemNavigator({
                 data-testid="page-prev"
                 disabled={page <= 1}
                 onClick={() => void execute(mode === 'advanced' ? rqlText : buildRqlFromConditions(conditions, '', 'DESC'), page - 1)}
-                className="rounded border border-gray-200 px-2 py-0.5 disabled:opacity-40"
+                className="rounded border border-gray-200 dark:border-gray-700 px-2 py-0.5 disabled:opacity-40"
               >
                 上一页
               </button>
@@ -950,7 +952,7 @@ export default function ItemNavigator({
                 data-testid="page-next"
                 disabled={page >= totalPages}
                 onClick={() => void execute(mode === 'advanced' ? rqlText : buildRqlFromConditions(conditions, '', 'DESC'), page + 1)}
-                className="rounded border border-gray-200 px-2 py-0.5 disabled:opacity-40"
+                className="rounded border border-gray-200 dark:border-gray-700 px-2 py-0.5 disabled:opacity-40"
               >
                 下一页
               </button>

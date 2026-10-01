@@ -56,8 +56,8 @@ const statusLabels: Record<string, string> = {
 };
 
 const typeLabels: Record<string, string> = {
-  epic: 'Epic', story: '故事', subtask: '子任务', requirement: '需求',
-  bug: 'Bug', change: '变更', task: '任务', idea: '想法',
+  epic: '史诗', story: '故事', subtask: '子任务', requirement: '需求',
+  bug: '缺陷', change: '变更', task: '任务', idea: '想法',
   decision_follow_up: '决策跟进', technical_debt: '技术债',
 };
 
@@ -68,6 +68,14 @@ const priorityLabels: Record<string, string> = {
 const resolutionLabels: Record<string, string> = {
   done: '已完成', wont_do: '不做', duplicate: '重复',
   cannot_reproduce: '无法复现', obsolete: '过时',
+};
+
+const activityLabels: Record<string, string> = {
+  'work_item.created': '创建事项', 'work_item.updated': '更新事项',
+  'work_item.status_changed': '变更状态', 'work_item.status': '变更状态',
+  'work_item.rank': '调整排序', 'work_item.deleted': '删除事项',
+  'comment.created': '发表评论', 'comment.updated': '编辑评论', 'comment.deleted': '删除评论',
+  'work_item.assigned': '分配负责人', 'work_item.bulk_edit': '批量编辑事项',
 };
 
 const linkTypeLabels: Record<string, string> = {
@@ -375,7 +383,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
   const input = 'w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1 text-sm text-gray-800 dark:text-gray-100';
 
   if (errorKind) return <NotFound code={errorKind} />;
-  if (!item) return <div className="p-6 text-sm text-gray-500" data-testid="detail-loading">加载中...</div>;
+  if (!item) return <div className="p-6 text-sm text-gray-500 dark:text-gray-400" data-testid="detail-loading">加载中...</div>;
 
   const otherLinks = links.filter((l) => l.direction === 'incoming' || l.direction === 'outgoing');
 
@@ -411,7 +419,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
           value={titleDraft}
           onChange={(e) => setTitleDraft(e.target.value)}
           onBlur={() => { if (titleDraft.trim() && titleDraft !== item.title) void save({ title: titleDraft.trim() }); }}
-          className="w-full border border-transparent hover:border-gray-300 dark:hover:border-gray-600 focus:border-blue-500 dark:focus:border-blue-400 rounded px-2 py-1 text-xl font-semibold bg-transparent text-gray-900 dark:text-gray-50"
+          className="w-full border border-transparent hover:border-gray-300 dark:hover:border-gray-600 focus:border-blue-500 dark:focus:border-blue-400 rounded px-2 py-1 text-xl font-semibold bg-transparent text-gray-900 dark:text-gray-100 dark:text-gray-50"
           data-testid="detail-title-input"
         />
       </div>
@@ -455,9 +463,9 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
             <ul className="mb-2 space-y-1">
               {children.map((child) => (
                 <li key={child.id} className="text-sm">
-                  <Link to={`/browse/${child.key}`} className="font-mono text-xs text-gray-500 mr-2">{child.key}</Link>
+                  <Link to={`/browse/${child.key}`} className="font-mono text-xs text-gray-500 dark:text-gray-400 mr-2">{child.key}</Link>
                   <span className="text-gray-800 dark:text-gray-100">{child.title}</span>
-                  <span className="ml-2 text-xs text-gray-500">{statusLabels[child.status] || child.status}</span>
+                  <span className="ml-2 text-xs text-gray-500 dark:text-gray-400">{statusLabels[child.status] || child.status}</span>
                 </li>
               ))}
             </ul>
@@ -484,7 +492,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                   : (linkTypeLabels[l.link_type] || l.link_type);
                 return (
                   <li key={l.id} className="flex items-center gap-2 text-sm">
-                    <span className="text-xs text-gray-500">{linkLabel}</span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">{linkLabel}</span>
                     <Link to={`/browse/${other.key}`} className="font-mono text-xs text-blue-600 dark:text-blue-400">{other.key}</Link>
                     <span className="text-gray-800 dark:text-gray-100">{other.title}</span>
                     {l.link_type === 'blocks' && l.direction === 'incoming' && (
@@ -530,7 +538,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
             <ul className="mb-2 space-y-2">
               {comments.map((c) => (
                 <li key={c.id} className="text-sm border-b border-gray-100 dark:border-gray-700 pb-2">
-                  <div className="text-xs text-gray-500">{c.user_name || '用户'} · {new Date(c.created_at).toLocaleString()}</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">{c.user_name || '用户'} · {new Date(c.created_at).toLocaleString()}</div>
                   <MarkdownView content={c.content} testId="comment-content" />
                 </li>
               ))}
@@ -560,7 +568,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
               {activities.map((a) => (
                 <li key={a.id} className="text-gray-600 dark:text-gray-300">
                   <span className="text-xs text-gray-400">{new Date(a.created_at).toLocaleString()}</span>{' '}
-                  {a.user_name || '用户'} {a.action}
+                  {a.user_name || '用户'} {activityLabels[a.action] || (a.action.includes('.') ? '更新记录' : a.action)}
                 </li>
               ))}
             </ul>
@@ -587,9 +595,9 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
               <ul className="space-y-2">
                 {gitLinks.map((link) => (
                   <li key={link.id} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{link.link_type === 'pull_request' ? 'PR' : link.link_type === 'commit' ? '提交' : '分支'}</span>
-                    {link.url ? <a href={link.url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{link.title || link.external_id}</a> : <span className="font-mono text-xs text-gray-700">{link.title || link.external_id}</span>}
-                    {link.branch && <span className="font-mono text-xs text-gray-500">{link.branch}</span>}
+                    <span className="rounded bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-xs text-gray-600 dark:text-gray-300">{link.link_type === 'pull_request' ? 'PR' : link.link_type === 'commit' ? '提交' : '分支'}</span>
+                    {link.url ? <a href={link.url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{link.title || link.external_id}</a> : <span className="font-mono text-xs text-gray-700 dark:text-gray-200">{link.title || link.external_id}</span>}
+                    {link.branch && <span className="font-mono text-xs text-gray-500 dark:text-gray-400">{link.branch}</span>}
                     <span className="text-xs text-gray-400">{link.integration_name} · {link.provider}{link.author ? ` · ${link.author}` : ''}</span>
                   </li>
                 ))}
@@ -615,7 +623,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
           <div className={panel} data-testid="detail-fields">
             <dl className="space-y-3 text-sm">
               <div>
-                <dt className="text-xs text-gray-500 mb-1">状态</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400 mb-1">状态</dt>
                 <dd>
                   <select
                     value={item.status}
@@ -633,7 +641,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500 mb-1">负责人</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400 mb-1">负责人</dt>
                 <dd>
                   <select
                     value={item.owner_id || ''}
@@ -649,11 +657,11 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500">报告人</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400">报告人</dt>
                 <dd className="text-gray-800 dark:text-gray-100">{memberName(item.reporter_id)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500 mb-1">优先级</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400 mb-1">优先级</dt>
                 <dd>
                   <select
                     value={item.priority}
@@ -668,7 +676,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500 mb-1">故事点</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400 mb-1">故事点</dt>
                 <dd>
                   <input
                     type="number"
@@ -684,7 +692,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500 mb-1">标签</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400 mb-1">标签</dt>
                 <dd>
                   <input
                     value={labelsDraft}
@@ -696,11 +704,11 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500">迭代</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400">迭代</dt>
                 <dd className="text-gray-800 dark:text-gray-100" data-testid="detail-sprint">{item.sprint?.name || '—'}</dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500">开始日期</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400">开始日期</dt>
                 <dd>
                   <input
                     type="date"
@@ -715,7 +723,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500">截止日期</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400">截止日期</dt>
                 <dd>
                   <input
                     type="date"
@@ -730,7 +738,7 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-gray-500 mb-1">解决结果</dt>
+                <dt className="text-xs text-gray-500 dark:text-gray-400 mb-1">解决结果</dt>
                 <dd>
                   <select
                     value={item.resolution || ''}

@@ -194,6 +194,14 @@ def compile_rql(query: Query, user: User) -> Select[tuple[WorkItem]]:
         # Enforced *after* the user's expression: NOT/OR cannot escape it.
         stmt = stmt.where(scope)
     for item in query.order:
+        if item.field == "key":
+            project_key = select(Project.key).where(Project.id == WorkItem.project_id).scalar_subquery()
+            columns = (project_key, WorkItem.number)
+            stmt = stmt.order_by(*(
+                column.desc().nullslast() if item.desc else column.asc().nullslast()
+                for column in columns
+            ))
+            continue
         column = _ORDER_COLUMNS.get(item.field)
         if column is None:
             raise RqlError(f"字段 {item.field} 不支持排序", item.position)

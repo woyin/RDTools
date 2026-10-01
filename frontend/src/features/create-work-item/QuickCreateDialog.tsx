@@ -33,7 +33,7 @@ type Props = {
 };
 
 const workItemTypes = [
-  ['epic', 'Epic'], ['story', '故事'], ['task', '任务'], ['subtask', '子任务'],
+  ['epic', '史诗'], ['story', '故事'], ['task', '任务'], ['subtask', '子任务'],
   ['bug', '缺陷'], ['requirement', '需求'], ['change', '变更'],
 ];
 const priorities = [['critical', '紧急'], ['high', '高'], ['medium', '中'], ['low', '低']];
@@ -301,13 +301,13 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
     <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 px-4 py-12" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !submitting) onClose();
     }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="quick-create-title" className="w-full max-w-2xl rounded-xl bg-white shadow-2xl dark:bg-gray-850">
+      <section role="dialog" aria-modal="true" aria-labelledby="quick-create-title" className="w-full max-w-2xl rounded-xl bg-white dark:bg-gray-800 shadow-2xl dark:bg-gray-850">
         <header className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
           <div>
             <h2 id="quick-create-title" className="text-lg font-semibold text-gray-900 dark:text-gray-100">快速创建事项</h2>
-            <p className="mt-1 text-sm text-gray-500">创建后可在详情、Backlog 和时间线中继续管理。</p>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">创建后可在详情、Backlog 和时间线中继续管理。</p>
           </div>
-          <button type="button" aria-label="关闭创建对话框" onClick={onClose} disabled={submitting} className="rounded p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50">
+          <button type="button" aria-label="关闭创建对话框" onClick={onClose} disabled={submitting} className="rounded p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 disabled:opacity-50">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -317,42 +317,42 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
           {optionWarning && <p role="status" className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{optionWarning}</p>}
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
             项目
-            <select aria-label="项目" value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={projectLoading || !projects.length} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800">
+            <select aria-label="项目" value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={projectLoading || !projects.length} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800">
               <option value="">选择项目</option>
               {projects.map((project) => <option key={project.id} value={project.id}>{project.key} · {project.name}</option>)}
             </select>
           </label>
-          {aiEnabled && <button type="button" onClick={() => { setAiMode((value) => !value); setError(''); }} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">{aiMode ? '返回普通创建' : 'AI 填写'}</button>}
+          {aiEnabled && <button type="button" onClick={() => { setAiMode((value) => !value); setError(''); }} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950">{aiMode ? '返回普通创建' : 'AI 填写'}</button>}
           {aiMode ? (
             <div className="space-y-4">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
                 需求文本或会议记录
-                <textarea aria-label="AI 需求文本" value={aiSource} onChange={(event) => setAiSource(event.target.value)} rows={5} maxLength={50000} placeholder="粘贴原始需求或会议记录。AI 只会生成草稿，确认后才会创建事项。" className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-3 py-2 dark:bg-gray-800" />
+                <textarea aria-label="AI 需求文本" value={aiSource} onChange={(event) => setAiSource(event.target.value)} rows={5} maxLength={50000} placeholder="粘贴原始需求或会议记录。AI 只会生成草稿，确认后才会创建事项。" className="mt-1 w-full resize-y rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 dark:bg-gray-800" />
               </label>
-              <button type="button" disabled={aiGenerating || !aiSource.trim()} onClick={() => void generateAIDrafts()} className="rounded-lg border border-indigo-300 px-4 py-2 text-sm font-medium text-indigo-700 disabled:opacity-50">{aiGenerating ? '正在生成草稿…' : '生成可审阅草稿'}</button>
+              <button type="button" disabled={aiGenerating || !aiSource.trim()} onClick={() => void generateAIDrafts()} className="rounded-lg border border-indigo-300 px-4 py-2 text-sm font-medium text-indigo-700 dark:text-indigo-300 disabled:opacity-50">{aiGenerating ? '正在生成草稿…' : '生成可审阅草稿'}</button>
               {aiDrafts.length > 0 && <div className="space-y-3" aria-label="AI 事项草稿预览">
-                <p className="text-sm text-gray-600">已生成 {aiDrafts.length} 条草稿。编辑并勾选要创建的事项；确认前不会写入正式事项。</p>
+                <p className="text-sm text-gray-600 dark:text-gray-300">已生成 {aiDrafts.length} 条草稿。编辑并勾选要创建的事项；确认前不会写入正式事项。</p>
                 {aiDrafts.map((draft, index) => (
-                  <article key={draft.id} className="rounded-lg border border-gray-200 p-4">
-                    <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+                  <article key={draft.id} className="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+                    <label className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-100">
                       <input aria-label={`选择草稿 ${index + 1}`} type="checkbox" checked={draft.selected} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, selected: event.target.checked } : item))} />
                       创建此事项
                     </label>
-                    <label className="mt-3 block text-sm text-gray-700">标题<input aria-label={`草稿 ${index + 1} 标题`} value={draft.title} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, title: event.target.value } : item))} className="mt-1 w-full rounded border border-gray-300 px-3 py-2" /></label>
+                    <label className="mt-3 block text-sm text-gray-700 dark:text-gray-200">标题<input aria-label={`草稿 ${index + 1} 标题`} value={draft.title} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, title: event.target.value } : item))} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 px-3 py-2" /></label>
                     <div className="mt-3 grid grid-cols-2 gap-3">
-                      <label className="text-sm text-gray-700">类型<select aria-label={`草稿 ${index + 1} 类型`} value={draft.type} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, type: event.target.value } : item))} className="mt-1 w-full rounded border border-gray-300 p-2">{workItemTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                      <label className="text-sm text-gray-700">优先级<select aria-label={`草稿 ${index + 1} 优先级`} value={draft.priority} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, priority: event.target.value } : item))} className="mt-1 w-full rounded border border-gray-300 p-2">{priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                      <label className="text-sm text-gray-700 dark:text-gray-200">类型<select aria-label={`草稿 ${index + 1} 类型`} value={draft.type} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, type: event.target.value } : item))} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 p-2">{workItemTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                      <label className="text-sm text-gray-700 dark:text-gray-200">优先级<select aria-label={`草稿 ${index + 1} 优先级`} value={draft.priority} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, priority: event.target.value } : item))} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 p-2">{priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                     </div>
-                    <label className="mt-3 block text-sm text-gray-700">描述<textarea aria-label={`草稿 ${index + 1} 描述`} value={draft.description} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, description: event.target.value } : item))} rows={3} className="mt-1 w-full rounded border border-gray-300 px-3 py-2" /></label>
-                    <label className="mt-3 block text-sm text-gray-700">标签<input aria-label={`草稿 ${index + 1} 标签`} value={draft.labels.join(', ')} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, labels: event.target.value.split(',').map((label) => label.trim()).filter(Boolean) } : item))} className="mt-1 w-full rounded border border-gray-300 px-3 py-2" /></label>
-                    {typeof draft.payload.acceptance_criteria === 'string' && draft.payload.acceptance_criteria && <p className="mt-2 text-sm text-gray-600">验收标准：{draft.payload.acceptance_criteria}</p>}
-                    {typeof draft.payload.reason === 'string' && draft.payload.reason && <p className="mt-2 text-xs text-gray-500">建议理由：{draft.payload.reason}</p>}
-                    {typeof draft.payload.parent_suggestion === 'string' && draft.payload.parent_suggestion && <p className="mt-1 text-xs text-gray-500">建议父级：{draft.payload.parent_suggestion}</p>}
-                    {Array.isArray(draft.payload.component_suggestions) && draft.payload.component_suggestions.length > 0 && <p className="mt-1 text-xs text-gray-500">建议组件：{draft.payload.component_suggestions.map(String).join('、')}</p>}
+                    <label className="mt-3 block text-sm text-gray-700 dark:text-gray-200">描述<textarea aria-label={`草稿 ${index + 1} 描述`} value={draft.description} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, description: event.target.value } : item))} rows={3} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 px-3 py-2" /></label>
+                    <label className="mt-3 block text-sm text-gray-700 dark:text-gray-200">标签<input aria-label={`草稿 ${index + 1} 标签`} value={draft.labels.join(', ')} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, labels: event.target.value.split(',').map((label) => label.trim()).filter(Boolean) } : item))} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 px-3 py-2" /></label>
+                    {typeof draft.payload.acceptance_criteria === 'string' && draft.payload.acceptance_criteria && <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">验收标准：{draft.payload.acceptance_criteria}</p>}
+                    {typeof draft.payload.reason === 'string' && draft.payload.reason && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">建议理由：{draft.payload.reason}</p>}
+                    {typeof draft.payload.parent_suggestion === 'string' && draft.payload.parent_suggestion && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">建议父级：{draft.payload.parent_suggestion}</p>}
+                    {Array.isArray(draft.payload.component_suggestions) && draft.payload.component_suggestions.length > 0 && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">建议组件：{draft.payload.component_suggestions.map(String).join('、')}</p>}
                     {components.length > 0 && <fieldset className="mt-3">
-                      <legend className="text-sm text-gray-700">关联组件</legend>
+                      <legend className="text-sm text-gray-700 dark:text-gray-200">关联组件</legend>
                       <div className="mt-1 flex flex-wrap gap-3">
-                        {components.map((component) => <label key={component.id} className="flex items-center gap-1 text-sm text-gray-600">
+                        {components.map((component) => <label key={component.id} className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-300">
                           <input
                             type="checkbox"
                             aria-label={`草稿 ${index + 1} 组件 ${component.name}`}
@@ -371,8 +371,8 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
                 ))}
               </div>}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">负责人<select aria-label="AI 事项负责人" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800"><option value="">未分配</option>{owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.full_name || owner.username}</option>)}</select></label>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">父级事项<select aria-label="AI 事项父级" value={parentId} onChange={(event) => setParentId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800"><option value="">无</option>{parents.map((parent) => <option key={parent.id} value={parent.id}>{parent.key ? `${parent.key} · ` : ''}{parent.title}（{parent.type}）</option>)}</select></label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">负责人<select aria-label="AI 事项负责人" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800"><option value="">未分配</option>{owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.full_name || owner.username}</option>)}</select></label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">父级事项<select aria-label="AI 事项父级" value={parentId} onChange={(event) => setParentId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800"><option value="">无</option>{parents.map((parent) => <option key={parent.id} value={parent.id}>{parent.key ? `${parent.key} · ` : ''}{parent.title}（{parent.type}）</option>)}</select></label>
               </div>
             </div>
           ) : (
@@ -380,37 +380,37 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
               类型
-              <select aria-label="类型" value={type} onChange={(event) => setType(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800">
+              <select aria-label="类型" value={type} onChange={(event) => setType(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800">
                 {workItemTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
               优先级
-              <select aria-label="优先级" value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800">
+              <select aria-label="优先级" value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800">
                 {priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
           </div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
             标题
-            <input ref={titleRef} aria-label="标题" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={500} required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 dark:bg-gray-800" />
+            <input ref={titleRef} aria-label="标题" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={500} required className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 dark:bg-gray-800" />
           </label>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
             描述
-            <textarea aria-label="描述" value={description} onChange={(event) => setDescription(event.target.value)} rows={4} className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-3 py-2 dark:bg-gray-800" />
+            <textarea aria-label="描述" value={description} onChange={(event) => setDescription(event.target.value)} rows={4} className="mt-1 w-full resize-y rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 dark:bg-gray-800" />
           </label>
           <DuplicateWarning title={title} description={description} projectId={projectId} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
               负责人
-              <select aria-label="负责人" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800">
+              <select aria-label="负责人" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800">
                 <option value="">未分配</option>
                 {owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.full_name || owner.username}</option>)}
               </select>
             </label>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
               父级事项
-              <select aria-label="父级事项" value={parentId} onChange={(event) => setParentId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800">
+              <select aria-label="父级事项" value={parentId} onChange={(event) => setParentId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800">
                 <option value="">无</option>
                 {parents.map((parent) => <option key={parent.id} value={parent.id}>{parent.key ? `${parent.key} · ` : ''}{parent.title}（{parent.type}）</option>)}
               </select>
@@ -419,14 +419,14 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
               迭代
-              <select aria-label="迭代" value={sprintId} onChange={(event) => setSprintId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-800">
+              <select aria-label="迭代" value={sprintId} onChange={(event) => setSprintId(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white px-3 py-2 dark:bg-gray-800">
                 <option value="">暂不加入</option>
                 {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}{sprint.status === 'active' ? '（进行中）' : ''}</option>)}
               </select>
             </label>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
               标签
-              <input aria-label="标签" value={labels} onChange={(event) => setLabels(event.target.value)} placeholder="用逗号分隔" className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 dark:bg-gray-800" />
+              <input aria-label="标签" value={labels} onChange={(event) => setLabels(event.target.value)} placeholder="用逗号分隔" className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 dark:bg-gray-800" />
             </label>
           </div>
             </>
@@ -436,7 +436,7 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
             继续创建
           </label>
           <footer className="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
-            <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-50">取消</button>
+            <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 disabled:opacity-50">取消</button>
             <button type="submit" disabled={submitting || projectLoading || !projectId || (aiMode ? !aiDrafts.some((draft) => draft.selected) : !title.trim())} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
               {submitting ? '创建中…' : aiMode ? `确认创建 ${aiDrafts.filter((draft) => draft.selected).length} 条事项` : '创建事项'}
             </button>

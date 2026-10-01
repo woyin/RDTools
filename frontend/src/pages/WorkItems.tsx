@@ -350,4 +350,3 @@ function DetailPanel({ selected, onClose, itemsCount, brief, onChanged }: {
     </aside>
   );
 }
-

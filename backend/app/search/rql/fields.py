@@ -35,8 +35,9 @@ RQL_FIELDS: tuple[str, ...] = (
 RQL_FIELDS_SET = frozenset(RQL_FIELDS)
 
 # Fields usable in ORDER BY (the rest have no meaningful total order;
-# ``key`` is a composed project-key/number string, not a column).
+# ``key`` is ordered by project key and numeric sequence).
 RQL_SORTABLE_FIELDS: tuple[str, ...] = (
+    "key",
     "type",
     "status",
     "priority",

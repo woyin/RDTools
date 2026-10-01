@@ -192,5 +192,9 @@ async def test_rql_results_match_between_sqlite_and_postgres(pg_session_factory)
                 lite_titles = await _run(lite, lite_owner, rql)
                 assert sorted(pg_titles) == sorted(lite_titles), rql
                 assert pg_titles, f"parity query matched nothing on either side: {rql}"
+
+            for direction in ("ASC", "DESC"):
+                rql = f"project = RQLP ORDER BY key {direction}"
+                assert await _run(pg, pg_owner, rql) == await _run(lite, lite_owner, rql)
     finally:
         await sqlite_engine.dispose()

@@ -259,24 +259,24 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
     <section className="space-y-6" aria-label="项目人员负荷">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">人员负荷与容量</h2>
-          <p className="mt-1 text-sm text-gray-500">按剩余估算小时分配负荷，故事点、评审容量与未知工作单独显示。</p>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">人员负荷与容量</h2>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">按剩余估算小时分配负荷，故事点、评审容量与未知工作单独显示。</p>
         </div>
-        {loading && <span role="status" className="text-sm text-gray-500">正在更新负荷…</span>}
+        {loading && <span role="status" className="text-sm text-gray-500 dark:text-gray-400">正在更新负荷…</span>}
       </header>
 
-      <div className="grid gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:grid-cols-3">
-        <label className="space-y-1 text-xs text-gray-600">
+      <div className="grid gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 sm:grid-cols-3">
+        <label className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
           <span>开始日期</span>
-          <input aria-label="开始日期" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
+          <input aria-label="开始日期" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className="block w-full rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-sm" />
         </label>
-        <label className="space-y-1 text-xs text-gray-600">
+        <label className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
           <span>结束日期</span>
-          <input aria-label="结束日期" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
+          <input aria-label="结束日期" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="block w-full rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-sm" />
         </label>
-        <label className="space-y-1 text-xs text-gray-600">
+        <label className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
           <span>计算基准日 as_of</span>
-          <input aria-label="计算基准日 as_of" type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
+          <input aria-label="计算基准日 as_of" type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} className="block w-full rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-sm" />
         </label>
       </div>
 
@@ -297,14 +297,14 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
 
       {workload && (
         <>
-          <div className="flex flex-wrap gap-2 text-xs text-gray-600">
+          <div className="flex flex-wrap gap-2 text-xs text-gray-600 dark:text-gray-300">
             <span className="rounded bg-slate-100 px-2 py-1">区间 {workload.date_from} 至 {workload.date_to}</span>
             <span className="rounded bg-slate-100 px-2 py-1">未分配事项 {workload.unassigned_work_item_count}</span>
             <span className="rounded bg-slate-100 px-2 py-1">智能体事项 {workload.agent_work_item_count}</span>
           </div>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
             <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs text-gray-500">
+              <thead className="bg-gray-50 dark:bg-gray-850 text-xs text-gray-500 dark:text-gray-400">
                 <tr>
                   <th className="p-3">成员</th>
                   <th className="p-3">区间容量</th>
@@ -317,21 +317,21 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {workload.members.length === 0 && (
-                  <tr><td colSpan={7} className="p-6 text-center text-gray-500">该区间没有已知的人类执行负荷</td></tr>
+                  <tr><td colSpan={7} className="p-6 text-center text-gray-500 dark:text-gray-400">该区间没有已知的人类执行负荷</td></tr>
                 )}
                 {workload.members.map((member) => (
                   <tr key={member.user_id}>
-                    <td className="p-3 font-medium text-gray-800">{member.user_name}</td>
+                    <td className="p-3 font-medium text-gray-800 dark:text-gray-100">{member.user_name}</td>
                     <td className="p-3">{member.capacity_hours == null ? '未知' : `${member.capacity_hours} 小时`}</td>
                     <td className="p-3">{member.planned_hours} 小时</td>
                     <td className="p-3">{member.story_points}</td>
                     <td className="p-3">
                       {member.overloaded === null ? '无法判断' : member.overloaded ? '超负荷' : '未超负荷'}
                     </td>
-                    <td className="p-3 text-xs text-gray-600">
+                    <td className="p-3 text-xs text-gray-600 dark:text-gray-300">
                       未知估算 {member.unknown_estimate_count} · 未排期 {member.unplanned_work_item_count} · 逾期 {member.overdue_work_item_count}
                     </td>
-                    <td className="p-3 text-xs text-gray-600">
+                    <td className="p-3 text-xs text-gray-600 dark:text-gray-300">
                       {member.review_slots_used} / {member.review_slots_capacity ?? '未知'}
                       {member.review_slots_unplanned_count > 0 && ` · 未排期 ${member.review_slots_unplanned_count}`}
                     </td>
@@ -343,14 +343,14 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
         </>
       )}
 
-      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
+      <section className="space-y-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
         <div>
-          <h3 className="font-semibold text-gray-800">项目排期与依赖规则</h3>
-          <p className="mt-1 text-xs text-gray-500">工作日用于剩余估算的日期分摊与容量计算；依赖规则默认只显示未完成前置风险。</p>
+          <h3 className="font-semibold text-gray-800 dark:text-gray-100">项目排期与依赖规则</h3>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">工作日用于剩余估算的日期分摊与容量计算；依赖规则默认只显示未完成前置风险。</p>
         </div>
         <div className="flex flex-wrap gap-3">
           {WEEKDAYS.map((day) => (
-            <label key={day.value} className="flex items-center gap-1.5 text-sm text-gray-700">
+            <label key={day.value} className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-gray-200">
               <input
                 type="checkbox"
                 aria-label={`${day.label}工作日`}
@@ -363,7 +363,7 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
             </label>
           ))}
         </div>
-        <label className="flex items-start gap-2 text-sm text-gray-700">
+        <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
           <input
             type="checkbox"
             aria-label="未完成前置事项时禁止开始或完成"
@@ -377,11 +377,11 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
 
       <section className="space-y-3">
         <div>
-          <h3 className="font-semibold text-gray-800">成员容量配置</h3>
-          <p className="mt-1 text-xs text-gray-500">容量份额表示此项目可用的成员总工时比例；留空表示未知。不可用日期会同时扣减计划日与可用容量。</p>
+          <h3 className="font-semibold text-gray-800 dark:text-gray-100">成员容量配置</h3>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">容量份额表示此项目可用的成员总工时比例；留空表示未知。不可用日期会同时扣减计划日与可用容量。</p>
         </div>
         {humanUsers.length === 0 && !configurationError && (
-          <p className="rounded-lg border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">当前项目没有可配置容量的人类成员。</p>
+          <p className="rounded-lg border border-dashed border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 p-6 text-center text-sm text-gray-500 dark:text-gray-400">当前项目没有可配置容量的人类成员。</p>
         )}
         {humanUsers.map((user) => {
           const name = displayName(user);
@@ -390,14 +390,14 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
           };
           const row = workloadByUser.get(user.id);
           return (
-            <article key={user.id} className="grid gap-4 rounded-xl border border-gray-200 bg-white p-4 lg:grid-cols-[1fr_1fr_1fr_2fr_auto] lg:items-end">
+            <article key={user.id} className="grid gap-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 lg:grid-cols-[1fr_1fr_1fr_2fr_auto] lg:items-end">
               <div>
-                <h4 className="text-sm font-semibold text-gray-800">{name}</h4>
-                <p className="mt-1 text-xs text-gray-500">
+                <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">{name}</h4>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                   {row ? `区间计划 ${row.planned_hours} 小时 · 容量 ${row.capacity_hours == null ? '未知' : `${row.capacity_hours} 小时`}` : '当前负荷数据不可用'}
                 </p>
               </div>
-              <label className="space-y-1 text-xs text-gray-600">
+              <label className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
                 <span>每日可用工时</span>
                 <input
                   aria-label={`${name} 每日工时`}
@@ -406,10 +406,10 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
                   step="0.25"
                   value={draft.availableHours}
                   onChange={(event) => updateDraft(user.id, (current) => ({ ...current, availableHours: event.target.value }))}
-                  className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                  className="block w-full rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs text-gray-600">
+              <label className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
                 <span>项目容量份额（%）</span>
                 <input
                   aria-label={`${name} 项目容量份额（%）`}
@@ -419,20 +419,20 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
                   step="1"
                   value={draft.capacitySharePercent}
                   onChange={(event) => updateDraft(user.id, (current) => ({ ...current, capacitySharePercent: event.target.value }))}
-                  className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                  className="block w-full rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-sm"
                 />
               </label>
               <div className="space-y-2">
-                <label className="block space-y-1 text-xs text-gray-600">
+                <label className="block space-y-1 text-xs text-gray-600 dark:text-gray-300">
                   <span>添加不可用日期</span>
                   <input
                     aria-label={`${name} 添加不可用日期`}
                     type="date"
                     value={draft.newDate}
                     onChange={(event) => updateDraft(user.id, (current) => ({ ...current, newDate: event.target.value }))}
-                    className="rounded border border-gray-300 px-2 py-1.5 text-sm"
+                    className="rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-sm"
                   />
-                  <button type="button" onClick={() => addUnavailableDate(user.id)} className="ml-2 rounded border border-gray-300 px-2 py-1.5 text-xs hover:bg-gray-50">添加日期</button>
+                  <button type="button" onClick={() => addUnavailableDate(user.id)} className="ml-2 rounded border border-gray-300 dark:border-gray-600 px-2 py-1.5 text-xs hover:bg-gray-50 dark:hover:bg-gray-700">添加日期</button>
                 </label>
                 <ul className="flex flex-wrap gap-2">
                   {draft.unavailableDates.map((date) => (

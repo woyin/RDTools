@@ -69,6 +69,17 @@ describe('ItemNavigator', () => {
     });
   });
 
+  it('renders translated statuses and supports key sorting', async () => {
+    searchApi.rqlSearch.mockResolvedValue(result([{ ...row, status: 'in_progress' }]));
+    renderNavigator();
+    await userEvent.selectOptions(screen.getByTestId('cond-field-0'), 'type');
+    await userEvent.type(screen.getByTestId('cond-value-0'), 'task');
+    await userEvent.click(screen.getByTestId('run-search'));
+    expect(await screen.findByTestId('result-row-POOL-1')).toHaveTextContent('进行中');
+    await userEvent.click(screen.getByTestId('sort-by-key'));
+    await waitFor(() => expect(searchApi.rqlSearch).toHaveBeenLastCalledWith(expect.objectContaining({ rql: expect.stringContaining('ORDER BY key ASC') })));
+  });
+
   it('JR-U06: builds RQL from basic conditions and paginates results', async () => {
     const user = userEvent.setup();
     searchApi.rqlSearch.mockResolvedValue(result([row]));
