@@ -6,7 +6,8 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import ValidationError
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +25,20 @@ from app.models.permission import PermissionAction, PermissionResource
 from app.models.user import User
 from app.models.work_item import WorkItem, WorkItemPriority, WorkItemStatus, WorkItemType
 
+from app.work_items.keys import allocate_work_item_number
+
 router = APIRouter(prefix="/import-export", tags=["import-export"])
+
+
+def _csv_import_request(request: str = Form(...)) -> CSVImportRequest:
+    """Decode the JSON form field used by the CSV import screen."""
+    try:
+        return CSVImportRequest.model_validate_json(request)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=exc.errors(include_context=False)
+        ) from exc
+
 
 # Max CSV file size: 10 MB
 MAX_CSV_SIZE = 10 * 1024 * 1024
@@ -193,7 +207,7 @@ async def csv_import_preview(
 
 @router.post("/csv/import", response_model=CSVImportResult)
 async def csv_import(
-    request: CSVImportRequest,
+    request: CSVImportRequest = Depends(_csv_import_request),
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -220,6 +234,7 @@ async def csv_import(
                 errors.append(f"第 {idx} 行: {row_errors[0]}")
                 continue
             errors.extend(f"第 {idx} 行: {error}" for error in row_errors)
+            work_item.number = await allocate_work_item_number(db, request.project_id)
             db.add(work_item)
             created += 1
         except Exception as e:

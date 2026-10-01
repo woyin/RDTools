@@ -8196,7 +8196,8 @@ export interface components {
         Body_csv_import_api_v1_import_export_csv_import_post: {
             /** File */
             file: string;
-            request: components["schemas"]["CSVImportRequest"];
+            /** Request */
+            request: string;
         };
         /** Body_csv_import_preview_api_v1_import_export_csv_preview_post */
         Body_csv_import_preview_api_v1_import_export_csv_preview_post: {
@@ -8447,38 +8448,6 @@ export interface components {
             }[];
             /** Total Rows */
             total_rows: number;
-        };
-        /** CSVImportRequest */
-        CSVImportRequest: {
-            /** Column Mapping */
-            column_mapping: {
-                [key: string]: string;
-            };
-            /**
-             * Default Priority
-             * @default medium
-             */
-            default_priority: string;
-            /**
-             * Default Status
-             * @default needs_triage
-             */
-            default_status: string;
-            /**
-             * Default Type
-             * @default task
-             */
-            default_type: string;
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
-            /**
-             * Skip Header
-             * @default true
-             */
-            skip_header: boolean;
         };
         /** CSVImportResult */
         CSVImportResult: {

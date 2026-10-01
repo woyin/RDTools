@@ -180,6 +180,9 @@ class TestRunService:
             risk=data.failure_analysis,
             source_summary=source_key,
         )
+        from app.work_items.keys import allocate_work_item_number
+
+        bug.number = await allocate_work_item_number(self.db, run.project_id)
         self.db.add(bug)
         await self.db.flush()
         return bug.id

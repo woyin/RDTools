@@ -107,3 +107,21 @@ async def test_failed_result_creates_defect_back_link(db_session, app_client, se
         assert bug["project_id"] == pid
         assert "Defect Run" in bug["title"]
         assert bug["description"] == "保存按钮无响应"
+
+
+@pytest.mark.asyncio
+async def test_failed_result_allocates_resolvable_project_key(app_client, seed_project):
+    async with await _client(app_client) as c:
+        run = await c.post('/api/v1/test-runs/', json={
+            'project_id': str(seed_project.id), 'name': 'Key regression',
+        })
+        result = await c.post(f"/api/v1/test-runs/{run.json()['id']}/results", json={
+            'status': 'failed', 'create_bug_on_failure': True,
+        })
+        assert result.status_code == 201
+        bug_id = result.json()['bug_work_item_id']
+        bug = (await c.get(f'/api/v1/work-items/{bug_id}')).json()
+        assert bug['key'] == f'{seed_project.key}-1'
+        resolved = await c.get(f"/api/v1/work-items/by-key/{bug['key']}")
+        assert resolved.status_code == 200
+        assert resolved.json()['id'] == bug_id
