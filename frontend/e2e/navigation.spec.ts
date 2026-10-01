@@ -17,7 +17,9 @@ test('global quick create supports continuation and opens the created item', asy
   }, { accessToken: token, projectId: String(project.id), projectKey: project.key });
   await page.goto('/work-items');
 
-  await page.getByRole('button', { name: '创建' }).click();
+  // Keep the item sidebar open so both global and subtask create buttons exist.
+  await expect(page.getByTestId('add-subtask-btn')).toBeVisible();
+  await page.getByRole('banner').getByRole('button', { name: '创建', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '快速创建事项' });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('标题').fill('U11 快速创建事项一');
