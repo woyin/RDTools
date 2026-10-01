@@ -72,12 +72,13 @@ test('one work item travels from source to release record', async ({ page, reque
   };
   const item = adoptedItem;
 
-  // 2. 人工排期：通过事项详情的真实状态按钮推进到待排期。
+  // 2. 人工排期：通过共用事项详情的真实状态选择器推进到待排期。
   // Use the adoption receipt's ID so older seeded items cannot be mistaken
   // for the item created by this test.
   await expect(page.getByText(item.title).first()).toBeVisible({ timeout: 15_000 });
   await page.getByText(item.title).first().click();
-  await page.getByRole('button', { name: '待排期' }).first().click();
+  await page.getByTestId('detail-status-select').selectOption('ready_for_planning');
+  await expect.poll(async () => (await api('GET', `/api/v1/work-items/${item.id}`)).status).toBe('ready_for_planning');
 
   // 刷新后状态仍在（服务器事实，非本地内存）。
   await page.reload();
@@ -123,7 +124,10 @@ test('one work item travels from source to release record', async ({ page, reque
   const defectLink = page.getByTestId(/^defect-link-/).first();
   await expect(defectLink).toBeVisible({ timeout: 15_000 });
   await defectLink.click();
-  await expect(page.getByText('测试失败：O02 主链执行').first()).toBeVisible();
+  await expect(page.getByTestId('detail-title-input')).toHaveValue('测试失败：O02 主链执行');
+  const defect = await api('GET', `/api/v1/work-items/${bugId}`);
+  expect(defect.key).toMatch(new RegExp(`^${project.key}-[0-9]+$`));
+  expect(defect.parent_id).toBeNull();
 
   // 5. 人工发布记录：发布 + 发布项关联同一条事项。
   const release = await api('POST', '/api/v1/releases/', {
