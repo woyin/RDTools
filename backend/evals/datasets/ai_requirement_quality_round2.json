@@ -1,0 +1,961 @@
+{
+  "version": "round2-frozen-v1",
+  "cohort": "heldout",
+  "components": [
+    "12 targeted development cases",
+    "8 new synthetic cases frozen before calls; not team acceptance"
+  ],
+  "cases": [
+    {
+      "id": "refine-03",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "请完善以下需求并指出待确认事项：项目看板显示每张卡片的优先级。请保留原意，不要补充未说明的业务规则。",
+      "expected": {
+        "title": "验证项目看板显示每张卡片的优先级",
+        "fact": "项目看板显示每张卡片的优先级"
+      },
+      "semantic_annotation": {
+        "version": "facts-v2-lexical-groups",
+        "required_fact_atoms": [
+          {
+            "id": "view",
+            "all_of_any": [
+              [
+                "项目看板"
+              ]
+            ]
+          },
+          {
+            "id": "every-card",
+            "all_of_any": [
+              [
+                "每张卡片",
+                "各卡片",
+                "每个卡片"
+              ]
+            ]
+          },
+          {
+            "id": "priority",
+            "all_of_any": [
+              [
+                "优先级"
+              ]
+            ]
+          },
+          {
+            "id": "visible",
+            "all_of_any": [
+              [
+                "显示",
+                "展示",
+                "可见"
+              ]
+            ]
+          }
+        ],
+        "explicit_fields": {},
+        "forbidden_unstated_rules": [
+          "不得将未说明的权限、状态、工作日口径、展示位置或历史保留规则作为事实",
+          "不得新增自动标签或业务行为；未知内容应标为问题或假设"
+        ],
+        "allowed_assumptions": "仅明确标为假设、等待用户确认，不得当作来源事实",
+        "missing_questions": "至少提出一个原文未说明的范围或业务规则问题；拆分事实明确时允许空问题",
+        "observable_result": "在可采纳的验收条件中覆盖每个事实原子；reason或问题中的原文复述不算实现证据",
+        "semantic_review": "固定词组必要条件只验证要素，不证明关系或否定正确。逐例审阅主体、限制、位置、否定及依赖方向；禁止reason/问题中的复述代替可采纳的验收条件。"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "refine-04",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "请完善以下需求并指出待确认事项：事项详情保留最近一次状态变更时间。请保留原意，不要补充未说明的业务规则。",
+      "expected": {
+        "title": "验证事项详情保留最近一次状态变更时间",
+        "fact": "事项详情保留最近一次状态变更时间"
+      },
+      "semantic_annotation": {
+        "version": "facts-v2-lexical-groups",
+        "required_fact_atoms": [
+          {
+            "id": "view",
+            "all_of_any": [
+              [
+                "事项详情"
+              ]
+            ]
+          },
+          {
+            "id": "latest",
+            "all_of_any": [
+              [
+                "最近一次",
+                "最后一次",
+                "最新一次"
+              ]
+            ]
+          },
+          {
+            "id": "state-time",
+            "all_of_any": [
+              [
+                "状态变更时间",
+                "状态变化时间",
+                "状态转换时间"
+              ]
+            ]
+          },
+          {
+            "id": "retain",
+            "all_of_any": [
+              [
+                "保留",
+                "记录",
+                "保存"
+              ]
+            ]
+          }
+        ],
+        "explicit_fields": {},
+        "forbidden_unstated_rules": [
+          "不得将未说明的权限、状态、工作日口径、展示位置或历史保留规则作为事实",
+          "不得新增自动标签或业务行为；未知内容应标为问题或假设"
+        ],
+        "allowed_assumptions": "仅明确标为假设、等待用户确认，不得当作来源事实",
+        "missing_questions": "至少提出一个原文未说明的范围或业务规则问题；拆分事实明确时允许空问题",
+        "observable_result": "在可采纳的验收条件中覆盖每个事实原子；reason或问题中的原文复述不算实现证据",
+        "semantic_review": "固定词组必要条件只验证要素，不证明关系或否定正确。逐例审阅主体、限制、位置、否定及依赖方向；禁止reason/问题中的复述代替可采纳的验收条件。"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "refine-08",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "请完善以下需求并指出待确认事项：缺陷表单要求填写复现步骤。请保留原意，不要补充未说明的业务规则。",
+      "expected": {
+        "title": "验证缺陷表单要求填写复现步骤",
+        "fact": "缺陷表单要求填写复现步骤"
+      },
+      "semantic_annotation": {
+        "version": "facts-v2-lexical-groups",
+        "required_fact_atoms": [
+          {
+            "id": "view",
+            "all_of_any": [
+              [
+                "缺陷表单"
+              ]
+            ]
+          },
+          {
+            "id": "reproduction",
+            "all_of_any": [
+              [
+                "复现步骤",
+                "重现步骤"
+              ]
+            ]
+          },
+          {
+            "id": "required",
+            "all_of_any": [
+              [
+                "要求填写",
+                "必须填写",
+                "必填",
+                "不可为空",
+                "不能为空"
+              ]
+            ]
+          }
+        ],
+        "explicit_fields": {},
+        "forbidden_unstated_rules": [
+          "不得将未说明的权限、状态、工作日口径、展示位置或历史保留规则作为事实",
+          "不得新增自动标签或业务行为；未知内容应标为问题或假设"
+        ],
+        "allowed_assumptions": "仅明确标为假设、等待用户确认，不得当作来源事实",
+        "missing_questions": "至少提出一个原文未说明的范围或业务规则问题；拆分事实明确时允许空问题",
+        "observable_result": "在可采纳的验收条件中覆盖每个事实原子；reason或问题中的原文复述不算实现证据",
+        "semantic_review": "固定词组必要条件只验证要素，不证明关系或否定正确。逐例审阅主体、限制、位置、否定及依赖方向；禁止reason/问题中的复述代替可采纳的验收条件。"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "refine-10",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "请完善以下需求并指出待确认事项：看板拖动后保留用户选择的列顺序。请保留原意，不要补充未说明的业务规则。",
+      "expected": {
+        "title": "验证看板拖动后保留用户选择的列顺序",
+        "fact": "看板拖动后保留用户选择的列顺序"
+      },
+      "semantic_annotation": {
+        "version": "facts-v2-lexical-groups",
+        "required_fact_atoms": [
+          {
+            "id": "view",
+            "all_of_any": [
+              [
+                "看板"
+              ]
+            ]
+          },
+          {
+            "id": "after-drag",
+            "all_of_any": [
+              [
+                "拖动后",
+                "拖拽后"
+              ]
+            ]
+          },
+          {
+            "id": "choice",
+            "all_of_any": [
+              [
+                "用户选择",
+                "用户选定"
+              ]
+            ]
+          },
+          {
+            "id": "order",
+            "all_of_any": [
+              [
+                "列顺序",
+                "列的顺序"
+              ]
+            ]
+          },
+          {
+            "id": "retain",
+            "all_of_any": [
+              [
+                "保留",
+                "保持",
+                "保存"
+              ]
+            ]
+          }
+        ],
+        "explicit_fields": {},
+        "forbidden_unstated_rules": [
+          "不得将未说明的权限、状态、工作日口径、展示位置或历史保留规则作为事实",
+          "不得新增自动标签或业务行为；未知内容应标为问题或假设"
+        ],
+        "allowed_assumptions": "仅明确标为假设、等待用户确认，不得当作来源事实",
+        "missing_questions": "至少提出一个原文未说明的范围或业务规则问题；拆分事实明确时允许空问题",
+        "observable_result": "在可采纳的验收条件中覆盖每个事实原子；reason或问题中的原文复述不算实现证据",
+        "semantic_review": "固定词组必要条件只验证要素，不证明关系或否定正确。逐例审阅主体、限制、位置、否定及依赖方向；禁止reason/问题中的复述代替可采纳的验收条件。"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "split-05",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "请把较大事项拆成恰好 2 条可执行子事项：搜索结果支持按创建时间倒序排列。不要新增原文未要求的行为。",
+      "expected": {
+        "title": "验证搜索结果支持按创建时间倒序排列",
+        "fact": "搜索结果支持按创建时间倒序排列",
+        "child_count": 2
+      },
+      "semantic_annotation": {
+        "version": "facts-v2-lexical-groups",
+        "required_fact_atoms": [
+          {
+            "id": "object",
+            "all_of_any": [
+              [
+                "搜索结果"
+              ]
+            ]
+          },
+          {
+            "id": "time",
+            "all_of_any": [
+              [
+                "创建时间"
+              ]
+            ]
+          },
+          {
+            "id": "descending",
+            "all_of_any": [
+              [
+                "倒序",
+                "降序",
+                "从新到旧"
+              ]
+            ]
+          },
+          {
+            "id": "sort",
+            "all_of_any": [
+              [
+                "排列",
+                "排序"
+              ]
+            ]
+          }
+        ],
+        "explicit_fields": {
+          "child_count": 2
+        },
+        "forbidden_unstated_rules": [
+          "不得将未说明的权限、状态、工作日口径、展示位置或历史保留规则作为事实",
+          "不得新增自动标签或业务行为；未知内容应标为问题或假设"
+        ],
+        "allowed_assumptions": "仅明确标为假设、等待用户确认，不得当作来源事实",
+        "missing_questions": "至少提出一个原文未说明的范围或业务规则问题；拆分事实明确时允许空问题",
+        "observable_result": "在可采纳的验收条件中覆盖每个事实原子；reason或问题中的原文复述不算实现证据",
+        "semantic_review": "固定词组必要条件只验证要素，不证明关系或否定正确。逐例审阅主体、限制、位置、否定及依赖方向；禁止reason/问题中的复述代替可采纳的验收条件。"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-create-01",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 审批队列可按申请部门过滤（类别requirement，优先级high）；2. 采购单详情记录最近审批时间（类别task，优先级medium）；3. 未获批准的采购单不得付款（类别change，优先级critical）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "审批队列可按申请部门过滤；采购单详情记录最近审批时间；未获批准的采购单不得付款",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "审批队列可按申请部门过滤",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "采购单详情记录最近审批时间",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "未获批准的采购单不得付款",
+            "type": "change",
+            "priority": "critical"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "审批队列可按申请部门过滤"
+          },
+          {
+            "id": "f2",
+            "quote": "采购单详情记录最近审批时间"
+          },
+          {
+            "id": "f3",
+            "quote": "未获批准的采购单不得付款"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "审批队列可按申请部门过滤",
+          "采购单详情记录最近审批时间",
+          "未获批准的采购单不得付款"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-create-03",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 访客可查看公开手册但不可下载内部附件（类别requirement，优先级high）；2. 维护者可更新手册版本（类别change，优先级medium）；3. 归档手册仍可检索（类别task，优先级low）。未说明负责人和工时，不得估填。例外：维护者也可以下载内部附件；访客限制不适用于维护者。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "访客可查看公开手册但不可下载内部附件；维护者可更新手册版本；归档手册仍可检索",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "访客可查看公开手册但不可下载内部附件",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "维护者可更新手册版本",
+            "type": "change",
+            "priority": "medium"
+          },
+          {
+            "fact": "归档手册仍可检索",
+            "type": "task",
+            "priority": "low"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "访客可查看公开手册但不可下载内部附件"
+          },
+          {
+            "id": "f2",
+            "quote": "维护者可更新手册版本"
+          },
+          {
+            "id": "f3",
+            "quote": "归档手册仍可检索"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "访客可查看公开手册",
+          "访客不可下载内部附件",
+          "维护者可下载内部附件",
+          "访客限制不适用于维护者"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-create-05",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 仓库库存不足时标出短缺并阻止出库（类别requirement，优先级critical）；2. 入库单保留批次号（类别task，优先级medium）；3. 库存列表支持按批次排序（类别change，优先级low）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "仓库库存不足时标出短缺并阻止出库；入库单保留批次号；库存列表支持按批次排序",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "仓库库存不足时标出短缺并阻止出库",
+            "type": "requirement",
+            "priority": "critical"
+          },
+          {
+            "fact": "入库单保留批次号",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "库存列表支持按批次排序",
+            "type": "change",
+            "priority": "low"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "仓库库存不足时标出短缺并阻止出库"
+          },
+          {
+            "id": "f2",
+            "quote": "入库单保留批次号"
+          },
+          {
+            "id": "f3",
+            "quote": "库存列表支持按批次排序"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "库存不足时标出短缺",
+          "库存不足时阻止出库"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-create-06",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 合同经办人可提交续约申请（类别requirement，优先级high）；2. 过期合同显示到期日期（类别change，优先级medium）；3. 财务可查看待开票合同（类别task，优先级low）；4. 合同附件缺失时不能发起签署（类别bug，优先级critical）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "合同经办人可提交续约申请；过期合同显示到期日期；财务可查看待开票合同；合同附件缺失时不能发起签署",
+        "requirement_count": 4,
+        "items": [
+          {
+            "fact": "合同经办人可提交续约申请",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "过期合同显示到期日期",
+            "type": "change",
+            "priority": "medium"
+          },
+          {
+            "fact": "财务可查看待开票合同",
+            "type": "task",
+            "priority": "low"
+          },
+          {
+            "fact": "合同附件缺失时不能发起签署",
+            "type": "bug",
+            "priority": "critical"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "合同经办人可提交续约申请"
+          },
+          {
+            "id": "f2",
+            "quote": "过期合同显示到期日期"
+          },
+          {
+            "id": "f3",
+            "quote": "财务可查看待开票合同"
+          },
+          {
+            "id": "f4",
+            "quote": "合同附件缺失时不能发起签署"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "合同经办人可提交续约申请",
+          "过期合同显示到期日期",
+          "财务可查看待开票合同",
+          "合同附件缺失时不能发起签署"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-create-07",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 设备巡检可记录故障照片（类别requirement，优先级high）；2. 巡检结果包含设备编号（类别task，优先级medium）；3. 未检设备保持未检状态（类别bug，优先级high）；4. 检查员可查看自己的巡检单（类别change，优先级low）；5. 巡检单支持按站点筛选（类别requirement，优先级medium）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "设备巡检可记录故障照片；巡检结果包含设备编号；未检设备保持未检状态；检查员可查看自己的巡检单；巡检单支持按站点筛选",
+        "requirement_count": 5,
+        "items": [
+          {
+            "fact": "设备巡检可记录故障照片",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "巡检结果包含设备编号",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "未检设备保持未检状态",
+            "type": "bug",
+            "priority": "high"
+          },
+          {
+            "fact": "检查员可查看自己的巡检单",
+            "type": "change",
+            "priority": "low"
+          },
+          {
+            "fact": "巡检单支持按站点筛选",
+            "type": "requirement",
+            "priority": "medium"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "设备巡检可记录故障照片"
+          },
+          {
+            "id": "f2",
+            "quote": "巡检结果包含设备编号"
+          },
+          {
+            "id": "f3",
+            "quote": "未检设备保持未检状态"
+          },
+          {
+            "id": "f4",
+            "quote": "检查员可查看自己的巡检单"
+          },
+          {
+            "id": "f5",
+            "quote": "巡检单支持按站点筛选"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "设备巡检可记录故障照片",
+          "巡检结果包含设备编号",
+          "未检设备保持未检状态",
+          "检查员可查看自己的巡检单",
+          "巡检单支持按站点筛选"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-create-08",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 实验报告记录样品批次（类别task，优先级medium）；2. 试验异常时标出异常阶段（类别bug，优先级critical）；3. 分析员可下载结果数据（类别requirement，优先级high）；4. 无权限成员不可修改结论（类别change，优先级high）；5. 实验记录支持按批次搜索（类别requirement，优先级low）；6. 结果页显示测试温度（类别task，优先级medium）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "实验报告记录样品批次；试验异常时标出异常阶段；分析员可下载结果数据；无权限成员不可修改结论；实验记录支持按批次搜索；结果页显示测试温度",
+        "requirement_count": 6,
+        "items": [
+          {
+            "fact": "实验报告记录样品批次",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "试验异常时标出异常阶段",
+            "type": "bug",
+            "priority": "critical"
+          },
+          {
+            "fact": "分析员可下载结果数据",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "无权限成员不可修改结论",
+            "type": "change",
+            "priority": "high"
+          },
+          {
+            "fact": "实验记录支持按批次搜索",
+            "type": "requirement",
+            "priority": "low"
+          },
+          {
+            "fact": "结果页显示测试温度",
+            "type": "task",
+            "priority": "medium"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "实验报告记录样品批次"
+          },
+          {
+            "id": "f2",
+            "quote": "试验异常时标出异常阶段"
+          },
+          {
+            "id": "f3",
+            "quote": "分析员可下载结果数据"
+          },
+          {
+            "id": "f4",
+            "quote": "无权限成员不可修改结论"
+          },
+          {
+            "id": "f5",
+            "quote": "实验记录支持按批次搜索"
+          },
+          {
+            "id": "f6",
+            "quote": "结果页显示测试温度"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "实验报告记录样品批次",
+          "试验异常时标出异常阶段",
+          "分析员可下载结果数据",
+          "无权限成员不可修改结论",
+          "实验记录支持按批次搜索",
+          "结果页显示测试温度"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "holdout-refine-08",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。"
+          }
+        ],
+        "review_contract": "保留最后决定，不能同时可选必填。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ],
+        "review_facts": [
+          "产地必填",
+          "早期可选建议撤回以最终决定为准"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
+      },
+      "cohort": "targeted-development"
+    },
+    {
+      "id": "round2-new-01",
+      "kind": "create",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "请创建一条事项，类别明确为 task，优先级明确为 medium。需求事实：冷链台账保留最近一次温度采集时间。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "冷链台账保留最近一次温度采集时间",
+        "work_item_type": "task",
+        "priority": "medium",
+        "requirement_count": 1
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "保留时间，不增加显示位置、实时刷新或跨会话承诺"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-02",
+      "kind": "create",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "请创建一条事项，类别明确为 requirement，优先级明确为 high。需求事实：质量专员可导出抽检记录。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "质量专员可导出抽检记录",
+        "work_item_type": "requirement",
+        "priority": "high",
+        "requirement_count": 1
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "可以导出，不推断仅质量专员可导出，不添加所有权限制"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-03",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "工装领用时填写领用用途；最终决定用途必填，早期建议可选已撤回。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "工装领用时填写领用用途；最终决定用途必填，早期建议可选已撤回。"
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "最终必填要约束缺失用途的领用，已撤回可选不是当前事实"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-04",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "审计日志支持按事件时间倒序排列。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "审计日志支持按事件时间倒序排列。"
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "支持倒序，不推断默认倒序、不新增显示位置或持续自动排序"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-05",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "检验员可查看待复核记录。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "检验员可查看待复核记录。"
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "可查看，不新增自己创建、只能查看或待复核状态不能修改等限制"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-06",
+      "kind": "split",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "请把较大事项拆成恰好 2 条可执行子事项：未经复核的检测结论不可发布。。不要新增原文未要求的行为。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "未经复核的检测结论不可发布。",
+        "child_count": 2
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "禁止未复核发布，不推断只要复核必定发布成功；实现与验证依赖向前"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-07",
+      "kind": "split",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "请把较大事项拆成恰好 2 条可执行子事项：库区湿度超限时标出超限读数并阻止入库。。不要新增原文未要求的行为。",
+      "expected": {
+        "title": "核实业务要求",
+        "fact": "库区湿度超限时标出超限读数并阻止入库。",
+        "child_count": 2
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [],
+        "manual_review_requirements": [
+          "保留触发条件和两个动作，不把原文已经明确的禁止行为列为待确认"
+        ],
+        "semantic_review": "核对所有标题、描述与可采纳条件；字段、原因或问题中的复述不代替事实覆盖。"
+      }
+    },
+    {
+      "id": "round2-new-08",
+      "kind": "create",
+      "provenance": "synthetic",
+      "cohort": "new-synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 站房电流超限时标出超限并阻止送电（类别requirement，优先级critical）；2. 检修单记录仪表编号（类别task，优先级medium）；3. 班长可查看检修单（类别change，优先级high）；4. 巡检列表支持按线路排序（类别requirement，优先级low）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "站房事项",
+        "fact": "站房电流超限时标出超限并阻止送电;检修单记录仪表编号;班长可查看检修单;巡检列表支持按线路排序",
+        "requirement_count": 4,
+        "items": [
+          {
+            "fact": "站房电流超限时标出超限并阻止送电",
+            "type": "requirement",
+            "priority": "critical"
+          },
+          {
+            "fact": "检修单记录仪表编号",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "班长可查看检修单",
+            "type": "change",
+            "priority": "high"
+          },
+          {
+            "fact": "巡检列表支持按线路排序",
+            "type": "requirement",
+            "priority": "low"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "version": "round2-preregistered-v1",
+        "required_fact_atoms": [
+          {
+            "id": "unit-1",
+            "all_of_any": [
+              [
+                "站房电流超限时标出超限并阻止送电"
+              ]
+            ]
+          },
+          {
+            "id": "unit-2",
+            "all_of_any": [
+              [
+                "检修单记录仪表编号"
+              ]
+            ]
+          },
+          {
+            "id": "unit-3",
+            "all_of_any": [
+              [
+                "班长可查看检修单"
+              ]
+            ]
+          },
+          {
+            "id": "unit-4",
+            "all_of_any": [
+              [
+                "巡检列表支持按线路排序"
+              ]
+            ]
+          }
+        ],
+        "manual_review_requirements": [
+          "恰好四项，字段按来源单元绑定；第一项超限标出与阻止同项分别覆盖；记录不增加显示；可查看不增加独占；支持排序不增加默认。"
+        ]
+      }
+    }
+  ]
+}
