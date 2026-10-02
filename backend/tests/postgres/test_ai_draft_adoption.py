@@ -249,7 +249,7 @@ async def test_content_repair_rechecks_independently_committed_source(pg_session
     await pg_session.commit()
     source = _snapshot(item)
     async with pg_session_factory() as concurrent:
-        values = {'title': 'Changed externally'}
+        values: dict[str, object] = {'title': 'Changed externally'}
         if advance_revision:
             values['revision'] = item.revision + 1
         await concurrent.execute(update(WorkItem).where(WorkItem.id == item.id).values(**values))
