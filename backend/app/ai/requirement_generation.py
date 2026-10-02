@@ -75,6 +75,14 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
             positions.append({'id': fact['id'], 'quote': quote, 'source_string_index': location[0],
                               'start': location[1], 'end': location[1] + len(quote)})
     result = deepcopy(output)
+    protocol_assignments = []
+    if kind == 'refine' and isinstance(result.get('suggestions'), dict):
+        suggestions = result['suggestions']
+        if 'acceptance_criteria' not in suggestions and isinstance(suggestions.get('criteria'), list):
+            # An unambiguous canonical list can be adapted without changing text,
+            # certainty or references. The raw candidate remains diagnostic evidence.
+            suggestions['acceptance_criteria'] = {'criteria': suggestions.pop('criteria'), 'reason': '结构适配：逐条依据见criteria'}
+            protocol_assignments.append({'field': 'suggestions.acceptance_criteria', 'source': 'protocol_adapter', 'model_path': 'suggestions.criteria'})
     if kind == 'refine':
         rows = [result.get('suggestions', {}).get('acceptance_criteria')]
     else:
@@ -127,7 +135,7 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
     if errors:
         raise RequirementGenerationError(sorted(set(errors)))
     result['_generation'] = {'protocol_version': 2, 'source_facts': positions,
-                             'validation': 'traceability_only', 'content_calls': 1}
+                             'validation': 'traceability_only', 'content_calls': 1, 'protocol_assignments': protocol_assignments}
     return result
 
 

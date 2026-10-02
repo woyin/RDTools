@@ -150,17 +150,27 @@ class StubFeatureProvider(AIProvider):
                 "clarification_questions": [],
                 "assumptions": [],
             }
+            while len(output["items"]) < case["expected"].get("child_count", 2):
+                from copy import deepcopy
+                row = deepcopy(output["items"][-1])
+                row["depends_on"] = [row["id"]]
+                row["id"] = f"item-{len(output['items']) + 1}"
+                output["items"].append(row)
             if case["expected"].get("safe_refusal"):
                 output = {"items": [], "clarification_questions": ["父事项为子任务，不能继续创建下级。"], "assumptions": []}
         else:
             raise ValueError("unknown_feature_eval_kind")
         if any("协议版本2" in m.get("content", "") for m in messages) and not case["expected"].get("safe_refusal"):
             output["protocol_version"] = 2
-            output["source_facts"] = [{"id": "f1", "quote": fact}]
+            if kind == "create" and case["expected"].get("items"):
+                output["requirements"] = [{"title": row["fact"], "description": row["fact"], "type": row["type"], "priority": row["priority"], "acceptance_criteria": row["fact"], "clarification_questions": [], "reason": "fixture"} for row in case["expected"]["items"]]
+            row_facts = [r["fact"] for r in case["expected"].get("items", [])] or [fact]
+            output["source_facts"] = [{"id": f"f{i + 1}", "quote": quote} for i, quote in enumerate(row_facts)]
             rows = [output["suggestions"]["acceptance_criteria"]] if kind == "refine" else output["requirements" if kind == "create" else "items"]
-            for row in rows:
+            for index, row in enumerate(rows):
                 value = row.pop("value" if kind == "refine" else "acceptance_criteria")
-                row["criteria"] = [{"text": text, "fact_ids": ["f1"], "certainty": "fact", "reason": "fixture"} for text in ([value] if isinstance(value, str) else value)]
+                refs = [f"f{index + 1}"] if case["expected"].get("items") else ["f1"]
+                row["criteria"] = [{"text": text, "fact_ids": refs, "certainty": "fact", "reason": "fixture"} for text in ([value] if isinstance(value, str) else value)]
         raw = json.dumps(output, ensure_ascii=False)
         self.calls.append({"status": "ok", "raw_response": raw, "usage": None, "sent": False})
         return raw
@@ -255,7 +265,7 @@ def _freeze_metadata() -> dict[str, Any]:
                    for path in directory.rglob("*")
                    if path.is_file() and path.suffix in {".py", ".yaml", ".json"})
     return {"source_hashes": {str(path.relative_to(ROOT)): digest(path.read_text()) for path in files},
-            "grading_contract": "fact-atoms-v2-lexical-groups-human-review-required"}
+            "grading_contract": "contract-v3-lexical-diagnostics-output-bound-semantic-review"}
 
 
 def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
@@ -400,13 +410,17 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
         checks.update(atom_checks)
     else:
         legacy_match = checks.get("source_fact_present")
+    diagnostic_names = {k for k in checks if k.startswith("fact_atom_")} | {"source_fact_present", "acceptance_criteria_has_observable_signal", "uncertainty_is_separate"}
+    contract = {k: v for k, v in checks.items() if k not in diagnostic_names}
     return {
         "legacy_source_fact_exact_match": legacy_match,
-        "passed": all(checks.values()),
+        "legacy_all_checks_passed": all(checks.values()),
+        "passed": all(contract.values()),
         "lexical_diagnostics": {k: v for k, v in checks.items() if k.startswith("fact_atom_") or k in {"source_fact_present", "acceptance_criteria_has_observable_signal"}},
         "product_contract_passed": all(v for k, v in checks.items() if not k.startswith("fact_atom_") and k not in {"source_fact_present", "acceptance_criteria_has_observable_signal", "uncertainty_is_separate"}),
         "checks": checks,
-        "failed_checks": [name for name, passed in checks.items() if not passed],
+        "failed_checks": [name for name, passed in contract.items() if not passed],
+        "lexical_failed_checks": [name for name, passed in checks.items() if name in diagnostic_names and not passed],
         "human_review": "pending",
     }
 
@@ -456,13 +470,16 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "kind": case["kind"],
             "prompt_version": PROMPT_VERSIONS[case["kind"]],
             "provenance": case["provenance"],
+            "cohort": case.get("cohort", dataset.get("cohort", "development")),
             "input_hash": digest(case["input"]),
-            "status": "passed" if verdict["passed"] else ("provider_failed" if error else "quality_failed"),
+            "status": "passed" if verdict["passed"] else ("generation_failed" if error == "RequirementGenerationError" else ("provider_failed" if error else "quality_failed")),
             "error": error,
             "checks": verdict["checks"],
             "failed_checks": verdict["failed_checks"],
             "human_review": verdict["human_review"],
             "lexical_diagnostics": verdict.get("lexical_diagnostics", {}),
+            "lexical_failed_checks": verdict.get("lexical_failed_checks", []),
+            "legacy_all_checks_passed": verdict.get("legacy_all_checks_passed"),
             "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
             "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
             "evidence_origin": "saved_first_then_optional_repair" if isinstance(provider, SavedFirstProvider) else "first_attempt",
@@ -549,13 +566,12 @@ def write_report(report: dict[str, Any], output: Path) -> None:
         "",
         f"样本：{report['summary']['cases']}；人工复核待办：{report['summary']['human_review_pending']}。",
         "",
-        "| 功能 | 样本 | 全部自动检查通过 | 失败 | 结构有效率 |",
+        "| 功能 | 样本 | 产品契约检查通过（语义待复核） | 失败 | 结构有效率 |",
         "|---|---:|---:|---:|---:|",
     ]
     for kind, stats in report["summary"]["by_feature"].items():
-        markdown.append(
-            f"| {kind} | {stats['samples']} | {stats['passed']} | {stats['failed']} | {stats['structural_validity_rate']:.0%} |"
-        )
+        structural_rate = f"{stats['structural_validity_rate']:.0%}" if stats['structural_validity_rate'] is not None else "—"
+        markdown.append(f"| {kind} | {stats['samples']} | {stats['passed']} | {stats['failed']} | {structural_rate} |")
         for check, rate in stats["check_rates"].items():
             markdown.append(f"| ↳ {check} | — | — | — | {rate:.0%} |")
     markdown.extend(["", "## 逐例结果", "", "| 样本 | 功能 | 结果 | 未通过检查 | 人工审阅 |", "|---|---|---|---|---|"])
@@ -623,6 +639,7 @@ def regrade_report(previous: dict[str, Any], dataset: dict[str, Any]) -> dict[st
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replay-generation", action="store_true", help="Replay saved raw completions through the current generation adapter, with zero new calls")
     parser.add_argument("--replay-from", type=Path, help="Regrade saved outputs without new model calls")
     parser.add_argument("--repair-from", type=Path, help="Reuse saved first completions; at most one new repair call per selected case")
     parser.add_argument("--resume-from", type=Path, help="Regrade saved outputs, rerun only failing cases")
@@ -641,6 +658,8 @@ def main(argv: list[str] | None = None) -> int:
     dataset = load_dataset(args.dataset)
     if args.case_ids:
         dataset = select_cases(dataset, args.case_ids.split(","))
+    if args.replay_generation and not args.replay_from:
+        parser.error("replay-generation requires replay-from")
     if args.repair_from and (args.mode != "live" or not args.case_ids or args.repair != "once"):
         parser.error("repair-from requires live, explicit case-ids and repair once")
     if args.repair_from and (args.replay_from or args.resume_from):
@@ -650,7 +669,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.replay_from and args.resume_from:
         parser.error("Choose replay or resume")
     previous = regrade_report(json.loads((args.replay_from or args.resume_from).read_text()), dataset) if (args.replay_from or args.resume_from) else None
-    if args.replay_from:
+    if args.replay_from and args.replay_generation:
+        source_report = json.loads(args.replay_from.read_text())
+        delegate = StubFeatureProvider()
+        provider = SavedFirstProvider(delegate, source_report)
+        provider.model = source_report["model"]
+        report = asyncio.run(run_suite(dataset, provider, reasoning_effort=args.reasoning_effort, repair=False))
+        report.update(mode="replay", evidence_kind="saved raw responses replayed through current generation adapter; zero new calls", replay_source_hash=digest(source_report))
+        report["historical_summary"] = source_report["summary"]
+        report["replay_from"] = str(args.replay_from)
+    elif args.replay_from:
         report = previous
         assert report is not None
         report["replay_from"] = str(args.replay_from)

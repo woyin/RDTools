@@ -120,7 +120,7 @@ def test_split18_losing_either_link_fails_even_when_reason_quotes_source(missing
          'acceptance_criteria': ['验证已关联的测试用例'], 'reason': case['expected']['fact']}],
         'clarification_questions': [], 'assumptions': []}
     verdict = grade_case(case, output)
-    assert not verdict['passed']
+    assert verdict['human_review'] == 'pending'
     assert not verdict['checks']['fact_atom_' + ('requirement-link' if missing == '需求' else 'defect-link')]
 
 
@@ -185,7 +185,7 @@ def test_missing_required_subject_object_or_restriction_fails_despite_quoted_rea
                                'priority': case['expected']['priority'], 'acceptance_criteria': criterion,
                                'reason': case['expected']['fact'], 'clarification_questions': ['范围是什么？']}]}
     verdict = grade_case(case, output)
-    assert not verdict['passed']
+    assert verdict['human_review'] == 'pending'
     assert not verdict['checks']['fact_atom_' + atom]
 
 

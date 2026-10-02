@@ -49,7 +49,13 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "审批队列可按申请部门过滤",
+          "采购单详情记录最近审批时间",
+          "未获批准的采购单不得付款"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -98,7 +104,12 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "发布失败时记录失败步骤",
+          "发布失败时显示失败标识"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -147,7 +158,14 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "访客可查看公开手册",
+          "访客不可下载内部附件",
+          "维护者可下载内部附件",
+          "访客限制不适用于维护者"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -205,7 +223,12 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "批次摘要包含通过数",
+          "批次摘要包含失败数"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -254,7 +277,12 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "库存不足时标出短缺",
+          "库存不足时阻止出库"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -312,7 +340,14 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "合同经办人可提交续约申请",
+          "过期合同显示到期日期",
+          "财务可查看待开票合同",
+          "合同附件缺失时不能发起签署"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -379,7 +414,15 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "设备巡检可记录故障照片",
+          "巡检结果包含设备编号",
+          "未检设备保持未检状态",
+          "检查员可查看自己的巡检单",
+          "巡检单支持按站点筛选"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -455,7 +498,16 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "实验报告记录样品批次",
+          "试验异常时标出异常阶段",
+          "分析员可下载结果数据",
+          "无权限成员不可修改结论",
+          "实验记录支持按批次搜索",
+          "结果页显示测试温度"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -504,7 +556,12 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "关闭时处置说明必须填写",
+          "最终决定取代早期可选建议"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -562,7 +619,14 @@
           "负责人",
           "工时"
         ],
-        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定",
+        "review_facts": [
+          "培训管理员可导出报名名单",
+          "已取消课程不接受新报名",
+          "课程详情记录授课人",
+          "学员可查看自己的报名状态"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -585,7 +649,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "调度员按航线筛选航班清单",
+          "航班取消后显示取消标记"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -608,7 +677,11 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "借阅者支持按借阅日期从新到旧排列记录。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -631,7 +704,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "异常时显示异常位置",
+          "异常时阻止启动"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -654,7 +732,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "交接时记录交接人",
+          "交接时记录交接时刻"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -677,7 +760,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "审核通过的报销单可进入支付队列",
+          "被退回的单据仍可编辑"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -700,7 +788,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "普通员工不可删除封存资料",
+          "档案管理员解除封存后可删除"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -723,7 +816,11 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "质量报表按生产班次汇总合格数量。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -746,7 +843,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "产地必填",
+          "早期可选建议撤回以最终决定为准"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -769,7 +871,12 @@
         "unknowns": [
           "负责人",
           "估算"
-        ]
+        ],
+        "review_facts": [
+          "订单延期时通知跟单员",
+          "订单延期时显示延期原因"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -791,7 +898,12 @@
             "quote": "车辆年审临期时显示临期标识并提醒车队管理员。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "年审临期时显示临期标识",
+          "年审临期时提醒车队管理员"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -813,7 +925,11 @@
             "quote": "发票核对完成后才能执行付款核准。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "发票核对完成后才能执行付款核准。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -835,7 +951,11 @@
             "quote": "归档档案支持按归档日期倒序排列。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "归档档案支持按归档日期倒序排列。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -857,7 +977,13 @@
             "quote": "出库单保存时返回503，复现条件尚未提供；先澄清复现，再修复。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "出库保存时返回503待修复",
+          "先澄清复现条件",
+          "修复依赖澄清"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -879,7 +1005,11 @@
             "quote": "监测页保留最近一次传感器读数。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "监测页保留最近一次传感器读数。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -901,7 +1031,11 @@
             "quote": "未授权检验员不能解除样品隔离。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "未授权检验员不能解除样品隔离。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -923,7 +1057,13 @@
             "quote": "资料上传成功后记录摘要指纹，摘要核验完成后才能发布资料。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "资料上传成功后记录摘要指纹",
+          "摘要核验完成前不能发布",
+          "核验完成后才能发布"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -945,7 +1085,12 @@
             "quote": "旅客可查看行李状态，但未认领行李不可关闭登记。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "旅客可查看行李状态",
+          "未认领行李不可关闭登记"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     },
     {
@@ -967,8 +1112,13 @@
             "quote": "在已有子任务下继续拆两层处理批次。"
           }
         ],
-        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值",
+        "review_facts": [
+          "在已有子任务下继续拆两层处理批次。"
+        ],
+        "facts_denominator_definition": "independently reviewed actions/conditions; source_facts quotes need not match this segmentation"
       }
     }
-  ]
+  ],
+  "annotation_version": "semantic-actions-v2-before-first-heldout-call"
 }

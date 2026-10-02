@@ -86,3 +86,14 @@ def test_holdout_frozen_counts_and_multi_item_expectations():
     data = load_dataset(Path('evals/datasets/ai_requirement_holdout.json'))
     assert [sum(c['kind'] == kind for c in data['cases']) for kind in ('create', 'refine', 'split')] == [10, 9, 9]
     assert all(3 <= len(c['expected']['items']) <= 6 for c in data['cases'] if c['kind'] == 'create')
+
+
+@pytest.mark.asyncio
+async def test_selected_single_feature_report_can_be_written(tmp_path):
+    from evals.features.runner import StubFeatureProvider, run_suite, write_report
+    selected = select_cases(load_dataset(), ['create-15'])
+    report = await run_suite(selected, StubFeatureProvider())
+    write_report(report, tmp_path / 'selected')
+    assert (tmp_path / 'selected.md').exists()
+    assert report['full_dataset_hash'] == digest(load_dataset())
+    assert report['summary']['semantic_first_product_success_rate'] is None

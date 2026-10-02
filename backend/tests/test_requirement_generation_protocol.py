@@ -58,3 +58,19 @@ async def test_invalid_provenance_is_rejected(fault):
     if fault == 'version': output.pop('protocol_version')
     with pytest.raises(RequirementGenerationError):
         await service(ProtocolProvider(output)).parse_requirements('关系图标出回路并阻止保存')
+
+
+@pytest.mark.asyncio
+async def test_saved_smoke_refinement_canonical_list_is_adapted_without_changing_claims():
+    from pathlib import Path
+    report = json.loads(Path('../docs/verification/2026-10-02-qi05-smoke-low.json').read_text())
+    for case_id in ('refine-01', 'refine-15'):
+        row = next(row for row in report['cases'] if row['case_id'] == case_id)
+        original = json.loads(row['provider_calls'][0]['raw_response'])
+        raw_criteria = original['suggestions']['criteria']
+        quote = original['source_facts'][0]['quote']
+        description = '用户可通过邮箱验证码找回账号' if case_id == 'refine-01' else '依赖图标出循环依赖并阻止保存'
+        result = await service(ProtocolProvider(original)).refine_work_item({'title': quote, 'description': description, 'type': 'requirement'})
+        assert result['suggestions']['acceptance_criteria']['value'] == '\n'.join(c['text'] for c in raw_criteria)
+        assert result['_generation']['protocol_assignments']
+        assert result['_generation']['attempts'][0]['candidate'] == original
