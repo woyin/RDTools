@@ -92,3 +92,28 @@ def test_only_explicitly_withdrawn_decision_is_background():
     assert unresolved['background_decisions'] == []
     assert unresolved['required_count'] is None
     assert '尚未决定' in unresolved['business_sources'][0]
+
+
+def test_nested_bindings_cannot_escape_validation():
+    output = candidate()
+    output['requirements'][0]['field_bindings'] = [{'source_path': 'id', 'value': 'invented'}]
+    with pytest.raises(RequirementGenerationError) as failure:
+        project_protocol(output, {'raw_text': '关系图标出回路并阻止保存'}, 'create')
+    assert 'field_binding_location' in failure.value.codes
+
+
+def test_create_questions_must_be_strings_before_persistence():
+    from app.ai.requirement_generation import validate_candidate
+    output = {'requirements': [{'title': '保留记录', 'description': '保留记录', 'type': 'task',
+                               'priority': 'medium', 'clarification_questions': [{'text': '范围？'}]}]}
+    with pytest.raises(RequirementGenerationError) as failure:
+        validate_candidate(output, 'create', {'raw_text': '保留记录'})
+    assert failure.value.codes == ['candidate_schema']
+
+
+def test_unmapped_repair_feedback_handles_malformed_references():
+    from app.ai.requirement_generation import repair_diagnostics
+    output = candidate()
+    output['requirements'][0]['criteria'][0]['fact_ids'] = 1
+    diagnostics = repair_diagnostics(['unmapped_source_facts'], output, {}, 'create')
+    assert diagnostics[0]['actual'] == 'f1'

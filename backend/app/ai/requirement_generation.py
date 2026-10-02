@@ -173,6 +173,9 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
         if not isinstance(row, dict):
             errors.append('candidate_shape')
             continue
+        if 'field_bindings' in row:
+            # Bindings are root-only: never preserve an unverified nested metadata claim.
+            errors.append('field_binding_location')
         criteria = row.pop('criteria', None)
         if not isinstance(criteria, list) or not criteria or len(criteria) > 100:
             errors.append('criteria_shape')
@@ -279,6 +282,7 @@ def validate_candidate(output: dict, kind: str, source: dict) -> None:
                or row.get('type') not in {t.value for t in WorkItemType}
                or row.get('priority') not in {p.value for p in WorkItemPriority}
                or not isinstance(row.get('clarification_questions', []), list)
+               or any(not isinstance(question, str) for question in row.get('clarification_questions', []))
                for row in rows):
             raise RequirementGenerationError(['candidate_schema'])
 
@@ -303,12 +307,14 @@ def repair_diagnostics(codes: list[str], candidate: dict, source: dict, kind: st
             'business_fact_source': 'literal business_sources quote; controls belong to fields, not criteria',
             'source_fact_kind': 'source_facts contains business only; verified metadata goes in field_bindings',
             'field_binding': 'original work_item scalar at source_path, same type and value',
+            'field_binding_location': 'field_bindings is root-only, with verified original work_item paths',
+            'candidate_schema': 'questions are strings; candidate fields match this operation schema',
         }.get(code, 'complete valid structure and source-bound business criteria')
         if code == 'unmapped_source_facts':
             covered = {ref for row in rows if isinstance(row, dict)
-                       for criterion in (row.get('criteria') or []) if isinstance(criterion, dict)
+                       for criterion in (row['criteria'] if isinstance(row.get('criteria'), list) else []) if isinstance(criterion, dict)
                        and criterion.get('certainty') == 'fact'
-                       for ref in (criterion.get('fact_ids') or []) if isinstance(ref, str)}
+                       for ref in (criterion['fact_ids'] if isinstance(criterion.get('fact_ids'), list) else []) if isinstance(ref, str)}
             for index, fact in enumerate(facts):
                 if isinstance(fact, dict) and fact.get('id') not in covered:
                     diagnostics.append({'code': code, 'path': f'source_facts[{index}].id',
