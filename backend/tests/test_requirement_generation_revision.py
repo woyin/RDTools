@@ -117,3 +117,15 @@ def test_unmapped_repair_feedback_handles_malformed_references():
     output['requirements'][0]['criteria'][0]['fact_ids'] = 1
     diagnostics = repair_diagnostics(['unmapped_source_facts'], output, {}, 'create')
     assert diagnostics[0]['actual'] == 'f1'
+
+
+def test_schema_repair_points_to_actual_question_and_invalid_binding():
+    from app.ai.requirement_generation import repair_diagnostics
+    output = {'clarification_questions': [{'question': '展示吗？'}],
+              'field_bindings': [{'source_path': 'revision', 'value': 3}]}
+    errors = repair_diagnostics(['candidate_schema', 'field_binding'], output, {}, 'refine')
+    assert errors[0] == {'code': 'candidate_schema', 'path': 'clarification_questions[0]',
+                         'expected': 'string question', 'actual': {'question': '展示吗？'}}
+    assert errors[1]['path'] == 'field_bindings[0]'
+    assert errors[1]['expected']['allowed_original_fields'] == {}
+    assert errors[1]['actual'] == output['field_bindings'][0]

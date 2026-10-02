@@ -295,6 +295,7 @@ def repair_diagnostics(codes: list[str], candidate: dict, source: dict, kind: st
     key = 'requirements' if kind == 'create' else ('items' if kind == 'split' else 'suggestions.acceptance_criteria')
     suggestions = candidate.get('suggestions')
     rows = candidate.get(key, []) if kind != 'refine' else [suggestions.get('acceptance_criteria') if isinstance(suggestions, dict) else None]
+    rows = rows if isinstance(rows, list) else []
     spec = source.get('generation_spec', {})
     diagnostics = []
     for code in codes:
@@ -310,6 +311,54 @@ def repair_diagnostics(codes: list[str], candidate: dict, source: dict, kind: st
             'field_binding_location': 'field_bindings is root-only, with verified original work_item paths',
             'candidate_schema': 'questions are strings; candidate fields match this operation schema',
         }.get(code, 'complete valid structure and source-bound business criteria')
+        if code == 'candidate_schema':
+            question_groups = [('clarification_questions', candidate.get('clarification_questions', []))]
+            if kind == 'create':
+                question_groups += [(f'requirements[{i}].clarification_questions', row.get('clarification_questions', []))
+                                    for i, row in enumerate(rows) if isinstance(row, dict)]
+            bad_questions = []
+            for path, questions in question_groups:
+                if not isinstance(questions, list):
+                    bad_questions.append({'code': code, 'path': path, 'expected': 'list of strings', 'actual': questions})
+                else:
+                    bad_questions += [{'code': code, 'path': f'{path}[{i}]', 'expected': 'string question', 'actual': question}
+                                      for i, question in enumerate(questions) if not isinstance(question, str)]
+            if bad_questions:
+                diagnostics.extend(bad_questions)
+                continue
+        if code == 'field_binding':
+            from app.ai.requirement_source import resolve_source_path
+            bindings = candidate.get('field_bindings')
+            if isinstance(bindings, list):
+                for index, binding in enumerate(bindings):
+                    try:
+                        value = resolve_source_path(source, binding['source_path'])
+                        if type(binding.get('value')) is type(value) and binding['value'] == value:
+                            continue
+                        expected_binding = {'source_path': binding['source_path'], 'value': value}
+                    except (ValueError, KeyError, TypeError):
+                        expected_binding = {'allowed_original_fields': spec.get('field_metadata', {}),
+                                            'instruction': 'omit binding if no original work_item field exists'}
+                    diagnostics.append({'code': code, 'path': f'field_bindings[{index}]',
+                                        'expected': expected_binding, 'actual': binding})
+                continue
+        if code == 'field_binding_location':
+            for index, row in enumerate(rows):
+                if isinstance(row, dict) and 'field_bindings' in row:
+                    diagnostics.append({'code': code, 'path': f'{key}[{index}].field_bindings',
+                                        'expected': 'no nested bindings; root bindings must match original work_item fields',
+                                        'actual': row['field_bindings']})
+            continue
+        if code == 'source_unit_fields':
+            units = {u['id']: u for u in spec.get('source_units', [])}
+            for index, row in enumerate(rows):
+                if not isinstance(row, dict) or not isinstance(row.get('source_unit_id'), str):
+                    continue
+                for field, value in units.get(row['source_unit_id'], {}).get('fields', {}).items():
+                    if row.get(field) != value:
+                        diagnostics.append({'code': code, 'path': f'{key}[{index}].{field}',
+                                            'expected': value, 'actual': row.get(field)})
+            continue
         if code == 'unmapped_source_facts':
             covered = {ref for row in rows if isinstance(row, dict)
                        for criterion in (row['criteria'] if isinstance(row.get('criteria'), list) else []) if isinstance(criterion, dict)
