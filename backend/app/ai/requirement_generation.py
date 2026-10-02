@@ -55,7 +55,27 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
     errors = []
     if not isinstance(output, dict) or output.get('protocol_version') != 2:
         raise RequirementGenerationError(['protocol_version'])
-    facts = output.get('source_facts')
+    result = deepcopy(output)
+    protocol_assignments = []
+    # Local fact IDs belong to their row. Namespace them when lifting to the
+    # protocol root, preserving quotations and only rewriting that row's refs.
+    if 'source_facts' not in result and kind in {'create', 'split'}:
+        local_rows = result.get('requirements' if kind == 'create' else 'items')
+        if isinstance(local_rows, list) and local_rows and all(isinstance(r, dict) and isinstance(r.get('source_facts'), list) and r['source_facts'] for r in local_rows):
+            lifted = []
+            for index, row in enumerate(local_rows):
+                local_facts = row.pop('source_facts')
+                local_ids = [f.get('id') for f in local_facts if isinstance(f, dict)]
+                if len(local_ids) != len(local_facts) or any(not isinstance(i, str) or not i for i in local_ids) or len(set(local_ids)) != len(local_ids):
+                    raise RequirementGenerationError(['fact_id'])
+                mapping = {i: f'row{index + 1}:{i}' for i in local_ids}
+                lifted.extend({**f, 'id': mapping[f['id']]} for f in local_facts)
+                for criterion in row.get('criteria', []):
+                    if isinstance(criterion, dict) and isinstance(criterion.get('fact_ids'), list):
+                        criterion['fact_ids'] = [mapping.get(ref, ref) if isinstance(ref, str) else ref for ref in criterion['fact_ids']]
+            result['source_facts'] = lifted
+            protocol_assignments.append({'field': 'source_facts', 'source': 'protocol_adapter', 'model_path': 'rows.source_facts', 'id_scope': 'per_row'})
+    facts = result.get('source_facts')
     if not isinstance(facts, list) or not facts or len(facts) > 100:
         raise RequirementGenerationError(['source_facts'])
     strings = source_strings(source)
@@ -74,10 +94,13 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
         else:
             positions.append({'id': fact['id'], 'quote': quote, 'source_string_index': location[0],
                               'start': location[1], 'end': location[1] + len(quote)})
-    result = deepcopy(output)
-    protocol_assignments = []
     if kind == 'refine' and isinstance(result.get('suggestions'), dict):
         suggestions = result['suggestions']
+        alternate = result.get('suggestions_acceptance_criteria')
+        if suggestions.get('acceptance_criteria') is None and isinstance(alternate, dict) and isinstance(alternate.get('criteria'), list) and suggestions.get('criteria') is None:
+            suggestions['acceptance_criteria'] = result.pop('suggestions_acceptance_criteria')
+            suggestions.pop('criteria', None)
+            protocol_assignments.append({'field': 'suggestions.acceptance_criteria', 'source': 'protocol_adapter', 'model_path': 'suggestions_acceptance_criteria'})
         if 'acceptance_criteria' not in suggestions and isinstance(suggestions.get('criteria'), list):
             # An unambiguous canonical list can be adapted without changing text,
             # certainty or references. The raw candidate remains diagnostic evidence.
@@ -180,6 +203,10 @@ def validate_candidate(output: dict, kind: str, source: dict) -> None:
             raise RequirementGenerationError(['candidate_schema'])
     else:
         rows = output.get('requirements', [])
+        # Explicit request syntax is a deterministic count constraint, not an
+        # inferred split of the business text. Never silently drop extra rows.
+        if '请创建一条事项' in source.get('raw_text', '') and len(rows) != 1:
+            raise RequirementGenerationError(['explicit_candidate_count'])
         if any(not isinstance(row.get('title'), str) or not row['title'].strip()
                or not isinstance(row.get('description'), str)
                or row.get('type') not in {t.value for t in WorkItemType}

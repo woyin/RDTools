@@ -74,3 +74,38 @@ async def test_saved_smoke_refinement_canonical_list_is_adapted_without_changing
         assert result['suggestions']['acceptance_criteria']['value'] == '\n'.join(c['text'] for c in raw_criteria)
         assert result['_generation']['protocol_assignments']
         assert result['_generation']['attempts'][0]['candidate'] == original
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('case_id', ['create-01', 'holdout-create-02', 'holdout-create-09', 'holdout-create-10', 'refine-02'])
+async def test_saved_final_structural_variants_preserve_raw_claims(case_id):
+    from pathlib import Path
+    from evals.features.runner import execute_case
+    report = json.loads(Path('../docs/verification/2026-10-02-qi05-final-first.json').read_text())
+    dataset = json.loads(Path('evals/datasets/ai_requirement_quality_suite.json').read_text())
+    row = next(r for r in report['cases'] if r['case_id'] == case_id)
+    case = next(c for c in dataset['cases'] if c['id'] == case_id)
+    original = json.loads(row['provider_calls'][0]['raw_response'])
+    result = await execute_case(case, service(ProtocolProvider(original)))
+    assert result['_generation']['attempts'][0]['candidate'] == original
+    assert result['_generation']['protocol_assignments']
+    assert result['_generation']['validation'] == 'traceability_only'
+
+@pytest.mark.asyncio
+async def test_explicit_single_item_request_rejects_extra_candidate():
+    output = candidate()
+    output['requirements'].append(output['requirements'][0].copy())
+    with pytest.raises(RequirementGenerationError) as failure:
+        await service(ProtocolProvider(output)).parse_requirements('请创建一条事项，关系图标出回路并阻止保存')
+    assert 'explicit_candidate_count' in failure.value.codes
+
+@pytest.mark.asyncio
+async def test_scoped_fact_ids_do_not_cross_contaminate_items():
+    first = candidate()['requirements'][0]
+    first['criteria'] = [first['criteria'][0]]
+    first['source_facts'] = [{'id': 'f1', 'quote': '关系图标出回路'}]
+    second = {**first, 'source_facts': [{'id': 'f1', 'quote': '阻止保存'}],
+              'criteria': [{'text': '存在回路时不能保存', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'}]}
+    output = {'protocol_version': 2, 'requirements': [first, second]}
+    result = await service(ProtocolProvider(output)).parse_requirements('关系图标出回路并阻止保存')
+    left, right = result['requirements']
+    assert left['provenance']['criteria'][0]['fact_ids'] != right['provenance']['criteria'][0]['fact_ids']
