@@ -1,0 +1,78 @@
+{
+  "code_commit": "d86ca6f51271cbd6d5a0f6848458ccd484f23166",
+  "commits": [
+    {
+      "sha": "43079b81e3a736ca2b85d8e007ac83f95be9e828",
+      "files": [
+        "backend/app/ai/prompt_versions.py",
+        "backend/app/ai/prompts.yaml",
+        "backend/app/ai/providers/e2e_stub.py",
+        "backend/app/ai/requirement_generation.py",
+        "backend/app/ai/requirement_source.py",
+        "backend/app/ai/services/requirement_service.py",
+        "backend/evals/features/runner.py",
+        "backend/tests/test_requirement_generation_protocol.py",
+        "backend/tests/test_requirement_generation_revision.py",
+        "backend/tests/test_requirement_prompt_attribution.py"
+      ],
+      "work_package": "唯一操作协议、可信来源与来源单元",
+      "tests": [
+        "92项定向回归 /tmp/rdtools-q2-target.log（交付记录保存结论）",
+        "5项需求AI浏览器测试 q2-e2e.log",
+        "完整后端启动基线，见q2-gates.log"
+      ]
+    },
+    {
+      "sha": "b6d0a3f18fbc4eda7d72106aed14cb036be31cb0",
+      "files": [
+        "backend/evals/datasets/ai_requirement_quality_round2.json",
+        "docs/verification/2026-10-02-q2-selection.json"
+      ],
+      "work_package": "调用前固定12+8输入、标注和预算",
+      "tests": [
+        "runner加载固定20例；数据哈希与首次报告冻结检查",
+        "24次实际调用、报告输出哈希绑定复核"
+      ]
+    },
+    {
+      "sha": "f9440fb8158b6c5cb858536467fb00863f66f2d1",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/tests/test_requirement_generation_revision.py"
+      ],
+      "work_package": "行内字段绑定与创建问题形状拒绝",
+      "tests": [
+        "95项定向回归，最终96项包含全部案例",
+        "q2-current-replay.json零新调用，明确新增两例拒绝"
+      ]
+    },
+    {
+      "sha": "d86ca6f51271cbd6d5a0f6848458ccd484f23166",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/tests/test_requirement_generation_revision.py"
+      ],
+      "work_package": "具体问题、字段与单元字段诊断及畸形引用安全处理",
+      "tests": [
+        "96项定向回归 q2-target.log",
+        "COMPILE/TYPE/LINT/EVAL/API q2-final-gates.log",
+        "q2-delivery-replay.json最终24候选零调用校验"
+      ]
+    }
+  ],
+  "current_file_sha256": {
+    "backend/app/ai/prompt_versions.py": "459248dd8669d7192ed9fe68f65a447910dc47c590377f5472ede40580d8d13a",
+    "backend/app/ai/prompts.yaml": "f31e9320c57d5ec3d061f28f785c9c57b5668403ef8bfbe76d857ec205ad7eab",
+    "backend/app/ai/providers/e2e_stub.py": "6777cb53018f0001f853363b4e3a3a59d4c9cfe8e0c4d8a66d349f64b4b4e50d",
+    "backend/app/ai/requirement_generation.py": "d75236eb10078abec14f6e8bef0a79b9102d14a1a8543ca736763fe473f7b35f",
+    "backend/app/ai/requirement_source.py": "93a715a8ce0c356cb01475032de0615a12bc6521a56d41c10db28aa252f748d6",
+    "backend/app/ai/services/requirement_service.py": "3d6af615ca24a4e77cd3a680a892bdd8533ffe9132d3d6e1258add449874c5c1",
+    "backend/evals/datasets/ai_requirement_quality_round2.json": "0c8a80c9a1858444ae6d2b77edd8eeea80ea60e6b959fe59314b41d29689328a",
+    "backend/evals/features/runner.py": "3485f04ff3ec9ceecacb453aa48b94692d69f595669c6e2eef7ba30d5fb12ef4",
+    "backend/tests/test_requirement_generation_protocol.py": "668e75cd65c809f6ee2f5c53aedcbe92edaf3f06a507dfc681e9d65e36fc206a",
+    "backend/tests/test_requirement_generation_revision.py": "ab16c8cb80007b0c5946568397ab432b42b91b613e4b15fae33f8692f3a32623",
+    "backend/tests/test_requirement_prompt_attribution.py": "d4d36dad223018f74f9f52f15330ca98180bcd56b11def6edc10f596cd93acf6",
+    "docs/verification/2026-10-02-q2-selection.json": "44f5de7aba525a159d2514bc3503d12c0afaf99bd633ed9b41e78f9a831d8fe2"
+  },
+  "plans_committed": false
+}

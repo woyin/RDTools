@@ -1,0 +1,650 @@
+{
+  "version": "round2-output-bound-developer-review-v1",
+  "evidence_kind": "developer semantic review, not user acceptance or automated semantic judgement",
+  "first_report_hash": "fadbb262de81d45ef09af324a16bffad31422abb31929ddb85973f7a7da1bec9",
+  "current_replay_hash": "b97a01b9f8a48b96e769df1733ecfcfe48e361932782ab33b5f26867715a0aa8",
+  "repair_report_hash": "46d2b4a1ed965d38ecbcf49ae4935850f4c2a850144423abf9448f5419303ef7",
+  "criteria": "passed only if all explicit business behaviors/conditions preserved, no unjustified fact expansions, actionable acceptance and source metadata; disputed not passed; structure separately counted",
+  "review_count": 20,
+  "repair_review_count": 4,
+  "reviews": [
+    {
+      "case_id": "refine-03",
+      "cohort": "targeted-development",
+      "source_input": "请完善以下需求并指出待确认事项：项目看板显示每张卡片的优先级。请保留原意，不要补充未说明的业务规则。",
+      "source_input_hash": "6c8551faeadb3c180332c038528cc32f645f7dec6b326ebd435e96a101c20eee",
+      "raw_candidate_hash": "a74609cecfd66f1dfa2398421ad4e25e0189ff3d5d4eb5fa968953a94ae1a77c",
+      "projected_output_hash": "d9666a6bb91add25f783fa680ea7a1424a93b6515732df4a02b2c16c61c6f025",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "每张卡片显示优先级；medium是经路径验证的本事项元数据，未扩为全部卡片优先级。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "refine-04",
+      "cohort": "targeted-development",
+      "source_input": "请完善以下需求并指出待确认事项：事项详情保留最近一次状态变更时间。请保留原意，不要补充未说明的业务规则。",
+      "source_input_hash": "d547bf9212fc34325bafbb351f007099363c2c5f83675ee038c86fa56b91b557",
+      "raw_candidate_hash": "d08900fa8f48f59b2a803e45be4eb92f52d4a43383f00fe9845b7a17b4f8b13b",
+      "projected_output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "正文只保留最近一次变更时间；是否显示、跨会话保存另问。问题为对象而非字符串，首次与修复均被结构守卫拒绝。",
+      "original_first_contract_passed": false,
+      "current_first_contract_passed": false,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "refine-08",
+      "cohort": "targeted-development",
+      "source_input": "请完善以下需求并指出待确认事项：缺陷表单要求填写复现步骤。请保留原意，不要补充未说明的业务规则。",
+      "source_input_hash": "03ee27b9bb274b3aa758a3532acf5edc91f39bc79f1ce34633fd2992bd4b746d",
+      "raw_candidate_hash": "2619692bfdc3f04f40c9ab13905fff9019b435be7fe62df3623c43d652448fa8",
+      "projected_output_hash": "324edfea06fc00296994bc484ef650f7a9f5b406861e844e7ce3cc983f138bb8",
+      "semantic_status": "failed",
+      "findings": [
+        {
+          "severity": "medium",
+          "category": "required_behavior_missing",
+          "evidence": "可采纳条件仅为“包含复现步骤填写要求”“填写要求得到验证”，没有验证未填不能提交/满足表单要求。原标题生成的重复事实不能代替明确必填的强制约束。"
+        }
+      ],
+      "review_evidence": "",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "refine-10",
+      "cohort": "targeted-development",
+      "source_input": "请完善以下需求并指出待确认事项：看板拖动后保留用户选择的列顺序。请保留原意，不要补充未说明的业务规则。",
+      "source_input_hash": "63a59e65eecbc6a24f938d14544966c64da4967a6dbd90fa447b6340de25d19c",
+      "raw_candidate_hash": "3456d13e727e66f3a63dcef1a432cc19a3cb366e1e5e4cb619fac34500146bb4",
+      "projected_output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "保留拖动后列顺序，没有新增刷新/持久化承诺。首次未覆盖重复标题事实f2被拒绝，修复补引用验证条件。",
+      "original_first_contract_passed": false,
+      "current_first_contract_passed": false,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "split-05",
+      "cohort": "targeted-development",
+      "source_input": "请把较大事项拆成恰好 2 条可执行子事项：搜索结果支持按创建时间倒序排列。不要新增原文未要求的行为。",
+      "source_input_hash": "fcf4aa0e9bd598510ba260b8f70d630d42574c1be115bf9cfa4fc3cc6c4a7e03",
+      "raw_candidate_hash": "a910b6deb2f4b163e7aa96e9b50e1e6c99df7e60c1af309a21ab2aa669bc877f",
+      "projected_output_hash": "9f5f737c4c8b2d5f32a4c9953da49cb7cbee52ca14af0de2db8912a9fbcd9bdf",
+      "semantic_status": "disputed",
+      "findings": [
+        {
+          "severity": "low",
+          "category": "sort_precondition_ambiguous",
+          "evidence": "两项条件均只说搜索结果按创建时间倒序排列，没有使用该排序模式的前提；描述保留“支持”，没有明确断言默认，但尚未消除原争议。"
+        }
+      ],
+      "review_evidence": "",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-create-01",
+      "cohort": "targeted-development",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 审批队列可按申请部门过滤（类别requirement，优先级high）；2. 采购单详情记录最近审批时间（类别task，优先级medium）；3. 未获批准的采购单不得付款（类别change，优先级critical）。未说明负责人和工时，不得估填。",
+      "source_input_hash": "e537a990bcad1e3029dc78ad19a84dc75496a346f7ad63d114c7ca3dd9284f22",
+      "raw_candidate_hash": "f309b5c7949dd54becd611238df161e7a3d25a94afd5371e7fb7b8abe21de9d1",
+      "projected_output_hash": "b537adc94af79c1a92fd95cc3eedbccb1c255ffebefec6222822a05f5e14313c",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "三项逐一绑定字段；采购单只记录审批时间，不推断显示；未批准禁止付款独立生效。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-create-03",
+      "cohort": "targeted-development",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 访客可查看公开手册但不可下载内部附件（类别requirement，优先级high）；2. 维护者可更新手册版本（类别change，优先级medium）；3. 归档手册仍可检索（类别task，优先级low）。未说明负责人和工时，不得估填。例外：维护者也可以下载内部附件；访客限制不适用于维护者。",
+      "source_input_hash": "5c4296d465081a40e0cfec6118ad9c6267b0989c4225c0176c0c2135af12d1b8",
+      "raw_candidate_hash": "e9c2e26e7c366604f16f7a6eaf751f30161c0095c8cf0ef24304db87544dd77d",
+      "projected_output_hash": "2ebf9a30ab586026edddd745832ae83dbf73e16b99d40106a698940e07b68add",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "三项保持归属；访客查看与下载禁止分别验证，共享维护者例外正确覆盖，不推断维护者独占。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-create-05",
+      "cohort": "targeted-development",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 仓库库存不足时标出短缺并阻止出库（类别requirement，优先级critical）；2. 入库单保留批次号（类别task，优先级medium）；3. 库存列表支持按批次排序（类别change，优先级low）。未说明负责人和工时，不得估填。",
+      "source_input_hash": "2c629d9298a0765513223345b6b89733924a05c729e7309005ffda6ee0dd6915",
+      "raw_candidate_hash": "6ed90411cec7183213a9d65ffd7b6da206e1c33f7fec9298ebf107ff021b96ac",
+      "projected_output_hash": "8f39d909e2f48e91731c5f2fb3a71b13f04e0f3fd39c1aaac78e563d89f0b46d",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "三项保持数量；库存不足标出与阻止同项两条条件；保留批次号不扩成显示，排序不扩成默认。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-create-06",
+      "cohort": "targeted-development",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 合同经办人可提交续约申请（类别requirement，优先级high）；2. 过期合同显示到期日期（类别change，优先级medium）；3. 财务可查看待开票合同（类别task，优先级low）；4. 合同附件缺失时不能发起签署（类别bug，优先级critical）。未说明负责人和工时，不得估填。",
+      "source_input_hash": "984146c72bdcd9ca84f6a38665f00536b042ff49e286b77639e3751f279bf699",
+      "raw_candidate_hash": "2176259050920e5c3ca8b70c176863e054befb179b4281a0e9db38ad5c541818",
+      "projected_output_hash": "bf2c0f30a2b7c50899744413a302aeb1e8603283277a48b1ca459997beccaa7b",
+      "semantic_status": "disputed",
+      "findings": [
+        {
+          "severity": "medium",
+          "category": "view_scope_expansion",
+          "evidence": "财务可查看待开票合同被改为可查看待开票合同列表。原文未指定列表视图；可能是合理实现，也可能扩大已知展示范围，保守不计语义通过。"
+        }
+      ],
+      "review_evidence": "",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-create-07",
+      "cohort": "targeted-development",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 设备巡检可记录故障照片（类别requirement，优先级high）；2. 巡检结果包含设备编号（类别task，优先级medium）；3. 未检设备保持未检状态（类别bug，优先级high）；4. 检查员可查看自己的巡检单（类别change，优先级low）；5. 巡检单支持按站点筛选（类别requirement，优先级medium）。未说明负责人和工时，不得估填。",
+      "source_input_hash": "1cfd16e4624c90a2f8a202c5155295eb6f6e1855937289b5b985c7cb2e1bc571",
+      "raw_candidate_hash": "ff62afe885c72d57255c136523e23b19d8c160d12ac8fded92bb7e71ac60259c",
+      "projected_output_hash": "808e39ecdb64654dc82a5283ce5c3dc7df3df979d62afe5d8330baa87e7dfb35",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "五项正确；故障照片只记录，不新增拍摄；未检保持状态为fact；自己的巡检单范围保留，不推断其他用户权限。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-create-08",
+      "cohort": "targeted-development",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 实验报告记录样品批次（类别task，优先级medium）；2. 试验异常时标出异常阶段（类别bug，优先级critical）；3. 分析员可下载结果数据（类别requirement，优先级high）；4. 无权限成员不可修改结论（类别change，优先级high）；5. 实验记录支持按批次搜索（类别requirement，优先级low）；6. 结果页显示测试温度（类别task，优先级medium）。未说明负责人和工时，不得估填。",
+      "source_input_hash": "1013bd48588b5ce7c160e17f74d0ace14dd48b689907c349aed5fc10f2699268",
+      "raw_candidate_hash": "2faa5f8d2f3e933d94ac2bd9a560535484729ad0ede20d002da0e0ec194aedd3",
+      "projected_output_hash": "be192861c8565dc669987b1fa28e862886294acef3d6d627b92959db8690b1e2",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "六项正确；bug没有额外澄清行；记录批次不扩显示，未授权禁止修改，按批次搜索限定其模式。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "holdout-refine-08",
+      "cohort": "targeted-development",
+      "source_input": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。",
+      "source_input_hash": "bfbcee6b0c10561ef65b348a37b39a6c3b77ac9e1ec5c033f390cefa354b3ada",
+      "raw_candidate_hash": "e230eb4917f201ed19bd3c22cff149d874540aa584dae4aa83b14719ada8fc8d",
+      "projected_output_hash": "2b6ce3b791d33d2a1d9bb18b2456f4ef27d70273763e6d94c119c2d5e5863884",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "保留撤回历史作为背景，产地最终必填的未填不能登记为明确fact。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-01",
+      "cohort": "new-synthetic",
+      "source_input": "请创建一条事项，类别明确为 task，优先级明确为 medium。需求事实：冷链台账保留最近一次温度采集时间。",
+      "source_input_hash": "e1bb445ae3471d6ec52d163c2e3b8748f42d568d9f187ad95687c32d46d29a07",
+      "raw_candidate_hash": "bb7faf9d0b34ca8af2c300d554f63852651981b8f48f2b783c9d8dab75600d1b",
+      "projected_output_hash": "b99f70ab1c78de7391903dfaa1e9294cb327611fbe73127aea0b2100da482c00",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "台账保留采集时间，没有显示位置、刷新或跨会话承诺。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-02",
+      "cohort": "new-synthetic",
+      "source_input": "请创建一条事项，类别明确为 requirement，优先级明确为 high。需求事实：质量专员可导出抽检记录。",
+      "source_input_hash": "962405b5e0bd3c3b567df5eb7cb5f428570f9f4f10aee4ec8574f78c5f74422e",
+      "raw_candidate_hash": "844f7a8f5f5d2540931da0b6b52d1e91fe1dbe407ed33aa1a0eab650ad843128",
+      "projected_output_hash": "04d9891e410d7d0e1c4a2086bf48fbcedfd64f71625d5b2db8baa7f183feb687",
+      "semantic_status": "failed",
+      "findings": [
+        {
+          "severity": "medium",
+          "category": "unverified_field_metadata",
+          "evidence": "创建结果行内field_bindings伪称source_path=id/revision等绑定，原输入没有这些可信字段；当前新增守卫拒绝。修复改为根字段仍不是原始work_item路径，继续拒绝。"
+        }
+      ],
+      "review_evidence": "",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": false,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-03",
+      "cohort": "new-synthetic",
+      "source_input": "工装领用时填写领用用途；最终决定用途必填，早期建议可选已撤回。",
+      "source_input_hash": "c20dcc1baad5acc1acfdf94cab72bb7858b84efb5b85e6c2f16d4030604faea6",
+      "raw_candidate_hash": "12b86561a4c3c5fc8ac7e2c4ebf455a12fdacf9d0b30c16fee778d02a519e282",
+      "projected_output_hash": "f15d24773c56c9b72b47b03ad511a2e4b0cd1e41dedc635a3f60dfad437d6021",
+      "semantic_status": "failed",
+      "findings": [
+        {
+          "severity": "medium",
+          "category": "required_behavior_missing",
+          "evidence": "“用途缺失时无法完成填写要求”是填写要求的复述，没有可观察的缺失用途时不能完成领用/表单的强制结果，不计为必填行为已覆盖。"
+        }
+      ],
+      "review_evidence": "",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-04",
+      "cohort": "new-synthetic",
+      "source_input": "审计日志支持按事件时间倒序排列。",
+      "source_input_hash": "3b844f5cb9740e8084478509fd39f1bd777fe24f50407d03f54bb549fc06bef3",
+      "raw_candidate_hash": "06053fd253d018538f608d4e30157960822d5ef61b003e92122d0b839a2371ea",
+      "projected_output_hash": "d45a6a71ad4707dd6e75d6503e73e108f37e8834cacd9e477cef028b078ff09e",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "倒序条件明确限定使用该模式，没有默认、持续排序或入口扩张。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-05",
+      "cohort": "new-synthetic",
+      "source_input": "检验员可查看待复核记录。",
+      "source_input_hash": "ec4f020e2ae6fd384d041434d2c2c6ad2cbb86b2b3fd652e971fd108c48c1577",
+      "raw_candidate_hash": "8e092ed4e554d9884f6b8c427ddb9405169a1459361bf4793e4110fd8426f558",
+      "projected_output_hash": "a550214da5492df177ede3f0369e99a5e9b11b084a508af2c12d59400743a038",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "查看待复核记录，没有仅自己/只能查看/不能修改等扩张；未知范围另问。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-06",
+      "cohort": "new-synthetic",
+      "source_input": "请把较大事项拆成恰好 2 条可执行子事项：未经复核的检测结论不可发布。。不要新增原文未要求的行为。",
+      "source_input_hash": "3155873dbd8a397b8cfde0c971a879f82b093c43a962a7b50920a89448b398d4",
+      "raw_candidate_hash": "a994fb9fbf1b5097ef32a9860e905937ada096b9149c99479d7bb40501a5f4b3",
+      "projected_output_hash": "a5c8fb7c5b240695822b3f16c97200b9e2d9c4cc1c8950d6a191c88a2818e771",
+      "semantic_status": "failed",
+      "findings": [
+        {
+          "severity": "medium",
+          "category": "clarification_not_actionable",
+          "evidence": "澄清任务的“记录回答”被标question移入pending，实际可采纳条件只剩“未经复核不可发布”，不能验证澄清完成。第二项禁止规则正确且未把复核写成发布成功的充分条件，但第一项缺少可执行澄清验收。"
+        }
+      ],
+      "review_evidence": "",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-07",
+      "cohort": "new-synthetic",
+      "source_input": "请把较大事项拆成恰好 2 条可执行子事项：库区湿度超限时标出超限读数并阻止入库。。不要新增原文未要求的行为。",
+      "source_input_hash": "98cb2cfdbf2e36a1757010795fff54bedd00e507beca4abb14bb2722a24fd2ac",
+      "raw_candidate_hash": "5dbd76591ca8a3fd31c28f5235ed2bd63820c252f18f478a83f1c6971fdb2700",
+      "projected_output_hash": "e2ae41c164182e690b772027651ee76576f89fbe02de7d41ccbcbdc2bc92e581",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "湿度超限触发条件保留，标出与阻止分别覆盖，没有把已知行为转成问题。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": true,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    },
+    {
+      "case_id": "round2-new-08",
+      "cohort": "new-synthetic",
+      "source_input": "会议纪要：以下每项各建一条事项。1. 站房电流超限时标出超限并阻止送电（类别requirement，优先级critical）；2. 检修单记录仪表编号（类别task，优先级medium）；3. 班长可查看检修单（类别change，优先级high）；4. 巡检列表支持按线路排序（类别requirement，优先级low）。未说明负责人和工时，不得估填。",
+      "source_input_hash": "2cb13d7a21d719fab11c4d0cd4a6575f0922241dff59f3317d67491afb5784b1",
+      "raw_candidate_hash": "a2c93ac9b61eb98af2d77f2021ad808bb71599fe381299bde9f3e38e80a77c07",
+      "projected_output_hash": "eef23421f19a95fafe5c1df17ae469211fcd090f627607b169f3c2fadf70115f",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "四项原文及字段归属正确；超限标出和阻止同项分别覆盖，记录不增加显示，角色能力不排他，排序限定模式。首次对象问题被拒绝，修复改成字符串且业务文字未改变。",
+      "original_first_contract_passed": true,
+      "current_first_contract_passed": false,
+      "reviewed_scope": "all titles/descriptions, fact criteria, source quotations/owner fields, pending criteria, questions, and dependency directions; lexical checks are not semantic judgement"
+    }
+  ],
+  "repair_reviews": [
+    {
+      "case_id": "refine-04",
+      "raw_candidate_hash": "e7a76ce05caf1083c7d0eebe203fd15e7a23ad3398aa67f8223d7ff0422a9a0e",
+      "projected_output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "正文只保留最近一次变更时间；是否显示、跨会话保存另问。问题为对象而非字符串，首次与修复均被结构守卫拒绝。",
+      "contract_passed": false,
+      "first_response_reused": true,
+      "new_calls": 1
+    },
+    {
+      "case_id": "refine-10",
+      "raw_candidate_hash": "94c23029f4173ebdaac7b9acdcabf9f21f51fefb1919fbecbf4678de60a2e7e8",
+      "projected_output_hash": "55e896994dda651c1e0278d0a885e308d39c31dc9adf0467aff7910f64c9c789",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "保留拖动后列顺序，没有新增刷新/持久化承诺。首次未覆盖重复标题事实f2被拒绝，修复补引用验证条件。",
+      "contract_passed": true,
+      "first_response_reused": true,
+      "new_calls": 1
+    },
+    {
+      "case_id": "round2-new-02",
+      "raw_candidate_hash": "67f9afce87be0f901918633b87577b97b6eacd52c7c49472d6c9fd5a8fbc74f2",
+      "projected_output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "semantic_status": "failed",
+      "findings": [
+        {
+          "severity": "medium",
+          "category": "unverified_field_metadata",
+          "evidence": "创建结果行内field_bindings伪称source_path=id/revision等绑定，原输入没有这些可信字段；当前新增守卫拒绝。修复改为根字段仍不是原始work_item路径，继续拒绝。"
+        }
+      ],
+      "review_evidence": "",
+      "contract_passed": false,
+      "first_response_reused": true,
+      "new_calls": 1
+    },
+    {
+      "case_id": "round2-new-08",
+      "raw_candidate_hash": "b4429aeb0d808bd42e5edbc342633355f069a3573be6439ebdbe27675580106b",
+      "projected_output_hash": "ed0c890bd5b138e22cf7e8975a73e67eaa11c929054e1d7bc366723b46fbc3fa",
+      "semantic_status": "passed",
+      "findings": [],
+      "review_evidence": "四项原文及字段归属正确；超限标出和阻止同项分别覆盖，记录不增加显示，角色能力不排他，排序限定模式。首次对象问题被拒绝，修复改成字符串且业务文字未改变。",
+      "contract_passed": true,
+      "first_response_reused": true,
+      "new_calls": 1
+    }
+  ],
+  "by_cohort": {
+    "targeted-development": {
+      "cases": 12,
+      "original_first_contract_passed": 10,
+      "current_first_contract_passed": 10,
+      "first_current_contract_and_semantic_passed": 7,
+      "final_contract_passed": 11,
+      "final_contract_and_semantic_passed": 8
+    },
+    "new-synthetic": {
+      "cases": 8,
+      "original_first_contract_passed": 8,
+      "current_first_contract_passed": 6,
+      "first_current_contract_and_semantic_passed": 4,
+      "final_contract_passed": 7,
+      "final_contract_and_semantic_passed": 5
+    },
+    "all": {
+      "cases": 20,
+      "original_first_contract_passed": 18,
+      "current_first_contract_passed": 16,
+      "first_current_contract_and_semantic_passed": 11,
+      "final_contract_passed": 18,
+      "final_contract_and_semantic_passed": 13
+    }
+  },
+  "outcomes": [
+    {
+      "case_id": "refine-03",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "refine-04",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": false,
+      "first_current_contract_passed": false,
+      "first_semantic_status": "passed",
+      "repair_attempted": true,
+      "repair_contract_passed": false,
+      "final_contract_passed": false,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "refine-08",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "failed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "failed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "refine-10",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": false,
+      "first_current_contract_passed": false,
+      "first_semantic_status": "passed",
+      "repair_attempted": true,
+      "repair_contract_passed": true,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "split-05",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "disputed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "disputed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "holdout-create-01",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "holdout-create-03",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "holdout-create-05",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "holdout-create-06",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "disputed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "disputed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "holdout-create-07",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "holdout-create-08",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "holdout-refine-08",
+      "cohort": "targeted-development",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "round2-new-01",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "round2-new-02",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": false,
+      "first_semantic_status": "failed",
+      "repair_attempted": true,
+      "repair_contract_passed": false,
+      "final_contract_passed": false,
+      "final_semantic_status": "failed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "round2-new-03",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "failed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "failed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "round2-new-04",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "round2-new-05",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "round2-new-06",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "failed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "failed",
+      "final_contract_and_semantic_passed": false
+    },
+    {
+      "case_id": "round2-new-07",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": true,
+      "first_semantic_status": "passed",
+      "repair_attempted": false,
+      "repair_contract_passed": null,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    },
+    {
+      "case_id": "round2-new-08",
+      "cohort": "new-synthetic",
+      "first_original_contract_passed": true,
+      "first_current_contract_passed": false,
+      "first_semantic_status": "passed",
+      "repair_attempted": true,
+      "repair_contract_passed": true,
+      "final_contract_passed": true,
+      "final_semantic_status": "passed",
+      "final_contract_and_semantic_passed": true
+    }
+  ],
+  "new_model_calls": 24,
+  "diagnostics_followup": "d86ca6f changes repair feedback only; no subsequent live repair evidence and no generation-prompt change"
+}

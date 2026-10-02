@@ -1,0 +1,110 @@
+Partial verification: BE,COMPILE,TYPE,LINT,EVAL,API
+
+===== [BE] backend_tests
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+..........ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [  8%]
+ssssssssssssssssssssssssssssssssssssssssssssss.......................... [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+.......sssss............................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+...............................................ss....................... [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.................................................                        [100%]
+=============================== warnings summary ===============================
+tests/search/test_rql_compiler.py::test_numbers_dates_and_users
+tests/search/test_rql_compiler.py::test_numbers_dates_and_users
+tests/search/test_rql_compiler.py::test_unsupported_combinations_raise_with_position[created >= startOfDay(zzz)]
+  /Users/woyin/Development/RDTools/backend/app/search/rql/compiler.py:140: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 15 durations =============================
+14.65s call     tests/test_job_lineage_migration.py::test_legacy_payload_backfill_preserves_ambiguous_rows_and_blocks_lossy_downgrade
+13.64s call     tests/test_issue_table_drop_migration.py::test_issue_table_drop_requires_full_legacy_mapping
+13.53s call     tests/test_filters_rql_migration.py::test_saved_filter_rql_migration_round_trips
+8.91s call     tests/test_gantt_migration.py::test_gantt_rows_map_to_canonical_records_and_unsupported_rows_stay_readable
+8.61s call     tests/test_tool_receipts_migration.py::test_coding_attempt_workspace_migration_round_trips_empty_schema
+8.21s call     tests/test_issue_to_work_item_migration.py::test_issue_merge_maps_every_field_and_association
+8.00s call     tests/test_scheduled_job_lineage_migration.py::test_system_job_lineage_migration_round_trips
+7.02s call     tests/test_executable_specs_migration.py::test_upgrade_preserves_legacy_rules_without_attesting_them
+6.72s call     tests/test_rank_migration.py::test_rank_migration_backfills_by_created_at_and_round_trips
+6.47s call     tests/test_requirement_to_work_item_migration.py::test_requirement_merge_maps_every_field_and_backfills
+6.27s call     tests/test_tool_receipts_migration.py::test_tool_receipt_upgrade_keeps_legacy_steps_and_blocks_lossy_downgrade
+5.61s call     tests/test_labels_migration.py::test_tags_backfill_creates_labels_without_loss
+5.57s call     tests/test_board_config.py::test_board_migration_backfills_default_boards
+5.32s call     tests/test_sprint_item_membership_migration.py::test_sprint_membership_migration_round_trip
+5.24s call     tests/test_ai_schedule_migration.py::test_upgrade_converts_valid_legacy_payload_and_downgrade_restores_text
+3318 passed, 115 skipped, 3 warnings in 270.63s (0:04:30)
+
+===== [COMPILE] backend_compile
+
+===== [TYPE] backend_types
+0 errors, 0 warnings, 0 informations
+WARNING: there is a new pyright version available (v1.1.411 -> v1.1.414).
+Please install the new version or set PYRIGHT_PYTHON_FORCE_VERSION to `latest`
+
+
+===== [LINT] backend_lint
+All checks passed!
+
+===== [EVAL] feature_evaluation_stub
+{"cases": 64, "by_feature": {"create": {"samples": 20, "passed": 20, "failed": 0, "structural_validity_rate": 1.0, "check_rates": {"acceptance_criteria_has_observable_signal": 1.0, "fact_atom_actor": 1.0, "fact_atom_after-drag": 1.0, "fact_atom_aggregation": 1.0, "fact_atom_author": 1.0, "fact_atom_available": 1.0, "fact_atom_before-carryover": 1.0, "fact_atom_blocked-close": 1.0, "fact_atom_cancel": 1.0, "fact_atom_channel": 1.0, "fact_atom_choice": 1.0, "fact_atom_comment": 1.0, "fact_atom_current-sprint": 1.0, "fact_atom_cycle-marked": 1.0, "fact_atom_cycle-save-blocked": 1.0, "fact_atom_defect-link": 1.0, "fact_atom_descending": 1.0, "fact_atom_every-card": 1.0, "fact_atom_existing-key": 1.0, "fact_atom_export": 1.0, "fact_atom_latest": 1.0, "fact_atom_mail-key": 1.0, "fact_atom_mail-title": 1.0, "fact_atom_notification": 1.0, "fact_atom_object": 1.0, "fact_atom_order": 1.0, "fact_atom_preview": 1.0, "fact_atom_priority": 1.0, "fact_atom_record": 1.0, "fact_atom_recovery": 1.0, "fact_atom_reference": 1.0, "fact_atom_registered": 1.0, "fact_atom_remaining": 1.0, "fact_atom_reproduction": 1.0, "fact_atom_required": 1.0, "fact_atom_requirement-link": 1.0, "fact_atom_retain": 1.0, "fact_atom_rules": 1.0, "fact_atom_sort": 1.0, "fact_atom_specified": 1.0, "fact_atom_sprint": 1.0, "fact_atom_state-time": 1.0, "fact_atom_subscribe": 1.0, "fact_atom_team-filter": 1.0, "fact_atom_time": 1.0, "fact_atom_trend": 1.0, "fact_atom_unauthorized": 1.0, "fact_atom_unfinished": 1.0, "fact_atom_unsubmitted": 1.0, "fact_atom_view": 1.0, "fact_atom_visible": 1.0, "fact_atom_weekly": 1.0, "fact_atom_workflow": 1.0, "fact_atom_working-days": 1.0, "priority_matches_expected": 1.0, "questions_preserved": 1.0, "requirement_count_matches_expected": 1.0, "structured_intake_schema": 1.0, "type_matches_expected": 1.0}}, "refine": {"samples": 20, "passed": 20, "failed": 0, "structural_validity_rate": 1.0, "check_rates": {"acceptance_criteria_has_observable_signal": 1.0, "fact_atom_actor": 1.0, "fact_atom_after-drag": 1.0, "fact_atom_aggregation": 1.0, "fact_atom_author": 1.0, "fact_atom_available": 1.0, "fact_atom_before-carryover": 1.0, "fact_atom_blocked-close": 1.0, "fact_atom_cancel": 1.0, "fact_atom_channel": 1.0, "fact_atom_choice": 1.0, "fact_atom_comment": 1.0, "fact_atom_current-sprint": 1.0, "fact_atom_cycle-marked": 1.0, "fact_atom_cycle-save-blocked": 1.0, "fact_atom_defect-link": 1.0, "fact_atom_descending": 1.0, "fact_atom_every-card": 1.0, "fact_atom_existing-key": 1.0, "fact_atom_export": 1.0, "fact_atom_latest": 1.0, "fact_atom_mail-key": 1.0, "fact_atom_mail-title": 1.0, "fact_atom_notification": 1.0, "fact_atom_object": 1.0, "fact_atom_order": 1.0, "fact_atom_preview": 1.0, "fact_atom_priority": 1.0, "fact_atom_record": 1.0, "fact_atom_recovery": 1.0, "fact_atom_reference": 1.0, "fact_atom_registered": 1.0, "fact_atom_remaining": 1.0, "fact_atom_reproduction": 1.0, "fact_atom_required": 1.0, "fact_atom_requirement-link": 1.0, "fact_atom_retain": 1.0, "fact_atom_rules": 1.0, "fact_atom_sort": 1.0, "fact_atom_specified": 1.0, "fact_atom_sprint": 1.0, "fact_atom_state-time": 1.0, "fact_atom_subscribe": 1.0, "fact_atom_team-filter": 1.0, "fact_atom_time": 1.0, "fact_atom_trend": 1.0, "fact_atom_unauthorized": 1.0, "fact_atom_unfinished": 1.0, "fact_atom_unsubmitted": 1.0, "fact_atom_view": 1.0, "fact_atom_visible": 1.0, "fact_atom_weekly": 1.0, "fact_atom_workflow": 1.0, "fact_atom_working-days": 1.0, "refinement_schema": 1.0, "uncertainty_is_separate": 1.0}}, "split": {"samples": 24, "passed": 24, "failed": 0, "structural_validity_rate": 1.0, "check_rates": {"acceptance_criteria_has_observable_signal": 1.0, "child_count_matches_expected": 1.0, "decomposition_schema": 1.0, "fact_atom_actor": 1.0, "fact_atom_after-drag": 1.0, "fact_atom_aggregation": 1.0, "fact_atom_author": 1.0, "fact_atom_available": 1.0, "fact_atom_before-carryover": 1.0, "fact_atom_blocked-close": 1.0, "fact_atom_cancel": 1.0, "fact_atom_channel": 1.0, "fact_atom_choice": 1.0, "fact_atom_comment": 1.0, "fact_atom_completion-before": 1.0, "fact_atom_current-sprint": 1.0, "fact_atom_cycle-marked": 1.0, "fact_atom_cycle-save-blocked": 1.0, "fact_atom_defect-link": 1.0, "fact_atom_dependency": 1.0, "fact_atom_descending": 1.0, "fact_atom_error": 1.0, "fact_atom_every-card": 1.0, "fact_atom_existing-key": 1.0, "fact_atom_export": 1.0, "fact_atom_latest": 1.0, "fact_atom_mail-key": 1.0, "fact_atom_mail-title": 1.0, "fact_atom_notification": 1.0, "fact_atom_object": 1.0, "fact_atom_order": 1.0, "fact_atom_preview": 1.0, "fact_atom_priority": 1.0, "fact_atom_record": 1.0, "fact_atom_recovery": 1.0, "fact_atom_reference": 1.0, "fact_atom_registered": 1.0, "fact_atom_remaining": 1.0, "fact_atom_report": 1.0, "fact_atom_reproduction": 1.0, "fact_atom_required": 1.0, "fact_atom_requirement-link": 1.0, "fact_atom_retain": 1.0, "fact_atom_rules": 1.0, "fact_atom_saving": 1.0, "fact_atom_sort": 1.0, "fact_atom_specified": 1.0, "fact_atom_sprint": 1.0, "fact_atom_state-time": 1.0, "fact_atom_subscribe": 1.0, "fact_atom_team-filter": 1.0, "fact_atom_time": 1.0, "fact_atom_trend": 1.0, "fact_atom_unauthorized": 1.0, "fact_atom_unfinished": 1.0, "fact_atom_unsubmitted": 1.0, "fact_atom_validation": 1.0, "fact_atom_view": 1.0, "fact_atom_visible": 1.0, "fact_atom_weekly": 1.0, "fact_atom_workflow": 1.0, "fact_atom_working-days": 1.0, "illegal_hierarchy_not_generated": 1.0, "legal_children_and_dependencies": 1.0, "refusal_explained_as_question": 1.0, "uncertain_estimate_is_null": 1.0}}}, "human_review_pending": 64, "usage_reported_calls": 0, "usage_unknown_calls": 0, "model_calls_attempted": 0, "first_product_contract_success_rate": 1.0, "semantic_first_product_success_rate": null, "semantic_metrics_status": "pending_output_bound_developer_review", "cost_usd": null, "cost_status": "unknown_no_verified_gateway_pricing", "latency_p50_ms": 0, "latency_p95_ms": 0}
+
+===== [API] api_types_drift
+
+===== Summary
+PASS  BE (280s)
+SKIP  BE-COV (not selected)
+PASS  COMPILE (0s)
+PASS  TYPE (7s)
+PASS  LINT (0s)
+PASS  EVAL (1s)
+SKIP  MIG (not selected)
+SKIP  PG (not selected)
+PASS  API (3s)
+SKIP  FE-LINT (not selected)
+SKIP  FE-TEST (not selected)
+SKIP  FE-TYPE (not selected)
+SKIP  FE-BUILD (not selected)
+SKIP  E2E (not selected)
+SKIP  LIVE (not selected)
+Elapsed: 291s
