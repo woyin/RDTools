@@ -343,7 +343,7 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
         </>
       )}
 
-      <section className="space-y-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+      <fieldset disabled={loading || Boolean(configurationError)} className="space-y-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
         <div>
           <h3 className="font-semibold text-gray-800 dark:text-gray-100">项目排期与依赖规则</h3>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">工作日用于剩余估算的日期分摊与容量计算；依赖规则默认只显示未完成前置风险。</p>
@@ -373,9 +373,9 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
           <span>存在未完成的前置事项时，禁止开始或完成依赖事项</span>
         </label>
         <button type="button" onClick={saveProjectRules} className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">保存项目规则</button>
-      </section>
+      </fieldset>
 
-      <section className="space-y-3">
+      <fieldset disabled={loading || Boolean(configurationError)} className="space-y-3">
         <div>
           <h3 className="font-semibold text-gray-800 dark:text-gray-100">成员容量配置</h3>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">容量份额表示此项目可用的成员总工时比例；留空表示未知。不可用日期会同时扣减计划日与可用容量。</p>
@@ -455,7 +455,7 @@ export default function ProjectWorkload({ projectId }: { projectId: string }) {
             </article>
           );
         })}
-      </section>
+      </fieldset>
     </section>
   );
 }

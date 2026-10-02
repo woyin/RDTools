@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectWorkload from '../../../features/projects/ProjectWorkload';
@@ -104,6 +104,64 @@ describe('ProjectWorkload', () => {
         expected_revision: 3,
       },
     ));
+  });
+
+  it('locks configuration until delayed reads settle and saves the user choice afterward', async () => {
+    const user = userEvent.setup();
+    let resolveProject!: (value: ReturnType<typeof response>) => void;
+    mockedProjects.get.mockImplementationOnce(() => new Promise((resolve) => { resolveProject = resolve; }));
+    render(<ProjectWorkload projectId="project-1" />);
+
+    const dependencyRule = screen.getByLabelText('未完成前置事项时禁止开始或完成');
+    const saveRules = screen.getByRole('button', { name: '保存项目规则' });
+    expect(dependencyRule).toBeDisabled();
+    expect(screen.getByLabelText('周六工作日')).toBeDisabled();
+    expect(saveRules).toBeDisabled();
+    expect(screen.getByLabelText('开始日期')).toBeEnabled();
+    await user.click(dependencyRule);
+    await user.click(saveRules);
+    expect(mockedProjects.update).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveProject(response({ working_days: [0, 1, 2, 3, 4], block_on_dependencies: false }));
+    });
+    await waitFor(() => expect(dependencyRule).toBeEnabled());
+    expect(screen.getByLabelText('Alice 每日工时')).toBeEnabled();
+    await user.click(dependencyRule);
+    await user.click(saveRules);
+    await waitFor(() => expect(mockedProjects.update).toHaveBeenCalledWith(
+      'project-1', { working_days: [0, 1, 2, 3, 4], block_on_dependencies: true },
+    ));
+  });
+
+  it('locks previously loaded settings and capacity during a date-range refresh', async () => {
+    render(<ProjectWorkload projectId="project-1" />);
+    const dependencyRule = screen.getByLabelText('未完成前置事项时禁止开始或完成');
+    await waitFor(() => expect(dependencyRule).toBeEnabled());
+    let resolveProject!: (value: ReturnType<typeof response>) => void;
+    mockedProjects.get.mockImplementationOnce(() => new Promise((resolve) => { resolveProject = resolve; }));
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-11-01' } });
+    expect(dependencyRule).toBeDisabled();
+    expect(screen.getByLabelText('Alice 每日工时')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存 Alice 容量' })).toBeDisabled();
+    expect(screen.getByLabelText('开始日期')).toBeEnabled();
+    await act(async () => {
+      resolveProject(response({ working_days: [0, 1, 2, 3, 4], block_on_dependencies: true }));
+    });
+    await waitFor(() => expect(dependencyRule).toBeEnabled());
+    expect(dependencyRule).toBeChecked();
+    expect(screen.getByLabelText('Alice 每日工时')).toBeEnabled();
+  });
+
+  it('locks project rules and member capacity when configuration cannot be loaded', async () => {
+    mockedProjects.get.mockRejectedValueOnce(new Error('configuration unavailable'));
+    render(<ProjectWorkload projectId="project-1" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('项目设置加载失败');
+    expect(screen.getByLabelText('未完成前置事项时禁止开始或完成')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存项目规则' })).toBeDisabled();
+    expect(screen.getByLabelText('Alice 每日工时')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存 Alice 容量' })).toBeDisabled();
+    expect(screen.getByLabelText('开始日期')).toBeEnabled();
   });
 
   it('warns when the caller cannot see every project work item', async () => {
