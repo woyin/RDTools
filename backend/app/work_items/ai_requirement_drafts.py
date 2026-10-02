@@ -349,6 +349,7 @@ async def create_decomposition_draft(
             "items": payload_items,
             "clarification_questions": generated.get("clarification_questions", []),
             "assumptions": generated.get("assumptions", []),
+            **({"generation": generated["_generation"]} if "_generation" in generated else {}),
         },
         source_ref=f"work_item:{item.id}",
         source_revision=item.revision,

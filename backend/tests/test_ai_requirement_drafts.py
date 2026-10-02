@@ -719,3 +719,28 @@ async def test_triage_feature_disable_and_stale_source_block_model_or_adoption(
         persisted = await db_session.get(AIDraft, uuid.UUID(draft["id"]))
         assert persisted is not None and persisted.status == "pending"
         assert provider.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_new_bug_split_assigns_types_but_reviewed_illegal_types_are_rejected(
+    db_session, committed_api, seed_project, ai_requirement_stub
+):
+    from pathlib import Path
+    report = json.loads(Path('../docs/verification/2026-10-02-rw03-final-frozen-core.json').read_text())
+    original = next(row['output'] for row in report['cases'] if row['case_id'] == 'split-22')
+
+    async def captured_completion(messages, **kwargs):
+        return json.dumps(original)
+
+    ai_requirement_stub.chat_completion = captured_completion
+    async with await _client(committed_api) as client:
+        parent = await _create_item(client, seed_project.id, item_type='bug', title='保存工时返回500')
+        response = await client.post(f"/api/v1/work-items/{parent['id']}/ai/decomposition-drafts", json={'mode': 'children'})
+        assert response.status_code == 200, response.text
+        draft = response.json()
+        assert [i['type'] for i in draft['payload']['items']] == ['subtask', 'subtask']
+        assert draft['payload']['generation']['original_candidate'] == original
+        reviewed = await client.put(f"/api/v1/work-items/ai-drafts/{draft['id']}/decomposition", json={'expected_revision': draft['revision'], 'items': original['items']})
+        assert reviewed.status_code == 422
+        children = await db_session.scalars(select(WorkItem).where(WorkItem.parent_id == uuid.UUID(parent['id'])))
+        assert list(children) == []

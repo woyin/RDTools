@@ -95,6 +95,8 @@ class RequirementAIService(BaseAIService):
         return self._parse_json(response)
 
     async def decompose_work_item(self, snapshot: dict, *, mode: str = "children") -> dict:
+        if mode == "children" and snapshot.get("type") == "subtask":
+            return {"items": [], "clarification_questions": ["subtask 不能继续拆分层级"], "assumptions": []}
         prompt_name = "decompose_work_item" if mode == "children" else "acceptance_items"
         prompt = prompts.get(
             "requirement", prompt_name,
@@ -106,7 +108,11 @@ class RequirementAIService(BaseAIService):
             max_tokens=3072,
             **self._structured_response_options(),
         )
-        return self._parse_json(response)
+        output = self._parse_json(response)
+        if mode == "children":
+            from app.ai.requirement_generation import construct_children
+            output = construct_children(output, snapshot["type"])
+        return output
 
     async def summarize_work_item(self, source_text: str, *, max_length: str = "medium") -> dict:
         guides = {

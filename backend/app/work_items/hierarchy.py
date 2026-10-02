@@ -22,10 +22,21 @@ import uuid
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.work_item import WorkItem
+from app.models.work_item import WorkItem, WorkItemType
 
 EPIC = "epic"
 SUBTASK = "subtask"
+
+
+def allowed_direct_child_types(parent_type: str) -> frozenset[str]:
+    """The same type rule serves writes and new AI candidate construction."""
+    if parent_type == SUBTASK:
+        return frozenset()
+    if parent_type == EPIC:
+        return frozenset(t.value for t in WorkItemType if t.value not in {EPIC, SUBTASK})
+    if parent_type not in {t.value for t in WorkItemType}:
+        raise ValueError("unknown parent type")
+    return frozenset({SUBTASK})
 
 
 async def validate_type_hierarchy(
@@ -54,12 +65,12 @@ async def validate_type_hierarchy(
     if item_type == SUBTASK:
         if parent is None:
             raise HTTPException(status_code=422, detail="subtask 必须有父事项")
-        if parent.type in (SUBTASK, EPIC):
+        if item_type not in allowed_direct_child_types(parent.type):
             raise HTTPException(
                 status_code=422,
                 detail="subtask 的父事项不能是 subtask 或 epic",
             )
-    elif parent is not None and parent.type != EPIC:
+    elif parent is not None and item_type not in allowed_direct_child_types(parent.type):
         raise HTTPException(status_code=422, detail="该类型的父事项只能是 epic")
 
     # Cycle detection: walk the ancestor chain from the proposed parent.
