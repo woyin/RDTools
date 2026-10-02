@@ -71,12 +71,14 @@ describe('sprint reports use persisted project history', () => {
     render(<SprintReports />);
 
     expect(await screen.findAllByText('当前迭代')).toHaveLength(2);
+    // Sprint selection renders before its report-loading effect has run.
+    // Wait for report data rather than treating the selected label as loaded.
+    expect(await screen.findByText('有 1 项缺少故事点估算')).toBeInTheDocument();
     expect(sprintsApi.list).toHaveBeenCalledWith('p1');
     expect(sprintReportsApi.burndown).toHaveBeenCalledWith('s2');
     expect(sprintReportsApi.burnup).toHaveBeenCalledWith('s2');
     expect(sprintReportsApi.cumulativeFlow).toHaveBeenCalledWith('s2');
     expect(sprintReportsApi.velocity).toHaveBeenCalledWith('p1');
-    expect(await screen.findByText('有 1 项缺少故事点估算')).toBeInTheDocument();
     expect(screen.getByTestId('burndown-chart')).toHaveTextContent('"ideal":10,"actual":8');
     expect(screen.getByText('范围变化（相邻快照对账）')).toBeInTheDocument();
   });
