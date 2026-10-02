@@ -54,8 +54,21 @@ async def test_structural_validity_is_distinct_from_field_quality():
             return json.dumps(output)
     report = await run_suite(data, WrongFieldProvider())
     stats = report['summary']['by_feature']['create']
-    assert stats['structural_validity_rate'] == 1
+    assert stats['structural_validity_rate'] == 0  # Rejected candidates are not delivered outputs.
     assert stats['passed'] == 0
+    from app.ai.requirement_generation import project_protocol
+    cases = {case['id']: case for case in data['cases']}
+    for row in report['cases']:
+        if row['kind'] != 'create':
+            continue
+        assert row['error'] == 'RequirementGenerationError'
+        assert row['generation']['attempts'][0]['errors'] == ['explicit_candidate_fields']
+        case = cases[row['case_id']]
+        raw = row['generation']['attempts'][0]['candidate']
+        projected = project_protocol(raw, {'raw_text': case['input']}, 'create')
+        verdict = grade_case(case, projected)
+        assert verdict['checks']['structured_intake_schema']
+        assert not verdict['checks']['priority_matches_expected']
 
 
 def test_malformed_shape_and_dependency_cycle_cannot_pass_or_crash_grader():
