@@ -209,6 +209,8 @@ async def test_subscriber_falls_back_to_database_after_redis_disconnect(
     db_session, monkeypatch
 ):
     run_id = uuid.uuid4()
+    reader_waiting = asyncio.Event()
+    writer_committed = asyncio.Event()
 
     class _FakePubSub:
         closed = False
@@ -218,7 +220,14 @@ async def test_subscriber_falls_back_to_database_after_redis_disconnect(
 
     pubsub = _FakePubSub()
     monkeypatch.setattr(redis_notify, "subscribe_run_hints", lambda _run_id: _async_value(pubsub))
-    monkeypatch.setattr(redis_notify, "wait_for_run_hint", lambda *_args, **_kwargs: _none_value())
+    async def disconnect_after_writer_commits(*_args, **_kwargs):
+        # The fixture factory shares one session. Hold the reader outside its
+        # DB context while the writer commits, then simulate Redis disconnect.
+        reader_waiting.set()
+        await writer_committed.wait()
+        return None
+
+    monkeypatch.setattr(redis_notify, "wait_for_run_hint", disconnect_after_writer_commits)
     service = EventStreamService(
         session_factory=_SessionFactory(db_session),
         run_event_poll_seconds=0.01,
@@ -226,9 +235,10 @@ async def test_subscriber_falls_back_to_database_after_redis_disconnect(
     )
     stream = service.subscribe_run_events(run_id)
     waiting = asyncio.create_task(anext(stream))
-    await asyncio.sleep(0.03)
+    await asyncio.wait_for(reader_waiting.wait(), timeout=1)
     event = await append_run_event(db_session, run_id=run_id, type="step", payload={"i": 1})
     await db_session.commit()
+    writer_committed.set()
 
     message = await asyncio.wait_for(waiting, timeout=1)
     assert message["seq"] == event.seq
