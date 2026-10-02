@@ -232,3 +232,29 @@ async def test_stale_source_rolls_back_postgres_draft_decision(pg_session):
     assert receipt is None
     assert rules == []
     assert source.description == "New stakeholder decision"
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('advance_revision', [True, False])
+async def test_content_repair_rechecks_independently_committed_source(pg_session, pg_session_factory, advance_revision):
+    from sqlalchemy import update
+    from app.work_items.ai_requirement_drafts import _snapshot, ensure_generation_source_current
+    owner = User(username=f'repair-{uuid.uuid4().hex[:8]}', email=f'repair-{uuid.uuid4().hex[:8]}@example.test')
+    pg_session.add(owner)
+    await pg_session.flush()
+    project = Project(name='Repair source', key=f'RS{uuid.uuid4().hex[:6].upper()}', owner_id=owner.id)
+    pg_session.add(project)
+    await pg_session.flush()
+    item = WorkItem(project_id=project.id, reporter_id=owner.id, title='Original', description='Source')
+    pg_session.add(item)
+    await pg_session.commit()
+    source = _snapshot(item)
+    async with pg_session_factory() as concurrent:
+        values = {'title': 'Changed externally'}
+        if advance_revision:
+            values['revision'] = item.revision + 1
+        await concurrent.execute(update(WorkItem).where(WorkItem.id == item.id).values(**values))
+        await concurrent.commit()
+    with pytest.raises(HTTPException) as failure:
+        await ensure_generation_source_current(pg_session, WorkItemPrincipal(owner), item.id, project.id, source, 'requirement.refine')
+    assert failure.value.status_code == 409
+    assert item.title == 'Changed externally'
