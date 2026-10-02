@@ -109,3 +109,21 @@ async def test_scoped_fact_ids_do_not_cross_contaminate_items():
     result = await service(ProtocolProvider(output)).parse_requirements('关系图标出回路并阻止保存')
     left, right = result['requirements']
     assert left['provenance']['criteria'][0]['fact_ids'] != right['provenance']['criteria'][0]['fact_ids']
+
+@pytest.mark.asyncio
+async def test_each_numbered_source_item_keeps_one_candidate():
+    output = candidate()
+    output['requirements'].append(output['requirements'][0].copy())
+    output['requirements'].append(output['requirements'][0].copy())
+    with pytest.raises(RequirementGenerationError) as failure:
+        await service(ProtocolProvider(output)).parse_requirements('以下每项各建一条事项。1. 关系图标出回路（类别change，优先级high）；2. 阻止保存（类别change，优先级high）。')
+    assert 'explicit_candidate_count' in failure.value.codes
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('field,value', [('type', 'bug'), ('priority', 'low')])
+async def test_explicit_single_fields_are_validated_not_silently_rewritten(field, value):
+    output = candidate()
+    output['requirements'][0][field] = value
+    with pytest.raises(RequirementGenerationError) as failure:
+        await service(ProtocolProvider(output)).parse_requirements('请创建一条事项，类别明确为 change，优先级明确为 high。关系图标出回路并阻止保存')
+    assert 'explicit_candidate_fields' in failure.value.codes

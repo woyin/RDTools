@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import re
 
 from app.work_items.hierarchy import allowed_direct_child_types
 
@@ -205,8 +206,18 @@ def validate_candidate(output: dict, kind: str, source: dict) -> None:
         rows = output.get('requirements', [])
         # Explicit request syntax is a deterministic count constraint, not an
         # inferred split of the business text. Never silently drop extra rows.
-        if '请创建一条事项' in source.get('raw_text', '') and len(rows) != 1:
-            raise RequirementGenerationError(['explicit_candidate_count'])
+        source_text = source.get('raw_text', '')
+        if '请创建一条事项' in source_text:
+            if len(rows) != 1:
+                raise RequirementGenerationError(['explicit_candidate_count'])
+            for field, pattern in (('type', r'类别明确为\s*(\w+)'), ('priority', r'优先级明确为\s*(\w+)')):
+                match = re.search(pattern, source_text)
+                if match and rows[0].get(field) != match.group(1):
+                    raise RequirementGenerationError(['explicit_candidate_fields'])
+        if '每项各建一条事项' in source_text:
+            numbered = re.findall(r'(?:^|[。；;]\s*)(\d+)\.\s*', source_text)
+            if numbered and numbered == [str(i) for i in range(1, len(numbered) + 1)] and len(rows) != len(numbered):
+                raise RequirementGenerationError(['explicit_candidate_count'])
         if any(not isinstance(row.get('title'), str) or not row['title'].strip()
                or not isinstance(row.get('description'), str)
                or row.get('type') not in {t.value for t in WorkItemType}
