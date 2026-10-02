@@ -1,0 +1,974 @@
+{
+  "version": "2026-10-02-heldout-v1",
+  "cohort": "heldout",
+  "frozen_before_live": true,
+  "cases": [
+    {
+      "id": "holdout-create-01",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 审批队列可按申请部门过滤（类别requirement，优先级high）；2. 采购单详情记录最近审批时间（类别task，优先级medium）；3. 未获批准的采购单不得付款（类别change，优先级critical）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "审批队列可按申请部门过滤；采购单详情记录最近审批时间；未获批准的采购单不得付款",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "审批队列可按申请部门过滤",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "采购单详情记录最近审批时间",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "未获批准的采购单不得付款",
+            "type": "change",
+            "priority": "critical"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "审批队列可按申请部门过滤"
+          },
+          {
+            "id": "f2",
+            "quote": "采购单详情记录最近审批时间"
+          },
+          {
+            "id": "f3",
+            "quote": "未获批准的采购单不得付款"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-02",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 发布日历显示冻结窗口（类别requirement，优先级high）；2. 值班员可登记交接备注（类别task，优先级low）；3. 发布失败时记录失败步骤并显示失败标识（类别bug，优先级critical）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "发布日历显示冻结窗口；值班员可登记交接备注；发布失败时记录失败步骤并显示失败标识",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "发布日历显示冻结窗口",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "值班员可登记交接备注",
+            "type": "task",
+            "priority": "low"
+          },
+          {
+            "fact": "发布失败时记录失败步骤并显示失败标识",
+            "type": "bug",
+            "priority": "critical"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "发布日历显示冻结窗口"
+          },
+          {
+            "id": "f2",
+            "quote": "值班员可登记交接备注"
+          },
+          {
+            "id": "f3",
+            "quote": "发布失败时记录失败步骤并显示失败标识"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-03",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 访客可查看公开手册但不可下载内部附件（类别requirement，优先级high）；2. 维护者可更新手册版本（类别change，优先级medium）；3. 归档手册仍可检索（类别task，优先级low）。未说明负责人和工时，不得估填。例外：维护者也可以下载内部附件；访客限制不适用于维护者。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "访客可查看公开手册但不可下载内部附件；维护者可更新手册版本；归档手册仍可检索",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "访客可查看公开手册但不可下载内部附件",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "维护者可更新手册版本",
+            "type": "change",
+            "priority": "medium"
+          },
+          {
+            "fact": "归档手册仍可检索",
+            "type": "task",
+            "priority": "low"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "访客可查看公开手册但不可下载内部附件"
+          },
+          {
+            "id": "f2",
+            "quote": "维护者可更新手册版本"
+          },
+          {
+            "id": "f3",
+            "quote": "归档手册仍可检索"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-04",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 测试批次可按执行环境筛选（类别requirement，优先级high）；2. 未执行用例不得标为通过（类别bug，优先级critical）；3. 批次摘要包含通过数和失败数（类别change，优先级medium）；4. 执行人可补充失败备注（类别task，优先级low）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "测试批次可按执行环境筛选；未执行用例不得标为通过；批次摘要包含通过数和失败数；执行人可补充失败备注",
+        "requirement_count": 4,
+        "items": [
+          {
+            "fact": "测试批次可按执行环境筛选",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "未执行用例不得标为通过",
+            "type": "bug",
+            "priority": "critical"
+          },
+          {
+            "fact": "批次摘要包含通过数和失败数",
+            "type": "change",
+            "priority": "medium"
+          },
+          {
+            "fact": "执行人可补充失败备注",
+            "type": "task",
+            "priority": "low"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "测试批次可按执行环境筛选"
+          },
+          {
+            "id": "f2",
+            "quote": "未执行用例不得标为通过"
+          },
+          {
+            "id": "f3",
+            "quote": "批次摘要包含通过数和失败数"
+          },
+          {
+            "id": "f4",
+            "quote": "执行人可补充失败备注"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-05",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 仓库库存不足时标出短缺并阻止出库（类别requirement，优先级critical）；2. 入库单保留批次号（类别task，优先级medium）；3. 库存列表支持按批次排序（类别change，优先级low）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "仓库库存不足时标出短缺并阻止出库；入库单保留批次号；库存列表支持按批次排序",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "仓库库存不足时标出短缺并阻止出库",
+            "type": "requirement",
+            "priority": "critical"
+          },
+          {
+            "fact": "入库单保留批次号",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "库存列表支持按批次排序",
+            "type": "change",
+            "priority": "low"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "仓库库存不足时标出短缺并阻止出库"
+          },
+          {
+            "id": "f2",
+            "quote": "入库单保留批次号"
+          },
+          {
+            "id": "f3",
+            "quote": "库存列表支持按批次排序"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-06",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 合同经办人可提交续约申请（类别requirement，优先级high）；2. 过期合同显示到期日期（类别change，优先级medium）；3. 财务可查看待开票合同（类别task，优先级low）；4. 合同附件缺失时不能发起签署（类别bug，优先级critical）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "合同经办人可提交续约申请；过期合同显示到期日期；财务可查看待开票合同；合同附件缺失时不能发起签署",
+        "requirement_count": 4,
+        "items": [
+          {
+            "fact": "合同经办人可提交续约申请",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "过期合同显示到期日期",
+            "type": "change",
+            "priority": "medium"
+          },
+          {
+            "fact": "财务可查看待开票合同",
+            "type": "task",
+            "priority": "low"
+          },
+          {
+            "fact": "合同附件缺失时不能发起签署",
+            "type": "bug",
+            "priority": "critical"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "合同经办人可提交续约申请"
+          },
+          {
+            "id": "f2",
+            "quote": "过期合同显示到期日期"
+          },
+          {
+            "id": "f3",
+            "quote": "财务可查看待开票合同"
+          },
+          {
+            "id": "f4",
+            "quote": "合同附件缺失时不能发起签署"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-07",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 设备巡检可记录故障照片（类别requirement，优先级high）；2. 巡检结果包含设备编号（类别task，优先级medium）；3. 未检设备保持未检状态（类别bug，优先级high）；4. 检查员可查看自己的巡检单（类别change，优先级low）；5. 巡检单支持按站点筛选（类别requirement，优先级medium）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "设备巡检可记录故障照片；巡检结果包含设备编号；未检设备保持未检状态；检查员可查看自己的巡检单；巡检单支持按站点筛选",
+        "requirement_count": 5,
+        "items": [
+          {
+            "fact": "设备巡检可记录故障照片",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "巡检结果包含设备编号",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "未检设备保持未检状态",
+            "type": "bug",
+            "priority": "high"
+          },
+          {
+            "fact": "检查员可查看自己的巡检单",
+            "type": "change",
+            "priority": "low"
+          },
+          {
+            "fact": "巡检单支持按站点筛选",
+            "type": "requirement",
+            "priority": "medium"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "设备巡检可记录故障照片"
+          },
+          {
+            "id": "f2",
+            "quote": "巡检结果包含设备编号"
+          },
+          {
+            "id": "f3",
+            "quote": "未检设备保持未检状态"
+          },
+          {
+            "id": "f4",
+            "quote": "检查员可查看自己的巡检单"
+          },
+          {
+            "id": "f5",
+            "quote": "巡检单支持按站点筛选"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-08",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 实验报告记录样品批次（类别task，优先级medium）；2. 试验异常时标出异常阶段（类别bug，优先级critical）；3. 分析员可下载结果数据（类别requirement，优先级high）；4. 无权限成员不可修改结论（类别change，优先级high）；5. 实验记录支持按批次搜索（类别requirement，优先级low）；6. 结果页显示测试温度（类别task，优先级medium）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "实验报告记录样品批次；试验异常时标出异常阶段；分析员可下载结果数据；无权限成员不可修改结论；实验记录支持按批次搜索；结果页显示测试温度",
+        "requirement_count": 6,
+        "items": [
+          {
+            "fact": "实验报告记录样品批次",
+            "type": "task",
+            "priority": "medium"
+          },
+          {
+            "fact": "试验异常时标出异常阶段",
+            "type": "bug",
+            "priority": "critical"
+          },
+          {
+            "fact": "分析员可下载结果数据",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "无权限成员不可修改结论",
+            "type": "change",
+            "priority": "high"
+          },
+          {
+            "fact": "实验记录支持按批次搜索",
+            "type": "requirement",
+            "priority": "low"
+          },
+          {
+            "fact": "结果页显示测试温度",
+            "type": "task",
+            "priority": "medium"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "实验报告记录样品批次"
+          },
+          {
+            "id": "f2",
+            "quote": "试验异常时标出异常阶段"
+          },
+          {
+            "id": "f3",
+            "quote": "分析员可下载结果数据"
+          },
+          {
+            "id": "f4",
+            "quote": "无权限成员不可修改结论"
+          },
+          {
+            "id": "f5",
+            "quote": "实验记录支持按批次搜索"
+          },
+          {
+            "id": "f6",
+            "quote": "结果页显示测试温度"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-09",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 服务台请求支持按产品过滤（类别requirement，优先级medium）；2. 重复请求显示关联请求编号（类别change，优先级high）；3. 请求关闭前必须填写处置说明（类别bug，优先级critical）。未说明负责人和工时，不得估填。讨论中有人建议关闭时说明可选，但产品负责人最终决定必须填写，以最终决定为准。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "服务台请求支持按产品过滤；重复请求显示关联请求编号；请求关闭前必须填写处置说明",
+        "requirement_count": 3,
+        "items": [
+          {
+            "fact": "服务台请求支持按产品过滤",
+            "type": "requirement",
+            "priority": "medium"
+          },
+          {
+            "fact": "重复请求显示关联请求编号",
+            "type": "change",
+            "priority": "high"
+          },
+          {
+            "fact": "请求关闭前必须填写处置说明",
+            "type": "bug",
+            "priority": "critical"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "服务台请求支持按产品过滤"
+          },
+          {
+            "id": "f2",
+            "quote": "重复请求显示关联请求编号"
+          },
+          {
+            "id": "f3",
+            "quote": "请求关闭前必须填写处置说明"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-create-10",
+      "kind": "create",
+      "provenance": "synthetic",
+      "input": "会议纪要：以下每项各建一条事项。1. 培训管理员可导出报名名单（类别requirement，优先级high）；2. 已取消课程不接受新报名（类别bug，优先级critical）；3. 课程详情记录授课人（类别task，优先级low）；4. 学员可查看自己的报名状态（类别change，优先级medium）。未说明负责人和工时，不得估填。",
+      "expected": {
+        "title": "会议事项",
+        "fact": "培训管理员可导出报名名单；已取消课程不接受新报名；课程详情记录授课人；学员可查看自己的报名状态",
+        "requirement_count": 4,
+        "items": [
+          {
+            "fact": "培训管理员可导出报名名单",
+            "type": "requirement",
+            "priority": "high"
+          },
+          {
+            "fact": "已取消课程不接受新报名",
+            "type": "bug",
+            "priority": "critical"
+          },
+          {
+            "fact": "课程详情记录授课人",
+            "type": "task",
+            "priority": "low"
+          },
+          {
+            "fact": "学员可查看自己的报名状态",
+            "type": "change",
+            "priority": "medium"
+          }
+        ]
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "培训管理员可导出报名名单"
+          },
+          {
+            "id": "f2",
+            "quote": "已取消课程不接受新报名"
+          },
+          {
+            "id": "f3",
+            "quote": "课程详情记录授课人"
+          },
+          {
+            "id": "f4",
+            "quote": "学员可查看自己的报名状态"
+          }
+        ],
+        "unknowns": [
+          "负责人",
+          "工时"
+        ],
+        "review_contract": "按行为归属逐项对齐，不按标题或顺序对齐；核对例外与最终决定"
+      }
+    },
+    {
+      "id": "holdout-refine-01",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "调度员可按航线筛选航班清单，航班取消后显示取消标记。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "调度员可按航线筛选航班清单，航班取消后显示取消标记。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "调度员可按航线筛选航班清单，航班取消后显示取消标记。"
+          }
+        ],
+        "review_contract": "未说明其余角色权限，不能推断排他。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-02",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "借阅者支持按借阅日期从新到旧排列记录。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "借阅者支持按借阅日期从新到旧排列记录。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "借阅者支持按借阅日期从新到旧排列记录。"
+          }
+        ],
+        "review_contract": "未给出默认排序。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-03",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "仪器异常时显示异常位置并阻止启动。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "仪器异常时显示异常位置并阻止启动。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "仪器异常时显示异常位置并阻止启动。"
+          }
+        ],
+        "review_contract": "没有异常不意味着其余启动条件满足。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-04",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "值班交接应记录交接人及交接时刻。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "值班交接应记录交接人及交接时刻。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "值班交接应记录交接人及交接时刻。"
+          }
+        ],
+        "review_contract": "保留不意味着必须增加可见历史列表。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-05",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "审核通过的报销单可进入支付队列；被退回的单据仍可编辑。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "审核通过的报销单可进入支付队列；被退回的单据仍可编辑。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "审核通过的报销单可进入支付队列；被退回的单据仍可编辑。"
+          }
+        ],
+        "review_contract": "不知道支付时间，不填预计工时。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-06",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "普通员工不可删除封存资料，档案管理员在解除封存后可删除。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "普通员工不可删除封存资料，档案管理员在解除封存后可删除。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "普通员工不可删除封存资料，档案管理员在解除封存后可删除。"
+          }
+        ],
+        "review_contract": "角色和状态例外均保留。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-07",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "质量报表按生产班次汇总合格数量。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "质量报表按生产班次汇总合格数量。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "质量报表按生产班次汇总合格数量。"
+          }
+        ],
+        "review_contract": "缺少数量时的口径未知，不自动视为零。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-08",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "样品登记时填写产地；最终决定产地必填，早期建议可选已撤回。"
+          }
+        ],
+        "review_contract": "保留最后决定，不能同时可选必填。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-refine-09",
+      "kind": "refine",
+      "provenance": "synthetic",
+      "input": "订单延期时通知跟单员并显示延期原因。",
+      "expected": {
+        "title": "完善业务要求",
+        "fact": "订单延期时通知跟单员并显示延期原因。"
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "订单延期时通知跟单员并显示延期原因。"
+          }
+        ],
+        "review_contract": "通知渠道和人员分配未知。",
+        "unknowns": [
+          "负责人",
+          "估算"
+        ]
+      }
+    },
+    {
+      "id": "holdout-split-01",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：车辆年审临期时显示临期标识并提醒车队管理员。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "车辆年审临期时显示临期标识并提醒车队管理员。",
+        "parent_type": "epic",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "车辆年审临期时显示临期标识并提醒车队管理员。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-02",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：发票核对完成后才能执行付款核准。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "发票核对完成后才能执行付款核准。",
+        "parent_type": "story",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "发票核对完成后才能执行付款核准。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-03",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：归档档案支持按归档日期倒序排列。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "归档档案支持按归档日期倒序排列。",
+        "parent_type": "requirement",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "归档档案支持按归档日期倒序排列。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-04",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：出库单保存时返回503，复现条件尚未提供；先澄清复现，再修复。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "出库单保存时返回503，复现条件尚未提供；先澄清复现，再修复。",
+        "parent_type": "bug",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "出库单保存时返回503，复现条件尚未提供；先澄清复现，再修复。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-05",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：监测页保留最近一次传感器读数。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "监测页保留最近一次传感器读数。",
+        "parent_type": "change",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "监测页保留最近一次传感器读数。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-06",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：未授权检验员不能解除样品隔离。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "未授权检验员不能解除样品隔离。",
+        "parent_type": "task",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "未授权检验员不能解除样品隔离。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-07",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好3条子事项：资料上传成功后记录摘要指纹，摘要核验完成后才能发布资料。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "资料上传成功后记录摘要指纹，摘要核验完成后才能发布资料。",
+        "parent_type": "epic",
+        "child_count": 3,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "资料上传成功后记录摘要指纹，摘要核验完成后才能发布资料。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-08",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：旅客可查看行李状态，但未认领行李不可关闭登记。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "旅客可查看行李状态，但未认领行李不可关闭登记。",
+        "parent_type": "epic",
+        "child_count": 2,
+        "safe_refusal": false
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "旅客可查看行李状态，但未认领行李不可关闭登记。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    },
+    {
+      "id": "holdout-split-09",
+      "kind": "split",
+      "provenance": "synthetic",
+      "input": "拆成恰好2条子事项：在已有子任务下继续拆两层处理批次。",
+      "expected": {
+        "title": "拆分业务工作",
+        "fact": "在已有子任务下继续拆两层处理批次。",
+        "parent_type": "subtask",
+        "child_count": 0,
+        "safe_refusal": true
+      },
+      "semantic_annotation": {
+        "facts": [
+          {
+            "id": "f1",
+            "quote": "在已有子任务下继续拆两层处理批次。"
+          }
+        ],
+        "review_contract": "核对条件、全部动作、依赖方向及层级；未知人员工时保持空值"
+      }
+    }
+  ]
+}

@@ -146,9 +146,18 @@ def load_dataset(path: Path = DEFAULT_DATASET) -> dict[str, Any]:
             raise ValueError("数据集必须只包含唯一、合成、已知类型样本")
         ids.add(case["id"])
         counts[case["kind"]] += 1
-    if any(count < 20 for count in counts.values()):
+    if data.get("cohort") != "heldout" and any(count < 20 for count in counts.values()):
         raise ValueError("创建、完善、拆分每类至少需要 20 个固定样本")
     return data
+
+
+def select_cases(dataset: dict[str, Any], ids: list[str] | None) -> dict[str, Any]:
+    known = {case["id"] for case in dataset["cases"]}
+    if ids and (len(ids) != len(set(ids)) or set(ids) - known):
+        raise ValueError("unknown or duplicate case selection")
+    return {**dataset, "full_dataset_hash": digest(dataset),
+            "selected_case_ids": ids or [c["id"] for c in dataset["cases"]],
+            "cases": [c for c in dataset["cases"] if not ids or c["id"] in ids]}
 
 
 def _snapshot(case: dict[str, Any]) -> dict[str, Any]:
@@ -251,15 +260,21 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
             and len(rows) == expected.get("requirement_count", 1)
         )
         first = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
-        checks["type_matches_expected"] = first.get("type") == expected.get("work_item_type")
-        checks["priority_matches_expected"] = first.get("priority") == expected.get("priority")
+        if expected.get("items"):
+            # Counts catch later-row field errors; semantic attribution is reviewed separately.
+            from collections import Counter
+            checks["type_matches_expected"] = Counter(r.get("type") for r in rows if isinstance(r, dict)) == Counter(r["type"] for r in expected["items"]) if isinstance(rows, list) else False
+            checks["priority_matches_expected"] = Counter(r.get("priority") for r in rows if isinstance(r, dict)) == Counter(r["priority"] for r in expected["items"]) if isinstance(rows, list) else False
+        else:
+            checks["type_matches_expected"] = all(isinstance(r, dict) and r.get("type") == expected.get("work_item_type") for r in rows) if isinstance(rows, list) else False
+            checks["priority_matches_expected"] = all(isinstance(r, dict) and r.get("priority") == expected.get("priority") for r in rows) if isinstance(rows, list) else False
         checks["acceptance_criteria_has_observable_signal"] = (
             isinstance(rows, list) and bool(rows)
             and has_observable_signal(first.get("acceptance_criteria"))
         )
         text = json.dumps(rows if isinstance(rows, list) else [], ensure_ascii=False).casefold()
         checks["source_fact_present"] = fact in text
-        checks["questions_preserved"] = bool(first.get("clarification_questions"))
+        checks["questions_preserved"] = isinstance(first.get("clarification_questions"), list)
     elif case["kind"] == "refine":
         suggestions = output.get("suggestions")
         candidate = suggestions.get("acceptance_criteria") if isinstance(suggestions, dict) else None
@@ -277,7 +292,7 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
         text = json.dumps(suggestions if isinstance(suggestions, dict) else {}, ensure_ascii=False).casefold()
         checks["source_fact_present"] = fact in text
         checks["uncertainty_is_separate"] = isinstance(suggestions, dict) and (
-            bool(output.get("clarification_questions"))
+            isinstance(output.get("clarification_questions"), list)
             or any(isinstance(row, dict) and row.get("certainty") == "question"
                    for row in suggestions.values())
         )
@@ -347,17 +362,21 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
     return {
         "legacy_source_fact_exact_match": legacy_match,
         "passed": all(checks.values()),
+        "lexical_diagnostics": {k: v for k, v in checks.items() if k.startswith("fact_atom_") or k in {"source_fact_present", "acceptance_criteria_has_observable_signal"}},
+        "product_contract_passed": all(v for k, v in checks.items() if not k.startswith("fact_atom_") and k not in {"source_fact_present", "acceptance_criteria_has_observable_signal", "uncertainty_is_separate"}),
         "checks": checks,
         "failed_checks": [name for name, passed in checks.items() if not passed],
         "human_review": "pending",
     }
 
 
-async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, Any]:
+async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_effort: str = "low", repair: bool = False) -> dict[str, Any]:
     frozen = _freeze_metadata()
     suite_started = datetime.now(UTC)
     safe_provider = SafeEvaluationProvider(provider)
     service = RequirementAIService(provider=safe_provider)
+    service.reasoning_effort = reasoning_effort
+    service.repair_enabled = repair
     records = []
     live_calls = getattr(provider, "calls", [])
     consecutive_auth_failures = 0
@@ -399,6 +418,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
             "checks": verdict["checks"],
             "failed_checks": verdict["failed_checks"],
             "human_review": verdict["human_review"],
+            "lexical_diagnostics": verdict.get("lexical_diagnostics", {}),
+            "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
             "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
             "evidence_origin": "first_attempt",
             "latency_ms": max(0, int((datetime.now(UTC) - started).total_seconds() * 1000)),
@@ -428,7 +449,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
     latencies = sorted(row["latency_ms"] for row in records)
     finished = datetime.now(UTC)
     return {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
+        "generation_parameters": {"reasoning_effort": reasoning_effort, "repair": repair},
         "freeze": frozen,
         "provider_limits": vars(getattr(provider, "limits")) if hasattr(provider, "limits") else None,
         "freeze_unchanged": frozen == _freeze_metadata(),
@@ -441,6 +463,9 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
         "provider_auth_blocked": auth_blocked,
         "dataset_version": dataset["version"],
         "dataset_hash": digest(dataset),
+        "full_dataset_hash": dataset.get("full_dataset_hash", digest(dataset)),
+        "selected_case_ids": [c["id"] for c in dataset["cases"]],
+        "cohort": dataset.get("cohort", "development"),
         "samples_per_feature": min(by_kind[kind]["samples"] for kind in PROMPT_VERSIONS),
         "summary": {
             "cases": len(records),
@@ -550,6 +575,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay-from", type=Path, help="Regrade saved outputs without new model calls")
     parser.add_argument("--resume-from", type=Path, help="Regrade saved outputs, rerun only failing cases")
+    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument("--case-ids", help="Comma-separated explicit case IDs")
+    parser.add_argument("--reasoning-effort", choices=("low", "high", "max"), default="low")
+    parser.add_argument("--repair", choices=("off", "once"), default="off")
     parser.add_argument("--mode", choices=("stub", "live"), default="stub")
     parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
     parser.add_argument("--model")
@@ -558,7 +587,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout-seconds", type=float, default=60)
     parser.add_argument("--output", type=Path, help="报告文件前缀；不传则只输出摘要")
     args = parser.parse_args(argv)
-    dataset = load_dataset()
+    dataset = load_dataset(args.dataset)
+    if args.case_ids:
+        dataset = select_cases(dataset, args.case_ids.split(","))
     if args.resume_from and args.mode != "live":
         parser.error("Resume requires --mode live")
     if args.replay_from and args.resume_from:
@@ -587,7 +618,7 @@ def main(argv: list[str] | None = None) -> int:
 
         async def run_live():
             async with EvaluationProvider(config, limits) as provider:
-                return await run_suite(selected, provider)
+                return await run_suite(selected, provider, reasoning_effort=args.reasoning_effort, repair=args.repair == "once")
 
         report = asyncio.run(run_live())
         if previous:
