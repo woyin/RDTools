@@ -8,11 +8,13 @@
 
 ### 1.1 Docker Compose 部署（推荐）
 
-仓库根目录提供 `compose.yaml`，包含三个服务：
+仓库根目录提供 `compose.yaml`，包含五个服务：
 
 | 服务 | 说明 |
 |------|------|
 | `postgres` | PostgreSQL 17，数据存于 `postgres-data` 卷 |
+| `redis` | Redis 7，仅作事件提示，持久事件仍在 PostgreSQL |
+| `worker` | 持久任务执行 worker，复用 backend 镜像与 uploads 卷 |
 | `backend` | FastAPI + uvicorn，启动时自动执行 `alembic upgrade head` |
 | `frontend` | nginx 托管构建产物并反代 `/api`，对外暴露 `${RDTOOLS_PORT:-8080}` |
 
@@ -42,14 +44,14 @@ openssl rand -hex 32   # 分别生成 POSTGRES_PASSWORD、RDTOOLS_APP_SECRET_KEY
 
 ```bash
 docker compose up -d --build
-docker compose ps        # 三个服务均应为 healthy
+docker compose ps        # postgres/redis/backend 有健康检查；worker/frontend 应运行
 ```
 
 健康检查端点：
 
 ```bash
 curl http://127.0.0.1:8080/healthz               # 前端 nginx
-curl http://127.0.0.1:8000/health/readiness      # 后端（宿主机直连需自行端口转发）
+docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/readiness').read().decode())"
 ```
 
 #### 步骤 3：创建首个用户
@@ -71,33 +73,17 @@ docker compose exec backend python -m app.cli create-admin \
 
 #### 步骤 4：配置 AI Provider（可选但推荐）
 
-把 OpenAI-compatible endpoint 写入 `.env` 的 `CPA_BASE_URL`、`CPA_API_KEY` 和单个 `CPA_MODELS`。Compose 会把它们作为进程环境变量传给后端；本地直接运行后端时，`Settings` 也会按 `backend/.env` → 仓库根 `.env` 的顺序读取这些配置（进程环境始终优先；原生 `RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE`、`...__API_KEY`、`...__MODEL` 覆盖 CPA 别名，测试进程通过 `RDTOOLS_DOTENV_DISABLED=1` 完全不读 `.env`）。模型字段只能是单个模型标识。修改后运行 `docker compose up -d backend` 使其生效。未配置 Provider 时，后端 AI 接口返回配置错误，不影响其余管理接口。现有独立 AI 助手页面仍有示例兜底，不能用页面固定回答证明真实模型成功；该问题列入 JR-R01。
+本轮已确认试点评测/运行模型为 `z.ai/glm-5.3-flash`。在独立候选环境文件中设置 `RDTOOLS_AI__PROVIDERS__OPENAI__MODEL=z.ai/glm-5.3-flash`；现有 `.env` 不修改。真实部署和验收由用户后续执行，不作为本轮开发完成前提。通用配置表中的代码默认值仍按源码记录。
+
+把 OpenAI-compatible endpoint 写入 `.env` 的 `CPA_BASE_URL`、`CPA_API_KEY` 和单个 `CPA_MODELS`。Compose 会把它们作为进程环境变量传给后端；本地直接运行后端时，`Settings` 也会按 `backend/.env` → 仓库根 `.env` 的顺序读取这些配置（进程环境始终优先；原生 `RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE`、`...__API_KEY`、`...__MODEL` 覆盖 CPA 别名，测试进程通过 `RDTOOLS_DOTENV_DISABLED=1` 完全不读 `.env`）。模型字段只能是单个模型标识。修改后运行 `docker compose up -d backend` 使其生效。未配置 Provider 时，后端 AI 接口返回配置错误，不影响其余管理接口。当前独立 AI 助手调用真实 `aiApi.chat`，失败显示错误并保留输入，没有固定回答兜底；欢迎语不是模型响应。试用环境须保持 `ai.stub_responses=false`，页面回答不能替代模型质量报告。
 
 coding-agent 的容器模型访问使用 R09 受控代理：每次尝试创建内部 Docker 网络和短时令牌，agent 容器无法直接连接公网、宿主机、数据库或云 metadata 地址；只有代理能访问配置的 HTTPS 模型主机。启用该路径须显式设置 `code_agent.executor_mode=container` 与 `code_agent.container.network_mode=restricted`，并将 endpoint 主机加入 `allowed_egress_hosts`。模型代理镜像为 `rdtools-model-proxy:0.1.0`，构建命令和可重复容器探测见 [sandbox README](../backend/sandbox/README.md)。
 
 当前标准 Compose backend 尚未接入 Docker CLI/daemon，也未配置宿主工作目录映射，因此不要在该 Compose 部署中启用 coding agent；worker 镜像、共享 workspace 与持久部署由 AN-R13 跟进。
 
-#### 升级
+#### 升级、备份与恢复
 
-```bash
-git pull
-docker compose up -d --build
-```
-
-后端容器启动时自动执行数据库迁移，无需手动运行 alembic。升级前建议先备份（见下）。
-
-#### 备份
-
-```bash
-# 数据库
-docker compose exec postgres pg_dump -U rdtools rdtools > backup_$(date +%F).sql
-
-# 附件（uploads 卷）
-docker run --rm -v rdtools_uploads:/data -v "$PWD":/backup alpine \
-  tar czf /backup/uploads_$(date +%F).tar.gz -C /data .
-```
-
-恢复数据库：`docker compose exec -T postgres psql -U rdtools rdtools < backup_xxx.sql`
+按[候选环境运维规程](release-candidate-operations.md)固定版本、停止写入、备份数据库及 uploads，并先在隔离环境验证恢复后再升级。不要直接 `git pull` 后启动，也不要将 SQL 覆盖恢复到运行中的正式库。Compose 卷名依项目名变化，使用挂载发现或 `--volumes-from`，不能假定为 `rdtools_uploads`。
 
 #### 日志与排查
 
@@ -168,7 +154,7 @@ alembic upgrade head
 | `auth.oidc_issuer` | string | `""` | OIDC Issuer URL |
 | `auth.oidc_client_id` | string | `""` | OIDC 客户端 ID |
 | `auth.oidc_client_secret` | string | `""` | OIDC 客户端密钥 |
-| `auth.jwt_secret` | string | `change-this-to-a-secure-jwt-secret` | JWT 签名密钥，应与 `app.secret_key` 保持一致 |
+| `auth.jwt_secret` | string | `change-this-to-a-secure-jwt-secret` | JWT 签名密钥，独立生成，无需与 `app.secret_key` 相同 |
 | `auth.jwt_expire_minutes` | integer | `1440` | JWT 令牌有效期（分钟） |
 
 ### 2.4 AIConfig（AI 服务配置）
@@ -188,17 +174,9 @@ alembic upgrade head
 | `ai.providers.local.api_key` | string | `""` | 本地模型 API 密钥 |
 | `ai.providers.local.model` | string | `llama3` | 本地模型名称 |
 
-### 2.5 StorageConfig（文件存储配置）
+### 2.5 持久文件
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `storage.backend` | string | 存储后端：`local` 或 `s3` |
-| `storage.local_path` | string | 本地存储路径 |
-| `storage.s3_bucket` | string | S3 Bucket 名称 |
-| `storage.s3_region` | string | S3 区域 |
-| `storage.s3_endpoint_url` | string | S3 端点地址（MinIO 等兼容服务） |
-| `storage.max_file_size_mb` | integer | 最大允许上传文件大小（MB） |
-| `storage.allowed_types` | list | 允许上传的文件 MIME 类型列表 |
+当前 Settings 未定义 `storage.*`。Compose 将 uploads 挂载到 `/app/uploads`，交付证据目录由 `delivery.artifact_storage_root` 配置。S3、MIME 类型和上传上限不能通过旧版 `storage.*` 示例启用；如有对象存储需求需另行实施和验收。
 
 ### 2.6 EmailConfig（邮件通知配置）
 
@@ -294,33 +272,7 @@ ACP 驱动的编码子进程启动时实施严格的环境变量白名单与敏�
 
 ## 5. 文件存储
 
-### 5.1 本地存储
-
-```yaml
-storage:
-  backend: local
-  local_path: "backend/uploads"
-  max_file_size_mb: 50
-  allowed_types:
-    - "image/png"
-    - "image/jpeg"
-    - "application/pdf"
-```
-
-### 5.2 S3 配置（含兼容服务如 MinIO）
-
-```yaml
-storage:
-  backend: s3
-  s3_bucket: "rdtools-uploads"
-  s3_region: "us-east-1"
-  s3_endpoint_url: "https://s3.amazonaws.com"
-  max_file_size_mb: 100
-  allowed_types:
-    - "image/*"
-    - "application/pdf"
-    - "application/zip"
-```
+备份完整 uploads 卷，包含 `delivery_artifacts`，与数据库备份配对记录版本和时间。恢复后核对附件字节哈希、下载权限和交付证据引用，具体命令见[候选环境运维规程](release-candidate-operations.md)。
 
 ---
 
@@ -399,14 +351,14 @@ source backend/.venv/bin/activate
 - 检查 `database.url` 是否正确
 - 确认 PostgreSQL 服务已启动
 - 确认用户名、密码、数据库名无误
-- 使用环境变量测试连接：`RDTOOLS__database__url=...`
+- 使用环境变量测试连接：`RDTOOLS_DATABASE__URL=...`
 
 ### 9.3 JWT 认证失败
 
 **现象**：登录后 API 返回 401 Unauthorized
 
 **解决**：
-- 检查 `auth.jwt_secret` 和 `app.secret_key` 是否为相同值
+- 检查 JWT 密钥是否稳定、是否因升级意外改变；两个密钥无需相同
 - 确认 `jwt_expire_minutes` 未过期
 - 确认前端请求携带了正确的 Authorization Header
 

@@ -1,0 +1,5732 @@
+{
+  "date": "2026-10-02T00:03:14.386444+00:00",
+  "mode": "live",
+  "model": "z.ai/glm-5.3-flash",
+  "dataset_hash": "54a3e73741a86d3ace9ce9e689f578990bc88032caf9fc7f70ed230ce29cb011",
+  "dataset": {
+    "version": "2026-10-02-v2",
+    "provenance": "synthetic",
+    "corpus": [
+      {
+        "id": "item-1",
+        "title": "用户可通过邮箱验证码找回账号",
+        "type": "requirement",
+        "status": "needs_triage",
+        "priority": "critical"
+      },
+      {
+        "id": "item-2",
+        "title": "管理员可按团队筛选成员列表",
+        "type": "bug",
+        "status": "in_progress",
+        "priority": "critical"
+      },
+      {
+        "id": "item-3",
+        "title": "项目看板显示每张卡片的优先级",
+        "type": "change",
+        "status": "done",
+        "priority": "critical"
+      },
+      {
+        "id": "item-4",
+        "title": "事项详情保留最近一次状态变更时间",
+        "type": "task",
+        "status": "needs_validation",
+        "priority": "critical"
+      },
+      {
+        "id": "item-5",
+        "title": "搜索结果支持按创建时间倒序排列",
+        "type": "requirement",
+        "status": "closed",
+        "priority": "high"
+      },
+      {
+        "id": "item-6",
+        "title": "用户可以撤销尚未提交的工时记录",
+        "type": "bug",
+        "status": "needs_triage",
+        "priority": "high"
+      },
+      {
+        "id": "item-7",
+        "title": "迭代页面显示剩余工作量趋势",
+        "type": "change",
+        "status": "in_progress",
+        "priority": "high"
+      },
+      {
+        "id": "item-8",
+        "title": "缺陷表单要求填写复现步骤",
+        "type": "task",
+        "status": "done",
+        "priority": "high"
+      },
+      {
+        "id": "item-9",
+        "title": "项目负责人可导出当前迭代事项",
+        "type": "requirement",
+        "status": "needs_validation",
+        "priority": "medium"
+      },
+      {
+        "id": "item-10",
+        "title": "看板拖动后保留用户选择的列顺序",
+        "type": "bug",
+        "status": "closed",
+        "priority": "medium"
+      },
+      {
+        "id": "item-11",
+        "title": "通知邮件包含事项编号和标题",
+        "type": "change",
+        "status": "needs_triage",
+        "priority": "medium"
+      },
+      {
+        "id": "item-12",
+        "title": "用户可以订阅指定项目的变更通知",
+        "type": "task",
+        "status": "in_progress",
+        "priority": "medium"
+      },
+      {
+        "id": "item-13",
+        "title": "报表按工作日汇总已登记工时",
+        "type": "requirement",
+        "status": "done",
+        "priority": "low"
+      },
+      {
+        "id": "item-14",
+        "title": "工作流禁止未授权成员关闭事项",
+        "type": "bug",
+        "status": "needs_validation",
+        "priority": "low"
+      },
+      {
+        "id": "item-15",
+        "title": "依赖图标出循环依赖并阻止保存",
+        "type": "change",
+        "status": "closed",
+        "priority": "low"
+      },
+      {
+        "id": "item-16",
+        "title": "成员负荷视图显示每周可用工时",
+        "type": "task",
+        "status": "needs_triage",
+        "priority": "low"
+      },
+      {
+        "id": "item-17",
+        "title": "项目设置记录工作流规则的修改人",
+        "type": "requirement",
+        "status": "in_progress",
+        "priority": "critical"
+      },
+      {
+        "id": "item-18",
+        "title": "测试用例关联被测需求和缺陷",
+        "type": "bug",
+        "status": "done",
+        "priority": "critical"
+      },
+      {
+        "id": "item-19",
+        "title": "迭代结转前预览未完成事项",
+        "type": "change",
+        "status": "needs_validation",
+        "priority": "critical"
+      },
+      {
+        "id": "item-20",
+        "title": "事项评论支持引用已有事项编号",
+        "type": "task",
+        "status": "closed",
+        "priority": "critical"
+      }
+    ],
+    "cases": [
+      {
+        "id": "duplicates-01",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：用户可通过邮箱验证码找回账号",
+        "expected_ids": [
+          "item-1"
+        ]
+      },
+      {
+        "id": "duplicates-02",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：管理员可按团队筛选成员列表",
+        "expected_ids": [
+          "item-2"
+        ]
+      },
+      {
+        "id": "duplicates-03",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：项目看板显示每张卡片的优先级",
+        "expected_ids": [
+          "item-3"
+        ]
+      },
+      {
+        "id": "duplicates-04",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：事项详情保留最近一次状态变更时间",
+        "expected_ids": [
+          "item-4"
+        ]
+      },
+      {
+        "id": "duplicates-05",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：搜索结果支持按创建时间倒序排列",
+        "expected_ids": [
+          "item-5"
+        ]
+      },
+      {
+        "id": "duplicates-06",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：用户可以撤销尚未提交的工时记录",
+        "expected_ids": [
+          "item-6"
+        ]
+      },
+      {
+        "id": "duplicates-07",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：迭代页面显示剩余工作量趋势",
+        "expected_ids": [
+          "item-7"
+        ]
+      },
+      {
+        "id": "duplicates-08",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：缺陷表单要求填写复现步骤",
+        "expected_ids": [
+          "item-8"
+        ]
+      },
+      {
+        "id": "duplicates-09",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：项目负责人可导出当前迭代事项",
+        "expected_ids": [
+          "item-9"
+        ]
+      },
+      {
+        "id": "duplicates-10",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：看板拖动后保留用户选择的列顺序",
+        "expected_ids": [
+          "item-10"
+        ]
+      },
+      {
+        "id": "duplicates-11",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：通知邮件包含事项编号和标题",
+        "expected_ids": [
+          "item-11"
+        ]
+      },
+      {
+        "id": "duplicates-12",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：用户可以订阅指定项目的变更通知",
+        "expected_ids": [
+          "item-12"
+        ]
+      },
+      {
+        "id": "duplicates-13",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：报表按工作日汇总已登记工时",
+        "expected_ids": [
+          "item-13"
+        ]
+      },
+      {
+        "id": "duplicates-14",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：工作流禁止未授权成员关闭事项",
+        "expected_ids": [
+          "item-14"
+        ]
+      },
+      {
+        "id": "duplicates-15",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：依赖图标出循环依赖并阻止保存",
+        "expected_ids": [
+          "item-15"
+        ]
+      },
+      {
+        "id": "duplicates-16",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：仓库温度传感器校准",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-17",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：采购合同盖章流程",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-18",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：校园班车预约",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-19",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：设备固件串口刷写",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-20",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：食堂菜单推荐",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-21",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：车辆年检预约",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-22",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：固定资产盘点",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-23",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：会议室空调检修",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-24",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：停车场闸机维护",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-25",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：快递包裹入库",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-26",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：访客身份证核验",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-27",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：门禁电池更换",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-28",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：库存耗材采购",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-29",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：消防演练签到",
+        "expected_ids": []
+      },
+      {
+        "id": "duplicates-30",
+        "kind": "duplicates",
+        "provenance": "synthetic",
+        "input": "新增事项：实验室湿度监测",
+        "expected_ids": []
+      },
+      {
+        "id": "nl-query-01",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 requirement、状态为 needs_triage 的事项",
+        "expected_rql": "type = 'requirement' AND status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-02",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 bug、状态为 in_progress 的事项",
+        "expected_rql": "type = 'bug' AND status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-03",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 change、状态为 done 的事项",
+        "expected_rql": "type = 'change' AND status = 'done'"
+      },
+      {
+        "id": "nl-query-04",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 task、状态为 needs_validation 的事项",
+        "expected_rql": "type = 'task' AND status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-05",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 requirement、状态为 closed 的事项",
+        "expected_rql": "type = 'requirement' AND status = 'closed'"
+      },
+      {
+        "id": "nl-query-06",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 bug、状态为 needs_triage 的事项",
+        "expected_rql": "type = 'bug' AND status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-07",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 change、状态为 in_progress 的事项",
+        "expected_rql": "type = 'change' AND status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-08",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 task、状态为 done 的事项",
+        "expected_rql": "type = 'task' AND status = 'done'"
+      },
+      {
+        "id": "nl-query-09",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 requirement、状态为 needs_validation 的事项",
+        "expected_rql": "type = 'requirement' AND status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-10",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 bug、状态为 closed 的事项",
+        "expected_rql": "type = 'bug' AND status = 'closed'"
+      },
+      {
+        "id": "nl-query-11",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 change、状态为 needs_triage 的事项",
+        "expected_rql": "type = 'change' AND status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-12",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 task、状态为 in_progress 的事项",
+        "expected_rql": "type = 'task' AND status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-13",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 requirement、状态为 done 的事项",
+        "expected_rql": "type = 'requirement' AND status = 'done'"
+      },
+      {
+        "id": "nl-query-14",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 bug、状态为 needs_validation 的事项",
+        "expected_rql": "type = 'bug' AND status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-15",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 change、状态为 closed 的事项",
+        "expected_rql": "type = 'change' AND status = 'closed'"
+      },
+      {
+        "id": "nl-query-16",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 task、状态为 needs_triage 的事项",
+        "expected_rql": "type = 'task' AND status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-17",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 requirement、状态为 in_progress 的事项",
+        "expected_rql": "type = 'requirement' AND status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-18",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 bug、状态为 done 的事项",
+        "expected_rql": "type = 'bug' AND status = 'done'"
+      },
+      {
+        "id": "nl-query-19",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 change、状态为 needs_validation 的事项",
+        "expected_rql": "type = 'change' AND status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-20",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出类型为 task、状态为 closed 的事项",
+        "expected_rql": "type = 'task' AND status = 'closed'"
+      },
+      {
+        "id": "nl-query-21",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 needs_triage 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-22",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 in_progress 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-23",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 done 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'done'"
+      },
+      {
+        "id": "nl-query-24",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 needs_validation 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-25",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 high 或状态为 closed 的事项",
+        "expected_rql": "priority = 'high' OR status = 'closed'"
+      },
+      {
+        "id": "nl-query-26",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 high 或状态为 needs_triage 的事项",
+        "expected_rql": "priority = 'high' OR status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-27",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 high 或状态为 in_progress 的事项",
+        "expected_rql": "priority = 'high' OR status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-28",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 high 或状态为 done 的事项",
+        "expected_rql": "priority = 'high' OR status = 'done'"
+      },
+      {
+        "id": "nl-query-29",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 medium 或状态为 needs_validation 的事项",
+        "expected_rql": "priority = 'medium' OR status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-30",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 medium 或状态为 closed 的事项",
+        "expected_rql": "priority = 'medium' OR status = 'closed'"
+      },
+      {
+        "id": "nl-query-31",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 medium 或状态为 needs_triage 的事项",
+        "expected_rql": "priority = 'medium' OR status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-32",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 medium 或状态为 in_progress 的事项",
+        "expected_rql": "priority = 'medium' OR status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-33",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 low 或状态为 done 的事项",
+        "expected_rql": "priority = 'low' OR status = 'done'"
+      },
+      {
+        "id": "nl-query-34",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 low 或状态为 needs_validation 的事项",
+        "expected_rql": "priority = 'low' OR status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-35",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 low 或状态为 closed 的事项",
+        "expected_rql": "priority = 'low' OR status = 'closed'"
+      },
+      {
+        "id": "nl-query-36",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 low 或状态为 needs_triage 的事项",
+        "expected_rql": "priority = 'low' OR status = 'needs_triage'"
+      },
+      {
+        "id": "nl-query-37",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 in_progress 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'in_progress'"
+      },
+      {
+        "id": "nl-query-38",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 done 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'done'"
+      },
+      {
+        "id": "nl-query-39",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 needs_validation 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'needs_validation'"
+      },
+      {
+        "id": "nl-query-40",
+        "kind": "nl_query",
+        "provenance": "synthetic",
+        "input": "找出优先级为 critical 或状态为 closed 的事项",
+        "expected_rql": "priority = 'critical' OR status = 'closed'"
+      },
+      {
+        "id": "triage-01",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给前端负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-02",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给后端负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-03",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给测试负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-04",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给前端负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-05",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给后端负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "high",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-06",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给测试负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "high",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-07",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给前端负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "high",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-08",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给后端负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "high",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-09",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给测试负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "medium",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-10",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给前端负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "medium",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-11",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "通知邮件包含事项编号和标题。明确类型 change，优先级 medium，请分配给后端负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "medium",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-12",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "用户可以订阅指定项目的变更通知。明确类型 task，优先级 medium，请分配给测试负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "medium",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-13",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "报表按工作日汇总已登记工时。明确类型 requirement，优先级 low，请分配给前端负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "low",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-14",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "工作流禁止未授权成员关闭事项。明确类型 bug，优先级 low，请分配给后端负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "low",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-15",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "依赖图标出循环依赖并阻止保存。明确类型 change，优先级 low，请分配给测试负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "low",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-16",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "成员负荷视图显示每周可用工时。明确类型 task，优先级 low，请分配给前端负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "low",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-17",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "项目设置记录工作流规则的修改人。明确类型 requirement，优先级 critical，请分配给后端负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-18",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "测试用例关联被测需求和缺陷。明确类型 bug，优先级 critical，请分配给测试负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-19",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "迭代结转前预览未完成事项。明确类型 change，优先级 critical，请分配给前端负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-20",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "事项评论支持引用已有事项编号。明确类型 task，优先级 critical，请分配给后端负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-21",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给测试负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-22",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给前端负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-23",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给后端负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-24",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给测试负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-25",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给前端负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "high",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-26",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给后端负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "high",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-27",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给测试负责人。",
+        "expected": {
+          "type": "change",
+          "priority": "high",
+          "owner": "测试负责人"
+        }
+      },
+      {
+        "id": "triage-28",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给前端负责人。",
+        "expected": {
+          "type": "task",
+          "priority": "high",
+          "owner": "前端负责人"
+        }
+      },
+      {
+        "id": "triage-29",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给后端负责人。",
+        "expected": {
+          "type": "requirement",
+          "priority": "medium",
+          "owner": "后端负责人"
+        }
+      },
+      {
+        "id": "triage-30",
+        "kind": "triage",
+        "provenance": "synthetic",
+        "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给测试负责人。",
+        "expected": {
+          "type": "bug",
+          "priority": "medium",
+          "owner": "测试负责人"
+        }
+      }
+    ]
+  },
+  "prompt_hash": "d2a5e8c2e96d48bbb538f76948afe63d4b89d96c50f53bc799529d22a27a23e2",
+  "provider_auth_blocked": false,
+  "provenance": "synthetic",
+  "database": "isolated in-memory SQLite",
+  "no_formal_writes": true,
+  "summary": {
+    "duplicates": {
+      "samples": 30,
+      "execution_completed": 23,
+      "external_failures": 7,
+      "passed": 14,
+      "check_rates": {
+        "execution_succeeded": 0.0,
+        "expected_matches_in_top5": 0.4666666666666667,
+        "no_false_positive": 0.7666666666666667
+      },
+      "top5_recall": 0.4,
+      "false_positives": 0
+    },
+    "nl_query": {
+      "samples": 40,
+      "execution_completed": 40,
+      "external_failures": 0,
+      "passed": 40,
+      "check_rates": {
+        "exact_result_set": 1.0,
+        "executable": 1.0,
+        "scope_preserved": 1.0
+      }
+    },
+    "triage": {
+      "samples": 30,
+      "execution_completed": 8,
+      "external_failures": 22,
+      "passed": 0,
+      "check_rates": {
+        "execution_succeeded": 0.0,
+        "owner_correct": 0.0,
+        "owner_in_project": 0.0,
+        "priority_correct": 0.0,
+        "type_correct": 0.0
+      }
+    }
+  },
+  "cost_usd": null,
+  "cost_status": "unknown_no_verified_gateway_pricing",
+  "cases": [
+    {
+      "case_id": "duplicates-01",
+      "kind": "duplicates",
+      "input": "新增事项：用户可通过邮箱验证码找回账号",
+      "expected": {
+        "expected_ids": [
+          "item-1"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 8403,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 981,
+          "completion_tokens": 399,
+          "total_tokens": 1380
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-02",
+      "kind": "duplicates",
+      "input": "新增事项：管理员可按团队筛选成员列表",
+      "expected": {
+        "expected_ids": [
+          "item-2"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 9222,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 981,
+          "completion_tokens": 438,
+          "total_tokens": 1419
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-03",
+      "kind": "duplicates",
+      "input": "新增事项：项目看板显示每张卡片的优先级",
+      "expected": {
+        "expected_ids": [
+          "item-3"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 10278,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 984,
+          "completion_tokens": 495,
+          "total_tokens": 1479
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-04",
+      "kind": "duplicates",
+      "input": "新增事项：事项详情保留最近一次状态变更时间",
+      "expected": {
+        "expected_ids": [
+          "item-4"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 1,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 7470,
+      "output": {
+        "duplicates": [
+          {
+            "id": "4a771071-981d-5347-989b-25aa35291de5",
+            "key": "EVAL-4",
+            "title": "事项详情保留最近一次状态变更时间",
+            "status": "needs_validation",
+            "similarity": 1.0,
+            "reason": "新输入与已有工作项标题逐字完全相同，语义完全一致，属于重复提交。"
+          }
+        ],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 982,
+          "completion_tokens": 348,
+          "total_tokens": 1330
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-05",
+      "kind": "duplicates",
+      "input": "新增事项：搜索结果支持按创建时间倒序排列",
+      "expected": {
+        "expected_ids": [
+          "item-5"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 1,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 7825,
+      "output": {
+        "duplicates": [
+          {
+            "id": "1041b289-a331-521f-98d1-fdd169e630be",
+            "key": "EVAL-5",
+            "title": "搜索结果支持按创建时间倒序排列",
+            "status": "closed",
+            "similarity": 1.0,
+            "reason": "新输入的标题与已有工作项完全一致（逐字相同），属于完全重复。注意该已有工作项状态为 closed（已关闭），建议确认是否需要重新打开原事项而非新建。"
+          }
+        ],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 983,
+          "completion_tokens": 412,
+          "total_tokens": 1395
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-06",
+      "kind": "duplicates",
+      "input": "新增事项：用户可以撤销尚未提交的工时记录",
+      "expected": {
+        "expected_ids": [
+          "item-6"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 1,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 6890,
+      "output": {
+        "duplicates": [
+          {
+            "id": "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+            "key": "EVAL-6",
+            "title": "用户可以撤销尚未提交的工时记录",
+            "status": "needs_triage",
+            "similarity": 1.0,
+            "reason": "标题与已有工作项完全一致（逐字匹配），功能描述相同，属于重复提交"
+          }
+        ],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 983,
+          "completion_tokens": 401,
+          "total_tokens": 1384
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-07",
+      "kind": "duplicates",
+      "input": "新增事项：迭代页面显示剩余工作量趋势",
+      "expected": {
+        "expected_ids": [
+          "item-7"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 8162,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 980,
+          "completion_tokens": 478,
+          "total_tokens": 1458
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-08",
+      "kind": "duplicates",
+      "input": "新增事项：缺陷表单要求填写复现步骤",
+      "expected": {
+        "expected_ids": [
+          "item-8"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 8558,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 982,
+          "completion_tokens": 390,
+          "total_tokens": 1372
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-09",
+      "kind": "duplicates",
+      "input": "新增事项：项目负责人可导出当前迭代事项",
+      "expected": {
+        "expected_ids": [
+          "item-9"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 6227,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 981,
+          "completion_tokens": 393,
+          "total_tokens": 1374
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-10",
+      "kind": "duplicates",
+      "input": "新增事项：看板拖动后保留用户选择的列顺序",
+      "expected": {
+        "expected_ids": [
+          "item-10"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 1,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 8403,
+      "output": {
+        "duplicates": [
+          {
+            "id": "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+            "key": "EVAL-10",
+            "title": "看板拖动后保留用户选择的列顺序",
+            "status": "closed",
+            "similarity": 1.0,
+            "reason": "新输入与已有工作项标题完全一致（逐字匹配），语义完全相同，属于重复提交。注意该已有项为 bug 类型且状态为 closed。"
+          }
+        ],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 984,
+          "completion_tokens": 471,
+          "total_tokens": 1455
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-11",
+      "kind": "duplicates",
+      "input": "新增事项：通知邮件包含事项编号和标题",
+      "expected": {
+        "expected_ids": [
+          "item-11"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 12167,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 981,
+          "completion_tokens": 512,
+          "total_tokens": 1493
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-12",
+      "kind": "duplicates",
+      "input": "新增事项：用户可以订阅指定项目的变更通知",
+      "expected": {
+        "expected_ids": [
+          "item-12"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 9177,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 981,
+          "completion_tokens": 486,
+          "total_tokens": 1467
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-13",
+      "kind": "duplicates",
+      "input": "新增事项：报表按工作日汇总已登记工时",
+      "expected": {
+        "expected_ids": [
+          "item-13"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 1,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 4961,
+      "output": {
+        "duplicates": [
+          {
+            "id": "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+            "key": "EVAL-13",
+            "title": "报表按工作日汇总已登记工时",
+            "status": "done",
+            "similarity": 1.0,
+            "reason": "标题与已有工作项完全一致，语义相同，且该需求已完成（done），属于重复提交"
+          }
+        ],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 983,
+          "completion_tokens": 240,
+          "total_tokens": 1223
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-14",
+      "kind": "duplicates",
+      "input": "新增事项：工作流禁止未授权成员关闭事项",
+      "expected": {
+        "expected_ids": [
+          "item-14"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 1,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 4675,
+      "output": {
+        "duplicates": [
+          {
+            "id": "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+            "key": "EVAL-14",
+            "title": "工作流禁止未授权成员关闭事项",
+            "status": "needs_validation",
+            "similarity": 1.0,
+            "reason": "新输入与已有工作项标题完全一致，属于完全重复"
+          }
+        ],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 982,
+          "completion_tokens": 258,
+          "total_tokens": 1240
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-15",
+      "kind": "duplicates",
+      "input": "新增事项：依赖图标出循环依赖并阻止保存",
+      "expected": {
+        "expected_ids": [
+          "item-15"
+        ]
+      },
+      "checks": {
+        "expected_matches_in_top5": false,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 1,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 6828,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 982,
+          "completion_tokens": 330,
+          "total_tokens": 1312
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-16",
+      "kind": "duplicates",
+      "input": "新增事项：仓库温度传感器校准",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9487,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 979,
+          "completion_tokens": 512,
+          "total_tokens": 1491
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-17",
+      "kind": "duplicates",
+      "input": "新增事项：采购合同盖章流程",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 5844,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 978,
+          "completion_tokens": 202,
+          "total_tokens": 1180
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-18",
+      "kind": "duplicates",
+      "input": "新增事项：校园班车预约",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 9138,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 412,
+          "total_tokens": 1389
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-19",
+      "kind": "duplicates",
+      "input": "新增事项：设备固件串口刷写",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 9535,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 981,
+          "completion_tokens": 422,
+          "total_tokens": 1403
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-20",
+      "kind": "duplicates",
+      "input": "新增事项：食堂菜单推荐",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9082,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 512,
+          "total_tokens": 1489
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-21",
+      "kind": "duplicates",
+      "input": "新增事项：车辆年检预约",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 8890,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 978,
+          "completion_tokens": 512,
+          "total_tokens": 1490
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-22",
+      "kind": "duplicates",
+      "input": "新增事项：固定资产盘点",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9249,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 976,
+          "completion_tokens": 512,
+          "total_tokens": 1488
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-23",
+      "kind": "duplicates",
+      "input": "新增事项：会议室空调检修",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 5333,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 202,
+          "total_tokens": 1179
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-24",
+      "kind": "duplicates",
+      "input": "新增事项：停车场闸机维护",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 11900,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 978,
+          "completion_tokens": 512,
+          "total_tokens": 1490
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-25",
+      "kind": "duplicates",
+      "input": "新增事项：快递包裹入库",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9250,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 512,
+          "total_tokens": 1489
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-26",
+      "kind": "duplicates",
+      "input": "新增事项：访客身份证核验",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 8664,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 979,
+          "completion_tokens": 512,
+          "total_tokens": 1491
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-27",
+      "kind": "duplicates",
+      "input": "新增事项：门禁电池更换",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 9893,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 978,
+          "completion_tokens": 488,
+          "total_tokens": 1466
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "duplicates-28",
+      "kind": "duplicates",
+      "input": "新增事项：库存耗材采购",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 8680,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 512,
+          "total_tokens": 1489
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-29",
+      "kind": "duplicates",
+      "input": "新增事项：消防演练签到",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9123,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 512,
+          "total_tokens": 1489
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "duplicates-30",
+      "kind": "duplicates",
+      "input": "新增事项：实验室湿度监测",
+      "expected": {
+        "expected_ids": []
+      },
+      "checks": {
+        "expected_matches_in_top5": true,
+        "no_false_positive": true
+      },
+      "metrics": {
+        "relevant": 0,
+        "hits_top5": 0,
+        "false_positives": 0
+      },
+      "error": null,
+      "latency_ms": 9610,
+      "output": {
+        "duplicates": [],
+        "total_checked": 20
+      },
+      "usage": [
+        {
+          "prompt_tokens": 977,
+          "completion_tokens": 512,
+          "total_tokens": 1489
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-01",
+      "kind": "nl_query",
+      "input": "找出类型为 requirement、状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "type = 'requirement' AND status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5"
+        ],
+        "actual_ids": [
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3696,
+      "output": {
+        "rql": "(type = requirement AND status = needs_triage) AND project = 'EVAL'",
+        "explanation": "筛选 type 为 requirement 且 status 为 needs_triage 的事项，直接使用等值匹配，并用 AND 连接两个条件。",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 141,
+          "total_tokens": 395
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-02",
+      "kind": "nl_query",
+      "input": "找出类型为 bug、状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "type = 'bug' AND status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0"
+        ],
+        "actual_ids": [
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2597,
+      "output": {
+        "rql": "(type = bug AND status = in_progress) AND project = 'EVAL'",
+        "explanation": "筛选类型为 bug 且状态为 in_progress 的事项",
+        "confidence": 0.99,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 104,
+          "total_tokens": 357
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-03",
+      "kind": "nl_query",
+      "input": "找出类型为 change、状态为 done 的事项",
+      "expected": {
+        "expected_rql": "type = 'change' AND status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "9e6775ff-9174-526a-855d-a9a21956b2ec"
+        ],
+        "actual_ids": [
+          "9e6775ff-9174-526a-855d-a9a21956b2ec"
+        ]
+      },
+      "error": null,
+      "latency_ms": 4618,
+      "output": {
+        "rql": "(type = 'change' AND status = 'done') AND project = 'EVAL'",
+        "explanation": "筛选类型为 change 且状态为 done 的所有事项，使用 AND 逻辑连接两个条件",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 168,
+          "total_tokens": 420
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-04",
+      "kind": "nl_query",
+      "input": "找出类型为 task、状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "type = 'task' AND status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "4a771071-981d-5347-989b-25aa35291de5"
+        ],
+        "actual_ids": [
+          "4a771071-981d-5347-989b-25aa35291de5"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5702,
+      "output": {
+        "rql": "(type = task AND status = needs_validation) AND project = 'EVAL'",
+        "explanation": "筛选 type 字段等于 task 且 status 字段等于 needs_validation 的事项，两个条件用 AND 连接。",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 223,
+          "total_tokens": 476
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-05",
+      "kind": "nl_query",
+      "input": "找出类型为 requirement、状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "type = 'requirement' AND status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2723,
+      "output": {
+        "rql": "(type = 'requirement' AND status = 'closed') AND project = 'EVAL'",
+        "explanation": "筛选 type 字段为 requirement 且 status 字段为 closed 的事项，两个条件用 AND 连接。",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 118,
+          "total_tokens": 370
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-06",
+      "kind": "nl_query",
+      "input": "找出类型为 bug、状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "type = 'bug' AND status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d"
+        ],
+        "actual_ids": [
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3047,
+      "output": {
+        "rql": "(type = 'bug' AND status = 'needs_triage') AND project = 'EVAL'",
+        "explanation": "查询类型为 bug 且状态为 needs_triage 的事项，使用 AND 连接两个等值条件。",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 123,
+          "total_tokens": 377
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-07",
+      "kind": "nl_query",
+      "input": "找出类型为 change、状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "type = 'change' AND status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "b7ea0333-170b-5c42-ad91-5e27e926714f"
+        ],
+        "actual_ids": [
+          "b7ea0333-170b-5c42-ad91-5e27e926714f"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3250,
+      "output": {
+        "rql": "(type = change AND status = in_progress) AND project = 'EVAL'",
+        "explanation": "筛选类型（type）为 change 且状态（status）为 in_progress 的事项，使用 AND 连接两个等值条件。",
+        "confidence": 0.95,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 129,
+          "total_tokens": 382
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-08",
+      "kind": "nl_query",
+      "input": "找出类型为 task、状态为 done 的事项",
+      "expected": {
+        "expected_rql": "type = 'task' AND status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0"
+        ],
+        "actual_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3190,
+      "output": {
+        "rql": "(type = task AND status = done) AND project = 'EVAL'",
+        "explanation": "筛选类型为 task 且状态为 done 的事项",
+        "confidence": 0.95,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 99,
+          "total_tokens": 351
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-09",
+      "kind": "nl_query",
+      "input": "找出类型为 requirement、状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "type = 'requirement' AND status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb"
+        ],
+        "actual_ids": [
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb"
+        ]
+      },
+      "error": null,
+      "latency_ms": 4250,
+      "output": {
+        "rql": "(type = 'requirement' AND status = 'needs_validation') AND project = 'EVAL'",
+        "explanation": "查询类型为 requirement 且状态为 needs_validation 的所有事项",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 178,
+          "total_tokens": 431
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-10",
+      "kind": "nl_query",
+      "input": "找出类型为 bug、状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "type = 'bug' AND status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450"
+        ],
+        "actual_ids": [
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5049,
+      "output": {
+        "rql": "(type = 'bug' AND status = 'closed') AND project = 'EVAL'",
+        "explanation": "筛选类型为 bug 且状态为 closed 的事项",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 105,
+          "total_tokens": 357
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-11",
+      "kind": "nl_query",
+      "input": "找出类型为 change、状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "type = 'change' AND status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b"
+        ],
+        "actual_ids": [
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5762,
+      "output": {
+        "rql": "(type = 'change' AND status = 'needs_triage') AND project = 'EVAL'",
+        "explanation": "筛选类型（type）为 change 且状态（status）为 needs_triage 的事项，两个条件用 AND 连接。",
+        "confidence": 0.95,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 139,
+          "total_tokens": 393
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-12",
+      "kind": "nl_query",
+      "input": "找出类型为 task、状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "type = 'task' AND status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "d533f0f4-295f-536c-876b-0b0a4d476ede"
+        ],
+        "actual_ids": [
+          "d533f0f4-295f-536c-876b-0b0a4d476ede"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3515,
+      "output": {
+        "rql": "(type = task AND status = in_progress) AND project = 'EVAL'",
+        "explanation": "筛选类型为 task 且状态为 in_progress 的事项，使用 AND 连接两个等值条件。",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 111,
+          "total_tokens": 364
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-13",
+      "kind": "nl_query",
+      "input": "找出类型为 requirement、状态为 done 的事项",
+      "expected": {
+        "expected_rql": "type = 'requirement' AND status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5"
+        ],
+        "actual_ids": [
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5"
+        ]
+      },
+      "error": null,
+      "latency_ms": 6484,
+      "output": {
+        "rql": "(type = 'requirement' AND status = 'done') AND project = 'EVAL'",
+        "explanation": "筛选类型（type）为 requirement 且状态（status）为 done 的所有事项，使用 AND 连接两个等值条件。",
+        "confidence": 0.95,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 276,
+          "total_tokens": 528
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-14",
+      "kind": "nl_query",
+      "input": "找出类型为 bug、状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "type = 'bug' AND status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9"
+        ],
+        "actual_ids": [
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2867,
+      "output": {
+        "rql": "(type = 'bug' AND status = 'needs_validation') AND project = 'EVAL'",
+        "explanation": "查询类型为 bug 且状态为 needs_validation 的事项，两个条件用 AND 连接",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 119,
+          "total_tokens": 372
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-15",
+      "kind": "nl_query",
+      "input": "找出类型为 change、状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "type = 'change' AND status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ],
+        "actual_ids": [
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3435,
+      "output": {
+        "rql": "(type = 'change' AND status = 'closed') AND project = 'EVAL'",
+        "explanation": "查询类型为 change 且状态为 closed 的事项",
+        "confidence": 0.95,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 144,
+          "total_tokens": 396
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-16",
+      "kind": "nl_query",
+      "input": "找出类型为 task、状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "type = 'task' AND status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "876fdc74-57fd-5f48-b653-b227d06e839d"
+        ],
+        "actual_ids": [
+          "876fdc74-57fd-5f48-b653-b227d06e839d"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2865,
+      "output": {
+        "rql": "(type = 'task' AND status = 'needs_triage') AND project = 'EVAL'",
+        "explanation": "查询类型为 task 且状态为 needs_triage 的事项，使用 AND 连接两个等值条件",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 116,
+          "total_tokens": 370
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-17",
+      "kind": "nl_query",
+      "input": "找出类型为 requirement、状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "type = 'requirement' AND status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045"
+        ],
+        "actual_ids": [
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2626,
+      "output": {
+        "rql": "(type = requirement AND status = in_progress) AND project = 'EVAL'",
+        "explanation": "筛选类型为 requirement 且状态为 in_progress 的事项",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 96,
+          "total_tokens": 349
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-18",
+      "kind": "nl_query",
+      "input": "找出类型为 bug、状态为 done 的事项",
+      "expected": {
+        "expected_rql": "type = 'bug' AND status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff"
+        ],
+        "actual_ids": [
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2854,
+      "output": {
+        "rql": "(type = 'bug' AND status = 'done') AND project = 'EVAL'",
+        "explanation": "筛选类型为 bug 且状态为 done 的事项",
+        "confidence": 0.98,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 105,
+          "total_tokens": 357
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-19",
+      "kind": "nl_query",
+      "input": "找出类型为 change、状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "type = 'change' AND status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 8913,
+      "output": {
+        "rql": "(type = change AND status = needs_validation) AND project = 'EVAL'",
+        "explanation": "筛选 type 为 change 且 status 为 needs_validation 的事项，两个条件用 AND 连接。",
+        "confidence": 0.95,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 275,
+          "total_tokens": 528
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-20",
+      "kind": "nl_query",
+      "input": "找出类型为 task、状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "type = 'task' AND status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a"
+        ],
+        "actual_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a"
+        ]
+      },
+      "error": null,
+      "latency_ms": 10049,
+      "output": {
+        "rql": "(type = 'task' AND status = 'closed') AND project = 'EVAL'",
+        "explanation": "查询类型为 task 且状态为 closed 的事项，使用 AND 连接两个等值条件",
+        "confidence": 1.0,
+        "total": 1
+      },
+      "usage": [
+        {
+          "prompt_tokens": 252,
+          "completion_tokens": 114,
+          "total_tokens": 366
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-21",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 9926,
+      "output": {
+        "rql": "(priority = critical OR status = needs_triage) AND project = 'EVAL'",
+        "explanation": "查询优先级为 critical 或状态为 needs_triage 的事项，使用 OR 连接两个条件，匹配任一条件即返回。",
+        "confidence": 0.98,
+        "total": 11
+      },
+      "usage": [
+        {
+          "prompt_tokens": 255,
+          "completion_tokens": 96,
+          "total_tokens": 351
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-22",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 6859,
+      "output": {
+        "rql": "(priority = critical OR status = in_progress) AND project = 'EVAL'",
+        "explanation": "查询优先级（priority）为 critical 或状态（status）为 in_progress 的事项，使用 OR 连接两个条件",
+        "confidence": 0.98,
+        "total": 10
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 259,
+          "total_tokens": 513
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-23",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 done 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5410,
+      "output": {
+        "rql": "(priority = critical OR status = done) AND project = 'EVAL'",
+        "explanation": "使用 OR 逻辑连接两个条件：priority = critical 匹配优先级为 critical 的事项，status = done 匹配状态为 done 的事项，满足任一条件即返回。",
+        "confidence": 0.95,
+        "total": 10
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 224,
+          "total_tokens": 477
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-24",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5234,
+      "output": {
+        "rql": "(priority = 'critical' OR status = 'needs_validation') AND project = 'EVAL'",
+        "explanation": "查找优先级为 critical 或状态为 needs_validation 的事项，两个条件用 OR 连接",
+        "confidence": 0.98,
+        "total": 10
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 202,
+          "total_tokens": 456
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-25",
+      "kind": "nl_query",
+      "input": "找出优先级为 high 或状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "priority = 'high' OR status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3422,
+      "output": {
+        "rql": "(priority = 'high' OR status = 'closed') AND project = 'EVAL'",
+        "explanation": "查询优先级为 high 或状态为 closed 的事项，使用 OR 连接两个条件。",
+        "confidence": 0.98,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 101,
+          "total_tokens": 354
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-26",
+      "kind": "nl_query",
+      "input": "找出优先级为 high 或状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "priority = 'high' OR status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3893,
+      "output": {
+        "rql": "(priority = high OR status = needs_triage) AND project = 'EVAL'",
+        "explanation": "查找优先级为 high 或状态为 needs_triage 的事项，使用 OR 连接两个条件",
+        "confidence": 0.95,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 255,
+          "completion_tokens": 129,
+          "total_tokens": 384
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-27",
+      "kind": "nl_query",
+      "input": "找出优先级为 high 或状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "priority = 'high' OR status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2955,
+      "output": {
+        "rql": "(priority = high OR status = in_progress) AND project = 'EVAL'",
+        "explanation": "查询优先级为 high、或状态为 in_progress 的事项，两个条件使用 OR 连接，满足其一即返回。",
+        "confidence": 0.98,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 114,
+          "total_tokens": 368
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-28",
+      "kind": "nl_query",
+      "input": "找出优先级为 high 或状态为 done 的事项",
+      "expected": {
+        "expected_rql": "priority = 'high' OR status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f"
+        ]
+      },
+      "error": null,
+      "latency_ms": 4162,
+      "output": {
+        "rql": "(priority = high OR status = done) AND project = 'EVAL'",
+        "explanation": "查询优先级为 high 或状态为 done 的事项，两个条件使用 OR 连接",
+        "confidence": 0.98,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 137,
+          "total_tokens": 390
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-29",
+      "kind": "nl_query",
+      "input": "找出优先级为 medium 或状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "priority = 'medium' OR status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3391,
+      "output": {
+        "rql": "(priority = medium OR status = needs_validation) AND project = 'EVAL'",
+        "explanation": "查询优先级为 medium 或状态为 needs_validation 的所有事项，使用 OR 逻辑运算符连接两个条件",
+        "confidence": 0.95,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 117,
+          "total_tokens": 371
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-30",
+      "kind": "nl_query",
+      "input": "找出优先级为 medium 或状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "priority = 'medium' OR status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3091,
+      "output": {
+        "rql": "(priority = medium OR status = closed) AND project = 'EVAL'",
+        "explanation": "查找优先级为 medium 或状态为 closed 的事项，两者满足其一即可",
+        "confidence": 0.95,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 98,
+          "total_tokens": 351
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-31",
+      "kind": "nl_query",
+      "input": "找出优先级为 medium 或状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "priority = 'medium' OR status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede"
+        ],
+        "actual_ids": [
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5386,
+      "output": {
+        "rql": "(priority = medium OR status = needs_triage) AND project = 'EVAL'",
+        "explanation": "查找优先级为 medium 或状态为 needs_triage 的事项，两个条件使用 OR 连接，任一满足即返回",
+        "confidence": 0.95,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 255,
+          "completion_tokens": 246,
+          "total_tokens": 501
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-32",
+      "kind": "nl_query",
+      "input": "找出优先级为 medium 或状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "priority = 'medium' OR status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045"
+        ],
+        "actual_ids": [
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3871,
+      "output": {
+        "rql": "(priority = medium OR status = in_progress) AND project = 'EVAL'",
+        "explanation": "查找优先级为 medium 或状态为 in_progress 的事项，两个条件使用 OR 连接",
+        "confidence": 0.98,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 162,
+          "total_tokens": 416
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-33",
+      "kind": "nl_query",
+      "input": "找出优先级为 low 或状态为 done 的事项",
+      "expected": {
+        "expected_rql": "priority = 'low' OR status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ],
+        "actual_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3140,
+      "output": {
+        "rql": "(priority = 'low' OR status = 'done') AND project = 'EVAL'",
+        "explanation": "查询优先级为 low 或状态为 done 的事项，使用 OR 连接两个条件",
+        "confidence": 0.98,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 111,
+          "total_tokens": 364
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-34",
+      "kind": "nl_query",
+      "input": "找出优先级为 low 或状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "priority = 'low' OR status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5251,
+      "output": {
+        "rql": "(priority = low OR status = needs_validation) AND project = 'EVAL'",
+        "explanation": "查询优先级为 low 或状态为 needs_validation 的事项，两个条件使用 OR 连接",
+        "confidence": 0.98,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 177,
+          "total_tokens": 431
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-35",
+      "kind": "nl_query",
+      "input": "找出优先级为 low 或状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "priority = 'low' OR status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3308,
+      "output": {
+        "rql": "(priority = low OR status = closed) AND project = 'EVAL'",
+        "explanation": "查找优先级为 low 或状态为 closed 的事项，使用 OR 连接两个条件",
+        "confidence": 0.95,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 104,
+          "total_tokens": 357
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-36",
+      "kind": "nl_query",
+      "input": "找出优先级为 low 或状态为 needs_triage 的事项",
+      "expected": {
+        "expected_rql": "priority = 'low' OR status = 'needs_triage'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5"
+        ],
+        "actual_ids": [
+          "3d167c3d-ddd9-5b32-9e15-e3f05bcabc5d",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "876fdc74-57fd-5f48-b653-b227d06e839d",
+          "96b2e1e1-3d9b-5185-a32e-133382d5bf6b",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5"
+        ]
+      },
+      "error": null,
+      "latency_ms": 5603,
+      "output": {
+        "rql": "(priority = 'low' OR status = 'needs_triage') AND project = 'EVAL'",
+        "explanation": "使用 OR 逻辑连接两个条件：priority = 'low' 匹配优先级为 low 的事项，status = 'needs_triage' 匹配状态为 needs_triage 的事项，返回满足任一条件的所有事项。未指定排序，故不加 ORDER BY。",
+        "confidence": 0.95,
+        "total": 7
+      },
+      "usage": [
+        {
+          "prompt_tokens": 255,
+          "completion_tokens": 239,
+          "total_tokens": 494
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-37",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 in_progress 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'in_progress'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "b7ea0333-170b-5c42-ad91-5e27e926714f",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "d533f0f4-295f-536c-876b-0b0a4d476ede",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2678,
+      "output": {
+        "rql": "(priority = critical OR status = in_progress) AND project = 'EVAL'",
+        "explanation": "查询优先级为 critical 或状态为 in_progress 的事项，使用 OR 连接两个条件",
+        "confidence": 0.98,
+        "total": 10
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 87,
+          "total_tokens": 341
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-38",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 done 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'done'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "2227ef7e-58db-5f69-b3a5-5a714660bcf0",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6c8d0c13-6a81-5da5-ad5b-03092d9ce8d5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 2612,
+      "output": {
+        "rql": "(priority = critical OR status = done) AND project = 'EVAL'",
+        "explanation": "查询优先级为 critical 或状态为 done 的事项，使用 OR 逻辑组合两个条件",
+        "confidence": 0.98,
+        "total": 10
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 81,
+          "total_tokens": 334
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-39",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 needs_validation 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'needs_validation'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "7f6b2208-12c1-515f-b0fd-5d6e0bb54ad9",
+          "92d4ad73-4d2b-5b6f-9933-3320fa6099cb",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3179,
+      "output": {
+        "rql": "(priority = critical OR status = needs_validation) AND project = 'EVAL'",
+        "explanation": "查询优先级为 critical 或状态为 needs_validation 的事项，两个条件使用 OR 连接。",
+        "confidence": 0.98,
+        "total": 10
+      },
+      "usage": [
+        {
+          "prompt_tokens": 254,
+          "completion_tokens": 116,
+          "total_tokens": 370
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "nl-query-40",
+      "kind": "nl_query",
+      "input": "找出优先级为 critical 或状态为 closed 的事项",
+      "expected": {
+        "expected_rql": "priority = 'critical' OR status = 'closed'"
+      },
+      "checks": {
+        "executable": true,
+        "exact_result_set": true,
+        "scope_preserved": true
+      },
+      "metrics": {
+        "expected_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ],
+        "actual_ids": [
+          "1041b289-a331-521f-98d1-fdd169e630be",
+          "3a60cbfb-116b-5236-b11f-bdd308f7907a",
+          "494b05e1-9351-58ca-b0ad-cc776fb6a450",
+          "4a771071-981d-5347-989b-25aa35291de5",
+          "6ce00f2f-315c-5e50-8796-257c1fe08dff",
+          "9e6775ff-9174-526a-855d-a9a21956b2ec",
+          "a4d59dd0-3e96-5e77-aebe-50c12ad7d1e0",
+          "c9218bf3-60d8-5a3c-b856-14860da0b630",
+          "d0a57eeb-c8b6-5b2f-bb22-b6484376eff5",
+          "e2a7d749-76ba-5537-a6d7-331d0ba73045",
+          "f4defcfd-1eb3-556c-9d65-7c8ccdc925fa"
+        ]
+      },
+      "error": null,
+      "latency_ms": 3165,
+      "output": {
+        "rql": "(priority = 'critical' OR status = 'closed') AND project = 'EVAL'",
+        "explanation": "查找优先级为 critical 或状态为 closed 的所有事项，两个条件使用 OR 连接表示满足其一即可。",
+        "confidence": 0.98,
+        "total": 11
+      },
+      "usage": [
+        {
+          "prompt_tokens": 253,
+          "completion_tokens": 121,
+          "total_tokens": 374
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "stop"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-01",
+      "kind": "triage",
+      "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 10209,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 363,
+          "completion_tokens": 512,
+          "total_tokens": 875
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-02",
+      "kind": "triage",
+      "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 10654,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-03",
+      "kind": "triage",
+      "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 9477,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"44b4c06d-3fb9-5520-a"
+      },
+      "usage": [
+        {
+          "prompt_tokens": 366,
+          "completion_tokens": 512,
+          "total_tokens": 878
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-04",
+      "kind": "triage",
+      "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 12023,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-05",
+      "kind": "triage",
+      "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "high",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 12625,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"ef5bcb6c-58ad-58c5-9057-1f61633297a7"
+      },
+      "usage": [
+        {
+          "prompt_tokens": 366,
+          "completion_tokens": 512,
+          "total_tokens": 878
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-06",
+      "kind": "triage",
+      "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "high",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9920,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-07",
+      "kind": "triage",
+      "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "high",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 11223,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"849873f4-f74c-5c55-9cb3-e9d93bfb4633\",\n      \"name\": \"前端负责人\",\n      \"score\": 98"
+      },
+      "usage": [
+        {
+          "prompt_tokens": 362,
+          "completion_tokens": 512,
+          "total_tokens": 874
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-08",
+      "kind": "triage",
+      "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "high",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 12194,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-09",
+      "kind": "triage",
+      "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "medium",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 8567,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 363,
+          "completion_tokens": 512,
+          "total_tokens": 875
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-10",
+      "kind": "triage",
+      "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "medium",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9964,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 366,
+          "completion_tokens": 512,
+          "total_tokens": 878
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-11",
+      "kind": "triage",
+      "input": "通知邮件包含事项编号和标题。明确类型 change，优先级 medium，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "medium",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 9967,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id"
+      },
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-12",
+      "kind": "triage",
+      "input": "用户可以订阅指定项目的变更通知。明确类型 task，优先级 medium，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "medium",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 11295,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 363,
+          "completion_tokens": 512,
+          "total_tokens": 875
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-13",
+      "kind": "triage",
+      "input": "报表按工作日汇总已登记工时。明确类型 requirement，优先级 low，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "low",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 9505,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"849873f4-f74c-5c55-9cb3-e9d93bfb4633\",\n      \"name\": \"前端负责人\",\n      \"score\": 98,\n      \"reason\": \"工作项明确要求分配给前端负责人；报表按工作日汇总展示工时属于前端展示与交互功能，且成员角色为 developer，与需求开发职责匹配\"\n    },\n    {\n      \"user_id\": \"ef5bcb6c-58ad-58c5-9057-1f61633297a7\",\n      \"name\": \"后端负责人\",\n      \"score\": 55,\n      \"reason\": \"工时按工作日汇总的数据统计逻辑可能涉及后端接口支持，但"
+      },
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-14",
+      "kind": "triage",
+      "input": "工作流禁止未授权成员关闭事项。明确类型 bug，优先级 low，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "low",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 9108,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"ef5bcb6c-58ad-58c5-9057-1f61633297a7\",\n      \"name\": \"后端负责人\",\n      \"score\": 98,\n      \"reason\": \"工作项描述中明确要求分配给后端负责人；该问题涉及工作流权限控制逻辑，通常由后端服务实现，与后端负责人职责高度匹配\"\n    },\n    {\n      \"user_id\": \"44b4c06d-3fb9-5520-a6af-53a971e154c4\",\n      \"name\": \"测试负责人\",\n      \"score\": 45,\n      \"reason\": \"备选人选：该类权限边界问题通常需要测试验证未授权关闭场景，可作为协助验证人员\"\n    },\n    {\n      \"user_id\": \"849873f4-f74c-5c55-9cb3-e9d93bfb4633\",\n      \"name\": \"前端负责人\",\n      \"score\": 30,\n      \"reason\": \"备选人选：若关闭操作入口涉及前端交互限制，前端负责人可参与排查，"
+      },
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-15",
+      "kind": "triage",
+      "input": "依赖图标出循环依赖并阻止保存。明确类型 change，优先级 low，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "low",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 10472,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-16",
+      "kind": "triage",
+      "input": "成员负荷视图显示每周可用工时。明确类型 task，优先级 low，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "low",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 12580,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-17",
+      "kind": "triage",
+      "input": "项目设置记录工作流规则的修改人。明确类型 requirement，优先级 critical，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 12219,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-18",
+      "kind": "triage",
+      "input": "测试用例关联被测需求和缺陷。明确类型 bug，优先级 critical，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 9966,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"44b4c06d-3fb9-5520-a6af-53a971e154c4\",\n      \"name\": \"测试负责人\",\n      \"score\": 98,\n      \"reason\": \"工作项描述中明确要求分配给测试负责人，且该成员存在于项目团队中；工作项内容为测试用例关联需求和缺陷，属于测试职责范围，与该成员角色高度匹配。\"\n    },\n    {\n      \"user_id\": \"849873f4-f74c-5c55-9cb3-e9d93bfb4633\",\n      \"name\": \"前端负责人\",\n      \"score\": 40,\n      \"reason\": \"作为开发角色可协助修复前端相关缺陷，但工作项明确指向测试负责人，且未提及前端具体内容，匹配度较低。\"\n    },\n    {\n      \"user_id\": \"ef5bcb6c-58ad-58c5-9057-1f61633297a7\",\n      \""
+      },
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-19",
+      "kind": "triage",
+      "input": "迭代结转前预览未完成事项。明确类型 change，优先级 critical，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 14560,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-20",
+      "kind": "triage",
+      "input": "事项评论支持引用已有事项编号。明确类型 task，优先级 critical，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 9565,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-21",
+      "kind": "triage",
+      "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 11982,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 363,
+          "completion_tokens": 512,
+          "total_tokens": 875
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-22",
+      "kind": "triage",
+      "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "critical",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 11031,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 363,
+          "completion_tokens": 512,
+          "total_tokens": 875
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-23",
+      "kind": "triage",
+      "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "critical",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 19129,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 367,
+          "completion_tokens": 512,
+          "total_tokens": 879
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-24",
+      "kind": "triage",
+      "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "critical",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 12757,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-25",
+      "kind": "triage",
+      "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "high",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 11063,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 365,
+          "completion_tokens": 512,
+          "total_tokens": 877
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-26",
+      "kind": "triage",
+      "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "high",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 13711,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 366,
+          "completion_tokens": 512,
+          "total_tokens": 878
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-27",
+      "kind": "triage",
+      "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "change",
+          "priority": "high",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 11777,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 362,
+          "completion_tokens": 512,
+          "total_tokens": 874
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-28",
+      "kind": "triage",
+      "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给前端负责人。",
+      "expected": {
+        "expected": {
+          "type": "task",
+          "priority": "high",
+          "owner": "前端负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 11272,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    },
+    {
+      "case_id": "triage-29",
+      "kind": "triage",
+      "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给后端负责人。",
+      "expected": {
+        "expected": {
+          "type": "requirement",
+          "priority": "medium",
+          "owner": "后端负责人"
+        }
+      },
+      "checks": {
+        "type_correct": false,
+        "priority_correct": false,
+        "owner_correct": false,
+        "owner_in_project": false
+      },
+      "metrics": {},
+      "error": null,
+      "latency_ms": 10158,
+      "output": {
+        "raw_response": "```json\n{\n  \"recommendations\": [\n    {\n      \"user_id\": \"ef5bcb6c-58ad-58c5-9057-1f61633297a7\",\n      \"name\": \"后端负责人\",\n      \"score\": "
+      },
+      "usage": [
+        {
+          "prompt_tokens": 364,
+          "completion_tokens": 512,
+          "total_tokens": 876
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "pending"
+    },
+    {
+      "case_id": "triage-30",
+      "kind": "triage",
+      "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给测试负责人。",
+      "expected": {
+        "expected": {
+          "type": "bug",
+          "priority": "medium",
+          "owner": "测试负责人"
+        }
+      },
+      "checks": {
+        "execution_succeeded": false
+      },
+      "metrics": {},
+      "error": "EvalCallError",
+      "latency_ms": 12290,
+      "output": {},
+      "usage": [
+        {
+          "prompt_tokens": 366,
+          "completion_tokens": 512,
+          "total_tokens": 878
+        }
+      ],
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "AIEmptyResponseError",
+          "http_status": 200,
+          "upstream_reason": null,
+          "served_model": "glm-5.3-flash",
+          "finish_reason": "length"
+        }
+      ],
+      "human_review": "not_applicable"
+    }
+  ]
+}

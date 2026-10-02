@@ -1,0 +1,880 @@
+{
+  "result": "pass",
+  "database_rows": 21,
+  "database_backup_sha256": "8efea05da4f385141e0c5288f03be0e8021252504b51ef87b277717d5d5bd0e7",
+  "attachment_sha256": "fd83fe2832b6955d492cd51f23df00142c5f3c1778dc93cdf173dcb0db39291d",
+  "elapsed_seconds": 15.4,
+  "scope": "application migrations and synthetic representative data",
+  "application_snapshot": {
+    "migration_revision": "20261001_0034",
+    "tables": {
+      "activity_logs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "agent_run_steps": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "agent_runs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "ai_budget_reservations": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "ai_decision_events": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "ai_draft_adoptions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "ai_drafts": {
+        "count": 1,
+        "sha256": "1951e76804fc3020c848dcc6ce3071309816f4dc788aab91564fa6a9d8a0d9f0"
+      },
+      "ai_schedule_suggestions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "ai_usage_records": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "ai_work_item_summaries": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "alembic_version": {
+        "count": 1,
+        "sha256": "800cbab2b382e30f86cac27ba3ae41a992d59dbc93b360dd5bb13d917bf2ab9b"
+      },
+      "analysis_participants": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "api_keys": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "approval_requests": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "assessment_dimensions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "assessment_records": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "assessment_templates": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "attachments": {
+        "count": 1,
+        "sha256": "4863f1d30a8f7511e3fab69f73ba35539c92230a64c00c0fcaac33a39afba47b"
+      },
+      "audit_logs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "automation_rules": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "automation_runs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding_agent_run_events": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding_agent_runs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "comments": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "components": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "context_bundles": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "corrective_actions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "custom_field_values": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "custom_fields": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "dashboard_widgets": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "dashboards": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "delivery_artifacts": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "delivery_check_attempts": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "delivery_publication_intents": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "delivery_webhook_events": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "dev_events": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "development_processes": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "dimension_scores": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "draft_adoptions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "email_outbox": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "executable_specs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "execution_attempts": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "execution_jobs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "executor_capacities": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "five_whys_analyses": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "gantt_dependencies": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "gantt_dependency_mappings": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "gantt_task_mappings": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "gantt_tasks": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "git_work_item_links": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "intake_sources": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "integration_events": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "integrations": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "kanban_boards": {
+        "count": 1,
+        "sha256": "cc5beb7885820a62bb7455451553c8a3918c4ae76a62964f9a9da907d9fe6e4a"
+      },
+      "kanban_card_moves": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "kanban_columns": {
+        "count": 4,
+        "sha256": "52f6a195296540680b96b29257e1e44e42e123eac2cd045f715eb159093c0be5"
+      },
+      "kanban_swimlanes": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "labels": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "legacy_id_map": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "metrics_daily": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "milestones": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "notification_channels": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "notification_preferences": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "notifications": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "outbound_webhooks": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "portfolios": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "process_stages": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "project_learned_constraints": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "project_members": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "project_reports": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "project_teams": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "project_templates": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "project_versions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "projects": {
+        "count": 1,
+        "sha256": "bbee0dd26466d6314677f2bd9940ca0fba46324a0d28c6435491dbee790efbb4"
+      },
+      "release_items": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "releases": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "repositories": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "review_records": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "risk_alerts": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "role_permissions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "run_events": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "saved_filters": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "security_levels": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "sprint_items": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "sprint_snapshots": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "sprints": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "team_members": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "teams": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_case_drafts": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_cases": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_run_results": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_runs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "time_logs": {
+        "count": 1,
+        "sha256": "eae40b1b9d5a879e6fc2d83e0f3ad46dcd55dc4900e13ac9609803da8cba135a"
+      },
+      "users": {
+        "count": 1,
+        "sha256": "3a8ece7bf21594c8a7ce101f2f61868c297b557d6dbd2266eb2e1a38b251973c"
+      },
+      "votes": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "watches": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "webhook_delivery_logs": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "why_steps": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "wiki_comments": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "wiki_page_versions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "wiki_pages": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "wiki_spaces": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_components": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_key_aliases": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_labels": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_links": {
+        "count": 1,
+        "sha256": "50fe681e0a2355fc7b40ec6f452f1b36e4449ab7c1ab9ef68c98e0fb5956bf3a"
+      },
+      "work_item_metrics": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_security_levels": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_spec_operations": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_item_versions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "work_items": {
+        "count": 2,
+        "sha256": "0fb3d232e2d3dc2afddca97594f64d597d29972efd5cce1321f453cb1cc167ed"
+      },
+      "workflow_statuses": {
+        "count": 7,
+        "sha256": "062889791556459d5870cb960f4015c392aca602057914f7ce1b4d48d140e1ac"
+      },
+      "workflow_transitions": {
+        "count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "constraints_sha256": "b6afec388c75c6a0a34d2b541b63206b3241e1feee6538105c63581494fd0f0d",
+    "indexes_sha256": "5de3a4974b82a5c10e987965d76a2dee2b4f800dc545f87982e755d2528e7cdd",
+    "constraints": [
+      "activity_logs|activity_logs_pkey|PRIMARY KEY (id)",
+      "activity_logs|activity_logs_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "activity_logs|activity_logs_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "activity_logs|uq_activity_logs_project_sequence|UNIQUE (project_id, project_sequence)",
+      "agent_run_steps|agent_run_steps_pkey|PRIMARY KEY (id)",
+      "agent_run_steps|agent_run_steps_run_id_fkey|FOREIGN KEY (run_id) REFERENCES agent_runs(id) ON DELETE CASCADE",
+      "agent_run_steps|fk_agent_step_attempt_job|FOREIGN KEY (attempt_id, job_id) REFERENCES execution_attempts(id, job_id)",
+      "agent_run_steps|fk_agent_step_effect_attempt_job|FOREIGN KEY (effect_attempt_id, job_id) REFERENCES execution_attempts(id, job_id)",
+      "agent_run_steps|fk_agent_step_job|FOREIGN KEY (job_id) REFERENCES execution_jobs(id)",
+      "agent_run_steps|uq_agent_step_operation|UNIQUE (run_id, operation_id)",
+      "agent_runs|agent_runs_pkey|PRIMARY KEY (id)",
+      "agent_runs|agent_runs_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "agent_runs|agent_runs_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "agent_runs|fk_agent_runs_context_bundle_id|FOREIGN KEY (context_bundle_id) REFERENCES context_bundles(id) ON DELETE SET NULL",
+      "agent_runs|fk_agent_runs_executor_user_id|FOREIGN KEY (executor_user_id) REFERENCES users(id) ON DELETE SET NULL",
+      "agent_runs|fk_agent_runs_repository_id|FOREIGN KEY (repository_id) REFERENCES repositories(id) ON DELETE SET NULL",
+      "agent_runs|fk_agent_runs_retry_of|FOREIGN KEY (retry_of) REFERENCES agent_runs(id) ON DELETE SET NULL",
+      "agent_runs|fk_agent_runs_work_item_id|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE SET NULL",
+      "agent_runs|uq_agent_run_id_project|UNIQUE (id, project_id)",
+      "ai_budget_reservations|ai_budget_reservations_pkey|PRIMARY KEY (id)",
+      "ai_budget_reservations|ai_budget_reservations_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "ai_decision_events|ai_decision_events_pkey|PRIMARY KEY (id)",
+      "ai_decision_events|ai_decision_events_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "ai_decision_events|fk_ai_decision_events_project_id_projects|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL",
+      "ai_draft_adoptions|ai_draft_adoptions_decided_by_fkey|FOREIGN KEY (decided_by) REFERENCES users(id)",
+      "ai_draft_adoptions|ai_draft_adoptions_draft_id_fkey|FOREIGN KEY (draft_id) REFERENCES ai_drafts(id) ON DELETE CASCADE",
+      "ai_draft_adoptions|ai_draft_adoptions_pkey|PRIMARY KEY (id)",
+      "ai_draft_adoptions|uq_ai_draft_operation|UNIQUE (draft_id, operation_id)",
+      "ai_drafts|ai_drafts_created_by_fkey|FOREIGN KEY (created_by) REFERENCES users(id)",
+      "ai_drafts|ai_drafts_pkey|PRIMARY KEY (id)",
+      "ai_drafts|ai_drafts_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "ai_schedule_suggestions|ai_schedule_suggestions_pkey|PRIMARY KEY (id)",
+      "ai_schedule_suggestions|ai_schedule_suggestions_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "ai_schedule_suggestions|ai_schedule_suggestions_sprint_id_fkey|FOREIGN KEY (sprint_id) REFERENCES sprints(id)",
+      "ai_schedule_suggestions|ai_schedule_suggestions_suggested_by_fkey|FOREIGN KEY (suggested_by) REFERENCES users(id)",
+      "ai_usage_records|ai_usage_records_pkey|PRIMARY KEY (id)",
+      "ai_usage_records|ai_usage_records_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "ai_usage_records|ai_usage_records_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL",
+      "ai_usage_records|ck_usage_attempt_requires_job|CHECK (((attempt_id IS NULL) OR (job_id IS NOT NULL)))",
+      "ai_usage_records|fk_ai_usage_budget_reservation|FOREIGN KEY (budget_reservation_id) REFERENCES ai_budget_reservations(id) ON DELETE SET NULL",
+      "ai_usage_records|fk_usage_attempt_job|FOREIGN KEY (attempt_id, job_id) REFERENCES execution_attempts(id, job_id)",
+      "ai_usage_records|fk_usage_job_project|FOREIGN KEY (job_id, project_id) REFERENCES execution_jobs(id, project_id)",
+      "ai_usage_records|fk_usage_work_item|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE SET NULL",
+      "ai_work_item_summaries|ai_work_item_summaries_pkey|PRIMARY KEY (id)",
+      "ai_work_item_summaries|ai_work_item_summaries_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "ai_work_item_summaries|ai_work_item_summaries_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "ai_work_item_summaries|uq_ai_work_item_summary_source_length|UNIQUE (work_item_id, source_hash, max_length)",
+      "alembic_version|alembic_version_pkc|PRIMARY KEY (version_num)",
+      "analysis_participants|analysis_participants_analysis_id_fkey|FOREIGN KEY (analysis_id) REFERENCES five_whys_analyses(id)",
+      "analysis_participants|analysis_participants_pkey|PRIMARY KEY (id)",
+      "analysis_participants|analysis_participants_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "api_keys|api_keys_key_hash_key|UNIQUE (key_hash)",
+      "api_keys|api_keys_pkey|PRIMARY KEY (id)",
+      "api_keys|api_keys_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "approval_requests|approval_requests_approver_id_fkey|FOREIGN KEY (approver_id) REFERENCES users(id)",
+      "approval_requests|approval_requests_pkey|PRIMARY KEY (id)",
+      "approval_requests|approval_requests_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "approval_requests|approval_requests_requester_id_fkey|FOREIGN KEY (requester_id) REFERENCES users(id)",
+      "assessment_dimensions|assessment_dimensions_pkey|PRIMARY KEY (id)",
+      "assessment_dimensions|assessment_dimensions_template_id_fkey|FOREIGN KEY (template_id) REFERENCES assessment_templates(id)",
+      "assessment_records|assessment_records_pkey|PRIMARY KEY (id)",
+      "assessment_records|assessment_records_pm_user_id_fkey|FOREIGN KEY (pm_user_id) REFERENCES users(id)",
+      "assessment_records|assessment_records_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "assessment_records|assessment_records_template_id_fkey|FOREIGN KEY (template_id) REFERENCES assessment_templates(id)",
+      "assessment_templates|assessment_templates_pkey|PRIMARY KEY (id)",
+      "attachments|attachments_pkey|PRIMARY KEY (id)",
+      "attachments|attachments_uploaded_by_fkey|FOREIGN KEY (uploaded_by) REFERENCES users(id)",
+      "audit_logs|audit_logs_pkey|PRIMARY KEY (id)",
+      "audit_logs|audit_logs_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "automation_rules|automation_rules_pkey|PRIMARY KEY (id)",
+      "automation_rules|automation_rules_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "automation_rules|ck_automation_rule_action|CHECK (((action)::text = ANY (ARRAY[('create_issue'::character varying)::text, ('create_approval'::character varying)::text, ('notify_owner'::character varying)::text, ('generate_ai_summary'::character varying)::text, ('update_status'::character varying)::text, ('generate_ai_draft'::character varying)::text])))",
+      "automation_rules|ck_automation_rule_trigger|CHECK (((trigger)::text = ANY (ARRAY[('status_changed'::character varying)::text, ('test_failed'::character varying)::text, ('approval_decided'::character varying)::text, ('release_ready'::character varying)::text, ('manual'::character varying)::text, ('work_item_created'::character varying)::text, ('work_item_updated'::character varying)::text, ('weekly_schedule'::character varying)::text])))",
+      "automation_rules|fk_automation_rules_created_by_id_users|FOREIGN KEY (created_by_id) REFERENCES users(id) ON DELETE SET NULL",
+      "automation_rules|uq_automation_rule_project_name|UNIQUE (project_id, name)",
+      "automation_runs|automation_runs_pkey|PRIMARY KEY (id)",
+      "automation_runs|automation_runs_rule_id_fkey|FOREIGN KEY (rule_id) REFERENCES automation_rules(id)",
+      "automation_runs|ck_automation_run_status|CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('running'::character varying)::text, ('success'::character varying)::text, ('failed'::character varying)::text, ('skipped'::character varying)::text, ('cancelled'::character varying)::text])))",
+      "automation_runs|fk_automation_runs_draft_id_ai_drafts|FOREIGN KEY (draft_id) REFERENCES ai_drafts(id) ON DELETE SET NULL",
+      "automation_runs|fk_automation_runs_job_id_execution_jobs|FOREIGN KEY (job_id) REFERENCES execution_jobs(id) ON DELETE SET NULL",
+      "automation_runs|fk_automation_runs_reviewer_id_users|FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL",
+      "automation_runs|uq_automation_run_idempotency_key|UNIQUE (idempotency_key)",
+      "coding_agent_run_events|coding_agent_run_events_pkey|PRIMARY KEY (id)",
+      "coding_agent_run_events|coding_agent_run_events_run_id_fkey|FOREIGN KEY (run_id) REFERENCES coding_agent_runs(id) ON DELETE CASCADE",
+      "coding_agent_runs|coding_agent_runs_pkey|PRIMARY KEY (id)",
+      "coding_agent_runs|fk_coding_agent_runs_context_bundle_id|FOREIGN KEY (context_bundle_id) REFERENCES context_bundles(id) ON DELETE SET NULL",
+      "coding_agent_runs|fk_coding_agent_runs_parent_run_id|FOREIGN KEY (parent_run_id) REFERENCES agent_runs(id) ON DELETE SET NULL",
+      "coding_agent_runs|fk_coding_agent_runs_repository_id|FOREIGN KEY (repository_id) REFERENCES repositories(id) ON DELETE SET NULL",
+      "coding_agent_runs|fk_coding_agent_runs_work_item_id|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE SET NULL",
+      "coding_agent_runs|uq_coding_run_id_project|UNIQUE (id, project_id)",
+      "comments|comments_author_id_fkey|FOREIGN KEY (author_id) REFERENCES users(id)",
+      "comments|comments_parent_id_fkey|FOREIGN KEY (parent_id) REFERENCES comments(id)",
+      "comments|comments_pkey|PRIMARY KEY (id)",
+      "components|components_lead_id_fkey|FOREIGN KEY (lead_id) REFERENCES users(id)",
+      "components|components_pkey|PRIMARY KEY (id)",
+      "components|components_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "components|uq_component_project_name|UNIQUE (project_id, name)",
+      "context_bundles|context_bundles_created_by_fkey|FOREIGN KEY (created_by) REFERENCES users(id)",
+      "context_bundles|context_bundles_pkey|PRIMARY KEY (id)",
+      "context_bundles|context_bundles_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "context_bundles|context_bundles_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE SET NULL",
+      "corrective_actions|corrective_actions_analysis_id_fkey|FOREIGN KEY (analysis_id) REFERENCES five_whys_analyses(id)",
+      "corrective_actions|corrective_actions_assignee_id_fkey|FOREIGN KEY (assignee_id) REFERENCES users(id)",
+      "corrective_actions|corrective_actions_pkey|PRIMARY KEY (id)",
+      "custom_field_values|custom_field_values_field_id_fkey|FOREIGN KEY (field_id) REFERENCES custom_fields(id) ON DELETE CASCADE",
+      "custom_field_values|custom_field_values_pkey|PRIMARY KEY (id)",
+      "custom_field_values|custom_field_values_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "custom_field_values|uq_field_value_item_field|UNIQUE (work_item_id, field_id)",
+      "custom_fields|custom_fields_pkey|PRIMARY KEY (id)",
+      "custom_fields|custom_fields_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "custom_fields|uq_custom_field_project_key|UNIQUE (project_id, field_key)",
+      "dashboard_widgets|dashboard_widgets_dashboard_id_fkey|FOREIGN KEY (dashboard_id) REFERENCES dashboards(id)",
+      "dashboard_widgets|dashboard_widgets_pkey|PRIMARY KEY (id)",
+      "dashboards|dashboards_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "dashboards|dashboards_pkey|PRIMARY KEY (id)",
+      "dashboards|dashboards_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "delivery_artifacts|delivery_artifacts_created_by_fkey|FOREIGN KEY (created_by) REFERENCES users(id)",
+      "delivery_artifacts|delivery_artifacts_pkey|PRIMARY KEY (id)",
+      "delivery_artifacts|delivery_artifacts_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "delivery_artifacts|delivery_artifacts_run_id_fkey|FOREIGN KEY (run_id) REFERENCES coding_agent_runs(id) ON DELETE SET NULL",
+      "delivery_artifacts|fk_delivery_artifacts_attempt_id_execution_attempts|FOREIGN KEY (attempt_id) REFERENCES execution_attempts(id) ON DELETE SET NULL",
+      "delivery_artifacts|fk_delivery_artifacts_repository_id_repositories|FOREIGN KEY (repository_id) REFERENCES repositories(id) ON DELETE SET NULL",
+      "delivery_artifacts|fk_delivery_artifacts_work_item_id_work_items|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE SET NULL",
+      "delivery_artifacts|uq_delivery_artifact_operation|UNIQUE (created_by, operation_id)",
+      "delivery_check_attempts|delivery_check_attempts_integration_id_fkey|FOREIGN KEY (integration_id) REFERENCES integrations(id) ON DELETE CASCADE",
+      "delivery_check_attempts|delivery_check_attempts_pkey|PRIMARY KEY (id)",
+      "delivery_check_attempts|delivery_check_attempts_publication_intent_id_fkey|FOREIGN KEY (publication_intent_id) REFERENCES delivery_publication_intents(id) ON DELETE SET NULL",
+      "delivery_check_attempts|delivery_check_attempts_repository_id_fkey|FOREIGN KEY (repository_id) REFERENCES repositories(id) ON DELETE CASCADE",
+      "delivery_check_attempts|uq_delivery_check_provider_attempt|UNIQUE (integration_id, repository_id, pull_request_number, head_sha, check_name, provider_run_id, attempt_number)",
+      "delivery_publication_intents|fk_publication_approval_id_approval_requests|FOREIGN KEY (approval_id) REFERENCES approval_requests(id)",
+      "delivery_publication_intents|fk_publication_artifact_id_delivery_artifacts|FOREIGN KEY (artifact_id) REFERENCES delivery_artifacts(id)",
+      "delivery_publication_intents|fk_publication_created_by_users|FOREIGN KEY (created_by) REFERENCES users(id)",
+      "delivery_publication_intents|fk_publication_project_id_projects|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "delivery_publication_intents|fk_publication_repository_id_repositories|FOREIGN KEY (repository_id) REFERENCES repositories(id)",
+      "delivery_publication_intents|pk_delivery_publication_intents|PRIMARY KEY (id)",
+      "delivery_publication_intents|uq_publication_created_operation|UNIQUE (created_by, operation_id)",
+      "delivery_publication_intents|uq_publication_external_marker|UNIQUE (external_marker)",
+      "delivery_webhook_events|ck_delivery_webhook_events_status|CHECK (((status)::text = ANY (ARRAY[('received'::character varying)::text, ('processing'::character varying)::text, ('processed'::character varying)::text, ('retryable'::character varying)::text, ('dead_letter'::character varying)::text])))",
+      "delivery_webhook_events|delivery_webhook_events_integration_id_fkey|FOREIGN KEY (integration_id) REFERENCES integrations(id) ON DELETE CASCADE",
+      "delivery_webhook_events|delivery_webhook_events_pkey|PRIMARY KEY (id)",
+      "delivery_webhook_events|uq_delivery_webhook_events_id|UNIQUE (integration_id, delivery_id)",
+      "dev_events|dev_events_pkey|PRIMARY KEY (id)",
+      "dev_events|dev_events_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "dev_events|dev_events_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "development_processes|development_processes_pkey|PRIMARY KEY (id)",
+      "development_processes|development_processes_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "dimension_scores|dimension_scores_dimension_id_fkey|FOREIGN KEY (dimension_id) REFERENCES assessment_dimensions(id)",
+      "dimension_scores|dimension_scores_pkey|PRIMARY KEY (id)",
+      "dimension_scores|dimension_scores_record_id_fkey|FOREIGN KEY (record_id) REFERENCES assessment_records(id)",
+      "draft_adoptions|draft_adoptions_decided_by_fkey|FOREIGN KEY (decided_by) REFERENCES users(id)",
+      "draft_adoptions|draft_adoptions_draft_id_fkey|FOREIGN KEY (draft_id) REFERENCES test_case_drafts(id)",
+      "draft_adoptions|draft_adoptions_pkey|PRIMARY KEY (id)",
+      "draft_adoptions|uq_draft_operation|UNIQUE (draft_id, operation_id)",
+      "email_outbox|ck_email_outbox_status|CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('sent'::character varying)::text, ('failed'::character varying)::text])))",
+      "email_outbox|email_outbox_notification_id_fkey|FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE SET NULL",
+      "email_outbox|email_outbox_pkey|PRIMARY KEY (id)",
+      "executable_specs|executable_specs_pkey|PRIMARY KEY (id)",
+      "executable_specs|executable_specs_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "execution_attempts|execution_attempts_job_id_fkey|FOREIGN KEY (job_id) REFERENCES execution_jobs(id) ON DELETE CASCADE",
+      "execution_attempts|execution_attempts_pkey|PRIMARY KEY (id)",
+      "execution_attempts|uq_execution_attempt|UNIQUE (job_id, attempt)",
+      "execution_attempts|uq_execution_attempt_id_job|UNIQUE (id, job_id)",
+      "execution_jobs|ck_job_lineage_status|CHECK (((((lineage_status)::text = 'bound'::text) AND ((agent_run_id IS NOT NULL) OR (coding_run_id IS NOT NULL))) OR (((lineage_status)::text = 'legacy_unresolved'::text) AND (agent_run_id IS NULL) AND (coding_run_id IS NULL)) OR (((lineage_status)::text = 'system'::text) AND ((action)::text = 'scheduled_task'::text) AND (agent_run_id IS NULL) AND (coding_run_id IS NULL))))",
+      "execution_jobs|ck_job_one_run_type|CHECK (((agent_run_id IS NULL) OR (coding_run_id IS NULL)))",
+      "execution_jobs|ck_job_run_action|CHECK ((((agent_run_id IS NULL) OR ((action)::text = 'agent_run'::text)) AND ((coding_run_id IS NULL) OR ((action)::text = 'coding_run'::text))))",
+      "execution_jobs|execution_jobs_pkey|PRIMARY KEY (id)",
+      "execution_jobs|execution_jobs_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "execution_jobs|fk_job_agent_run_project|FOREIGN KEY (agent_run_id, project_id) REFERENCES agent_runs(id, project_id)",
+      "execution_jobs|fk_job_coding_run_project|FOREIGN KEY (coding_run_id, project_id) REFERENCES coding_agent_runs(id, project_id)",
+      "execution_jobs|uq_execution_job_id_project|UNIQUE (id, project_id)",
+      "execution_jobs|uq_execution_job_intent|UNIQUE (action, idempotency_key)",
+      "executor_capacities|executor_capacities_pkey|PRIMARY KEY (id)",
+      "executor_capacities|executor_capacities_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "executor_capacities|executor_capacities_sprint_id_fkey|FOREIGN KEY (sprint_id) REFERENCES sprints(id) ON DELETE CASCADE",
+      "executor_capacities|executor_capacities_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+      "five_whys_analyses|five_whys_analyses_pkey|PRIMARY KEY (id)",
+      "five_whys_analyses|five_whys_analyses_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "gantt_dependencies|gantt_dependencies_pkey|PRIMARY KEY (id)",
+      "gantt_dependencies|gantt_dependencies_predecessor_id_fkey|FOREIGN KEY (predecessor_id) REFERENCES gantt_tasks(id) ON DELETE CASCADE",
+      "gantt_dependencies|gantt_dependencies_successor_id_fkey|FOREIGN KEY (successor_id) REFERENCES gantt_tasks(id) ON DELETE CASCADE",
+      "gantt_dependency_mappings|gantt_dependency_mappings_legacy_dependency_id_fkey|FOREIGN KEY (legacy_dependency_id) REFERENCES gantt_dependencies(id) ON DELETE RESTRICT",
+      "gantt_dependency_mappings|gantt_dependency_mappings_pkey|PRIMARY KEY (id)",
+      "gantt_dependency_mappings|gantt_dependency_mappings_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "gantt_dependency_mappings|gantt_dependency_mappings_work_item_link_id_fkey|FOREIGN KEY (work_item_link_id) REFERENCES work_item_links(id) ON DELETE SET NULL",
+      "gantt_dependency_mappings|uq_gantt_dependency_mapping_legacy|UNIQUE (legacy_dependency_id)",
+      "gantt_task_mappings|gantt_task_mappings_legacy_task_id_fkey|FOREIGN KEY (legacy_task_id) REFERENCES gantt_tasks(id) ON DELETE RESTRICT",
+      "gantt_task_mappings|gantt_task_mappings_pkey|PRIMARY KEY (id)",
+      "gantt_task_mappings|gantt_task_mappings_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "gantt_task_mappings|uq_gantt_task_mapping_legacy|UNIQUE (legacy_task_id)",
+      "gantt_tasks|gantt_tasks_assignee_id_fkey|FOREIGN KEY (assignee_id) REFERENCES users(id)",
+      "gantt_tasks|gantt_tasks_parent_id_fkey|FOREIGN KEY (parent_id) REFERENCES gantt_tasks(id)",
+      "gantt_tasks|gantt_tasks_pkey|PRIMARY KEY (id)",
+      "gantt_tasks|gantt_tasks_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "git_work_item_links|git_work_item_links_integration_id_fkey|FOREIGN KEY (integration_id) REFERENCES integrations(id) ON DELETE CASCADE",
+      "git_work_item_links|git_work_item_links_pkey|PRIMARY KEY (id)",
+      "git_work_item_links|git_work_item_links_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "git_work_item_links|git_work_item_links_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "git_work_item_links|uq_git_work_item_link_external|UNIQUE (integration_id, link_type, external_id, work_item_id)",
+      "intake_sources|intake_sources_created_by_id_fkey|FOREIGN KEY (created_by_id) REFERENCES users(id)",
+      "intake_sources|intake_sources_pkey|PRIMARY KEY (id)",
+      "intake_sources|intake_sources_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "integration_events|ck_integration_event_type|CHECK (((event_type)::text = ANY (ARRAY[('push'::character varying)::text, ('pull_request'::character varying)::text, ('pull_request_merge'::character varying)::text, ('build_started'::character varying)::text, ('build_completed'::character varying)::text, ('im_command'::character varying)::text, ('im_message'::character varying)::text, ('custom'::character varying)::text])))",
+      "integration_events|integration_events_integration_id_fkey|FOREIGN KEY (integration_id) REFERENCES integrations(id)",
+      "integration_events|integration_events_pkey|PRIMARY KEY (id)",
+      "integrations|ck_integration_type|CHECK (((integration_type)::text = ANY (ARRAY[('github'::character varying)::text, ('gitlab'::character varying)::text, ('jenkins'::character varying)::text, ('github_actions'::character varying)::text, ('feishu'::character varying)::text, ('dingtalk'::character varying)::text, ('slack'::character varying)::text, ('generic_webhook'::character varying)::text])))",
+      "integrations|integrations_pkey|PRIMARY KEY (id)",
+      "integrations|integrations_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "integrations|integrations_webhook_token_key|UNIQUE (webhook_token)",
+      "kanban_boards|kanban_boards_pkey|PRIMARY KEY (id)",
+      "kanban_boards|kanban_boards_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "kanban_card_moves|kanban_card_moves_board_id_fkey|FOREIGN KEY (board_id) REFERENCES kanban_boards(id)",
+      "kanban_card_moves|kanban_card_moves_moved_by_id_fkey|FOREIGN KEY (moved_by_id) REFERENCES users(id)",
+      "kanban_card_moves|kanban_card_moves_pkey|PRIMARY KEY (id)",
+      "kanban_columns|kanban_columns_board_id_fkey|FOREIGN KEY (board_id) REFERENCES kanban_boards(id)",
+      "kanban_columns|kanban_columns_pkey|PRIMARY KEY (id)",
+      "kanban_swimlanes|kanban_swimlanes_board_id_fkey|FOREIGN KEY (board_id) REFERENCES kanban_boards(id)",
+      "kanban_swimlanes|kanban_swimlanes_pkey|PRIMARY KEY (id)",
+      "labels|labels_pkey|PRIMARY KEY (id)",
+      "labels|labels_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "labels|uq_labels_project_name_lower|UNIQUE (project_id, name_lower)",
+      "legacy_id_map|legacy_id_map_pkey|PRIMARY KEY (id)",
+      "legacy_id_map|legacy_id_map_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "legacy_id_map|uq_legacy_id_map_entity_legacy|UNIQUE (entity_type, legacy_id)",
+      "metrics_daily|metrics_daily_pkey|PRIMARY KEY (id)",
+      "metrics_daily|metrics_daily_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "metrics_daily|metrics_daily_team_id_fkey|FOREIGN KEY (team_id) REFERENCES teams(id)",
+      "milestones|milestones_pkey|PRIMARY KEY (id)",
+      "milestones|milestones_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "notification_channels|ck_notification_channel_target_required|CHECK ((((channel_type)::text = 'in_app'::text) OR ((target IS NOT NULL) AND (length(TRIM(BOTH FROM target)) > 0))))",
+      "notification_channels|ck_notification_channel_type|CHECK (((channel_type)::text = ANY (ARRAY[('in_app'::character varying)::text, ('webhook'::character varying)::text, ('email'::character varying)::text, ('slack'::character varying)::text])))",
+      "notification_channels|notification_channels_pkey|PRIMARY KEY (id)",
+      "notification_channels|notification_channels_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "notification_channels|uq_notification_channel_project_name|UNIQUE (project_id, name)",
+      "notification_preferences|notification_preferences_pkey|PRIMARY KEY (id)",
+      "notification_preferences|notification_preferences_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "notification_preferences|notification_preferences_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "notifications|ck_notification_status|CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('sent'::character varying)::text, ('failed'::character varying)::text])))",
+      "notifications|notifications_channel_id_fkey|FOREIGN KEY (channel_id) REFERENCES notification_channels(id)",
+      "notifications|notifications_pkey|PRIMARY KEY (id)",
+      "notifications|notifications_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "notifications|notifications_recipient_id_fkey|FOREIGN KEY (recipient_id) REFERENCES users(id)",
+      "outbound_webhooks|outbound_webhooks_pkey|PRIMARY KEY (id)",
+      "outbound_webhooks|outbound_webhooks_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "portfolios|portfolios_pkey|PRIMARY KEY (id)",
+      "process_stages|process_stages_pkey|PRIMARY KEY (id)",
+      "process_stages|process_stages_process_id_fkey|FOREIGN KEY (process_id) REFERENCES development_processes(id)",
+      "project_learned_constraints|project_learned_constraints_pkey|PRIMARY KEY (id)",
+      "project_learned_constraints|project_learned_constraints_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "project_learned_constraints|project_learned_constraints_source_work_item_id_fkey|FOREIGN KEY (source_work_item_id) REFERENCES work_items(id) ON DELETE SET NULL",
+      "project_members|project_members_pkey|PRIMARY KEY (id)",
+      "project_members|project_members_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "project_members|project_members_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "project_members|uq_project_member|UNIQUE (project_id, user_id)",
+      "project_reports|project_reports_created_by_fkey|FOREIGN KEY (created_by) REFERENCES users(id)",
+      "project_reports|project_reports_draft_id_fkey|FOREIGN KEY (draft_id) REFERENCES ai_drafts(id) ON DELETE RESTRICT",
+      "project_reports|project_reports_pkey|PRIMARY KEY (id)",
+      "project_reports|project_reports_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "project_reports|project_reports_published_by_fkey|FOREIGN KEY (published_by) REFERENCES users(id)",
+      "project_reports|uq_project_reports_draft|UNIQUE (draft_id)",
+      "project_teams|project_teams_pkey|PRIMARY KEY (id)",
+      "project_teams|project_teams_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "project_teams|project_teams_team_id_fkey|FOREIGN KEY (team_id) REFERENCES teams(id)",
+      "project_teams|uq_project_team|UNIQUE (project_id, team_id)",
+      "project_templates|project_templates_name_key|UNIQUE (name)",
+      "project_templates|project_templates_pkey|PRIMARY KEY (id)",
+      "project_versions|project_versions_pkey|PRIMARY KEY (id)",
+      "project_versions|project_versions_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "project_versions|project_versions_released_by_fkey|FOREIGN KEY (released_by) REFERENCES users(id)",
+      "project_versions|uq_version_project_name|UNIQUE (project_id, name)",
+      "projects|fk_projects_portfolio_id|FOREIGN KEY (portfolio_id) REFERENCES portfolios(id)",
+      "projects|projects_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "projects|projects_pkey|PRIMARY KEY (id)",
+      "release_items|release_items_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "release_items|release_items_pkey|PRIMARY KEY (id)",
+      "release_items|release_items_release_id_fkey|FOREIGN KEY (release_id) REFERENCES releases(id)",
+      "release_items|release_items_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "releases|releases_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "releases|releases_pkey|PRIMARY KEY (id)",
+      "releases|releases_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "repositories|repositories_pkey|PRIMARY KEY (id)",
+      "repositories|repositories_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "review_records|review_records_pkey|PRIMARY KEY (id)",
+      "review_records|review_records_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "risk_alerts|risk_alerts_acknowledged_by_fkey|FOREIGN KEY (acknowledged_by) REFERENCES users(id)",
+      "risk_alerts|risk_alerts_pkey|PRIMARY KEY (id)",
+      "risk_alerts|risk_alerts_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "role_permissions|role_permissions_pkey|PRIMARY KEY (id)",
+      "role_permissions|role_permissions_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "role_permissions|uq_role_permission_scope|UNIQUE (project_id, role, resource, action)",
+      "run_events|run_events_pkey|PRIMARY KEY (id)",
+      "run_events|uq_run_event_seq|UNIQUE (run_id, seq)",
+      "saved_filters|saved_filters_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "saved_filters|saved_filters_pkey|PRIMARY KEY (id)",
+      "saved_filters|saved_filters_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "security_levels|security_levels_pkey|PRIMARY KEY (id)",
+      "security_levels|security_levels_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "security_levels|uq_security_level_project_name|UNIQUE (project_id, name)",
+      "sprint_items|fk_sprint_items_reviewer_id|FOREIGN KEY (reviewer_id) REFERENCES users(id)",
+      "sprint_items|fk_sprint_items_work_item_id|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "sprint_items|sprint_items_assignee_id_fkey|FOREIGN KEY (assignee_id) REFERENCES users(id)",
+      "sprint_items|sprint_items_pkey|PRIMARY KEY (id)",
+      "sprint_items|sprint_items_sprint_id_fkey|FOREIGN KEY (sprint_id) REFERENCES sprints(id)",
+      "sprint_items|uq_sprint_item_sprint_work_item|UNIQUE (sprint_id, work_item_id)",
+      "sprint_snapshots|sprint_snapshots_pkey|PRIMARY KEY (id)",
+      "sprint_snapshots|sprint_snapshots_sprint_id_fkey|FOREIGN KEY (sprint_id) REFERENCES sprints(id)",
+      "sprint_snapshots|uq_sprint_snapshot_sprint_date|UNIQUE (sprint_id, snapshot_date)",
+      "sprints|sprints_pkey|PRIMARY KEY (id)",
+      "sprints|sprints_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "team_members|team_members_pkey|PRIMARY KEY (id)",
+      "team_members|team_members_team_id_fkey|FOREIGN KEY (team_id) REFERENCES teams(id)",
+      "team_members|team_members_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "team_members|uq_team_member|UNIQUE (team_id, user_id)",
+      "teams|teams_pkey|PRIMARY KEY (id)",
+      "teams|teams_portfolio_id_fkey|FOREIGN KEY (portfolio_id) REFERENCES portfolios(id)",
+      "test_case_drafts|test_case_drafts_pkey|PRIMARY KEY (id)",
+      "test_case_drafts|test_case_drafts_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "test_case_drafts|test_case_drafts_suggested_by_fkey|FOREIGN KEY (suggested_by) REFERENCES users(id)",
+      "test_case_drafts|test_case_drafts_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "test_cases|fk_test_cases_work_item_id|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "test_cases|test_cases_assignee_id_fkey|FOREIGN KEY (assignee_id) REFERENCES users(id)",
+      "test_cases|test_cases_pkey|PRIMARY KEY (id)",
+      "test_cases|test_cases_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "test_run_results|test_run_results_bug_work_item_id_fkey|FOREIGN KEY (bug_work_item_id) REFERENCES work_items(id)",
+      "test_run_results|test_run_results_executed_by_id_fkey|FOREIGN KEY (executed_by_id) REFERENCES users(id)",
+      "test_run_results|test_run_results_pkey|PRIMARY KEY (id)",
+      "test_run_results|test_run_results_run_id_fkey|FOREIGN KEY (run_id) REFERENCES test_runs(id)",
+      "test_run_results|test_run_results_test_case_id_fkey|FOREIGN KEY (test_case_id) REFERENCES test_cases(id)",
+      "test_run_results|test_run_results_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "test_runs|test_runs_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "test_runs|test_runs_pkey|PRIMARY KEY (id)",
+      "test_runs|test_runs_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "test_runs|test_runs_release_id_fkey|FOREIGN KEY (release_id) REFERENCES releases(id)",
+      "test_runs|test_runs_sprint_id_fkey|FOREIGN KEY (sprint_id) REFERENCES sprints(id)",
+      "test_runs|test_runs_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id)",
+      "time_logs|time_logs_pkey|PRIMARY KEY (id)",
+      "time_logs|time_logs_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "time_logs|time_logs_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "users|uq_users_agent_name|UNIQUE (agent_name)",
+      "users|users_external_id_key|UNIQUE (external_id)",
+      "users|users_pkey|PRIMARY KEY (id)",
+      "votes|uq_vote_user_entity|UNIQUE (user_id, entity_type, entity_id)",
+      "votes|votes_pkey|PRIMARY KEY (id)",
+      "votes|votes_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "watches|uq_watch_user_entity|UNIQUE (user_id, entity_type, entity_id)",
+      "watches|watches_pkey|PRIMARY KEY (id)",
+      "watches|watches_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id)",
+      "webhook_delivery_logs|webhook_delivery_logs_pkey|PRIMARY KEY (id)",
+      "webhook_delivery_logs|webhook_delivery_logs_webhook_id_fkey|FOREIGN KEY (webhook_id) REFERENCES outbound_webhooks(id)",
+      "why_steps|why_steps_analysis_id_fkey|FOREIGN KEY (analysis_id) REFERENCES five_whys_analyses(id)",
+      "why_steps|why_steps_pkey|PRIMARY KEY (id)",
+      "wiki_comments|wiki_comments_author_id_fkey|FOREIGN KEY (author_id) REFERENCES users(id)",
+      "wiki_comments|wiki_comments_page_id_fkey|FOREIGN KEY (page_id) REFERENCES wiki_pages(id)",
+      "wiki_comments|wiki_comments_parent_id_fkey|FOREIGN KEY (parent_id) REFERENCES wiki_comments(id)",
+      "wiki_comments|wiki_comments_pkey|PRIMARY KEY (id)",
+      "wiki_page_versions|wiki_page_versions_edited_by_fkey|FOREIGN KEY (edited_by) REFERENCES users(id)",
+      "wiki_page_versions|wiki_page_versions_page_id_fkey|FOREIGN KEY (page_id) REFERENCES wiki_pages(id)",
+      "wiki_page_versions|wiki_page_versions_pkey|PRIMARY KEY (id)",
+      "wiki_pages|wiki_pages_author_id_fkey|FOREIGN KEY (author_id) REFERENCES users(id)",
+      "wiki_pages|wiki_pages_parent_id_fkey|FOREIGN KEY (parent_id) REFERENCES wiki_pages(id)",
+      "wiki_pages|wiki_pages_pkey|PRIMARY KEY (id)",
+      "wiki_pages|wiki_pages_space_id_fkey|FOREIGN KEY (space_id) REFERENCES wiki_spaces(id)",
+      "wiki_spaces|wiki_spaces_pkey|PRIMARY KEY (id)",
+      "wiki_spaces|wiki_spaces_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "work_item_components|uq_wi_component|UNIQUE (work_item_id, component_id)",
+      "work_item_components|work_item_components_component_id_fkey|FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE CASCADE",
+      "work_item_components|work_item_components_pkey|PRIMARY KEY (id)",
+      "work_item_components|work_item_components_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_item_key_aliases|work_item_key_aliases_pkey|PRIMARY KEY (id)",
+      "work_item_key_aliases|work_item_key_aliases_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_item_labels|work_item_labels_label_id_fkey|FOREIGN KEY (label_id) REFERENCES labels(id) ON DELETE CASCADE",
+      "work_item_labels|work_item_labels_pkey|PRIMARY KEY (work_item_id, label_id)",
+      "work_item_labels|work_item_labels_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_item_links|work_item_links_pkey|PRIMARY KEY (id)",
+      "work_item_links|work_item_links_source_id_fkey|FOREIGN KEY (source_id) REFERENCES work_items(id)",
+      "work_item_links|work_item_links_target_id_fkey|FOREIGN KEY (target_id) REFERENCES work_items(id)",
+      "work_item_metrics|work_item_metrics_pkey|PRIMARY KEY (id)",
+      "work_item_metrics|work_item_metrics_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "work_item_metrics|work_item_metrics_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_item_security_levels|uq_wi_security_level|UNIQUE (work_item_id)",
+      "work_item_security_levels|work_item_security_levels_pkey|PRIMARY KEY (id)",
+      "work_item_security_levels|work_item_security_levels_security_level_id_fkey|FOREIGN KEY (security_level_id) REFERENCES security_levels(id) ON DELETE CASCADE",
+      "work_item_security_levels|work_item_security_levels_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_item_spec_operations|uq_work_item_spec_operation|UNIQUE (work_item_id, operation_id)",
+      "work_item_spec_operations|work_item_spec_operations_pkey|PRIMARY KEY (id)",
+      "work_item_spec_operations|work_item_spec_operations_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_item_versions|uq_wi_version|UNIQUE (work_item_id, version_id, version_type)",
+      "work_item_versions|work_item_versions_pkey|PRIMARY KEY (id)",
+      "work_item_versions|work_item_versions_version_id_fkey|FOREIGN KEY (version_id) REFERENCES project_versions(id) ON DELETE CASCADE",
+      "work_item_versions|work_item_versions_work_item_id_fkey|FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+      "work_items|fk_work_items_milestone_id_milestones|FOREIGN KEY (milestone_id) REFERENCES milestones(id) ON DELETE SET NULL",
+      "work_items|fk_work_items_target_repository_id|FOREIGN KEY (target_repository_id) REFERENCES repositories(id) ON DELETE SET NULL",
+      "work_items|uq_work_item_project_number|UNIQUE (project_id, number)",
+      "work_items|uq_work_item_project_rank|UNIQUE (project_id, rank)",
+      "work_items|uq_work_items_source_key|UNIQUE (source_key)",
+      "work_items|work_items_owner_id_fkey|FOREIGN KEY (owner_id) REFERENCES users(id)",
+      "work_items|work_items_parent_id_fkey|FOREIGN KEY (parent_id) REFERENCES work_items(id)",
+      "work_items|work_items_pkey|PRIMARY KEY (id)",
+      "work_items|work_items_portfolio_id_fkey|FOREIGN KEY (portfolio_id) REFERENCES portfolios(id)",
+      "work_items|work_items_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)",
+      "work_items|work_items_reporter_id_fkey|FOREIGN KEY (reporter_id) REFERENCES users(id)",
+      "work_items|work_items_team_id_fkey|FOREIGN KEY (team_id) REFERENCES teams(id)",
+      "workflow_statuses|ck_workflow_status_category|CHECK (((category)::text = ANY (ARRAY[('todo'::character varying)::text, ('in_progress'::character varying)::text, ('done'::character varying)::text])))",
+      "workflow_statuses|ck_workflow_status_position|CHECK ((\"position\" >= 0))",
+      "workflow_statuses|uq_workflow_status_project_key|UNIQUE (project_id, key)",
+      "workflow_statuses|workflow_statuses_pkey|PRIMARY KEY (id)",
+      "workflow_statuses|workflow_statuses_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE",
+      "workflow_transitions|fk_workflow_transitions_team_id|FOREIGN KEY (team_id) REFERENCES teams(id)",
+      "workflow_transitions|uq_workflow_transition|UNIQUE (project_id, team_id, entity_type, from_status, to_status)",
+      "workflow_transitions|workflow_transitions_pkey|PRIMARY KEY (id)",
+      "workflow_transitions|workflow_transitions_project_id_fkey|FOREIGN KEY (project_id) REFERENCES projects(id)"
+    ]
+  },
+  "limitations": "not a target-environment or production-data restore"
+}

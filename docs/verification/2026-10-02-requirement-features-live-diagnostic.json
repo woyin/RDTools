@@ -1,0 +1,1972 @@
+{
+  "schema_version": "1.0",
+  "run_id": "c5c60b7d-e976-4548-9222-7996c99e4f75",
+  "started_at": "2026-10-01T23:39:36.071371+00:00",
+  "finished_at": "2026-10-01T23:40:07.141899+00:00",
+  "mode": "live",
+  "model": "cline-pass/deepseek-v4.1-flash",
+  "dataset_version": "2026-10-01-v1",
+  "dataset_hash": "98e7513f5bf0374cee625901e72070811138820d09d24632a0055888b064c4d5",
+  "samples_per_feature": 20,
+  "summary": {
+    "cases": 60,
+    "by_feature": {
+      "create": {
+        "samples": 20,
+        "passed": 0,
+        "failed": 20,
+        "structural_validity_rate": 0.0,
+        "check_rates": {
+          "execution_succeeded": 0.0
+        }
+      },
+      "refine": {
+        "samples": 20,
+        "passed": 0,
+        "failed": 20,
+        "structural_validity_rate": 0.0,
+        "check_rates": {
+          "execution_succeeded": 0.0
+        }
+      },
+      "split": {
+        "samples": 20,
+        "passed": 0,
+        "failed": 20,
+        "structural_validity_rate": 0.0,
+        "check_rates": {
+          "execution_succeeded": 0.0
+        }
+      }
+    },
+    "human_review_pending": 0,
+    "usage_reported_calls": 0,
+    "usage_unknown_calls": 60,
+    "cost_usd": null,
+    "cost_status": "unknown_no_verified_gateway_pricing",
+    "latency_p50_ms": 138,
+    "latency_p95_ms": 254
+  },
+  "cases": [
+    {
+      "case_id": "create-01",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "06a17c6a6d58cdd214d3717ff3c89b76d09cd3c491a96c82f4175f05f19708fe",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 20836,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 500,
+          "upstream_reason": "empty_response_content",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 20.8321
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-02",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "59ef470eccb652f5d71b968490a79eb7cc37e2c85673dc9a16b90dcbfe7bb1c9",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 137,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1378
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-03",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "7df2b5eea8d20065ca15f363c6069f34d0a936ec40d1faf97fccf4a5f5b6270f",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 138,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1384
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-04",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "65665d1bc2d839adbda042cd68d5022758b2bf7430448b40633a7f1cb952a979",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 243,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2438
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-05",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "830e74048e3c8d31525391545d10bdd8f1532089afb2bef4fd1829f50f90b72e",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1359
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-06",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "4cfb7395246eb801ba91544406a4337d5ba84ce0d580f7ae7d9571cdfa4da62b",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 138,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1383
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-07",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "32269d5c5f2ed8a2f0d3ee4f86ba5ef0956901eedcdee654d26d7935d7d40edf",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 257,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2573
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-08",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "06583f3eb05ccf9f07d88fb739f9a70ce0738be10af4db485bc434afce7f6632",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1369
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-09",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "7c043a4861ac52d878c96ae56c2dd5bf81420553420bddf12b85ffb08fbbe9a4",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 139,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1399
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-10",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "ab75a7745e9ca0a59727c25254a3b301ce25116727cb1227c1aaf8f9e743ef20",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 239,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2394
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-11",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "e24bc61a2b4572c326499b8f83b228e12fc079c24cabbe612da81b8c5e52a72d",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 137,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1372
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-12",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "0ab081827bb396a9c5be154ce59191849d19eac936f283fe99a262ac8b6f8ef2",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1354
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-13",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "1b914cdeb101dec88ed26ac5de3ee8866f12bea8f615f71c47ade4dee69289f3",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 253,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2531
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-14",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "742c5e04ae8f2c711c683a8f6130f965913a411757be4e73a5f5afef9cf42154",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1363
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-15",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "5b0828fb2934603e184801d6196b1a54839dba0b8f7e8564a26b431e18b19877",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1355
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-16",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "4189199ac780827045bd231323165ddf2907533a945a53814ca4b617ec4895ca",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 251,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2518
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-17",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "6a154069e0d3c54af5032ec5c4201a5798e6e47c31d0b8ee59ef0d5daba9c8ea",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 138,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1385
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-18",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "ae593f0281753c6b2c25dc8e6b046e619c6e31623e6ccfd2f29f6c302d86de7f",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1364
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-19",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "8d64e9906742c15d1d02e5d59cd95f80ea81969f8fc8faa91896be6c3a9f8bd2",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 249,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2495
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "create-20",
+      "kind": "create",
+      "prompt_version": "requirement.parse.v1",
+      "provenance": "synthetic",
+      "input_hash": "02b673b91dde6cb3c093c6bc10f1f227839ed309986d3597e94a8b8244a5757e",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 137,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1375
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-01",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "cff7c6ccdd1f815954981147a330d4881cf0537517c31b43460576a4a4f24c9d",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1362
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-02",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "3b6f48b8201d6d478b915efe4a869af5f80fea45896f810205daa5ebfd4a4a1b",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 248,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2481
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-03",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "6c8551faeadb3c180332c038528cc32f645f7dec6b326ebd435e96a101c20eee",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 137,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1376
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-04",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d547bf9212fc34325bafbb351f007099363c2c5f83675ee038c86fa56b91b557",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 144,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1443
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-05",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d29230c333d15f2a555616c3be843439f538e6843667ff59bab609b19ad11b5a",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 245,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2449
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-06",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "3a6e99defece0fdf9ab6b5264d2a3d9c1e2650235d5eab09e0f890ca5b1bbb3c",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1358
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-07",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "94a5595edf70d29e89e33a6172b368f311925018f630e9899f5949d2f2bf20f9",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1364
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-08",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "03ee27b9bb274b3aa758a3532acf5edc91f39bc79f1ce34633fd2992bd4b746d",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 252,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2522
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-09",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d99d43696acc2f8fec7b58128d4466e8fb376c8f158ea8c35868cc77f5f1d97b",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1361
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-10",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "63a59e65eecbc6a24f938d14544966c64da4967a6dbd90fa447b6340de25d19c",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 134,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1346
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-11",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "d9c4d5b7ac49cf41651b24d40141e7ea61cdb31f26c6a0432412a8e9fcd74297",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 254,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2545
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-12",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "733ea44dc26b336fa7f7f3f1474a3487c950d4b337ebc7e14e28a128b55290b4",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1361
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-13",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "7b8020c9df0565e57fe77f230186ff208fdd8a3f43b91d0513a25bf8584ff983",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1361
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-14",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "64b8baf147edd10db62bffbc0eab737b24d04946741c04a815658ad3db691367",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 250,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2504
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-15",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "e3e6bfd1f69d85bd0d8b26c0f9d74237583aec428aef707e722d8cf78a87c1b9",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1369
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-16",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "0c2f85609f257caef0a0128120ff9900ad7a57aa662841b8057bac786750ea69",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 154,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1549
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-17",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "a9ac39b76c435f288878af7408fa0bde50b3a0826c8a73be7d9cf727d8345cc4",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 232,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2324
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-18",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "ad855a55d23993f9ec088157f3261c984c12d68431a471645186d076cc7e55ec",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1366
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-19",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "90eeb01fe48a5297fb4b1ebe4872ad610dcefdb97a8febdf8d3e244308fc86f6",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1369
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "refine-20",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v1",
+      "provenance": "synthetic",
+      "input_hash": "63c7c8187f94cabeb0e7fa13aa478d93a109c7b8a0b30d1678ca6f2a4c6aff94",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 254,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2542
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-01",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "31830e7ef4e541e179949869c258905411c069ba3df12b2eecccae3f8adac2e6",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1359
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-02",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "87997d25fd2388f45772a537763b0a4cfb42bc726ee7e35c41529ec2b5289378",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 136,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1365
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-03",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "aa02276008b942f2727cbc576a169716190bcdc86c127e8aa2b368f30c654d73",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 248,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2482
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-04",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "256a2b41b50f02125206403b514a1323f4f3c5cf2d2be0efd3a223153dfdf9b3",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 139,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.139
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-05",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "fcf4aa0e9bd598510ba260b8f70d630d42574c1be115bf9cfa4fc3cc6c4a7e03",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1359
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-06",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "e2d86a3b0afa07db34a6c076e81892f8e29e3b7ad053859a3f90d251fc3715d3",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 253,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2539
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-07",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "95f133b6c08b04e0f66a61e82d656786d902d02894bd57e99901459f0151c516",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 134,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1341
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-08",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "9585d72f1eda64b0e41a5b9489e801f038e91c9ae002234feee75d4c22aa2072",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1353
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-09",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "d56299cedc834959d602b373cf43a0b5fc211d24fbe2683207b9a646be9a6d6c",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 250,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2508
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-10",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "1f3acdbc235989e8e614bdfca315254c2fb4d0ff502161361466334a816e5752",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 143,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1437
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-11",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "d7ddd894567d18969b6731e2e99a8a4f3165f31cca6b7406a38ca58aeb063382",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 138,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1388
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-12",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "5da36ed9244ebb96db00992e941617ced7517e35222a4e41882eb611c087362b",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 244,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.244
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-13",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "c8c3c83f4efd6262f13b4534b40c6ac3610bd42da025a3a4d020e8c41b520345",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 137,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1378
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-14",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "bdb6b2d3c453ba3eedef7b65e0d15f9a00244f093ac7274061a63e6ad13c4648",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 138,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1382
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-15",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "e3c05dbe9bcab410dc1b9baad4b1d0d92f83b3db2c74312506d7a0584169bd9c",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 249,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2493
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-16",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "a3e4b429f848dd70143f31bec5a19dfda06a88f789aea9dbdddec7d27e507b24",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1359
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-17",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "8c5abfe340ec8bae4e58389cd2fd67e70c4cde8cb1562b8ba1dc269dda263e9a",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 145,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1454
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-18",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "7a81f02088d4acf6373ff7bae5bc7a66f17293ba3f5bebb94f274a87ca9c7c32",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 239,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.2397
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-19",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "5d5b140b3c66148b50908b5075aa0b35f4948eeaeb17c264561869f9a91eb951",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 137,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1378
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    },
+    {
+      "case_id": "split-20",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v1",
+      "provenance": "synthetic",
+      "input_hash": "07ba6aec3651701b3293f4f091160bff89ab40b04dbf82b0748f01f312bae944",
+      "status": "quality_failed",
+      "error": "EvalCallError",
+      "checks": {
+        "execution_succeeded": false
+      },
+      "failed_checks": [
+        "execution_succeeded"
+      ],
+      "human_review": "not_applicable",
+      "latency_ms": 135,
+      "usage": null,
+      "provider_calls": [
+        {
+          "status": "provider_error",
+          "sent": true,
+          "error": "InternalServerError",
+          "http_status": 503,
+          "upstream_reason": "auth_unavailable",
+          "finish_reason": null,
+          "served_model": null,
+          "latency_seconds": 0.1359
+        }
+      ],
+      "output_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output": {}
+    }
+  ]
+}

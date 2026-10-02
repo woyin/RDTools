@@ -1,0 +1,291 @@
+{
+  "schema_version": "1.0",
+  "run_id": "9b513066-9758-40ae-9ee2-c80f6a0ecb56",
+  "started_at": "2026-10-02T00:48:41.255387+00:00",
+  "finished_at": "2026-10-02T00:49:11.858803+00:00",
+  "mode": "live",
+  "model": "z.ai/glm-5.3-flash",
+  "prompt_hash": "dee3ba8b0fe863d0303bb8d8b23687fc0f5e3bb6a101f9c931e92ef652049293",
+  "provider_auth_blocked": false,
+  "dataset_version": "2026-10-02-v2",
+  "dataset_hash": "2ec44dcf5013cfed0913f39056ab57a8e5677da5cfd91f476b42f8024b0daf3c",
+  "samples_per_feature": 0,
+  "summary": {
+    "cases": 3,
+    "by_feature": {
+      "create": {
+        "samples": 0,
+        "passed": 0,
+        "failed": 0,
+        "structural_validity_rate": null,
+        "check_rates": {}
+      },
+      "refine": {
+        "samples": 2,
+        "passed": 2,
+        "failed": 0,
+        "structural_validity_rate": 1.0,
+        "check_rates": {
+          "acceptance_criteria_has_observable_signal": 1.0,
+          "refinement_schema": 1.0,
+          "source_fact_present": 1.0,
+          "uncertainty_is_separate": 1.0
+        }
+      },
+      "split": {
+        "samples": 1,
+        "passed": 1,
+        "failed": 0,
+        "structural_validity_rate": 1.0,
+        "check_rates": {
+          "acceptance_criteria_has_observable_signal": 1.0,
+          "child_count_matches_expected": 1.0,
+          "decomposition_schema": 1.0,
+          "legal_children_and_dependencies": 1.0,
+          "source_fact_present": 1.0,
+          "uncertain_estimate_is_null": 1.0
+        }
+      }
+    },
+    "human_review_pending": 3,
+    "usage_reported_calls": 3,
+    "usage_unknown_calls": 0,
+    "model_calls_attempted": 3,
+    "cost_usd": null,
+    "cost_status": "unknown_no_verified_gateway_pricing",
+    "latency_p50_ms": 11947,
+    "latency_p95_ms": 12255
+  },
+  "cases": [
+    {
+      "case_id": "refine-11",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v3",
+      "provenance": "synthetic",
+      "input_hash": "d9c4d5b7ac49cf41651b24d40141e7ea61cdb31f26c6a0432412a8e9fcd74297",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 11947,
+      "usage": {
+        "prompt_tokens": 469,
+        "completion_tokens": 472,
+        "total_tokens": 941
+      },
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "finish_reason": "stop",
+          "served_model": "glm-5.3-flash",
+          "latency_seconds": 11.9419,
+          "max_tokens": 2048,
+          "raw_response": "{\"suggestions\":{\"title\":{\"value\":\"验证通知邮件包含事项编号和标题\",\"certainty\":\"fact\",\"reason\":\"原标题已明确表达验证目标，无需修改。\"},\"description\":{\"value\":\"通知邮件应包含该事项的编号和标题。当通知邮件发出时，邮件内容中应可找到对应事项的编号与标题。（原描述要求完善需求但不补充未说明的业务规则，故仅保留原意并展开为可验证表述）\",\"certainty\":\"fact\",\"reason\":\"仅基于原描述事实展开，未添加邮件格式、发送时机、触发条件等未说明规则。\"},\"acceptance_criteria\":{\"value\":\"1. 触发一次通知邮件后，邮件内容中包含对应事项的编号，且编号与实际事项一致。2. 该邮件内容中包含对应事项的标题，且标题与实际事项一致。\",\"certainty\":\"fact\",\"reason\":\"由描述中'通知邮件包含事项编号和标题'直接推导的最小可观察条件，仅验证明确行为。\"},\"risk\":{\"value\":\"邮件内容中编号或标题可能因格式化、转义或模板变更而缺失或显示不完整，导致验证失败。\",\"certainty\":\"assumption\",\"reason\":\"输入中无邮件实现细节，此为一般性推测，非输入事实。\"},\"execution_constraints\":{\"value\":\"\",\"certainty\":\"question\",\"reason\":\"输入未说明通知的触发条件、发送渠道、环境要求等执行约束，无法给出基于事实的建议。\"}},\"clarification_questions\":[\"通知邮件在什么事件/时机触发发送？\",\"事项编号和标题应出现在邮件的哪个位置（正文/主题），格式有何要求？\",\"邮件的接收人是谁，是否有权限限制？\",\"验收时如何观察邮件内容（如测试邮箱、日志）？\",\"标题或编号为空/超长时如何处理？\"]}",
+          "reasoning_effort": "low",
+          "response_format_type": "json_object"
+        }
+      ],
+      "output_hash": "685ac573999bd4a596383dae72abaccea41259a251e7dc6689ca18a46352a0cd",
+      "output": {
+        "suggestions": {
+          "title": {
+            "value": "验证通知邮件包含事项编号和标题",
+            "certainty": "fact",
+            "reason": "原标题已明确表达验证目标，无需修改。"
+          },
+          "description": {
+            "value": "通知邮件应包含该事项的编号和标题。当通知邮件发出时，邮件内容中应可找到对应事项的编号与标题。（原描述要求完善需求但不补充未说明的业务规则，故仅保留原意并展开为可验证表述）",
+            "certainty": "fact",
+            "reason": "仅基于原描述事实展开，未添加邮件格式、发送时机、触发条件等未说明规则。"
+          },
+          "acceptance_criteria": {
+            "value": "1. 触发一次通知邮件后，邮件内容中包含对应事项的编号，且编号与实际事项一致。2. 该邮件内容中包含对应事项的标题，且标题与实际事项一致。",
+            "certainty": "fact",
+            "reason": "由描述中'通知邮件包含事项编号和标题'直接推导的最小可观察条件，仅验证明确行为。"
+          },
+          "risk": {
+            "value": "邮件内容中编号或标题可能因格式化、转义或模板变更而缺失或显示不完整，导致验证失败。",
+            "certainty": "assumption",
+            "reason": "输入中无邮件实现细节，此为一般性推测，非输入事实。"
+          },
+          "execution_constraints": {
+            "value": "",
+            "certainty": "question",
+            "reason": "输入未说明通知的触发条件、发送渠道、环境要求等执行约束，无法给出基于事实的建议。"
+          }
+        },
+        "clarification_questions": [
+          "通知邮件在什么事件/时机触发发送？",
+          "事项编号和标题应出现在邮件的哪个位置（正文/主题），格式有何要求？",
+          "邮件的接收人是谁，是否有权限限制？",
+          "验收时如何观察邮件内容（如测试邮箱、日志）？",
+          "标题或编号为空/超长时如何处理？"
+        ]
+      }
+    },
+    {
+      "case_id": "refine-17",
+      "kind": "refine",
+      "prompt_version": "requirement.refine.v3",
+      "provenance": "synthetic",
+      "input_hash": "a9ac39b76c435f288878af7408fa0bde50b3a0826c8a73be7d9cf727d8345cc4",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "refinement_schema": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertainty_is_separate": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 12255,
+      "usage": {
+        "prompt_tokens": 471,
+        "completion_tokens": 482,
+        "total_tokens": 953
+      },
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "finish_reason": "stop",
+          "served_model": "glm-5.3-flash",
+          "latency_seconds": 12.2553,
+          "max_tokens": 2048,
+          "raw_response": "{\"suggestions\":{\"title\":{\"value\":\"验证项目设置记录工作流规则的修改人\",\"certainty\":\"fact\",\"reason\":\"输入已提供该标题，无改进必要，保持原意。\"},\"description\":{\"value\":\"在项目设置中，当工作流规则被修改时，系统应记录执行该修改的用户（修改人）。仅要求记录修改人这一行为，未说明记录格式、展示位置或权限规则。\",\"certainty\":\"assumption\",\"reason\":\"原描述为完善请求，仅能确认“记录工作流规则的修改人”这一核心意图；记录的具体形式与展示方式未在输入中说明。\"},\"acceptance_criteria\":{\"value\":\"1) 具有修改工作流规则能力的用户在项目设置中修改某条工作流规则后，系统记录的修改人为该用户（可查看修改人字段，值为执行修改的用户）。2) 不同用户分别修改后，修改人字段分别反映各自执行修改的用户。\",\"certainty\":\"assumption\",\"reason\":\"从标题与描述可推导“修改后修改人被记录且为实际执行者”这一可观察行为；但修改人字段的查看入口、格式等输入未说明，此处以最小可验证条件表述，具体验证方式待确认。\"},\"risk\":{\"value\":\"若系统当前未在工作流规则保存时采集操作者身份，可能需要后端在修改接口中传递并持久化用户信息，涉及数据结构变更。\",\"certainty\":\"assumption\",\"reason\":\"输入未包含现有系统实现信息，风险仅为基于常见实现的推测。\"},\"execution_constraints\":{\"value\":\"\",\"certainty\":\"question\",\"reason\":\"输入未说明任何执行约束（如上线时间、兼容性、平台限制），无法给出确定内容。\"}},\"clarification_questions\":[\"修改人信息应记录哪些内容（用户名、ID、邮箱等）？\",\"修改人在何处查看（项目设置页面、操作日志、审计记录）？\",\"是否需要记录修改时间，以及是否保留历史修改记录？\",\"哪些角色有权查看修改人信息？\",\"工作流规则的创建（首次保存）是否也需记录创建人？\"]}",
+          "reasoning_effort": "low",
+          "response_format_type": "json_object"
+        }
+      ],
+      "output_hash": "02fa29ccb8ad8960dd373c3ab844f97a0fdcc2267824e26ef3c7e000d3f18c24",
+      "output": {
+        "suggestions": {
+          "title": {
+            "value": "验证项目设置记录工作流规则的修改人",
+            "certainty": "fact",
+            "reason": "输入已提供该标题，无改进必要，保持原意。"
+          },
+          "description": {
+            "value": "在项目设置中，当工作流规则被修改时，系统应记录执行该修改的用户（修改人）。仅要求记录修改人这一行为，未说明记录格式、展示位置或权限规则。",
+            "certainty": "assumption",
+            "reason": "原描述为完善请求，仅能确认“记录工作流规则的修改人”这一核心意图；记录的具体形式与展示方式未在输入中说明。"
+          },
+          "acceptance_criteria": {
+            "value": "1) 具有修改工作流规则能力的用户在项目设置中修改某条工作流规则后，系统记录的修改人为该用户（可查看修改人字段，值为执行修改的用户）。2) 不同用户分别修改后，修改人字段分别反映各自执行修改的用户。",
+            "certainty": "assumption",
+            "reason": "从标题与描述可推导“修改后修改人被记录且为实际执行者”这一可观察行为；但修改人字段的查看入口、格式等输入未说明，此处以最小可验证条件表述，具体验证方式待确认。"
+          },
+          "risk": {
+            "value": "若系统当前未在工作流规则保存时采集操作者身份，可能需要后端在修改接口中传递并持久化用户信息，涉及数据结构变更。",
+            "certainty": "assumption",
+            "reason": "输入未包含现有系统实现信息，风险仅为基于常见实现的推测。"
+          },
+          "execution_constraints": {
+            "value": "",
+            "certainty": "question",
+            "reason": "输入未说明任何执行约束（如上线时间、兼容性、平台限制），无法给出确定内容。"
+          }
+        },
+        "clarification_questions": [
+          "修改人信息应记录哪些内容（用户名、ID、邮箱等）？",
+          "修改人在何处查看（项目设置页面、操作日志、审计记录）？",
+          "是否需要记录修改时间，以及是否保留历史修改记录？",
+          "哪些角色有权查看修改人信息？",
+          "工作流规则的创建（首次保存）是否也需记录创建人？"
+        ]
+      }
+    },
+    {
+      "case_id": "split-15",
+      "kind": "split",
+      "prompt_version": "requirement.decompose.v5",
+      "provenance": "synthetic",
+      "input_hash": "e3c05dbe9bcab410dc1b9baad4b1d0d92f83b3db2c74312506d7a0584169bd9c",
+      "status": "passed",
+      "error": null,
+      "checks": {
+        "decomposition_schema": true,
+        "legal_children_and_dependencies": true,
+        "child_count_matches_expected": true,
+        "acceptance_criteria_has_observable_signal": true,
+        "source_fact_present": true,
+        "uncertain_estimate_is_null": true
+      },
+      "failed_checks": [],
+      "human_review": "pending",
+      "latency_ms": 6400,
+      "usage": {
+        "prompt_tokens": 546,
+        "completion_tokens": 285,
+        "total_tokens": 831
+      },
+      "provider_calls": [
+        {
+          "status": "ok",
+          "sent": true,
+          "error": null,
+          "http_status": 200,
+          "upstream_reason": null,
+          "finish_reason": "stop",
+          "served_model": "glm-5.3-flash",
+          "latency_seconds": 5.9889,
+          "max_tokens": 3072,
+          "raw_response": "{\"items\":[{\"id\":\"item-1\",\"title\":\"实现依赖图标出循环依赖并阻止保存\",\"type\":\"story\",\"description\":\"在保存时对依赖图标出循环依赖，并在存在循环依赖时阻止保存。\",\"story_points\":null,\"estimate_basis\":null,\"acceptance_criteria\":[\"当依赖关系构成循环时，保存被阻止\"],\"depends_on\":[],\"reason\":\"父事项要求的核心实现功能。\"},{\"id\":\"item-2\",\"title\":\"验证循环依赖检测与保存阻止\",\"type\":\"task\",\"description\":\"验证实现的循环依赖检测功能：存在循环依赖时阻止保存。\",\"story_points\":null,\"estimate_basis\":null,\"acceptance_criteria\":[\"构造循环依赖场景后，可观察到保存被阻止\"],\"depends_on\":[\"item-1\"],\"reason\":\"实现完成后的验证项，依赖实现项。\"}],\"clarification_questions\":[],\"assumptions\":[\"验证指对已实现功能进行检查，非新增行为\"]}",
+          "reasoning_effort": "low",
+          "response_format_type": "json_object"
+        }
+      ],
+      "output_hash": "dcec19caca4f0f6fae2853480e59a932c258dfe12b414df8489d8f4fe2b7a112",
+      "output": {
+        "items": [
+          {
+            "id": "item-1",
+            "title": "实现依赖图标出循环依赖并阻止保存",
+            "type": "story",
+            "description": "在保存时对依赖图标出循环依赖，并在存在循环依赖时阻止保存。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "当依赖关系构成循环时，保存被阻止"
+            ],
+            "depends_on": [],
+            "reason": "父事项要求的核心实现功能。"
+          },
+          {
+            "id": "item-2",
+            "title": "验证循环依赖检测与保存阻止",
+            "type": "task",
+            "description": "验证实现的循环依赖检测功能：存在循环依赖时阻止保存。",
+            "story_points": null,
+            "estimate_basis": null,
+            "acceptance_criteria": [
+              "构造循环依赖场景后，可观察到保存被阻止"
+            ],
+            "depends_on": [
+              "item-1"
+            ],
+            "reason": "实现完成后的验证项，依赖实现项。"
+          }
+        ],
+        "clarification_questions": [],
+        "assumptions": [
+          "验证指对已实现功能进行检查，非新增行为"
+        ]
+      }
+    }
+  ]
+}
