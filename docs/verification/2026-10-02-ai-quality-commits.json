@@ -1,0 +1,305 @@
+{
+  "baseline_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+  "delivery_code_sha": "5faade90b82fdeba8b0429075001fbc5cf030b1d",
+  "history_rewritten": false,
+  "plan_directory_committed": false,
+  "code_commits": [
+    {
+      "sha": "6de6c5b6eac5950844708db5e15602ebcd3a4d22",
+      "work_package": "QI-01",
+      "title": "feat(evals): freeze semantic reviews and unseen requirement scenarios",
+      "files": [
+        "backend/evals/datasets/ai_requirement_holdout.json",
+        "backend/evals/datasets/requirement_semantic_calibration.json",
+        "backend/evals/features/runner.py",
+        "backend/evals/features/semantic.py",
+        "backend/tests/test_requirement_semantic_review.py",
+        "docs/verification/2026-10-02-qi01-baseline-replay.json",
+        "docs/verification/2026-10-02-qi01-baseline-replay.md",
+        "docs/verification/2026-10-02-qi01-baseline-semantic.json"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_semantic_review.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "c468093410a4e55097d8fb7445a490f69a71ab9f",
+      "work_package": "QI-02",
+      "title": "fix(ai): construct new child types from authoritative hierarchy rules",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/app/ai/services/requirement_service.py",
+        "backend/app/work_items/ai_requirement_drafts.py",
+        "backend/app/work_items/hierarchy.py",
+        "backend/tests/test_ai_requirement_drafts.py",
+        "backend/tests/test_requirement_generation_rules.py"
+      ],
+      "tests": [
+        "backend/tests/test_ai_requirement_drafts.py",
+        "backend/tests/test_requirement_generation_rules.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "a521364fa5fc332d275f45261b803680d48c17fd",
+      "work_package": "QI-03",
+      "title": "feat(ai): add source-bound requirement criteria and compatible human review",
+      "files": [
+        "backend/app/ai/prompt_versions.py",
+        "backend/app/ai/prompts.yaml",
+        "backend/app/ai/providers/e2e_stub.py",
+        "backend/app/ai/requirement_generation.py",
+        "backend/app/ai/services/requirement_service.py",
+        "backend/app/core/config.py",
+        "backend/app/work_items/ai_requirement_drafts.py",
+        "backend/app/work_items/intake_draft.py",
+        "backend/app/work_items/router.py",
+        "backend/evals/features/runner.py",
+        "backend/tests/conftest.py",
+        "backend/tests/test_ai_requirement_drafts.py",
+        "backend/tests/test_requirement_generation_protocol.py",
+        "backend/tests/test_requirement_prompt_attribution.py",
+        "frontend/e2e/requirement-ai.spec.ts",
+        "frontend/src/__tests__/components/RequirementProvenance.test.tsx",
+        "frontend/src/components/RequirementProvenance.tsx",
+        "frontend/src/features/create-work-item/QuickCreateDialog.tsx",
+        "frontend/src/features/work-item-brief/IntakeDraftReview.tsx",
+        "frontend/src/features/work-item-detail/RequirementAIPanel.tsx"
+      ],
+      "tests": [
+        "backend/tests/conftest.py",
+        "backend/tests/test_ai_requirement_drafts.py",
+        "backend/tests/test_requirement_generation_protocol.py",
+        "backend/tests/test_requirement_prompt_attribution.py",
+        "frontend/e2e/requirement-ai.spec.ts",
+        "frontend/src/__tests__/components/RequirementProvenance.test.tsx"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "83b8cb7f1b06332a0f0856ea950aa1d86fe92c18",
+      "work_package": "QI-04",
+      "title": "feat(ai): bound content repair and preserve per-call generation evidence",
+      "files": [
+        "backend/app/ai/providers/openai_provider.py",
+        "backend/app/ai/requirement_generation.py",
+        "backend/app/ai/services/requirement_service.py",
+        "backend/app/core/config.py",
+        "backend/evals/features/runner.py",
+        "backend/tests/test_openai_provider.py",
+        "backend/tests/test_requirement_generation_repair.py"
+      ],
+      "tests": [
+        "backend/tests/test_openai_provider.py",
+        "backend/tests/test_requirement_generation_repair.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "737c26deeba00f8085f0cc9a695d947c95c64efb",
+      "work_package": "QI-05小批发现",
+      "title": "fix(ai): adapt canonical refinement criteria and separate lexical diagnostics",
+      "files": [
+        "backend/app/ai/prompt_versions.py",
+        "backend/app/ai/prompts.yaml",
+        "backend/app/ai/requirement_generation.py",
+        "backend/evals/datasets/ai_requirement_holdout.json",
+        "backend/evals/datasets/ai_requirement_quality_suite.json",
+        "backend/evals/features/runner.py",
+        "backend/tests/test_requirement_feature_evals.py",
+        "backend/tests/test_requirement_generation_protocol.py",
+        "backend/tests/test_requirement_prompt_attribution.py",
+        "backend/tests/test_requirement_semantic_review.py",
+        "docs/verification/2026-10-02-qi05-smoke-adapter-replay.json",
+        "docs/verification/2026-10-02-qi05-smoke-adapter-replay.md",
+        "docs/verification/2026-10-02-qi05-smoke-low.json",
+        "docs/verification/2026-10-02-qi05-smoke-low.md",
+        "docs/verification/2026-10-02-qi05-smoke-review.md"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_feature_evals.py",
+        "backend/tests/test_requirement_generation_protocol.py",
+        "backend/tests/test_requirement_prompt_attribution.py",
+        "backend/tests/test_requirement_semantic_review.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "341d81aa3ecf204bec08b7ad1ae18dd9c5babcb0",
+      "work_package": "QI-05门禁fixture",
+      "title": "test(board): seed performance fixtures with serial governed batches",
+      "files": [
+        "frontend/e2e/board.spec.ts"
+      ],
+      "tests": [
+        "frontend/e2e/board.spec.ts"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "0bb6a138d194609cadec07daa6c724f8c77f17f2",
+      "work_package": "QI-04来源和授权",
+      "title": "fix(ai): recheck source and authorization before content repair",
+      "files": [
+        "backend/app/ai/service.py",
+        "backend/app/ai/services/requirement_service.py",
+        "backend/app/work_items/ai_requirement_drafts.py",
+        "backend/app/work_items/router.py",
+        "backend/tests/test_ai_requirement_drafts.py",
+        "backend/tests/test_requirement_generation_repair.py"
+      ],
+      "tests": [
+        "backend/tests/test_ai_requirement_drafts.py",
+        "backend/tests/test_requirement_generation_repair.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "f44c6617f69c56558ac96d1ebae5aea1bcd56110",
+      "work_package": "QI-03结构适配",
+      "title": "fix(ai): adapt scoped facts without changing claims and reject extra rows",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "04b1946c47e29741c6b5e21e53c0a98ff989110a",
+      "work_package": "QI-04独立连接回归",
+      "title": "test(ai): cover repair source freshness across PostgreSQL connections",
+      "files": [
+        "backend/tests/postgres/test_ai_draft_adoption.py"
+      ],
+      "tests": [
+        "backend/tests/postgres/test_ai_draft_adoption.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "ca54e9ef4eae6b0258b6441f9106d774400d4b0c",
+      "work_package": "QI-04测试类型",
+      "title": "test(ai): annotate mixed source update values",
+      "files": [
+        "backend/tests/postgres/test_ai_draft_adoption.py"
+      ],
+      "tests": [
+        "backend/tests/postgres/test_ai_draft_adoption.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "0f0661bba41a96f53ede68f2282638042b56875c",
+      "work_package": "QI-04功能撤销",
+      "title": "fix(ai): refresh project feature policy before retrying generation",
+      "files": [
+        "backend/app/ai/features.py",
+        "backend/tests/postgres/test_ai_draft_adoption.py"
+      ],
+      "tests": [
+        "backend/tests/postgres/test_ai_draft_adoption.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "f2911f67de355caff87cbae034dc06cf17e9c123",
+      "work_package": "QI-02显式数量字段",
+      "title": "fix(ai): enforce explicit intake counts and single-item fields",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "58f0b29afdbf519b822e749b6a5bb55d242b169c",
+      "work_package": "QI-01评分回归",
+      "title": "test(evals): distinguish raw schema validity from rejected field constraints",
+      "files": [
+        "backend/tests/test_requirement_feature_evals.py"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_feature_evals.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "c745e8a2d70b75d12d516819a0efa4153611be46",
+      "work_package": "QI-03来源作用域",
+      "title": "fix(ai): keep lifted fact references within their original row scope",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-semantic-review.md"
+      ]
+    },
+    {
+      "sha": "5faade90b82fdeba8b0429075001fbc5cf030b1d",
+      "work_package": "QI-03非法形状分类",
+      "title": "fix(ai): classify malformed local criteria as repairable content errors",
+      "files": [
+        "backend/app/ai/requirement_generation.py",
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "tests": [
+        "backend/tests/test_requirement_generation_protocol.py"
+      ],
+      "validation_artifacts": [
+        "docs/verification/2026-10-02-qi05-gates.md",
+        "docs/verification/2026-10-02-qi05-final-targeted.log"
+      ]
+    }
+  ]
+}

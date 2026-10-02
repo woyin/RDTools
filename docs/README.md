@@ -26,3 +26,5 @@
 [归档目录](archive/README.md)保留旧方案、执行记录和过时对标；归档文档不作为当前范围或续做指令。ADR 是历史取舍，状态行注明后续替代关系；历史记录不因归档变成已验收功能。
 
 当前开发候选与实际任务/测试映射以 [2026-10-02 开发交付入口](verification/2026-10-02-development-handoff.md) 为准；旧评测和验收报告保留历史，不自动代表当前候选。试点模型已确认GLM，现有.env保持不变。
+
+[AI生成质量提升方案](plans/2026-09-28-jira-replacement/ai-quality-improvement-plan.md) 已完成开发及限定预算内评测；实际代码、质量残差及门禁适用证据见 [AI质量提升开发记录](verification/2026-10-02-ai-quality-development.md)。首次模型结果、语义复核和工程门禁分别记录，计划目录不提交。

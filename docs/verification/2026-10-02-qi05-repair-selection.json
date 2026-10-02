@@ -1,0 +1,81 @@
+{
+  "source": "2026-10-02-qi05-final-adapter-replay.json",
+  "source_sha256": "159d6244e533903ef73bb9741ee60d75760d0db909d05c58f8e00f6dd0959b50",
+  "max_new_calls": 16,
+  "repair": "once",
+  "model": "z.ai/glm-5.3-flash",
+  "case_ids": [
+    "create-02",
+    "create-04",
+    "create-08",
+    "refine-03",
+    "refine-09",
+    "refine-10",
+    "refine-11",
+    "refine-18",
+    "split-18",
+    "holdout-create-01",
+    "holdout-create-03",
+    "holdout-create-04",
+    "holdout-create-05",
+    "holdout-create-06",
+    "holdout-create-07",
+    "holdout-create-08"
+  ],
+  "errors": {
+    "create-02": [
+      "explicit_candidate_count"
+    ],
+    "create-04": [
+      "unmapped_source_facts"
+    ],
+    "create-08": [
+      "unmapped_source_facts"
+    ],
+    "refine-03": [
+      "source_quote",
+      "unmapped_source_facts"
+    ],
+    "refine-09": [
+      "unmapped_source_facts"
+    ],
+    "refine-10": [
+      "unmapped_source_facts"
+    ],
+    "refine-11": [
+      "unmapped_source_facts"
+    ],
+    "refine-18": [
+      "unmapped_source_facts"
+    ],
+    "split-18": [
+      "unmapped_source_facts"
+    ],
+    "holdout-create-01": [
+      "unmapped_source_facts"
+    ],
+    "holdout-create-03": [
+      "unmapped_source_facts"
+    ],
+    "holdout-create-04": [
+      "unmapped_source_facts"
+    ],
+    "holdout-create-05": [
+      "unmapped_source_facts"
+    ],
+    "holdout-create-06": [
+      "no_confirmed_criteria",
+      "unmapped_source_facts"
+    ],
+    "holdout-create-07": [
+      "no_confirmed_criteria"
+    ],
+    "holdout-create-08": [
+      "no_confirmed_criteria"
+    ]
+  },
+  "excluded": {
+    "create-16": "原始JSON格式失败，当前策略不重试未知或可能截断的JSON",
+    "holdout-refine-08": "撤回旧决策未绑定验收，拒绝保留；16例优先覆盖其他可修复候选"
+  }
+}

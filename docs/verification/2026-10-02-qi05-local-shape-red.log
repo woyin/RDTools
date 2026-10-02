@@ -1,0 +1,61 @@
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+__ test_local_fact_adapter_reports_malformed_criteria_as_content_error[None] ___
+
+malformed = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize('malformed', [None, {'text': 'not a criteria list'}])
+    async def test_local_fact_adapter_reports_malformed_criteria_as_content_error(malformed):
+        row = candidate()['requirements'][0]
+        row['source_facts'] = candidate()['source_facts']
+        row['criteria'] = malformed
+        with pytest.raises(RequirementGenerationError) as failure:
+>           await service(ProtocolProvider({'protocol_version': 2, 'requirements': [row]})).parse_requirements('关系图标出回路并阻止保存')
+
+tests/test_requirement_generation_protocol.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+app/ai/services/requirement_service.py:95: in parse_requirements
+    return await self._generate_v2("create", "parse", {"raw_text": raw_text, "project_context": project_context}, budget, before_repair)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app/ai/services/requirement_service.py:45: in _generate_v2
+    output = project_protocol(raw, source, kind)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+output = {'protocol_version': 2, 'requirements': [{'clarification_questions': [], 'criteria': None, 'description': '关系图标出回路并阻止保存', 'priority': 'high', ...}]}
+source = {'project_context': '', 'raw_text': '关系图标出回路并阻止保存'}, kind = 'create'
+
+    def project_protocol(output: dict, source: dict, kind: str) -> dict:
+        """Validate traceability and adapt to existing fields, without judging entailment.
+    
+        Canonical model criteria are consumed once. The projected ordinary field owns
+        approved text; metadata stores indices/refs only. Unconfirmed text stays in
+        pending_criteria and is never silently included in an adoptable field.
+        """
+        errors = []
+        if not isinstance(output, dict) or output.get('protocol_version') != 2:
+            raise RequirementGenerationError(['protocol_version'])
+        result = deepcopy(output)
+        protocol_assignments = []
+        # Local fact IDs belong to their row. Namespace them when lifting to the
+        # protocol root, preserving quotations and only rewriting that row's refs.
+        if 'source_facts' not in result and kind in {'create', 'split'}:
+            local_rows = result.get('requirements' if kind == 'create' else 'items')
+            if isinstance(local_rows, list) and local_rows and all(isinstance(r, dict) and isinstance(r.get('source_facts'), list) and r['source_facts'] for r in local_rows):
+                lifted = []
+                for index, row in enumerate(local_rows):
+                    local_facts = row.pop('source_facts')
+                    local_ids = [f.get('id') for f in local_facts if isinstance(f, dict)]
+                    if len(local_ids) != len(local_facts) or any(not isinstance(i, str) or not i for i in local_ids) or len(set(local_ids)) != len(local_ids):
+                        raise RequirementGenerationError(['fact_id'])
+                    mapping = {i: f'row{index + 1}:{i}' for i in local_ids}
+                    lifted.extend({**f, 'id': mapping[f['id']]} for f in local_facts)
+>                   for criterion in row.get('criteria', []):
+                                     ^^^^^^^^^^^^^^^^^^^^^^^
+E                   TypeError: 'NoneType' object is not iterable
+
+app/ai/requirement_generation.py:74: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_requirement_generation_protocol.py::test_local_fact_adapter_reports_malformed_criteria_as_content_error[None]
+1 failed, 1 passed, 17 deselected in 0.07s

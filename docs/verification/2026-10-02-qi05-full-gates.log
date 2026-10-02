@@ -1,0 +1,2285 @@
+Full verification: all gates
+
+===== [BE] backend_tests
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+..........ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [  8%]
+sssssssssssssssssssssssssssssssssssssssssss............................. [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+....sssss............................................................... [ 16%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+...........................................ss........................... [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.......................                                                  [100%]
+=============================== warnings summary ===============================
+tests/search/test_rql_compiler.py::test_numbers_dates_and_users
+tests/search/test_rql_compiler.py::test_numbers_dates_and_users
+tests/search/test_rql_compiler.py::test_unsupported_combinations_raise_with_position[created >= startOfDay(zzz)]
+  /Users/woyin/Development/RDTools/backend/app/search/rql/compiler.py:140: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 15 durations =============================
+6.36s call     tests/test_job_lineage_migration.py::test_legacy_payload_backfill_preserves_ambiguous_rows_and_blocks_lossy_downgrade
+5.61s call     tests/test_tool_receipts_migration.py::test_coding_attempt_workspace_migration_round_trips_empty_schema
+5.34s call     tests/test_tool_receipts_migration.py::test_tool_receipt_upgrade_keeps_legacy_steps_and_blocks_lossy_downgrade
+5.28s call     tests/test_rank_migration.py::test_rank_migration_backfills_by_created_at_and_round_trips
+5.00s call     tests/test_issue_table_drop_migration.py::test_issue_table_drop_requires_full_legacy_mapping
+4.92s call     tests/test_requirement_to_work_item_migration.py::test_requirement_merge_maps_every_field_and_backfills
+4.57s call     tests/test_scheduled_job_lineage_migration.py::test_system_job_lineage_migration_round_trips
+4.33s call     tests/test_filters_rql_migration.py::test_saved_filter_rql_migration_round_trips
+4.33s call     tests/test_ai_schedule_migration.py::test_upgrade_converts_valid_legacy_payload_and_downgrade_restores_text
+4.29s call     tests/test_board_config.py::test_board_migration_backfills_default_boards
+4.26s call     tests/test_sprint_item_membership_migration.py::test_sprint_membership_migration_round_trip
+4.01s call     tests/test_issue_to_work_item_migration.py::test_issue_merge_maps_every_field_and_association
+3.74s call     tests/test_ai_decision_metrics_migration.py::test_decision_metrics_migration_round_trips_without_backfilling_legacy_rows
+3.65s call     tests/test_tool_receipts_migration.py::test_completed_attempt_lineage_cannot_be_downgraded_away
+3.30s call     tests/test_executable_specs_migration.py::test_upgrade_preserves_legacy_rules_without_attesting_them
+3295 passed, 112 skipped, 3 warnings in 172.83s (0:02:52)
+
+===== [BE-COV] backend_coverage
+........................................................................ [ 73%]
+..........................                                               [100%]
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.14.7-final-0 _______________
+
+Name                           Stmts   Miss Branch BrPart  Cover
+----------------------------------------------------------------
+app/work_items/intake.py          83      0     16      2    98%
+app/work_items/operations.py     162     11     82      9    91%
+app/work_items/queries.py         55      3     24      3    90%
+app/work_items/status.py         264     13    112      9    94%
+----------------------------------------------------------------
+TOTAL                            564     27    234     23    93%
+Required test coverage of 90% reached. Total coverage: 93.23%
+98 passed in 2.94s
+
+===== [COMPILE] backend_compile
+
+===== [TYPE] backend_types
+0 errors, 0 warnings, 0 informations
+WARNING: there is a new pyright version available (v1.1.411 -> v1.1.414).
+Please install the new version or set PYRIGHT_PYTHON_FORCE_VERSION to `latest`
+
+
+===== [LINT] backend_lint
+All checks passed!
+
+===== [EVAL] feature_evaluation_stub
+{"cases": 64, "by_feature": {"create": {"samples": 20, "passed": 20, "failed": 0, "structural_validity_rate": 1.0, "check_rates": {"acceptance_criteria_has_observable_signal": 1.0, "fact_atom_actor": 1.0, "fact_atom_after-drag": 1.0, "fact_atom_aggregation": 1.0, "fact_atom_author": 1.0, "fact_atom_available": 1.0, "fact_atom_before-carryover": 1.0, "fact_atom_blocked-close": 1.0, "fact_atom_cancel": 1.0, "fact_atom_channel": 1.0, "fact_atom_choice": 1.0, "fact_atom_comment": 1.0, "fact_atom_current-sprint": 1.0, "fact_atom_cycle-marked": 1.0, "fact_atom_cycle-save-blocked": 1.0, "fact_atom_defect-link": 1.0, "fact_atom_descending": 1.0, "fact_atom_every-card": 1.0, "fact_atom_existing-key": 1.0, "fact_atom_export": 1.0, "fact_atom_latest": 1.0, "fact_atom_mail-key": 1.0, "fact_atom_mail-title": 1.0, "fact_atom_notification": 1.0, "fact_atom_object": 1.0, "fact_atom_order": 1.0, "fact_atom_preview": 1.0, "fact_atom_priority": 1.0, "fact_atom_record": 1.0, "fact_atom_recovery": 1.0, "fact_atom_reference": 1.0, "fact_atom_registered": 1.0, "fact_atom_remaining": 1.0, "fact_atom_reproduction": 1.0, "fact_atom_required": 1.0, "fact_atom_requirement-link": 1.0, "fact_atom_retain": 1.0, "fact_atom_rules": 1.0, "fact_atom_sort": 1.0, "fact_atom_specified": 1.0, "fact_atom_sprint": 1.0, "fact_atom_state-time": 1.0, "fact_atom_subscribe": 1.0, "fact_atom_team-filter": 1.0, "fact_atom_time": 1.0, "fact_atom_trend": 1.0, "fact_atom_unauthorized": 1.0, "fact_atom_unfinished": 1.0, "fact_atom_unsubmitted": 1.0, "fact_atom_view": 1.0, "fact_atom_visible": 1.0, "fact_atom_weekly": 1.0, "fact_atom_workflow": 1.0, "fact_atom_working-days": 1.0, "priority_matches_expected": 1.0, "questions_preserved": 1.0, "requirement_count_matches_expected": 1.0, "structured_intake_schema": 1.0, "type_matches_expected": 1.0}}, "refine": {"samples": 20, "passed": 20, "failed": 0, "structural_validity_rate": 1.0, "check_rates": {"acceptance_criteria_has_observable_signal": 1.0, "fact_atom_actor": 1.0, "fact_atom_after-drag": 1.0, "fact_atom_aggregation": 1.0, "fact_atom_author": 1.0, "fact_atom_available": 1.0, "fact_atom_before-carryover": 1.0, "fact_atom_blocked-close": 1.0, "fact_atom_cancel": 1.0, "fact_atom_channel": 1.0, "fact_atom_choice": 1.0, "fact_atom_comment": 1.0, "fact_atom_current-sprint": 1.0, "fact_atom_cycle-marked": 1.0, "fact_atom_cycle-save-blocked": 1.0, "fact_atom_defect-link": 1.0, "fact_atom_descending": 1.0, "fact_atom_every-card": 1.0, "fact_atom_existing-key": 1.0, "fact_atom_export": 1.0, "fact_atom_latest": 1.0, "fact_atom_mail-key": 1.0, "fact_atom_mail-title": 1.0, "fact_atom_notification": 1.0, "fact_atom_object": 1.0, "fact_atom_order": 1.0, "fact_atom_preview": 1.0, "fact_atom_priority": 1.0, "fact_atom_record": 1.0, "fact_atom_recovery": 1.0, "fact_atom_reference": 1.0, "fact_atom_registered": 1.0, "fact_atom_remaining": 1.0, "fact_atom_reproduction": 1.0, "fact_atom_required": 1.0, "fact_atom_requirement-link": 1.0, "fact_atom_retain": 1.0, "fact_atom_rules": 1.0, "fact_atom_sort": 1.0, "fact_atom_specified": 1.0, "fact_atom_sprint": 1.0, "fact_atom_state-time": 1.0, "fact_atom_subscribe": 1.0, "fact_atom_team-filter": 1.0, "fact_atom_time": 1.0, "fact_atom_trend": 1.0, "fact_atom_unauthorized": 1.0, "fact_atom_unfinished": 1.0, "fact_atom_unsubmitted": 1.0, "fact_atom_view": 1.0, "fact_atom_visible": 1.0, "fact_atom_weekly": 1.0, "fact_atom_workflow": 1.0, "fact_atom_working-days": 1.0, "refinement_schema": 1.0, "uncertainty_is_separate": 1.0}}, "split": {"samples": 24, "passed": 24, "failed": 0, "structural_validity_rate": 1.0, "check_rates": {"acceptance_criteria_has_observable_signal": 1.0, "child_count_matches_expected": 1.0, "decomposition_schema": 1.0, "fact_atom_actor": 1.0, "fact_atom_after-drag": 1.0, "fact_atom_aggregation": 1.0, "fact_atom_author": 1.0, "fact_atom_available": 1.0, "fact_atom_before-carryover": 1.0, "fact_atom_blocked-close": 1.0, "fact_atom_cancel": 1.0, "fact_atom_channel": 1.0, "fact_atom_choice": 1.0, "fact_atom_comment": 1.0, "fact_atom_completion-before": 1.0, "fact_atom_current-sprint": 1.0, "fact_atom_cycle-marked": 1.0, "fact_atom_cycle-save-blocked": 1.0, "fact_atom_defect-link": 1.0, "fact_atom_dependency": 1.0, "fact_atom_descending": 1.0, "fact_atom_error": 1.0, "fact_atom_every-card": 1.0, "fact_atom_existing-key": 1.0, "fact_atom_export": 1.0, "fact_atom_latest": 1.0, "fact_atom_mail-key": 1.0, "fact_atom_mail-title": 1.0, "fact_atom_notification": 1.0, "fact_atom_object": 1.0, "fact_atom_order": 1.0, "fact_atom_preview": 1.0, "fact_atom_priority": 1.0, "fact_atom_record": 1.0, "fact_atom_recovery": 1.0, "fact_atom_reference": 1.0, "fact_atom_registered": 1.0, "fact_atom_remaining": 1.0, "fact_atom_report": 1.0, "fact_atom_reproduction": 1.0, "fact_atom_required": 1.0, "fact_atom_requirement-link": 1.0, "fact_atom_retain": 1.0, "fact_atom_rules": 1.0, "fact_atom_saving": 1.0, "fact_atom_sort": 1.0, "fact_atom_specified": 1.0, "fact_atom_sprint": 1.0, "fact_atom_state-time": 1.0, "fact_atom_subscribe": 1.0, "fact_atom_team-filter": 1.0, "fact_atom_time": 1.0, "fact_atom_trend": 1.0, "fact_atom_unauthorized": 1.0, "fact_atom_unfinished": 1.0, "fact_atom_unsubmitted": 1.0, "fact_atom_validation": 1.0, "fact_atom_view": 1.0, "fact_atom_visible": 1.0, "fact_atom_weekly": 1.0, "fact_atom_workflow": 1.0, "fact_atom_working-days": 1.0, "illegal_hierarchy_not_generated": 1.0, "legal_children_and_dependencies": 1.0, "refusal_explained_as_question": 1.0, "uncertain_estimate_is_null": 1.0}}}, "human_review_pending": 64, "usage_reported_calls": 0, "usage_unknown_calls": 0, "model_calls_attempted": 0, "first_product_contract_success_rate": 1.0, "semantic_first_product_success_rate": null, "semantic_metrics_status": "pending_output_bound_developer_review", "cost_usd": null, "cost_status": "unknown_no_verified_gateway_pricing", "latency_p50_ms": 0, "latency_p95_ms": 0}
+
+===== [MIG] migrations
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20260501_0001, Frozen initial schema.
+INFO  [alembic.runtime.migration] Running upgrade 20260501_0001 -> 20260502_0002, Productization spine: portfolios, work items, delivery loop.
+INFO  [alembic.runtime.migration] Running upgrade 20260502_0002 -> 20260520_0003, SP1-SP5 combined migration: all new tables and column additions.
+INFO  [alembic.runtime.migration] Running upgrade 20260520_0003 -> 856990c6b901, merge_heads
+INFO  [alembic.runtime.migration] Running upgrade 856990c6b901 -> a9fc4f038938, add_api_keys_table
+INFO  [alembic.runtime.migration] Running upgrade a9fc4f038938 -> bc1a2e4f5678, add_agent_runs
+INFO  [alembic.runtime.migration] Running upgrade bc1a2e4f5678 -> cd3b5f67890a, add_dev_metrics_tables
+INFO  [alembic.runtime.migration] Running upgrade cd3b5f67890a -> ef4a7b890123, Add MFA fields and password history to users table.
+INFO  [alembic.runtime.migration] Running upgrade cd3b5f67890a -> 20260619_0008, Add watches, votes, components, versions, security levels, project templates.
+INFO  [alembic.runtime.migration] Running upgrade 20260619_0008 -> 20260619_0009, Add performance indexes for frequently queried columns.
+INFO  [alembic.runtime.migration] Running upgrade 20260619_0009 -> 20260628_0010, add business analysis fields to requirements
+INFO  [alembic.runtime.migration] Running upgrade 20260628_0010, ef4a7b890123 -> 20260704_0011, code agent: repository local_path + coding_agent_runs
+INFO  [alembic.runtime.migration] Running upgrade 20260704_0011 -> 20260707_0012, project milestones
+INFO  [alembic.runtime.migration] Running upgrade 20260707_0012 -> 20260707_0013, workflow: team-scoped + visualization fields
+INFO  [alembic.runtime.migration] Running upgrade 20260707_0013 -> 20260713_0014, add composite indexes for high-growth feeds
+INFO  [alembic.runtime.migration] Running upgrade 20260713_0014 -> 20260713_0015, add user lifecycle security fields
+INFO  [alembic.runtime.migration] Running upgrade 20260713_0015 -> 20260713_0016, add indexes on foreign-key columns for query performance
+INFO  [alembic.runtime.migration] Running upgrade 20260713_0016 -> 20260713_0017, add indexes on additional foreign-key columns for query performance
+INFO  [alembic.runtime.migration] Running upgrade 20260713_0017 -> 20260728_0018, add agent_run workspace_path and error_code for resume (ADR-0002)
+INFO  [alembic.runtime.migration] Running upgrade 20260728_0018 -> 20260729_0019, add approval_requests.payload_json for structured agent approval data
+INFO  [alembic.runtime.migration] Running upgrade 20260729_0019 -> 20260729_0020, add optimistic-concurrency revision to work items
+INFO  [alembic.runtime.migration] Running upgrade 20260729_0020 -> 01a4a4ac7091, reconcile_schema_snapshot
+INFO  [alembic.runtime.migration] Running upgrade 01a4a4ac7091 -> 20260811_0021, Normalize AI schedule suggestion payloads to JSON.
+INFO  [alembic.runtime.migration] Running upgrade 20260811_0021 -> 20260812_0022, test case drafts
+INFO  [alembic.runtime.migration] Running upgrade 20260812_0022 -> 20260902_0023, actor foundation
+INFO  [alembic.runtime.migration] Running upgrade 20260902_0023 -> d072d200fff8, test draft versioning and adoption receipts
+INFO  [alembic.runtime.migration] Running upgrade d072d200fff8 -> 2c842cd56f54, run lineage and execution identity
+INFO  [alembic.runtime.migration] Running upgrade 2c842cd56f54 -> 4456bc8f455b, typed ai drafts
+INFO  [alembic.runtime.migration] Running upgrade 4456bc8f455b -> 07515559aad5, work item executable brief
+INFO  [alembic.runtime.migration] Running upgrade 07515559aad5 -> 956d968d2bf6, context bundles
+INFO  [alembic.runtime.migration] Running upgrade 956d968d2bf6 -> 9506556d8ed5, execution jobs and attempts
+INFO  [alembic.runtime.migration] Running upgrade 9506556d8ed5 -> 0834669afbeb, delivery artifacts
+INFO  [alembic.runtime.migration] Running upgrade 0834669afbeb -> 95eb5776163b, agent step checkpoints
+INFO  [alembic.runtime.migration] Running upgrade 95eb5776163b -> f795d67bd431, sprint item reviewer
+INFO  [alembic.runtime.migration] Running upgrade f795d67bd431 -> ca7758022051, review records
+INFO  [alembic.runtime.migration] Running upgrade ca7758022051 -> a07d15bd8a78, run events
+INFO  [alembic.runtime.migration] Running upgrade a07d15bd8a78 -> b59503809e3b, execution job cancel column
+INFO  [alembic.runtime.migration] Running upgrade b59503809e3b -> 7c88e99a1b2c, add executor capacities table
+INFO  [alembic.runtime.migration] Running upgrade 7c88e99a1b2c -> 8d99f01b3a4d, add delivery webhook events table
+INFO  [alembic.runtime.migration] Running upgrade 8d99f01b3a4d -> 9e00a12c4b5e, add ai usage records table
+INFO  [alembic.runtime.migration] Running upgrade 9e00a12c4b5e -> a7b3c9d1e5f2, add executable specs table
+INFO  [alembic.runtime.migration] Running upgrade a7b3c9d1e5f2 -> b8c4d0e2f6a3, add learned constraints table
+INFO  [alembic.runtime.migration] Running upgrade b8c4d0e2f6a3 -> e19a42cf730b, Version acceptance rules and retire unbound legacy verification.
+INFO  [alembic.runtime.migration] Running upgrade e19a42cf730b -> f21b84de906c, Constrain job/run ownership and usage/attempt attribution.
+INFO  [alembic.runtime.migration] Running upgrade f21b84de906c -> c3187ad460e2, Persist durable versus legacy dispatch mode.
+INFO  [alembic.runtime.migration] Running upgrade c3187ad460e2 -> d47a61be209f, Stable tool operation identities and atomic DB effect receipts.
+INFO  [alembic.runtime.migration] Running upgrade d47a61be209f -> e8d6179f2a43, Keep the completing attempt when a saved operation resumes on another lease.
+INFO  [alembic.runtime.migration] Running upgrade e8d6179f2a43 -> f2a3b4c5d6e7, Persist the isolated workspace assigned to a coding execution attempt.
+INFO  [alembic.runtime.migration] Running upgrade f2a3b4c5d6e7 -> 82912096c108, durable work item spec operation receipts
+INFO  [alembic.runtime.migration] Running upgrade 82912096c108 -> ad6d0209c56b, Add decision receipts with the correct AIDraft foreign key.
+INFO  [alembic.runtime.migration] Running upgrade ad6d0209c56b -> fa17b30182ce, persist frozen run context and authorization
+INFO  [alembic.runtime.migration] Running upgrade fa17b30182ce -> 20260928_0001, Add project and generation context to AI decision events.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0001 -> 20260928_0002, Allow durable system jobs without a run row.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0002 -> 20260928_0003, Persist verified webhook receipts for asynchronous processing.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0003 -> 20260928_0004, Bind delivery artifacts to their trusted source and idempotent receipt.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0004 -> 20260928_0005, Bind managed approvals to exact actions and delivery inputs.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0005 -> 20260928_0006, Persist immutable publication intents and provider receipts.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0006 -> 20260928_0007, Persist exact provider check attempts and their Work Item issue link.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0007 -> 20260928_0008, Allow unknown/unallocated calls and retain provider outcome metadata.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0008 -> 20260928_0009, Project-scoped work item numbers and keys (JR-M01).
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0009 -> 20260928_0010, work item type hierarchy (epic / story / subtask) legacy report
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0010 -> 20260928_0011, Story points, resolution and labels for work items (JR-M03).
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0011 -> 20260928_0012, Backlog rank (fractional index) for work items (JR-M04).
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0012 -> 20260928_0013, Kanban multi-status columns + default board per project (JR-W01).
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0013 -> 20260928_0014, Requirement merge into work items (JR-M08): structure + data migration.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0014 -> 20260928_0015, Drop the requirements table after the merge (JR-M08 commit 3).
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0015 -> 20260928_0016, Issue merge into work items (JR-M05): structure + data migration.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0016 -> 20260928_0017, Issue table drop (JR-M06): consumers read defects from work items.
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0017 -> 20260928_0018, Sprint items become pure membership of work items (JR-M09).
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0018 -> 20260928_0019, saved filters: rql + favorite columns, legacy conditions converted (JR-U06).
+INFO  [alembic.runtime.migration] [filters-rql-migration] converted=0 skipped=0 total=0
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0019 -> 20260928_0020, notification read state (JR-U08)
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0020 -> 20260928_0021, email outbox for notification delivery
+INFO  [alembic.runtime.migration] Running upgrade 20260928_0021 -> 20260930_0022, Add transaction-serialized project sequences for durable event replay.
+INFO  [alembic.runtime.migration] Running upgrade 20260930_0022 -> 20261001_0023, Add project-scoped work item workflow statuses.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0023 -> 20261001_0024, Allow system events without a human user on the activity stream.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0024 -> 20261001_0025, Store project work weeks and member capacity coverage.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0025 -> 20261001_0026, Add opt-in project policy for unresolved work item blockers.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0026 -> 20261001_0027, Map legacy Gantt rows to canonical work items and milestones.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0027 -> 20261001_0028, Preserve per-item sprint history for report scope and status charts.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0028 -> 20261001_0029, Add project AI controls, feature attribution and in-flight budgets.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0029 -> 20261001_0030, Cache summaries against the exact work item revision and content hash.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0030 -> 20261001_0031, Persist test case coverage against stable work item acceptance item ids.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0031 -> 20261001_0032, Store confirmed AI-assisted project reports with their data snapshot.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0032 -> 20261001_0033, Persist Git commit, branch, and PR links against work item keys.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0033 -> 20261001_0034, Add durable, idempotent project AI automation draft runs.
+[work-item-hierarchy] 检查完成：共 0 条事项，0 条不合规。存量数据未修改、不影响读取；请按报告在业务侧修复层级。
+[work-item-labels] tags 迁移完成：扫描 0 条带 tags 的事项，其中 0 条生成了标签；结构化托管标签（key:value）保留在 tags 列，未迁移到 labels。tags 列未删除。
+[requirement-merge] created=0 merged=0 already_mapped=0 parent_kept=0 parent_moved_to_epic_ancestor=0 related_link_added=0 orphan_parent=0
+[requirement-merge] backfilled test_cases.work_item_id rows=0
+[requirement-merge] backfilled test_case_drafts.work_item_id rows=0
+[requirement-merge] backfilled sprint_items.work_item_id rows=0
+[issue-merge] created=0 already_mapped=0 links=0 labels_created=0
+[sprint-item-membership] converted=0 duplicates_removed=0 conflicts_removed=0
+[gantt-task-migration] mapped=0 with_notes=0 unmapped=0
+[gantt-dependency-migration] projected=0 compatibility_only=0
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+No new upgrade operations detected.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 20261001_0034 -> 20261001_0033, Add durable, idempotent project AI automation draft runs.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 20261001_0033 -> 20261001_0034, Add durable, idempotent project AI automation draft runs.
+
+===== [PG] postgres_tests
+........................................................................ [ 68%]
+.................................                                        [100%]
+=============================== warnings summary ===============================
+tests/postgres/test_rql_parity.py::test_rql_results_match_between_sqlite_and_postgres
+tests/postgres/test_rql_parity.py::test_rql_results_match_between_sqlite_and_postgres
+tests/postgres/test_rql_parity.py::test_rql_results_match_between_sqlite_and_postgres
+tests/postgres/test_rql_parity.py::test_rql_results_match_between_sqlite_and_postgres
+  /Users/woyin/Development/RDTools/backend/app/search/rql/compiler.py:140: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 15 durations =============================
+6.08s setup    tests/postgres/test_tool_effect_receipts.py::test_authorization_change_after_intent_commit_prevents_effect[expired]
+5.98s setup    tests/postgres/test_tool_effect_receipts.py::test_authorization_change_after_intent_commit_prevents_effect[permission]
+4.54s setup    tests/postgres/test_tool_effect_receipts.py::test_authorization_change_after_intent_commit_prevents_effect[approver_disabled]
+4.42s setup    tests/postgres/test_tool_effect_receipts.py::test_approval_restart_after_effect_commit_reuses_receipt
+3.04s call     tests/postgres/test_migrations.py::test_upgrade_is_idempotent_and_single_head
+3.03s setup    tests/postgres/test_tool_effect_receipts.py::test_authorization_change_after_intent_commit_prevents_effect[initiator_disabled]
+2.97s setup    tests/postgres/test_worker_lifecycle.py::test_cancel_request_stops_blocked_model_call_before_terminal_state
+2.96s call     tests/postgres/test_migrations.py::test_current_revision_matches_head
+2.92s call     tests/postgres/test_migrations.py::test_empty_database_upgrades_to_single_head
+2.91s call     tests/postgres/test_migrations.py::test_ai_draft_receipts_are_backfilled_from_the_legacy_table
+2.59s setup    tests/postgres/test_tool_effect_receipts.py::test_killed_process_keeps_external_uncertainty_or_completed_outcome[before_effect]
+2.40s call     tests/postgres/test_worker_lifecycle.py::test_long_model_call_keeps_lease_across_two_periods
+2.26s setup    tests/postgres/test_worker_lifecycle.py::test_lost_lease_cancels_a_blocked_model_call
+2.25s setup    tests/postgres/test_worker_lifecycle.py::test_durable_worker_rejects_cross_project_coding_request
+2.25s setup    tests/postgres/test_worker_lifecycle.py::test_approval_resume_with_lost_lease_cannot_create_an_item
+105 passed, 4 warnings in 170.54s (0:02:50)
+
+===== [API] api_types_drift
+
+===== [FE-LINT] frontend_lint
+
+===== [FE-TEST] frontend_tests
+
+ RUN  v3.2.7 /Users/woyin/Development/RDTools/frontend
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/features/backlog/BacklogPage.test.tsx > BacklogPage > rank moves stay available for drag interactions
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/__tests__/features/backlog/BacklogPage.test.tsx > BacklogPage > rank moves stay available for drag interactions
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/__tests__/features/backlog/BacklogPage.test.tsx > BacklogPage > rank moves stay available for drag interactions
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/__tests__/features/backlog/BacklogPage.test.tsx > BacklogPage > rank moves stay available for drag interactions
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BacklogPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/__tests__/features/backlog/BacklogPage.test.tsx (10 tests) 741ms
+ ✓ src/__tests__/pages/Repositories.test.jsx (4 tests) 729ms
+   ✓ Repositories real operations (A23) > does not add a local fake repo when creation fails  343ms
+ ✓ src/__tests__/pages/TestCases.test.tsx (7 tests) 817ms
+ ✓ src/__tests__/features/create-work-item/QuickCreateDialog.test.tsx (3 tests) 1179ms
+   ✓ QuickCreateDialog > creates from real project options and keeps the dialog open when requested  634ms
+   ✓ QuickCreateDialog > reviews and atomically adopts selected AI drafts with a matched component  332ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a failed save keeps the local edits visible
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/Approvals.test.tsx (18 tests) 1777ms
+ ✓ src/__tests__/components/DuplicateWarning.test.jsx (4 tests) 1909ms
+   ✓ DuplicateWarning > renders nothing when no duplicates found  621ms
+   ✓ DuplicateWarning > renders warning when duplicates exist  623ms
+   ✓ DuplicateWarning > creates a duplicate relation only after an explicit click  657ms
+ ✓ src/__tests__/features/projects/ProjectWorkload.test.tsx (5 tests) 819ms
+   ✓ ProjectWorkload > shows date-range load and saves project working days and member capacity  444ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/features/work-item-navigator/ItemNavigator.test.tsx (10 tests) 2491ms
+   ✓ ItemNavigator > JR-U06: advanced RQL switches back to basic mode without losing common conditions  581ms
+   ✓ ItemNavigator > JR-U07: a rejected bulk edit keeps the selection and explains the first reason  452ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/features/work-item-detail/WorkItemDetailPage.test.tsx (16 tests) 2645ms
+   ✓ WorkItemDetailPage > adds and removes real component and fix-version associations  372ms
+   ✓ WorkItemDetailPage > keeps AI triage recommendations as a draft until explicit confirmation  307ms
+   ✓ WorkItemDetailPage > creates a subtask inline and links another item by key  324ms
+ ✓ src/__tests__/pages/Releases.test.tsx (6 tests) 955ms
+   ✓ releases reflect server facts > retains the form without adding a release when creation fails  433ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/AISDLC.test.tsx (6 tests) 1274ms
+   ✓ AISDLC page with persistent drafts (D16) > generates persistent draft and displays stable item IDs and template mode  367ms
+   ✓ AISDLC page with persistent drafts (D16) > allows inline editing and saves updated draft with incremented revision  409ms
+ ✓ src/__tests__/pages/Sprints.test.tsx (6 tests) 1092ms
+   ✓ Sprints page schedule suggestion review and adoption (D13 & T05) > opens suggestion drawer and displays human vs agent executor tags and versions  322ms
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > shows a recoverable error instead of fabricated items when loading fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItems.test.jsx > WorkItems > keeps the server state visible when a status update fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/SprintReports.test.tsx (3 tests) 651ms
+   ✓ sprint reports use persisted project history > keeps the global project selection in sync with the report scope  323ms
+stderr | src/__tests__/pages/WorkItems.test.jsx
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/WorkItems.test.jsx (3 tests) 681ms
+   ✓ WorkItems > shows a recoverable error instead of fabricated items when loading fails  433ms
+ ✓ src/__tests__/features/board/ProjectBoardPage.test.tsx (10 tests) 582ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/features/projects/ProjectTimeline.test.tsx (2 tests) 473ms
+   ✓ ProjectTimeline > saves dates and milestone through the WorkItem revision  370ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/CorePagesErrors.test.tsx (3 tests) 907ms
+   ✓ core pages use persisted data and expose failures > keeps AI input after a service error and does not show sample requirements  389ms
+   ✓ core pages use persisted data and expose failures > does not insert a sprint when saving fails  320ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/features/AgentRunExecution.test.tsx (7 tests) 792ms
+   ✓ useAgentRunStream & AgentRunExecutionPanel (R20) > keeps a cancellation request pending until the server confirms a terminal state  311ms
+ ✓ src/__tests__/pages/Dashboard.test.tsx (3 tests) 434ms
+ ✓ src/__tests__/pages/Workspace.test.tsx (6 tests) 553ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/components/WorkflowGraph.test.jsx (2 tests) 122ms
+stderr | src/__tests__/components/AIAssistTextarea.test.jsx > AIAssistTextarea > renders textarea and action buttons
+An update to AIAssistTextarea inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to AIAssistTextarea inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/features/projects/ManagementReports.test.tsx (2 tests) 283ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/components/AIAssistTextarea.test.jsx (5 tests) 314ms
+ ✓ src/__tests__/components/Markdown.test.tsx (9 tests) 517ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/components/SummaryButton.test.jsx (3 tests) 272ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/AIEfficiencyDashboard.test.tsx (4 tests) 133ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/hooks/useAIStatus.test.jsx (3 tests) 181ms
+ ✓ src/__tests__/hooks/useApi.test.jsx (6 tests) 71ms
+ ✓ src/__tests__/api/client.test.js (10 tests) 86ms
+ ✓ src/__tests__/pages/DraftReview.test.tsx (5 tests) 36ms
+ ✓ src/__tests__/pages/Issues.test.tsx (1 test) 109ms
+ ✓ src/__tests__/hooks/useKeyboardShortcuts.test.jsx (6 tests) 87ms
+ ✓ src/__tests__/components/FeatureGate.test.jsx (3 tests) 35ms
+ ✓ src/__tests__/utils/format.test.js (12 tests) 45ms
+ ✓ src/__tests__/hooks/useAuth.test.jsx (4 tests) 135ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/lib/sprintReports.test.ts (2 tests) 13ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/pages/Insights.test.tsx (1 test) 114ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/lib/navigation.test.js (7 tests) 13ms
+stderr | src/__tests__/pages/WorkItemBrief.test.jsx > WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails
+Error: AggregateError
+    at Object.dispatchError (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/xhr-utils.js:62:19)
+    at Request.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/xhr/XMLHttpRequest-impl.js:655:18)
+    at Request.emit (node:events:520:35)
+    at ClientRequest.<anonymous> (/Users/woyin/Development/RDTools/frontend/node_modules/jsdom/lib/jsdom/living/helpers/http-request.js:127:14)
+    at ClientRequest.emit (node:events:508:28)
+    at emitErrorEvent (node:_http_client:108:11)
+    at Socket.socketErrorListener (node:_http_client:575:5)
+    at Socket.emit (node:events:508:28)
+    at emitErrorNT (node:internal/streams/destroy:170:8)
+    at emitErrorCloseNT (node:internal/streams/destroy:129:3) undefined
+
+ ✓ src/__tests__/components/RequirementProvenance.test.tsx (1 test) 26ms
+ ✓ src/__tests__/utils/normalize.test.js (9 tests) 7ms
+ ✓ src/__tests__/utils/permission.test.js (2 tests) 1ms
+ ✓ src/__tests__/pages/WorkItemBrief.test.jsx (9 tests) 7439ms
+   ✓ WorkItems task-brief editor (R06) > lists missing pre-execution requirements without blocking a save  1000ms
+   ✓ WorkItems task-brief editor (R06) > a failed save keeps the local edits visible  1000ms
+   ✓ WorkItems task-brief editor (R06) > shows required unanswered questions and saves their answers with the brief  655ms
+   ✓ WorkItems task-brief editor (R06) > a 409 conflict surfaces the reload affordance  1058ms
+   ✓ WorkItems persisted intake drafts (D10) > creates a persistent PO draft, saves Q&A and rules, then adopts the reviewed version  1185ms
+   ✓ WorkItems persisted intake drafts (D10) > loads the newest persisted revision when resuming a draft  585ms
+   ✓ WorkItems persisted intake drafts (D10) > keeps edits after a 409 and explicitly rebases them on the latest revision  1273ms
+   ✓ WorkItems persisted intake drafts (D10) > keeps a reviewed draft visible when adoption fails  597ms
+
+ Test Files  42 passed (42)
+      Tests  238 passed (238)
+   Start at  17:57:45
+   Duration  8.83s (transform 1.51s, setup 2.01s, collect 12.52s, tests 31.54s, environment 21.26s, prepare 2.66s)
+
+
+===== [FE-TYPE] frontend_types
+
+===== [FE-BUILD] frontend_build
+
+===== [E2E] e2e
+[WebServer] (node:32745) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:32778) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 35 tests using 1 worker
+
+(node:32781) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/ai-automations.spec.ts:5:1 › creates a disabled AI draft rule and previews before activation (1.6s)
+  ✓   2 e2e/ai-drafts.spec.ts:93:1 › generation survives refresh and workspace navigation; reviewed adoption replays one receipt (3.5s)
+  ✓   3 e2e/ai-drafts.spec.ts:194:1 › stale review surfaces a conflict; reloaded draft can be rejected with its reason (1.7s)
+  ✓   4 e2e/backlog.spec.ts:61:1 › backlog: create sprint, plan item, start, second-active rejected, complete to backlog (3.1s)
+  ✓   5 e2e/board.spec.ts:57:1 › board: cross-column flow with rejection rebound, in-column sort, swimlanes, filters (6.8s)
+  ✘   6 e2e/board.spec.ts:168:1 › board: 500 cards stay interactive (first render + drag latency) (6.4s)
+(node:32981) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 e2e/core-errors.spec.ts:23:1 › AI 503 leaves the submitted text editable and shows the real error (1.2s)
+  ✓   8 e2e/core-errors.spec.ts:47:1 › project 403 displays an error instead of project demo data (1.5s)
+  ✓   9 e2e/core-errors.spec.ts:64:1 › sprint 503 and failed save do not show or add an example sprint (1.5s)
+  ✓  10 e2e/dark-mode.spec.ts:31:1 › dark core pages have readable text, translated events and route titles (3.8s)
+  ✓  11 e2e/default-navigation.spec.ts:26:1 › default navigation shows only core modules (1.0s)
+  ✓  12 e2e/default-navigation.spec.ts:38:1 › direct visits to hidden module URLs show the disabled page (1.8s)
+  ✓  13 e2e/dependencies.spec.ts:16:1 › configures blocker enforcement and shows the same edge in item detail and Gantt (3.0s)
+  ✓  14 e2e/login-and-work-items.spec.ts:8:1 › admin logs in and reads the seeded work item (954ms)
+  ✓  15 e2e/main-delivery-chain.spec.ts:10:1 › one work item travels from source to release record (6.3s)
+  ✓  16 e2e/management-reports.spec.ts:10:1 › management report reconciles actual hours to the selected date range (1.1s)
+  ✓  17 e2e/navigation.spec.ts:4:1 › global quick create supports continuation and opens the created item (1.9s)
+  ✓  18 e2e/navigation.spec.ts:41:1 › command palette jumps to an item by key and project sequences navigate (2.0s)
+  ✓  19 e2e/navigation.spec.ts:91:1 › the global project switcher keeps the scoped reports page open (1.4s)
+  ✓  20 e2e/notifications.spec.ts:22:1 › mention produces an unread notification that deep-links to the item (2.1s)
+  ✓  21 e2e/personnel-planning.spec.ts:19:1 › configures capacity and calculates the project people load by date range (1.8s)
+  ✓  22 e2e/project-management-journey.spec.ts:11:1 › traditional project journey reconciles assigned planned tasks, dependencies and logged hours (7.3s)
+  ✓  23 e2e/project-timeline.spec.ts:19:1 › shows work items, milestones and blockers, and saves timeline dates through CAS (1.6s)
+  ✓  24 e2e/realtime.spec.ts:23:1 › a remote edit lands on another user’s board within 3 seconds (4.2s)
+  ✓  25 e2e/requirement-ai.spec.ts:31:1 › batch draft creation preserves failed input and writes two reviewed items only after confirmation (3.3s)
+  ✓  26 e2e/requirement-ai.spec.ts:68:1 › refinement adopts only selected fields and preserves edited suggestions after save failure (1.8s)
+  ✓  27 e2e/requirement-ai.spec.ts:93:1 › decomposition enforces dependency selection atomically and repeated adoption creates no duplicates (2.7s)
+  ✓  28 e2e/requirement-ai.spec.ts:125:1 › duplicate suggestion links a real item and remains visible in formal relationships after refresh (3.4s)
+  ✓  29 e2e/requirement-ai.spec.ts:144:1 › v2 source review leaves assumptions unselected and invalidates support after editing (1.6s)
+  ✓  30 e2e/search.spec.ts:23:1 › navigator: build query, save shared filter, reopen, share URL, favorite, export (2.7s)
+  ✓  31 e2e/search.spec.ts:106:1 › navigator: bulk edit assigns owner and transitions status atomically (JR-U07) (1.3s)
+  ✓  32 e2e/time-tracking.spec.ts:10:1 › edits estimates and records, updates, and removes actual hours (1.9s)
+  ✓  33 e2e/work-item-detail.spec.ts:7:1 › permalink opens the detail page and edits flow end to end (3.7s)
+  ✓  34 e2e/work-item-detail.spec.ts:107:1 › an unknown key shows the not-found page (1.3s)
+  ✓  35 e2e/workflow-statuses.spec.ts:39:1 › custom status stays visible until mapped, then supports board flow (5.0s)
+
+
+  1) e2e/board.spec.ts:168:1 › board: 500 cards stay interactive (first render + drag latency) ─────
+
+    Error: POST /api/v1/work-items -> 500: {"error":"Internal server error","message":"(sqlite3.OperationalError) database is locked\n[SQL: UPDATE projects SET next_work_item_number=(projects.next_work_item_number + ?), updated_at=CURRENT_TIMESTAMP WHERE projects.id = ? RETURNING next_work_item_number]\n[parameters: (1, '7c564e7828b74f749ce3ba9734ef7f28')]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)","request_id":"d42b2f1bb953416e8db20ebe6038f994","type":"OperationalError"}
+
+      14 |     });
+      15 |     if (!response.ok()) {
+    > 16 |       throw new Error(`${method} ${path} -> ${response.status()}: ${await response.text()}`);
+         |             ^
+      17 |     }
+      18 |     return response.json();
+      19 |   };
+        at /Users/woyin/Development/RDTools/frontend/e2e/board.spec.ts:16:13
+        at worker (/Users/woyin/Development/RDTools/frontend/e2e/board.spec.ts:192:7)
+        at /Users/woyin/Development/RDTools/frontend/e2e/board.spec.ts:198:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    e2e-artifacts/board-board-500-cards-stay-f1cc7--first-render-drag-latency-/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: e2e-artifacts/board-board-500-cards-stay-f1cc7--first-render-drag-latency-/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e-artifacts/board-board-500-cards-stay-f1cc7--first-render-drag-latency-/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e-artifacts/board-board-500-cards-stay-f1cc7--first-render-drag-latency-/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/board.spec.ts:168:1 › board: 500 cards stay interactive (first render + drag latency) ──────
+  34 passed (1.7m)
+
+===== Summary
+PASS  BE (179s)
+PASS  BE-COV (6s)
+PASS  COMPILE (0s)
+PASS  TYPE (5s)
+PASS  LINT (1s)
+PASS  EVAL (0s)
+PASS  MIG (4s)
+PASS  PG (174s)
+PASS  API (3s)
+PASS  FE-LINT (7s)
+PASS  FE-TEST (9s)
+PASS  FE-TYPE (5s)
+PASS  FE-BUILD (1s)
+FAIL  E2E (104s)
+SKIP  LIVE (opt-in; use --live or --gates LIVE)
+Elapsed: 498s

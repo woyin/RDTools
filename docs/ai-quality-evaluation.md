@@ -2,18 +2,34 @@
 
 产品负责人于 2026-10-02 确认使用合成样本。真实模型、合成输入、离线 stub 和团队实际使用是不同证据；评测报告不等同于验收人签署。
 
+## 当前质量提升开发
+
+最新实现与证据以[AI质量提升开发记录](verification/2026-10-02-ai-quality-development.md)为准。v2协议将事实引用、逐条确定性、程序硬规则与最多一次修复接入既有草稿流程。词匹配仅为诊断；产品契约、原模型硬规则、程序处理后结果及输出绑定语义审阅分开报告。空澄清列表不是机械失败；有缺口时仍需检查具体问题，重复已知问题不获加分。
+
+本轮开发已完成：92例首次实际契约通过69/92，当前适配器重放74/92，加入16次有限修复后83/92；语义和契约同时通过67/92。原报告与[逐例开发复核](verification/2026-10-02-qi05-semantic-review.md)分开保存，不宣称质量全面提升。总新调用114次，无额外全批补测。
+
+原64已用于提示优化，只称开发回归；新增28在首次调用前冻结，现已用于修复，后续不能再称未见样本。以下是可复现命令，不是继续调用模型的授权。从backend目录运行：
+
+```sh
+uv run python -m evals.features.runner --mode live --env-file ../.env --model z.ai/glm-5.3-flash --dataset evals/datasets/ai_requirement_quality_suite.json --repair off --reasoning-effort low --max-calls 92 --max-output-tokens 4096 --output ../docs/verification/新首次报告
+```
+
+`--case-ids`选择小批并保留完整数据集哈希。`--replay-from ... --replay-generation`零调用重放原响应通过当前适配器；它不是新生成。`--repair-from ... --case-ids ... --repair once --mode live`仅对明确内容校验失败复用首次原响应，最多追加一次修复；首次、修复和用量分开，不能用词汇诊断失败触发重试。报告拒绝覆盖。
+
+下面为此前交付及历史结果，不能自动视为当前v2候选的质量或门禁结论。
+
 ## 需求创建、完善、拆分
 
 从 backend 目录执行：
 
 ```sh
 uv run python -m evals.features.runner --mode stub
-uv run python -m evals.features.runner --mode live --env-file ../.env --model z.ai/glm-5.3-flash --max-calls 64 --output ../docs/verification/新报告名称
+uv run python -m evals.features.runner --mode live --env-file ../.env --model z.ai/glm-5.3-flash --repair off --max-calls 64 --max-output-tokens 4096 --output ../docs/verification/新报告名称
 ```
 
 固定 64 个样本：创建 20、完善 20、拆分 24（含模糊需求、缺陷、显式依赖和非法层级）。使用生产需求服务和提示词，记录字段级检查、逐例输出、模型、提示内容哈希、用量、延迟及脱敏错误分类。报告拒绝覆盖历史文件。连续 3 次 auth_unavailable 后停止外部调用，保留所有样本行并明确未执行原因；不将未执行样本算成模型质量通过。
 
-结构通过率只统计结构，不混入优先级、数量或事实保留等质量检查。词汇规则只能辅助检查验收标准和事实保留；同义改写、编造、信息忠实度仍需逐例审阅。开发 Agent 的复核不能替代验收人的判断。
+原始形状的评分与字段约束分别检查。当前runner的structural_validity_rate统计实际返回投影的结构有效率；被产品守卫拒绝的候选不计有效输出，不据此断言原始模型JSON形状无效。原始候选和具体拒绝原因另存。词汇规则只能辅助检查验收标准和事实保留；同义改写、编造、信息忠实度仍需逐例审阅。开发 Agent 的复核不能替代验收人的判断。
 
 ## 查重、自然语言查询、分诊
 
