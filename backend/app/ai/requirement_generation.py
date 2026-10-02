@@ -73,7 +73,9 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
                 lifted.extend({**f, 'id': mapping[f['id']]} for f in local_facts)
                 for criterion in row.get('criteria', []):
                     if isinstance(criterion, dict) and isinstance(criterion.get('fact_ids'), list):
-                        criterion['fact_ids'] = [mapping.get(ref, ref) if isinstance(ref, str) else ref for ref in criterion['fact_ids']]
+                        if any(not isinstance(ref, str) or ref not in mapping for ref in criterion['fact_ids']):
+                            raise RequirementGenerationError(['criterion_reference'])
+                        criterion['fact_ids'] = [mapping[ref] for ref in criterion['fact_ids']]
             result['source_facts'] = lifted
             protocol_assignments.append({'field': 'source_facts', 'source': 'protocol_adapter', 'model_path': 'rows.source_facts', 'id_scope': 'per_row'})
     facts = result.get('source_facts')

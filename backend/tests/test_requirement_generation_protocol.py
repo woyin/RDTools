@@ -127,3 +127,14 @@ async def test_explicit_single_fields_are_validated_not_silently_rewritten(field
     with pytest.raises(RequirementGenerationError) as failure:
         await service(ProtocolProvider(output)).parse_requirements('请创建一条事项，类别明确为 change，优先级明确为 high。关系图标出回路并阻止保存')
     assert 'explicit_candidate_fields' in failure.value.codes
+
+@pytest.mark.asyncio
+async def test_local_fact_scope_rejects_a_pre_namespaced_foreign_reference():
+    first = candidate()['requirements'][0]
+    first['source_facts'] = [{'id': 'f1', 'quote': '关系图标出回路'}]
+    first['criteria'] = [{'text': '标出回路', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'}, {'text': '存在回路时不能保存', 'fact_ids': ['row2:f1'], 'certainty': 'fact', 'reason': 'wrong scope'}]
+    second = {**first, 'source_facts': [{'id': 'f1', 'quote': '阻止保存'}], 'criteria': [{'text': '不能保存', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'}]}
+    output = {'protocol_version': 2, 'requirements': [first, second]}
+    with pytest.raises(RequirementGenerationError) as failure:
+        await service(ProtocolProvider(output)).parse_requirements('关系图标出回路并阻止保存')
+    assert 'criterion_reference' in failure.value.codes
