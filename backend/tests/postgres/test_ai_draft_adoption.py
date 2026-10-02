@@ -258,3 +258,25 @@ async def test_content_repair_rechecks_independently_committed_source(pg_session
         await ensure_generation_source_current(pg_session, WorkItemPrincipal(owner), item.id, project.id, source, 'requirement.refine')
     assert failure.value.status_code == 409
     assert item.title == 'Changed externally'
+
+@pytest.mark.asyncio
+async def test_content_repair_rechecks_independently_disabled_feature(pg_session, pg_session_factory):
+    from sqlalchemy import update
+    from app.work_items.ai_requirement_drafts import _snapshot, ensure_generation_source_current
+    owner = User(username=f'feature-{uuid.uuid4().hex[:8]}', email=f'feature-{uuid.uuid4().hex[:8]}@example.test')
+    pg_session.add(owner)
+    await pg_session.flush()
+    project = Project(name='Feature toggle', key=f'FT{uuid.uuid4().hex[:6].upper()}', owner_id=owner.id)
+    pg_session.add(project)
+    await pg_session.flush()
+    item = WorkItem(project_id=project.id, reporter_id=owner.id, title='Source')
+    pg_session.add(item)
+    await pg_session.commit()
+    source = _snapshot(item)
+    async with pg_session_factory() as concurrent:
+        await concurrent.execute(update(Project).where(Project.id == project.id).values(ai_settings={'enabled_features': {'requirement.refine': False}}))
+        await concurrent.commit()
+    with pytest.raises(HTTPException) as failure:
+        await ensure_generation_source_current(pg_session, WorkItemPrincipal(owner), item.id, project.id, source, 'requirement.refine')
+    assert failure.value.status_code == 403
+    assert failure.value.detail == {'code': 'ai_feature_disabled', 'feature_id': 'requirement.refine'}

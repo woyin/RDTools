@@ -51,7 +51,7 @@ async def ensure_ai_feature_enabled(
     db: AsyncSession, project_id: uuid.UUID, feature_id: str,
 ) -> Project:
     ensure_feature_registered(feature_id)
-    project = await db.scalar(select(Project).where(Project.id == project_id))
+    project = await db.scalar(select(Project).where(Project.id == project_id).execution_options(populate_existing=True))
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="项目不存在")
     if not is_feature_enabled(project, feature_id):
