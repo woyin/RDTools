@@ -19,7 +19,7 @@ class RequirementAIService(BaseAIService):
         self.reasoning_effort = "low"
 
     async def _generate_v2(self, kind: str, prompt_name: str, source: dict, max_tokens: int) -> dict:
-        from app.ai.requirement_generation import project_protocol, construct_children
+        from app.ai.requirement_generation import project_protocol, construct_children, validate_candidate, RequirementGenerationError
         protocol = prompts.get("requirement", prompt_name, text="", project_context_section="", work_item="见user资料")
         protocol += "\n" + prompts.get("requirement", "provenance_protocol")
         messages = [{"role": "system", "content": protocol},
@@ -27,11 +27,35 @@ class RequirementAIService(BaseAIService):
         options = self._structured_response_options()
         if "reasoning_effort" in options:
             options["reasoning_effort"] = self.reasoning_effort
-        response = await self.provider.chat_completion(messages, temperature=0.2, max_tokens=max_tokens, **options)
-        output = project_protocol(self._parse_json(response), source, kind)
-        if kind == "split":
-            output = construct_children(output, source["work_item"]["type"])
-        return output
+        attempts = []
+        self.last_generation = {"protocol_version": 2, "attempts": attempts, "content_calls": 0}
+        for attempt in range(2 if self.repair_enabled else 1):
+            self.last_generation["content_calls"] += 1
+            # Each call uses the same context-bound provider. Its existing budget
+            # reservation and usage observer run separately for both calls.
+            response = await self.provider.chat_completion(messages, temperature=0.2, max_tokens=max_tokens, **options)
+            raw = self._parse_json(response)
+            try:
+                if isinstance(raw, dict) and "raw_response" in raw:
+                    # Unknown/truncated JSON is not sent again at the same budget.
+                    raise RequirementGenerationError(["incomplete_or_invalid_json"])
+                output = project_protocol(raw, source, kind)
+                if kind == "split":
+                    output = construct_children(output, source["work_item"]["type"])
+                validate_candidate(output, kind, source)
+            except RequirementGenerationError as exc:
+                attempts.append({"candidate": raw, "errors": exc.codes})
+                if not self.repair_enabled or attempt == 1 or "incomplete_or_invalid_json" in exc.codes:
+                    raise
+                messages = messages[:2] + [{"role": "user", "content": json.dumps({
+                    "repair_instruction": "仅修复列出的结构、引用、映射或硬规则错误，按同一协议重新返回完整对象。不得新增业务规则。",
+                    "errors": exc.codes, "first_candidate": raw,
+                }, ensure_ascii=False)}]
+            else:
+                attempts.append({"candidate": raw, "errors": []})
+                output["_generation"] = {**output.get("_generation", {}), **self.last_generation}
+                return output
+        raise AssertionError("unreachable bounded generation")
 
     async def clarify_requirement(self, requirement_text: str) -> dict:
         prompt = prompts.get("requirement", "clarify", text=requirement_text)

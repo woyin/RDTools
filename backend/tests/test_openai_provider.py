@@ -311,3 +311,18 @@ class TestOpenAIProvider:
         assert observations[0].status == "error"
         assert observations[0].prompt_tokens == 9
         assert observations[0].completion_tokens == 2
+
+
+@pytest.mark.asyncio
+async def test_structured_length_finish_is_not_partial_success(provider):
+    from fastapi import HTTPException
+    observations = []
+    provider.usage_observer = observations.append
+    response = SimpleNamespace(model_extra={}, choices=[SimpleNamespace(message=SimpleNamespace(content='{"requirements": []}'), finish_reason='length')], usage=SimpleNamespace(prompt_tokens=9, completion_tokens=10, total_tokens=19), id='truncated')
+    provider.client.chat.completions.create = AsyncMock(return_value=response)
+    with pytest.raises(HTTPException) as failure:
+        await provider.chat_completion([{'role': 'user', 'content': '需求'}], response_format={'type': 'json_object'})
+    assert failure.value.detail['code'] == 'ai_truncated_response'
+    assert observations[0].total_tokens == 19
+    assert observations[0].status == 'incomplete'
+    assert provider.client.chat.completions.create.await_count == 1

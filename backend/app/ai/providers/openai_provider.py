@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 from typing import Any, Literal, cast
 from uuid import uuid4
 
+from fastapi import HTTPException
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
@@ -129,6 +130,7 @@ class OpenAIProvider(AIProvider):
             if kwargs.get(key) is not None
         }
         response = None
+        truncated = False
         success = False
         failed = False
         try:
@@ -153,6 +155,9 @@ class OpenAIProvider(AIProvider):
             metrics_collector.ai_requests_total.inc(
                 provider="openai", operation="chat_completion", status="success",
             )
+            if structured_options.get("response_format") and _field(response.choices[0], "finish_reason") == "length":
+                truncated = True
+                raise HTTPException(502, {"code": "ai_truncated_response", "message": "输出预算不足，未采用部分结果；原始输入保留。"})
             result = response.choices[0].message.content or ""
             if not result.strip():
                 raise AIEmptyResponseError("Upstream completion has empty content")
@@ -170,7 +175,7 @@ class OpenAIProvider(AIProvider):
                 response,
                 model=model,
                 call_id=call_id,
-                status="success" if success else ("error" if failed else "incomplete"),
+                status="incomplete" if truncated else ("success" if success else ("error" if failed else "incomplete")),
                 started_at=t0,
             )
             duration = time.perf_counter() - t0

@@ -41,6 +41,38 @@ class SafeEvaluationProvider(AIProvider):
             yield chunk
 
 
+class SavedFirstProvider(AIProvider):
+    """Replay the frozen first completion; only the bounded repair is live."""
+    def __init__(self, delegate: AIProvider, previous: dict):
+        self.delegate, self.model = delegate, getattr(delegate, "model", "unknown")
+        self.calls = getattr(delegate, "calls")
+        self.previous = {row["case_id"]: row for row in previous["cases"]}
+        self.selected: dict = {}
+        self.first = True
+
+    def select_case(self, case: dict) -> None:
+        self.selected = self.previous[case["id"]]
+        if self.selected["input_hash"] != digest(case["input"]):
+            raise ValueError("repair source input changed")
+        self.first = True
+
+    async def chat_completion(self, messages, **kwargs) -> str:
+        if self.first:
+            self.first = False
+            raw = next((call.get("raw_response") for call in self.selected["provider_calls"] if call.get("raw_response")), None)
+            if not isinstance(raw, str):
+                raise ValueError("repair source has no saved completion")
+            self.calls.append({"status": "replayed", "sent": False, "raw_response": raw, "usage": None})
+            return raw
+        return await self.delegate.chat_completion(messages, **kwargs)
+
+    async def stream_completion(self, messages, **kwargs):
+        yield await self.chat_completion(messages, **kwargs)
+
+    def redact(self, value):
+        return getattr(self.delegate, "redact", lambda v: v)(value)
+
+
 class StubFeatureProvider(AIProvider):
     """Deterministic provider for application component and contract checks."""
 
@@ -189,6 +221,7 @@ def _snapshot(case: dict[str, Any]) -> dict[str, Any]:
 
 
 async def execute_case(case: dict[str, Any], service: RequirementAIService) -> dict[str, Any]:
+    service.last_generation = {}
     if case["kind"] == "create":
         return await service.parse_requirements(case["input"])
     if case["kind"] == "refine":
@@ -393,6 +426,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
     for case in dataset["cases"]:
         if isinstance(provider, StubFeatureProvider):
             provider.case = case
+        if isinstance(provider, SavedFirstProvider):
+            provider.select_case(case)
         before = len(live_calls)
         started = datetime.now(UTC)
         output: dict[str, Any] = {}
@@ -430,9 +465,12 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "lexical_diagnostics": verdict.get("lexical_diagnostics", {}),
             "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
             "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
-            "evidence_origin": "first_attempt",
+            "evidence_origin": "saved_first_then_optional_repair" if isinstance(provider, SavedFirstProvider) else "first_attempt",
             "latency_ms": max(0, int((datetime.now(UTC) - started).total_seconds() * 1000)),
             "usage": usage[-1] if usage else None,
+            "usage_by_call": usage,
+            "total_usage": {key: sum(u[key] for u in usage) if usage and all(isinstance(u, dict) and type(u.get(key)) is int for u in usage) else None for key in ("prompt_tokens", "completion_tokens", "total_tokens")},
+            "generation": output.get("_generation", getattr(service, "last_generation", None)) if not auth_blocked else None,
             "provider_calls": [{key: call.get(key) for key in ("status", "sent", "error", "http_status", "upstream_reason", "finish_reason", "served_model", "latency_seconds", "max_tokens", "raw_response", "reasoning_effort", "response_format_type")} for call in usage_calls],
             "output_hash": digest(output),
             "output": getattr(provider, "redact", lambda value: value)(output),
@@ -483,6 +521,9 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "usage_reported_calls": len(calls),
             "usage_unknown_calls": sum(row["usage"] is None and any(call["sent"] for call in row["provider_calls"]) for row in records),
             "model_calls_attempted": sum(call["sent"] is True for row in records for call in row["provider_calls"]),
+            "first_product_contract_success_rate": sum(row["product_contract_passed"] for row in records) / len(records) if records else None,
+            "semantic_first_product_success_rate": None,
+            "semantic_metrics_status": "pending_output_bound_developer_review",
             "cost_usd": None,
             "cost_status": "unknown_no_verified_gateway_pricing",
             "latency_p50_ms": latencies[(len(latencies) - 1) // 2] if latencies else None,
@@ -583,6 +624,7 @@ def regrade_report(previous: dict[str, Any], dataset: dict[str, Any]) -> dict[st
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay-from", type=Path, help="Regrade saved outputs without new model calls")
+    parser.add_argument("--repair-from", type=Path, help="Reuse saved first completions; at most one new repair call per selected case")
     parser.add_argument("--resume-from", type=Path, help="Regrade saved outputs, rerun only failing cases")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--case-ids", help="Comma-separated explicit case IDs")
@@ -599,6 +641,10 @@ def main(argv: list[str] | None = None) -> int:
     dataset = load_dataset(args.dataset)
     if args.case_ids:
         dataset = select_cases(dataset, args.case_ids.split(","))
+    if args.repair_from and (args.mode != "live" or not args.case_ids or args.repair != "once"):
+        parser.error("repair-from requires live, explicit case-ids and repair once")
+    if args.repair_from and (args.replay_from or args.resume_from):
+        parser.error("repair-from cannot be mixed with replay/resume")
     if args.resume_from and args.mode != "live":
         parser.error("Resume requires --mode live")
     if args.replay_from and args.resume_from:
@@ -625,11 +671,22 @@ def main(argv: list[str] | None = None) -> int:
             failed = {row["case_id"] for row in previous["cases"] if row["status"] != "passed"}
             selected = {**dataset, "cases": [case for case in dataset["cases"] if case["id"] in failed]}
 
+        repair_source = json.loads(args.repair_from.read_text()) if args.repair_from else None
+        if repair_source:
+            if repair_source.get("full_dataset_hash", repair_source["dataset_hash"]) != dataset.get("full_dataset_hash", digest(dataset)) or repair_source["model"] != config.model:
+                parser.error("repair source dataset/model changed")
+            eligible = {row["case_id"] for row in repair_source["cases"] if row.get("error") == "RequirementGenerationError"}
+            if {c["id"] for c in selected["cases"]} - eligible:
+                parser.error("only explicit content validation failures can be repaired")
+            limits = Limits(max_calls=min(args.max_calls, 16), max_output_tokens=args.max_output_tokens, timeout_seconds=args.timeout_seconds)
         async def run_live():
             async with EvaluationProvider(config, limits) as provider:
-                return await run_suite(selected, provider, reasoning_effort=args.reasoning_effort, repair=args.repair == "once")
+                return await run_suite(selected, SavedFirstProvider(provider, repair_source) if repair_source else provider, reasoning_effort=args.reasoning_effort, repair=args.repair == "once")
 
         report = asyncio.run(run_live())
+        if repair_source:
+            report["repair_source_hash"] = digest(repair_source)
+            report["evidence_kind"] = "frozen first responses reused; repairs reported separately"
         if previous:
             updated = {row["case_id"]: row for row in report["cases"]}
             merged = []

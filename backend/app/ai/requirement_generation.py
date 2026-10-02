@@ -142,3 +142,40 @@ def invalidate_provenance(payload: dict) -> dict:
     if 'generation' in result:
         result['generation']['review_status'] = 'human_edited'
     return result
+
+
+def validate_candidate(output: dict, kind: str, source: dict) -> None:
+    """Validate actual projected candidates before persistence or content repair."""
+    from pydantic import ValidationError
+    from app.ai.drafts.schemas import DecompositionReviewUpdate, RequirementRefinementUpdate
+    from app.models.work_item import WorkItemPriority, WorkItemType
+    if kind == 'split':
+        try:
+            rows = DecompositionReviewUpdate.model_validate({'expected_revision': 1, 'items': output.get('items')}).items
+        except ValidationError as exc:
+            raise RequirementGenerationError(['candidate_schema']) from exc
+        allowed = allowed_direct_child_types(source['work_item']['type'])
+        if any(row.type.value not in allowed for row in rows):
+            raise RequirementGenerationError(['child_hierarchy'])
+        from app.work_items.ai_requirement_drafts import _has_dependency_cycle
+        ids = {row.id for row in rows}
+        if len(ids) != len(rows) or any(dep == row.id or dep not in ids for row in rows for dep in row.depends_on) or _has_dependency_cycle([row.model_dump(mode='json') for row in rows]):
+            raise RequirementGenerationError(['dependencies'])
+    elif kind == 'refine':
+        try:
+            request = RequirementRefinementUpdate.model_validate({'expected_revision': 1, 'suggestions': output.get('suggestions'), 'clarification_questions': output.get('clarification_questions', [])})
+        except ValidationError as exc:
+            raise RequirementGenerationError(['candidate_schema']) from exc
+        if not request.suggestions or set(request.suggestions) - {'title', 'description', 'acceptance_criteria', 'risk', 'execution_constraints', 'clarification_questions'}:
+            raise RequirementGenerationError(['refinement_fields'])
+        if any(not isinstance(value.value, (str, type(None))) for field, value in request.suggestions.items() if field != 'clarification_questions'):
+            raise RequirementGenerationError(['candidate_schema'])
+    else:
+        rows = output.get('requirements', [])
+        if any(not isinstance(row.get('title'), str) or not row['title'].strip()
+               or not isinstance(row.get('description'), str)
+               or row.get('type') not in {t.value for t in WorkItemType}
+               or row.get('priority') not in {p.value for p in WorkItemPriority}
+               or not isinstance(row.get('clarification_questions', []), list)
+               for row in rows):
+            raise RequirementGenerationError(['candidate_schema'])

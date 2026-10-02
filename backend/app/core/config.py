@@ -149,7 +149,7 @@ class AIConfig(BaseModel):
     # safety validator rejects it.
     stub_responses: bool = False
     requirement_generation_v2: bool = True
-    requirement_repair_enabled: bool = False
+    requirement_repair_enabled: bool = True
 
 
 class ACPAgentConfig(BaseModel):
