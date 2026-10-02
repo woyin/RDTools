@@ -90,11 +90,25 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
     if not isinstance(bindings, list):
         errors.append('field_binding')
         bindings = []
-    for binding in bindings:
+    for index, binding in enumerate(bindings):
         try:
-            expected = resolve_source_path(source, binding['source_path'])
-            if type(binding.get('value')) is not type(expected) or binding['value'] != expected:
-                errors.append('field_binding')
+            path = binding['source_path']
+            # Root-only shorthand has exactly one trusted scope. Neither text
+            # controls nor generation_spec can supply an original item field.
+            canonical_path = f'work_item.{path}' if path in {'id', 'type', 'priority', 'revision'} and path not in source else path
+            expected = resolve_source_path(source, canonical_path)
+            value = binding.get('value', binding.get('original_value'))
+            if 'value' in binding and 'original_value' in binding and (
+                    type(binding['value']) is not type(binding['original_value']) or binding['value'] != binding['original_value']):
+                raise ValueError('conflicting_binding_values')
+            if type(value) is not type(expected) or value != expected:
+                raise ValueError('binding_value_mismatch')
+            if canonical_path != path or 'value' not in binding:
+                protocol_assignments.append({'field': f'field_bindings[{index}]', 'source': 'protocol_adapter',
+                                             'model_value': deepcopy(binding),
+                                             'program_value': {'source_path': canonical_path, 'value': value}})
+                binding['source_path'], binding['value'] = canonical_path, value
+                binding.pop('original_value', None)
         except (ValueError, KeyError, TypeError):
             errors.append('field_binding')
     ids = set()

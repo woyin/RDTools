@@ -139,3 +139,30 @@ async def test_generation_revision_and_questions_match_operation_contract():
     assert 'protocol_revision=4' in provider.messages[0][0]['content']
     assert '创建不输出field_bindings' in provider.messages[0][0]['content']
     assert '字符串数组' in provider.messages[0][0]['content']
+
+
+def test_root_binding_alias_is_original_value_checked_and_preserves_raw():
+    from copy import deepcopy
+    source = {'work_item': {'title': '关系图标出回路并阻止保存', 'priority': 'medium', 'revision': 1}}
+    output = candidate()
+    output['field_bindings'] = [{'source_path': 'priority', 'original_value': 'medium'}]
+    original = deepcopy(output)
+    result = project_protocol(output, source, 'create')
+    assert output == original
+    assert result['_generation']['field_bindings'] == [{'source_path': 'work_item.priority', 'value': 'medium'}]
+    assert result['_generation']['protocol_assignments'][0]['model_value'] == original['field_bindings'][0]
+
+
+@pytest.mark.parametrize('binding,source', [
+    ({'source_path': 'revision', 'value': 4}, {'work_item': {'revision': 1}}),
+    ({'source_path': 'revision', 'value': True}, {'work_item': {'revision': 1}}),
+    ({'source_path': 'id', 'value': 'source-1'}, {'raw_text': '关系图标出回路并阻止保存'}),
+    ({'source_path': 'priority', 'value': 'medium'}, {'priority': 'high', 'work_item': {'priority': 'medium'}}),
+    ({'source_path': 'priority', 'value': 'medium', 'original_value': 'high'}, {'work_item': {'priority': 'medium'}}),
+])
+def test_root_binding_alias_rejects_invented_conflicting_or_ambiguous_values(binding, source):
+    output = candidate(); output['field_bindings'] = [binding]
+    source = {**source, 'context': '关系图标出回路并阻止保存'}
+    with pytest.raises(RequirementGenerationError) as failure:
+        project_protocol(output, source, 'create')
+    assert 'field_binding' in failure.value.codes
