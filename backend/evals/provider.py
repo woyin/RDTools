@@ -123,6 +123,8 @@ class EvaluationProvider(OpenAIProvider):
             "raw_response": None, "sent": False, "status": "limited",
             "max_tokens": min(kwargs.get("max_tokens", 4096), self.limits.max_output_tokens),
             "temperature": kwargs.get("temperature", 0.7),
+            "reasoning_effort": kwargs.get("reasoning_effort"),
+            "response_format_type": kwargs.get("response_format", {}).get("type") if isinstance(kwargs.get("response_format", {}), dict) else None,
         }
         self._receipt = {}
         try:

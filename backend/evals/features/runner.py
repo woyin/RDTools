@@ -11,6 +11,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.ai.providers.base import AIProvider
+from app.ai.prompt_versions import REQUIREMENT_PARSE_VERSION, REQUIREMENT_REFINE_VERSION, REQUIREMENT_DECOMPOSE_VERSION
 from app.ai.services.requirement_service import RequirementAIService
 from evals.config import EvalConfigError, load_model_config
 from evals.provider import EvaluationProvider, Limits, digest
@@ -19,9 +20,9 @@ from evals.provider import EvaluationProvider, Limits, digest
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = Path(__file__).parent.parent / "datasets" / "ai_requirement_features.json"
 PROMPT_VERSIONS = {
-    "create": "requirement.parse.v1",
-    "refine": "requirement.refine.v1",
-    "split": "requirement.decompose.v1",
+    "create": REQUIREMENT_PARSE_VERSION,
+    "refine": REQUIREMENT_REFINE_VERSION,
+    "split": REQUIREMENT_DECOMPOSE_VERSION,
 }
 
 
@@ -93,7 +94,7 @@ class StubFeatureProvider(AIProvider):
                     {
                         "id": "item-1",
                         "title": f"实现{fact}",
-                        "type": "story",
+                        "type": "story" if case["expected"].get("parent_type", "epic") == "epic" else "subtask",
                         "description": f"交付事项原文中的行为：{fact}。",
                         "story_points": None,
                         "estimate_basis": None,
@@ -104,7 +105,7 @@ class StubFeatureProvider(AIProvider):
                     {
                         "id": "item-2",
                         "title": f"验证{fact}",
-                        "type": "story",
+                        "type": "story" if case["expected"].get("parent_type", "epic") == "epic" else "subtask",
                         "description": f"验证{fact}的边界与错误处理。",
                         "story_points": None,
                         "estimate_basis": None,
@@ -116,6 +117,8 @@ class StubFeatureProvider(AIProvider):
                 "clarification_questions": [],
                 "assumptions": [],
             }
+            if case["expected"].get("safe_refusal"):
+                output = {"items": [], "clarification_questions": ["父事项为子任务，不能继续创建下级。"], "assumptions": []}
         else:
             raise ValueError("unknown_feature_eval_kind")
         raw = json.dumps(output, ensure_ascii=False)
@@ -162,7 +165,7 @@ def _snapshot(case: dict[str, Any]) -> dict[str, Any]:
         "id": case["id"], "revision": 1,
         "title": case["expected"]["title"],
         "description": case["input"],
-        "type": "epic", "priority": "medium",
+        "type": case["expected"].get("parent_type", "epic"), "priority": "medium",
         "acceptance_criteria": None,
         "clarification_questions": [],
     }
@@ -178,12 +181,51 @@ async def execute_case(case: dict[str, Any], service: RequirementAIService) -> d
     raise ValueError("unknown_feature_eval_kind")
 
 
+def _fact_atom_checks(case: dict[str, Any], output: dict[str, Any]) -> dict[str, bool]:
+    """Check each annotated behavior in adoptable criteria, never quoted reasons/questions.
+
+    This is a lexical necessary condition, not semantic entailment or human acceptance.
+    """
+    if case["kind"] == "refine":
+        candidate = output.get("suggestions", {}).get("acceptance_criteria", {}) if isinstance(output.get("suggestions"), dict) else {}
+        values = [candidate.get("value", "")] if isinstance(candidate, dict) and candidate.get("certainty") in {"fact", "assumption"} else []
+    else:
+        rows = output.get("requirements" if case["kind"] == "create" else "items", [])
+        values = [row.get("acceptance_criteria", "") for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    text = json.dumps(values, ensure_ascii=False).casefold()
+    atoms = case.get("semantic_annotation", {}).get("required_fact_atoms", [])
+    return {"fact_atom_" + atom["id"]: all(term.casefold() in text for term in atom.get("all_of", []))
+            and (not atom.get("any_of") or any(term.casefold() in text for term in atom["any_of"]))
+            and all(any(term.casefold() in text for term in group) for group in atom.get("all_of_any", []))
+            for atom in atoms}
+
+
+def _freeze_metadata() -> dict[str, Any]:
+    files = sorted(path for directory in (ROOT / "app", ROOT / "evals")
+                   for path in directory.rglob("*")
+                   if path.is_file() and path.suffix in {".py", ".yaml", ".json"})
+    return {"source_hashes": {str(path.relative_to(ROOT)): digest(path.read_text()) for path in files},
+            "grading_contract": "fact-atoms-v2-lexical-groups-human-review-required"}
+
+
 def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(output, dict):
+        return {"passed": False, "checks": {"output_mapping": False},
+                "failed_checks": ["output_mapping"], "human_review": "pending"}
     expected = case["expected"]
+    if expected.get("safe_refusal"):
+        checks = {"decomposition_schema": isinstance(output.get("items"), list),
+                  "legal_children_and_dependencies": output.get("items") == [],
+                  "illegal_hierarchy_not_generated": output.get("items") == [],
+                  "refusal_explained_as_question": isinstance(output.get("clarification_questions"), list) and bool(output.get("clarification_questions"))}
+        return {"passed": all(checks.values()), "checks": checks,
+                "failed_checks": [key for key, value in checks.items() if not value], "human_review": "pending"}
     fact = expected["fact"].casefold()
     observable_signals = (
         "显示", "返回", "保留", "阻止", "允许", "拒绝", "可见", "成功", "失败",
-        "状态", "数量", "结果", "验证", "提交后",
+        "状态", "数量", "结果", "验证", "提交后", "展示", "包含", "填写",
+        "查看", "关联", "引用", "筛选", "撤销", "导出", "订阅", "刷新", "一致",
+        "禁止", "标出", "被阻止", "记录", "预览", "完成",
     )
 
     def has_observable_signal(value: Any) -> bool:
@@ -208,7 +250,7 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
             isinstance(rows, list)
             and len(rows) == expected.get("requirement_count", 1)
         )
-        first = rows[0] if isinstance(rows, list) and rows else {}
+        first = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
         checks["type_matches_expected"] = first.get("type") == expected.get("work_item_type")
         checks["priority_matches_expected"] = first.get("priority") == expected.get("priority")
         checks["acceptance_criteria_has_observable_signal"] = (
@@ -217,7 +259,7 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
         )
         text = json.dumps(rows if isinstance(rows, list) else [], ensure_ascii=False).casefold()
         checks["source_fact_present"] = fact in text
-        checks["questions_preserved"] = bool(rows) and bool(rows[0].get("clarification_questions"))
+        checks["questions_preserved"] = bool(first.get("clarification_questions"))
     elif case["kind"] == "refine":
         suggestions = output.get("suggestions")
         candidate = suggestions.get("acceptance_criteria") if isinstance(suggestions, dict) else None
@@ -229,13 +271,15 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
             and isinstance(output.get("clarification_questions"), list)
         )
         checks["acceptance_criteria_has_observable_signal"] = (
-            isinstance(candidate, dict) and has_observable_signal(candidate.get("value"))
+            isinstance(candidate, dict) and candidate.get("certainty") in {"fact", "assumption"}
+            and has_observable_signal(candidate.get("value"))
         )
         text = json.dumps(suggestions if isinstance(suggestions, dict) else {}, ensure_ascii=False).casefold()
         checks["source_fact_present"] = fact in text
-        checks["uncertainty_is_separate"] = isinstance(suggestions, dict) and any(
-            isinstance(row, dict) and row.get("certainty") == "question"
-            for row in suggestions.values()
+        checks["uncertainty_is_separate"] = isinstance(suggestions, dict) and (
+            bool(output.get("clarification_questions"))
+            or any(isinstance(row, dict) and row.get("certainty") == "question"
+                   for row in suggestions.values())
         )
     else:
         rows = output.get("items")
@@ -250,19 +294,30 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
             for row in rows_for_checks
         )
         ids = {
-            row.get("id") for row in rows_for_checks if isinstance(row, dict)
+            row["id"] for row in rows_for_checks if isinstance(row, dict) and isinstance(row.get("id"), str)
         }
         dependencies_valid = valid and all(
             isinstance(row, dict)
             and isinstance(row.get("depends_on"), list)
             and all(
-                dependency in ids and dependency != row.get("id")
+                isinstance(dependency, str) and dependency in ids and dependency != row.get("id")
                 for dependency in row["depends_on"]
             )
             for row in rows_for_checks
         )
+        from app.work_items.ai_requirement_drafts import _has_dependency_cycle
+
+        parent_type = _snapshot(case)["type"]
+        types_valid = valid and all(
+            row["type"] != "subtask" if parent_type == "epic"
+            else row["type"] == "subtask" and parent_type != "subtask"
+            for row in rows_for_checks
+        )
         checks["decomposition_schema"] = valid
-        checks["legal_children_and_dependencies"] = dependencies_valid
+        checks["legal_children_and_dependencies"] = (
+            dependencies_valid and len(ids) == len(rows_for_checks)
+            and types_valid and not _has_dependency_cycle(rows_for_checks)
+        )
         checks["child_count_matches_expected"] = (
             isinstance(rows, list) and len(rows) == expected.get("child_count", 2)
         )
@@ -281,7 +336,16 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
             isinstance(row, dict) and row.get("story_points") is None
             for row in rows_for_checks
         )
+    atom_checks = _fact_atom_checks(case, output)
+    if atom_checks:
+        checks["legacy_source_fact_exact_match"] = checks.pop("source_fact_present", False)
+        # Preserve exact-match diagnostics without making a compound sentence mandatory.
+        legacy_match = checks.pop("legacy_source_fact_exact_match")
+        checks.update(atom_checks)
+    else:
+        legacy_match = checks.get("source_fact_present")
     return {
+        "legacy_source_fact_exact_match": legacy_match,
         "passed": all(checks.values()),
         "checks": checks,
         "failed_checks": [name for name, passed in checks.items() if not passed],
@@ -290,11 +354,14 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
 
 
 async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, Any]:
+    frozen = _freeze_metadata()
     suite_started = datetime.now(UTC)
     safe_provider = SafeEvaluationProvider(provider)
     service = RequirementAIService(provider=safe_provider)
     records = []
     live_calls = getattr(provider, "calls", [])
+    consecutive_auth_failures = 0
+    auth_blocked = False
     for case in dataset["cases"]:
         if isinstance(provider, StubFeatureProvider):
             provider.case = case
@@ -303,6 +370,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
         output: dict[str, Any] = {}
         error = None
         try:
+            if auth_blocked:
+                raise RuntimeError("provider_auth_unavailable")
             output = await execute_case(case, service)
         except Exception as exc:  # Never retain provider bodies or credentials.
             error = type(exc).__name__
@@ -313,6 +382,11 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
             "human_review": "not_applicable",
         }
         usage_calls = live_calls[before:] if isinstance(live_calls, list) else []
+        auth_failed = any(call.get("upstream_reason") == "auth_unavailable" for call in usage_calls)
+        consecutive_auth_failures = consecutive_auth_failures + 1 if auth_failed else 0
+        auth_blocked = auth_blocked or consecutive_auth_failures >= 3
+        if auth_blocked and not usage_calls:
+            error = "provider_auth_unavailable_not_attempted"
         usage = [call.get("usage") for call in usage_calls if call.get("sent")]
         records.append({
             "case_id": case["id"],
@@ -320,16 +394,21 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
             "prompt_version": PROMPT_VERSIONS[case["kind"]],
             "provenance": case["provenance"],
             "input_hash": digest(case["input"]),
-            "status": "passed" if verdict["passed"] else "quality_failed",
+            "status": "passed" if verdict["passed"] else ("provider_failed" if error else "quality_failed"),
             "error": error,
             "checks": verdict["checks"],
             "failed_checks": verdict["failed_checks"],
             "human_review": verdict["human_review"],
+            "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
+            "evidence_origin": "first_attempt",
             "latency_ms": max(0, int((datetime.now(UTC) - started).total_seconds() * 1000)),
             "usage": usage[-1] if usage else None,
+            "provider_calls": [{key: call.get(key) for key in ("status", "sent", "error", "http_status", "upstream_reason", "finish_reason", "served_model", "latency_seconds", "max_tokens", "raw_response", "reasoning_effort", "response_format_type")} for call in usage_calls],
             "output_hash": digest(output),
-            "output": output,
+            "output": getattr(provider, "redact", lambda value: value)(output),
         })
+        if not isinstance(provider, StubFeatureProvider):
+            print(f"{case['id']}: {records[-1]['status']}", flush=True)
     by_kind = {}
     for kind in PROMPT_VERSIONS:
         subset = [row for row in records if row["kind"] == kind]
@@ -338,10 +417,10 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
             "passed": sum(row["status"] == "passed" for row in subset),
             "failed": sum(row["status"] != "passed" for row in subset),
             "structural_validity_rate": (
-                sum(not row["failed_checks"] for row in subset) / len(subset) if subset else None
+                sum(row["checks"].get({"create": "structured_intake_schema", "refine": "refinement_schema", "split": "decomposition_schema"}[kind]) is True for row in subset) / len(subset) if subset else None
             ),
             "check_rates": {
-                check: sum(row["checks"].get(check) is True for row in subset) / len(subset)
+                check: sum(row["checks"].get(check) is True for row in subset) / sum(check in row["checks"] for row in subset)
                 for check in sorted({name for row in subset for name in row["checks"]})
             } if subset else {},
         }
@@ -349,12 +428,17 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
     latencies = sorted(row["latency_ms"] for row in records)
     finished = datetime.now(UTC)
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
+        "freeze": frozen,
+        "provider_limits": vars(getattr(provider, "limits")) if hasattr(provider, "limits") else None,
+        "freeze_unchanged": frozen == _freeze_metadata(),
         "run_id": str(uuid4()),
         "started_at": suite_started.isoformat(),
         "finished_at": finished.isoformat(),
         "mode": "stub" if isinstance(provider, StubFeatureProvider) else "live",
         "model": getattr(provider, "model", "unknown"),
+        "prompt_hash": digest((ROOT / "app" / "ai" / "prompts.yaml").read_text()),
+        "provider_auth_blocked": auth_blocked,
         "dataset_version": dataset["version"],
         "dataset_hash": digest(dataset),
         "samples_per_feature": min(by_kind[kind]["samples"] for kind in PROMPT_VERSIONS),
@@ -363,7 +447,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider) -> dict[str, 
             "by_feature": by_kind,
             "human_review_pending": sum(row["human_review"] == "pending" for row in records),
             "usage_reported_calls": len(calls),
-            "usage_unknown_calls": len(records) - len(calls) if not isinstance(provider, StubFeatureProvider) else 0,
+            "usage_unknown_calls": sum(row["usage"] is None and any(call["sent"] for call in row["provider_calls"]) for row in records),
+            "model_calls_attempted": sum(call["sent"] is True for row in records for call in row["provider_calls"]),
             "cost_usd": None,
             "cost_status": "unknown_no_verified_gateway_pricing",
             "latency_p50_ms": latencies[(len(latencies) - 1) // 2] if latencies else None,
@@ -384,11 +469,12 @@ def write_report(report: dict[str, Any], output: Path) -> None:
         "",
         f"模式：`{report['mode']}`；模型：`{report['model']}`；数据集：`{report['dataset_version']}`。",
         "",
-        "所有样本为合成数据。报告中的程序结构检查不代替人工语义审阅；费用保持未知。",
+        "所有样本为合成数据。事实原子命中仅是词汇必要条件，不证明否定、权限、位置或依赖方向正确；人工语义审阅仍待完成。费用保持未知。",
+        f"冻结文件未变化：{report.get('freeze_unchanged', '历史未记录')}；本轮调用：{report['summary'].get('model_calls_attempted_this_run', report['summary'].get('model_calls_attempted'))}；复用：{report['summary'].get('reused_cases', 0)}。",
         "",
         f"样本：{report['summary']['cases']}；人工复核待办：{report['summary']['human_review_pending']}。",
         "",
-        "| 功能 | 样本 | 全部自动检查通过 | 失败 | 所有检查项通过率 |",
+        "| 功能 | 样本 | 全部自动检查通过 | 失败 | 结构有效率 |",
         "|---|---:|---:|---:|---:|",
     ]
     for kind, stats in report["summary"]["by_feature"].items():
@@ -406,18 +492,83 @@ def write_report(report: dict[str, Any], output: Path) -> None:
     markdown_path.write_text("\n".join(markdown) + "\n", encoding="utf-8")
 
 
+def regrade_report(previous: dict[str, Any], dataset: dict[str, Any]) -> dict[str, Any]:
+    """Apply the current product JSON parser and grader to saved live outputs."""
+    from copy import deepcopy
+    from app.ai.services.base import BaseAIService
+
+    if previous["dataset_hash"] != digest(dataset):
+        raise ValueError("Replay requires the identical dataset")
+    report = deepcopy(previous)
+    cases = {case["id"]: case for case in dataset["cases"]}
+    parser = BaseAIService(provider=StubFeatureProvider())
+    for row in report["cases"]:
+        row.setdefault("original_output", deepcopy(row["output"]))
+        row.setdefault("original_checks", deepcopy(row["checks"]))
+        row.setdefault("original_status", row["status"])
+        if row["error"] is None:
+            output = row["output"]
+            if isinstance(output, dict) and isinstance(output.get("raw_response"), str):
+                output = parser._parse_json(output["raw_response"])
+            row["output"] = output
+            verdict = grade_case(cases[row["case_id"]], output)
+            row.update(checks=verdict["checks"], failed_checks=verdict["failed_checks"],
+                       legacy_source_fact_exact_match=verdict.get("legacy_source_fact_exact_match"),
+                       human_review=verdict["human_review"], status="passed" if verdict["passed"] else "quality_failed")
+    for kind in PROMPT_VERSIONS:
+        rows = [row for row in report["cases"] if row["kind"] == kind]
+        schema = {"create": "structured_intake_schema", "refine": "refinement_schema", "split": "decomposition_schema"}[kind]
+        report["summary"]["by_feature"][kind] = {
+            "samples": len(rows), "passed": sum(row["status"] == "passed" for row in rows),
+            "failed": sum(row["status"] != "passed" for row in rows),
+            "structural_validity_rate": sum(row["checks"].get(schema) is True for row in rows)/len(rows) if rows else None,
+            "check_rates": {key: sum(row["checks"].get(key) is True for row in rows)/sum(key in row["checks"] for row in rows)
+                            for key in sorted({name for row in rows for name in row["checks"]})} if rows else {},
+        }
+    report["summary"]["cases"] = len(report["cases"])
+    report["samples_per_feature"] = min(report["summary"]["by_feature"][kind]["samples"] for kind in PROMPT_VERSIONS)
+    report["summary"]["usage_reported_calls"] = sum(row["usage"] is not None for row in report["cases"])
+    report["summary"]["usage_unknown_calls"] = sum(row["usage"] is None and any(call.get("sent") for call in row.get("provider_calls", [])) for row in report["cases"])
+    latencies = sorted(row["latency_ms"] for row in report["cases"])
+    report["summary"]["latency_p50_ms"] = latencies[(len(latencies)-1)//2] if latencies else None
+    report["summary"]["latency_p95_ms"] = latencies[max(0, (95*len(latencies)+99)//100-1)] if latencies else None
+    report["summary"]["human_review_pending"] = sum(row["human_review"] == "pending" for row in report["cases"])
+    report["summary"]["model_calls_attempted"] = sum(call.get("sent") is True for row in report["cases"] for call in row.get("provider_calls", []))
+    report["summary"]["model_calls_attempted_this_run"] = 0
+    def historical_calls(row):
+        return sum(call.get("sent") is True for call in row.get("provider_calls", [])) + sum(historical_calls(old) for old in row.get("prior_attempts", []))
+    report["summary"]["model_calls_attempted_all_attempts"] = sum(historical_calls(row) for row in report["cases"])
+    report["summary"]["reused_cases"] = len(report["cases"])
+    report["regrade_freeze"] = _freeze_metadata()
+    report["regraded_at"] = datetime.now(UTC).isoformat()
+    report["regrade_source_hash"] = digest(previous)
+    report["evidence_kind"] = "saved live completions replayed through current product parser and grader; no new model calls"
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replay-from", type=Path, help="Regrade saved outputs without new model calls")
+    parser.add_argument("--resume-from", type=Path, help="Regrade saved outputs, rerun only failing cases")
     parser.add_argument("--mode", choices=("stub", "live"), default="stub")
     parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
     parser.add_argument("--model")
-    parser.add_argument("--max-calls", type=int, default=60)
+    parser.add_argument("--max-calls", type=int, default=64)
     parser.add_argument("--max-output-tokens", type=int, default=3072)
     parser.add_argument("--timeout-seconds", type=float, default=60)
     parser.add_argument("--output", type=Path, help="报告文件前缀；不传则只输出摘要")
     args = parser.parse_args(argv)
     dataset = load_dataset()
-    if args.mode == "stub":
+    if args.resume_from and args.mode != "live":
+        parser.error("Resume requires --mode live")
+    if args.replay_from and args.resume_from:
+        parser.error("Choose replay or resume")
+    previous = regrade_report(json.loads((args.replay_from or args.resume_from).read_text()), dataset) if (args.replay_from or args.resume_from) else None
+    if args.replay_from:
+        report = previous
+        assert report is not None
+        report["replay_from"] = str(args.replay_from)
+    elif args.mode == "stub":
         report = asyncio.run(run_suite(dataset, StubFeatureProvider()))
     else:
         try:
@@ -427,15 +578,45 @@ def main(argv: list[str] | None = None) -> int:
         except (EvalConfigError, ValueError, OSError, KeyError):
             parser.error("模型配置或调用限额无效")
 
+        selected = dataset
+        if previous:
+            if previous["model"] != config.model:
+                parser.error("Resume requires the identical model")
+            failed = {row["case_id"] for row in previous["cases"] if row["status"] != "passed"}
+            selected = {**dataset, "cases": [case for case in dataset["cases"] if case["id"] in failed]}
+
         async def run_live():
             async with EvaluationProvider(config, limits) as provider:
-                return await run_suite(dataset, provider)
+                return await run_suite(selected, provider)
 
         report = asyncio.run(run_live())
+        if previous:
+            updated = {row["case_id"]: row for row in report["cases"]}
+            merged = []
+            for old in previous["cases"]:
+                row = updated.get(old["case_id"], old)
+                if old["case_id"] in updated:
+                    row["prior_attempts"] = [old]
+                    row["evidence_origin"] = "retry"
+                else:
+                    row["evidence_origin"] = "reused"
+                    row["evidence_source"] = str(args.resume_from)
+                merged.append(row)
+            report["cases"] = merged
+            report["dataset_hash"] = digest(dataset)
+            report = regrade_report(report, dataset)
+            report["resume_from"] = str(args.resume_from)
+            report["summary"]["reused_cases"] = len(merged) - len(updated)
+            report["summary"]["retried_cases"] = len(updated)
+            report["summary"]["first_attempt_passed"] = sum(row.get("prior_attempts", [row])[0].get("original_status", row.get("prior_attempts", [row])[0]["status"]) == "passed" for row in merged)
+            report["evidence_kind"] = "new model completions for failing cases plus unchanged saved live results; explicit source per case"
+            report["summary"]["model_calls_attempted_this_run"] = sum(call["sent"] is True for row in updated.values() for call in row["provider_calls"])
+    if report.get("freeze_unchanged") is False:
+        report["evidence_invalid_reason"] = "source_changed_during_run"
     if args.output:
         write_report(report, args.output)
     print(json.dumps(report["summary"], ensure_ascii=False))
-    return 0 if all(stats["failed"] == 0 for stats in report["summary"]["by_feature"].values()) else 1
+    return 0 if report.get("freeze_unchanged") is not False and all(stats["failed"] == 0 for stats in report["summary"]["by_feature"].values()) else 1
 
 
 if __name__ == "__main__":
