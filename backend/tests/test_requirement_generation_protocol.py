@@ -77,16 +77,20 @@ async def test_saved_smoke_refinement_canonical_list_is_adapted_without_changing
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('case_id', ['create-01', 'holdout-create-02', 'holdout-create-09', 'holdout-create-10', 'refine-02'])
-async def test_saved_final_structural_variants_preserve_raw_claims(case_id):
+async def test_saved_v2_structural_variants_remain_compatible(case_id):
     from pathlib import Path
-    from evals.features.runner import execute_case
+    from evals.features.runner import _snapshot
+    from app.ai.requirement_generation import project_protocol
     report = json.loads(Path('../docs/verification/2026-10-02-qi05-final-first.json').read_text())
     dataset = json.loads(Path('evals/datasets/ai_requirement_quality_suite.json').read_text())
     row = next(r for r in report['cases'] if r['case_id'] == case_id)
     case = next(c for c in dataset['cases'] if c['id'] == case_id)
     original = json.loads(row['provider_calls'][0]['raw_response'])
-    result = await execute_case(case, service(ProtocolProvider(original)))
-    assert result['_generation']['attempts'][0]['candidate'] == original
+    from copy import deepcopy
+    saved = deepcopy(original)
+    source = {'raw_text': case['input']} if case['kind'] == 'create' else {'work_item': _snapshot(case)}
+    result = project_protocol(original, source, case['kind'])
+    assert original == saved  # Stored v2 candidates are read through the v2 adapter, not regenerated.
     assert result['_generation']['protocol_assignments']
     assert result['_generation']['validation'] == 'traceability_only'
 

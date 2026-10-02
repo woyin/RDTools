@@ -32,7 +32,7 @@ _FIXED = {
 
 
 def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
-    if "基于事项当前字段提出可审阅的改进建议" in prompt:
+    if "基于事项当前字段提出可审阅的改进建议" in prompt or "仅完善输入事项" in prompt:
         return json.dumps(
             {
                 "suggestions": {
@@ -51,7 +51,7 @@ def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
             },
             ensure_ascii=False,
         )
-    if "将事项拆分为可交付子项" in prompt:
+    if "将事项拆分为可交付子项" in prompt or "仅拆分父事项的直接子项" in prompt:
         parent: dict = source_parent or {}
         try:
             if source_parent is None:
@@ -100,6 +100,8 @@ def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
             },
             ensure_ascii=False,
         )
+    if "仅执行创建操作" in prompt:
+        return _FIXED["需求解析专家"]
     for key, payload in _FIXED.items():
         if key in prompt:
             return payload
@@ -115,11 +117,11 @@ class E2EStubProvider(AIProvider):
         prompt = " ".join(m.get("content", "") for m in messages)
         source = {}
         if "协议版本2" in prompt:
-            source = json.loads(messages[-1]["content"])
+            source = json.loads(messages[1]["content"])
         output = json.loads(_fixed_for(prompt, source.get("work_item")))
         if source:
             parent = source.get("work_item", {})
-            quote = source.get("raw_text") or parent.get("description") or parent.get("title")
+            quote = (source.get("generation_spec", {}).get("business_sources") or [source.get("raw_text") or parent.get("description") or parent.get("title")])[0]
             output["protocol_version"] = 2
             output["source_facts"] = [{"id": "fixture-fact", "quote": quote}]
             if "suggestions" in output:

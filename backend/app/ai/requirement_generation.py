@@ -82,7 +82,21 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
     facts = result.get('source_facts')
     if not isinstance(facts, list) or not facts or len(facts) > 100:
         raise RequirementGenerationError(['source_facts'])
-    strings = source_strings(source)
+    spec = source.get('generation_spec')
+    strings = source_strings({key: value for key, value in source.items() if key != 'generation_spec'})
+    business_strings = spec['business_sources'] if isinstance(spec, dict) else strings
+    bindings = result.get('field_bindings', [])
+    from app.ai.requirement_source import resolve_source_path
+    if not isinstance(bindings, list):
+        errors.append('field_binding')
+        bindings = []
+    for binding in bindings:
+        try:
+            expected = resolve_source_path(source, binding['source_path'])
+            if type(binding.get('value')) is not type(expected) or binding['value'] != expected:
+                errors.append('field_binding')
+        except (ValueError, KeyError, TypeError):
+            errors.append('field_binding')
     ids = set()
     positions = []
     for fact in facts:
@@ -90,7 +104,11 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
             errors.append('fact_id')
             continue
         ids.add(fact['id'])
+        if fact.get('kind', 'business') != 'business':
+            errors.append('source_fact_kind')
         quote = fact.get('quote')
+        if not isinstance(quote, str) or not any(quote in text for text in business_strings):
+            errors.append('business_fact_source')
         location = next(((index, text.find(quote)) for index, text in enumerate(strings)
                          if isinstance(quote, str) and quote.strip() and quote in text), None)
         if location is None or not isinstance(quote, str):
@@ -116,6 +134,40 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
         rows = result.get('requirements' if kind == 'create' else 'items')
     if not isinstance(rows, list) or not rows or len(rows) > (20 if kind == 'create' else 50):
         raise RequirementGenerationError(['candidate_count'])
+    if kind == 'create' and isinstance(spec, dict) and len(spec['source_units']) > 1:
+        units = {u['id']: u for u in spec['source_units']}
+        if len(rows) != len(units):
+            errors.append('explicit_candidate_count')
+        row_units = [row.get('source_unit_id') if isinstance(row, dict) else None for row in rows]
+        if len(row_units) != len(units) or set(u for u in row_units if isinstance(u, str)) != set(units):
+            errors.append('source_unit_assignment')
+        owners = {}
+        for fact in facts:
+            if not isinstance(fact, dict):
+                continue
+            owner, quote = fact.get('source_unit_id'), fact.get('quote')
+            origin = units.get(owner, {}).get('text') if isinstance(owner, str) else None
+            if owner == 'shared':
+                valid_owner = isinstance(quote, str) and any(quote in text for text in spec['shared_context'])
+            else:
+                valid_owner = isinstance(quote, str) and isinstance(origin, str) and quote in origin
+            if not valid_owner:
+                errors.append('source_unit_fact')
+            if isinstance(fact.get('id'), str):
+                owners[fact['id']] = owner
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            unit = units.get(row.get('source_unit_id')) if isinstance(row.get('source_unit_id'), str) else None
+            if unit:
+                if any(row.get(field) != value for field, value in unit['fields'].items()):
+                    errors.append('source_unit_fields')
+                criteria = row.get('criteria')
+                if isinstance(criteria, list):
+                    for criterion in criteria:
+                        if isinstance(criterion, dict) and isinstance(criterion.get('fact_ids'), list):
+                            if any(isinstance(ref, str) and owners.get(ref) not in {unit['id'], 'shared'} for ref in criterion['fact_ids']):
+                                errors.append('source_unit_reference')
     covered = set()
     for row in rows:
         if not isinstance(row, dict):
@@ -162,7 +214,8 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
     if errors:
         raise RequirementGenerationError(sorted(set(errors)))
     result['_generation'] = {'protocol_version': 2, 'source_facts': positions,
-                             'validation': 'traceability_only', 'content_calls': 1, 'protocol_assignments': protocol_assignments}
+                             'validation': 'traceability_only', 'content_calls': 1, 'protocol_assignments': protocol_assignments,
+                             'protocol_revision': 3 if spec else 2, 'field_bindings': bindings}
     return result
 
 
@@ -228,3 +281,49 @@ def validate_candidate(output: dict, kind: str, source: dict) -> None:
                or not isinstance(row.get('clarification_questions', []), list)
                for row in rows):
             raise RequirementGenerationError(['candidate_schema'])
+
+
+def repair_diagnostics(codes: list[str], candidate: dict, source: dict, kind: str) -> list[dict]:
+    """Actionable expected/actual feedback; never uses lexical semantic guesses."""
+    candidate = candidate if isinstance(candidate, dict) else {}
+    facts = candidate.get('source_facts', [])
+    facts = facts if isinstance(facts, list) else []
+    key = 'requirements' if kind == 'create' else ('items' if kind == 'split' else 'suggestions.acceptance_criteria')
+    suggestions = candidate.get('suggestions')
+    rows = candidate.get(key, []) if kind != 'refine' else [suggestions.get('acceptance_criteria') if isinstance(suggestions, dict) else None]
+    spec = source.get('generation_spec', {})
+    diagnostics = []
+    for code in codes:
+        expected = {
+            'explicit_candidate_count': spec.get('required_count'),
+            'source_unit_assignment': [u['id'] for u in spec.get('source_units', [])],
+            'source_unit_fields': [{u['id']: u['fields']} for u in spec.get('source_units', [])],
+            'source_unit_reference': 'only this source_unit_id or shared facts',
+            'source_unit_fact': 'quote must belong to its declared source unit',
+            'business_fact_source': 'literal business_sources quote; controls belong to fields, not criteria',
+            'source_fact_kind': 'source_facts contains business only; verified metadata goes in field_bindings',
+            'field_binding': 'original work_item scalar at source_path, same type and value',
+        }.get(code, 'complete valid structure and source-bound business criteria')
+        if code == 'unmapped_source_facts':
+            covered = {ref for row in rows if isinstance(row, dict)
+                       for criterion in (row.get('criteria') or []) if isinstance(criterion, dict)
+                       and criterion.get('certainty') == 'fact'
+                       for ref in (criterion.get('fact_ids') or []) if isinstance(ref, str)}
+            for index, fact in enumerate(facts):
+                if isinstance(fact, dict) and fact.get('id') not in covered:
+                    diagnostics.append({'code': code, 'path': f'source_facts[{index}].id',
+                                        'expected': 'at least one fact criterion referencing this business fact',
+                                        'actual': fact.get('id')})
+            continue
+        if code in {'source_quote', 'business_fact_source'}:
+            originals = source_strings({k: v for k, v in source.items() if k != 'generation_spec'})
+            business = spec.get('business_sources', originals)
+            for index, fact in enumerate(facts):
+                quote = fact.get('quote') if isinstance(fact, dict) else None
+                texts = originals if code == 'source_quote' else business
+                if not isinstance(quote, str) or not any(quote in text for text in texts):
+                    diagnostics.append({'code': code, 'path': f'source_facts[{index}].quote', 'actual': quote, 'expected': 'literal business quote' if code == 'business_fact_source' else 'literal original source quote'})
+        else:
+            diagnostics.append({'code': code, 'path': key if code.startswith(('explicit_candidate', 'source_unit')) else 'source_facts',
+                                'expected': expected, 'actual': len(rows) if isinstance(rows, list) and code == 'explicit_candidate_count' else None})
+    return diagnostics

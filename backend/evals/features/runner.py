@@ -168,6 +168,9 @@ class StubFeatureProvider(AIProvider):
             output["source_facts"] = [{"id": f"f{i + 1}", "quote": quote} for i, quote in enumerate(row_facts)]
             rows = [output["suggestions"]["acceptance_criteria"]] if kind == "refine" else output["requirements" if kind == "create" else "items"]
             for index, row in enumerate(rows):
+                if kind == "create" and case["expected"].get("items"):
+                    row["source_unit_id"] = f"source-{index + 1}"
+                    output["source_facts"][index]["source_unit_id"] = f"source-{index + 1}"
                 value = row.pop("value" if kind == "refine" else "acceptance_criteria")
                 refs = [f"f{index + 1}"] if case["expected"].get("items") else ["f1"]
                 row["criteria"] = [{"text": text, "fact_ids": refs, "certainty": "fact", "reason": "fixture"} for text in ([value] if isinstance(value, str) else value)]

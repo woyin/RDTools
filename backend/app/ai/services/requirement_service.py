@@ -20,16 +20,18 @@ class RequirementAIService(BaseAIService):
         self.reasoning_effort = "low"
 
     async def _generate_v2(self, kind: str, prompt_name: str, source: dict, max_tokens: int, before_repair: Callable[[], Awaitable[None]] | None = None) -> dict:
-        from app.ai.requirement_generation import project_protocol, construct_children, validate_candidate, RequirementGenerationError
-        protocol = prompts.get("requirement", prompt_name, text="", project_context_section="", work_item="见user资料")
-        protocol += "\n" + prompts.get("requirement", "provenance_protocol")
+        from app.ai.requirement_generation import project_protocol, construct_children, validate_candidate, RequirementGenerationError, repair_diagnostics
+        from app.ai.requirement_source import generation_spec
+        source = {**source, "generation_spec": generation_spec(source, kind)}
+        protocol = prompts.get("requirement", f"generation_{kind}")
+        protocol += "\n" + prompts.get("requirement", "generation_common")
         messages = [{"role": "system", "content": protocol},
                     {"role": "user", "content": json.dumps(source, ensure_ascii=False, sort_keys=True)}]
         options = self._structured_response_options()
         if "reasoning_effort" in options:
             options["reasoning_effort"] = self.reasoning_effort
         attempts = []
-        self.last_generation = {"protocol_version": 2, "attempts": attempts, "content_calls": 0}
+        self.last_generation = {"protocol_version": 2, "protocol_revision": 3, "attempts": attempts, "content_calls": 0}
         for attempt in range(2 if self.repair_enabled else 1):
             if attempt and before_repair is not None:
                 await before_repair()
@@ -52,7 +54,7 @@ class RequirementAIService(BaseAIService):
                     raise
                 messages = messages[:2] + [{"role": "user", "content": json.dumps({
                     "repair_instruction": "仅修复列出的结构、引用、映射或硬规则错误，按同一协议重新返回完整对象。不得新增业务规则。",
-                    "errors": exc.codes, "first_candidate": raw,
+                    "errors": exc.codes, "diagnostics": repair_diagnostics(exc.codes, raw, source, kind), "operation": kind, "first_candidate": raw,
                 }, ensure_ascii=False)}]
             else:
                 attempts.append({"candidate": raw, "errors": []})
