@@ -175,8 +175,8 @@ test('board: 500 cards stay interactive (first render + drag latency)', async ({
     key: `EB${suffix}`,
   });
 
-  // Seed 500 items: the first two sequentially (deterministic keys), the
-  // rest with limited concurrency.
+  // Seed through serial governed batches: this SQLite stack has one writer.
+  // The first two requests keep the drag targets and keys deterministic.
   const first = await api('POST', '/api/v1/work-items', {
     title: '批量事项 1', project_id: project.id,
   });
@@ -184,18 +184,15 @@ test('board: 500 cards stay interactive (first render + drag latency)', async ({
     title: '批量事项 2', project_id: project.id,
   });
   const total = 500;
-  const concurrency = 10;
-  let created = 2;
-  const worker = async (): Promise<void> => {
-    while (created < total) {
-      const n = ++created;
-      await api('POST', '/api/v1/work-items', {
-        title: `批量事项 ${n}`,
-        project_id: project.id,
-      });
-    }
-  };
-  await Promise.all(Array.from({ length: concurrency }, worker));
+  for (let offset = 2; offset < total; offset += 50) {
+    const count = Math.min(50, total - offset);
+    const batch = await api('POST', '/api/v1/work-items/bulk', {
+      project_id: project.id,
+      create: Array.from({ length: count }, (_, index) => ({ title: `批量事项 ${offset + index + 1}` })),
+    });
+    expect(batch.errors).toEqual([]);
+    expect(batch.created).toHaveLength(count);
+  }
 
   const t0 = Date.now();
   await openBoard(page, token, project.key);
