@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 
 from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
@@ -18,7 +19,7 @@ class RequirementAIService(BaseAIService):
         self.repair_enabled = get_settings().ai.requirement_repair_enabled
         self.reasoning_effort = "low"
 
-    async def _generate_v2(self, kind: str, prompt_name: str, source: dict, max_tokens: int) -> dict:
+    async def _generate_v2(self, kind: str, prompt_name: str, source: dict, max_tokens: int, before_repair: Callable[[], Awaitable[None]] | None = None) -> dict:
         from app.ai.requirement_generation import project_protocol, construct_children, validate_candidate, RequirementGenerationError
         protocol = prompts.get("requirement", prompt_name, text="", project_context_section="", work_item="见user资料")
         protocol += "\n" + prompts.get("requirement", "provenance_protocol")
@@ -30,6 +31,8 @@ class RequirementAIService(BaseAIService):
         attempts = []
         self.last_generation = {"protocol_version": 2, "attempts": attempts, "content_calls": 0}
         for attempt in range(2 if self.repair_enabled else 1):
+            if attempt and before_repair is not None:
+                await before_repair()
             self.last_generation["content_calls"] += 1
             # Each call uses the same context-bound provider. Its existing budget
             # reservation and usage observer run separately for both calls.
@@ -86,10 +89,10 @@ class RequirementAIService(BaseAIService):
         )
         return self._parse_json(response)
 
-    async def parse_requirements(self, raw_text: str, project_context: str = "") -> dict:
+    async def parse_requirements(self, raw_text: str, project_context: str = "", *, before_repair: Callable[[], Awaitable[None]] | None = None) -> dict:
         if self.generation_v2:
             budget = 4096 if len(raw_text) > 250 or "各建" in raw_text else 3072
-            return await self._generate_v2("create", "parse", {"raw_text": raw_text, "project_context": project_context}, budget)
+            return await self._generate_v2("create", "parse", {"raw_text": raw_text, "project_context": project_context}, budget, before_repair)
         project_context_section = f"\n\n项目上下文：{project_context}" if project_context else ""
         prompt = prompts.get("requirement", "parse", project_context_section=project_context_section, text=raw_text)
         response = await self.provider.chat_completion(
@@ -130,9 +133,9 @@ class RequirementAIService(BaseAIService):
         )
         return self._parse_json(response)
 
-    async def refine_work_item(self, snapshot: dict) -> dict:
+    async def refine_work_item(self, snapshot: dict, *, before_repair: Callable[[], Awaitable[None]] | None = None) -> dict:
         if self.generation_v2:
-            return await self._generate_v2("refine", "refine_work_item", {"work_item": snapshot}, 3072)
+            return await self._generate_v2("refine", "refine_work_item", {"work_item": snapshot}, 3072, before_repair)
         prompt = prompts.get(
             "requirement", "refine_work_item",
             work_item=json.dumps(snapshot, ensure_ascii=False, sort_keys=True),
@@ -145,11 +148,11 @@ class RequirementAIService(BaseAIService):
         )
         return self._parse_json(response)
 
-    async def decompose_work_item(self, snapshot: dict, *, mode: str = "children") -> dict:
+    async def decompose_work_item(self, snapshot: dict, *, mode: str = "children", before_repair: Callable[[], Awaitable[None]] | None = None) -> dict:
         if mode == "children" and snapshot.get("type") == "subtask":
             return {"items": [], "clarification_questions": ["subtask 不能继续拆分层级"], "assumptions": []}
         if self.generation_v2 and mode == "children":
-            return await self._generate_v2("split", "decompose_work_item", {"work_item": snapshot}, 4096)
+            return await self._generate_v2("split", "decompose_work_item", {"work_item": snapshot}, 4096, before_repair)
         prompt_name = "decompose_work_item" if mode == "children" else "acceptance_items"
         prompt = prompts.get(
             "requirement", prompt_name,

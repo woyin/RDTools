@@ -73,6 +73,17 @@ def _hash_snapshot(snapshot: dict) -> str:
     ).encode("utf-8")).hexdigest()
 
 
+async def ensure_generation_source_current(db, principal, item_id, project_id, source, feature):
+    """Recheck trusted state before spending a second content call."""
+    from app.ai.features import ensure_ai_feature_enabled
+    await ensure_ai_feature_enabled(db, project_id, feature)
+    item = await get_visible_work_item(db, principal, item_id, PermissionAction.view)
+    await db.refresh(item)
+    if item.project_id != project_id or item.revision != source["revision"] or _hash_snapshot(_snapshot(item)) != _hash_snapshot(source):
+        raise HTTPException(409, "事项已更新，停止修复并请重新生成")
+    await ensure_project_permission(db, principal.user, project_id, PermissionResource.work_items, PermissionAction.create)
+
+
 async def create_refinement_draft(
     db: AsyncSession,
     principal: WorkItemPrincipal,
@@ -89,7 +100,10 @@ async def create_refinement_draft(
         PermissionResource.work_items, PermissionAction.create,
     )
     source = _snapshot(item)
-    generated = await ai_service.refine_work_item(source)
+    source_project_id = item.project_id
+    async def before_repair():
+        await ensure_generation_source_current(db, principal, item_id, source_project_id, source, "requirement.refine")
+    generated = await ai_service.refine_work_item(source, before_repair=before_repair)
     suggestions = generated.get("suggestions")
     if not isinstance(suggestions, dict) or not suggestions:
         raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
@@ -295,7 +309,9 @@ async def create_decomposition_draft(
     if mode == "children" and item.type == "subtask":
         raise HTTPException(status_code=422, detail="subtask 不能继续拆分层级")
     source = _snapshot(item)
-    generated = await ai_service.decompose_work_item(source, mode=mode)
+    async def before_repair():
+        await ensure_generation_source_current(db, principal, item_id, project_id, source, "requirement.decompose")
+    generated = await ai_service.decompose_work_item(source, mode=mode, before_repair=before_repair)
     candidates = generated.get("items")
     if not isinstance(candidates, list) or not candidates or len(candidates) > 50:
         raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})

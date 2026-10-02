@@ -157,3 +157,16 @@ async def test_eval_repair_reuses_saved_first_response_with_one_new_call():
     result = await generator(provider).parse_requirements(SOURCE)
     assert sum(call['sent'] for call in delegate.calls) == 1
     assert result['_generation']['attempts'][0]['candidate'] == bad
+
+
+@pytest.mark.asyncio
+async def test_source_guard_runs_before_repair_and_stops_second_call():
+    from unittest.mock import AsyncMock
+    provider = SequenceProvider([{}, valid()])
+    service = generator(provider)
+    guard = AsyncMock(side_effect=HTTPException(409, '事项已更新'))
+    with pytest.raises(HTTPException) as failure:
+        await service.parse_requirements(SOURCE, before_repair=guard)
+    assert failure.value.status_code == 409
+    assert len(provider.calls) == 1
+    guard.assert_awaited_once()

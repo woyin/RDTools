@@ -346,9 +346,13 @@ async def create_intake_preview_draft_batch(
             prompt_version=REQUIREMENT_PARSE_VERSION,
         )
     provider = bind_usage_context(raw_provider, usage_context)
+    async def before_repair():
+        await ensure_ai_feature_enabled(db, data.project_id, "requirement.create")
+        await ensure_project_permission(db, current_user, data.project_id, PermissionResource.work_items, PermissionAction.create)
     generated = await AIService(provider=provider, usage_context=usage_context).parse_requirements(
         data.raw_text,
         source=f"source_type={data.source_type.value}; source_reference={data.source_reference or ''}",
+        before_repair=before_repair,
     )
     requirements = generated.get("requirements")
     if not isinstance(requirements, list) or not requirements or len(requirements) > 20:

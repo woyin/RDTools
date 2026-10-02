@@ -786,3 +786,33 @@ async def test_v2_invalid_quote_is_502_without_persisting_any_draft(
         assert response.status_code == 502, response.text
         drafts = await db_session.scalars(select(AIDraft).where(AIDraft.source_ref == f"work_item:{item['id']}"))
         assert list(drafts) == []
+
+
+@pytest.mark.asyncio
+async def test_v2_source_changed_during_first_response_stops_content_repair(
+    db_session, committed_api, seed_project, ai_requirement_stub, monkeypatch
+):
+    from sqlalchemy import update
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings().ai, 'requirement_generation_v2', True)
+    monkeypatch.setattr(get_settings().ai, 'requirement_repair_enabled', True)
+    calls = 0
+    item_id = None
+    original = ai_requirement_stub.chat_completion
+    async def concurrent_update(messages, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await db_session.execute(update(WorkItem).where(WorkItem.id == item_id).values(title='来源已被并发修改', revision=WorkItem.revision + 1).execution_options(synchronize_session=False))
+            return '{}'
+        return await original(messages[:2], **kwargs)
+    ai_requirement_stub.chat_completion = concurrent_update
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=ai_requirement_stub)
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='用户可切换主题')
+        item_id = uuid.UUID(item['id'])
+        response = await client.post(f"/api/v1/work-items/{item['id']}/ai/refinement-drafts")
+        assert response.status_code == 409, response.text
+        assert calls == 1
+        drafts = await db_session.scalars(select(AIDraft).where(AIDraft.source_ref == f"work_item:{item['id']}"))
+        assert list(drafts) == []
