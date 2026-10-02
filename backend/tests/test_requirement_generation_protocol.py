@@ -138,3 +138,13 @@ async def test_local_fact_scope_rejects_a_pre_namespaced_foreign_reference():
     with pytest.raises(RequirementGenerationError) as failure:
         await service(ProtocolProvider(output)).parse_requirements('关系图标出回路并阻止保存')
     assert 'criterion_reference' in failure.value.codes
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('malformed', [None, {'text': 'not a criteria list'}])
+async def test_local_fact_adapter_reports_malformed_criteria_as_content_error(malformed):
+    row = candidate()['requirements'][0]
+    row['source_facts'] = candidate()['source_facts']
+    row['criteria'] = malformed
+    with pytest.raises(RequirementGenerationError) as failure:
+        await service(ProtocolProvider({'protocol_version': 2, 'requirements': [row]})).parse_requirements('关系图标出回路并阻止保存')
+    assert 'criteria_shape' in failure.value.codes

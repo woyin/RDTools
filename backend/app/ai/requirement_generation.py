@@ -71,7 +71,8 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
                     raise RequirementGenerationError(['fact_id'])
                 mapping = {i: f'row{index + 1}:{i}' for i in local_ids}
                 lifted.extend({**f, 'id': mapping[f['id']]} for f in local_facts)
-                for criterion in row.get('criteria', []):
+                local_criteria = row.get('criteria')
+                for criterion in local_criteria if isinstance(local_criteria, list) else []:
                     if isinstance(criterion, dict) and isinstance(criterion.get('fact_ids'), list):
                         if any(not isinstance(ref, str) or ref not in mapping for ref in criterion['fact_ids']):
                             raise RequirementGenerationError(['criterion_reference'])
