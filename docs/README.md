@@ -27,4 +27,4 @@
 
 当前开发候选与实际任务/测试映射以 [2026-10-02 开发交付入口](verification/2026-10-02-development-handoff.md) 为准；旧评测和验收报告保留历史，不自动代表当前候选。试点模型已确认GLM，现有.env保持不变。
 
-[AI生成质量提升方案](plans/2026-09-28-jira-replacement/ai-quality-improvement-plan.md) 的第二轮开发与24次有界评测已交付，最新代码、语义残差和门禁适用证据见 [第二轮开发记录](verification/2026-10-02-q2-development.md)。首次与修复分开：最终守卫下首次16/20，修复后18/20契约、13/20契约及语义同时通过。定向首次10/12未达到建议门槛，未追加全量评测。[第一轮记录](verification/2026-10-02-ai-quality-development.md)保留为历史，计划目录不提交。
+[AI生成质量提升方案](plans/2026-09-28-jira-replacement/ai-quality-improvement-plan.md) 最新为[第三轮定向续做](verification/2026-10-02-q3-development.md)。生成规范修订4沿用持久草稿v2；新增14次调用：实际首次8/12，严格原字段适配后保存响应重放12/12结构、9/12结构及语义，独立历史错误修复2/2通过。重放不冒充新首次；仍有语义与延迟残差，未追加全量。此前[第二轮](verification/2026-10-02-q2-development.md)、[第一轮](verification/2026-10-02-ai-quality-development.md)保留为历史，计划目录不提交。
