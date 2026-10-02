@@ -129,3 +129,13 @@ def test_schema_repair_points_to_actual_question_and_invalid_binding():
     assert errors[1]['path'] == 'field_bindings[0]'
     assert errors[1]['expected']['allowed_original_fields'] == {}
     assert errors[1]['actual'] == output['field_bindings'][0]
+
+
+@pytest.mark.asyncio
+async def test_generation_revision_and_questions_match_operation_contract():
+    provider = ProtocolProvider(candidate())
+    output = await service(provider).parse_requirements('关系图标出回路并阻止保存')
+    assert output['_generation']['protocol_revision'] == 4
+    assert 'protocol_revision=4' in provider.messages[0][0]['content']
+    assert '创建不输出field_bindings' in provider.messages[0][0]['content']
+    assert '字符串数组' in provider.messages[0][0]['content']

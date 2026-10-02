@@ -70,7 +70,7 @@ def generation_spec(source: dict, kind: str) -> dict:
     if source.get('project_context'):
         shared.append(source['project_context'])
     business += shared
-    return {'revision': 3, 'operation': kind, 'source_units': units,
+    return {'revision': 4, 'operation': kind, 'source_units': units,
             'shared_context': shared, 'background_decisions': background, 'business_sources': business,
             'required_count': len(units) if kind == 'create' and (len(units) > 1 or raw.startswith('请创建一条事项')) else None,
             'field_metadata': {key: deepcopy(value) for key, value in item.items() if key in {'type', 'priority', 'revision', 'id'}}}

@@ -31,7 +31,7 @@ class RequirementAIService(BaseAIService):
         if "reasoning_effort" in options:
             options["reasoning_effort"] = self.reasoning_effort
         attempts = []
-        self.last_generation = {"protocol_version": 2, "protocol_revision": 3, "attempts": attempts, "content_calls": 0}
+        self.last_generation = {"protocol_version": 2, "protocol_revision": source["generation_spec"]["revision"], "attempts": attempts, "content_calls": 0}
         for attempt in range(2 if self.repair_enabled else 1):
             if attempt and before_repair is not None:
                 await before_repair()

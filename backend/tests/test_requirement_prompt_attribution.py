@@ -9,9 +9,9 @@ from app.main import app
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('feature,expected_version', [
-    ('create', 'requirement.parse.v8'),
-    ('refine', 'requirement.refine.v7'),
-    ('decompose', 'requirement.decompose.v10'),
+    ('create', 'requirement.parse.v9'),
+    ('refine', 'requirement.refine.v8'),
+    ('decompose', 'requirement.decompose.v11'),
 ])
 async def test_api_usage_attribution_matches_generated_draft(
     app_client, seed_project, monkeypatch, feature, expected_version,

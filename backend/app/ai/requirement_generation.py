@@ -218,7 +218,7 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
         raise RequirementGenerationError(sorted(set(errors)))
     result['_generation'] = {'protocol_version': 2, 'source_facts': positions,
                              'validation': 'traceability_only', 'content_calls': 1, 'protocol_assignments': protocol_assignments,
-                             'protocol_revision': 3 if spec else 2, 'field_bindings': bindings}
+                             'protocol_revision': spec['revision'] if spec else 2, 'field_bindings': bindings}
     return result
 
 
