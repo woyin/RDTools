@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { componentsApi, intakeDraftsApi, projectsApi, sprintsApi, teamsApi, workItemsApi } from '../../api/client';
 import DuplicateWarning from '../../components/DuplicateWarning';
+import RequirementProvenance, { editedProvenance, type Provenance } from '../../components/RequirementProvenance';
 
 type Project = { id: string; key: string; name: string };
 type UserOption = { id: string; username: string; full_name?: string | null; is_active?: boolean };
@@ -345,6 +346,7 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
                     </div>
                     <label className="mt-3 block text-sm text-gray-700 dark:text-gray-200">描述<textarea aria-label={`草稿 ${index + 1} 描述`} value={draft.description} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, description: event.target.value } : item))} rows={3} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 px-3 py-2" /></label>
                     <label className="mt-3 block text-sm text-gray-700 dark:text-gray-200">标签<input aria-label={`草稿 ${index + 1} 标签`} value={draft.labels.join(', ')} onChange={(event) => setAiDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, labels: event.target.value.split(',').map((label) => label.trim()).filter(Boolean) } : item))} className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 px-3 py-2" /></label>
+                    <RequirementProvenance value={(draft.title !== draft.payload.title || draft.description !== draft.payload.description) ? editedProvenance(draft.payload.provenance as Provenance | undefined) : draft.payload.provenance} />
                     {typeof draft.payload.acceptance_criteria === 'string' && draft.payload.acceptance_criteria && <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">验收标准：{draft.payload.acceptance_criteria}</p>}
                     {typeof draft.payload.reason === 'string' && draft.payload.reason && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">建议理由：{draft.payload.reason}</p>}
                     {typeof draft.payload.parent_suggestion === 'string' && draft.payload.parent_suggestion && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">建议父级：{draft.payload.parent_suggestion}</p>}

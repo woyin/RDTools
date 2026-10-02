@@ -140,3 +140,20 @@ test('duplicate suggestion links a real item and remains visible in formal relat
   await expect(relationships.getByText(target.title, { exact: true })).toBeVisible();
   await expect(relationships.getByRole('link', { name: target.key, exact: true })).toBeVisible();
 });
+
+test('v2 source review leaves assumptions unselected and invalidates support after editing', async ({ page, request }) => {
+  const { token, project } = await session(page, request);
+  const { item, panel } = await source(page, request, token, project.id);
+  await panel.getByRole('button', { name: '完善需求', exact: true }).click();
+  await expect(panel.getByText('模型提供的来源引用，请核对含义与适用条件。')).toBeVisible();
+  await expect(panel.getByLabel('采纳范围与约束', { exact: true })).not.toBeChecked();
+  await expect(panel.getByLabel('采纳澄清问题', { exact: true })).not.toBeChecked();
+  await panel.getByLabel('验收标准建议内容').fill('人工确认：只在当前访问切换主题。');
+  await expect(panel.getByText('已人工编辑，原引用不再证明当前内容。')).toBeVisible();
+  const responsePromise = page.waitForResponse((response) => response.url().endsWith('/refinement/decision') && response.request().method() === 'POST');
+  await panel.getByRole('button', { name: '采纳所选字段' }).click();
+  expect((await responsePromise).ok()).toBeTruthy();
+  const updated = await api<Item & { execution_constraints: string | null }>(request, token, 'GET', `/work-items/${item.id}`);
+  expect(updated.execution_constraints).toBeNull();
+  expect(updated.acceptance_criteria).toBe('人工确认：只在当前访问切换主题。');
+});

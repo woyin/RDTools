@@ -148,6 +148,7 @@ async def create_intake_draft(
         "component_suggestions": [str(item) for item in suggestion.get("component_suggestions", [])],
         "parent_suggestion": suggestion.get("parent_suggestion"),
         "suggestion_reason": suggestion.get("reason"),
+        **({"provenance": suggestion["provenance"]} if "provenance" in suggestion else {}),
     }
     create = AIDraftCreate(
         kind=AIDraftKind.intake,
@@ -221,6 +222,9 @@ async def update_intake_draft(
         proposal["auto_verifiable"] = False
         proposals.append(proposal)
     review["executable_specs"] = proposals
+    if any(review.get(key) != payload.get(key) for key in ("title", "description", "acceptance_criteria")):
+        from app.ai.requirement_generation import invalidate_provenance
+        payload = invalidate_provenance(payload)
     payload.update(review)
     next_revision = request.expected_revision + 1
     payload["reviewed_revision"] = next_revision

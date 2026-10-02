@@ -31,7 +31,7 @@ _FIXED = {
 }
 
 
-def _fixed_for(prompt: str) -> str:
+def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
     if "基于事项当前字段提出可审阅的改进建议" in prompt:
         return json.dumps(
             {
@@ -52,9 +52,10 @@ def _fixed_for(prompt: str) -> str:
             ensure_ascii=False,
         )
     if "将事项拆分为可交付子项" in prompt:
-        parent: dict = {}
+        parent: dict = source_parent or {}
         try:
-            parent = json.loads(prompt.split("父事项：", 1)[1])
+            if source_parent is None:
+                parent = json.loads(prompt.split("父事项：", 1)[1])
         except (IndexError, json.JSONDecodeError):
             pass
         child_type = "story" if parent.get("type") == "epic" else "subtask"
@@ -112,7 +113,26 @@ class E2EStubProvider(AIProvider):
 
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:
         prompt = " ".join(m.get("content", "") for m in messages)
-        return _fixed_for(prompt)
+        source = {}
+        if "协议版本2" in prompt:
+            source = json.loads(messages[-1]["content"])
+        output = json.loads(_fixed_for(prompt, source.get("work_item")))
+        if source:
+            parent = source.get("work_item", {})
+            quote = source.get("raw_text") or parent.get("description") or parent.get("title")
+            output["protocol_version"] = 2
+            output["source_facts"] = [{"id": "fixture-fact", "quote": quote}]
+            if "suggestions" in output:
+                rows = [output["suggestions"]["acceptance_criteria"]]
+                output["suggestions"]["execution_constraints"] = {"value": "E2E 待确认范围", "certainty": "assumption", "reason": "固定待确认建议，用于审阅边界测试"}
+                field = "value"
+            else:
+                rows = output.get("requirements", output.get("items", []))
+                field = "acceptance_criteria"
+            for row in rows:
+                value = row.pop(field, "验证输入所述行为。")
+                row["criteria"] = [{"text": text, "fact_ids": ["fixture-fact"], "certainty": "fact", "reason": "E2E contract fixture, not semantic quality evidence"} for text in ([value] if isinstance(value, str) else value)]
+        return json.dumps(output, ensure_ascii=False)
 
     async def stream_completion(self, messages: list[dict[str, str]], **kwargs) -> AsyncGenerator[str, None]:
         yield await self.chat_completion(messages, **kwargs)

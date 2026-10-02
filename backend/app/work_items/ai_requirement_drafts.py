@@ -110,6 +110,7 @@ async def create_refinement_draft(
             "suggestions": suggestions,
             "clarification_questions": generated.get("clarification_questions", []),
             "original_values": source,
+            **({"generation": generated["_generation"]} if "_generation" in generated else {}),
         },
         source_ref=f"work_item:{item.id}",
         source_revision=item.revision,
@@ -123,7 +124,7 @@ async def create_refinement_draft(
         project_id=create.project_id,
         kind=create.kind.value,
         created_by=principal.user.id,
-        payload_schema_version=1,
+        payload_schema_version=2 if generated.get("protocol_version") == 2 else 1,
         payload=create.payload,
         source_ref=create.source_ref,
         source_revision=create.source_revision,
@@ -152,9 +153,16 @@ async def update_refinement_draft(
     if set(request.suggestions) - _REFINEMENT_FIELDS:
         raise HTTPException(status_code=422, detail="草稿包含不支持的字段")
     payload = dict(draft.payload)
-    payload["suggestions"] = {
-        key: value.model_dump(mode="json") for key, value in request.suggestions.items()
-    }
+    reviewed = {key: value.model_dump(mode="json") for key, value in request.suggestions.items()}
+    for key, value in reviewed.items():
+        prior = draft.payload.get("suggestions", {}).get(key, {})
+        if prior.get("provenance"):
+            value["provenance"] = prior["provenance"]
+            if value.get("value") != prior.get("value"):
+                from app.ai.requirement_generation import invalidate_provenance
+                value = invalidate_provenance(value)
+                reviewed[key] = value
+    payload["suggestions"] = reviewed
     payload["clarification_questions"] = request.clarification_questions
     result = await db.execute(
         update(AIDraft)
@@ -215,6 +223,8 @@ async def adopt_refinement_draft(
             raise HTTPException(status_code=422, detail="请选择至少一个不同的建议字段")
         if set(selected) - set(suggestions) or set(selected) - _REFINEMENT_FIELDS:
             raise HTTPException(status_code=422, detail="选择了草稿中不存在的字段")
+        if any(suggestions[key].get("certainty") == "question" for key in selected if key != "clarification_questions"):
+            raise HTTPException(status_code=422, detail="待确认问题不能作为已确认字段采纳")
         values = {key: suggestions[key].get("value") for key in selected}
         if "clarification_questions" in values:
             questions = values["clarification_questions"]
@@ -302,6 +312,7 @@ async def create_decomposition_draft(
             for row in normalized for dependency in row.get("depends_on", [])
         ) or _has_dependency_cycle(normalized):
             raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_dependencies"})
+        provenance_by_id = {row["id"]: row.get("provenance") for row in normalized}
         try:
             normalized = [
                 DecompositionReviewUpdate.model_validate({
@@ -326,7 +337,7 @@ async def create_decomposition_draft(
                     status_code=502,
                     detail={"code": "ai_invalid_draft_hierarchy"},
                 ) from exc
-        payload_items = [row.model_dump(mode="json") for row in normalized]
+        payload_items = [{**row.model_dump(mode="json"), **({"provenance": provenance_by_id[row.id]} if provenance_by_id.get(row.id) else {})} for row in normalized]
         kind = AIDraftKind.work_item_decomposition
         prompt_version = REQUIREMENT_DECOMPOSE_VERSION
     elif mode == "acceptance":
@@ -363,7 +374,7 @@ async def create_decomposition_draft(
         project_id=create.project_id,
         kind=create.kind.value,
         created_by=principal.user.id,
-        payload_schema_version=1,
+        payload_schema_version=2 if generated.get("protocol_version") == 2 else 1,
         payload=create.payload,
         source_ref=create.source_ref,
         source_revision=create.source_revision,
@@ -417,6 +428,13 @@ async def update_decomposition_draft(
         except HTTPException as exc:
             raise HTTPException(status_code=422, detail="子项类型与父事项层级不兼容") from exc
     payload = dict(draft.payload)
+    for reviewed in items:
+        prior = next((row for row in payload["items"] if row["id"] == reviewed["id"]), {})
+        if prior.get("provenance"):
+            reviewed["provenance"] = prior["provenance"]
+            if any(reviewed.get(field) != prior.get(field) for field in ("title", "description", "acceptance_criteria")):
+                from app.ai.requirement_generation import invalidate_provenance
+                reviewed.update(invalidate_provenance(reviewed))
     payload["items"] = items
     result = await db.execute(
         update(AIDraft)

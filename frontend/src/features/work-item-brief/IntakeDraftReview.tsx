@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
+import RequirementProvenance, { editedProvenance, type Provenance } from '../../components/RequirementProvenance';
 
 type ClarificationQuestion = {
   id: string;
@@ -34,6 +35,7 @@ export type IntakeDraft = {
   generation_model?: string | null;
   prompt_version?: string;
   payload: {
+    provenance?: Provenance;
     title?: string;
     description?: string | null;
     type?: string;
@@ -350,6 +352,7 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
         ))}
       </section>
 
+      <RequirementProvenance value={dirty ? editedProvenance(draft.payload.provenance) : draft.payload.provenance} />
       {error && <div role="alert" className={`rounded px-3 py-2 text-sm ${conflict ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700'}`} data-testid={conflict ? 'intake-draft-conflict' : rebased ? 'intake-draft-rebased' : 'intake-draft-error'}>{error}</div>}
       {conflict && <button type="button" data-testid="intake-draft-rebase" onClick={() => void rebase()} className="rounded border border-amber-300 px-3 py-2 text-sm text-amber-800">基于最新版本保留本地编辑</button>}
 

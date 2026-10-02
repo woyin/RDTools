@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projectsApi, testCasesApi, workItemsApi } from '../../api/client';
 import SummaryButton from '../../components/SummaryButton';
+import RequirementProvenance, { editedProvenance, type Provenance } from '../../components/RequirementProvenance';
 
 type Draft = { id: string; revision: number; source_revision?: number | null; payload: Record<string, unknown> };
-type Suggestion = { value: string | string[] | null; certainty: 'fact' | 'assumption' | 'question'; reason: string };
+type Suggestion = { value: string | string[] | null; certainty: 'fact' | 'assumption' | 'question'; reason: string; provenance?: Provenance };
 type DecompositionItem = {
   id: string;
   title: string;
@@ -15,9 +16,10 @@ type DecompositionItem = {
   acceptance_criteria: string[];
   depends_on: string[];
   reason?: string | null;
+  provenance?: Provenance;
 };
 type AcceptanceItem = { id: string; text: string };
-type TriageRecommendation = { user_id: string; name: string; score: number; reason: string };
+type TriageRecommendation = { user_id: string; name: string; score: number; reason: string; provenance?: Provenance };
 type Props = { workItemId: string; projectId?: string | null; sourceRevision: number; acceptanceItems?: Array<{ id?: string | null; text: string }> | null; onUpdated: (item?: unknown) => void };
 
 const fieldLabels: Record<string, string> = {
@@ -106,7 +108,7 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
     const suggestions = (draft.payload.suggestions || {}) as Record<string, Suggestion>;
     setRefinement(draft);
     setRefinementSuggestions(suggestions);
-    setSelectedFields(Object.keys(suggestions));
+    setSelectedFields(Object.keys(suggestions).filter((field) => suggestions[field].certainty === 'fact'));
   });
 
   const generateTriage = () => run(async () => {
@@ -231,12 +233,12 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
   const updateSuggestion = (field: string, patch: Partial<Suggestion>) => {
     setRefinementSuggestions((current) => ({
       ...current,
-      [field]: { ...current[field], ...patch },
+      [field]: { ...current[field], ...patch, provenance: editedProvenance(current[field].provenance) },
     }));
   };
 
   const updateChild = (id: string, patch: Partial<DecompositionItem>) => {
-    setDecompositionItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+    setDecompositionItems((current) => current.map((item) => item.id === id ? { ...item, ...patch, provenance: editedProvenance(item.provenance) } : item));
   };
 
   const updateAcceptance = (id: string, text: string) => {
@@ -298,8 +300,9 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
           const value = suggestion.value;
           const editable = Array.isArray(value) ? value.join('\n') : value || '';
           return <article key={field} className="border-t border-gray-100 pt-3">
-            <label className="flex items-center gap-2 text-sm font-medium"><input aria-label={`采纳${fieldLabels[field] || field}`} type="checkbox" checked={selectedFields.includes(field)} onChange={(event) => setSelectedFields((current) => event.target.checked ? [...current, field] : current.filter((entry) => entry !== field))} />{fieldLabels[field] || field}<span className="text-xs text-gray-500">{typeLabels[suggestion.certainty] || suggestion.certainty}</span></label>
+            <label className="flex items-center gap-2 text-sm font-medium"><input aria-label={`采纳${fieldLabels[field] || field}`} type="checkbox" disabled={suggestion.certainty === 'question' && field !== 'clarification_questions'} checked={selectedFields.includes(field)} onChange={(event) => setSelectedFields((current) => event.target.checked ? [...current, field] : current.filter((entry) => entry !== field))} />{fieldLabels[field] || field}<span className="text-xs text-gray-500">{typeLabels[suggestion.certainty] || suggestion.certainty}</span></label>
             <textarea aria-label={`${fieldLabels[field] || field}建议内容`} value={editable} onChange={(event) => updateSuggestion(field, { value: Array.isArray(value) ? event.target.value.split('\n').filter(Boolean) : event.target.value })} rows={field === 'description' ? 3 : 2} className="mt-2 w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700" />
+            <RequirementProvenance value={suggestion.provenance} />
             {suggestion.reason && <p className="mt-1 text-xs text-gray-500">理由：{suggestion.reason}</p>}
           </article>;
         })}
@@ -313,6 +316,8 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
           <label className="flex items-center gap-2 text-sm"><input aria-label={`选择子项 ${index + 1}`} type="checkbox" checked={selectedItems.includes(child.id)} onChange={(event) => setSelectedItems((current) => event.target.checked ? [...current, child.id] : current.filter((id) => id !== child.id))} />创建子项</label>
           <input aria-label={`子项 ${index + 1} 标题`} value={child.title} onChange={(event) => updateChild(child.id, { title: event.target.value })} className="mt-2 w-full rounded border border-gray-300 px-2 py-1 text-sm" />
           <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-gray-500"><label>子项类型<select aria-label={`子项 ${index + 1} 类型`} value={child.type} onChange={(event) => updateChild(child.id, { type: event.target.value })} className="mt-1 w-full rounded border border-gray-300 p-1 text-sm text-gray-800 dark:bg-gray-700">{itemTypes.map((itemType) => <option key={itemType} value={itemType}>{itemType}</option>)}</select></label><label>故事点（未知留空）<input aria-label={`子项 ${index + 1} 故事点`} type="number" min="0" step="0.5" value={child.story_points ?? ''} onChange={(event) => updateChild(child.id, { story_points: event.target.value ? Number(event.target.value) : null })} className="mt-1 w-full rounded border border-gray-300 p-1 text-sm text-gray-800" /></label></div>
+          <textarea aria-label={`子项 ${index + 1} 验收标准`} value={child.acceptance_criteria.join('\n')} onChange={(event) => updateChild(child.id, { acceptance_criteria: event.target.value.split('\n').filter(Boolean) })} className="mt-2 w-full rounded border border-gray-300 p-1 text-sm" />
+          <RequirementProvenance value={child.provenance} />
           {child.estimate_basis && <p className="mt-1 text-xs text-gray-500">估算依据：{child.estimate_basis}</p>}
           {child.reason && <p className="mt-1 text-xs text-gray-500">理由：{child.reason}</p>}
           {child.depends_on.length > 0 && <p className="mt-1 text-xs text-amber-700">依赖草稿：{child.depends_on.join('、')}</p>}

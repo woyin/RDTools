@@ -148,6 +148,8 @@ class AIConfig(BaseModel):
     # Must never be enabled outside an isolated test stack; the production
     # safety validator rejects it.
     stub_responses: bool = False
+    requirement_generation_v2: bool = True
+    requirement_repair_enabled: bool = False
 
 
 class ACPAgentConfig(BaseModel):

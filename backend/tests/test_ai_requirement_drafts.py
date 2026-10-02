@@ -744,3 +744,45 @@ async def test_new_bug_split_assigns_types_but_reviewed_illegal_types_are_reject
         assert reviewed.status_code == 422
         children = await db_session.scalars(select(WorkItem).where(WorkItem.parent_id == uuid.UUID(parent['id'])))
         assert list(children) == []
+
+
+@pytest.mark.asyncio
+async def test_v2_refinement_review_invalidates_support_and_adopts_human_text(
+    db_session, committed_api, seed_project, ai_requirement_stub, monkeypatch
+):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings().ai, 'requirement_generation_v2', True)
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=ai_requirement_stub)
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='用户可切换主题')
+        response = await client.post(f"/api/v1/work-items/{item['id']}/ai/refinement-drafts")
+        assert response.status_code == 200, response.text
+        draft = response.json()
+        assert draft['payload_schema_version'] == 2
+        suggestion = draft['payload']['suggestions']['acceptance_criteria']
+        assert suggestion['provenance']['review_status'] == 'model_claim'
+        suggestion['value'] = '人工确认的主题呈现方式'
+        reviewed = await client.put(f"/api/v1/work-items/ai-drafts/{draft['id']}/refinement", json={'expected_revision': draft['revision'], 'suggestions': {'acceptance_criteria': suggestion}})
+        assert reviewed.status_code == 200, reviewed.text
+        assert reviewed.json()['payload']['suggestions']['acceptance_criteria']['provenance']['review_status'] == 'human_edited'
+        decision = await client.post(f"/api/v1/work-items/ai-drafts/{draft['id']}/refinement/decision", json={'decision': 'accept', 'expected_revision': reviewed.json()['revision'], 'selected_fields': ['acceptance_criteria']})
+        assert decision.status_code == 200, decision.text
+        assert decision.json()['work_item']['acceptance_criteria'] == suggestion['value']
+
+
+@pytest.mark.asyncio
+async def test_v2_invalid_quote_is_502_without_persisting_any_draft(
+    db_session, committed_api, seed_project, ai_requirement_stub, monkeypatch
+):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings().ai, 'requirement_generation_v2', True)
+    async def invalid(messages, **kwargs):
+        return json.dumps({'protocol_version': 2, 'source_facts': [{'id': 'f1', 'quote': '不存在的来源'}], 'suggestions': {'acceptance_criteria': {'criteria': [{'text': '伪造要求', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '伪造'}]}}})
+    ai_requirement_stub.chat_completion = invalid
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=ai_requirement_stub)
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id)
+        response = await client.post(f"/api/v1/work-items/{item['id']}/ai/refinement-drafts")
+        assert response.status_code == 502, response.text
+        drafts = await db_session.scalars(select(AIDraft).where(AIDraft.source_ref == f"work_item:{item['id']}"))
+        assert list(drafts) == []

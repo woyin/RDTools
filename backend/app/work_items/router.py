@@ -384,6 +384,7 @@ async def create_intake_preview_draft_batch(
             "component_suggestions": candidate.get("component_suggestions", []) if isinstance(candidate.get("component_suggestions"), list) else [],
             "parent_suggestion": candidate.get("parent_suggestion"),
             "reason": candidate.get("reason"),
+            **({"provenance": candidate["provenance"]} if "provenance" in candidate else {}),
         }
         po_draft = {
             **suggestion,

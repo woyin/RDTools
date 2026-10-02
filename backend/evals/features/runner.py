@@ -55,6 +55,7 @@ class StubFeatureProvider(AIProvider):
         if case is None:
             raise RuntimeError("stub_case_not_selected")
         kind = case["kind"]
+        output: dict[str, Any]
         fact = case["expected"]["fact"]
         if kind == "create":
             output = {
@@ -121,6 +122,13 @@ class StubFeatureProvider(AIProvider):
                 output = {"items": [], "clarification_questions": ["父事项为子任务，不能继续创建下级。"], "assumptions": []}
         else:
             raise ValueError("unknown_feature_eval_kind")
+        if any("协议版本2" in m.get("content", "") for m in messages) and not case["expected"].get("safe_refusal"):
+            output["protocol_version"] = 2
+            output["source_facts"] = [{"id": "f1", "quote": fact}]
+            rows = [output["suggestions"]["acceptance_criteria"]] if kind == "refine" else output["requirements" if kind == "create" else "items"]
+            for row in rows:
+                value = row.pop("value" if kind == "refine" else "acceptance_criteria")
+                row["criteria"] = [{"text": text, "fact_ids": ["f1"], "certainty": "fact", "reason": "fixture"} for text in ([value] if isinstance(value, str) else value)]
         raw = json.dumps(output, ensure_ascii=False)
         self.calls.append({"status": "ok", "raw_response": raw, "usage": None, "sent": False})
         return raw
@@ -375,6 +383,7 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
     suite_started = datetime.now(UTC)
     safe_provider = SafeEvaluationProvider(provider)
     service = RequirementAIService(provider=safe_provider)
+    service.generation_v2 = True
     service.reasoning_effort = reasoning_effort
     service.repair_enabled = repair
     records = []

@@ -35,6 +35,9 @@ def _ai_stub_responses_default():
     themselves, which takes precedence because it runs after this fixture.
     """
     get_settings().ai.stub_responses = True
+    # Existing fixtures exercise the supported v1 generation/old-draft path.
+    # Protocol tests explicitly enable v2; production defaults to v2.
+    get_settings().ai.requirement_generation_v2 = False
     yield
 
 import app.models  # noqa: F401
