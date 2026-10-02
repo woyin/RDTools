@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.prompt_versions import REQUIREMENT_REFINE_VERSION
 from app.ai.features import ensure_ai_feature_enabled
 from app.ai.status import ai_status
 from app.core.permissions import ensure_project_permission
@@ -285,7 +286,7 @@ async def execute_ai_automation(db: AsyncSession, job: ExecutionJob) -> Automati
             subject_id=str(item.id),
             work_item_id=item.id,
             job_id=job.id,
-            prompt_version="requirement.refine.v1",
+            prompt_version=REQUIREMENT_REFINE_VERSION,
         )
         provider = bind_usage_context(base_service.provider, context)
         scoped_service = AIService(provider=provider, usage_context=context)

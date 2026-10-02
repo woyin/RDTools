@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import AsyncGenerator
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 from openai import AsyncOpenAI
@@ -124,6 +124,10 @@ class OpenAIProvider(AIProvider):
         t0 = time.perf_counter()
         call_id = uuid4().hex
         model = kwargs.get("model", self.model)
+        structured_options: dict[str, Any] = {
+            key: kwargs[key] for key in ("response_format", "reasoning_effort")
+            if kwargs.get(key) is not None
+        }
         response = None
         success = False
         failed = False
@@ -134,6 +138,7 @@ class OpenAIProvider(AIProvider):
                 temperature=kwargs.get("temperature", 0.7),
                 max_tokens=kwargs.get("max_tokens", 4096),
                 stream=False,
+                **structured_options,
             )
             # CPA gateways can wrap a standard completion in {success, data}.
             # SDK extra fields preserve that envelope; validate before accepting

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.prompt_versions import REQUIREMENT_DECOMPOSE_VERSION, REQUIREMENT_PARSE_VERSION, REQUIREMENT_REFINE_VERSION
 from app.ai.service import AIService, get_ai_service
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -342,7 +343,7 @@ async def create_intake_preview_draft_batch(
             feature_id="requirement.create",
             model_name=getattr(raw_provider, "model", None),
             subject_id=f"batch:{batch_id}",
-            prompt_version="requirement.parse.v1",
+            prompt_version=REQUIREMENT_PARSE_VERSION,
         )
     provider = bind_usage_context(raw_provider, usage_context)
     generated = await AIService(provider=provider, usage_context=usage_context).parse_requirements(
@@ -406,7 +407,7 @@ async def create_intake_preview_draft_batch(
             po_draft=po_draft,
             ai_generation_mode="llm",
             ai_generation_model=getattr(raw_provider, "model", None),
-            prompt_version="requirement.parse.v1",
+            prompt_version=REQUIREMENT_PARSE_VERSION,
         )
         drafts.append(AIDraftResponse.model_validate(draft))
     return drafts
@@ -478,7 +479,7 @@ async def create_requirement_refinement_draft(
         model_name=model,
         subject_id=str(item.id),
         work_item_id=item.id,
-        prompt_version="requirement.refine.v1",
+        prompt_version=REQUIREMENT_REFINE_VERSION,
     )
     provider = bind_usage_context(ai_service.provider, context)
     scoped_service = AIService(provider=provider, usage_context=context)
@@ -611,7 +612,7 @@ async def create_work_item_decomposition_draft(
         model_name=model,
         subject_id=str(item.id),
         work_item_id=item.id,
-        prompt_version=("requirement.decompose.v1" if data.mode == "children" else "requirement.acceptance-items.v1"),
+        prompt_version=(REQUIREMENT_DECOMPOSE_VERSION if data.mode == "children" else "requirement.acceptance-items.v1"),
     )
     provider = bind_usage_context(ai_service.provider, context)
     scoped_service = AIService(provider=provider, usage_context=context)

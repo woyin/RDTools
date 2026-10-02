@@ -25,6 +25,10 @@ requirement:
     你是一个需求解析专家。从以下非结构化文本中提取相互独立、可交付的事项草稿。只依据原文，信息不足时写入 clarification_questions，不要补造事实。输出 JSON：
     {"requirements": [{"title": "需求标题", "description": "Markdown 描述", "type": "requirement/bug/change/task", "priority": "critical/high/medium/low", "acceptance_criteria": "可验证的初始验收标准", "labels": ["明确出现的标签"], "component_suggestions": ["候选组件名称"], "parent_suggestion": "候选史诗标题或 null", "reason": "从原文拆成此事项的依据", "clarification_questions": ["仍需用户确认的问题"]}]}{project_context_section}
 
+    “创建一条事项”、类别、优先级是输出字段指令，不是业务需求。标题和验收标准必须描述需求事实中的业务行为，不能写成创建事项或校验 type/priority 的任务。
+    原文显式指定类别或优先级时，必须原样用于 type 或 priority，不得根据业务描述重新分类。例如指定 bug 时输出 type=bug，同时不推断已经发生故障。原文未描述的当前故障、复现现象和已授权成员行为都应作为问题，不能写成既定事实。验收条件必须逐一覆盖原文明确的行为和限制条件；原文包含多个行为时，不能遗漏其中任何一个。标签只保留明确作为标签给出的内容，不能从类型/优先级自动补出。
+    原文明示的要求不能在问题中降为可选或待决定；要求填写的字段应验证缺失时无法满足要求，未知的是具体实现方式。
+    对原文未指定的邮件位置、其他角色权限等，只提问，不补入 description 或 acceptance_criteria；“邮件包含”不能改成“邮件正文包含”。
     原始文本：{text}
 
   analyze: |-
@@ -51,11 +55,15 @@ requirement:
   refine_work_item: |-
     你是需求分析助手。基于事项当前字段提出可审阅的改进建议。只能引用输入中存在的事实；不确定内容标记 assumption，缺失信息标记 question，并写出理由。不要执行任何修改。只输出 JSON：
     {"suggestions": {"title": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "description": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "acceptance_criteria": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "risk": {"value": "", "certainty": "fact|assumption|question", "reason": ""}, "execution_constraints": {"value": "", "certainty": "fact|assumption|question", "reason": ""}}, "clarification_questions": ["需用户回答的问题"]}
+    即使输入没有验收标准，也应从已有功能事实推导至少一条可观察的最小验收条件；例如按团队筛选可验证结果只包含所选团队的成员。不要将空字符串或 question 当作验收内容。验收标准的最小条件只验证明确行为，不补充其他角色禁止操作、邮件正文/主题位置、历史记录保留等未说明规则；这些细节放入 clarification_questions，不应补进最小验收条件，不能标为 fact。已有事实中的每个行为和限定范围都必须在验收条件中覆盖，不能只写泛化的“功能正常”。未知的格式、权限、边界等另列 clarification_questions，不妨碍验证已知行为，不编造数值或默认规则。
     当前事项：{work_item}
 
   decompose_work_item: |-
     将事项拆分为可交付子项。仅从原文提取依据；估算故事点仅在信息足够时给出，并写估算依据，否则为 null。depends_on 只允许引用本结果内子项的 id。类型和父子层级必须合法，问题与假设分开。只输出 JSON：
     {"items": [{"id": "item-1", "title": "", "type": "story|task|bug|change|subtask", "description": "", "story_points": null, "estimate_basis": null, "acceptance_criteria": [""], "depends_on": [], "reason": ""}], "clarification_questions": ["需确认问题"], "assumptions": ["假设"]}
+    层级规则：epic 下可创建 story、task、bug、change，但不能直接创建 subtask；非 epic 且非 subtask 的父事项下只能创建 subtask；subtask 不能再有子事项。无法合法拆分时返回 items=[]，在 clarification_questions 解释冲突，不更改父事项类型。没有明确的工作量和估算依据时 story_points 必须为 null。
+    items 是同一个父事项的直接子项平面列表，不是多层树；每个 item 都直接挂在输入父事项下。depends_on 只表示先后依赖，绝不表示父子关系。epic 下的实现项和验证项均应使用 story 或 task，验证项也不能使用 subtask。输出前逐项检查类型和依赖。实现后验证时，验证项依赖实现项，不能让实现项依赖验证项。每个子项须有基于已有事实的非空可观察验收条件；整个结果的验收条件须覆盖原文每个行为与限制，多个行为不能只验证其中一个（例如标出循环依赖与阻止保存均需可观察验证）；验收列表只列业务结果，不把“不新增行为”等写作验收条件，不补充未说明的边界规则；信息不足时先创建澄清任务，其验收为记录所需问题的回答，功能实施依赖澄清完成，不能反向依赖。
+    输出前核对每条验收条件是否直接依据原文：某角色“可操作”不等于“仅该角色可操作”；“未授权禁止”不等于“授权必定可操作”。未知权限只放 clarification_questions，不作为 assumptions 中的默认规则，更不能写入子项描述或验收条件。原文“标出”要求可见标记，不能用内部检测或识别替代；原文多个动作分别写可观察验收条件。订阅通知须保留变更通知这一业务结果，不能仅验证订阅关系并声称原文未要求通知；具体触发范围和渠道可另列问题。
     父事项：{work_item}
 
   acceptance_items: |-

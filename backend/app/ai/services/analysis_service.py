@@ -21,7 +21,8 @@ class AnalysisAIService(BaseAIService):
     ) -> dict:
         prompt = prompts.get("analysis", "suggest_assignment", work_item=work_item_description, team=team_members_json)
         response = await self.provider.chat_completion(
-            [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=512,
+            [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=2048,
+            **self._structured_response_options(),
         )
         return self._parse_json(response)
 

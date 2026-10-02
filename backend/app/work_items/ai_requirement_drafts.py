@@ -11,6 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.drafts.adoption import decide_draft
+from app.ai.prompt_versions import REQUIREMENT_DECOMPOSE_VERSION, REQUIREMENT_REFINE_VERSION
 from app.ai.drafts.schemas import (
     AcceptanceChecklistReviewUpdate,
     AIDraftCreate,
@@ -115,7 +116,7 @@ async def create_refinement_draft(
         source_hash=_hash_snapshot(source),
         generation_mode="llm",
         generation_model=generation_model,
-        prompt_version="requirement.refine.v1",
+        prompt_version=REQUIREMENT_REFINE_VERSION,
     )
     create.validate_payload()
     draft = AIDraft(
@@ -327,7 +328,7 @@ async def create_decomposition_draft(
                 ) from exc
         payload_items = [row.model_dump(mode="json") for row in normalized]
         kind = AIDraftKind.work_item_decomposition
-        prompt_version = "requirement.decompose.v1"
+        prompt_version = REQUIREMENT_DECOMPOSE_VERSION
     elif mode == "acceptance":
         payload_items = []
         for index, candidate in enumerate(candidates):

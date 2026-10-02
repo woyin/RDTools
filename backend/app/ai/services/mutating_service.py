@@ -266,9 +266,12 @@ class MutatingAIService(BaseAIService):
         )
         prompt = prompts.get("mutating", "detect_duplicates", items=items_summary, text=text)
         response = await self.provider.chat_completion(
-            [{"role": "user", "content": prompt}], temperature=0.1, max_tokens=512,
+            [{"role": "user", "content": prompt}], temperature=0.1, max_tokens=2048,
+            **self._structured_response_options(),
         )
         parsed = self._parse_json(response)
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("duplicates"), list):
+            raise HTTPException(status_code=502, detail={"code": "ai_invalid_duplicate_response"})
         by_id = {str(item.id): item for item in existing_items}
         duplicates = []
         for candidate in parsed.get("duplicates", []):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -72,9 +73,20 @@ class BaseAIService:
     def _parse_json(self, response: str) -> dict[str, Any]:
         """Try to parse JSON; fall back to raw_response wrapper."""
         try:
-            return json.loads(response)
+            # Accept only a complete JSON code block, never surrounding prose.
+            fenced = re.fullmatch(r"\s*```(?:json)?\s*\n(.*?)\n\s*```\s*", response, re.DOTALL)
+            content = fenced.group(1) if fenced else response
+            return json.loads(content)
         except (json.JSONDecodeError, TypeError):
             return {"raw_response": response}
+
+    def _structured_response_options(self) -> dict[str, Any]:
+        """Use JSON mode; bound GLM reasoning for extraction workloads."""
+        options: dict[str, Any] = {"response_format": {"type": "json_object"}}
+        model = getattr(self.provider, "model", "")
+        if isinstance(model, str) and any(name in model for name in ("glm-5.3", "glm-5.2")):
+            options["reasoning_effort"] = "low"
+        return options
 
     def _ensure_db(self) -> AsyncSession:
         """Return db session or raise if not available."""

@@ -47,6 +47,7 @@ class RequirementAIService(BaseAIService):
             [{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=2048,
+            **self._structured_response_options(),
         )
         return self._parse_json(response)
 
@@ -89,6 +90,7 @@ class RequirementAIService(BaseAIService):
             [{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=2048,
+            **self._structured_response_options(),
         )
         return self._parse_json(response)
 
@@ -102,6 +104,7 @@ class RequirementAIService(BaseAIService):
             [{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=3072,
+            **self._structured_response_options(),
         )
         return self._parse_json(response)
 
