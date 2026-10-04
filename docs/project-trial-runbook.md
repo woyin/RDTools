@@ -1,5 +1,15 @@
 # RDTools 本地试运行手册
 
+## 实例地址与端口
+
+本机试运行实例的实际访问地址是 **http://127.0.0.1:18080**（前端入口与 API 同源）。原定的 `127.0.0.1:8080` 已被其他项目（CloudWisePod 的容器，发布地址 `0.0.0.0:8080`）占用，因此本轮固定使用 18080，避免影响不属于 RDTools 的服务。
+
+端口由 `deploy/local-trial.env` 中的 `RDTOOLS_PORT` 控制。如需修改端口（例如冲突解除后改回 `127.0.0.1:8080`）：
+
+1. 编辑 `deploy/local-trial.env`，把 `RDTOOLS_PORT=127.0.0.1:18080` 改为目标地址（如 `RDTOOLS_PORT=127.0.0.1:8080`）。不要停止或改配其他项目的服务来释放端口。
+2. 重建并重启实例：`docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --build`（frontend 镜像内固化了 API 基地址，必须 `--build` 重建，仅 restart 不生效）。
+3. 用新地址验证：`curl --fail http://127.0.0.1:8080/healthz` 与 `curl --fail http://127.0.0.1:8080/health/readiness`。
+
 ## 当前实测状态
 
 本轮使用 Compose 项目 `rdtools-trial` 启动 PostgreSQL、Redis、backend、worker、frontend。数据库 readiness 与前端 `/healthz` 均返回 200；登录、创建项目 `TRIAL`、事项 `TRIAL-1`、生成 AI intake 草稿均成功，草稿记录的模型为 `cline-pass/glm-5.3-flash`。未灌入演示数据。
