@@ -281,7 +281,8 @@ async def update_triage_draft(
 
     payload = dict(draft.payload)
     suggestions = dict(payload.get("suggestions", {}))
-    options = payload.get("options") if isinstance(payload.get("options"), dict) else {}
+    raw_options = payload.get("options")
+    options: dict = raw_options if isinstance(raw_options, dict) else {}
     allowed_owner_ids = {
         row.get("user_id") for row in payload.get("recommendations", [])
         if isinstance(row, dict)
