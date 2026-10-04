@@ -1,14 +1,12 @@
-"""Read only model settings; never source dotenv or load its database settings."""
+"""Read live evaluation provider configuration from runtime Settings."""
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from urllib.parse import urlsplit
 
-from app.core.model_env import resolve_model_env
+from app.core.config import Settings
 
 
 class EvalConfigError(ValueError):
@@ -26,24 +24,18 @@ class ModelConfig:
         return urlsplit(self.api_base).hostname or ""
 
 
-def load_model_config(
-    path: Path, *, environ: dict[str, str] | None = None, model: str | None = None,
-) -> ModelConfig:
-    """Process environment wins over file; native names win over CPA aliases.
-
-    Resolution itself lives in app.core.model_env (shared with Settings,
-    JR-A01). No interpolation/shell evaluation, and no secret-bearing URL
-    is accepted. A multi-model CPA_MODELS value needs an explicit --model
-    selection.
-    """
-    env = os.environ if environ is None else environ
-    resolved = resolve_model_env(environ=env, paths=(path,))
-    base, key = resolved["api_base"], resolved["api_key"]
-    selected = model or resolved["model"]
+def load_model_config() -> ModelConfig:
+    """Read the authoritative runtime provider configuration via Settings."""
+    try:
+        settings = Settings()
+    except ValueError as exc:
+        raise EvalConfigError("运行时模型配置无效；请检查 .env 中的单一模型与 URL 配置") from exc
+    provider = settings.ai.providers.openai
+    base, key, selected = provider.api_base, provider.api_key, provider.model
     if not base or not key or not selected:
-        raise EvalConfigError("需要 CPA_BASE_URL、CPA_API_KEY、CPA_MODELS，或对应 RDTOOLS 配置")
+        raise EvalConfigError("需要在 .env 中配置 CPA_BASE_URL、CPA_API_KEY、CPA_MODELS，或对应 RDTOOLS 配置")
     if re.search(r"[\s,;\[\]\"']", selected):
-        raise EvalConfigError("模型必须为单个标识；多个 CPA_MODELS 请用 --model 指定")
+        raise EvalConfigError("模型必须为单个标识；CPA_MODELS 必须指定单一模型")
     url = urlsplit(base)
     if (url.scheme not in {"http", "https"} or not url.hostname or url.username
             or url.password or url.query or url.fragment):

@@ -21,6 +21,7 @@ from app.ai.agents.runtime import AgentRuntime, ApprovalRequired
 from app.ai.service import AIService
 from app.ai.services.nl_query_service import NLQueryService
 from app.ai.services.testing_service import TestingAIService
+from evals.artifacts import require_artifact_path, timestamped_prefix
 from evals.config import EvalConfigError, load_model_config
 from evals.graders import grade
 from evals.provider import EvaluationProvider, Limits, digest
@@ -122,6 +123,7 @@ async def run_suite(
     }
     report: dict[str, Any] = {
         "schema_version": "1.0", "run_id": str(uuid4()),
+        "model": provider.config.model,
         "started_at": datetime.now(UTC).isoformat(), "finished_at": None,
         "scope": "production_component_functions_not_full_delivery", "complete": False,
         "configuration": {"provider": "openai_compatible", "model": provider.config.model,
@@ -235,10 +237,13 @@ def summarize(report: dict) -> dict:
 
 
 def write_report(report: dict, prefix: Path) -> None:
+    prefix = require_artifact_path(prefix)
+    if any(prefix.with_suffix(suffix).exists() for suffix in (".json", ".md")):
+        raise ValueError("Evaluation report already exists; choose a new prefix to preserve evidence")
     prefix.parent.mkdir(parents=True, exist_ok=True)
     summary = report["summary"]
     lines = ["# AI Native 模型组件评测", "",
-             f"Run: `{report['run_id']}`；模型：`{report['configuration']['model']}`。",
+             f"Run: `{report['run_id']}`；配置模型：`{report['configuration']['model']}`；服务端模型：`{', '.join(report['version_manifest']['served_models']) or '未报告'}。",
              "", "范围：生产组件函数；未验证 HTTP/worker/真实 PR/完整交付。",
              "每条用例保留全部 trial；关键词规则只覆盖列出的合成业务约束。人工复核状态单独标示。", "",
              f"完整运行：{report['complete']}；结果：`{json.dumps(summary['status_counts'])}`；",
@@ -262,8 +267,6 @@ def write_report(report: dict, prefix: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="显式允许外部模型调用")
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
-    parser.add_argument("--model", help="覆盖单个模型标识，不改变 .env")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--max-calls", type=int, default=24)
@@ -275,12 +278,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("真实模型调用需要 --live；离线回归使用 pytest tests/test_live_evals.py")
     if args.trials < 1:
         parser.error("--trials 必须大于零")
-    prefix = args.output or (Path(__file__).parent / "results" / f"{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid4().hex[:8]}")
+    prefix = require_artifact_path(args.output) if args.output else timestamped_prefix("ai-native-eval")
     if any(prefix.with_suffix(s).exists() for s in (".json", ".md")):
         parser.error("报告已存在；请使用新输出前缀以保留全部实验")
     try:
         dataset = load_dataset(args.dataset)
-        config = load_model_config(args.env_file, model=args.model)
+        config = load_model_config()
         limits = Limits(max_calls=args.max_calls, max_output_tokens=args.max_output_tokens,
                         timeout_seconds=args.timeout_seconds)
     except (EvalConfigError, ValueError, OSError, KeyError) as exc:

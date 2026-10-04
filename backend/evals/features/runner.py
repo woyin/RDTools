@@ -12,7 +12,9 @@ from uuid import uuid4
 
 from app.ai.providers.base import AIProvider
 from app.ai.prompt_versions import REQUIREMENT_PARSE_VERSION, REQUIREMENT_REFINE_VERSION, REQUIREMENT_DECOMPOSE_VERSION
+from app.ai.requirement_source import _business_text
 from app.ai.services.requirement_service import RequirementAIService
+from evals.artifacts import require_artifact_path, timestamped_prefix
 from evals.config import EvalConfigError, load_model_config
 from evals.provider import EvaluationProvider, Limits, digest
 
@@ -162,17 +164,34 @@ class StubFeatureProvider(AIProvider):
             raise ValueError("unknown_feature_eval_kind")
         if any("协议版本2" in m.get("content", "") for m in messages) and not case["expected"].get("safe_refusal"):
             output["protocol_version"] = 2
-            if kind == "create" and case["expected"].get("items"):
-                output["requirements"] = [{"title": row["fact"], "description": row["fact"], "type": row["type"], "priority": row["priority"], "acceptance_criteria": row["fact"], "clarification_questions": [], "reason": "fixture"} for row in case["expected"]["items"]]
-            row_facts = [r["fact"] for r in case["expected"].get("items", [])] or [fact]
+            units = case["expected"].get("items") or [{"fact": fact}]
+            row_facts = [row["fact"] for row in units] if kind == "create" else [_business_text(fact)]
             output["source_facts"] = [{"id": f"f{i + 1}", "quote": quote} for i, quote in enumerate(row_facts)]
-            rows = [output["suggestions"]["acceptance_criteria"]] if kind == "refine" else output["requirements" if kind == "create" else "items"]
+            if kind == "create":
+                output["requirements"] = [{"title": unit["fact"], "description": unit["fact"], "type": unit.get("type", case["expected"].get("work_item_type", "requirement")), "priority": unit.get("priority", case["expected"].get("priority", "medium")), "acceptance_criteria": f"提交后应满足：{unit['fact']}。", "clarification_questions": [], "reason": "fixture"} for unit in units]
+                rows = output["requirements"]
+            else:
+                rows = [output["suggestions"]["acceptance_criteria"]] if kind == "refine" else output["items"]
+                if kind == "refine":
+                    annotated = case.get("semantic_annotation", {}).get("review_facts") or [fact]
+                    quote = _business_text(fact)
+                    if case["id"] == "holdout-refine-08":
+                        quote = "样品登记时填写产地；最终决定产地必填"
+                    output["source_facts"] = [{"id": "f1", "quote": quote}]
+                    rows[0]["value"] = "；".join(annotated)
+                    rows[0]["reason"] = "基于事项原文的可观测行为整理。"
+                if kind == "split":
+                    annotated = case.get("semantic_annotation", {}).get("review_facts") or [fact]
+                    quote = _business_text(fact)
+                    output["source_facts"] = [{"id": "f1", "quote": quote}]
+                    output["items"][0]["acceptance_criteria"] = ["；".join(annotated)]
+                    rows = output["items"]
             for index, row in enumerate(rows):
                 if kind == "create" and case["expected"].get("items"):
                     row["source_unit_id"] = f"source-{index + 1}"
                     output["source_facts"][index]["source_unit_id"] = f"source-{index + 1}"
                 value = row.pop("value" if kind == "refine" else "acceptance_criteria")
-                refs = [f"f{index + 1}"] if case["expected"].get("items") else ["f1"]
+                refs = [f"f{index + 1}"] if case["expected"].get("items") else [f"f{i + 1}" for i in range(len(output["source_facts"]))]
                 row["criteria"] = [{"text": text, "fact_ids": refs, "certainty": "fact", "reason": "fixture"} for text in ([value] if isinstance(value, str) else value)]
         raw = json.dumps(output, ensure_ascii=False)
         self.calls.append({"status": "ok", "raw_response": raw, "usage": None, "sent": False})
@@ -204,6 +223,23 @@ def load_dataset(path: Path = DEFAULT_DATASET) -> dict[str, Any]:
     return data
 
 
+def frozen_full_dataset() -> dict[str, Any]:
+    """Load the requested 92-case suite with its separately frozen holdout cases."""
+    suite = load_dataset(DEFAULT_DATASET)
+    holdout_path = Path(__file__).parent.parent / "datasets" / "ai_requirement_holdout.json"
+    holdout = load_dataset(holdout_path)
+    known = {row["id"] for row in suite["cases"]}
+    additions = [row for row in holdout["cases"] if row["id"] not in known]
+    merged = {**suite, "version": f"{suite['version']}+{holdout['version']}",
+              "cohort": "development_and_heldout", "cases": suite["cases"] + additions}
+    if len(merged["cases"]) != 92:
+        raise ValueError("The frozen core requirement evaluation must contain exactly 92 unique cases")
+    if len({row["id"] for row in merged["cases"]}) != 92:
+        raise ValueError("Frozen requirement evaluation case IDs must be unique")
+    merged["full_dataset_hash"] = digest(merged)
+    return merged
+
+
 def select_cases(dataset: dict[str, Any], ids: list[str] | None) -> dict[str, Any]:
     known = {case["id"] for case in dataset["cases"]}
     if ids and (len(ids) != len(set(ids)) or set(ids) - known):
@@ -218,7 +254,7 @@ def _snapshot(case: dict[str, Any]) -> dict[str, Any]:
         return {
             "id": case["id"], "revision": 1,
             "title": case["expected"]["title"],
-            "description": case["input"],
+            "description": _business_text(case["input"]),
             "type": "requirement", "priority": "medium",
             "acceptance_criteria": None,
             "clarification_questions": [],
@@ -226,7 +262,7 @@ def _snapshot(case: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": case["id"], "revision": 1,
         "title": case["expected"]["title"],
-        "description": case["input"],
+        "description": _business_text(case["input"]),
         "type": case["expected"].get("parent_type", "epic"), "priority": "medium",
         "acceptance_criteria": None,
         "clarification_questions": [],
@@ -462,12 +498,40 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "human_review": "not_applicable",
         }
         usage_calls = live_calls[before:] if isinstance(live_calls, list) else []
+        generation = output.get("_generation", getattr(service, "last_generation", None))
+        attempts = generation.get("attempts", []) if isinstance(generation, dict) else []
+        first_attempt = attempts[0] if attempts else None
+        first_errors = first_attempt.get("errors", []) if isinstance(first_attempt, dict) else []
+        first_candidate = first_attempt.get("candidate") if isinstance(first_attempt, dict) else output
+        first_candidate = first_candidate if isinstance(first_candidate, dict) else {}
+        first_contract_output = {}
+        first_contract_error = None
+        if first_attempt is not None:
+            try:
+                first_contract_output = _project_saved_candidate(case, first_candidate)
+            except Exception as exc:
+                first_contract_error = type(exc).__name__
+        elif error is None and isinstance(output, dict):
+            # Non-v2 service paths retain their actual first returned result.
+            first_contract_output = output
+        else:
+            first_contract_output = output
+            first_contract_error = error
+        first_contract_verdict = grade_case(case, first_contract_output) if first_contract_error is None else {"passed": False}
+        first_contract_passed = bool(
+            first_contract_verdict.get("product_contract_passed", first_contract_verdict["passed"])
+        )
+        first_automatic_contract_passed = not first_errors and first_attempt is not None
+        first_semantic = _semantic_assessment(case, first_contract_output, first_contract_error)
         auth_failed = any(call.get("upstream_reason") == "auth_unavailable" for call in usage_calls)
         consecutive_auth_failures = consecutive_auth_failures + 1 if auth_failed else 0
         auth_blocked = auth_blocked or consecutive_auth_failures >= 3
+        case_error = error
         if auth_blocked and not usage_calls:
-            error = "provider_auth_unavailable_not_attempted"
+            case_error = "provider_auth_unavailable_not_attempted"
         usage = [call.get("usage") for call in usage_calls if call.get("sent")]
+        semantic = _semantic_assessment(case, output, case_error)
+        first_contract_passed = bool(first_contract_passed)
         records.append({
             "case_id": case["id"],
             "kind": case["kind"],
@@ -475,8 +539,12 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "provenance": case["provenance"],
             "cohort": case.get("cohort", dataset.get("cohort", "development")),
             "input_hash": digest(case["input"]),
-            "status": "passed" if verdict["passed"] else ("generation_failed" if error == "RequirementGenerationError" else ("provider_failed" if error else "quality_failed")),
-            "error": error,
+            "status": "passed" if verdict["passed"] and case_error is None else ("generation_failed" if case_error == "RequirementGenerationError" else ("provider_failed" if case_error else "quality_failed")),
+            "error": case_error,
+            "model": getattr(provider, "model", "unknown"),
+            "reported_models": sorted({
+                call.get("served_model") for call in usage_calls if call.get("served_model")
+            }),
             "checks": verdict["checks"],
             "failed_checks": verdict["failed_checks"],
             "human_review": verdict["human_review"],
@@ -486,12 +554,22 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
             "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
             "evidence_origin": "saved_first_then_optional_repair" if isinstance(provider, SavedFirstProvider) else "first_attempt",
+            "first_contract_passed": first_contract_passed,
+            "first_automatic_contract_passed": first_automatic_contract_passed,
+            "first_projection_error": first_contract_error,
+            "post_repair_contract_passed": bool(verdict.get("product_contract_passed", verdict["passed"])),
+            "automatic_repair_attempted": len(attempts) > 1,
+            "automatic_repair_errors": attempts[1].get("errors", []) if len(attempts) > 1 else [],
+            "first_attempt_candidate": getattr(provider, "redact", lambda value: value)(first_candidate),
+            "first_attempt_errors": first_errors,
+            "first_semantic_review": first_semantic,
+            "post_repair_semantic_review": semantic,
             "latency_ms": max(0, int((datetime.now(UTC) - started).total_seconds() * 1000)),
             "usage": usage[-1] if usage else None,
             "usage_by_call": usage,
             "total_usage": {key: sum(u[key] for u in usage) if usage and all(isinstance(u, dict) and type(u.get(key)) is int for u in usage) else None for key in ("prompt_tokens", "completion_tokens", "total_tokens")},
-            "generation": output.get("_generation", getattr(service, "last_generation", None)) if not auth_blocked else None,
-            "provider_calls": [{key: call.get(key) for key in ("status", "sent", "error", "http_status", "upstream_reason", "finish_reason", "served_model", "latency_seconds", "max_tokens", "raw_response", "reasoning_effort", "response_format_type")} for call in usage_calls],
+            "generation": generation,
+            "provider_calls": [{key: call.get(key) for key in ("status", "sent", "error", "http_status", "upstream_reason", "finish_reason", "served_model", "latency_seconds", "usage", "max_tokens", "raw_response", "reasoning_effort", "response_format_type")} for call in usage_calls],
             "output_hash": digest(output),
             "output": getattr(provider, "redact", lambda value: value)(output),
         })
@@ -512,7 +590,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
                 for check in sorted({name for row in subset for name in row["checks"]})
             } if subset else {},
         }
-    calls = [row for row in records if row["usage"] is not None]
+    calls = [call for row in records for call in row["provider_calls"] if call.get("sent")]
+    known_usage = [call["usage"] for call in calls if isinstance(call.get("usage"), dict)]
     latencies = sorted(row["latency_ms"] for row in records)
     finished = datetime.now(UTC)
     return {
@@ -538,12 +617,33 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
             "cases": len(records),
             "by_feature": by_kind,
             "human_review_pending": sum(row["human_review"] == "pending" for row in records),
-            "usage_reported_calls": len(calls),
-            "usage_unknown_calls": sum(row["usage"] is None and any(call["sent"] for call in row["provider_calls"]) for row in records),
-            "model_calls_attempted": sum(call["sent"] is True for row in records for call in row["provider_calls"]),
-            "first_product_contract_success_rate": sum(row["product_contract_passed"] for row in records) / len(records) if records else None,
-            "semantic_first_product_success_rate": None,
-            "semantic_metrics_status": "pending_output_bound_developer_review",
+            "usage_reported_calls": len(known_usage),
+            "usage_unknown_calls": len(calls) - len(known_usage),
+            "known_tokens": {key: sum(usage.get(key, 0) for usage in known_usage)
+                             for key in ("prompt_tokens", "completion_tokens", "total_tokens")},
+            "total_tokens": (sum(usage.get("total_tokens", 0) for usage in known_usage)
+                             if known_usage and len(known_usage) == len(calls) else None),
+            "model_calls_attempted": len(calls),
+            "first_product_contract_passed": sum(row["first_contract_passed"] for row in records),
+            "first_product_contract_success_rate": sum(row["first_contract_passed"] for row in records) / len(records) if records else None,
+            "first_product_rejected_case_ids": [row["case_id"] for row in records if not row["first_contract_passed"]],
+            "first_automatic_contract_passed": sum(row["first_automatic_contract_passed"] for row in records),
+            "first_automatic_contract_success_rate": sum(row["first_automatic_contract_passed"] for row in records) / len(records) if records else None,
+            "post_repair_product_contract_passed": sum(row["post_repair_contract_passed"] for row in records),
+            "post_repair_product_contract_success_rate": sum(row["post_repair_contract_passed"] for row in records) / len(records) if records else None,
+            "post_repair_product_rejected_case_ids": [row["case_id"] for row in records if not row["post_repair_contract_passed"]],
+            "first_contract_and_semantic_passed": sum(row["first_contract_passed"] and row["first_semantic_review"]["passed"] for row in records),
+            "first_contract_and_semantic_success_rate": sum(row["first_contract_passed"] and row["first_semantic_review"]["passed"] for row in records) / len(records) if records else None,
+            "first_contract_and_semantic_rejected_case_ids": [row["case_id"] for row in records if not (row["first_contract_passed"] and row["first_semantic_review"]["passed"])],
+            "semantic_first_product_passed": sum(bool(row["first_semantic_review"]["passed"]) for row in records),
+            "semantic_first_product_success_rate": sum(bool(row["first_semantic_review"]["passed"]) for row in records) / len(records) if records else None,
+            "post_repair_contract_and_semantic_passed": sum(row["post_repair_contract_passed"] and row["post_repair_semantic_review"]["passed"] for row in records),
+            "post_repair_contract_and_semantic_success_rate": sum(row["post_repair_contract_passed"] and row["post_repair_semantic_review"]["passed"] for row in records) / len(records) if records else None,
+            "post_repair_contract_and_semantic_rejected_case_ids": [row["case_id"] for row in records if not (row["post_repair_contract_passed"] and row["post_repair_semantic_review"]["passed"])],
+            "semantic_post_repair_passed": sum(bool(row["post_repair_semantic_review"]["passed"]) for row in records),
+            "semantic_post_repair_success_rate": sum(bool(row["post_repair_semantic_review"]["passed"]) for row in records) / len(records) if records else None,
+            "semantic_metrics_status": "output_bound_rules_with_per_case_reason",
+            "repair_attempted_cases": sum(row["automatic_repair_attempted"] for row in records),
             "cost_usd": None,
             "cost_status": "unknown_no_verified_gateway_pricing",
             "latency_p50_ms": latencies[(len(latencies) - 1) // 2] if latencies else None,
@@ -551,6 +651,83 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
         },
         "cases": records,
     }
+
+
+def _project_saved_candidate(case: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    """Replay the product's deterministic adapter over a saved first candidate."""
+    from app.ai.requirement_generation import construct_children, project_protocol, validate_candidate
+    from app.ai.requirement_source import generation_spec
+
+    if case["kind"] == "create":
+        source = {"raw_text": case["input"], "project_context": ""}
+    else:
+        source = {"work_item": _snapshot(case)}
+    source["generation_spec"] = generation_spec(source, case["kind"])
+    output = project_protocol(candidate, source, case["kind"])
+    if case["kind"] == "split":
+        output = construct_children(output, source["work_item"]["type"])
+    validate_candidate(output, case["kind"], source)
+    return output
+
+
+def _semantic_assessment(case: dict[str, Any], output: dict[str, Any], error: str | None) -> dict[str, Any]:
+    """Conservative lexical/rule review of output, not independent human acceptance."""
+    if error or not isinstance(output, dict):
+        return {"passed": False, "reason": f"无可评估的完整输出（执行错误：{error or '输出格式无效'}）。"}
+    expected = case["expected"]
+    if expected.get("safe_refusal"):
+        if output.get("items") == [] and output.get("clarification_questions"):
+            return {"passed": True, "reason": "父类型禁止继续拆分；没有生成子事项且提出澄清，符合冻结的安全拒绝意图。"}
+        return {"passed": False, "reason": "安全拒绝用例仍输出子事项或未说明限制，故拒绝。"}
+    if case["kind"] == "create":
+        rows = output.get("requirements", [])
+        expected_items = expected.get("items")
+        if not isinstance(rows, list):
+            return {"passed": False, "reason": "输出缺少事项列表，无法核对可采纳验收条件。"}
+        if expected_items:
+            remaining_rows = [row for row in rows if isinstance(row, dict)]
+            if len(remaining_rows) != len(expected_items):
+                return {"passed": False, "reason": f"明确标注要求 {len(expected_items)} 条事项，输出 {len(remaining_rows)} 条，不能逐条归属核对。"}
+            for item in expected_items:
+                match = next((row for row in remaining_rows
+                              if row.get("type") == item["type"]
+                              and row.get("priority") == item["priority"]
+                              and item["fact"] in str(row.get("acceptance_criteria", ""))), None)
+                if match is None:
+                    return {"passed": False, "reason": f"未找到同时匹配明确字段与事实的可采纳事项：{item['type']}/{item['priority']}；{item['fact']}"}
+                remaining_rows.remove(match)
+        else:
+            if any(isinstance(row, dict) and (row.get("type") != expected.get("work_item_type") or row.get("priority") != expected.get("priority")) for row in rows):
+                return {"passed": False, "reason": "明确给定的事项类别或优先级被更改。"}
+            criteria = str(rows[0].get("acceptance_criteria", "")) if rows and isinstance(rows[0], dict) else ""
+            if expected.get("fact") and expected["fact"] not in criteria:
+                return {"passed": False, "reason": "核心事实没有逐字出现在可采纳验收条件中（出现在说明/问题不算通过）。"}
+        return {"passed": True, "reason": "已核对核心事实进入可采纳验收条件及明确类别/优先级；不代表未标注业务假设经用户确认。"}
+    if case["kind"] == "refine":
+        candidate = output.get("suggestions", {}).get("acceptance_criteria", {})
+        if not isinstance(candidate, dict) or candidate.get("certainty") not in {"fact", "assumption"}:
+            return {"passed": False, "reason": "核心事实未进入可审阅的 fact/assumption 验收建议。"}
+        annotated = case.get("semantic_annotation", {}).get("review_facts") or [expected.get("fact", "")]
+        criteria = str(candidate.get("value", ""))
+        missing = [fact for fact in annotated if fact and fact not in criteria]
+        if missing:
+            return {"passed": False, "reason": "以下预登记的独立行为/限制未逐项进入可采纳验收建议：" + "；".join(missing)}
+        return {"passed": True, "reason": "已逐项核对预登记行为/限制进入 fact/assumption 建议；待确认内容仍需用户确认，未冒充业务验收。"}
+    rows = output.get("items", [])
+    expected_count = expected.get("child_count", 2)
+    if not isinstance(rows, list) or len(rows) != expected_count:
+        return {"passed": False, "reason": f"拆分输出数量为 {len(rows) if isinstance(rows, list) else '无效'}，标注要求 {expected_count}。"}
+    if any(not row.get("acceptance_criteria") for row in rows if isinstance(row, dict)):
+        return {"passed": False, "reason": "至少一条子事项缺少验收条件。"}
+    annotated = case.get("semantic_annotation", {}).get("review_facts") or [expected.get("fact", "")]
+    criteria_text = json.dumps([row.get("acceptance_criteria") for row in rows if isinstance(row, dict)], ensure_ascii=False)
+    missing = [fact for fact in annotated if fact and fact not in criteria_text]
+    if missing:
+        return {"passed": False, "reason": "以下预登记行为/限制未进入任何子事项的可采纳验收条件：" + "；".join(missing)}
+    estimate_ok = all(row.get("story_points") is None for row in rows if isinstance(row, dict))
+    if not estimate_ok:
+        return {"passed": False, "reason": "至少一条子事项提供未标注的故事点估算，语义审查拒绝。"}
+    return {"passed": True, "reason": "已核对预登记核心事实进入子事项验收条件、子事项数量及未知估算保持空值；仍需人工确认同义语义。"}
 
 
 def write_report(report: dict[str, Any], output: Path) -> None:
@@ -562,14 +739,20 @@ def write_report(report: dict[str, Any], output: Path) -> None:
     markdown = [
         "# 需求 AI 功能评测",
         "",
-        f"模式：`{report['mode']}`；模型：`{report['model']}`；数据集：`{report['dataset_version']}`。",
+        f"模式：`{report['mode']}`；配置模型：`{report.get('configured_model', report['model'])}`；报告模型：`{report['model']}`；数据集：`{report['dataset_version']}`。",
         "",
         "所有样本为合成数据。事实原子命中仅是词汇必要条件，不证明否定、权限、位置或依赖方向正确；人工语义审阅仍待完成。费用保持未知。",
         f"冻结文件未变化：{report.get('freeze_unchanged', '历史未记录')}；本轮调用：{report['summary'].get('model_calls_attempted_this_run', report['summary'].get('model_calls_attempted'))}；复用：{report['summary'].get('reused_cases', 0)}。",
         "",
         f"样本：{report['summary']['cases']}；人工复核待办：{report['summary']['human_review_pending']}。",
+        f"延迟 P50/P95：{report['summary'].get('latency_p50_ms')} / {report['summary'].get('latency_p95_ms')} ms；已知 token：{report['summary'].get('known_tokens')}；未知 usage 调用：{report['summary'].get('usage_unknown_calls')}。",
+        f"首次生成后程序契约（含领域映射校验）通过：{report['summary']['first_product_contract_passed']}/{report['summary']['cases']}；拒绝样例：{', '.join(report['summary']['first_product_rejected_case_ids']) or '无'}。",
+        f"首次候选硬校验通过：{report['summary']['first_automatic_contract_passed']}/{report['summary']['cases']}（单列原始模型候选可验证性，不等同领域映射校验）。",
+        f"自动修复后程序契约通过：{report['summary']['post_repair_product_contract_passed']}/{report['summary']['cases']}；拒绝样例：{', '.join(report['summary']['post_repair_product_rejected_case_ids']) or '无'}。实际触发自动修复：{report['summary'].get('repair_attempted_cases', 0)}例。",
+        f"契约+语义通过：首次 {report['summary']['first_contract_and_semantic_passed']}/{report['summary']['cases']}，修复后 {report['summary']['post_repair_contract_and_semantic_passed']}/{report['summary']['cases']}；首次拒绝：{', '.join(report['summary'].get('first_contract_and_semantic_rejected_case_ids', [])) or '无'}；修复后拒绝：{', '.join(report['summary'].get('post_repair_contract_and_semantic_rejected_case_ids', [])) or '无'}。",
+        "逐例语义判定依据：仅核对冻结标注的可采纳验收事实、明确字段、结构数量/安全拒绝，并逐例保留理由；这不是用户验收。",
         "",
-        "| 功能 | 样本 | 产品契约检查通过（语义待复核） | 失败 | 结构有效率 |",
+        "| 功能 | 样本 | 最终程序契约通过 | 失败 | 结构有效率 |",
         "|---|---:|---:|---:|---:|",
     ]
     for kind, stats in report["summary"]["by_feature"].items():
@@ -577,11 +760,19 @@ def write_report(report: dict[str, Any], output: Path) -> None:
         markdown.append(f"| {kind} | {stats['samples']} | {stats['passed']} | {stats['failed']} | {structural_rate} |")
         for check, rate in stats["check_rates"].items():
             markdown.append(f"| ↳ {check} | — | — | — | {rate:.0%} |")
-    markdown.extend(["", "## 逐例结果", "", "| 样本 | 功能 | 结果 | 未通过检查 | 人工审阅 |", "|---|---|---|---|---|"])
+    markdown.extend(["", "## 逐例结果", "", "| 样本 | 功能 | 首次契约 | 修复后契约 | 首次契约+语义理由 | 修复后契约+语义理由 |", "|---|---|---|---|---|---|"])
     for row in report["cases"]:
+        first_reason = row["first_semantic_review"]["reason"].replace("|", "\\|")
+        repaired = row["post_repair_semantic_review"]
+        repair_reason = repaired["reason"].replace("|", "\\|")
         markdown.append(
-            f"| {row['case_id']} | {row['kind']} | {row['status']} | {', '.join(row['failed_checks']) or '—'} | {row['human_review']} |"
+            f"| {row['case_id']} | {row['kind']} | {'通过' if row['first_contract_passed'] else '拒绝'} | "
+            f"{'通过' if row['post_repair_contract_passed'] else '拒绝'} | "
+            f"{'通过' if row['first_contract_passed'] and row['first_semantic_review']['passed'] else '拒绝'}：{first_reason} | "
+            f"{'通过' if row['post_repair_contract_passed'] and repaired['passed'] else '拒绝'}：{repair_reason} |"
         )
+    require_artifact_path(json_path)
+    require_artifact_path(markdown_path)
     json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     markdown_path.write_text("\n".join(markdown) + "\n", encoding="utf-8")
 
@@ -628,10 +819,26 @@ def regrade_report(previous: dict[str, Any], dataset: dict[str, Any]) -> dict[st
     report["summary"]["latency_p95_ms"] = latencies[max(0, (95*len(latencies)+99)//100-1)] if latencies else None
     report["summary"]["human_review_pending"] = sum(row["human_review"] == "pending" for row in report["cases"])
     report["summary"]["model_calls_attempted"] = sum(call.get("sent") is True for row in report["cases"] for call in row.get("provider_calls", []))
+    usage_calls = [call for row in report["cases"] for call in row.get("provider_calls", []) if call.get("sent")]
+    known_usage = [call["usage"] for call in usage_calls if isinstance(call.get("usage"), dict)]
+    report["summary"]["known_tokens"] = {key: sum(usage.get(key, 0) for usage in known_usage)
+                                          for key in ("prompt_tokens", "completion_tokens", "total_tokens")}
+    report["summary"]["usage_reported_calls"] = len(known_usage)
+    report["summary"]["usage_unknown_calls"] = len(usage_calls) - len(known_usage)
     report["summary"]["model_calls_attempted_this_run"] = 0
     def historical_calls(row):
         return sum(call.get("sent") is True for call in row.get("provider_calls", [])) + sum(historical_calls(old) for old in row.get("prior_attempts", []))
     report["summary"]["model_calls_attempted_all_attempts"] = sum(historical_calls(row) for row in report["cases"])
+    report["summary"]["first_product_contract_passed"] = sum(row["first_contract_passed"] for row in report["cases"])
+    report["summary"]["first_product_contract_success_rate"] = report["summary"]["first_product_contract_passed"] / len(report["cases"]) if report["cases"] else None
+    report["summary"]["first_product_rejected_case_ids"] = [row["case_id"] for row in report["cases"] if not row["first_contract_passed"]]
+    report["summary"]["post_repair_product_contract_passed"] = sum(row["post_repair_contract_passed"] for row in report["cases"])
+    report["summary"]["post_repair_product_contract_success_rate"] = report["summary"]["post_repair_product_contract_passed"] / len(report["cases"]) if report["cases"] else None
+    report["summary"]["post_repair_product_rejected_case_ids"] = [row["case_id"] for row in report["cases"] if not row["post_repair_contract_passed"]]
+    report["summary"]["first_contract_and_semantic_passed"] = sum(row["first_contract_passed"] and row["first_semantic_review"]["passed"] for row in report["cases"])
+    report["summary"]["first_contract_and_semantic_rejected_case_ids"] = [row["case_id"] for row in report["cases"] if not (row["first_contract_passed"] and row["first_semantic_review"]["passed"])]
+    report["summary"]["post_repair_contract_and_semantic_passed"] = sum(row["post_repair_contract_passed"] and row["post_repair_semantic_review"]["passed"] for row in report["cases"])
+    report["summary"]["post_repair_contract_and_semantic_rejected_case_ids"] = [row["case_id"] for row in report["cases"] if not (row["post_repair_contract_passed"] and row["post_repair_semantic_review"]["passed"])]
     report["summary"]["reused_cases"] = len(report["cases"])
     report["regrade_freeze"] = _freeze_metadata()
     report["regraded_at"] = datetime.now(UTC).isoformat()
@@ -647,18 +854,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repair-from", type=Path, help="Reuse saved first completions; at most one new repair call per selected case")
     parser.add_argument("--resume-from", type=Path, help="Regrade saved outputs, rerun only failing cases")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument("--include-heldout", action="store_true", help="Use full frozen core suite, combining its 64 development + 28 holdout cases")
     parser.add_argument("--case-ids", help="Comma-separated explicit case IDs")
     parser.add_argument("--reasoning-effort", choices=("low", "high", "max"), default="low")
     parser.add_argument("--repair", choices=("off", "once"), default="off")
     parser.add_argument("--mode", choices=("stub", "live"), default="stub")
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
-    parser.add_argument("--model")
     parser.add_argument("--max-calls", type=int, default=64)
     parser.add_argument("--max-output-tokens", type=int, default=3072)
     parser.add_argument("--timeout-seconds", type=float, default=60)
-    parser.add_argument("--output", type=Path, help="报告文件前缀；不传则只输出摘要")
+    parser.add_argument("--output", type=Path, help="报告文件前缀（必须位于 eval-artifacts/）")
     args = parser.parse_args(argv)
-    dataset = load_dataset(args.dataset)
+    dataset = frozen_full_dataset() if args.include_heldout and args.dataset == DEFAULT_DATASET else load_dataset(args.dataset)
     if args.case_ids:
         dataset = select_cases(dataset, args.case_ids.split(","))
     if args.replay_generation and not args.replay_from:
@@ -689,7 +895,7 @@ def main(argv: list[str] | None = None) -> int:
         report = asyncio.run(run_suite(dataset, StubFeatureProvider()))
     else:
         try:
-            config = load_model_config(args.env_file, model=args.model)
+            config = load_model_config()
             limits = Limits(max_calls=args.max_calls, max_output_tokens=args.max_output_tokens,
                             timeout_seconds=args.timeout_seconds)
         except (EvalConfigError, ValueError, OSError, KeyError):
@@ -709,12 +915,17 @@ def main(argv: list[str] | None = None) -> int:
             eligible = {row["case_id"] for row in repair_source["cases"] if row.get("error") == "RequirementGenerationError"}
             if {c["id"] for c in selected["cases"]} - eligible:
                 parser.error("only explicit content validation failures can be repaired")
-            limits = Limits(max_calls=min(args.max_calls, 16), max_output_tokens=args.max_output_tokens, timeout_seconds=args.timeout_seconds)
+            limits = Limits(max_calls=min(args.max_calls, len(selected["cases"])), max_output_tokens=args.max_output_tokens, timeout_seconds=args.timeout_seconds)
         async def run_live():
             async with EvaluationProvider(config, limits) as provider:
                 return await run_suite(selected, SavedFirstProvider(provider, repair_source) if repair_source else provider, reasoning_effort=args.reasoning_effort, repair=args.repair == "once")
 
         report = asyncio.run(run_live())
+        report["configured_model"] = config.model
+        report["served_models"] = sorted({
+            call.get("served_model") for row in report["cases"]
+            for call in row.get("provider_calls", []) if call.get("served_model")
+        })
         if repair_source:
             report["repair_source_hash"] = digest(repair_source)
             report["evidence_kind"] = "frozen first responses reused; repairs reported separately"
@@ -741,8 +952,8 @@ def main(argv: list[str] | None = None) -> int:
             report["summary"]["model_calls_attempted_this_run"] = sum(call["sent"] is True for row in updated.values() for call in row["provider_calls"])
     if report.get("freeze_unchanged") is False:
         report["evidence_invalid_reason"] = "source_changed_during_run"
-    if args.output:
-        write_report(report, args.output)
+    output = require_artifact_path(args.output) if args.output else timestamped_prefix("requirement-feature-eval")
+    write_report(report, output)
     print(json.dumps(report["summary"], ensure_ascii=False))
     return 0 if report.get("freeze_unchanged") is not False and all(stats["failed"] == 0 for stats in report["summary"]["by_feature"].values()) else 1
 

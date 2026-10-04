@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401 - register the complete SQLAlchemy metadata
 from app.core.database import Base
+from evals.artifacts import require_artifact_path, timestamped_prefix
 from app.models.comment import Comment
 from app.models.project import Project
 from app.models.user import User
@@ -422,7 +423,7 @@ async def run_benchmark(dataset: dict[str, Any]) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
-    parser.add_argument("--output", type=Path, help="可选 JSON 报告路径")
+    parser.add_argument("--output", type=Path, help="JSON 报告路径（默认写入 eval-artifacts/）")
     args = parser.parse_args(argv)
     try:
         dataset = load_dataset(args.dataset)
@@ -430,11 +431,12 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         parser.error(str(exc))
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
-    if args.output:
-        if args.output.exists():
-            parser.error("报告文件已存在；请使用新路径保留既有结果")
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(rendered, encoding="utf-8")
+    output = require_artifact_path(args.output) if args.output else timestamped_prefix("retrieval-eval").with_suffix(".json")
+    output = require_artifact_path(output)
+    if output.exists():
+        parser.error("报告文件已存在；请使用新路径保留既有结果")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered, encoding="utf-8")
     print(rendered, end="")
     return 0
 

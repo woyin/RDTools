@@ -175,30 +175,18 @@ def test_settings_source_applies_resolved_values_without_shadowing_env(tmp_path)
         config_module.resolve_model_env = original
 
 
-def test_load_model_config_results_match_the_previous_implementation(tmp_path):
-    from evals.config import EvalConfigError, load_model_config
+def test_load_model_config_uses_the_same_settings_provider_as_runtime(monkeypatch):
+    from evals.config import load_model_config
+    from app.core.config import Settings
 
-    env_file = _write_env(
-        tmp_path / ".env",
-        CPA_BASE_URL="https://example.test/v1/",
-        CPA_API_KEY="secret-evals-key",
-        CPA_MODELS="vendor/model",
-    )
-    config = load_model_config(env_file, environ={})
-    assert config.api_base == "https://example.test/v1"  # trailing slash stripped
-    assert config.model == "vendor/model"
-    assert config.api_key == "secret-evals-key"
-    assert "secret-evals-key" not in repr(config)
-
-    # Explicit --model bypasses a multi-model CPA_MODELS value.
-    multi = _write_env(
-        tmp_path / "multi.env",
-        CPA_BASE_URL="https://example.test/v1",
-        CPA_API_KEY="secret-evals-key",
-        CPA_MODELS="vendor/one vendor/two",
-    )
-    config = load_model_config(multi, environ={}, model="vendor/two")
-    assert config.model == "vendor/two"
-
-    with pytest.raises(EvalConfigError):
-        load_model_config(multi, environ={})
+    monkeypatch.setenv("CPA_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("CPA_API_KEY", "secret-evals-key")
+    monkeypatch.setenv("CPA_MODELS", "vendor/model")
+    settings = Settings()
+    provider = settings.ai.providers.openai
+    config = load_model_config()
+    assert config.api_base == provider.api_base.rstrip("/")
+    assert config.model == provider.model
+    assert config.api_key == provider.api_key
+    if config.api_key:
+        assert config.api_key not in repr(config)

@@ -19,6 +19,7 @@ import platform
 import statistics
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from datetime import date
 from typing import Any
 
@@ -27,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import app.models  # noqa: F401  # Register all SQLAlchemy models.
 from app.core.permissions import ensure_project_permission
+from evals.artifacts import require_artifact_path, timestamped_prefix
 from app.models.permission import PermissionAction, PermissionResource
 from app.projects.workload import project_workload
 from app.reports.management import build_project_management_report
@@ -324,7 +326,7 @@ def main() -> None:
     parser.add_argument("--items", type=int, default=5_000)
     parser.add_argument("--sprints", type=int, default=20)
     parser.add_argument("--iterations", type=int, default=20)
-    parser.add_argument("--output", type=str, default="")
+    parser.add_argument("--output", type=str, default="", help="JSON 报告路径（默认只打印；输出路径必须位于 eval-artifacts/）")
     args = parser.parse_args()
     if args.iterations < 20:
         parser.error("--iterations 至少为 20 才能报告稳定的 P95")
@@ -340,9 +342,10 @@ def main() -> None:
     )
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
     print(rendered)
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as output:
-            output.write(rendered + "\n")
+    output_path = require_artifact_path(Path(args.output)) if args.output else timestamped_prefix("core-benchmark").with_suffix(".json")
+    output_path = require_artifact_path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(rendered + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

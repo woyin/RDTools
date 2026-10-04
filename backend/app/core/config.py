@@ -61,26 +61,26 @@ class DatabaseConfig(BaseModel):
 
 
 class OpenAIProviderConfig(BaseModel):
-    api_base: str = "https://gateway.example.invalid/v1"
+    api_base: str = ""
     api_key: str = ""
-    model: str = "gpt-5.4"
+    model: str = ""
 
 
 class GoogleProviderConfig(BaseModel):
     api_key: str = ""
-    model: str = "gemini-2.5-pro"
+    model: str = ""
 
 
 class AnthropicProviderConfig(BaseModel):
     api_key: str = ""
     api_base: str = ""
-    model: str = "claude-sonnet-4-20250514"
+    model: str = ""
 
 
 class LocalProviderConfig(BaseModel):
     api_base: str = "http://localhost:11434/v1"
     api_key: str = ""
-    model: str = "llama3"
+    model: str = ""
 
 
 class AIProvidersConfig(BaseModel):

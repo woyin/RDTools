@@ -105,6 +105,5 @@ def require_single_model(model: str) -> str:
     if _MULTI_MODEL_PATTERN.search(model):
         raise ModelEnvError(
             "模型配置包含多个值；请用 RDTOOLS_AI__PROVIDERS__OPENAI__MODEL 指定单个模型"
-            "（或运行评测时使用 --model）"
         )
     return model

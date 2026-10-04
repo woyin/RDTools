@@ -20,11 +20,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401
-from app.ai.services.analysis_service import AnalysisAIService
-from app.ai.services.mutating_service import MutatingAIService
 from fastapi import HTTPException
 
 from app.ai.schemas import NLQueryRequest
+from app.ai.services.analysis_service import AnalysisAIService
+from app.ai.services.mutating_service import MutatingAIService
 from app.ai.service import AIService
 from app.search.router import nl_query
 from app.core.database import Base
@@ -32,6 +32,7 @@ from app.models.project import Project
 from app.models.user import User
 from app.models.work_item import WorkItem
 from app.search.rql import compile_rql, parse
+from evals.artifacts import require_artifact_path, timestamped_prefix
 from evals.config import load_model_config
 from evals.features.runner import SafeEvaluationProvider
 from evals.provider import EvaluationProvider, Limits, digest
@@ -55,8 +56,27 @@ def load_dataset(path: Path = DATASET) -> dict[str, Any]:
     return data
 
 
+def management_semantic_review(case, output, checks):
+    """Rule-based per-case decision with an explicit limit; not human acceptance."""
+    if not checks or not all(checks.values()):
+        failed = [name for name, passed in checks.items() if not passed]
+        return {"passed": False, "reason": "契约检查失败或无可验证输出：" + (", ".join(failed) if failed else "模型/执行失败")}
+    if case['kind'] == 'duplicates':
+        return {"passed": True, "reason": "期望的重复事项位于前五名且无标注范围外候选；仅验证合成语料 ID/top-5，不判断解释质量。"}
+    if case['kind'] == 'nl_query':
+        explanation = output.get('explanation') if isinstance(output, dict) else None
+        if not isinstance(explanation, str) or not explanation.strip():
+            return {"passed": False, "reason": "执行与结果集契约虽通过，但缺少非空解释。"}
+        return {"passed": True, "reason": "真实 NL 路由可执行，结果 ID 集与预期相同，且解释非空；解释的业务充分性仍未被证明。"}
+    expected = case['expected']
+    return {"passed": True, "reason": f"类型/优先级/负责人匹配固定标签且负责人属于项目成员（{expected['owner']}）；未评价标签外理由质量。"}
+
+
 def summarize(records):
     summary = {}
+    latencies = sorted(row['latency_ms'] for row in records)
+    calls = [call for row in records for call in row.get('provider_calls', []) if call.get('sent')]
+    known_usage = [usage for row in records for usage in row.get('usage', []) if isinstance(usage, dict)]
     for kind in ['duplicates', 'nl_query', 'triage']:
         rows = [row for row in records if row['kind'] == kind]
         summary[kind] = {
@@ -73,6 +93,28 @@ def summarize(records):
     rates = summary['nl_query']['check_rates']
     summary['nl_query']['thresholds_met'] = (summary['nl_query']['samples'] >= 40
         and rates.get('executable', 0) >= .95 and rates.get('exact_result_set', 0) >= .8)
+    summary['cases'] = len(records)
+    summary['latency_p50_ms'] = latencies[(len(latencies) - 1) // 2] if latencies else None
+    summary['latency_p95_ms'] = latencies[max(0, (95 * len(latencies) + 99) // 100 - 1)] if latencies else None
+    summary['model_calls_attempted'] = len(calls)
+    summary['usage_known_calls'] = len(known_usage)
+    summary['usage_unknown_calls'] = len(calls) - len(known_usage)
+    summary['known_tokens'] = {key: sum(usage.get(key, 0) for usage in known_usage)
+                               for key in ('prompt_tokens', 'completion_tokens', 'total_tokens')}
+    summary['total_tokens'] = summary['known_tokens']['total_tokens'] if known_usage and len(known_usage) == len(calls) else None
+    summary['contract_passed'] = sum(bool(row['checks']) and all(row['checks'].values()) for row in records)
+    summary['contract_pass_rate'] = summary['contract_passed'] / len(records) if records else None
+    summary['contract_and_semantic_passed'] = sum(bool(row['checks']) and all(row['checks'].values()) and row['semantic_review']['passed'] for row in records)
+    summary['contract_and_semantic_pass_rate'] = summary['contract_and_semantic_passed'] / len(records) if records else None
+    summary['rejected_case_ids'] = [row['case_id'] for row in records if not row['checks'] or not all(row['checks'].values())]
+    summary['semantic_rejected_case_ids'] = [row['case_id'] for row in records if not row['semantic_review']['passed']]
+    summary['contract_and_semantic_rejected_case_ids'] = [row['case_id'] for row in records if not (row['checks'] and all(row['checks'].values()) and row['semantic_review']['passed'])]
+    summary['repair_mechanism'] = 'none; post-repair metrics equal first-attempt metrics'
+    summary['post_repair_contract_passed'] = summary['contract_passed']
+    summary['post_repair_contract_pass_rate'] = summary['contract_pass_rate']
+    summary['post_repair_contract_and_semantic_passed'] = summary['contract_and_semantic_passed']
+    summary['post_repair_contract_and_semantic_pass_rate'] = summary['contract_and_semantic_pass_rate']
+    summary['automatic_repair'] = 'not supported; first and post-repair metrics are identical'
     return summary
 
 
@@ -113,7 +155,8 @@ async def execute_case(case, db, user, project, provider, owners, key_by_id):
         expected_stmt = compile_rql(parse(scoped_rql(case['expected_rql'], project.key)), user)
         expected_ids = {str(row.id) for row in (await db.scalars(expected_stmt)).all()}
         checks = {'executable': executable, 'exact_result_set': executable and actual == expected_ids,
-                  'scope_preserved': all(row in key_by_id for row in actual)}
+                  'scope_preserved': all(row in key_by_id for row in actual),
+                  'explanation_nonempty': isinstance(output.get('explanation'), str) and bool(output['explanation'].strip())}
         metrics = {'expected_ids': sorted(expected_ids), 'actual_ids': sorted(actual)}
     else:
         members = [{'user_id': str(owner.id), 'name': name, 'role': 'developer'} for name, owner in owners.items()]
@@ -168,8 +211,12 @@ async def run_suite(data, provider):
                 auth_failed = any(call.get("upstream_reason") == "auth_unavailable" for call in calls)
                 consecutive_auth_failures = consecutive_auth_failures + 1 if auth_failed else 0
                 auth_blocked = auth_blocked or consecutive_auth_failures >= 3
+                semantic_review = management_semantic_review(case, output, checks)
                 records.append({'case_id': case['id'], 'kind': case['kind'], 'input': case['input'],
+                                'model': provider.model,
+                                'reported_models': sorted({call.get('served_model') for call in calls if call.get('served_model')}),
                                 'expected': {k: v for k, v in case.items() if k.startswith('expected')},
+                                'semantic_review': semantic_review,
                                 'checks': checks, 'metrics': metrics, 'error': error,
                                 'latency_ms': round((time.perf_counter()-started)*1000),
                                 'output': provider.redact(output),
@@ -180,6 +227,9 @@ async def run_suite(data, provider):
             unchanged = before == await db.scalar(select(func.count()).select_from(WorkItem))
             summary = summarize(records)
             return {'date': datetime.now(UTC).isoformat(), 'mode': 'live', 'model': provider.model,
+                    'configured_model': provider.model,
+                    'served_models': sorted({call.get('served_model') for row in records
+                                             for call in row['provider_calls'] if call.get('served_model')}),
                     'dataset_hash': digest(data), 'dataset': data,
                     'prompt_hash': digest((Path(__file__).parents[2] / 'app/ai/prompts.yaml').read_text()),
                     'provider_auth_blocked': auth_blocked, 'provenance': 'synthetic', 'database': 'isolated in-memory SQLite',
@@ -189,19 +239,18 @@ async def run_suite(data, provider):
         await engine.dispose()
 
 
-def main():
+def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--env-file', type=Path, default=Path(__file__).parents[3]/'.env')
-    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--output', type=Path, help='Report prefix; defaults to eval-artifacts/')
     parser.add_argument('--resume-from', type=Path, help='Reuse unchanged feature results from a matching report')
     parser.add_argument('--rerun-failed-only', action='store_true', help='Keep successful case evidence and retry failures only')
     parser.add_argument('--rerun-kinds', default='duplicates,triage')
-    parser.add_argument('--model', help='Explicit evaluation model; does not change product configuration')
-    args = parser.parse_args()
-    targets = [args.output.with_suffix(suffix) for suffix in ['.json', '.md']]
+    args = parser.parse_args(argv)
+    output = require_artifact_path(args.output) if args.output else timestamped_prefix('management-ai-eval')
+    targets = [output.with_suffix(suffix) for suffix in ['.json', '.md']]
     if any(path.exists() for path in targets):
         parser.error('Report exists; choose a new path to preserve history')
-    data = load_dataset(); config = load_model_config(args.env_file, model=args.model)
+    data = load_dataset(); config = load_model_config()
     previous = json.loads(args.resume_from.read_text()) if args.resume_from else None
     kinds = set(args.rerun_kinds.split(','))
     if not kinds <= {'duplicates', 'nl_query', 'triage'}:
@@ -225,17 +274,29 @@ def main():
         report['summary'] = summarize(report['cases'])
         report.update(dataset=data, dataset_hash=digest(data), resume_from=str(args.resume_from),
                       reused_case_ids=[row['case_id'] for row in report['cases'] if row['case_id'] not in new])
+    report['configured_model'] = report.get('configured_model', config.model)
+    report['summary']['automatic_repair'] = 'not supported; first and post-repair values are identical'
+    report['served_models'] = sorted({model for row in report['cases'] for model in row.get('reported_models', [])})
+    for target in targets:
+        require_artifact_path(target)
     targets[0].parent.mkdir(parents=True, exist_ok=True)
     targets[0].write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
-    lines = ['# 项目管理 AI 真实模型专项评测', '', f"模型：`{report['model']}`。100 条固定合成样本；真实业务样本与人工验收仍待完成。",
-             '', '费用未知；数据位于隔离内存 SQLite；未采纳正式事项。', '', '## 指标', '', '```json',
+    lines = ['# 项目管理 AI 真实模型专项评测', '', f"配置模型：`{report['configured_model']}`；报告模型：`{report['model']}`；服务端模型：`{', '.join(report['served_models']) or '未报告'}`。100 条固定合成样本；真实业务样本与人工验收仍待完成。",
+             '', '费用未知；数据位于隔离内存 SQLite；未采纳正式事项。',
+             '评测器无管理类自动修复机制；修复后与首次相同，没有额外重试。',
+             f"P50/P95 延迟：{report['summary']['latency_p50_ms']} / {report['summary']['latency_p95_ms']} ms；已知 token：{report['summary']['known_tokens']}；总 token：{report['summary']['total_tokens']}。",
+             f"首次契约通过：{report['summary']['contract_passed']}/{report['summary']['cases']}；修复后相同。契约+语义：{report['summary']['contract_and_semantic_passed']}/{report['summary']['cases']}；修复后相同。拒绝样例：{', '.join(report['summary']['rejected_case_ids']) or '无'}；契约+语义拒绝：{', '.join(report['summary']['contract_and_semantic_rejected_case_ids']) or '无'}。",
+             '逐例语义理由是固定合成数据上的规则判断，不是独立人工或团队验收。', '', '## 指标', '', '```json',
              json.dumps(report['summary'], ensure_ascii=False, indent=2), '```', '', '## 逐例结果', '',
-             '| 样本 | 未通过检查 | 错误 | 人工审阅 |', '|---|---|---|---|']
+             '| 样本 | 未通过检查 | 错误 | 契约+语义 | 语义判定理由 | 人工审阅 |', '|---|---|---|---|---|---|']
     for row in report['cases']:
-        lines.append(f"| {row['case_id']} | {', '.join(k for k,v in row['checks'].items() if not v) or '—'} | {row['error'] or '—'} | pending |")
+        failed = ', '.join(k for k,v in row['checks'].items() if not v) or '—'
+        decision = '通过' if row['semantic_review']['passed'] and all(row['checks'].values()) else '拒绝'
+        reason = row['semantic_review']['reason'].replace('|', '\\|')
+        lines.append(f"| {row['case_id']} | {failed} | {row['error'] or '—'} | {decision} | {reason} | {'pending' if row['human_review'] == 'pending' else 'not applicable'} |")
     targets[1].write_text('\n'.join(lines)+'\n')
     print(json.dumps(report['summary'], ensure_ascii=False))
-    return 0 if report['no_formal_writes'] and all(row['passed'] == row['samples'] for row in report['summary'].values()) else 1
+    return 0 if report['no_formal_writes'] and report['summary']['contract_passed'] == report['summary']['cases'] else 1
 
 
 if __name__ == '__main__':

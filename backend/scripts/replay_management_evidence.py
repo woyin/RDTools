@@ -16,6 +16,7 @@ from app.ai.providers.base import AIProvider
 from evals.features.runner import _freeze_metadata
 from evals.management.runner import load_dataset, run_suite, summarize
 from evals.provider import digest
+from evals.artifacts import require_artifact_path
 
 
 class SavedCompletions(AIProvider):
@@ -76,10 +77,14 @@ def main():
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    try:
+        args.output = require_artifact_path(args.output)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.output.exists():
         parser.error('Output exists; preserve historical reports')
     report = asyncio.run(replay(args.source))
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+    require_artifact_path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(json.dumps({key: report[key] for key in ['summary', 'replayed_cases', 'inherited_cases', 'model_calls_attempted_this_run', 'freeze_unchanged']}))
     return 0 if report['freeze_unchanged'] and all(all(row['checks'].values()) and row['error'] is None for row in report['cases']) else 1
 

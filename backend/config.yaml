@@ -31,12 +31,12 @@ ai:
   default_provider: "openai"
   providers:
     openai:
-      api_base: "https://gateway.example.invalid/v1"
+      api_base: ""
       api_key: ""
-      model: "gpt-5.4"
+      model: ""
     google:
-      api_key: "your-google-api-key"
-      model: "gemini-2.5-pro"
+      api_key: ""
+      model: ""
 
 mcp:
   enabled: true

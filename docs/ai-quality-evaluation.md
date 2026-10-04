@@ -61,6 +61,10 @@ uv run python -m evals.management.runner --output ../eval-artifacts/新专项报
 
 本轮指定模型为 `cline-pass/glm-5.3-flash`；历史批次模型及网关结果保留在原始证据清单中，不作为当前配置或本轮结果。
 
+## 本轮 2026-10-04 全量真实模型评测
+
+92 例核心需求与 100 例管理类完整批次、拒绝清单、P50/P95、token 用量及逐例语义理由见[本轮人读报告](ai-quality-live-evaluation.md)。该报告明确区分程序契约与有限规则语义评估，原始模型输出仍在 Git 忽略的 `eval-artifacts/`。服务端报告模型为 `z-ai/glm-5.3-flash`，与 Settings 配置名 `cline-pass/glm-5.3-flash` 不同；人工/团队验收仍 pending。
+
 ## 审阅与试运行
 
 每例核对输入事实、建议中的事实/假设/问题、类型/优先级/数量、层级/依赖、可测试性及严重编造。保留失败清单，不只看总通过率。程序边界另由后端与浏览器回归验证；模型报告只作为 [团队试运行](project-trial-runbook.md) 的输入。

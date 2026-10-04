@@ -1,6 +1,7 @@
 """Keep raw evaluation reports out of Git-tracked product/docs trees."""
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -25,6 +26,10 @@ def test_git_tracks_no_raw_evaluation_outputs_or_oversized_evidence():
     )
     paths = [item for item in output.decode().split("\0") if item]
     assert "docs/verification/raw-evidence-manifest.json" in paths
+    manifest = json.loads((root / "docs/verification/raw-evidence-manifest.json").read_text())
+    tracked_set = set(paths)
+    raw_report_paths = {entry["original_path"] for entry in manifest["entries"]}
+    assert raw_report_paths.isdisjoint(tracked_set)
     forbidden: list[str] = []
     oversized: list[str] = []
     for relative in paths:

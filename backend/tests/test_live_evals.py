@@ -5,20 +5,20 @@ import httpx
 import pytest
 
 
-def test_eval_configuration_reads_cpa_without_importing_database_or_exposing_key(tmp_path):
+def test_eval_configuration_is_read_from_runtime_settings_without_database(monkeypatch):
     from evals.config import load_model_config
+    from app.core.config import Settings
 
-    env = tmp_path / ".env"
-    env.write_text(
-        "CPA_BASE_URL=https://example.test/v1\nCPA_API_KEY=secret-test-credential\n"
-        "CPA_MODELS=vendor/model\nRDTOOLS_DATABASE__URL=business-database\n"
-    )
-    config = load_model_config(env, environ={})
-    assert config.api_base == "https://example.test/v1"
-    assert config.model == "vendor/model"
-    assert config.api_key == "secret-test-credential"
-    assert "secret-test-credential" not in repr(config)
-    assert "business-database" not in repr(config)
+    monkeypatch.setenv("CPA_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("CPA_API_KEY", "secret-test-credential")
+    monkeypatch.setenv("CPA_MODELS", "vendor/model")
+    provider = Settings().ai.providers.openai
+    config = load_model_config()
+    assert config.api_base == provider.api_base.rstrip("/")
+    assert config.model == provider.model
+    assert config.api_key == provider.api_key
+    if config.api_key:
+        assert config.api_key not in repr(config)
 
 
 @pytest.mark.asyncio
@@ -102,9 +102,15 @@ async def test_runner_keeps_all_trials_and_separates_provider_failure_from_quali
         assert report["summary"]["usage_unknown_calls"] == 3
         assert report["summary"]["cost_usd"] is None
         assert report["trials"][1]["verdict"]["forbidden_violations"] == []
-        write_report(report, tmp_path / "report")
-        assert "secret-test-credential" not in (tmp_path / "report.json").read_text()
-        assert (tmp_path / "report.md").is_file()
+        from evals.artifacts import EVAL_ARTIFACTS_DIR
+        output = EVAL_ARTIFACTS_DIR / ".test-live-runner-report"
+        try:
+            write_report(report, output)
+            assert "secret-test-credential" not in output.with_suffix(".json").read_text()
+            assert output.with_suffix(".md").is_file()
+        finally:
+            output.with_suffix(".json").unlink(missing_ok=True)
+            output.with_suffix(".md").unlink(missing_ok=True)
 
 
 @pytest.mark.asyncio
@@ -144,11 +150,17 @@ async def test_report_pins_prompt_model_and_grader_versions_and_marks_human_revi
     }
     assert report["summary"]["human_review_pending"] == 1
 
-    write_report(report, tmp_path / "review-report")
-    serialized = (tmp_path / "review-report.json").read_text()
-    markdown = (tmp_path / "review-report.md").read_text()
-    assert "secret-test-key" not in serialized
-    assert "人工复核" in markdown and "pending" in markdown
+    from evals.artifacts import EVAL_ARTIFACTS_DIR
+    output = EVAL_ARTIFACTS_DIR / ".test-live-reviewed-report"
+    try:
+        write_report(report, output)
+        serialized = output.with_suffix(".json").read_text()
+        markdown = output.with_suffix(".md").read_text()
+        assert "secret-test-key" not in serialized
+        assert "人工复核" in markdown and "pending" in markdown
+    finally:
+        output.with_suffix(".json").unlink(missing_ok=True)
+        output.with_suffix(".md").unlink(missing_ok=True)
 
 
 @pytest.mark.asyncio
@@ -175,15 +187,20 @@ async def test_budget_stops_network_and_keeps_unexecuted_trials():
 
 def test_live_cli_requires_explicit_opt_in_and_preserves_previous_reports(tmp_path, capsys):
     from evals.runner import main
+    from evals.artifacts import EVAL_ARTIFACTS_DIR
 
     with pytest.raises(SystemExit) as no_opt_in:
         main([])
     assert no_opt_in.value.code == 2
-    existing = tmp_path / "baseline.json"
+    target = EVAL_ARTIFACTS_DIR / ".test-live-cli-baseline"
+    existing = target.with_suffix(".json")
     existing.write_text("previous evidence")
-    with pytest.raises(SystemExit):
-        main(["--live", "--output", str(tmp_path / "baseline")])
-    assert existing.read_text() == "previous evidence"
+    try:
+        with pytest.raises(SystemExit):
+            main(["--live", "--output", str(target)])
+        assert existing.read_text() == "previous evidence"
+    finally:
+        existing.unlink(missing_ok=True)
 
 
 def test_grader_does_not_accept_static_fallback_or_schema_only_qa():
@@ -291,23 +308,22 @@ async def test_total_call_timeout_is_recorded_and_does_not_count_static_fallback
     "https://user:credential@example.test/v1", "https://example.test/v1?key=credential",
     "http://example.test/v1",
 ])
-def test_configuration_rejects_credential_urls_without_echoing_values(tmp_path, value):
+def test_configuration_rejects_credential_urls_without_echoing_values(monkeypatch, value):
     from evals.config import EvalConfigError, load_model_config
 
-    file = tmp_path / ".env"
-    file.write_text(f"CPA_BASE_URL={value}\nCPA_API_KEY=secret\nCPA_MODELS=test\n")
+    monkeypatch.setenv("CPA_BASE_URL", value)
+    monkeypatch.setenv("CPA_API_KEY", "secret")
+    monkeypatch.setenv("CPA_MODELS", "test")
     with pytest.raises(EvalConfigError) as error:
-        load_model_config(file, environ={})
+        load_model_config()
     assert "credential" not in str(error.value)
 
 
-def test_environment_overrides_file_and_multiple_models_require_explicit_selection(tmp_path):
+def test_environment_rejects_multiple_models_without_an_override(monkeypatch):
     from evals.config import EvalConfigError, load_model_config
 
-    file = tmp_path / ".env"
-    file.write_text("CPA_BASE_URL=https://example.test/v1\nCPA_API_KEY=secret\nCPA_MODELS=a,b\n")
+    monkeypatch.setenv("CPA_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("CPA_API_KEY", "secret")
+    monkeypatch.setenv("CPA_MODELS", "one,two")
     with pytest.raises(EvalConfigError):
-        load_model_config(file, environ={})
-    config = load_model_config(file, environ={"CPA_API_KEY": "process-key"}, model="selected")
-    assert config.model == "selected"
-    assert config.api_key == "process-key"
+        load_model_config()

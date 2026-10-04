@@ -9,11 +9,10 @@
 4. POST /api/v1/ai/project-reports/drafts  —— 项目报告草稿（不采纳、不写正式报告）。
 
 断言每条路径输出非空且结构合法，并断言用量账本（ai_usage_records）记录的
-model 等于配置的模型（而非默认 gpt-5.4）。无凭据时打印 SKIP 并以 0 退出，
-因此无凭据的 CI 作业不会因此失败。报告写入 docs/verification/，不包含
-密钥与提示词原文。
+model 等于 Settings 从 .env 读取的运行时配置。无凭据时打印 SKIP 并以 0 退出，
+因此无凭据的 CI 作业不会因此失败。报告写入 eval-artifacts/，不包含密钥与提示词原文。
 
-用法（backend/ 下）：uv run python -m evals.smoke.ai_smoke [--model NAME]
+用法（backend/ 下）：uv run python -m evals.smoke.ai_smoke
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -39,7 +37,10 @@ if TYPE_CHECKING:
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 REPO_ROOT = BACKEND_DIR.parent
-DEFAULT_REPORT_DIR = REPO_ROOT / "docs" / "verification"
+
+from evals.artifacts import EVAL_ARTIFACTS_DIR, require_artifact_path, timestamped_prefix
+
+DEFAULT_REPORT_DIR = EVAL_ARTIFACTS_DIR / "smoke"
 API = "/api/v1"
 
 # 固定的无敏感信息提示词；报告只记录路径与指标，不回显提示词与输出原文。
@@ -48,9 +49,6 @@ DRAFT_RAW_TEXT = (
     "作为团队管理员，我希望成员登录后能在首页看到待办事项列表，"
     "支持按截止日期排序并一键标记完成，方便每天早上快速安排工作。"
 )
-
-_MODEL_MULTI = re.compile(r"[\s,;\[\]\"']")
-
 
 @dataclass(frozen=True)
 class SmokeModelConfig:
@@ -76,16 +74,16 @@ class PathResult:
     detail: str = ""
 
 
-def resolve_model_config(model_arg: str | None) -> SmokeModelConfig | None:
-    """Process environment wins over backend/.env then repo .env (JR-A01).
+def resolve_model_config() -> SmokeModelConfig | None:
+    """Resolve credentials and model from the same Settings used at runtime."""
+    from app.core.config import Settings
 
-    Returns None when no credentials are present at all (CI skip); raises
-    SystemExit with an actionable message for broken credentials.
-    """
-    from app.core.model_env import resolve_model_env
-
-    resolved = resolve_model_env()
-    base, key, model = resolved["api_base"], resolved["api_key"], resolved["model"]
+    try:
+        provider = Settings().ai.providers.openai
+    except ValueError as exc:
+        print("FAIL: Settings 中的模型配置无效，请检查 .env", file=sys.stderr)
+        raise SystemExit(1) from exc
+    base, key, model = provider.api_base, provider.api_key, provider.model
     if not base and not key and not model:
         return None
     if not base or not key or not model:
@@ -95,11 +93,7 @@ def resolve_model_config(model_arg: str | None) -> SmokeModelConfig | None:
             file=sys.stderr,
         )
         raise SystemExit(1)
-    selected = model_arg or model
-    if not selected or _MODEL_MULTI.search(selected):
-        print("FAIL: CPA_MODELS 包含多个模型时请用 --model 指定单一模型", file=sys.stderr)
-        raise SystemExit(1)
-    return SmokeModelConfig(api_base=base.rstrip("/"), model=selected, api_key=key)
+    return SmokeModelConfig(api_base=base.rstrip("/"), model=model, api_key=key)
 
 
 def _sse_contents(body: str) -> list[str]:
@@ -285,6 +279,7 @@ def _write_report(
     cfg: SmokeModelConfig, results: list[PathResult],
     rows: list["AIUsageRecord"], report_path: Path,
 ) -> None:
+    report_path = require_artifact_path(report_path)
     """Markdown report with per-path metrics and ledger model assertions.
 
     Never includes the API key, request payloads, or model output text.
@@ -380,19 +375,15 @@ async def run(cfg: SmokeModelConfig, report_path: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="JR-A04 真实模型冒烟基线")
-    parser.add_argument("--model", default=None, help="CPA_MODELS 多值时指定单一模型")
-    parser.add_argument(
-        "--report", default=None, help="报告输出路径（默认 docs/verification/<日期>-ai-smoke.md）",
-    )
+    parser.add_argument("--report", default=None, help="报告输出路径（必须位于 eval-artifacts/）")
     args = parser.parse_args()
 
-    cfg = resolve_model_config(args.model)
+    cfg = resolve_model_config()
     if cfg is None:
         print("SKIP: 未检测到模型凭据（CPA_BASE_URL/CPA_API_KEY/CPA_MODELS）")
         return 0
-    today = datetime.now(timezone.utc).date()
-    report = Path(args.report) if args.report else DEFAULT_REPORT_DIR / f"{today}-ai-smoke.md"
-    return asyncio.run(run(cfg, report))
+    report = require_artifact_path(Path(args.report)) if args.report else timestamped_prefix("ai-smoke")
+    return asyncio.run(run(cfg, report.with_suffix(".md")))
 
 
 if __name__ == "__main__":
