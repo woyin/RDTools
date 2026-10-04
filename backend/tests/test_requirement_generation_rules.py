@@ -1,9 +1,9 @@
 """Real captured split-22 shape must become legal before draft construction."""
 import json
-from pathlib import Path
 
 import pytest
 
+from evals.artifacts import EVAL_ARTIFACTS_DIR
 from app.ai.services.requirement_service import RequirementAIService
 from app.ai.providers.base import AIProvider
 
@@ -22,7 +22,7 @@ class ReplayProvider(AIProvider):
 @pytest.mark.asyncio
 @pytest.mark.parametrize('parent_type', ['requirement', 'story', 'bug', 'change', 'task', 'idea', 'decision_follow_up', 'technical_debt'])
 async def test_saved_illegal_model_types_are_constructed_as_subtasks(parent_type):
-    report = json.loads(Path('../docs/verification/2026-10-02-rw03-final-frozen-core.json').read_text())
+    report = json.loads((EVAL_ARTIFACTS_DIR / 'docs/verification/2026-10-02-rw03-final-frozen-core.json').read_text())
     raw = next(c['output'] for c in report['cases'] if c['case_id'] == 'split-22')
     provider = ReplayProvider(raw)
     result = await RequirementAIService(provider=provider).decompose_work_item({'type': parent_type, 'description': '保存工时返回500，先澄清再修复'})

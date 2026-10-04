@@ -90,10 +90,16 @@ def test_holdout_frozen_counts_and_multi_item_expectations():
 
 @pytest.mark.asyncio
 async def test_selected_single_feature_report_can_be_written(tmp_path):
+    from evals.artifacts import EVAL_ARTIFACTS_DIR
     from evals.features.runner import StubFeatureProvider, run_suite, write_report
     selected = select_cases(load_dataset(), ['create-15'])
     report = await run_suite(selected, StubFeatureProvider())
-    write_report(report, tmp_path / 'selected')
-    assert (tmp_path / 'selected.md').exists()
-    assert report['full_dataset_hash'] == digest(load_dataset())
-    assert report['summary']['semantic_first_product_success_rate'] is None
+    output = EVAL_ARTIFACTS_DIR / f'test-selected-{tmp_path.name}'
+    try:
+        write_report(report, output)
+        assert output.with_suffix('.md').exists()
+        assert report['full_dataset_hash'] == digest(load_dataset())
+        assert report['summary']['semantic_first_product_success_rate'] == 1.0
+    finally:
+        output.with_suffix('.json').unlink(missing_ok=True)
+        output.with_suffix('.md').unlink(missing_ok=True)

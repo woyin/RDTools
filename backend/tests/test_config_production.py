@@ -27,6 +27,8 @@ def test_production_code_agent_requires_explicit_container_execution():
     s.code_agent.executor_mode = "container"
     s.code_agent.container.network_mode = "restricted"
     s.ai.providers.openai.api_key = "test-model-key"
+    s.ai.providers.openai.model = "test-model"
+    s.ai.providers.openai.api_base = "https://api.openai.com/v1"
     assert s.validate_production_safety() is s
 
 

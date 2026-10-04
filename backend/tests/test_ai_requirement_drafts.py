@@ -725,8 +725,8 @@ async def test_triage_feature_disable_and_stale_source_block_model_or_adoption(
 async def test_new_bug_split_assigns_types_but_reviewed_illegal_types_are_rejected(
     db_session, committed_api, seed_project, ai_requirement_stub
 ):
-    from pathlib import Path
-    report = json.loads(Path('../docs/verification/2026-10-02-rw03-final-frozen-core.json').read_text())
+    from evals.artifacts import EVAL_ARTIFACTS_DIR
+    report = json.loads((EVAL_ARTIFACTS_DIR / 'docs/verification/2026-10-02-rw03-final-frozen-core.json').read_text())
     original = next(row['output'] for row in report['cases'] if row['case_id'] == 'split-22')
 
     async def captured_completion(messages, **kwargs):
