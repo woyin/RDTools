@@ -2,7 +2,7 @@
 
 日期：2026-10-02。审阅者：开发 Agent（semantic_eval）；不是验收人签署。
 
-审阅对象：[首次冻结报告](2026-10-02-rw03-frozen-core.json)中的 create-01–20，模型 `z.ai/glm-5.3-flash`，提示 `requirement.parse.v4`，数据集 `2026-10-02-v4-fixed-semantic-atoms`，run_id `b22f20bb-8cad-4370-8620-8d81ed4c859e`，提示文件哈希 `57be24447ffe4468bd68dd725825964e91c4e656cf5339c1bd6757bf5b5f2a4f`。
+审阅对象：[首次冻结报告](raw-evidence-manifest.json#raw-079)中的 create-01–20，模型 `z.ai/glm-5.3-flash`，提示 `requirement.parse.v4`，数据集 `2026-10-02-v4-fixed-semantic-atoms`，run_id `b22f20bb-8cad-4370-8620-8d81ed4c859e`，提示文件哈希 `57be24447ffe4468bd68dd725825964e91c4e656cf5339c1bd6757bf5b5f2a4f`。
 
 审阅逐项对照固定输入与完整输出，包括描述、类型、优先级、验收条件、标签、建议、理由与问题。词汇检查是必要条件，不是关系、否定或来源正确性的充分证据。没有依据此次输出扩大同义词表、改变标注或覆盖首次报告。创建自动检查仅 5/20 通过，不能把所有失败解释为产品失败，也不能把词汇误报当作语义全部通过。
 
@@ -33,7 +33,7 @@
 
 ## 证据与后续验证边界
 
-[无调用重评分报告](2026-10-02-rw03-frozen-core-regraded.json)只修复完善功能的 `assumption` 来源事实覆盖问题；创建首次输出和自动通过数未改变。该报告保留 `original_status`、`original_checks`，新模型调用为零，不是新提示输出。
+[无调用重评分报告](raw-evidence-manifest.json#raw-078)只修复完善功能的 `assumption` 来源事实覆盖问题；创建首次输出和自动通过数未改变。该报告保留 `original_status`、`original_checks`，新模型调用为零，不是新提示输出。
 
 上述真实缺陷需要由 `requirement.parse.v5` 的新冻结批次验证。旧 v4 输出不能覆盖 v5，提示更改本身不能作为问题已关闭证据。新批次须继续逐例检查明确类型、未知邮件位置、支持排序与默认排序、填写要求、未知显示方式以及已授权成员规则。新批次的输出、模型可靠性和语义结论以其独立报告为准，本文不预判通过。
 

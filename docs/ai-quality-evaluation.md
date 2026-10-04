@@ -6,7 +6,7 @@
 
 最新以[第三轮定向续做](verification/2026-10-02-q3-development.md)及[逐例复核](verification/2026-10-02-q3-semantic-review.md)为准。parse.v9/refine.v8/decompose.v11、生成修订4、存储v2；原字段别名只在唯一来源及原值严格相同时适配，无损留证。新调用14：首次12实际8/12，当前源码相同首次响应重放12/12结构、9/12结构及语义；独立复用第二轮保存首次响应的修复2/2，不能混入本轮首次分子。
 
-本轮103项定向回归与五项所选门禁通过，需求AI浏览器5项本轮执行。必填结果、自证排序前提及未确认放行结论的描述传播仍有残差；P95 43.412秒，不扩大到104例数据集。输入与审阅要求预登记，4个新场景已用，不能再称未见。没有本轮完整全部门禁宣称。
+本轮103项定向回归与五项所选门禁通过，需求AI浏览器5项本轮执行。必填结果、自证排序前提及未确认放行结论的描述传播仍有残差；P95 43.412秒，不扩大到104例数据集。输入与审阅要求预登记，4个新场景已用，不能再称未见。没有本轮完整全部门禁宣称。历史原始证据现由 [`raw-evidence-manifest.json`](verification/raw-evidence-manifest.json) 条目索引，不再链接 Git 中的原始输出。
 
 ## 第二轮质量提升历史
 
@@ -23,10 +23,10 @@
 原64已用于提示优化，只称开发回归；新增28在首次调用前冻结，现已用于修复，后续不能再称未见样本。以下是可复现命令，不是继续调用模型的授权。从backend目录运行：
 
 ```sh
-uv run python -m evals.features.runner --mode live --env-file ../.env --model z.ai/glm-5.3-flash --dataset evals/datasets/ai_requirement_quality_suite.json --repair off --reasoning-effort low --max-calls 92 --max-output-tokens 4096 --output ../docs/verification/新首次报告
+uv run python -m evals.features.runner --mode live --include-heldout --repair once --reasoning-effort low --max-calls 184 --max-output-tokens 4096 --output ../eval-artifacts/新首次报告
 ```
 
-`--case-ids`选择小批并保留完整数据集哈希。`--replay-from ... --replay-generation`零调用重放原响应通过当前适配器；它不是新生成。`--repair-from ... --case-ids ... --repair once --mode live`仅对明确内容校验失败复用首次原响应，最多追加一次修复；首次、修复和用量分开，不能用词汇诊断失败触发重试。报告拒绝覆盖。
+`--include-heldout`选择冻结核心92例（默认开发集64例加28例holdout）；`--case-ids`用于小批且报告保留完整数据集哈希。`--repair once`仅对明确内容校验失败最多自动修复一次；首次候选、契约结果、修复后结果、逐例语义理由和用量分别记录，不能以词汇诊断失败触发重试。报告拒绝覆盖。所有实时报告的模型只由 `app.core.config.Settings` 读取 `.env`，不提供 `--model` 或 `--env-file` 覆盖。
 
 下面为此前交付及历史结果，不能自动视为当前v2候选的质量或门禁结论。
 
@@ -36,7 +36,7 @@ uv run python -m evals.features.runner --mode live --env-file ../.env --model z.
 
 ```sh
 uv run python -m evals.features.runner --mode stub
-uv run python -m evals.features.runner --mode live --env-file ../.env --model z.ai/glm-5.3-flash --repair off --max-calls 64 --max-output-tokens 4096 --output ../docs/verification/新报告名称
+uv run python -m evals.features.runner --mode live --include-heldout --repair once --max-calls 184 --max-output-tokens 4096 --output ../eval-artifacts/新报告名称
 ```
 
 固定 64 个样本：创建 20、完善 20、拆分 24（含模糊需求、缺陷、显式依赖和非法层级）。使用生产需求服务和提示词，记录字段级检查、逐例输出、模型、提示内容哈希、用量、延迟及脱敏错误分类。报告拒绝覆盖历史文件。连续 3 次 auth_unavailable 后停止外部调用，保留所有样本行并明确未执行原因；不将未执行样本算成模型质量通过。
@@ -46,7 +46,7 @@ uv run python -m evals.features.runner --mode live --env-file ../.env --model z.
 ## 查重、自然语言查询、分诊
 
 ```sh
-uv run python -m evals.management.runner --env-file ../.env --model z.ai/glm-5.3-flash --output ../docs/verification/新专项报告名称
+uv run python -m evals.management.runner --output ../eval-artifacts/新专项报告名称
 ```
 
 固定 100 个合成样本：30 个查重（15 个重复、15 个非重复）、40 个自然语言查询、30 个分诊。使用隔离内存 SQLite，不连接正式数据库。查重报告 top-5 召回和误报；自然语言查询调用实际搜索路由，使用生产解析器/编译器比较固定库的完整结果集并放置跨项目同内容事项；分诊检查类型、优先级和项目成员负责人。
@@ -57,9 +57,9 @@ uv run python -m evals.management.runner --env-file ../.env --model z.ai/glm-5.3
 
 ## 模型与环境
 
-只读取 .env 中的模型配置，不 source 文件，不修改模型或密钥。核心 runner 支持显式 --model 进行指定模型评测；该选择只影响本次评测，需要在报告中记录，不能伪装成默认模型成功。
+所有实时评测通过 app.core.config.Settings 读取运行时 .env；禁止按命令行覆盖模型，报告必须记录 Settings 实际模型。
 
-2026-10-02 当前默认模型 cline-pass/deepseek-v4.1-flash 未出现在网关 /models 列表；模型列表请求返回 200，而实际调用出现 503/auth_unavailable。第一轮历史失败报告保留，不能用之前的四路径冒烟通过来宣称当天网关可用。
+本轮指定模型为 `cline-pass/glm-5.3-flash`；历史批次模型及网关结果保留在原始证据清单中，不作为当前配置或本轮结果。
 
 ## 审阅与试运行
 
@@ -67,7 +67,7 @@ uv run python -m evals.management.runner --env-file ../.env --model z.ai/glm-5.3
 
 ## 本轮模型选择与故障处理
 
-用户明确选择 `z.ai/glm-5.3-flash` 用于评测和后续试点配置。现有 .env 与产品默认配置未修改。结构化服务显式请求 `response_format=json_object`；GLM 5.2/5.3 使用 `reasoning_effort=low`。[官方接口文档](https://docs.z.ai/api-reference/llm/chat-completion)说明这些模型默认使用 max 思考预算；本轮降低预算后核心首轮 P50 6.347 秒、P95 12.147 秒。分诊/查重输出预算提高到 2048，避免思考占满 512 预算而返回空内容。普通聊天不添加这些参数。
+历史批次曾使用其他 GLM 模型；本轮评测与本机试运行只能使用 `.env` 的 `cline-pass/glm-5.3-flash`。结构化服务显式请求 `response_format=json_object`；支持 GLM 5.3 的结构化路径采用 `reasoning_effort=low`。历史延迟仅作为历史记录，不冒充本轮测量。
 
 解析器只接受 JSON 或完整单个 JSON 围栏；不接受夹带解释、截断或无效 JSON。查重格式错误返回 502，不伪装成“无重复”。管理评测首轮查重 29/30，1 次 JSON 后夹带说明被拒绝；单例重试后 30/30，top-5 召回 100%、误报 0。自然语言查询 40/40 可执行且结果完全一致；分诊 30/30 的类型、优先级、负责人正确。复用和重试来源逐例记录，不能称为全部首次成功。
 
@@ -75,7 +75,7 @@ uv run python -m evals.management.runner --env-file ../.env --model z.ai/glm-5.3
 
 ## 历史核心评测结果与复核
 
-[汇总报告](verification/2026-10-02-requirement-features-glm-regraded.json)包含 64 例：创建 20/20、完善 20/20、拆分 23/24 自动检查通过；全部结构、层级和依赖校验通过。split-18 将需求关联与缺陷关联分别拆成两项，原句匹配失败仍保留，开发复核判定核心事实完整。不能宣称 64/64 自动检查或全部首次通过。
+[汇总报告](verification/raw-evidence-manifest.json#raw-071)包含 64 例：创建 20/20、完善 20/20、拆分 23/24 自动检查通过；全部结构、层级和依赖校验通过。split-18 将需求关联与缺陷关联分别拆成两项，原句匹配失败仍保留，开发复核判定核心事实完整。不能宣称 64/64 自动检查或全部首次通过。
 
 [逐例开发复核](verification/2026-10-02-core-ai-agent-review.md)记录初轮非法层级、空验收条件、反向依赖、把类别指定误当成已发生故障等问题的补测闭合，以及剩余非阻塞的业务假设、标签和呈现位置问题。汇总包含旧提示输出与新提示定向调用，每例来源可查；不等同于同一冻结提示的全量基准。64 例验收人审阅仍待签署。
 
@@ -83,8 +83,8 @@ uv run python -m evals.management.runner --env-file ../.env --model z.ai/glm-5.3
 
 固定事实标注在模型调用前确定，按主体、行为、对象和限制条件分别检查，不根据模型输出扩充词表。`assumption` 验收建议可参与已有事实覆盖，但 `question` 不作为可采纳验收条件。评分仍存在同义表达误报，报告同时保留首次检查和开发语义复核。
 
-首次冻结批次发现明确类别被忽略、未知权限扩张、循环标记被弱化等真实质量问题；保留 [首次报告](verification/2026-10-02-rw03-frozen-core.json) 与 [零调用重评分](verification/2026-10-02-rw03-frozen-core-regraded.json)。修订 parse.v5 / refine.v4 / decompose.v7 后重新执行固定 64 例，最终报告另存，不能用历史混合提示结果冒充本轮结果。
+首次冻结批次发现明确类别被忽略、未知权限扩张、循环标记被弱化等真实质量问题；保留 [首次报告](verification/raw-evidence-manifest.json#raw-079) 与 [零调用重评分](verification/raw-evidence-manifest.json#raw-078)。修订 parse.v5 / refine.v4 / decompose.v7 后重新执行固定 64 例，最终报告另存，不能用历史混合提示结果冒充本轮结果。
 
-管理类 [当前服务重放](verification/2026-10-02-rw03-management-replay.json) 的 60 个查重/分诊原始响应全部通过，新增模型调用为 0；40 个查询旧报告未保存原始响应，明确作为继承证据，当前查询权限和执行边界另有回归，不宣称重新调用或重放。
+管理类 [当前服务重放](verification/raw-evidence-manifest.json#raw-080) 的 60 个查重/分诊原始响应全部通过，新增模型调用为 0；40 个查询旧报告未保存原始响应，明确作为继承证据，当前查询权限和执行边界另有回归，不宣称重新调用或重放。
 
-最终 [同冻结64例报告](verification/2026-10-02-rw03-final-frozen-core.json) 已完成：结构及创建类型/优先级/数量100%，自动全检查35/64（包含词匹配误报，不能作为语义正确率）。P50 6.984秒/P95 13.691秒。[创建逐例](verification/2026-10-02-rw03-final-create-review.md)和[完善/拆分逐例](verification/2026-10-02-rw03-final-refine-split-review.md)记录已修问题与剩余模型质量限制，不声称全部关闭。费用未知。
+最终 [同冻结64例报告](verification/raw-evidence-manifest.json#raw-077) 已完成：结构及创建类型/优先级/数量100%，自动全检查35/64（包含词匹配误报，不能作为语义正确率）。P50 6.984秒/P95 13.691秒。[创建逐例](verification/2026-10-02-rw03-final-create-review.md)和[完善/拆分逐例](verification/2026-10-02-rw03-final-refine-split-review.md)记录已修问题与剩余模型质量限制，不声称全部关闭。费用未知。

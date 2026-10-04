@@ -1,6 +1,6 @@
 # 最终候选工程验证（2026-10-02）
 
-验证时候选未提交，基线 af5e4d9；用户后续授权提交的实际SHA见 [提交清单](2026-10-02-development-commits.json)，源内容相同，验证证据复用。[候选清单](2026-10-02-development-candidate.json)及[逐文件哈希](2026-10-02-rw04-source-manifest.json)是追溯依据。受控文件核对一致。
+验证时候选未提交，基线 af5e4d9；用户后续授权提交的实际SHA见 [提交清单](raw-evidence-manifest.json#raw-011)，源内容相同，验证证据复用。[候选清单](raw-evidence-manifest.json#raw-009)及[逐文件哈希](raw-evidence-manifest.json#raw-083)是追溯依据。受控文件核对一致。
 
 完整命令 `bash docs/plans/2026-09-28-jira-replacement/verify-all.sh`（日志 `/tmp/rdtools-rw04-corrected-final-gates.log`）执行644秒：13项PASS，FE-TEST失败，LIVE默认opt-in跳过。BE3250 passed/112既有skipped；覆盖率98 passed；真实PG105 passed；E2E34 passed。失败为既有SprintReports单测在报表effect执行前断言请求发生，不是产品请求错误。
 

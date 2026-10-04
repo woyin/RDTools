@@ -9,7 +9,7 @@ uv run --frozen python -m evals.retrieval.runner
 uv run --frozen pytest tests/test_retrieval_benchmark.py tests/test_search_api.py tests/test_search_service.py tests/test_context_bundle.py -q
 ```
 
-基准使用隔离的内存 SQLite，不读取应用数据库，也不调用模型或 embedding 服务。Hybrid 模式强制走“embedding 不可用”的现有关键词候选回退，因此它用于比较回退行为，不能代表语义检索效果。完整机器报告保存在 [retrieval-baseline-2026-09-28.json](retrieval-baseline-2026-09-28.json)，固定数据集在 [retrieval_v1.json](/Users/woyin/Development/RDTools/backend/evals/datasets/retrieval/retrieval_v1.json)，运行器在 [runner.py](/Users/woyin/Development/RDTools/backend/evals/retrieval/runner.py)。
+基准使用隔离的内存 SQLite，不读取应用数据库，也不调用模型或 embedding 服务。Hybrid 模式强制走“embedding 不可用”的现有关键词候选回退，因此它用于比较回退行为，不能代表语义检索效果。完整机器报告保存在 [raw-087](raw-evidence-manifest.json#raw-087)，固定数据集在 [retrieval_v1.json](/Users/woyin/Development/RDTools/backend/evals/datasets/retrieval/retrieval_v1.json)，运行器在 [runner.py](/Users/woyin/Development/RDTools/backend/evals/retrieval/runner.py)。
 
 语料有 7 条资料、2 个项目；5 条查询覆盖中文同义表达、仅正文命中、版本化 Wiki、无结果和跨项目评论隔离。连续两次运行的功能指标一致：
 

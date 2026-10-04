@@ -64,3 +64,8 @@ skills-lock.json
 
 # Local live-model evaluation reports (publish only inspected, sanitized evidence).
 backend/evals/results/
+eval-artifacts/
+
+# Local trial secrets and credentials.
+deploy/local-trial.env
+deploy/local-trial-credentials.txt

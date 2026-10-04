@@ -15,7 +15,7 @@
 
 ## 首轮基准证据
 
-原始脱敏 [JSON 报告](reports/2026-09-27-cpa-baseline.json) 已归档；本地原始 JSON/Markdown 位于 `backend/evals/results/2026-09-27-cpa-baseline.*`。
+原始脱敏 [JSON 报告](raw-evidence-manifest.json#raw-085) 已归档；原始 JSON/Markdown 保存在 Git 忽略的本地评测工件目录，索引见清单条目。
 
 | 指标 | 观察结果 |
 |---|---|
@@ -51,8 +51,8 @@
 
 ## 用户要求重试（2026-09-27）
 
-从同一 `.env` 再次运行限额 1 次的真实模型冒烟：`uv run --frozen python -m evals.runner --live --env-file ../.env --trials 1 --max-calls 1 --max-output-tokens 256 --timeout-seconds 30`。唯一实际请求在 30 秒超时；PO-001 标为 `provider_error`，其余 6 条因调用上限标为 `limited`。7 条都未评估业务质量，usage 与费用未知；报告保存在被 Git 忽略的 `backend/evals/results/retry-20260927-r07.json` 和 `.md`。该结果没有替代原 21 次基准，也没有切换模型或重试隐藏请求。
+从同一 `.env` 再次运行限额 1 次的真实模型冒烟：`uv run --frozen python -m evals.runner --live --trials 1 --max-calls 1 --max-output-tokens 256 --timeout-seconds 30`。唯一实际请求在 30 秒超时；PO-001 标为 `provider_error`，其余 6 条因调用上限标为 `limited`。7 条都未评估业务质量，usage 与费用未知；报告保存在被 Git 忽略的 `eval-artifacts/retry-20260927-r07.json` 和 `.md`。该结果没有替代原 21 次基准，也没有切换模型或重试隐藏请求。
 
 ## 2026-09-28 单轮复测
 
-按本轮请求再以 `.env` 当前模型运行 7 个合成案例各 1 次，限制总请求 7 次、输出 1,024 token、超时 45 秒。7 次均收到上游错误（观察到 HTTP 500/503；安全分类包含 `empty_response_content`、`auth_unavailable`），没有可评估的模型输出；usage 与费用未知。脱敏报告归档在 [2026-09-28 单轮报告](reports/2026-09-28-ai-native-live-7.json)。前一日的完整基准和单次重试也出现相同上游问题，因此不继续重复发送请求；这不是模型质量结果，也不改变 AN-V04 的 `todo` 状态。
+按本轮请求再以 `.env` 当前模型运行 7 个合成案例各 1 次，限制总请求 7 次、输出 1,024 token、超时 45 秒。7 次均收到上游错误（观察到 HTTP 500/503；安全分类包含 `empty_response_content`、`auth_unavailable`），没有可评估的模型输出；usage 与费用未知。脱敏报告归档在 [2026-09-28 单轮报告](raw-evidence-manifest.json#raw-086)。前一日的完整基准和单次重试也出现相同上游问题，因此不继续重复发送请求；这不是模型质量结果，也不改变 AN-V04 的 `todo` 状态。

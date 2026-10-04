@@ -1,6 +1,6 @@
 # RW-03 最终冻结批完善/拆分开发语义复核
 
-只读来源：`2026-10-02-rw03-final-frozen-core.json`，SHA256 `bfe2167f5f10821959f41857580108eadd7a2cfb39bd7317149d169b68255845`；模型 `z.ai/glm-5.3-flash`，dataset `2026-10-02-v4-fixed-semantic-atoms`，prompt hash `0ae13749c453a84ba4c381ca12c63e55ca33ec1112936841debac48d14a64ef3`；freeze_unchanged=true。2026-10-02 完整读取20完善、24拆分所有output字段（含reason/certainty、assumptions/questions）。不使用旧批次结果替代本批，不改原报告/代码/评分，也不代用户签署。
+只读来源：[raw-077](raw-evidence-manifest.json#raw-077)，SHA256 `bfe2167f5f10821959f41857580108eadd7a2cfb39bd7317149d169b68255845`；模型 `z.ai/glm-5.3-flash`，dataset `2026-10-02-v4-fixed-semantic-atoms`，prompt hash `0ae13749c453a84ba4c381ca12c63e55ca33ec1112936841debac48d14a64ef3`；freeze_unchanged=true。2026-10-02 完整读取20完善、24拆分所有output字段（含reason/certainty、assumptions/questions）。不使用旧批次结果替代本批，不改原报告/代码/评分，也不代用户签署。
 
 ## 实际问题与旧问题关闭程度
 

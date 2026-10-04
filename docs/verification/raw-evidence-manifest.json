@@ -1,0 +1,789 @@
+{
+  "schema_version": 1,
+  "description": "Raw evaluation and verification evidence moved out of Git; history is unchanged. model_name=not_applicable means no model generated this artifact.",
+  "entries": [
+    {
+      "id": "raw-001",
+      "original_path": "docs/verification/2026-10-01-ai-feature-evals.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-01-ai-feature-evals.json",
+      "sha256": "731decd16f90818cc6b1dc4767a960814600089426539f47590207fc20e74854",
+      "bytes": 103909,
+      "produced_by_commit_sha": "5b965d437c9ca66e444f9b40c3c523242a83a23d",
+      "model_name": "contract-stub-v1"
+    },
+    {
+      "id": "raw-002",
+      "original_path": "docs/verification/2026-10-01-core-performance.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-01-core-performance.json",
+      "sha256": "b86a214a07fb155113294cd90032e17ebe9b55738f0649055d1043e881823320",
+      "bytes": 3251,
+      "produced_by_commit_sha": "5b965d437c9ca66e444f9b40c3c523242a83a23d",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-003",
+      "original_path": "docs/verification/2026-10-02-ai-quality-commits.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-ai-quality-commits.json",
+      "sha256": "0f2956e41c55bf3d79655a04dfe12781a3e69f48338e3cc18eb074a742b79334",
+      "bytes": 12095,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-004",
+      "original_path": "docs/verification/2026-10-02-ai-quality-source-manifest.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-ai-quality-source-manifest.json",
+      "sha256": "55092103e3c85e950b9bd1ab03e468067d9df095babdd9d8ca284d1d28c71624",
+      "bytes": 5445,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-005",
+      "original_path": "docs/verification/2026-10-02-development-candidate-first-run.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-candidate-first-run.json",
+      "sha256": "7137f89cb39223165723b7d330c43db51696662f91e1681e86d22c9d6ca8f6e2",
+      "bytes": 1696,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-006",
+      "original_path": "docs/verification/2026-10-02-development-candidate-first-run.patch",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-candidate-first-run.patch",
+      "sha256": "2709ab64175091582b55d3904c819aa1f8187bad2a852710b5c55d7fccc0ff97",
+      "bytes": 292328,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-007",
+      "original_path": "docs/verification/2026-10-02-development-candidate-full-run.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-candidate-full-run.json",
+      "sha256": "b56493d990a4169f0759cfbaa3e577da025023d31039f272a7a6fefb4dfe706a",
+      "bytes": 1869,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-008",
+      "original_path": "docs/verification/2026-10-02-development-candidate-full-run.patch",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-candidate-full-run.patch",
+      "sha256": "fae0bea5095abc654a305026450d6a05d05871c9d2bf475831ae2ef2c57a5301",
+      "bytes": 300627,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-009",
+      "original_path": "docs/verification/2026-10-02-development-candidate.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-candidate.json",
+      "sha256": "c42605354775f57527ad287a51200ebf680844a245e6c7e748628d43e38496ea",
+      "bytes": 2019,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-010",
+      "original_path": "docs/verification/2026-10-02-development-candidate.patch",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-candidate.patch",
+      "sha256": "9d68af3cbc316f840c729e6f4c768ca8035114688f87dfb6089ed49396d5ea68",
+      "bytes": 301944,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-011",
+      "original_path": "docs/verification/2026-10-02-development-commits.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-development-commits.json",
+      "sha256": "d50e580d547a603bff9f478d3b90c35013d33c85ca16e2912d9a022b90269119",
+      "bytes": 5110,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-012",
+      "original_path": "docs/verification/2026-10-02-final-semantic-closure.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-final-semantic-closure.json",
+      "sha256": "5d0419cdc8806f4280c9e9d168977fb2f075caa49ec58350a5784988f127e6c3",
+      "bytes": 16599,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-013",
+      "original_path": "docs/verification/2026-10-02-glm-json-low-canary.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-glm-json-low-canary.json",
+      "sha256": "187da4d24a57b2d813432c11b5ff01978e4df1e6921d41875411cc66bd2e8964",
+      "bytes": 14530,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-014",
+      "original_path": "docs/verification/2026-10-02-intake-semantic-closure.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-intake-semantic-closure.json",
+      "sha256": "f68c06195ebc776272447ef1bed416302904fea33cdbdc23fcba1a5e65c931b3",
+      "bytes": 5329,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-015",
+      "original_path": "docs/verification/2026-10-02-management-ai-live-dataset.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-management-ai-live-dataset.json",
+      "sha256": "506737008ba8fc2636fc4f354a97b4de0231cb843150d8e109a39f46f34f9b8f",
+      "bytes": 29962,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-016",
+      "original_path": "docs/verification/2026-10-02-management-ai-live.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-management-ai-live.json",
+      "sha256": "7ae02db800684ea432c0c9cdf11fd2672a985df5d95ad8e9b5f600ee9fe7dfd5",
+      "bytes": 63071,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "cline-pass/deepseek-v4.1-flash"
+    },
+    {
+      "id": "raw-017",
+      "original_path": "docs/verification/2026-10-02-management-features-glm-final.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-management-features-glm-final.json",
+      "sha256": "c06aefbb8b1392e0ba2fe71626f8d442cff06932fa99d8c3e67e790b049ad063",
+      "bytes": 484566,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-018",
+      "original_path": "docs/verification/2026-10-02-management-features-glm-fixed.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-management-features-glm-fixed.json",
+      "sha256": "2185031e65480be1a5fa1e4cdf188cf416ce43986998ac39cd4fcc4743bcabd0",
+      "bytes": 342963,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-019",
+      "original_path": "docs/verification/2026-10-02-management-features-glm-reviewed.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-management-features-glm-reviewed.json",
+      "sha256": "d6f09b6e5d62ef4ae0d81e9e606ba70818954d17da57ec0ad36a57d4498dd2f9",
+      "bytes": 493653,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-020",
+      "original_path": "docs/verification/2026-10-02-management-features-glm.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-management-features-glm.json",
+      "sha256": "c2d5d521814847ab33ec19988ffbc8229c1d3aac1509d86a18c7aa1ec49c7da5",
+      "bytes": 166712,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-021",
+      "original_path": "docs/verification/2026-10-02-q2-commits.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-commits.json",
+      "sha256": "09d5556a650c0751d022b91c22a5f5179f3aa53f318d1d632f797d84fc4c2248",
+      "bytes": 3866,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-022",
+      "original_path": "docs/verification/2026-10-02-q2-current-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-current-replay.json",
+      "sha256": "8b2e72d73575e75234b26353df74bd3c7e8239a8c59329904860741a03798ed4",
+      "bytes": 370069,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-023",
+      "original_path": "docs/verification/2026-10-02-q2-delivery-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-delivery-replay.json",
+      "sha256": "5a0e58ecafcf021f4c27dbd57e8bc031618a4fed940b6e5b2f8d0d472cda6eca",
+      "bytes": 6321,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-024",
+      "original_path": "docs/verification/2026-10-02-q2-e2e.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-e2e.log",
+      "sha256": "98f951290669bead122406dc858b0727e2e69e1850888a223e6c1d938402124e",
+      "bytes": 1453,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-025",
+      "original_path": "docs/verification/2026-10-02-q2-final-gates.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-final-gates.log",
+      "sha256": "cc8011daf06acf17a7e709eca15e191b83611e2b5bce70fb561af49ae272f59f",
+      "bytes": 6702,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-026",
+      "original_path": "docs/verification/2026-10-02-q2-first.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-first.json",
+      "sha256": "12252b05297f8b57470e79b649cece9c33fef56251434d2f18e93caf280c081f",
+      "bytes": 395882,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-027",
+      "original_path": "docs/verification/2026-10-02-q2-gates.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-gates.log",
+      "sha256": "9500a4acddd2d96dcb48b73c22bf49f0e2ed25a764f9b9b1865083d8b5358781",
+      "bytes": 13087,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-028",
+      "original_path": "docs/verification/2026-10-02-q2-repair-once.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-repair-once.json",
+      "sha256": "24a32d6d3ab3a6c6df63c03a7331875bee7db5f70b98b5ba87712a9541328bac",
+      "bytes": 139157,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-029",
+      "original_path": "docs/verification/2026-10-02-q2-repair-selection.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-repair-selection.json",
+      "sha256": "591a9ce6586e6accda384678b8fdeb3ad743be0c15c863ca3c55e9b68598c3dd",
+      "bytes": 458,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-030",
+      "original_path": "docs/verification/2026-10-02-q2-selection.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-selection.json",
+      "sha256": "44f5de7aba525a159d2514bc3503d12c0afaf99bd633ed9b41e78f9a831d8fe2",
+      "bytes": 986,
+      "produced_by_commit_sha": "b6d0a3f18fbc4eda7d72106aed14cb036be31cb0",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-031",
+      "original_path": "docs/verification/2026-10-02-q2-semantic-review.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-semantic-review.json",
+      "sha256": "db7b61a93ad3b9706b0cb0c90a020870c9ba9a01108ba1ca562dd5ccc4604e17",
+      "bytes": 36267,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-032",
+      "original_path": "docs/verification/2026-10-02-q2-target.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q2-target.log",
+      "sha256": "dc702856c4dd3326d80ac907eb0a47ab6a71efc095c37b666af76489ad857e7d",
+      "bytes": 179,
+      "produced_by_commit_sha": "13c1af121309db1bd1acf65463a677cebefe0515",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-033",
+      "original_path": "docs/verification/2026-10-02-q3-commits.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-commits.json",
+      "sha256": "00afba59095fab3e307597a563194f5848214b310286ed5f672f7de4d5209cef",
+      "bytes": 2855,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-034",
+      "original_path": "docs/verification/2026-10-02-q3-current-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-current-replay.json",
+      "sha256": "a0794ad427669a206779168b535e67d6907e6cc4936f958b5ec19061dfbb499f",
+      "bytes": 230786,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-035",
+      "original_path": "docs/verification/2026-10-02-q3-e2e.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-e2e.log",
+      "sha256": "6d44d2560ebd3c8b497d3ab087b1b602b32374c0d11600b1b92ce3df766e4219",
+      "bytes": 1453,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-036",
+      "original_path": "docs/verification/2026-10-02-q3-first.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-first.json",
+      "sha256": "c66bd780852c4ce85865414349b0d3daca9a7a9a4e15ae02fed41f94b44b79a7",
+      "bytes": 186191,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-037",
+      "original_path": "docs/verification/2026-10-02-q3-gates.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-gates.log",
+      "sha256": "dfba9a04f7b42765568469fbbafe9a325d94a55ef2490550d9e6cf678fb79e44",
+      "bytes": 6702,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-038",
+      "original_path": "docs/verification/2026-10-02-q3-historical-repair-once.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-historical-repair-once.json",
+      "sha256": "9b64392fa77b65e3662bc4aff8dbb7921c58d582189be2e3f2b5358bba106116",
+      "bytes": 91449,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-039",
+      "original_path": "docs/verification/2026-10-02-q3-repair-selection.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-repair-selection.json",
+      "sha256": "a70f415c169c82beddc74eff10a513ccda1ee4e637c725c97c2760a6a9ac82e4",
+      "bytes": 759,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-040",
+      "original_path": "docs/verification/2026-10-02-q3-selection.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-selection.json",
+      "sha256": "06d5187ab1b9c5d64132c1b4746129fd8cebe023815e6fcd66148a495ce0cc67",
+      "bytes": 1146,
+      "produced_by_commit_sha": "37742006a25d4d91615bbd3902b002f0ade8c7eb",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-041",
+      "original_path": "docs/verification/2026-10-02-q3-semantic-review.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-semantic-review.json",
+      "sha256": "78bd2d89d7e317a4912e0203d3837088deaa9fd62f63677e0496fdb37f28923b",
+      "bytes": 15950,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-042",
+      "original_path": "docs/verification/2026-10-02-q3-target.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-q3-target.log",
+      "sha256": "c271b4f73d9be7dec2955154c285a21894e99c3a54d5a9f09890721e5d049404",
+      "bytes": 180,
+      "produced_by_commit_sha": "50f50c9d50c48201c557e0c2aae292ff96fd305a",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-043",
+      "original_path": "docs/verification/2026-10-02-qi01-baseline-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi01-baseline-replay.json",
+      "sha256": "7a92969b77857fac22b1e22c09f1b8dfb2b43b52efe5d0af50f0eb4f9c2537f0",
+      "bytes": 530092,
+      "produced_by_commit_sha": "6de6c5b6eac5950844708db5e15602ebcd3a4d22",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-044",
+      "original_path": "docs/verification/2026-10-02-qi01-baseline-semantic.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi01-baseline-semantic.json",
+      "sha256": "8ad5078bd51465ab63c310f38af9629a52479425e927cc682e67478b092398bf",
+      "bytes": 37284,
+      "produced_by_commit_sha": "6de6c5b6eac5950844708db5e15602ebcd3a4d22",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-045",
+      "original_path": "docs/verification/2026-10-02-qi05-backend-corrective.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-backend-corrective.log",
+      "sha256": "97aff09948f27ee686087d3375a45e6905aa5c1ea10c74b3da1c3080bc2c30ef",
+      "bytes": 13095,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-046",
+      "original_path": "docs/verification/2026-10-02-qi05-delivery-current-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-delivery-current-replay.json",
+      "sha256": "f233690703494635fca8cce64614623b5b916cbbd6dd524ce2926fb10352bbc8",
+      "bytes": 1307953,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-047",
+      "original_path": "docs/verification/2026-10-02-qi05-e2e-corrective.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-e2e-corrective.log",
+      "sha256": "3bcd0ecf6e8335bfb2ffb26fa903e7ba295ede5b08ce5e30dca4d32333ae03d9",
+      "bytes": 5394,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-048",
+      "original_path": "docs/verification/2026-10-02-qi05-final-adapter-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-final-adapter-replay.json",
+      "sha256": "159d6244e533903ef73bb9741ee60d75760d0db909d05c58f8e00f6dd0959b50",
+      "bytes": 1307953,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-049",
+      "original_path": "docs/verification/2026-10-02-qi05-final-backend.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-final-backend.log",
+      "sha256": "13969bbb8aff862544ebfa70f5f430e155eb3e5c23bed2e78a91f1feebcc6c06",
+      "bytes": 13140,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-050",
+      "original_path": "docs/verification/2026-10-02-qi05-final-corrective.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-final-corrective.log",
+      "sha256": "5f2187bf306d6baeec95028fd50e1cfb0164e4c7ea5302bb1785ec248cc3f504",
+      "bytes": 20214,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-051",
+      "original_path": "docs/verification/2026-10-02-qi05-final-first.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-final-first.json",
+      "sha256": "dfdf4faade807a8fa4b5d93e4bc5c97b1f8016a2e5f06b7c15a1e8324185ffe7",
+      "bytes": 1262359,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-052",
+      "original_path": "docs/verification/2026-10-02-qi05-final-shape-gates.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-final-shape-gates.log",
+      "sha256": "10e47c7713ff52375759fe3f443457be61c36bdb595b7c410ba40c286932d914",
+      "bytes": 6702,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-053",
+      "original_path": "docs/verification/2026-10-02-qi05-final-targeted.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-final-targeted.log",
+      "sha256": "0efb0e378dd8fc0dfea03fa2cebfa76ae9164546cf922eccd92e0e9b6f116652",
+      "bytes": 179,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-054",
+      "original_path": "docs/verification/2026-10-02-qi05-full-gates.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-full-gates.log",
+      "sha256": "7c2bfd8b0367126f9544cbef1b62face670d7cea9e6f42dd1b4346aad684dd39",
+      "bytes": 179621,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-055",
+      "original_path": "docs/verification/2026-10-02-qi05-local-scope-red.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-local-scope-red.log",
+      "sha256": "91a0fd78f21f6c9a28c4a06ebaf1427ceccdbd7624728ad2ad832f4e22eaf416",
+      "bytes": 1476,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-056",
+      "original_path": "docs/verification/2026-10-02-qi05-local-shape-red.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-local-shape-red.log",
+      "sha256": "b6f7b61df8031a3bff64015c6d370be13df2c457fbb9901fd4114443b5e14ada",
+      "bytes": 4091,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-057",
+      "original_path": "docs/verification/2026-10-02-qi05-management-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-management-replay.json",
+      "sha256": "af72167a3d383b95dfe6afa29a0a408e376d1b2c19c40e41db6c40225a088f52",
+      "bytes": 292953,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-058",
+      "original_path": "docs/verification/2026-10-02-qi05-management-reviewed-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-management-reviewed-replay.json",
+      "sha256": "67f080c5c1165868bcdc41978cc709b60454277c14ab0b48e372b9e43f026b0f",
+      "bytes": 290236,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-059",
+      "original_path": "docs/verification/2026-10-02-qi05-outcomes.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-outcomes.json",
+      "sha256": "95c2600ffea4be7db77b3dd86c69882e94271238d62abdcacf7ab20578ccaabb",
+      "bytes": 34340,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-060",
+      "original_path": "docs/verification/2026-10-02-qi05-pg-feature-red.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-pg-feature-red.log",
+      "sha256": "d4a2281ea46b8546d00c12c0180106ada71d72e9c9319c7cfa92dfbce0341a41",
+      "bytes": 1909,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-061",
+      "original_path": "docs/verification/2026-10-02-qi05-pg-final.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-pg-final.log",
+      "sha256": "6278544ec5300654a92f4a3b0184aa70eb981bd73ab53d42c4e31a60bcc5e852",
+      "bytes": 112,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-062",
+      "original_path": "docs/verification/2026-10-02-qi05-pg-source.log",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-pg-source.log",
+      "sha256": "5dd80e1519bf0eb1790372a7bc9df2b058d6f25aeffc33e65fae6158060eba88",
+      "bytes": 112,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-063",
+      "original_path": "docs/verification/2026-10-02-qi05-repair-once.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-repair-once.json",
+      "sha256": "d4e0789abfa8f80130a89cfb5445a91a6e8c2195f846521f09b8a10fb13cae65",
+      "bytes": 559164,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-064",
+      "original_path": "docs/verification/2026-10-02-qi05-repair-selection.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-repair-selection.json",
+      "sha256": "1a81c128117951035e5d2a0c1383ad521597921f9c3fe2b40e4f1688aeef23dd",
+      "bytes": 1825,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-065",
+      "original_path": "docs/verification/2026-10-02-qi05-semantic-review.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-semantic-review.json",
+      "sha256": "4f3c4a05b16ced8f72df9743ff4b44a81fd7913e7d71ff43066ec41a9f4dc423",
+      "bytes": 202151,
+      "produced_by_commit_sha": "0f9f38a401e4ff3829854a11798a1b0d3c16d4df",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-066",
+      "original_path": "docs/verification/2026-10-02-qi05-smoke-adapter-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-smoke-adapter-replay.json",
+      "sha256": "1c91d252662df9404cbc921cf159e3fbc7e48bbdccd64e79a93b18453bc6a5fb",
+      "bytes": 157992,
+      "produced_by_commit_sha": "737c26deeba00f8085f0cc9a695d947c95c64efb",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-067",
+      "original_path": "docs/verification/2026-10-02-qi05-smoke-low.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-qi05-smoke-low.json",
+      "sha256": "4b8c064874ca0ae21cc25511ef8a58f53a205bda5bd753ea826917bfac9d405a",
+      "bytes": 139860,
+      "produced_by_commit_sha": "737c26deeba00f8085f0cc9a695d947c95c64efb",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-068",
+      "original_path": "docs/verification/2026-10-02-requirement-features-glm-closed.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-glm-closed.json",
+      "sha256": "a290152fef62ad25d970093a15ac360a26656216ea8b4c0530ca69f24dfcf97c",
+      "bytes": 545240,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-069",
+      "original_path": "docs/verification/2026-10-02-requirement-features-glm-evidence.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-glm-evidence.json",
+      "sha256": "9078fb6323cbc26c8f4c9712529b31d70235feef90a62e04a4fc66a67ca184f8",
+      "bytes": 579884,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-070",
+      "original_path": "docs/verification/2026-10-02-requirement-features-glm-final.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-glm-final.json",
+      "sha256": "7d5ec63c093d9619d1520f8a0749d1bd7193387295ae578156b293e7a87592eb",
+      "bytes": 260748,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-071",
+      "original_path": "docs/verification/2026-10-02-requirement-features-glm-regraded.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-glm-regraded.json",
+      "sha256": "41b6bfbea266065951f8d42dd1279f0a88fd7b9642f7fdfe50ba641a33c2f50b",
+      "bytes": 591904,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-072",
+      "original_path": "docs/verification/2026-10-02-requirement-features-glm-reviewed.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-glm-reviewed.json",
+      "sha256": "ee0b690f046d5df9c882e24da9294886ddd97b9d12f6fa1a0cd41133647f6bb5",
+      "bytes": 479473,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-073",
+      "original_path": "docs/verification/2026-10-02-requirement-features-live-diagnostic.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-live-diagnostic.json",
+      "sha256": "44b5d09fffc36d9a78c523e4eb5e06ea8ec2ea8f6b1a65292f5fc281690d99e7",
+      "bytes": 59173,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "cline-pass/deepseek-v4.1-flash"
+    },
+    {
+      "id": "raw-074",
+      "original_path": "docs/verification/2026-10-02-requirement-features-live.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-live.json",
+      "sha256": "5716051823caf2cc25f97cc96ba99378df117ed2f5ad5f8d38a03693bbf8db60",
+      "bytes": 55321,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "cline-pass/deepseek-v4.1-flash"
+    },
+    {
+      "id": "raw-075",
+      "original_path": "docs/verification/2026-10-02-requirement-features-original-dataset.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-features-original-dataset.json",
+      "sha256": "d55b246a458923fb6f5b3096cf9fffcaa74d4209202473b814e22c3369d67c46",
+      "bytes": 27292,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-076",
+      "original_path": "docs/verification/2026-10-02-requirement-semantic-canary.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-requirement-semantic-canary.json",
+      "sha256": "79e7baec6a3ad5a64eb7f62a65fe07a70fdec10e5d052397ae76c9679b783428",
+      "bytes": 16753,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-077",
+      "original_path": "docs/verification/2026-10-02-rw03-final-frozen-core.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw03-final-frozen-core.json",
+      "sha256": "bfe2167f5f10821959f41857580108eadd7a2cfb39bd7317149d169b68255845",
+      "bytes": 345831,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-078",
+      "original_path": "docs/verification/2026-10-02-rw03-frozen-core-regraded.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw03-frozen-core-regraded.json",
+      "sha256": "cec4302f9b53ee8c97d1d85166c4cbaf7294ff56f6f2fa9324a85f6308396ade",
+      "bytes": 539018,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-079",
+      "original_path": "docs/verification/2026-10-02-rw03-frozen-core.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw03-frozen-core.json",
+      "sha256": "7153ba24f29d02d4436a32f0ad193b91f183f636bc082e7d7f7e762cf7f6994a",
+      "bytes": 352989,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-080",
+      "original_path": "docs/verification/2026-10-02-rw03-management-replay.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw03-management-replay.json",
+      "sha256": "ad1f6748fadd09ec17744f24f593c49d29d12d663e60aea9240beaf1a0d446aa",
+      "bytes": 289640,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "z.ai/glm-5.3-flash"
+    },
+    {
+      "id": "raw-081",
+      "original_path": "docs/verification/2026-10-02-rw04-source-manifest-first-run.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw04-source-manifest-first-run.json",
+      "sha256": "3f6cf4586e29d26a2462264fcab9ee9206f367dac3ceb20f0f4b104625881d51",
+      "bytes": 124051,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-082",
+      "original_path": "docs/verification/2026-10-02-rw04-source-manifest-full-run.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw04-source-manifest-full-run.json",
+      "sha256": "f1a52798dda4006b7634dbb2c77e994e2802ddf29c07e02ba869b7e2ed72461b",
+      "bytes": 124051,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-083",
+      "original_path": "docs/verification/2026-10-02-rw04-source-manifest.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw04-source-manifest.json",
+      "sha256": "b4317c28736bb8556a1aea368b38653678f8fe0736d7d53184bfc65c3f3fc246",
+      "bytes": 124142,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-084",
+      "original_path": "docs/verification/2026-10-02-rw07-application-restore.json",
+      "new_path": "eval-artifacts/docs/verification/2026-10-02-rw07-application-restore.json",
+      "sha256": "bd4038f82f0a411de152bf9e2ecdced35069f72aa58599e508d30cf5c907e77b",
+      "bytes": 58731,
+      "produced_by_commit_sha": "7a2a800522528bcd1875a3a0b17c63b5246a41ff",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-085",
+      "original_path": "docs/verification/reports/2026-09-27-cpa-baseline.json",
+      "new_path": "eval-artifacts/docs/verification/reports/2026-09-27-cpa-baseline.json",
+      "sha256": "b2cec08fdbaea914c30d52409713d9162baade3b89a888ab6ce91bd2f6f18f62",
+      "bytes": 46948,
+      "produced_by_commit_sha": "5a531752af5f603221959610f17ceea3c8eacf94",
+      "model_name": "cline-pass/deepseek-v4.1-flash"
+    },
+    {
+      "id": "raw-086",
+      "original_path": "docs/verification/reports/2026-09-28-ai-native-live-7.json",
+      "new_path": "eval-artifacts/docs/verification/reports/2026-09-28-ai-native-live-7.json",
+      "sha256": "ad3748793bae89be59d110d9d79fba2197fc52be66111ecc32f06bac6dc4cb06",
+      "bytes": 25533,
+      "produced_by_commit_sha": "63a18aed926dff62122923294cffbef7a32c05d0",
+      "model_name": "cline-pass/deepseek-v4.1-flash"
+    },
+    {
+      "id": "raw-087",
+      "original_path": "docs/verification/retrieval-baseline-2026-09-28.json",
+      "new_path": "eval-artifacts/docs/verification/retrieval-baseline-2026-09-28.json",
+      "sha256": "e16c13658774a55040f544e7fdbabe75b7d5db459c2988f87ba655768aa94f5d",
+      "bytes": 8102,
+      "produced_by_commit_sha": "16c05c5fce763f835a06f39fbd2279a081cd012d",
+      "model_name": "not_applicable"
+    }
+  ]
+}

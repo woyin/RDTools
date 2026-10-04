@@ -1,6 +1,6 @@
 # Core project-management performance baseline
 
-Run date: 2026-10-01. This is an engineering baseline, not a measurement of an actual team deployment or a 50,000-item stress run. Raw results are in [JSON](2026-10-01-core-performance.json).
+Run date: 2026-10-01. This is an engineering baseline, not a measurement of an actual team deployment or a 50,000-item stress run. Raw results are in [JSON](raw-evidence-manifest.json#raw-002).
 
 ## Environment and workload
 
@@ -33,5 +33,5 @@ Use a dedicated disposable PostgreSQL database with the schema migrated to head.
 cd backend
 RDTOOLS_DATABASE__URL='postgresql+asyncpg://…' uv run python scripts/benchmark_core.py \
   --projects 5 --items 5000 --sprints 20 --iterations 20 \
-  --output ../docs/verification/2026-10-01-core-performance.json
+  --output ../eval-artifacts/2026-10-01-core-performance.json
 ```

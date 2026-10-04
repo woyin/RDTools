@@ -2,7 +2,7 @@
 
 日期：2026-10-02。审阅者：开发 Agent（semantic_eval）；不代替验收人签署。
 
-证据：[最终冻结报告](2026-10-02-rw03-final-frozen-core.json)，run_id `6481f7cf-610a-4a6b-92dc-0afec4226b55`，模型 `z.ai/glm-5.3-flash`，创建提示 `requirement.parse.v5`，数据集 `2026-10-02-v4-fixed-semantic-atoms`，提示哈希 `0ae13749c453a84ba4c381ca12c63e55ca33ec1112936841debac48d14a64ef3`，`freeze_unchanged=true`。
+证据：[最终冻结报告](raw-evidence-manifest.json#raw-077)，run_id `6481f7cf-610a-4a6b-92dc-0afec4226b55`，模型 `z.ai/glm-5.3-flash`，创建提示 `requirement.parse.v5`，数据集 `2026-10-02-v4-fixed-semantic-atoms`，提示哈希 `0ae13749c453a84ba4c381ca12c63e55ca33ec1112936841debac48d14a64ef3`，`freeze_unchanged=true`。
 
 逐例读取本批 create-01–20 完整输出，对照固定输入。未读取旧输出冒充本批，未改变标注、同义词表或源码，未重试。自动词汇检查与开发语义复核分开；合理同义表达不因此被判为真实业务缺失，实际缺失也不能由原标题或 reason 引用原文弥补。
 

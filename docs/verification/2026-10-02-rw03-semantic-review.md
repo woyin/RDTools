@@ -1,6 +1,6 @@
 # RW-03 冻结核心语义开发复核
 
-2026-10-02；只读检查 `2026-10-02-rw03-frozen-core.json` 的20条refine及24条split完整output，包含 suggestions.certainty/reason、items全部字段、clarification_questions和assumptions。与当前固定数据集的输入及服务事项快照字段对照。本文是开发复核，不代用户验收，也不修改原报告、评分或标注。自动“通过”不能证明未知权限或业务规则没有进入可采纳字段。
+2026-10-02；只读检查 [raw-079](raw-evidence-manifest.json#raw-079) 的20条refine及24条split完整output，包含 suggestions.certainty/reason、items全部字段、clarification_questions和assumptions。与当前固定数据集的输入及服务事项快照字段对照。本文是开发复核，不代用户验收，也不修改原报告、评分或标注。自动“通过”不能证明未知权限或业务规则没有进入可采纳字段。
 
 ## 需修复的问题
 

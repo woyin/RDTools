@@ -19,7 +19,7 @@ uv run --frozen python -m evals.runner --live \
   --trials 3 --max-calls 21 --max-output-tokens 2048 --timeout-seconds 60
 ```
 
-每次运行自动创建独立的 `backend/evals/results/<时间>-<随机ID>.json` 和 `.md`。该目录已忽略，不自动加入 Git。可用 `--output evals/results/my-run` 指定前缀，已存在则拒绝覆盖。`--env-file /path/to/.env` 更换配置来源，`--model model-id` 显式切换候选模型。多个 `CPA_MODELS` 不会自动选第一个。
+每次运行自动创建独立的 `eval-artifacts/<时间>-<随机ID>.json` 和 `.md`。该目录已忽略，不自动加入 Git。可用 `--output ../eval-artifacts/my-run` 指定前缀，已存在则拒绝覆盖；评测始终通过 `app.core.config.Settings` 使用运行时 `.env` 模型，不支持单次运行覆盖模型。
 
 配置也支持 `RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE`、`API_KEY`、`MODEL` 三个原生变量。进程环境优先于文件；同一来源内原生变量优先于 CPA 别名。命令仅提取模型三项配置，并将它们注入生产 `OpenAIProvider`；不加载业务数据库。文件不经 shell 执行，也不做变量插值。远程 URL 要求 HTTPS，不允许 URL 内嵌凭据或查询参数。
 
