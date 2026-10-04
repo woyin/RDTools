@@ -46,6 +46,52 @@ def source_strings(source: object) -> list[str]:
     return []
 
 
+# R4-S01~S03: deterministic no-source-rule gate. A fact-marked permission,
+# prohibition, exception or scope statement must be anchored in the quotes it
+# cites; whatever cannot be found in the original text is demoted to a pending
+# question, never silently kept as an adoptable acceptance criterion.
+_RULE_MARKER = re.compile(r'(不得|不能|不可|不受|禁止|无法|无需|只能|只允许|只限|仅限|仅适用于|仅适用|仅当|仅有|除非|不适用于|不适用|必须|须先|方可|才可|才允许)')
+_RULE_STATEMENT = re.compile(r'((?:' + _RULE_MARKER.pattern + r')|可以|能够|允许|有权|[\u4e00-\u9fff]可[\u4e00-\u9fff])')
+_RULE_STRIPPED = re.compile(r'[\s，。；：、！？（）()【】\[\]{}“”"\'‘’·…—\-,.:;!?<>《》]')
+_MIN_RULE_CHECK_LEN = 12
+_MIN_RULE_COVERAGE = 0.65
+
+
+def _rule_normalized(text: object) -> str:
+    return _RULE_STRIPPED.sub('', text) if isinstance(text, str) else ''
+
+
+def _masked_coverage(text: str, corpora: list[str], min_match: int = 2) -> float:
+    """Share of text covered by greedy longest common substrings with corpora."""
+    remaining, covered = text, 0
+    while remaining:
+        best = 0
+        for size in range(len(remaining), min_match - 1, -1):
+            if any(remaining[:size] in corpus for corpus in corpora):
+                best = size
+                break
+        if not best:
+            break
+        covered += best
+        remaining = remaining[best:]
+    return covered / len(text) if text else 1.0
+
+
+def _polarity_flip(text: str, corpora: list[str]) -> bool:
+    """True when the text asserts a positive form the quotes state negated."""
+    corpus_bigrams = {corpus[i:i + 2] for corpus in corpora for i in range(len(corpus) - 1)}
+    for i in range(len(text) - 1):
+        if text[i:i + 2] in corpus_bigrams:
+            continue
+        if text[i] in '已可会应须要将能' and any(negator + text[i + 1] in corpus_bigrams for negator in '不未非无'):
+            return True
+    return False
+
+
+def _rule_statement(text: str) -> bool:
+    return bool(_RULE_STATEMENT.search(text))
+
+
 def project_protocol(output: dict, source: dict, kind: str) -> dict:
     """Validate traceability and adapt to existing fields, without judging entailment.
 
@@ -82,6 +128,9 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
     facts = result.get('source_facts')
     if not isinstance(facts, list) or not facts or len(facts) > 100:
         raise RequirementGenerationError(['source_facts'])
+    quote_by_id = {fact['id']: fact['quote'] for fact in facts
+                   if isinstance(fact, dict) and isinstance(fact.get('id'), str) and isinstance(fact.get('quote'), str)}
+    rule_checks = {'downgraded': 0, 'projected': 0}
     spec = source.get('generation_spec')
     strings = source_strings({key: value for key, value in source.items() if key != 'generation_spec'})
     business_strings = spec['business_sources'] if isinstance(spec, dict) else strings
@@ -209,17 +258,60 @@ def project_protocol(output: dict, source: dict, kind: str) -> dict:
             if certainty != 'fact':
                 pending.append(criterion)
                 continue
+            # R4-S01~S03: a fact-marked rule statement must stay anchored in the
+            # text it cites. Restrictive rules (prohibition/exception/scope) whose
+            # wording extends or flips beyond the cited quotes are demoted to
+            # pending questions instead of becoming adoptable acceptance criteria.
+            normalized_text = _rule_normalized(text)
+            rule_shaped = bool(_RULE_MARKER.search(normalized_text))
+            if rule_shaped and not refs:
+                pending.append({**criterion, 'certainty': 'question', 'pending_reason': 'rule_without_source'})
+                rule_checks['downgraded'] += 1
+                continue
             if not refs:
                 errors.append('fact_without_reference')
                 continue
+            cited_quotes = [_rule_normalized(quote_by_id[ref]) for ref in refs if ref in quote_by_id]
+            if rule_shaped and len(normalized_text) >= _MIN_RULE_CHECK_LEN and cited_quotes:
+                unsupported = _masked_coverage(normalized_text, cited_quotes) < _MIN_RULE_COVERAGE or \
+                    _polarity_flip(normalized_text, cited_quotes)
+                if unsupported:
+                    pending.append({**criterion, 'certainty': 'question', 'pending_reason': 'rule_without_source'})
+                    covered.update(refs)
+                    rule_checks['downgraded'] += 1
+                    continue
             mappings.append({'index': len(texts), 'fact_ids': refs, 'certainty': certainty,
                              'reason': criterion['reason'], 'review_status': 'model_claim'})
             texts.append(text.strip())
             covered.update(refs)
+        # R4-S01: a cited rule fact must actually be expressed by the criteria
+        # that adopt it. When a permission/exception quote is cited but its
+        # content is missing from the adopted text, project the original wording
+        # verbatim so the source rule enters the acceptable criteria.
+        cited_rule_refs = {ref for mapping in mappings for ref in mapping['fact_ids']}
+        cited_rule_refs |= {ref for entry in pending
+                            if isinstance(entry, dict) and entry.get('pending_reason') == 'rule_without_source'
+                            for ref in (entry.get('fact_ids') or []) if isinstance(ref, str)}
+        for ref in sorted(cited_rule_refs):
+            quote = quote_by_id.get(ref, '')
+            normalized_quote = _rule_normalized(quote)
+            if not normalized_quote or not _rule_statement(normalized_quote):
+                continue
+            if any(_masked_coverage(normalized_quote, [_rule_normalized(own_text)]) >= 0.6 for own_text in texts):
+                continue
+            texts.append(quote)
+            mappings.append({'index': len(texts) - 1, 'fact_ids': [ref], 'certainty': 'fact',
+                             'reason': '所引原文规则语句未被既有标准表达，按原文补录',
+                             'review_status': 'protocol_projected'})
+            covered.add(ref)
+            rule_checks['projected'] += 1
+            protocol_assignments.append({'field': f'acceptance_criteria[{len(texts) - 1}]', 'source': 'protocol_rule_projection',
+                                         'program_value': {'quote': quote, 'fact_ids': [ref]}})
         if not texts:
             errors.append('no_confirmed_criteria')
         provenance = {'version': 2, 'source_facts': positions, 'criteria': mappings,
                       'pending_criteria': pending, 'review_status': 'model_claim',
+                      'rule_checks': dict(rule_checks),
                       'semantic_entailment': 'requires_human_review'}
         row['provenance'] = provenance
         if kind == 'refine':

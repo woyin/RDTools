@@ -153,3 +153,70 @@ async def test_local_fact_adapter_reports_malformed_criteria_as_content_error(ma
     with pytest.raises(RequirementGenerationError) as failure:
         await service(ProtocolProvider({'protocol_version': 2, 'requirements': [row]})).parse_requirements('关系图标出回路并阻止保存')
     assert 'criteria_shape' in failure.value.codes
+
+
+@pytest.mark.asyncio
+async def test_unsourced_prohibition_in_refinement_is_demoted_not_adopted():
+    # R4-S02 / refine-06: the model extends the sourced fact with an invented
+    # scope exclusion. The invented rule must land as a pending question while
+    # the sourced criterion stays adoptable.
+    output = {'protocol_version': 2, 'source_facts': [{'id': 'f1', 'quote': '用户可以撤销尚未提交的工时记录'}],
+              'suggestions': {'acceptance_criteria': {'reason': '按原文整理', 'criteria': [
+                  {'text': '用户可以撤销尚未提交的工时记录', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'},
+                  {'text': '撤销操作不适用于已提交的工时记录', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '过度推论'}]}}}
+    result = await service(ProtocolProvider(output)).refine_work_item(
+        {'id': 'w1', 'title': '撤销工时', 'description': '工时记录支持撤销。用户可以撤销尚未提交的工时记录。不要补充未说明的业务规则。'})
+    row = result['suggestions']['acceptance_criteria']
+    provenance = row['provenance']
+    assert row['value'].split('\n') == ['用户可以撤销尚未提交的工时记录']
+    demoted = [p for p in provenance['pending_criteria'] if p.get('pending_reason') == 'rule_without_source']
+    assert [p['text'] for p in demoted] == ['撤销操作不适用于已提交的工时记录']
+    assert all(p['certainty'] == 'question' for p in demoted)
+    assert provenance['rule_checks'] == {'downgraded': 1, 'projected': 0}
+
+
+@pytest.mark.asyncio
+async def test_unsourced_exclusion_rule_in_split_is_demoted_not_adopted():
+    # R4-S03 / split-09: an invented exclusive rule ("非负责人不可导出") has no
+    # basis in the sourced permission; it must not enter the child criteria.
+    output = {'protocol_version': 2, 'source_facts': [{'id': 'f1', 'quote': '项目负责人可导出当前迭代事项'}],
+              'items': [
+                  {'id': 'c1', 'title': '实现导出', 'type': 'subtask', 'criteria': [{'text': '项目负责人可导出当前迭代事项', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'}]},
+                  {'id': 'c2', 'title': '验证导出', 'type': 'subtask', 'criteria': [
+                      {'text': '项目负责人可导出当前迭代事项', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'},
+                      {'text': '非负责人不可导出当前迭代事项', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '排他推论'}]}]}
+    result = await service(ProtocolProvider(output)).decompose_work_item(
+        {'id': 'w1', 'title': '导出', 'type': 'story', 'description': '项目负责人可导出当前迭代事项。请拆分为恰好 2 条事项。'})
+    assert len(result['items']) == 2
+    guard = result['items'][1]
+    assert guard['acceptance_criteria'] == ['项目负责人可导出当前迭代事项']
+    demoted = [p for p in guard['provenance']['pending_criteria'] if p.get('pending_reason') == 'rule_without_source']
+    assert [p['text'] for p in demoted] == ['非负责人不可导出当前迭代事项']
+    assert guard['provenance']['rule_checks'] == {'downgraded': 1, 'projected': 0}
+
+
+@pytest.mark.asyncio
+async def test_unquoted_exception_in_minutes_is_projected_verbatim_into_criteria():
+    # R4-S01 / holdout-create-03: the meeting minutes grant maintainers an
+    # explicit download exception. When the model cites it but only restates a
+    # paraphrase, the original wording must enter the acceptable criteria.
+    output = {'protocol_version': 2,
+              'source_facts': [{'id': 'f1', 'quote': '访客可查看公开手册'}, {'id': 'f2', 'quote': '访客不可下载内部附件'},
+                               {'id': 'f5', 'quote': '维护者也可以下载内部附件'}, {'id': 'f6', 'quote': '访客限制不适用于维护者'}],
+              'requirements': [{'title': '手册权限', 'description': '手册访问权限', 'type': 'change', 'priority': 'high', 'reason': '纪要', 'clarification_questions': [],
+                                'criteria': [
+                                    {'text': '访客可查看公开手册', 'fact_ids': ['f1'], 'certainty': 'fact', 'reason': '原文'},
+                                    {'text': '访客不可下载内部附件', 'fact_ids': ['f2'], 'certainty': 'fact', 'reason': '原文'},
+                                    {'text': '维护者不受访客下载限制约束，即访客下载限制不适用于维护者', 'fact_ids': ['f5', 'f6'], 'certainty': 'fact', 'reason': '豁免'}]}]}
+    raw = ('访客可查看公开手册，访客不可下载内部附件。维护者也可以下载内部附件；访客限制不适用于维护者。')
+    result = await service(ProtocolProvider(output)).parse_requirements(raw)
+    row = result['requirements'][0]
+    # The loose paraphrase alone is not anchorable, so it is demoted to a
+    # pending question while the cited original wording is projected verbatim.
+    demoted = [p for p in row['provenance']['pending_criteria'] if p.get('pending_reason') == 'rule_without_source']
+    assert [p['text'] for p in demoted] == ['维护者不受访客下载限制约束，即访客下载限制不适用于维护者']
+    assert '维护者也可以下载内部附件' in row['acceptance_criteria']
+    assert '访客限制不适用于维护者' in row['acceptance_criteria']
+    projected = [m for m in row['provenance']['criteria'] if m['review_status'] == 'protocol_projected']
+    assert {tuple(m['fact_ids']) for m in projected} == {('f5',), ('f6',)}
+    assert row['provenance']['rule_checks'] == {'downgraded': 1, 'projected': 2}
