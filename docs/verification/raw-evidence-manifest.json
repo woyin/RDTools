@@ -824,6 +824,46 @@
       "produced_by_commit_sha": "526d5a5067a725d4d3ac147a00971675b9dd2052",
       "model_name": "cline-pass/glm-5.3-flash",
       "description": "Round-5 full live eval on final code (R4-E01): extended management 100-case suite (triage with 6-field expectations)"
+    },
+    {
+      "id": "raw-092",
+      "original_path": "eval-artifacts/requirement-core92-rerun.json",
+      "new_path": "eval-artifacts/requirement-core92-rerun.json",
+      "sha256": "f6d156c4000a526e629612ecbafb8dacaf15bcf7f5d138ebd0ff0413207baaef",
+      "bytes": 1687829,
+      "produced_by_commit_sha": "828f00bd546cfb70873cf1d14765fc39dc13655a",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 final rerun on gate-fixed code (R4-E01): core requirement 92-case live suite"
+    },
+    {
+      "id": "raw-093",
+      "original_path": "eval-artifacts/requirement-core92-rerun.md",
+      "new_path": "eval-artifacts/requirement-core92-rerun.md",
+      "sha256": "73662649b6be31dbe0fdfb21747d623242d32c319f6e6e5002ae51f6bf36f2ab",
+      "bytes": 40510,
+      "produced_by_commit_sha": "828f00bd546cfb70873cf1d14765fc39dc13655a",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 final rerun on gate-fixed code (R4-E01): core requirement 92-case live suite"
+    },
+    {
+      "id": "raw-094",
+      "original_path": "eval-artifacts/management-100-rerun.json",
+      "new_path": "eval-artifacts/management-100-rerun.json",
+      "sha256": "b9e62db1f2c571ed97a24f1753fe640340cba295cf3adb0b260c2ba833e47ede",
+      "bytes": 322002,
+      "produced_by_commit_sha": "828f00bd546cfb70873cf1d14765fc39dc13655a",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 final rerun on gate-fixed code (R4-E01): extended management 100-case live suite (triage with 6-field expectations)"
+    },
+    {
+      "id": "raw-095",
+      "original_path": "eval-artifacts/management-100-rerun.md",
+      "new_path": "eval-artifacts/management-100-rerun.md",
+      "sha256": "2e97174780770b8b855f9a736a0993201278dfea3158c38d78bd17472b0b375d",
+      "bytes": 22394,
+      "produced_by_commit_sha": "828f00bd546cfb70873cf1d14765fc39dc13655a",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 final rerun on gate-fixed code (R4-E01): extended management 100-case live suite (triage with 6-field expectations)"
     }
   ]
 }
