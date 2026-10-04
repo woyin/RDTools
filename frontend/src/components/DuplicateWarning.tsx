@@ -14,6 +14,7 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
   threshold?: number;
 }) {
   const [duplicates, setDuplicates] = useState<DuplicateItem[] | null>(null);
+  const [checkError, setCheckError] = useState('');
   const [enabled, setEnabled] = useState(false);
   const [linkingId, setLinkingId] = useState('');
   const [notice, setNotice] = useState('');
@@ -43,6 +44,7 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
     if (searchKey === prevKey.current) return;
     prevKey.current = searchKey;
     setDuplicates(null);
+    setCheckError('');
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
@@ -64,7 +66,10 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
           setDuplicates(null);
         }
       } catch {
+        // R4-D01：查重失败绝不能静默当作“无重复”。
+        // 明确报错并保留用户输入，等待下一次输入变化重试。
         setDuplicates(null);
+        setCheckError('查重暂不可用，请稍后重试；已保留您的输入。');
       }
     }, 600);
     return () => { if (timerRef.current) clearTimeout(timerRef.current); };
@@ -86,7 +91,17 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
     }
   };
 
-  if (!enabled || !visibleDuplicates?.length) return null;
+  if (!enabled) return null;
+
+  if (checkError && !visibleDuplicates?.length) {
+    return (
+      <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        ⚠ {checkError}
+      </div>
+    );
+  }
+
+  if (!visibleDuplicates?.length) return null;
 
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">

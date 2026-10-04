@@ -157,3 +157,17 @@ test('v2 source review leaves assumptions unselected and invalidates support aft
   expect(updated.execution_constraints).toBeNull();
   expect(updated.acceptance_criteria).toBe('人工确认：只在当前访问切换主题。');
 });
+
+test('duplicate check failure shows an explicit error and preserves input (R4-D01)', async ({ page, request }) => {
+  const { project } = await session(page, request);
+  await page.getByRole('banner').getByRole('button', { name: '创建', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '快速创建事项' });
+  // 离线场景：直接掐断查重接口，模拟查重服务不可用。
+  await page.route('**/api/v1/ai/detect-duplicates', (route) => route.abort());
+  const title = `R4D01 查重离线 ${crypto.randomUUID()}`;
+  await dialog.getByLabel('标题', { exact: true }).fill(title);
+  await expect(dialog.getByRole('alert')).toContainText('查重暂不可用');
+  // 绝不能把失败当作“无重复”隐藏，用户输入必须原样保留。
+  await expect(dialog.getByText(/检测到可能重复的/)).toHaveCount(0);
+  await expect(dialog.getByLabel('标题', { exact: true })).toHaveValue(title);
+});

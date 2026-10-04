@@ -70,6 +70,17 @@ describe('DuplicateWarning', () => {
     expect(screen.queryByText('当前事项自身')).not.toBeInTheDocument();
   });
 
+  it('shows an explicit error and keeps the form input when the check fails (R4-D01)', async () => {
+    vi.mocked(aiEnhancementApi.detectDuplicates).mockRejectedValueOnce(new Error('network down'));
+    render(<DuplicateWarning title="offline input" projectId="project-1" />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('查重暂不可用');
+    expect(alert).toHaveTextContent('已保留您的输入');
+    // 失败绝不能被当作“无重复”而隐藏。
+    expect(screen.queryByText(/检测到可能重复的/)).not.toBeInTheDocument();
+  });
+
   it('creates a duplicate relation only after an explicit click', async () => {
     vi.mocked(aiEnhancementApi.detectDuplicates).mockResolvedValueOnce({
       data: { data: { duplicates: [{ id: 'existing-1', key: 'DEMO-1', title: 'Existing item' }] } },
