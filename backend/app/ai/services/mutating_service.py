@@ -245,8 +245,15 @@ class MutatingAIService(BaseAIService):
         await db.flush()
         return {"id": str(tc.id), "title": tc.title, "created": True}
 
-    async def detect_duplicates(self, text: str, project_id: str) -> dict:
-        """Detect potential duplicate work items."""
+    async def detect_duplicates(
+        self, text: str, project_id: str,
+        *, current_work_item_id: str | None = None,
+    ) -> dict:
+        """Detect potential duplicate work items.
+
+        R4-D02: ``current_work_item_id`` is always excluded, so an item being
+        edited never shows up as its own duplicate candidate.
+        """
         db = self.db
         if db is None:
             return {"error": "No database session available"}
@@ -255,7 +262,10 @@ class MutatingAIService(BaseAIService):
         from app.models.work_item import WorkItem
 
         result = await db.execute(select(WorkItem).where(WorkItem.project_id == _uuid.UUID(project_id)))
-        existing_items = result.scalars().all()
+        existing_items = [
+            item for item in result.scalars().all()
+            if current_work_item_id is None or str(item.id) != str(current_work_item_id)
+        ]
 
         if not existing_items:
             return {"duplicates": [], "total_checked": 0}

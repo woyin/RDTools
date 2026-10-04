@@ -234,6 +234,19 @@ class TestAIEnhancementEndpoints:
             assert res.status_code == 200
             assert res.json()["status"] == "success"
 
+    async def test_detect_duplicates_endpoint_passes_current_item_id(self, client, seed_project):
+        """R4-D02: the endpoint forwards current_work_item_id to the service."""
+        current_id = str(uuid.uuid4())
+        with patch.object(AIService, 'detect_duplicates', new_callable=AsyncMock) as mock:
+            mock.return_value = {"duplicates": [], "total_checked": 5}
+            res = await client.post("/api/v1/ai/detect-duplicates", json={
+                "text": "Fix login bug",
+                "project_id": str(seed_project.id),
+                "current_work_item_id": current_id,
+            })
+            assert res.status_code == 200
+            assert mock.await_args.kwargs.get("current_work_item_id") == current_id
+
     async def test_assess_release_readiness_endpoint(self, client):
         """Test the assess-release-readiness endpoint."""
         with patch.object(AIService, 'assess_release_readiness', new_callable=AsyncMock) as mock:
@@ -315,6 +328,36 @@ class TestDuplicateDetection:
         result = await service.detect_duplicates("Fix login issue", str(admin_setup.id))
         assert "duplicates" in result
         assert result["total_checked"] == 3
+
+    async def test_detect_duplicates_excludes_current_work_item(self, db_session, seed_user, admin_setup):
+        """R4-D02: the item being edited is never its own duplicate candidate."""
+        current = WorkItem(
+            id=uuid.uuid4(), project_id=admin_setup.id,
+            title="Fix login bug", type="task", status="needs_triage",
+        )
+        other = WorkItem(
+            id=uuid.uuid4(), project_id=admin_setup.id,
+            title="Fix login bug in admin panel", type="task", status="needs_triage",
+        )
+        db_session.add_all([current, other])
+        await db_session.flush()
+
+        service = AIService(db=db_session, current_user=seed_user)
+        mock_response = json.dumps({"duplicates": [
+            {"id": str(current.id), "similarity": 0.98, "reason": "完全相同"},
+            {"id": str(other.id), "similarity": 0.9, "reason": "相似"},
+        ]})
+        service.provider = AsyncMock()
+        service.provider.chat_completion = AsyncMock(return_value=mock_response)
+
+        result = await service.detect_duplicates(
+            "Fix login bug", str(admin_setup.id),
+            current_work_item_id=str(current.id),
+        )
+        ids = [duplicate["id"] for duplicate in result["duplicates"]]
+        assert str(current.id) not in ids
+        assert str(other.id) in ids
+        assert result["total_checked"] == 1
 
     async def test_detect_duplicates_empty_project(self, db_session, seed_user, admin_setup):
         """Test duplicate detection on empty project."""

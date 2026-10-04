@@ -52,6 +52,24 @@ describe('DuplicateWarning', () => {
     expect(screen.getByText('open')).toBeInTheDocument();
   });
 
+  it('passes current item id and never lists the item itself (R4-D02)', async () => {
+    vi.mocked(aiEnhancementApi.detectDuplicates).mockResolvedValueOnce({
+      data: { data: { duplicates: [
+        { id: 'new-1', title: '当前事项自身', status: 'open' },
+        { id: 'other-1', title: '真正相似的其它事项', status: 'open' },
+      ] } },
+    });
+    render(<DuplicateWarning title="test title" projectId="project-1" workItemId="new-1" />);
+
+    await waitFor(() => {
+      expect(aiEnhancementApi.detectDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({ current_work_item_id: 'new-1' }),
+      );
+    });
+    expect(await screen.findByText('真正相似的其它事项')).toBeInTheDocument();
+    expect(screen.queryByText('当前事项自身')).not.toBeInTheDocument();
+  });
+
   it('creates a duplicate relation only after an explicit click', async () => {
     vi.mocked(aiEnhancementApi.detectDuplicates).mockResolvedValueOnce({
       data: { data: { duplicates: [{ id: 'existing-1', key: 'DEMO-1', title: 'Existing item' }] } },

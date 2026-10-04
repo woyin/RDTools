@@ -216,6 +216,8 @@ class StreamRequest(BaseModel):
 class DuplicateDetectionRequest(BaseModel):
     text: str
     project_id: str
+    # R4-D02: exclude the item being edited from its own duplicate candidates.
+    current_work_item_id: str | None = None
 
 
 class ReleaseReadinessRequest(BaseModel):

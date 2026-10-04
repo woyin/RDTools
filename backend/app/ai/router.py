@@ -1089,7 +1089,10 @@ async def detect_duplicates(
         provider=provider, db=db, current_user=current_user,
         usage_context=usage_context,
     )
-    result = await service.detect_duplicates(data.text, str(project_id))
+    result = await service.detect_duplicates(
+        data.text, str(project_id),
+        current_work_item_id=data.current_work_item_id,
+    )
     return {"status": "success", "data": result}
 
 

@@ -174,7 +174,7 @@ class AIService(BaseAIService):
     async def update_work_item_status(self, work_item_id: str, new_status: str, expected_revision: int | None = None): return await self._mutating.update_work_item_status(work_item_id, new_status, expected_revision)
     async def create_test_case(self, project_id: str, title: str, requirement_id: str | None = None, description: str = "", steps: str = "", expected_result: str = ""):
         return await self._mutating.create_test_case(project_id, title, requirement_id, description, steps, expected_result)
-    async def detect_duplicates(self, text: str, project_id: str): return await self._mutating.detect_duplicates(text, project_id)
+    async def detect_duplicates(self, text: str, project_id: str, *, current_work_item_id: str | None = None): return await self._mutating.detect_duplicates(text, project_id, current_work_item_id=current_work_item_id)
 
     # ==================================================================
     # Analysis domain

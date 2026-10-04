@@ -50,9 +50,14 @@ export default function DuplicateWarning({ title, description, entityType = 'wor
         const { data } = await aiEnhancementApi.detectDuplicates({
           text: `${title}\n${description || ''}`,
           project_id: projectId,
+          // R4-D02: tell the backend which item is being edited so it can
+          // exclude the item itself from candidates.
+          ...(workItemId ? { current_work_item_id: workItemId } : {}),
         });
         // 后端返回 { status, data: { duplicates: [...], total_checked } }
-        const items: DuplicateItem[] = data?.data?.duplicates || [];
+        // R4-D02 兜底：即使后端漏排除，也绝不能把当前事项自身列为重复候选。
+        const items: DuplicateItem[] = (data?.data?.duplicates || [])
+          .filter((item: DuplicateItem) => !workItemId || item.id !== workItemId);
         if (items.length > 0) {
           setDuplicates(items.slice(0, threshold));
         } else {
