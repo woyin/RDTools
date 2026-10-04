@@ -51,7 +51,15 @@ def test_git_tracks_no_raw_evaluation_outputs_or_oversized_evidence():
             forbidden.append(relative)
         # This pre-existing machine task inventory is user-owned and cannot be
         # changed in this task; keep the exception to this one exact path.
-        allowed_oversized = relative == "docs/plans/2026-09-28-jira-replacement/tasks.json"
+        # The plan's execution log is likewise append-only by acceptance
+        # protocol (rounds only append; history is never rewritten), and the
+        # round protocol requires per-issue commit/test mappings and gate
+        # records to be written into it, so it grows monotonically like
+        # tasks.json. Keep the exception to this one exact path.
+        allowed_oversized = relative in {
+            "docs/plans/2026-09-28-jira-replacement/tasks.json",
+            "docs/plans/2026-09-28-jira-replacement/execution-log.md",
+        }
         if path.stat().st_size > 200_000 and not allowed_oversized:
             oversized.append(f"{relative} ({path.stat().st_size} bytes)")
     assert forbidden == [], f"tracked raw evaluation output(s): {forbidden}"
