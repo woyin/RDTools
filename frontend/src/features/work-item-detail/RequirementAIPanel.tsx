@@ -20,6 +20,11 @@ type DecompositionItem = {
 };
 type AcceptanceItem = { id: string; text: string };
 type TriageRecommendation = { user_id: string; name: string; score: number; reason: string; provenance?: Provenance };
+type TriageOptions = {
+  components?: Array<{ id: string; name: string }>;
+  labels?: Array<{ id: string; name: string }>;
+  parents?: Array<{ id: string; title: string; type: string }>;
+};
 type Props = { workItemId: string; projectId?: string | null; sourceRevision: number; acceptanceItems?: Array<{ id?: string | null; text: string }> | null; onUpdated: (item?: unknown) => void };
 
 const fieldLabels: Record<string, string> = {
@@ -57,6 +62,10 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
   const [triageOwner, setTriageOwner] = useState('');
   const [triageType, setTriageType] = useState('');
   const [triagePriority, setTriagePriority] = useState('');
+  const [triageComponent, setTriageComponent] = useState('');
+  const [triageLabels, setTriageLabels] = useState<string[]>([]);
+  const [triageParent, setTriageParent] = useState('');
+  const [triageOptions, setTriageOptions] = useState<TriageOptions>({});
   const [triageFields, setTriageFields] = useState<string[]>([]);
   const [selectedAcceptanceIds, setSelectedAcceptanceIds] = useState<string[]>([]);
   const [decompositionItems, setDecompositionItems] = useState<DecompositionItem[]>([]);
@@ -114,13 +123,17 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
   const generateTriage = () => run(async () => {
     const response = await workItemsApi.ai.createTriageDraft(workItemId);
     const draft = response.data as Draft;
-    const suggestions = (draft.payload.suggestions || {}) as Record<string, { value?: string | null }>;
+    const suggestions = (draft.payload.suggestions || {}) as Record<string, { value?: string | string[] | null }>;
     setTriage(draft);
     setTriageRecommendations(Array.isArray(draft.payload.recommendations) ? draft.payload.recommendations as TriageRecommendation[] : []);
-    setTriageOwner(suggestions.owner_id?.value || '');
-    setTriageType(suggestions.type?.value || '');
-    setTriagePriority(suggestions.priority?.value || '');
-    setTriageFields(Object.entries(suggestions).filter(([, suggestion]) => Boolean(suggestion.value)).map(([field]) => field));
+    setTriageOwner(typeof suggestions.owner_id?.value === 'string' ? suggestions.owner_id.value : '');
+    setTriageType(typeof suggestions.type?.value === 'string' ? suggestions.type.value : '');
+    setTriagePriority(typeof suggestions.priority?.value === 'string' ? suggestions.priority.value : '');
+    setTriageComponent(typeof suggestions.component_id?.value === 'string' ? suggestions.component_id.value : '');
+    setTriageLabels(Array.isArray(suggestions.label_ids?.value) ? suggestions.label_ids.value : []);
+    setTriageParent(typeof suggestions.parent_id?.value === 'string' ? suggestions.parent_id.value : '');
+    setTriageOptions((draft.payload.options && typeof draft.payload.options === 'object' ? draft.payload.options : {}) as TriageOptions);
+    setTriageFields(Object.entries(suggestions).filter(([, suggestion]) => Array.isArray(suggestion.value) ? suggestion.value.length > 0 : Boolean(suggestion.value)).map(([field]) => field));
   });
 
   const generateTestDraft = () => run(async () => {
@@ -136,11 +149,15 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
     if (!triage) return;
     let current = triage;
     if (decision === 'accept') {
+      const hasOptions = Boolean((triage.payload.options as TriageOptions | undefined)?.components);
       const reviewed = await workItemsApi.ai.reviewTriageDraft(triage.id, {
         expected_revision: triage.revision,
         owner_id: triageOwner || null,
         ...(triageType ? { type: triageType } : {}),
         ...(triagePriority ? { priority: triagePriority } : {}),
+        ...(hasOptions ? { component_id: triageComponent || null } : {}),
+        ...(hasOptions ? { label_ids: triageLabels } : {}),
+        ...(hasOptions ? { parent_id: triageParent || null } : {}),
       });
       current = reviewed.data as Draft;
       setTriage(current);
@@ -291,6 +308,15 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳优先级" type="checkbox" disabled={!triagePriority} checked={triageFields.includes('priority')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'priority'] : current.filter((field) => field !== 'priority'))} />优先级</label>
         <select aria-label="分诊建议优先级" value={triagePriority} onChange={(event) => setTriagePriority(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700"><option value="">不变</option>{['critical', 'high', 'medium', 'low'].map((value) => <option key={value} value={value}>{value}</option>)}</select>
         {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.priority?.reason && <p className="text-xs text-gray-500">优先级理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).priority.reason}</p>}
+        <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳组件" type="checkbox" disabled={!triageComponent && (triageOptions.components ?? []).length === 0} checked={triageFields.includes('component_id')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'component_id'] : current.filter((field) => field !== 'component_id'))} />组件</label>
+        <select aria-label="分诊建议组件" value={triageComponent} onChange={(event) => setTriageComponent(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700"><option value="">不变</option>{(triageOptions.components ?? []).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.component_id?.reason && <p className="text-xs text-gray-500">组件理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).component_id.reason}</p>}
+        <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳标签" type="checkbox" disabled={triageLabels.length === 0 && (triageOptions.labels ?? []).length === 0} checked={triageFields.includes('label_ids')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'label_ids'] : current.filter((field) => field !== 'label_ids'))} />标签</label>
+        <div aria-label="分诊建议标签" className="flex flex-wrap gap-2">{(triageOptions.labels ?? []).map((option) => <label key={option.id} className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" aria-label={`标签 ${option.name}`} checked={triageLabels.includes(option.id)} onChange={(event) => setTriageLabels((current) => event.target.checked ? [...current, option.id] : current.filter((id) => id !== option.id))} />{option.name}</label>)}</div>
+        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.label_ids?.reason && <p className="text-xs text-gray-500">标签理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).label_ids.reason}</p>}
+        <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳父级史诗" type="checkbox" disabled={!triageParent && (triageOptions.parents ?? []).length === 0} checked={triageFields.includes('parent_id')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'parent_id'] : current.filter((field) => field !== 'parent_id'))} />父级史诗</label>
+        <select aria-label="分诊建议父级" value={triageParent} onChange={(event) => setTriageParent(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700"><option value="">不变</option>{(triageOptions.parents ?? []).map((option) => <option key={option.id} value={option.id}>{option.title} · {option.type}</option>)}</select>
+        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.parent_id?.reason && <p className="text-xs text-gray-500">父级理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).parent_id.reason}</p>}
         <div className="flex gap-2"><button type="button" disabled={busy || triageFields.length === 0} onClick={() => void decideTriage('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳分诊建议</button><button type="button" disabled={busy} onClick={() => void decideTriage('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
       </div>}
 

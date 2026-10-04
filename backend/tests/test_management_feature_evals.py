@@ -31,8 +31,13 @@ class EvaluationFixtureProvider:
         else:
             expected = case['expected']
             owner = str(stable_id(expected['owner']))
+            component = str(stable_id('component:' + expected['component']))
+            label_ids = [str(stable_id('label:' + name)) for name in expected['labels']]
+            parent = str(stable_id('epic:' + expected['parent']))
             output = {'best_match': owner, 'recommendations': [{'user_id': owner}],
-                      'suggested_type': expected['type'], 'suggested_priority': expected['priority']}
+                      'suggested_type': expected['type'], 'suggested_priority': expected['priority'],
+                      'suggested_component_id': component, 'suggested_label_ids': label_ids,
+                      'suggested_parent_id': parent}
         self.calls.append({'usage': None})
         return json.dumps(output)
 

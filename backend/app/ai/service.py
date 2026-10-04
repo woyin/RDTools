@@ -181,6 +181,8 @@ class AIService(BaseAIService):
     # ==================================================================
     async def assess_release_readiness(self, ctx_json: str): return await self._analysis.assess_release_readiness(ctx_json)
     async def suggest_assignment(self, desc: str, team_json: str): return await self._analysis.suggest_assignment(desc, team_json)
+    async def suggest_triage(self, desc: str, team_json: str, components_json: str = "[]", labels_json: str = "[]", parents_json: str = "[]"):
+        return await self._analysis.suggest_triage(desc, team_json, components_json, labels_json, parents_json)
     async def review_code_change(self, diff: str, context: str = ""): return await self._analysis.review_code_change(diff, context)
     async def link_code_to_requirements(self, diff: str, commit_message: str = "", requirements_json: str = "[]"):
         return await self._analysis.link_code_to_requirements(diff, commit_message, requirements_json)

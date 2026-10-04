@@ -668,330 +668,500 @@
       "id": "triage-01",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给前端负责人。",
+      "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给前端负责人。组件设为「支付」，标签打上「登录」，父级史诗选「支付平台」。",
       "expected": {
         "type": "requirement",
         "priority": "critical",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "登录"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-02",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给后端负责人。",
+      "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给后端负责人。组件设为「通知」，标签打上「性能」「安全」，父级史诗选「数据平台」。",
       "expected": {
         "type": "bug",
         "priority": "critical",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "性能",
+          "安全"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-03",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给测试负责人。",
+      "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给测试负责人。组件设为「报表」，标签打上「体验」「通知」，父级史诗选「移动端」。",
       "expected": {
         "type": "change",
         "priority": "critical",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "体验",
+          "通知"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-04",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给前端负责人。",
+      "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给前端负责人。组件设为「支付」，标签打上「安全」，父级史诗选「支付平台」。",
       "expected": {
         "type": "task",
         "priority": "critical",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "安全"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-05",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给后端负责人。",
+      "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给后端负责人。组件设为「通知」，标签打上「通知」「登录」，父级史诗选「数据平台」。",
       "expected": {
         "type": "requirement",
         "priority": "high",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "通知",
+          "登录"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-06",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给测试负责人。",
+      "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给测试负责人。组件设为「报表」，标签打上「报表」「性能」，父级史诗选「移动端」。",
       "expected": {
         "type": "bug",
         "priority": "high",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "报表",
+          "性能"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-07",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给前端负责人。",
+      "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给前端负责人。组件设为「支付」，标签打上「登录」，父级史诗选「支付平台」。",
       "expected": {
         "type": "change",
         "priority": "high",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "登录"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-08",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给后端负责人。",
+      "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给后端负责人。组件设为「通知」，标签打上「性能」「安全」，父级史诗选「数据平台」。",
       "expected": {
         "type": "task",
         "priority": "high",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "性能",
+          "安全"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-09",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给测试负责人。",
+      "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给测试负责人。组件设为「报表」，标签打上「体验」「通知」，父级史诗选「移动端」。",
       "expected": {
         "type": "requirement",
         "priority": "medium",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "体验",
+          "通知"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-10",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给前端负责人。",
+      "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给前端负责人。组件设为「支付」，标签打上「安全」，父级史诗选「支付平台」。",
       "expected": {
         "type": "bug",
         "priority": "medium",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "安全"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-11",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "通知邮件包含事项编号和标题。明确类型 change，优先级 medium，请分配给后端负责人。",
+      "input": "通知邮件包含事项编号和标题。明确类型 change，优先级 medium，请分配给后端负责人。组件设为「通知」，标签打上「通知」「登录」，父级史诗选「数据平台」。",
       "expected": {
         "type": "change",
         "priority": "medium",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "通知",
+          "登录"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-12",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "用户可以订阅指定项目的变更通知。明确类型 task，优先级 medium，请分配给测试负责人。",
+      "input": "用户可以订阅指定项目的变更通知。明确类型 task，优先级 medium，请分配给测试负责人。组件设为「报表」，标签打上「报表」「性能」，父级史诗选「移动端」。",
       "expected": {
         "type": "task",
         "priority": "medium",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "报表",
+          "性能"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-13",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "报表按工作日汇总已登记工时。明确类型 requirement，优先级 low，请分配给前端负责人。",
+      "input": "报表按工作日汇总已登记工时。明确类型 requirement，优先级 low，请分配给前端负责人。组件设为「支付」，标签打上「登录」，父级史诗选「支付平台」。",
       "expected": {
         "type": "requirement",
         "priority": "low",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "登录"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-14",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "工作流禁止未授权成员关闭事项。明确类型 bug，优先级 low，请分配给后端负责人。",
+      "input": "工作流禁止未授权成员关闭事项。明确类型 bug，优先级 low，请分配给后端负责人。组件设为「通知」，标签打上「性能」「安全」，父级史诗选「数据平台」。",
       "expected": {
         "type": "bug",
         "priority": "low",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "性能",
+          "安全"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-15",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "依赖图标出循环依赖并阻止保存。明确类型 change，优先级 low，请分配给测试负责人。",
+      "input": "依赖图标出循环依赖并阻止保存。明确类型 change，优先级 low，请分配给测试负责人。组件设为「报表」，标签打上「体验」「通知」，父级史诗选「移动端」。",
       "expected": {
         "type": "change",
         "priority": "low",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "体验",
+          "通知"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-16",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "成员负荷视图显示每周可用工时。明确类型 task，优先级 low，请分配给前端负责人。",
+      "input": "成员负荷视图显示每周可用工时。明确类型 task，优先级 low，请分配给前端负责人。组件设为「支付」，标签打上「安全」，父级史诗选「支付平台」。",
       "expected": {
         "type": "task",
         "priority": "low",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "安全"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-17",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "项目设置记录工作流规则的修改人。明确类型 requirement，优先级 critical，请分配给后端负责人。",
+      "input": "项目设置记录工作流规则的修改人。明确类型 requirement，优先级 critical，请分配给后端负责人。组件设为「通知」，标签打上「通知」「登录」，父级史诗选「数据平台」。",
       "expected": {
         "type": "requirement",
         "priority": "critical",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "通知",
+          "登录"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-18",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "测试用例关联被测需求和缺陷。明确类型 bug，优先级 critical，请分配给测试负责人。",
+      "input": "测试用例关联被测需求和缺陷。明确类型 bug，优先级 critical，请分配给测试负责人。组件设为「报表」，标签打上「报表」「性能」，父级史诗选「移动端」。",
       "expected": {
         "type": "bug",
         "priority": "critical",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "报表",
+          "性能"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-19",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "迭代结转前预览未完成事项。明确类型 change，优先级 critical，请分配给前端负责人。",
+      "input": "迭代结转前预览未完成事项。明确类型 change，优先级 critical，请分配给前端负责人。组件设为「支付」，标签打上「登录」，父级史诗选「支付平台」。",
       "expected": {
         "type": "change",
         "priority": "critical",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "登录"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-20",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "事项评论支持引用已有事项编号。明确类型 task，优先级 critical，请分配给后端负责人。",
+      "input": "事项评论支持引用已有事项编号。明确类型 task，优先级 critical，请分配给后端负责人。组件设为「通知」，标签打上「性能」「安全」，父级史诗选「数据平台」。",
       "expected": {
         "type": "task",
         "priority": "critical",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "性能",
+          "安全"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-21",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给测试负责人。",
+      "input": "用户可通过邮箱验证码找回账号。明确类型 requirement，优先级 critical，请分配给测试负责人。组件设为「报表」，标签打上「体验」「通知」，父级史诗选「移动端」。",
       "expected": {
         "type": "requirement",
         "priority": "critical",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "体验",
+          "通知"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-22",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给前端负责人。",
+      "input": "管理员可按团队筛选成员列表。明确类型 bug，优先级 critical，请分配给前端负责人。组件设为「支付」，标签打上「安全」，父级史诗选「支付平台」。",
       "expected": {
         "type": "bug",
         "priority": "critical",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "安全"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-23",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给后端负责人。",
+      "input": "项目看板显示每张卡片的优先级。明确类型 change，优先级 critical，请分配给后端负责人。组件设为「通知」，标签打上「通知」「登录」，父级史诗选「数据平台」。",
       "expected": {
         "type": "change",
         "priority": "critical",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "通知",
+          "登录"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-24",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给测试负责人。",
+      "input": "事项详情保留最近一次状态变更时间。明确类型 task，优先级 critical，请分配给测试负责人。组件设为「报表」，标签打上「报表」「性能」，父级史诗选「移动端」。",
       "expected": {
         "type": "task",
         "priority": "critical",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "报表",
+          "性能"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-25",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给前端负责人。",
+      "input": "搜索结果支持按创建时间倒序排列。明确类型 requirement，优先级 high，请分配给前端负责人。组件设为「支付」，标签打上「登录」，父级史诗选「支付平台」。",
       "expected": {
         "type": "requirement",
         "priority": "high",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "登录"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-26",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给后端负责人。",
+      "input": "用户可以撤销尚未提交的工时记录。明确类型 bug，优先级 high，请分配给后端负责人。组件设为「通知」，标签打上「性能」「安全」，父级史诗选「数据平台」。",
       "expected": {
         "type": "bug",
         "priority": "high",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "性能",
+          "安全"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-27",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给测试负责人。",
+      "input": "迭代页面显示剩余工作量趋势。明确类型 change，优先级 high，请分配给测试负责人。组件设为「报表」，标签打上「体验」「通知」，父级史诗选「移动端」。",
       "expected": {
         "type": "change",
         "priority": "high",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "体验",
+          "通知"
+        ],
+        "parent": "移动端"
       }
     },
     {
       "id": "triage-28",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给前端负责人。",
+      "input": "缺陷表单要求填写复现步骤。明确类型 task，优先级 high，请分配给前端负责人。组件设为「支付」，标签打上「安全」，父级史诗选「支付平台」。",
       "expected": {
         "type": "task",
         "priority": "high",
-        "owner": "前端负责人"
+        "owner": "前端负责人",
+        "component": "支付",
+        "labels": [
+          "安全"
+        ],
+        "parent": "支付平台"
       }
     },
     {
       "id": "triage-29",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给后端负责人。",
+      "input": "项目负责人可导出当前迭代事项。明确类型 requirement，优先级 medium，请分配给后端负责人。组件设为「通知」，标签打上「通知」「登录」，父级史诗选「数据平台」。",
       "expected": {
         "type": "requirement",
         "priority": "medium",
-        "owner": "后端负责人"
+        "owner": "后端负责人",
+        "component": "通知",
+        "labels": [
+          "通知",
+          "登录"
+        ],
+        "parent": "数据平台"
       }
     },
     {
       "id": "triage-30",
       "kind": "triage",
       "provenance": "synthetic",
-      "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给测试负责人。",
+      "input": "看板拖动后保留用户选择的列顺序。明确类型 bug，优先级 medium，请分配给测试负责人。组件设为「报表」，标签打上「报表」「性能」，父级史诗选「移动端」。",
       "expected": {
         "type": "bug",
         "priority": "medium",
-        "owner": "测试负责人"
+        "owner": "测试负责人",
+        "component": "报表",
+        "labels": [
+          "报表",
+          "性能"
+        ],
+        "parent": "移动端"
       }
     }
   ]

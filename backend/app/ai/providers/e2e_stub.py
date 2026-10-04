@@ -32,6 +32,25 @@ _FIXED = {
 
 
 def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
+    if "对 6 个字段给出可解释的建议" in prompt:
+        # Six-field triage stub: suggestions stay empty so adopters see "不变".
+        return json.dumps(
+            {
+                "recommendations": [],
+                "best_match": None,
+                "suggested_type": "task",
+                "type_reason": "E2E stub 固定建议。",
+                "suggested_priority": "medium",
+                "priority_reason": "E2E stub 固定建议。",
+                "suggested_component_id": None,
+                "component_reason": "",
+                "suggested_label_ids": [],
+                "label_reason": "",
+                "suggested_parent_id": None,
+                "parent_reason": "",
+            },
+            ensure_ascii=False,
+        )
     if "基于事项当前字段提出可审阅的改进建议" in prompt or "仅完善输入事项" in prompt:
         return json.dumps(
             {

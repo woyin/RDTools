@@ -816,3 +816,169 @@ async def test_v2_source_changed_during_first_response_stops_content_repair(
         assert calls == 1
         drafts = await db_session.scalars(select(AIDraft).where(AIDraft.source_ref == f"work_item:{item['id']}"))
         assert list(drafts) == []
+
+
+@pytest.mark.asyncio
+async def test_triage_six_fields_create_review_and_adopt(db_session, committed_api, seed_project, seed_user):
+    """R4-T01: component/label/parent suggestions flow through review and adoption."""
+    from app.models.component import Component, WorkItemComponent
+    from app.models.label import Label
+
+    project_owner_id = str(seed_user.id)
+    component = Component(project_id=seed_project.id, name='登录模块')
+    db_session.add(component)
+    other_component = Component(project_id=seed_project.id, name='导出模块')
+    db_session.add(other_component)
+    label = Label(project_id=seed_project.id, name='线上问题', name_lower='线上问题')
+    db_session.add(label)
+    epic = WorkItem(project_id=seed_project.id, number=2, reporter_id=seed_user.id,
+                    title='账号体系史诗', type='epic', status='needs_triage', priority='high')
+    db_session.add(epic)
+    await db_session.flush()
+
+    class SixFieldProvider(E2EStubProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({
+                'recommendations': [
+                    {'user_id': project_owner_id, 'name': '项目负责人', 'score': 90, 'reason': '项目负责人'},
+                ],
+                'best_match': project_owner_id,
+                'suggested_type': 'bug',
+                'type_reason': '描述中包含可复现故障',
+                'suggested_priority': 'high',
+                'priority_reason': '影响主要流程',
+                'suggested_component_id': str(component.id),
+                'component_reason': '登录相关故障属于登录模块',
+                'suggested_label_ids': [str(label.id)],
+                'label_reason': '线上故障',
+                'suggested_parent_id': str(epic.id),
+                'parent_reason': '归属账号体系史诗',
+            }, ensure_ascii=False)
+
+    provider = SixFieldProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='登录验证码不生效')
+        created = await client.post(f"/api/v1/work-items/{item['id']}/ai/triage-drafts")
+        assert created.status_code == 200, created.text
+        draft = created.json()
+        suggestions = draft['payload']['suggestions']
+        assert suggestions['component_id']['value'] == str(component.id)
+        assert suggestions['component_id']['reason']
+        assert suggestions['label_ids']['value'] == [str(label.id)]
+        assert suggestions['parent_id']['value'] == str(epic.id)
+        options = draft['payload']['options']
+        assert {row['name'] for row in options['components']} == {'登录模块', '导出模块'}
+        assert options['labels'][0]['name'] == '线上问题'
+        assert options['parents'][0]['title'] == '账号体系史诗'
+
+        reviewed = await client.put(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage",
+            json={
+                'expected_revision': draft['revision'],
+                'owner_id': project_owner_id,
+                'type': 'bug',
+                'priority': 'high',
+                'component_id': str(other_component.id),
+                'label_ids': [str(label.id)],
+                'parent_id': str(epic.id),
+            },
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        adopted = await client.post(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage/decision",
+            json={
+                'decision': 'accept',
+                'expected_revision': reviewed.json()['revision'],
+                'selected_fields': ['owner_id', 'type', 'priority', 'component_id', 'label_ids', 'parent_id'],
+                'operation_id': 'triage-six-fields',
+            },
+        )
+        assert adopted.status_code == 200, adopted.text
+        work_item = adopted.json()['work_item']
+        assert work_item['type'] == 'bug'
+        assert work_item['parent_id'] == str(epic.id)
+        links = (await db_session.scalars(
+            select(WorkItemComponent).where(WorkItemComponent.work_item_id == uuid.UUID(item['id']))
+        )).all()
+        assert [str(row.component_id) for row in links] == [str(other_component.id)]
+        await db_session.refresh(await db_session.get(WorkItem, uuid.UUID(item['id'])))
+        refreshed = await db_session.get(WorkItem, uuid.UUID(item['id']))
+        assert [label_row.name for label_row in refreshed.labels] == ['线上问题']
+
+
+@pytest.mark.asyncio
+async def test_triage_rejects_off_project_component_label_and_bad_parent(db_session, committed_api, seed_project, seed_user):
+    """R4-T01: candidates outside the project are filtered at creation and blocked at adoption."""
+    from app.models.component import Component
+    from app.models.label import Label
+    from app.models.project import Project
+    other_project = Project(name='Other', key=f'O{uuid.uuid4().hex[:6].upper()}', owner_id=seed_user.id)
+    db_session.add(other_project)
+    await db_session.flush()
+    off_component = Component(project_id=other_project.id, name='外部组件')
+    off_label = Label(project_id=other_project.id, name='外部标签', name_lower='外部标签')
+    db_session.add_all([off_component, off_label])
+    story = WorkItem(project_id=seed_project.id, number=3, reporter_id=seed_user.id,
+                     title='普通故事', type='story', status='needs_triage', priority='medium')
+    db_session.add(story)
+    await db_session.flush()
+    off_component_id = str(off_component.id)
+    off_label_id = str(off_label.id)
+
+    class OffProjectProvider(E2EStubProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({
+                'recommendations': [],
+                'best_match': None,
+                'suggested_type': 'requirement',
+                'type_reason': 'r',
+                'suggested_priority': 'medium',
+                'priority_reason': 'r',
+                'suggested_component_id': off_component_id,
+                'component_reason': '越权候选',
+                'suggested_label_ids': [off_label_id],
+                'label_reason': '越权候选',
+                'suggested_parent_id': str(story.id),
+                'parent_reason': 'requirement 不能挂在 story 下，应被过滤',
+            }, ensure_ascii=False)
+
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=OffProjectProvider())
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='导出报表失败')
+        created = await client.post(f"/api/v1/work-items/{item['id']}/ai/triage-drafts")
+        assert created.status_code == 200, created.text
+        draft = created.json()
+        suggestions = draft['payload']['suggestions']
+        assert suggestions['component_id']['value'] is None
+        assert suggestions['label_ids']['value'] == []
+        assert suggestions['parent_id']['value'] is None
+
+        reviewed = await client.put(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage",
+            json={'expected_revision': draft['revision'], 'component_id': off_component_id},
+        )
+        assert reviewed.status_code == 422
+
+        # Forged suggestions cannot be adopted either. Forge AFTER the failed
+        # review: its 422 rolls the session back and would drop an earlier edit.
+        payload = dict(draft['payload'])
+        payload['suggestions'] = dict(suggestions)
+        payload['suggestions']['component_id'] = {'value': off_component_id, 'reason': '伪造'}
+        payload['suggestions']['label_ids'] = {'value': [off_label_id], 'reason': '伪造'}
+        from sqlalchemy import update as sa_update
+        await db_session.execute(
+            sa_update(AIDraft).where(AIDraft.id == uuid.UUID(draft['id']))
+            .values(payload=payload).execution_options(synchronize_session=False)
+        )
+        await db_session.flush()
+        adopted = await client.post(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage/decision",
+            json={
+                'decision': 'accept',
+                'expected_revision': draft['revision'],
+                'selected_fields': ['component_id', 'label_ids'],
+                'operation_id': 'triage-off-project',
+            },
+        )
+        assert adopted.status_code == 422

@@ -287,6 +287,35 @@ analysis:
     输出 JSON：
     {"recommendations": [{"user_id": "uuid", "name": "姓名", "score": 95, "reason": "匹配原因"}], "best_match": "uuid", "suggested_type": "bug|requirement|...|null", "type_reason": "判断依据", "suggested_priority": "high|medium|low|critical|null", "priority_reason": "判断依据"}
 
+  suggest_triage: |-
+    你是一个工作项分诊专家。根据工作项内容与项目数据，对 6 个字段给出可解释的建议：负责人、类型、优先级、组件、标签、父级事项。
+
+    工作项描述：
+    {work_item}
+
+    团队成员：
+    {team}
+
+    项目已有组件：
+    {components}
+
+    项目已有标签：
+    {labels}
+
+    可选父级事项：
+    {parents}
+
+    规则：
+    - 负责人只能从团队成员中推荐（best_match 用 user_id）。
+    - type 只能是 requirement、bug、change、task、idea、decision_follow_up、technical_debt、epic、story、subtask 之一；priority 只能是 critical、high、medium、low 之一。信息不足时设为 null。
+    - suggested_component_id 只能用所给 component_id，不确定时设为 null。
+    - suggested_label_ids 只能从所给 label_id 中选择，可为空数组；不要发明新标签。
+    - suggested_parent_id 只能用所给 parent_id，且只能选类型符合层级规则的父级（史诗 epic 可作为需求/缺陷等事项的父级）；不确定时设为 null。
+    - 每个字段都必须给出 reason。不要虚构 id。
+
+    输出 JSON：
+    {"recommendations": [{"user_id": "uuid", "name": "姓名", "score": 95, "reason": "匹配原因"}], "best_match": "uuid|null", "suggested_type": "bug|requirement|...|null", "type_reason": "判断依据", "suggested_priority": "high|medium|low|critical|null", "priority_reason": "判断依据", "suggested_component_id": "uuid|null", "component_reason": "判断依据", "suggested_label_ids": ["uuid"], "label_reason": "判断依据", "suggested_parent_id": "uuid|null", "parent_reason": "判断依据"}
+
   review_code_change: |-
     你是一个资深代码审查专家。审查以下代码变更。
 

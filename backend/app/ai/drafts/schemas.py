@@ -155,6 +155,9 @@ class TriageReviewUpdate(BaseModel):
     owner_id: uuid.UUID | None = None
     type: WorkItemType | None = None
     priority: WorkItemPriority | None = None
+    component_id: uuid.UUID | None = None
+    label_ids: list[uuid.UUID] | None = None
+    parent_id: uuid.UUID | None = None
 
 
 class AIDecompositionGenerateRequest(BaseModel):

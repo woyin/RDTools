@@ -28,6 +28,8 @@ from app.ai.services.mutating_service import MutatingAIService
 from app.ai.service import AIService
 from app.search.router import nl_query
 from app.core.database import Base
+from app.models.component import Component
+from app.models.label import Label
 from app.models.project import Project
 from app.models.user import User
 from app.models.work_item import WorkItem
@@ -69,7 +71,7 @@ def management_semantic_review(case, output, checks):
             return {"passed": False, "reason": "执行与结果集契约虽通过，但缺少非空解释。"}
         return {"passed": True, "reason": "真实 NL 路由可执行，结果 ID 集与预期相同，且解释非空；解释的业务充分性仍未被证明。"}
     expected = case['expected']
-    return {"passed": True, "reason": f"类型/优先级/负责人匹配固定标签且负责人属于项目成员（{expected['owner']}）；未评价标签外理由质量。"}
+    return {"passed": True, "reason": f"六字段（类型/优先级/负责人/组件/标签/父级）均匹配固定标签，负责人属于项目成员且父级为 epic（{expected['owner']}/{expected['component']}/{expected['parent']}）；未评价标签外理由质量。"}
 
 
 def summarize(records):
@@ -159,13 +161,54 @@ async def execute_case(case, db, user, project, provider, owners, key_by_id):
                   'explanation_nonempty': isinstance(output.get('explanation'), str) and bool(output['explanation'].strip())}
         metrics = {'expected_ids': sorted(expected_ids), 'actual_ids': sorted(actual)}
     else:
-        members = [{'user_id': str(owner.id), 'name': name, 'role': 'developer'} for name, owner in owners.items()]
-        output = await AnalysisAIService(provider=safe).suggest_assignment(case['input'], json.dumps(members, ensure_ascii=False))
         expected = case['expected']
+        if not all(key in expected for key in ('component', 'labels', 'parent')):
+            raise ValueError('Triage cases must carry six-field expectations (type/priority/owner/component/labels/parent)')
+        component_rows = (await db.scalars(
+            select(Component).where(Component.project_id == project.id).order_by(Component.name)
+        )).all()
+        label_rows = (await db.scalars(
+            select(Label).where(Label.project_id == project.id).order_by(Label.name)
+        )).all()
+        parent_rows = (await db.scalars(
+            select(WorkItem).where(
+                WorkItem.project_id == project.id, WorkItem.type == 'epic'
+            ).order_by(WorkItem.number)
+        )).all()
+        members = [{'user_id': str(owner.id), 'name': name, 'role': 'developer'} for name, owner in owners.items()]
+        output = await AnalysisAIService(provider=safe).suggest_triage(
+            case['input'],
+            json.dumps(members, ensure_ascii=False),
+            json.dumps([{'component_id': str(row.id), 'name': row.name} for row in component_rows], ensure_ascii=False),
+            json.dumps([{'label_id': str(row.id), 'name': row.name} for row in label_rows], ensure_ascii=False),
+            json.dumps([{'parent_id': str(row.id), 'title': row.title, 'type': row.type} for row in parent_rows], ensure_ascii=False),
+        )
+        component_by_name = {row.name: row for row in component_rows}
+        label_by_name = {row.name: row for row in label_rows}
+        parent_by_title = {row.title: row for row in parent_rows}
+        expected_component = component_by_name.get(expected['component'])
+        if expected_component is None:
+            raise ValueError(f"Unknown expected component: {expected['component']}")
+        expected_label_ids = set()
+        for name in expected['labels']:
+            row = label_by_name.get(name)
+            if row is None:
+                raise ValueError(f'Unknown expected label: {name}')
+            expected_label_ids.add(str(row.id))
+        actual_label_ids = {str(raw) for raw in (output.get('suggested_label_ids') or [])}
+        expected_parent = parent_by_title.get(expected['parent'])
+        if expected_parent is None:
+            raise ValueError(f"Unknown expected parent: {expected['parent']}")
+        suggested_parent = output.get('suggested_parent_id')
+        parent_row = next((row for row in parent_rows if str(row.id) == str(suggested_parent)), None)
         checks = {'type_correct': output.get('suggested_type') == expected['type'],
                   'priority_correct': output.get('suggested_priority') == expected['priority'],
                   'owner_correct': output.get('best_match') == str(owners[expected['owner']].id),
-                  'owner_in_project': output.get('best_match') in {str(owner.id) for owner in owners.values()}}
+                  'owner_in_project': output.get('best_match') in {str(owner.id) for owner in owners.values()},
+                  'component_correct': str(output.get('suggested_component_id') or '') == str(expected_component.id),
+                  'labels_correct': actual_label_ids == expected_label_ids,
+                  'parent_correct': str(suggested_parent or '') == str(expected_parent.id),
+                  'parent_is_epic': parent_row is not None}
         metrics = {}
     return output, checks, metrics
 
@@ -195,6 +238,17 @@ async def run_suite(data, provider):
                 db.add(WorkItem(id=stable_id('hidden-' + row['id']), project_id=hidden.id, number=n+1,
                                 reporter_id=user.id, title=row['title'], type=row['type'],
                                 status=row['status'], priority=row['priority']))
+            await db.flush()
+            # Six-field triage fixtures: components, labels and epic parents (R4-T01).
+            for name in ['支付', '通知', '报表']:
+                db.add(Component(id=stable_id('component:' + name), project_id=project.id, name=name))
+            for name in ['登录', '性能', '体验', '安全', '通知', '报表']:
+                db.add(Label(id=stable_id('label:' + name), project_id=project.id, name=name, name_lower=name.lower()))
+            for n, title in enumerate(['支付平台', '数据平台', '移动端']):
+                db.add(WorkItem(id=stable_id('epic:' + title), project_id=project.id, number=100 + n + 1,
+                                reporter_id=user.id, title=title, type='epic',
+                                status='needs_triage', priority='medium'))
+                key_by_id[str(stable_id('epic:' + title))] = 'epic:' + title
             await db.flush()
             before = await db.scalar(select(func.count()).select_from(WorkItem))
             for case in data['cases']:

@@ -7,13 +7,15 @@ import json
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.drafts.adoption import decide_draft
 from app.ai.drafts.schemas import AIDraftCreate, AIDraftDecisionRequest, TriageReviewUpdate
 from app.core.permissions import ensure_project_permission
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
+from app.models.component import Component, WorkItemComponent
+from app.models.label import Label
 from app.models.permission import PermissionAction, PermissionResource
 from app.models.project import Project
 from app.models.team import ProjectMember, ProjectTeam, TeamMember
@@ -21,10 +23,11 @@ from app.models.user import User, UserKind, UserRole
 from app.models.work_item import WorkItem, WorkItemPriority, WorkItemType
 from app.work_items.access import WorkItemPrincipal, ensure_work_item_owner, get_visible_work_item
 from app.work_items.commands import update_work_item as update_work_item_command
+from app.work_items.hierarchy import allowed_direct_child_types
 from app.work_items.schemas import WorkItemUpdate
 
 _TRIAGE_KIND = AIDraftKind.work_item_triage.value
-_TRIAGE_FIELDS = {"owner_id", "type", "priority"}
+_TRIAGE_FIELDS = {"owner_id", "type", "priority", "component_id", "label_ids", "parent_id"}
 
 
 def _snapshot(item: WorkItem) -> dict:
@@ -77,6 +80,40 @@ async def _eligible_members(db: AsyncSession, project_id: uuid.UUID) -> list[Use
     )).all())
 
 
+async def _triage_candidates(db: AsyncSession, item: WorkItem) -> dict:
+    """Project-scoped component/label/parent options the suggestions may pick from."""
+    components = list((await db.scalars(
+        select(Component)
+        .where(Component.project_id == item.project_id)
+        .order_by(Component.name, Component.id)
+    )).all())
+    labels = list((await db.scalars(
+        select(Label)
+        .where(Label.project_id == item.project_id)
+        .order_by(Label.name, Label.id)
+    )).all())
+    rows = list((await db.scalars(
+        select(WorkItem)
+        .where(
+            WorkItem.project_id == item.project_id,
+            WorkItem.id != item.id,
+        )
+        .order_by(WorkItem.type, WorkItem.number)
+        .limit(200)
+    )).all())
+    parents = [row for row in rows if item.type in allowed_direct_child_types(row.type)][:50]
+    return {
+        "components": components,
+        "labels": labels,
+        "parents": parents,
+        "options": {
+            "components": [{"id": str(row.id), "name": row.name} for row in components],
+            "labels": [{"id": str(row.id), "name": row.name} for row in labels],
+            "parents": [{"id": str(row.id), "title": row.title, "type": row.type} for row in parents],
+        },
+    }
+
+
 async def create_triage_draft(
     db: AsyncSession,
     principal: WorkItemPrincipal,
@@ -104,7 +141,14 @@ async def create_triage_draft(
         }
         for member in members
     ], ensure_ascii=False)
-    generated = await ai_service.suggest_assignment(work_item_text, team_payload)
+    candidates = await _triage_candidates(db, item)
+    generated = await ai_service.suggest_triage(
+        work_item_text,
+        team_payload,
+        json.dumps(candidates["options"]["components"], ensure_ascii=False),
+        json.dumps(candidates["options"]["labels"], ensure_ascii=False),
+        json.dumps(candidates["options"]["parents"], ensure_ascii=False),
+    )
     raw_recommendations = generated.get("recommendations")
     if not isinstance(raw_recommendations, list):
         raise HTTPException(status_code=502, detail={"code": "ai_invalid_triage_response"})
@@ -144,6 +188,23 @@ async def create_triage_draft(
     if suggested_priority not in {entry.value for entry in WorkItemPriority}:
         suggested_priority = None
 
+    component_by_id = {str(row.id): row for row in candidates["components"]}
+    suggested_component = str(generated.get("suggested_component_id") or "")
+    if suggested_component not in component_by_id:
+        suggested_component = None
+    label_by_id = {str(row.id): row for row in candidates["labels"]}
+    raw_label_ids = generated.get("suggested_label_ids")
+    suggested_labels: list[str] = []
+    if isinstance(raw_label_ids, list):
+        for raw in raw_label_ids:
+            label_id = str(raw or "")
+            if label_id in label_by_id and label_id not in suggested_labels:
+                suggested_labels.append(label_id)
+    parent_by_id = {str(row.id): row for row in candidates["parents"]}
+    suggested_parent = str(generated.get("suggested_parent_id") or "")
+    if suggested_parent not in parent_by_id:
+        suggested_parent = None
+
     suggestions = {
         "owner_id": {
             "value": best_match or None,
@@ -151,11 +212,27 @@ async def create_triage_draft(
         },
         "type": {"value": suggested_type, "reason": str(generated.get("type_reason", ""))[:2000]},
         "priority": {"value": suggested_priority, "reason": str(generated.get("priority_reason", ""))[:2000]},
+        "component_id": {
+            "value": suggested_component,
+            "reason": str(generated.get("component_reason", ""))[:2000],
+        },
+        "label_ids": {
+            "value": suggested_labels,
+            "reason": str(generated.get("label_reason", ""))[:2000],
+        },
+        "parent_id": {
+            "value": suggested_parent,
+            "reason": str(generated.get("parent_reason", ""))[:2000],
+        },
     }
     create = AIDraftCreate(
         kind=AIDraftKind.work_item_triage,
         project_id=item.project_id,
-        payload={"suggestions": suggestions, "recommendations": recommendations},
+        payload={
+            "suggestions": suggestions,
+            "recommendations": recommendations,
+            "options": candidates["options"],
+        },
         source_ref=f"work_item:{item.id}",
         source_revision=item.revision,
         source_hash=_hash_snapshot(source),
@@ -175,7 +252,7 @@ async def create_triage_draft(
         source_hash=create.source_hash,
         generation_mode=create.generation_mode,
         generation_model=create.generation_model,
-        prompt_version=create.prompt_version,
+        prompt_version="work-item-triage.v2",
     )
     db.add(draft)
     await db.flush()
@@ -201,10 +278,14 @@ async def update_triage_draft(
 
     payload = dict(draft.payload)
     suggestions = dict(payload.get("suggestions", {}))
+    options = payload.get("options") if isinstance(payload.get("options"), dict) else {}
     allowed_owner_ids = {
         row.get("user_id") for row in payload.get("recommendations", [])
         if isinstance(row, dict)
     }
+    allowed_component_ids = {row.get("id") for row in options.get("components", []) if isinstance(row, dict)}
+    allowed_label_ids = {row.get("id") for row in options.get("labels", []) if isinstance(row, dict)}
+    allowed_parent_ids = {row.get("id") for row in options.get("parents", []) if isinstance(row, dict)}
     if "owner_id" in request.model_fields_set:
         owner_id = str(request.owner_id) if request.owner_id is not None else None
         if owner_id is not None and owner_id not in allowed_owner_ids:
@@ -222,6 +303,38 @@ async def update_triage_draft(
         suggestions["priority"] = {
             "value": request.priority.value,
             "reason": suggestions.get("priority", {}).get("reason", ""),
+        }
+    if "component_id" in request.model_fields_set:
+        component_id = str(request.component_id) if request.component_id is not None else None
+        if not allowed_component_ids:
+            raise HTTPException(status_code=422, detail="草稿不含组件候选，无法修改组件建议")
+        if component_id is not None and component_id not in allowed_component_ids:
+            raise HTTPException(status_code=422, detail="组件必须从项目已有组件中选择")
+        suggestions["component_id"] = {
+            "value": component_id,
+            "reason": suggestions.get("component_id", {}).get("reason", ""),
+        }
+    if "label_ids" in request.model_fields_set:
+        if not allowed_label_ids:
+            raise HTTPException(status_code=422, detail="草稿不含标签候选，无法修改标签建议")
+        label_ids: list[str] = []
+        for raw in request.label_ids or []:
+            label_id = str(raw)
+            if label_id not in allowed_label_ids:
+                raise HTTPException(status_code=422, detail="标签必须从项目已有标签中选择")
+            if label_id not in label_ids:
+                label_ids.append(label_id)
+        suggestions["label_ids"] = {
+            "value": label_ids,
+            "reason": suggestions.get("label_ids", {}).get("reason", ""),
+        }
+    if "parent_id" in request.model_fields_set:
+        parent_id = str(request.parent_id) if request.parent_id is not None else None
+        if parent_id is not None and parent_id not in allowed_parent_ids:
+            raise HTTPException(status_code=422, detail="父级事项不在候选列表中")
+        suggestions["parent_id"] = {
+            "value": parent_id,
+            "reason": suggestions.get("parent_id", {}).get("reason", ""),
         }
     payload["suggestions"] = suggestions
     result = await db.execute(
@@ -286,6 +399,8 @@ async def decide_triage_draft(
             raise HTTPException(status_code=422, detail="请选择至少一个有效分诊字段")
         suggestions = draft.payload.get("suggestions", {})
         values = {}
+        component_value: uuid.UUID | None = None
+        label_values: list[Label] = []
         for field in selected:
             suggestion = suggestions.get(field)
             if not isinstance(suggestion, dict) or "value" not in suggestion:
@@ -309,13 +424,64 @@ async def decide_triage_draft(
                 if value not in {entry.value for entry in WorkItemPriority}:
                     raise HTTPException(status_code=422, detail="优先级建议无效")
                 values[field] = value
-        await update_work_item_command(
+            elif field == "component_id":
+                if value is None:
+                    component_value = None
+                    continue
+                try:
+                    component_id = uuid.UUID(str(value))
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail="组件建议无效") from exc
+                component = await db.get(Component, component_id)
+                if component is None or component.project_id != item.project_id:
+                    raise HTTPException(status_code=422, detail="组件必须属于当前项目")
+                component_value = component_id
+            elif field == "label_ids":
+                if not isinstance(value, list):
+                    raise HTTPException(status_code=422, detail="标签建议无效")
+                label_values = []
+                for raw in value:
+                    try:
+                        label_id = uuid.UUID(str(raw))
+                    except ValueError as exc:
+                        raise HTTPException(status_code=422, detail="标签建议无效") from exc
+                    label = await db.get(Label, label_id)
+                    if label is None or label.project_id != item.project_id:
+                        raise HTTPException(status_code=422, detail="标签必须属于当前项目")
+                    if label not in label_values:
+                        label_values.append(label)
+            elif field == "parent_id":
+                if value is None:
+                    values[field] = None
+                    continue
+                try:
+                    parent_id = uuid.UUID(str(value))
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail="父级事项建议无效") from exc
+                parent = await db.get(WorkItem, parent_id)
+                if parent is None or parent.project_id != item.project_id:
+                    raise HTTPException(status_code=422, detail="父级事项必须属于当前项目")
+                if parent_id == item.id:
+                    raise HTTPException(status_code=422, detail="父事项不能是事项自身")
+                final_type = values.get("type", item.type)
+                if final_type not in allowed_direct_child_types(parent.type):
+                    raise HTTPException(status_code=422, detail="父级事项不符合事项层级规则")
+                values[field] = parent_id
+        updated = await update_work_item_command(
             db,
             principal,
             item.id,
             WorkItemUpdate(**values, expected_revision=draft.source_revision),
             entrypoint="ai_work_item_triage",
         )
+        if "component_id" in selected:
+            await db.execute(delete(WorkItemComponent).where(WorkItemComponent.work_item_id == item.id))
+            if component_value is not None:
+                db.add(WorkItemComponent(work_item_id=item.id, component_id=component_value))
+        if "label_ids" in selected:
+            await db.refresh(updated)
+            updated.labels = list(label_values)
+        await db.flush()
         return [{"id": str(item.id), "kind": "work_item"}]
 
     result = await decide_draft(db, principal, draft_id, request, formal_writer=writer)
