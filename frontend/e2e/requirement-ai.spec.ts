@@ -159,7 +159,7 @@ test('v2 source review leaves assumptions unselected and invalidates support aft
 });
 
 test('duplicate check failure shows an explicit error and preserves input (R4-D01)', async ({ page, request }) => {
-  const { project } = await session(page, request);
+  await session(page, request);
   await page.getByRole('banner').getByRole('button', { name: '创建', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '快速创建事项' });
   // 离线场景：直接掐断查重接口，模拟查重服务不可用。
