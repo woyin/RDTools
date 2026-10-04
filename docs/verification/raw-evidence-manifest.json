@@ -784,6 +784,46 @@
       "bytes": 8102,
       "produced_by_commit_sha": "16c05c5fce763f835a06f39fbd2279a081cd012d",
       "model_name": "not_applicable"
+    },
+    {
+      "id": "raw-088",
+      "original_path": "eval-artifacts/requirement-core92-final.json",
+      "new_path": "eval-artifacts/requirement-core92-final.json",
+      "sha256": "80892f73d883d9d65dcae44abb6bb1160d7df5e1788e305f8fc558888b3c3e51",
+      "bytes": 1721510,
+      "produced_by_commit_sha": "526d5a5067a725d4d3ac147a00971675b9dd2052",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 full live eval on final code (R4-E01): core requirement 92-case suite"
+    },
+    {
+      "id": "raw-089",
+      "original_path": "eval-artifacts/requirement-core92-final.md",
+      "new_path": "eval-artifacts/requirement-core92-final.md",
+      "sha256": "9ad7a9731db5988ad4351526471c48e00a0dffd9bd20033a01446255e73874dd",
+      "bytes": 40816,
+      "produced_by_commit_sha": "526d5a5067a725d4d3ac147a00971675b9dd2052",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 full live eval on final code (R4-E01): core requirement 92-case suite"
+    },
+    {
+      "id": "raw-090",
+      "original_path": "eval-artifacts/management-100-final.json",
+      "new_path": "eval-artifacts/management-100-final.json",
+      "sha256": "a2df31e968a91ec81c0b689401d49d64b3d2633d20afbbb78e69af2f7c4864f2",
+      "bytes": 325023,
+      "produced_by_commit_sha": "526d5a5067a725d4d3ac147a00971675b9dd2052",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 full live eval on final code (R4-E01): extended management 100-case suite (triage with 6-field expectations)"
+    },
+    {
+      "id": "raw-091",
+      "original_path": "eval-artifacts/management-100-final.md",
+      "new_path": "eval-artifacts/management-100-final.md",
+      "sha256": "bf24972627928c97048451818d668e008fde17873505a71ac63871708b241a8f",
+      "bytes": 22401,
+      "produced_by_commit_sha": "526d5a5067a725d4d3ac147a00971675b9dd2052",
+      "model_name": "cline-pass/glm-5.3-flash",
+      "description": "Round-5 full live eval on final code (R4-E01): extended management 100-case suite (triage with 6-field expectations)"
     }
   ]
 }
