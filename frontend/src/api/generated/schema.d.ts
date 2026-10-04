@@ -9661,6 +9661,8 @@ export interface components {
         };
         /** DuplicateDetectionRequest */
         DuplicateDetectionRequest: {
+            /** Current Work Item Id */
+            current_work_item_id?: string | null;
             /** Project Id */
             project_id: string;
             /** Text */
@@ -13946,10 +13948,16 @@ export interface components {
          * @description Reviewed triage choices, kept on the draft until explicit adoption.
          */
         TriageReviewUpdate: {
+            /** Component Id */
+            component_id?: string | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Label Ids */
+            label_ids?: string[] | null;
             /** Owner Id */
             owner_id?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
             priority?: components["schemas"]["WorkItemPriority"] | null;
             type?: components["schemas"]["WorkItemType"] | null;
         };
