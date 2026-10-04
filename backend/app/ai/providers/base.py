@@ -98,6 +98,42 @@ class AIEmptyResponseError(Exception):
     """
 
 
+class AIUpstreamUnavailableError(Exception):
+    """Upstream AI kept failing with a transient 5xx after one automatic retry.
+
+    Translated to HTTP 503 ``ai_upstream_unavailable`` by the app exception
+    handler so draft requests fail explicitly while the caller's input stays
+    untouched (R4-T02).
+    """
+
+
+def _is_transient_upstream_error(exc: Exception) -> bool:
+    """True for upstream errors that plausibly succeed on a second attempt."""
+    for candidate in (exc, getattr(exc, 'response', None)):
+        status = getattr(candidate, 'status_code', None)
+        if isinstance(status, int) and 500 <= status < 600:
+            return True
+    return False
+
+
+async def call_with_transient_retry(call, *, max_retries: int = 1):
+    """Await the call, retrying at most ``max_retries`` times on transient 5xx.
+
+    R4-T02: a temporary upstream 5xx is retried exactly once; a second failure
+    raises AIUpstreamUnavailableError so callers report it explicitly instead of
+    surfacing a raw provider exception. Non-transient errors are never retried.
+    """
+    try:
+        return await call()
+    except Exception as exc:
+        if max_retries < 1 or not _is_transient_upstream_error(exc):
+            raise
+        try:
+            return await call()
+        except Exception as retry_exc:
+            raise AIUpstreamUnavailableError('upstream AI kept failing with a transient error after one retry') from retry_exc
+
+
 class AIProvider(ABC):
     @abstractmethod
     async def chat_completion(self, messages: list[dict[str, str]], **kwargs) -> str:

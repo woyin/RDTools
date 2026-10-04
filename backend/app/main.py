@@ -17,7 +17,7 @@ from app.audit_logs.router import router as audit_logs_router
 from app.ai.agents.router import router as ai_agents_router
 from app.ai.router import router as ai_router
 from app.ai.router import status_router as ai_status_router
-from app.ai.providers.base import AIEmptyResponseError
+from app.ai.providers.base import AIEmptyResponseError, AIUpstreamUnavailableError
 from app.ai.status import AiNotConfiguredError
 from app.ai_sdlc.router import router as ai_sdlc_router
 from app.code_agent.router import router as code_agent_router
@@ -343,6 +343,19 @@ async def _ai_empty_response_handler(request, exc: AIEmptyResponseError):
         content={
             "code": "ai_empty_response",
             "message": "上游 AI 返回了空内容，请重试或检查模型服务",
+        },
+    )
+
+
+@app.exception_handler(AIUpstreamUnavailableError)
+async def _ai_upstream_unavailable_handler(request, exc: AIUpstreamUnavailableError):
+    # R4-T02: after one automatic retry the upstream is still returning a
+    # transient 5xx; report it explicitly and leave the caller's input intact.
+    return JSONResponse(
+        status_code=503,
+        content={
+            "code": "ai_upstream_unavailable",
+            "message": "上游 AI 服务暂时不可用（已自动重试仍未成功），请稍后重试；原始输入已保留。",
         },
     )
 

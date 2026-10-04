@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.drafts.adoption import decide_draft
 from app.ai.drafts.schemas import AIDraftCreate, AIDraftDecisionRequest, TriageReviewUpdate
+from app.ai.providers.base import call_with_transient_retry
 from app.core.permissions import ensure_project_permission
 from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
 from app.models.component import Component, WorkItemComponent
@@ -142,12 +143,14 @@ async def create_triage_draft(
         for member in members
     ], ensure_ascii=False)
     candidates = await _triage_candidates(db, item)
-    generated = await ai_service.suggest_triage(
-        work_item_text,
-        team_payload,
-        json.dumps(candidates["options"]["components"], ensure_ascii=False),
-        json.dumps(candidates["options"]["labels"], ensure_ascii=False),
-        json.dumps(candidates["options"]["parents"], ensure_ascii=False),
+    generated = await call_with_transient_retry(
+        lambda: ai_service.suggest_triage(
+            work_item_text,
+            team_payload,
+            json.dumps(candidates["options"]["components"], ensure_ascii=False),
+            json.dumps(candidates["options"]["labels"], ensure_ascii=False),
+            json.dumps(candidates["options"]["parents"], ensure_ascii=False),
+        )
     )
     raw_recommendations = generated.get("recommendations")
     if not isinstance(raw_recommendations, list):
