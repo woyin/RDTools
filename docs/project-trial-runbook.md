@@ -1,47 +1,108 @@
-# 新项目试运行与正式采用
+# RDTools 本地试运行手册
 
-本规程对应 JR-L01 / JR-L02。工程及合成数据演练可以由开发者完成；验收、真实部署、团队使用观察及正式采用由用户后续负责，不作为本轮开发完成的前提；仍不以自动测试或合成数据代替实际使用记录。
+## 当前实测状态
 
-目标环境配置、健康与隔离恢复步骤见[候选环境运维规程](release-candidate-operations.md)。运维检查和合成演练不代替团队使用。
+本轮使用 Compose 项目 `rdtools-trial` 启动 PostgreSQL、Redis、backend、worker、frontend。数据库 readiness 与前端 `/healthz` 均返回 200；登录、创建项目 `TRIAL`、事项 `TRIAL-1`、生成 AI intake 草稿均成功，草稿记录的模型为 `cline-pass/glm-5.3-flash`。未灌入演示数据。
 
-## 用户后续开始试点时的检查
+要求的 `127.0.0.1:8080` 当时被另一项目 CloudWisePod 的容器占用（其 Docker 发布地址是 `0.0.0.0:8080`）。为避免停止或更改其他项目，本次安全地将本机试运行实例绑定到 `127.0.0.1:18080`。清理冲突后，将 `deploy/local-trial.env` 中 `RDTOOLS_PORT` 改为 `127.0.0.1:8080`，再重建 frontend，即可使用目标地址；不要通过停止不属于 RDTools 的服务来释放端口。
 
-- 由验收人复核待验收工程项，并审阅 AI 逐例质量报告。合成样本由产品负责人于 2026-10-02 明确允许；它们不证明真实团队采用。
-- 明确新项目、项目负责人、成员及观察窗口；不导入 JIRA 历史数据。确认域名/登录方式、预计并发与一年数据量及容量边界，保留目标环境迁移、权限和配对恢复证据。
-- 在项目设置核对成员权限、自定义工作流及看板映射、工作日、人员可用小时、AI 功能开关和预算。
-- 试点模型已确定为 `z.ai/glm-5.3-flash`，在独立候选配置中显式设置，现有 `.env` 保持不变；网关授权、空响应、超时或非法输出必须显示失败并保留输入，不能以示例回答或换模型掩盖。
+账号和随机密钥仅在被 Git 忽略、权限为 0600 的 `deploy/local-trial-credentials.txt`、`deploy/local-trial.env` 中。不要打印、复制到日志或提交这些文件。根 `.env` 提供模型配置，本手册不要求修改它。
 
-## L01：传统计划和一个完整迭代
+## 数据位置
 
-| 步骤 | 操作 | 应保留的证据 |
-|---|---|---|
-| 传统计划 | 新建里程碑，安排事项日期、负责人、人员容量及依赖 | 事项编号、时间线、未排期项、负荷口径 |
-| 敏捷规划 | 史诗/故事进入 Backlog，排序并规划到迭代 | 估算、开始/结束日期、容量及迭代范围 |
-| 日常执行 | 自定义状态流转、评论、记录实际工时、处理依赖阻塞 | 权限与协作结果；实际小时与故事点分开 |
-| 缺陷闭环 | 登记复现步骤、严重度和环境，关联事项、分配、修复、验证关闭 | 缺陷编号与解决结果 |
-| 需求 AI | 从原文创建、完善、拆分草稿，人工编辑后选择采纳 | 原输入、模型、建议、采纳/拒绝、改写情况及失败记录 |
-| 迭代结束 | 完成或结转，核对工时、负荷、缺陷和迭代报表 | 报表与原记录逐项对账、未知数据说明 |
+- PostgreSQL 命名卷：`rdtools-trial_postgres-data`，容器内 `/var/lib/postgresql/data`。
+- 上传和交付附件命名卷：`rdtools-trial_uploads`，容器内 `/app/uploads`。
+- 本次自定义格式数据库备份：`eval-artifacts/local-trial/postgres.dump`（被忽略，不进 Git）。
+- 试运行使用独立 Compose 项目名 `rdtools-trial`，避免复用默认项目的既有 `rdtools_postgres-data` 卷。
 
-逐日记录必须回到 JIRA 的操作。区分产品缺口、使用习惯和外部环境；附操作步骤、预期/实际结果、事项编号和责任人。必须项关闭、观察窗口结束后由负责人及验收人签署 L01。
+## 启动、检查、停止
 
-## L02：新项目正式采用
+从仓库根目录执行；本机端口冲突解除后配置目标端口为 8080：
 
-在 L01 签署后，由团队明确正式开始日期和观察窗口。新工作统一进入 RDTools，旧系统按团队约定查阅历史。持续记录不可完成的操作、故障、管理数据对账和 AI 采纳情况。必须缺口关闭后签署 L02；不要提前宣称 JIRA 日常使用已被替代。
+```sh
+# 仅在端口冲突已由其所有者解决后设置为目标地址；不显示秘密，也不创建含密钥的备份副本
+python3 -c 'from pathlib import Path; p=Path("deploy/local-trial.env"); s=p.read_text(); p.write_text("\\n".join("RDTOOLS_PORT=127.0.0.1:8080" if x.startswith("RDTOOLS_PORT=") else x for x in s.splitlines())+"\\n")'
 
-## 证据模板
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --build
 
-```text
-任务：JR-L01 / JR-L02
-项目及负责人：
-成员与权限：
-实际使用起止日期：
-传统计划及迭代编号：
-工时/容量/依赖/缺陷/报表对账结果：
-AI 模型、调用/采纳/拒绝/修改数量：
-必须回到 JIRA 的操作和处理结果：
-未关闭问题及责任人：
-负责人签署及日期：
-验收人签署及日期：
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
+curl --fail http://127.0.0.1:8080/healthz
+curl --fail http://127.0.0.1:8080/health/readiness
+
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs -f --tail=200 backend worker frontend postgres redis
+
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env stop
+# 需要启动回来时
+
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env start
 ```
 
-未填写的模板不是验收证据。模型评测命令与质量限制见 [AI 评测说明](ai-quality-evaluation.md)。
+本轮端口冲突尚未解除时，实测地址为 `http://127.0.0.1:18080`，健康检查可用：
+
+```sh
+curl --fail http://127.0.0.1:18080/healthz
+curl --fail http://127.0.0.1:18080/health/readiness
+```
+
+## 备份与恢复
+
+备份命令会将数据库凭据留在容器环境中，不放入命令行参数或 shell 输出。备份文件应妥善保护并放在 Git 忽略的存储中：
+
+```sh
+mkdir -p eval-artifacts/local-trial
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' \
+  > eval-artifacts/local-trial/postgres.dump
+```
+
+恢复演练先创建隔离的空数据库，禁止向仍在写入的源数据库直接覆盖：
+
+```sh
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env exec -T postgres \
+  sh -c 'createdb -U "$POSTGRES_USER" rdtools_trial_restore'
+
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env exec -T postgres \
+  sh -c 'pg_restore -U "$POSTGRES_USER" -d rdtools_trial_restore --exit-on-error --no-owner --no-acl' \
+  < eval-artifacts/local-trial/postgres.dump
+
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env exec -T postgres \
+  sh -c 'psql -U "$POSTGRES_USER" -d rdtools_trial_restore -c "SELECT version_num FROM alembic_version"'
+```
+
+当前数据库密码由 Compose env 文件提供给服务；`docker compose exec` 内 shell 的 `POSTGRES_USER` 环境变量可用。上传卷需另行备份：停写后用临时容器归档 `rdtools-trial_uploads`，并在隔离卷恢复后校验文件哈希与数据库附件引用。仓库另有隔离演练脚本：
+
+```sh
+cd backend && uv run python scripts/verify_backup_restore.py --application-schema
+```
+
+此脚本验证应用 schema/约束/索引及合成附件引用，不替代目标实例备份策略。
+
+本轮实际数据库演练使用 `pg_dump --format=custom` 备份，再恢复到新建空库；源库与恢复库的 users/projects/work_items/ai_drafts 行数一致（各 1）。隔离应用 schema 演练也通过。实际数据备份保留在忽略路径 `eval-artifacts/local-trial/postgres.dump`。
+
+## 升级
+
+1. 备份数据库和 uploads，并确认备份可读、目标恢复空间充足。
+2. 获取并审查目标版本代码；保存当前代码版本与镜像标识。
+3. 先启动依赖并执行迁移，再逐服务更新。标准 backend entrypoint 启动时会执行 Alembic upgrade；先观察 backend 日志及 readiness。
+
+```sh
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env pull
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env build --pull
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps backend worker frontend
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs --tail=200 backend worker frontend
+```
+
+若升级验证失败，停止写入并按“恢复”流程在隔离项目/卷恢复；禁止未经明确恢复点批准覆盖生产卷。
+
+## 重置或彻底移除本地试运行
+
+以下命令不可逆地删除该隔离 Compose 项目的 PostgreSQL 与 uploads 数据；确认只针对 `rdtools-trial`，不要省略项目名：
+
+```sh
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env down
+# 只有明确要销毁所有试运行数据时执行：
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env down --volumes --remove-orphans
+```
+
+确认数据不再需要后，再由操作者手动删除本地忽略文件 `deploy/local-trial.env` 和 `deploy/local-trial-credentials.txt`；不要在共享终端打印凭据。

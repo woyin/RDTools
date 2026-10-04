@@ -10,6 +10,7 @@ WORKDIR /app
 COPY pyproject.toml alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+COPY mcp_server ./mcp_server
 COPY scripts ./scripts
 RUN pip install --upgrade pip && pip install .
 
