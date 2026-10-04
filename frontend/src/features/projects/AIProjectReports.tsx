@@ -33,7 +33,16 @@ function localDate(offset = 0): string {
 function errorMessage(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
-  if (detail && typeof detail === 'object' && 'code' in detail) return String((detail as { code: unknown }).code);
+  if (detail && typeof detail === 'object' && 'code' in detail) {
+    const code = String((detail as { code: unknown }).code);
+    // R4-G01: surface the reason instead of a bare code when upstream is slow or broken.
+    if (code === 'ai_report_draft_timeout') {
+      const seconds = (detail as { timeout_seconds?: unknown }).timeout_seconds;
+      return seconds ? `AI 生成报告超时（${String(seconds)} 秒），请稍后重试` : 'AI 生成报告超时，请稍后重试';
+    }
+    if (code === 'ai_report_draft_upstream_error') return 'AI 上游服务出错，报告生成失败，请稍后重试';
+    return code;
+  }
   return 'AI 报告操作失败，请重试';
 }
 

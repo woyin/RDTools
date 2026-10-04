@@ -716,6 +716,7 @@ async def create_project_report_draft(
         visible_report_activity,
         visible_report_references,
     )
+    from app.core.config import get_settings
     from app.core.permissions import ensure_project_permission
     from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
     from app.models.permission import PermissionAction, PermissionResource
@@ -796,6 +797,7 @@ async def create_project_report_draft(
         metrics=metrics,
         references=references,
         activity_events=activity_events,
+        timeout_seconds=get_settings().ai.draft_timeout_seconds,
     )
     payload = {
         "report_type": request.report_type,

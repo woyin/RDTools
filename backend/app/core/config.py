@@ -150,6 +150,9 @@ class AIConfig(BaseModel):
     stub_responses: bool = False
     requirement_generation_v2: bool = True
     requirement_repair_enabled: bool = True
+    # R4-G01: AI draft endpoints (report drafts) must fail within a bounded
+    # window instead of hanging on a slow upstream provider.
+    draft_timeout_seconds: int = 60
 
 
 class ACPAgentConfig(BaseModel):

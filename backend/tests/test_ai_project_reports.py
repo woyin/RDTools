@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date
 import uuid
@@ -140,6 +141,74 @@ async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
         )
 
     assert response.status_code == 502
+    assert await db_session.scalar(select(AIDraft.id)) is None
+
+
+class SlowProvider(ReportProvider):
+    async def chat_completion(self, messages, **kwargs):
+        self.calls.append(messages)
+        await asyncio.sleep(30)
+        return json.dumps(self.report, ensure_ascii=False)
+
+
+class FailingProvider(ReportProvider):
+    async def chat_completion(self, messages, **kwargs):
+        self.calls.append(messages)
+        raise RuntimeError("upstream provider exploded")
+
+
+@pytest.mark.asyncio
+async def test_slow_provider_fails_fast_with_timeout_code(
+    db_session, app_client, seed_project, monkeypatch,
+):
+    """R4-G01: a slow upstream must produce an explicit timeout, not a hang."""
+    from app.core import config as config_module
+
+    settings = config_module.get_settings().model_copy(deep=True)
+    settings.ai.draft_timeout_seconds = 1
+    monkeypatch.setattr(config_module, "get_settings", lambda: settings)
+    provider = SlowProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+
+    assert response.status_code == 504, response.text
+    assert response.json()["detail"]["code"] == "ai_report_draft_timeout"
+    assert response.json()["detail"]["timeout_seconds"] == 1
+    assert provider.calls, "provider should have been invoked"
+    assert await db_session.scalar(select(AIDraft.id)) is None
+
+
+@pytest.mark.asyncio
+async def test_erroring_provider_returns_explicit_upstream_code(
+    db_session, app_client, seed_project,
+):
+    """R4-G01: an upstream exception must surface a clear error code."""
+    provider = FailingProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+
+    assert response.status_code == 502, response.text
+    assert response.json()["detail"]["code"] == "ai_report_draft_upstream_error"
     assert await db_session.scalar(select(AIDraft.id)) is None
 
 
