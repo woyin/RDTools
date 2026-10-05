@@ -772,8 +772,49 @@ export interface paths {
         /** List Project Report Drafts */
         get: operations["list_project_report_drafts_api_v1_ai_project_reports_drafts_get"];
         put?: never;
-        /** Create Project Report Draft */
+        /**
+         * Create Project Report Draft
+         * @description Enqueue a background report draft task and return its id (JR-AI08).
+         *
+         *     Permission, feature flag and request validation stay synchronous so the
+         *     caller gets immediate 4xx feedback; generation happens on the worker
+         *     under the configured total task budget.
+         */
         post: operations["create_project_report_draft_api_v1_ai_project_reports_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/project-reports/drafts/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Project Report Draft Task */
+        get: operations["get_project_report_draft_task_api_v1_ai_project_reports_drafts_tasks__task_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/project-reports/drafts/tasks/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Project Report Draft Task */
+        post: operations["cancel_project_report_draft_task_api_v1_ai_project_reports_drafts_tasks__task_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16995,6 +17036,72 @@ export interface operations {
                 "application/json": components["schemas"]["ProjectReportDraftRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_report_draft_task_api_v1_ai_project_reports_drafts_tasks__task_id__get: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_project_report_draft_task_api_v1_ai_project_reports_drafts_tasks__task_id__cancel_post: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
