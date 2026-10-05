@@ -8,7 +8,12 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from app.ai.providers.base import AIProvider, AIUsageContext, bind_usage_context
+from app.ai.providers.base import (
+    AIInvalidResponseError,
+    AIProvider,
+    AIUsageContext,
+    bind_usage_context,
+)
 from app.core.config import get_settings
 from app.core.observability.logging import get_logger
 
@@ -18,6 +23,9 @@ if TYPE_CHECKING:
     from app.models.user import User
 
 logger = get_logger("app.ai.services.base")
+
+#: Error code for a model answer that is not usable structured JSON.
+INVALID_JSON_RESPONSE_CODE = "ai_invalid_json_response"
 
 
 def get_provider() -> AIProvider:
@@ -71,14 +79,29 @@ class BaseAIService:
         self.feature = feature
 
     def _parse_json(self, response: str) -> dict[str, Any]:
-        """Try to parse JSON; fall back to raw_response wrapper."""
+        """Parse a JSON completion; a non-JSON answer is an explicit failure.
+
+        R6-F01: never wrap unparseable text in ``{"raw_response": ...}`` and
+        hand it back as if it were a structured result. Callers get
+        ``AIInvalidResponseError`` (HTTP 502) instead, so no user-visible
+        feature can mistake raw prose for model-generated fields.
+        """
         try:
             # Accept only a complete JSON code block, never surrounding prose.
             fenced = re.fullmatch(r"\s*```(?:json)?\s*\n(.*?)\n\s*```\s*", response, re.DOTALL)
             content = fenced.group(1) if fenced else response
-            return json.loads(content)
-        except (json.JSONDecodeError, TypeError):
-            return {"raw_response": response}
+            parsed = json.loads(content)
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise AIInvalidResponseError(
+                INVALID_JSON_RESPONSE_CODE,
+                "上游 AI 未返回合法 JSON，结果已拒绝；原始输入已保留，请重试。",
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise AIInvalidResponseError(
+                INVALID_JSON_RESPONSE_CODE,
+                "上游 AI 返回的 JSON 不是对象，结果已拒绝；原始输入已保留，请重试。",
+            )
+        return parsed
 
     def _structured_response_options(self) -> dict[str, Any]:
         """Use JSON mode; bound GLM reasoning for extraction workloads."""

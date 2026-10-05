@@ -7,6 +7,7 @@ import uuid as _uuid
 from fastapi import HTTPException
 
 from app.ai.prompt_loader import prompts
+from app.ai.providers.base import AIInvalidResponseError
 from app.ai.services.base import BaseAIService
 from app.core.observability.logging import get_logger
 
@@ -279,7 +280,12 @@ class MutatingAIService(BaseAIService):
             [{"role": "user", "content": prompt}], temperature=0.1, max_tokens=2048,
             **self._structured_response_options(),
         )
-        parsed = self._parse_json(response)
+        try:
+            parsed = self._parse_json(response)
+        except AIInvalidResponseError as exc:
+            # R6-F01: an unparseable answer fails explicitly (same contract as
+            # a structurally invalid one), never as a wrapped/successful result.
+            raise HTTPException(status_code=502, detail={"code": "ai_invalid_duplicate_response"}) from exc
         if not isinstance(parsed, dict) or not isinstance(parsed.get("duplicates"), list):
             raise HTTPException(status_code=502, detail={"code": "ai_invalid_duplicate_response"})
         by_id = {str(item.id): item for item in existing_items}

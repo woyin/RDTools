@@ -190,9 +190,10 @@ async def test_intake_endpoint_persists_ai_result_and_source(
 
 
 @pytest.mark.asyncio
-async def test_intake_endpoint_uses_safe_degraded_title_for_blank_input(
+async def test_intake_endpoint_returns_explicit_error_when_ai_fails(
     app_client, seed_project
 ):
+    """R6-F01: a model failure is surfaced (503), never a raw-text template item."""
     app.dependency_overrides[get_ai_service] = lambda: _FailingAI()
     import httpx
 
@@ -204,8 +205,10 @@ async def test_intake_endpoint_uses_safe_degraded_title_for_blank_input(
             json={"raw_text": "   ", "project_id": str(seed_project.id)},
         )
 
-    assert response.status_code == 201
-    assert response.json()["work_item"]["title"] == "未整理事项"
+    assert response.status_code == 503, response.text
+    body = response.json()
+    assert body["code"] == "ai_upstream_unavailable"
+    assert "原始输入已保留" in body["message"]
 
 
 # --- D09: persisted intake drafts with reviewed adoption ----------------------
@@ -213,7 +216,12 @@ async def test_intake_endpoint_uses_safe_degraded_title_for_blank_input(
 
 @pytest.fixture
 def intake_ai(seed_user):
-    """Deterministic AI stub for intake drafts (E2E-grade fixed response)."""
+    """Deterministic AI stub for intake drafts (E2E-grade fixed response).
+
+    R6-F01: the payload is a complete PO answer (3 structured specs, questions,
+    edge cases) because an incomplete answer is now rejected explicitly instead
+    of being topped up from a template.
+    """
 
     class _StubProvider(AIProvider):
         def __init__(self):
@@ -226,6 +234,31 @@ def intake_ai(seed_user):
                 "description": "支持深浅色主题切换",
                 "type": "task",
                 "priority": "medium",
+                "intent_summary": "支持深浅色主题切换",
+                "clarification_questions": ["哪些页面需要支持深色模式？"],
+                "scope": ["用户可在设置中切换主题"],
+                "non_goals": ["不做自动跟随系统"],
+                "executable_specs": [
+                    {
+                        "given_clause": "用户已登录",
+                        "when_clause": "在设置中切换到深色模式",
+                        "then_clause": "界面立即应用深色主题",
+                        "assertion_type": "manual_observation",
+                    },
+                    {
+                        "given_clause": "主题偏好已保存",
+                        "when_clause": "用户重新打开应用",
+                        "then_clause": "深色模式仍然生效",
+                        "assertion_type": "api_contract",
+                    },
+                    {
+                        "given_clause": "用户切换主题",
+                        "when_clause": "切换请求失败",
+                        "then_clause": "返回明确错误并保留原主题",
+                        "assertion_type": "manual_observation",
+                    },
+                ],
+                "edge_cases": ["首次访问无偏好设置"],
             })
 
         async def stream_completion(self, messages, **kwargs):
@@ -262,8 +295,9 @@ async def test_intake_draft_preview_creates_no_formal_item(
         assert body["payload"]["intent_summary"]
         assert body["payload"]["clarification_questions"]
         assert body["payload"]["executable_specs"]
+        assert len(body["payload"]["executable_specs"]) >= 3
         assert all(
-            rule["origin"] == "heuristic"
+            rule["origin"] == "llm"
             and rule["verification_method"] == "manual"
             and not rule["auto_verifiable"]
             for rule in body["payload"]["executable_specs"]
@@ -638,11 +672,14 @@ async def test_changed_source_revision_rejects_intake_adoption_without_partial_w
 
 
 @pytest.mark.asyncio
-async def test_po_provider_failure_persists_an_explicit_heuristic_draft(
-    app_client, seed_project
+async def test_po_provider_failure_returns_explicit_error_and_saves_no_draft(
+    app_client, db_session, seed_project
 ):
+    """R6-F01: a model error yields an explicit 503 and no persisted draft."""
     from app.ai.providers.base import AIProvider
     from app.ai.service import AIService, get_ai_service
+    from app.models.ai_draft import AIDraft
+    from app.models.work_item import WorkItem
 
     class BrokenProvider(AIProvider):
         async def chat_completion(self, messages, **kwargs):
@@ -662,9 +699,20 @@ async def test_po_provider_failure_persists_an_explicit_heuristic_draft(
             "raw_text": "模型暂不可用时也保存原始想法",
         })
 
-    assert response.status_code == 201, response.text
-    payload = response.json()["payload"]
-    assert payload["degraded"] is True
-    assert payload["po_mode"] == "heuristic"
-    assert payload["executable_specs"]
-    assert all(rule["origin"] == "heuristic" for rule in payload["executable_specs"])
+    assert response.status_code == 503, response.text
+    body = response.json()
+    assert body["code"] == "ai_upstream_unavailable"
+    assert "原始输入已保留" in body["message"]
+    # no fallback draft row and no formal item were created
+    drafts = (
+        await db_session.execute(
+            select(AIDraft).where(AIDraft.project_id == seed_project.id)
+        )
+    ).scalars().all()
+    items = (
+        await db_session.execute(
+            select(WorkItem).where(WorkItem.project_id == seed_project.id)
+        )
+    ).scalars().all()
+    assert drafts == []
+    assert items == []

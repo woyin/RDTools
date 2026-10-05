@@ -18,6 +18,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.decisions import record_decision
+from app.ai.providers.base import AIInvalidResponseError
 from app.ai.service import AIService
 from app.core.base_crud import crud_service, not_found_error
 from app.core.permissions import ensure_project_permission
@@ -311,7 +312,12 @@ class TestCaseService:
                 test_type=test_type,
             )
         if not isinstance(payload, dict):
-            payload = {"raw_response": str(payload)}
+            # R6-F01: a non-object answer is an explicit failure, never wrapped
+            # as {"raw_response": ...} and persisted as a reviewable draft.
+            raise AIInvalidResponseError(
+                "ai_invalid_test_case_response",
+                "上游 AI 未返回结构化用例草稿，未保存草稿；原始输入已保留，请重试。",
+            )
         payload = self._with_stable_item_ids(payload)
         cases = payload.get("test_cases")
         if isinstance(cases, list) and selected_acceptance_items:

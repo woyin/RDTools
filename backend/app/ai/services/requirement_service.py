@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 
+from app.ai.providers.base import AIInvalidResponseError
 from app.ai.prompt_loader import prompts
 from app.ai.services.base import BaseAIService
 
@@ -39,11 +40,13 @@ class RequirementAIService(BaseAIService):
             # Each call uses the same context-bound provider. Its existing budget
             # reservation and usage observer run separately for both calls.
             response = await self.provider.chat_completion(messages, temperature=0.2, max_tokens=max_tokens, **options)
-            raw = self._parse_json(response)
             try:
-                if isinstance(raw, dict) and "raw_response" in raw:
-                    # Unknown/truncated JSON is not sent again at the same budget.
-                    raise RequirementGenerationError(["incomplete_or_invalid_json"])
+                raw = self._parse_json(response)
+            except AIInvalidResponseError as exc:
+                # R6-F01: unparseable/truncated JSON is an explicit failure, not
+                # a wrapper draft. It is not sent again at the same budget.
+                raise RequirementGenerationError(["incomplete_or_invalid_json"]) from exc
+            try:
                 output = project_protocol(raw, source, kind)
                 if kind == "split":
                     output = construct_children(output, source["work_item"]["type"])

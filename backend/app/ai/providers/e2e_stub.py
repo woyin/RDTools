@@ -10,11 +10,47 @@ from __future__ import annotations
 import json
 from typing import AsyncGenerator
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIInvalidResponseError, AIProvider
+
+#: PO draft prompt marker (see app/ai/agents/po_agent.py::_LLM_PROMPT).
+_PO_MARKER = "资深产品负责人"
+_PO_STUB = {
+    "title": "E2E PO 草稿",
+    "description": "来自固定响应",
+    "type": "task",
+    "priority": "medium",
+    "acceptance_criteria": "用户确认后采纳",
+    "intent_summary": "E2E 固定 PO 意图摘要",
+    "clarification_questions": ["这个需求的预期用户是谁？"],
+    "scope": ["E2E 固定范围"],
+    "non_goals": ["不做自动发布"],
+    "executable_specs": [
+        {
+            "given_clause": "用户已登录",
+            "when_clause": "提交需求",
+            "then_clause": "草稿保存成功",
+            "assertion_type": "api_contract",
+        },
+        {
+            "given_clause": "输入内容为空",
+            "when_clause": "提交需求",
+            "then_clause": "返回明确的校验错误",
+            "assertion_type": "manual_observation",
+        },
+        {
+            "given_clause": "用户没有项目权限",
+            "when_clause": "提交需求",
+            "then_clause": "返回权限错误且不泄露数据存在性",
+            "assertion_type": "manual_observation",
+        },
+    ],
+    "edge_cases": ["超长文本", "并发提交"],
+}
 
 # Fixed contract-shaped responses per prompt substring; the generic fallback
 # keeps every other AI feature deterministically "successful but empty".
 _FIXED = {
+    _PO_MARKER: json.dumps(_PO_STUB, ensure_ascii=False),
     "需求解析专家": json.dumps(
         {"requirements": [{"title": "E2E 需求草稿", "description": "来自固定响应", "type": "requirement", "priority": "medium", "acceptance_criteria": "用户确认后创建", "reason": "E2E stub"}]},
         ensure_ascii=False,
@@ -32,6 +68,10 @@ _FIXED = {
 
 
 def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
+    if _PO_MARKER in prompt:
+        # PO draft: a complete answer (3 structured specs, questions and edge
+        # cases) because an incomplete one is now rejected explicitly (R6-F01).
+        return json.dumps(_PO_STUB, ensure_ascii=False)
     if "对 6 个字段给出可解释的建议" in prompt:
         # Six-field triage stub: suggestions stay empty so adopters see "不变".
         return json.dumps(
@@ -124,7 +164,13 @@ def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
     for key, payload in _FIXED.items():
         if key in prompt:
             return payload
-    return json.dumps({"raw_response": "e2e-stub"}, ensure_ascii=False)
+    # R6-F01: the stub has no canned answer for this prompt. Returning a
+    # {"raw_response": ...} shape would fabricate a result; fail explicitly so
+    # the E2E suite surfaces the missing fixture instead.
+    raise AIInvalidResponseError(
+        "ai_invalid_e2e_stub_response",
+        "E2E stub 没有为该请求准备固定响应，未生成结果。",
+    )
 
 
 class E2EStubProvider(AIProvider):

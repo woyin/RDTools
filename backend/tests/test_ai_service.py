@@ -4,12 +4,12 @@ import json
 
 import pytest
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIInvalidResponseError, AIProvider
 from app.ai.service import AIService
 
 
 class MockProvider(AIProvider):
-    def __init__(self, response: str = '{"raw_response": "mock"}'):
+    def __init__(self, response: str = '{"ok": true}'):
         self.response = response
         self.calls: list = []
 
@@ -41,9 +41,10 @@ async def test_clarify_requirement_parses_json():
 
 @pytest.mark.asyncio
 async def test_clarify_requirement_handles_non_json():
+    # R6-F01: prose is rejected explicitly; no raw_response wrapper result.
     svc = AIService(provider=MockProvider("not json"))
-    result = await svc.clarify_requirement("some text")
-    assert result["raw_response"] == "not json"
+    with pytest.raises(AIInvalidResponseError):
+        await svc.clarify_requirement("some text")
 
 
 @pytest.mark.asyncio
@@ -109,8 +110,8 @@ async def test_parse_requirements():
 @pytest.mark.asyncio
 async def test_parse_requirements_non_json():
     svc = AIService(provider=MockProvider("plain text"))
-    result = await svc.parse_requirements("raw text")
-    assert result["raw_response"] == "plain text"
+    with pytest.raises(AIInvalidResponseError):
+        await svc.parse_requirements("raw text")
 
 
 @pytest.mark.asyncio
@@ -265,7 +266,8 @@ async def test_ai_service_accepts_feature_param():
 
 
 @pytest.mark.asyncio
-async def test_all_methods_fallback_on_non_json():
+async def test_all_methods_reject_non_json_instead_of_wrapping():
+    """R6-F01: every structured AI method must reject prose explicitly."""
     svc = AIService(provider=MockProvider("not json"))
     methods = [
         svc.parse_requirements("text"),
@@ -287,6 +289,5 @@ async def test_all_methods_fallback_on_non_json():
         svc.estimate_effort("text"),
     ]
     for coro in methods:
-        result = await coro
-        assert "raw_response" in result
-        assert result["raw_response"] == "not json"
+        with pytest.raises(AIInvalidResponseError):
+            await coro

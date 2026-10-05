@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIInvalidResponseError, AIProvider
 from app.ai.services.nl_query_service import NLQueryService
 
 
@@ -60,7 +60,7 @@ async def test_explain_results(service):
 
 @pytest.mark.asyncio
 async def test_parse_json_fallback_on_invalid(service):
+    # R6-F01: invalid JSON is rejected explicitly, never wrapped as raw_response.
     service.provider.response = "not json"
-    result = await service.parse_natural_language_query("hi")
-    assert "raw_response" in result
-    assert result["raw_response"] == "not json"
+    with pytest.raises(AIInvalidResponseError):
+        await service.parse_natural_language_query("hi")

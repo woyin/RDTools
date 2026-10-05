@@ -5,7 +5,8 @@ database — no LLM, no containers, no network — asserting that every stage
 hands over cleanly to the next:
 
 1. intake: fuzzy intent becomes a work item,
-2. PO analysis (heuristic mode): clarification questions + >=3 GWT specs,
+2. PO analysis (model mode): clarification questions + >=3 GWT specs; with no
+   provider configured the step fails explicitly (R6-F01: no template fallback),
 3. human spec confirmation: specs bound with stable rule ids,
 4. evidence emission (MCP contract): pending-review artifact recorded,
 5. adversarial review: clean diff passes, secret leaks block,
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.adversarial_reviewer import run_adversarial_review
 from app.ai.agents.po_agent import analyze_requirement
+from app.ai.status import AiNotConfiguredError
 from app.delivery.verification import VerificationStatus, verify_ci_artifact_binding
 from app.models.audit_log import AuditLog
 from app.models.delivery_artifact import DeliveryArtifact
@@ -97,6 +99,50 @@ async def _intake_item(db: AsyncSession, seed_user: User, seed_project: Project,
     return item
 
 
+class _StubPOProvider:
+    """Deterministic model stub: a complete, valid PO answer for the case."""
+
+    model = "stub-po"
+
+    def __init__(self, intent: str) -> None:
+        self.intent = intent
+
+    async def chat_completion(self, messages, **kwargs):
+        return json.dumps(
+            {
+                "title": "加快响应速度",
+                "description": self.intent,
+                "type": "requirement",
+                "priority": "high",
+                "intent_summary": self.intent,
+                "clarification_questions": ["当前 P95 响应时间是多少？"],
+                "scope": ["查看列表页响应时间下降"],
+                "non_goals": ["不改动数据模型"],
+                "executable_specs": [
+                    {
+                        "given_clause": "列表页有 1 万条数据",
+                        "when_clause": "用户打开列表页",
+                        "then_clause": "P95 响应时间低于 2 秒",
+                        "assertion_type": "api_contract",
+                    },
+                    {
+                        "given_clause": "并发 50 个请求",
+                        "when_clause": "查询接口被调用",
+                        "then_clause": "错误率低于 1%",
+                        "assertion_type": "api_contract",
+                    },
+                    {
+                        "given_clause": "上游超时",
+                        "when_clause": "查询接口无法在预算内完成",
+                        "then_clause": "返回明确的超时错误而不是 500",
+                        "assertion_type": "manual_observation",
+                    },
+                ],
+                "edge_cases": ["空列表", "超大分页"],
+            }
+        )
+
+
 @pytest.mark.asyncio
 async def test_full_intent_to_release_chain_simulates_clean(db_session, seed_user, seed_project):
     """AI-EVAL-001: the happy path runs end to end with zero human edits."""
@@ -108,12 +154,17 @@ async def test_full_intent_to_release_chain_simulates_clean(db_session, seed_use
     item = await _intake_item(db_session, seed_user, seed_project, case["input_text"])
     chain.record("intake", (datetime.now(timezone.utc) - t0).total_seconds())
 
-    # --- Stage 2: PO analysis (no LLM -> deterministic heuristic) ----------
+    # --- Stage 2: PO analysis (model output only) --------------------------
     t0 = datetime.now(timezone.utc)
-    po = await analyze_requirement(case["input_text"], provider=None)
+    with pytest.raises(AiNotConfiguredError):
+        # R6-F01: without a provider there is no deterministic/template draft.
+        await analyze_requirement(case["input_text"], provider=None)
+    po = await analyze_requirement(
+        case["input_text"], provider=_StubPOProvider(case["input_text"])
+    )
     chain.record("po_analysis", (datetime.now(timezone.utc) - t0).total_seconds())
     po_cfg = case["chain"]["po_analysis"]
-    assert po.mode == "heuristic"
+    assert po.mode == "llm"
     assert len(po.clarification_questions) >= po_cfg["min_clarification_questions"]
     assert len(po.executable_specs) >= po_cfg["min_structured_specs"]
 

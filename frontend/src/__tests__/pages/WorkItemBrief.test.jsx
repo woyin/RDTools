@@ -232,7 +232,7 @@ describe('WorkItems persisted intake drafts (D10)', () => {
       })),
     );
     expect(await screen.findByTestId('intake-draft-review')).toBeInTheDocument();
-    expect(screen.getByTestId('intake-draft-origin')).toHaveTextContent('启发式');
+    expect(screen.getByTestId('intake-draft-origin')).toHaveTextContent('PO 模型建议');
     expect(screen.getByTestId('intake-draft-revision')).toHaveTextContent('v1');
     expect(screen.getByTestId('intake-clarification-blockers')).toHaveTextContent('支持哪些角色？');
 
@@ -333,8 +333,8 @@ function makeDraft(overrides = {}) {
     kind: 'intake',
     status: 'pending',
     revision: 1,
-    generation_mode: 'heuristic',
-    generation_model: null,
+    generation_mode: 'llm',
+    generation_model: 'e2e-stub',
     prompt_version: 'po-agent-v2',
     source_ref: null,
     source_revision: null,
@@ -347,8 +347,7 @@ function makeDraft(overrides = {}) {
       raw_text: '支持深色模式切换',
       type: 'task',
       priority: 'medium',
-      degraded: true,
-      po_mode: 'heuristic',
+      po_mode: 'llm',
       reviewed_revision: null,
       clarification_questions: [
         { id: 'q-1', question: '支持哪些角色？', answer: null, required: true },
@@ -365,7 +364,7 @@ function makeDraft(overrides = {}) {
         assertion_payload: { instructions: '查看页面背景' },
         verification_method: 'manual',
         auto_verifiable: false,
-        origin: 'heuristic',
+        origin: 'llm',
       }],
     },
   };

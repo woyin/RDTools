@@ -171,3 +171,36 @@ test('duplicate check failure shows an explicit error and preserves input (R4-D0
   await expect(dialog.getByText(/检测到可能重复的/)).toHaveCount(0);
   await expect(dialog.getByLabel('标题', { exact: true })).toHaveValue(title);
 });
+
+test('a failed PO generation shows the explicit error code and creates no draft (R6-F01)', async ({ page, request }) => {
+  const { token, project } = await session(page, request);
+  // Keep the real HTTP error contract: the model answered but the payload was
+  // not a usable PO draft. The UI must surface the code, never a template draft.
+  await page.route('**/api/v1/work-items/intake/drafts', (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    return route.fulfill({
+      status: 502,
+      json: {
+        code: 'ai_invalid_po_response',
+        message: '上游 AI 返回的验收规格少于 3 条，未生成草稿；原始输入已保留，请重试。',
+        raw_input_preserved: true,
+      },
+    });
+  });
+  const drafts = () => api<Array<{ id: string }>>(
+    request, token, 'GET', `/work-items/intake/drafts?project_id=${project.id}&pending_only=false`,
+  );
+  const before = (await drafts()).length;
+  const raw = `R6F01 失败不能降级 ${crypto.randomUUID()}`;
+  await page.getByRole('button', { name: '展开或收起多入口粘贴整理' }).click();
+  await page.getByPlaceholder(/粘贴需求/).fill(raw);
+  await page.getByRole('button', { name: '生成并审阅 PO 草稿', exact: true }).click();
+  const error = page.getByTestId('intake-error');
+  await expect(error).toBeVisible();
+  await expect(error).toContainText('ai_invalid_po_response');
+  await expect(error).toContainText('原始输入已保留');
+  // No reviewable draft appears — no template was substituted.
+  await expect(page.getByTestId('intake-draft-review')).toHaveCount(0);
+  await expect(page.getByPlaceholder(/粘贴需求/)).toHaveValue(raw);
+  expect((await drafts()).length).toBe(before);
+});

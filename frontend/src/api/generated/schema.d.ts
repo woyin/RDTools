@@ -10104,11 +10104,6 @@ export interface components {
             ai_suggestion: {
                 [key: string]: unknown;
             } | string;
-            /**
-             * Degraded
-             * @default false
-             */
-            degraded: boolean;
         };
         /** IntakeResponse */
         IntakeResponse: {
@@ -10116,11 +10111,6 @@ export interface components {
             ai_suggestion: {
                 [key: string]: unknown;
             } | string;
-            /**
-             * Degraded
-             * @default false
-             */
-            degraded: boolean;
             /**
              * Intake Id
              * Format: uuid

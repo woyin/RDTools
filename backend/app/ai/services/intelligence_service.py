@@ -86,11 +86,19 @@ class IntelligenceAIService(BaseAIService):
         return response
 
     async def draft_release_notes(self, release_context: str) -> str:
-        """Draft release notes from context."""
+        """Draft release notes from context.
+
+        R6-F01: an empty answer is an explicit upstream failure rather than a
+        silent blank release note.
+        """
         prompt = prompts.get("intelligence", "draft_release_notes", release_context=release_context)
         response = await self.provider.chat_completion(
             [{"role": "user", "content": prompt}],
             temperature=0.3,
             max_tokens=2048,
         )
+        if not isinstance(response, str) or not response.strip():
+            from app.ai.providers.base import AIEmptyResponseError
+
+            raise AIEmptyResponseError("Upstream AI returned empty release notes")
         return response

@@ -53,6 +53,7 @@ from app.ai.schemas import (
 )
 from app.ai.drafts.schemas import AIDraftDecisionRequest
 from app.ai.service import AIService, get_ai_service
+from app.ai.providers.base import AIInvalidResponseError
 from app.ai.schemas import AIStatusResponse
 from app.ai.status import AiNotConfiguredError, ai_status
 from app.core.database import get_db
@@ -650,7 +651,11 @@ async def suggest_schedule(
         sprint_duration_days,
     )
     if not isinstance(result, dict):
-        result = {"raw_response": str(result)}
+        # R6-F01: never wrap a non-object schedule answer as {"raw_response": ...}.
+        raise AIInvalidResponseError(
+            "ai_invalid_schedule_response",
+            "上游 AI 未返回结构化排期建议，未保存草稿；原始输入已保留，请重试。",
+        )
 
     # D11: persist a reviewable draft; only the explicit sprint apply endpoint
     # writes any sprint membership rows.

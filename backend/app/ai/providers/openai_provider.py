@@ -12,6 +12,7 @@ from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from app.ai.providers.base import (
     AIEmptyResponseError,
     AIProvider,
+    AIUpstreamUnavailableError,
     AIUsageObservation,
     AIUsageObserver,
     notify_usage_observer,
@@ -147,7 +148,7 @@ class OpenAIProvider(AIProvider):
             # it, and never treat an explicit upstream failure as a completion.
             extra = response.model_extra or {}
             if extra.get("success") is False:
-                raise ValueError("Upstream returned an unsuccessful completion")
+                raise AIUpstreamUnavailableError("upstream AI reported an unsuccessful completion")
             if not response.choices and isinstance(extra.get("data"), dict):
                 response = ChatCompletion.model_validate(extra["data"])
             if not response.choices:

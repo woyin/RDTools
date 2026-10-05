@@ -18,6 +18,7 @@ from uuid import uuid4
 from app.ai.agents.adversarial_reviewer import run_adversarial_review
 from app.ai.agents.po_agent import analyze_requirement
 from app.ai.agents.runtime import AgentRuntime, ApprovalRequired
+from app.ai.providers.base import AIEmptyResponseError, AIInvalidResponseError
 from app.ai.service import AIService
 from app.ai.services.nl_query_service import NLQueryService
 from app.ai.services.testing_service import TestingAIService
@@ -150,10 +151,16 @@ async def run_suite(
             before = len(provider.calls)
             output: dict = {}
             error = None
+            model_output_rejected = False
             try:
                 output = await execute_case(case, provider)
                 if not isinstance(output, dict):
                     output = {"invalid_output": output}
+            except (AIInvalidResponseError, AIEmptyResponseError) as exc:
+                # R6-F01: the model answered, but its payload was unusable. That
+                # is a model output failure, not a harness execution error.
+                error = type(exc).__name__
+                model_output_rejected = True
             except Exception as exc:
                 error = type(exc).__name__  # Never store exception body / headers.
             calls = provider.calls[before:]
@@ -168,7 +175,7 @@ async def run_suite(
             elif any(c["status"] == "limited" for c in calls):
                 status = "limited"
             elif error:
-                status = "execution_error"
+                status = "quality_failed" if model_output_rejected else "execution_error"
             else:
                 status = "passed" if verdict["passed"] else "quality_failed"
             verdict["evaluated"] = status in {"passed", "quality_failed"}

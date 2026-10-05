@@ -44,7 +44,6 @@ export type IntakeDraft = {
     intent_summary?: string;
     raw_text?: string;
     source?: { type?: string; url?: string | null; reference?: string | null };
-    degraded?: boolean;
     po_mode?: string;
     reviewed_revision?: number | null;
     clarification_questions?: ClarificationQuestion[];
@@ -165,9 +164,6 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
     (question) => question.required && !question.answer?.trim(),
   );
   const isCurrentReview = draft.payload.reviewed_revision === draft.revision && !dirty;
-  const degraded = Boolean(draft.payload.degraded)
-    || draft.payload.po_mode === 'heuristic'
-    || draft.generation_mode === 'heuristic';
   const source = draft.payload.source;
   const sourceLabel = source?.url || source?.reference || source?.type
     || (draft.source_ref?.startsWith('work_item:')
@@ -240,13 +236,12 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
             {draft.source_hash && ` · 摘要 ${draft.source_hash.slice(0, 12)}`}
           </p>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {draft.generation_model ? `模型 ${draft.generation_model}` : '本地规则整理'}
+            {draft.generation_model ? `模型 ${draft.generation_model}` : '模型未记录'}
             {draft.prompt_version ? ` · ${draft.prompt_version}` : ''}
           </p>
         </div>
         <div className="flex gap-2">
-          {degraded && <span data-testid="intake-draft-origin" className="rounded bg-amber-100 px-2 py-1 text-xs text-amber-800">启发式 / 降级</span>}
-          {!degraded && <span data-testid="intake-draft-origin" className="rounded bg-indigo-100 px-2 py-1 text-xs text-indigo-800">PO 模型建议，待人工确认</span>}
+          <span data-testid="intake-draft-origin" className="rounded bg-indigo-100 px-2 py-1 text-xs text-indigo-800">PO 模型建议，待人工确认</span>
         </div>
       </header>
 

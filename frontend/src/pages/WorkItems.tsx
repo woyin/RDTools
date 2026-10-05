@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent
 import { Bot, ChevronDown, FileText, Send, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { intakeDraftsApi, workItemsApi } from '../api/client';
+import { describeApiError } from '../lib/apiError';
 
 import EmptyState from '../components/EmptyState';
 import { useWorkItemBrief } from '../features/work-item-brief/useWorkItemBrief';
@@ -140,8 +141,10 @@ export default function WorkItems() {
       setActiveDraft(draft);
       setPendingDrafts((current) => [draft, ...current.filter((item) => item.id !== draft.id)]);
       setRawText('');
-    } catch {
-      setIntakeError('PO 草稿生成失败，原始输入仍保留，请重试');
+    } catch (reason) {
+      // R6-F01: show the explicit AI error code/message; the raw input stays in
+      // the textarea so the user can retry.
+      setIntakeError(describeApiError(reason, 'PO 草稿生成失败，原始输入仍保留，请重试'));
     } finally {
       setLoading(false);
     }

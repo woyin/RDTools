@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIInvalidResponseError, AIProvider
 from app.ai.services.base import BaseAIService, get_provider
 from app.ai.services.requirement_service import RequirementAIService
 from app.ai.services.testing_service import TestingAIService
@@ -56,14 +56,16 @@ class TestBaseAIService:
         assert result == {"key": "value"}
 
     def test_parse_json_invalid(self):
+        # R6-F01: unparseable output is an explicit error, not a raw_response wrapper.
         svc = BaseAIService()
-        result = svc._parse_json("not json")
-        assert result == {"raw_response": "not json"}
+        with pytest.raises(AIInvalidResponseError) as excinfo:
+            svc._parse_json("not json")
+        assert excinfo.value.message
 
     def test_parse_json_empty(self):
         svc = BaseAIService()
-        result = svc._parse_json("")
-        assert result == {"raw_response": ""}
+        with pytest.raises(AIInvalidResponseError):
+            svc._parse_json("")
 
     def test_ensure_db_raises(self):
         svc = BaseAIService()

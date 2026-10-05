@@ -273,7 +273,10 @@ async def test_draft_release_notes_minimal_options(db_session, seed_project):
 
 
 @pytest.mark.asyncio
-async def test_draft_release_notes_ai_failure_fallback(db_session, seed_project):
+async def test_draft_release_notes_ai_failure_is_explicit_and_writes_nothing(
+    db_session, seed_project
+):
+    """R6-F01: a model failure propagates and no template is persisted."""
     service = ReleaseService(db_session)
     release = await service.create_release(
         ReleaseCreate(
@@ -288,19 +291,20 @@ async def test_draft_release_notes_ai_failure_fallback(db_session, seed_project)
     )
 
     ai = FakeAIService(exc=RuntimeError("provider down"))
-    notes, updated_release = await service.draft_release_notes(
-        release.id, ReleaseNotesDraftRequest(), ai
-    )
+    with pytest.raises(RuntimeError, match="provider down"):
+        await service.draft_release_notes(
+            release.id, ReleaseNotesDraftRequest(), ai
+        )
 
-    assert "# Fallback 1.1" in notes
-    assert "A description" in notes
-    assert "- Item B（planned）" in notes
-    assert "AI 发布说明生成失败：provider down" in notes
-    assert updated_release.release_notes == notes
+    persisted = await service._crud.get(release.id)
+    assert persisted.release_notes is None
 
 
 @pytest.mark.asyncio
-async def test_draft_release_notes_ai_failure_uses_risk_summary(db_session, seed_project):
+async def test_draft_release_notes_never_falls_back_to_risk_summary(
+    db_session, seed_project
+):
+    """R6-F01: the former deterministic template is no longer persisted."""
     service = ReleaseService(db_session)
     release = await service.create_release(
         ReleaseCreate(
@@ -311,11 +315,12 @@ async def test_draft_release_notes_ai_failure_uses_risk_summary(db_session, seed
         )
     )
     ai = FakeAIService(exc=RuntimeError("boom"))
-    notes, _ = await service.draft_release_notes(
-        release.id, ReleaseNotesDraftRequest(), ai
-    )
-    assert "Known risks here" in notes
-    assert "AI 发布说明生成失败" not in notes
+    with pytest.raises(RuntimeError, match="boom"):
+        await service.draft_release_notes(
+            release.id, ReleaseNotesDraftRequest(), ai
+        )
+    persisted = await service._crud.get(release.id)
+    assert persisted.release_notes is None
 
 
 # ---------------------------------------------------------------------------

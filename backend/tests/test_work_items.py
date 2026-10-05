@@ -134,7 +134,8 @@ def test_work_item_intake_preview_schema_import() -> None:
     from app.work_items.schemas import IntakeImportRequest, IntakeImportResponse, IntakePreviewResponse
 
     assert IntakePreviewResponse.model_fields["ai_suggestion"]
-    assert IntakePreviewResponse.model_fields["degraded"]
+    # R6-F01: no degradation flag; AI failures are explicit errors.
+    assert "degraded" not in IntakePreviewResponse.model_fields
     assert IntakeImportRequest.model_fields["items"]
     assert IntakeImportResponse.model_fields["created"]
     assert IntakeImportResponse.model_fields["failed"]

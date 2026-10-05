@@ -105,7 +105,7 @@ async def create_intake_draft(
             "assertion_payload": proposal.get("assertion_payload"),
             "auto_verifiable": False,
             "verification_method": "manual",
-            "origin": proposal.get("origin", po.get("mode", "heuristic")),
+            "origin": proposal.get("origin", po.get("mode", "llm")),
         })
     questions = [
         {
@@ -131,7 +131,7 @@ async def create_intake_draft(
             "url": source_url,
             "reference": source_reference,
         },
-        "degraded": bool(suggestion.get("degraded") or po.get("degraded")),
+        "degraded": False,
         "intent_summary": po.get("intent_summary") or suggestion.get("description") or raw_text,
         "clarification_questions": questions,
         "scope": [str(item) for item in po.get("scope", [])],
@@ -139,7 +139,7 @@ async def create_intake_draft(
         "executable_specs": proposals,
         "source_rules": po.get("source_rules", []),
         "edge_cases": [str(item) for item in po.get("edge_cases", [])],
-        "po_mode": po.get("mode", "heuristic"),
+        "po_mode": po.get("mode", "llm"),
         "reviewed_revision": None,
         "labels": [str(item) for item in suggestion.get("labels", [])],
         "parent_id": suggestion.get("parent_id"),
@@ -203,7 +203,7 @@ async def update_intake_draft(
     payload = dict(draft.payload)
     review = request.model_dump(mode="json", exclude={"expected_revision"})
     prior_origins = {
-        str(rule.get("rule_id")): rule.get("origin", "heuristic")
+        str(rule.get("rule_id")): rule.get("origin", "llm")
         for rule in payload.get("executable_specs", [])
     }
     seen_rule_ids: set[str] = set()

@@ -54,21 +54,27 @@ async def test_intake_preview_returns_ai_suggestion(db_session, app_client, ai_p
         r = await c.post("/api/v1/work-items/intake/preview", json={"raw_text": "帮我整理一下这个需求"})
     assert r.status_code == 200
     body = r.json()
-    assert body["degraded"] is False
+    # R6-F01: no "degraded" flag exists — a suggestion is always model output.
+    assert "degraded" not in body
     assert body["ai_suggestion"]["title"] == "整理后的标题"
 
 
 @pytest.mark.asyncio
-async def test_intake_preview_degrades_when_ai_fails(db_session, app_client, ai_preview_override):
+async def test_intake_preview_reports_explicit_error_when_ai_fails(
+    db_session, app_client, ai_preview_override
+):
+    """R6-F01: a model failure is surfaced explicitly, not substituted by raw text."""
     ai_preview_override(_StubAI(error=RuntimeError("provider down")))
     async with await _client(app_client) as c:
         r = await c.post(
             "/api/v1/work-items/intake/preview", json={"raw_text": "第一行标题\n其余描述"}
         )
-    assert r.status_code == 200
+    assert r.status_code == 503, r.text
     body = r.json()
-    assert body["degraded"] is True
-    assert body["ai_suggestion"]["title"] == "第一行标题"
+    assert body["code"] == "ai_upstream_unavailable"
+    assert "原始输入已保留" in body["message"]
+    # the raw text is NOT echoed back as a fabricated suggestion
+    assert "ai_suggestion" not in body
 
 
 @pytest.mark.asyncio

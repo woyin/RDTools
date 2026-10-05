@@ -14,8 +14,14 @@ async def test_smoke_paths_follow_current_project_contract(app_client, seed_user
 
     class SmokeStub(E2EStubProvider):
         async def chat_completion(self, messages, **kwargs):
-            if '项目报告编辑' in messages[0]['content']:
+            prompt = " ".join(message.get("content", "") for message in messages)
+            if '项目报告编辑' in prompt:
                 return json.dumps({'summary': '暂无事项进展可供分析。', 'highlights': [], 'risks': [], 'next_steps': []})
+            if '回归测试' in prompt:
+                # E2EStubProvider has no canned answer for the generic assistant
+                # prompt; supply one so the offline smoke path stays real (R6-F01
+                # removed the stub's fabricated-generic-answer fallback).
+                return '回归测试用于确认既有功能在改动后仍然正确。'
             return await super().chat_completion(messages, **kwargs)
 
     app_client.dependency_overrides[get_ai_service] = lambda: AIService(SmokeStub())

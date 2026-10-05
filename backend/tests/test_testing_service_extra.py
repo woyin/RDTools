@@ -145,9 +145,11 @@ async def test_generate_draft_missing_requirement_is_404(db_session, app_client,
 
 
 @pytest.mark.asyncio
-async def test_generate_draft_wraps_non_dict_payload(
+async def test_generate_draft_rejects_non_dict_payload(
     db_session, app_client, seed_project, seed_user, override_ai
 ):
+    # R6-F01: a non-object answer fails explicitly (502) and saves no draft;
+    # it is never wrapped as {"raw_response": ...} in a reviewable draft.
     override_ai("纯文本回复，不是 JSON")
     item = await _seed_work_item(db_session, seed_project, seed_user)
     async with await _client(app_client) as c:
@@ -155,8 +157,9 @@ async def test_generate_draft_wraps_non_dict_payload(
             "/api/v1/test-cases/drafts/generate",
             json={"work_item_id": str(item.id), "test_type": "functional"},
         )
-    assert r.status_code == 201, r.text
-    assert r.json()["payload"] == {"raw_response": "纯文本回复，不是 JSON"}
+    assert r.status_code == 502, r.text
+    assert r.json()["code"] == "ai_invalid_test_case_response"
+    assert r.json()["raw_input_preserved"] is True
 
 
 async def _seed_draft(db_session, seed_project, seed_user, payload, accepted=None):

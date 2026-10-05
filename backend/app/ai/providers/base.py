@@ -107,6 +107,40 @@ class AIUpstreamUnavailableError(Exception):
     """
 
 
+class AIInvalidResponseError(Exception):
+    """Upstream AI answered, but the payload failed required parsing/validation.
+
+    R6-F01: user-visible AI generation must fail explicitly instead of shipping
+    a template, example or raw-text wrapper in place of the model result. The
+    ``code`` attribute names the concrete rejection reason and the app
+    exception handler translates it to HTTP 502 with the caller's input intact.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
+def as_explicit_ai_error(exc: Exception, *, http_exception_cls: type | None = None) -> Exception:
+    """Map any provider failure to an explicit, user-visible AI error.
+
+    R6-F01: when the model errors, times out, is refused or becomes unreachable,
+    the caller must receive a documented error code — never a 500 and never a
+    template draft. Already-explicit AI errors pass through unchanged, as do
+    HTTP errors when the caller passes its class (e.g. ``ai_truncated_response``);
+    every other provider/transport failure becomes
+    ``AIUpstreamUnavailableError`` (HTTP 503) naming the underlying exception.
+    """
+    if isinstance(exc, (AIEmptyResponseError, AIUpstreamUnavailableError, AIInvalidResponseError)):
+        return exc
+    if http_exception_cls is not None and isinstance(exc, http_exception_cls):
+        return exc
+    return AIUpstreamUnavailableError(
+        f"upstream AI call failed without a usable answer ({type(exc).__name__})"
+    )
+
+
 def _is_transient_upstream_error(exc: Exception) -> bool:
     """True for upstream errors that plausibly succeed on a second attempt."""
     for candidate in (exc, getattr(exc, 'response', None)):

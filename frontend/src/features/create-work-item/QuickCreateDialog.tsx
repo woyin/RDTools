@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { componentsApi, intakeDraftsApi, projectsApi, sprintsApi, teamsApi, workItemsApi } from '../../api/client';
 import DuplicateWarning from '../../components/DuplicateWarning';
 import RequirementProvenance, { editedProvenance, type Provenance } from '../../components/RequirementProvenance';
+import { describeApiError } from '../../lib/apiError';
 
 type Project = { id: string; key: string; name: string };
 type UserOption = { id: string; username: string; full_name?: string | null; is_active?: boolean };
@@ -40,12 +41,9 @@ const workItemTypes = [
 const priorities = [['critical', '紧急'], ['high', '高'], ['medium', '中'], ['low', '低']];
 
 function apiError(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) {
-    return detail.map((entry) => (entry as { msg?: string }).msg).filter(Boolean).join('；') || fallback;
-  }
-  return fallback;
+  // R6-F01: AI failures arrive as a top-level {code, message} body, so the
+  // shared helper surfaces the explicit code instead of a generic message.
+  return describeApiError(error, fallback);
 }
 
 export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, onCreated }: Props) {

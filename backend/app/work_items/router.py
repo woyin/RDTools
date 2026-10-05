@@ -182,7 +182,7 @@ async def intake_work_item(
         from app.ai.features import ensure_ai_feature_enabled
 
         await ensure_ai_feature_enabled(db, data.project_id, "requirement.create")
-    suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
+    suggestion = await clarify_raw_intake(ai_service, data.raw_text)
     work_item, intake = await persist_intake(
         db,
         draft=build_intake_draft(data.raw_text, suggestion),
@@ -199,7 +199,6 @@ async def intake_work_item(
         intake_id=intake.id,
         work_item=WorkItemResponse.model_validate(work_item),
         ai_suggestion=suggestion,
-        degraded=degraded,
     )
 
 
@@ -237,7 +236,11 @@ async def create_intake_preview_draft(
             raise HTTPException(status_code=422, detail="来源事项与草稿项目不一致")
 
     from app.ai.agents.po_agent import analyze_requirement
-    from app.ai.providers.base import AIUsageContext, bind_usage_context
+    from app.ai.providers.base import (
+        AIUsageContext,
+        as_explicit_ai_error,
+        bind_usage_context,
+    )
 
     draft_id = uuid.uuid4()
     provider = getattr(ai_service, "provider", None)
@@ -258,7 +261,17 @@ async def create_intake_preview_draft(
                 prompt_version="intake.po_draft.v1",
             ),
         )
-    po = (await analyze_requirement(data.raw_text, provider=provider)).to_dict()
+    try:
+        po = (
+            await analyze_requirement(data.raw_text, provider=provider)
+        ).to_dict()
+    except Exception as exc:
+        # R6-F01: a model error/empty/unusable answer is reported explicitly
+        # (502/503) and no draft row is written.
+        mapped = as_explicit_ai_error(exc)
+        if mapped is exc:
+            raise
+        raise mapped from exc
     suggestion = {
         "title": po.get("title"),
         "description": po.get("description"),
@@ -773,8 +786,8 @@ async def preview_work_item_intake(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ):
-    suggestion, degraded = await clarify_raw_intake(ai_service, data.raw_text)
-    return IntakePreviewResponse(ai_suggestion=suggestion, degraded=degraded)
+    suggestion = await clarify_raw_intake(ai_service, data.raw_text)
+    return IntakePreviewResponse(ai_suggestion=suggestion)
 
 
 @router.post("/import", response_model=IntakeImportResponse)

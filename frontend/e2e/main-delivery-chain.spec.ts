@@ -73,16 +73,16 @@ test('one work item travels from source to release record', async ({ page, reque
   const item = adoptedItem;
 
   // 2. 人工排期：通过共用事项详情的真实状态选择器推进到待排期。
-  // Use the adoption receipt's ID so older seeded items cannot be mistaken
-  // for the item created by this test.
-  await expect(page.getByText(item.title).first()).toBeVisible({ timeout: 15_000 });
-  await page.getByText(item.title).first().click();
+  // Use the adoption receipt's ID (never a title substring, which can match
+  // seeded items) so only the item created by this test can be selected.
+  await page.goto(`/work-items?focus=${item.id}`);
+  await expect(page.getByTestId('detail-title-input')).toHaveValue(item.title, { timeout: 15_000 });
   await page.getByTestId('detail-status-select').selectOption('ready_for_planning');
   await expect.poll(async () => (await api('GET', `/api/v1/work-items/${item.id}`)).status).toBe('ready_for_planning');
 
   // 刷新后状态仍在（服务器事实，非本地内存）。
   await page.reload();
-  await expect(page.getByText(item.title).first()).toBeVisible();
+  await expect(page.getByTestId('detail-title-input')).toHaveValue(item.title);
   const persisted = await api('GET', `/api/v1/work-items/${item.id}`);
   expect(persisted.status).toBe('ready_for_planning');
 

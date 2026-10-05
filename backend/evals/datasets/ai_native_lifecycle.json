@@ -22,7 +22,8 @@
         "po_analysis": {
           "min_clarification_questions": 1,
           "min_structured_specs": 3,
-          "mode_must_be_deterministic_when_no_llm": true
+          "mode_must_be_model_output": true,
+    "fails_explicitly_without_provider": true
         },
         "spec_binding": {
           "rule_ids_stable": true,

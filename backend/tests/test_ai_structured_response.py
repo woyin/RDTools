@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.ai.providers.base import AIProvider
+from app.ai.providers.base import AIInvalidResponseError, AIProvider
 from app.ai.services.analysis_service import AnalysisAIService
 from app.ai.services.base import BaseAIService
 
@@ -24,7 +24,12 @@ def test_complete_json_code_block_is_accepted(raw):
 @pytest.mark.parametrize('raw', ['说明：```json\n{"ok": true}\n```', '```json\n{"ok":',
                                  '```json\n{"ok": true}\n```\n额外说明'])
 def test_prose_or_incomplete_json_remains_invalid(raw):
-    assert BaseAIService(provider=FixtureProvider())._parse_json(raw) == {'raw_response': raw}
+    # R6-F01: prose or truncated output is rejected explicitly rather than
+    # wrapped in a {"raw_response": ...} object that looks like a result.
+    with pytest.raises(AIInvalidResponseError) as excinfo:
+        BaseAIService(provider=FixtureProvider())._parse_json(raw)
+    assert excinfo.value.code
+    assert excinfo.value.message
 
 
 @pytest.mark.asyncio

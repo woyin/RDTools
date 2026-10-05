@@ -155,7 +155,11 @@ class ReleaseService:
 
     @staticmethod
     def _fallback_release_notes(release: Release, items: list, exc: Exception) -> str:
-        """Deterministic notes used when AI generation fails."""
+        """DEPRECATED template: kept only for the historical regression test.
+
+        R6-F01: the draft endpoint no longer writes this; see
+        ``draft_release_notes``.
+        """
         return "\n".join([
             f"# {release.name} {release.version}",
             "",
@@ -179,10 +183,10 @@ class ReleaseService:
         items = await self.list_release_items(release_id)
         context = self._release_notes_context(release, items, data)
 
-        try:
-            notes = await ai_service.draft_release_notes(context)
-        except Exception as exc:
-            notes = self._fallback_release_notes(release, items, exc)
+        # R6-F01: no deterministic template is persisted when the model fails.
+        # The explicit provider error propagates (502/503) and the release keeps
+        # its existing notes; the caller's input is preserved.
+        notes = await ai_service.draft_release_notes(context)
         release.release_notes = notes
         await self.db.flush()
         return notes, release

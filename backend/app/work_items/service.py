@@ -8,6 +8,7 @@ if TYPE_CHECKING:
 
 from sqlalchemy import and_, or_, select
 
+from app.ai.providers.base import as_explicit_ai_error
 from app.ai.service import AIService
 from app.core.observability.logging import get_logger
 from app.models.work_item import WorkItemStatus
@@ -146,25 +147,25 @@ async def ensure_configured_status_transition(
 
 async def clarify_raw_intake(
     ai_service: AIService, raw_text: str
-) -> tuple[dict | str, bool]:
-    """Use AI to clarify a raw intake text. Returns (suggestion, failed)."""
+) -> dict | str:
+    """Use AI to clarify a raw intake text.
+
+    R6-F01: a model failure (error, timeout, empty answer, unusable JSON) is
+    surfaced as an explicit HTTP error by the provider/exception handlers. The
+    original ``raw_text`` is never replaced by a deterministic template draft.
+    """
     try:
         suggestion = await ai_service.clarify_work_item(raw_text)
-        logger.debug("AI intake succeeded for raw text (%d chars)", len(raw_text))
-        return suggestion, False
     except Exception as exc:
-        logger.warning(
-            "AI intake failed, falling back to raw text",
-            extra={"error_type": type(exc).__name__},
-        )
-        return {
-            "title": raw_text.strip().splitlines()[0][:120] if raw_text.strip() else "未整理事项",
-            "description": raw_text,
-            "type": "task",
-            "priority": "medium",
-            "acceptance_criteria": "",
-            "risk": f"AI 整理失败：{exc}",
-        }, True
+        # R6-F01: never answer with a raw-text template. Provider failures are
+        # normalised to the documented explicit error (503) so the caller sees a
+        # code and the original text is preserved.
+        mapped = as_explicit_ai_error(exc)
+        if mapped is exc:
+            raise
+        raise mapped from exc
+    logger.debug("AI intake succeeded for raw text (%d chars)", len(raw_text))
+    return suggestion
 
 
 def suggestion_to_json_text(suggestion: dict | str) -> str:
