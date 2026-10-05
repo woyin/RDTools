@@ -1,12 +1,26 @@
 #!/usr/bin/env python3
-"""Read-only trial checks; credentials via prompt or environment, never logged."""
+"""Read-only trial checks; credentials via prompt or environment, never logged.
+
+Covers the round-6 deployment checks (version pinning, D01/D02/T01) plus the
+round-7 fixes:
+
+* R6-F01 — an AI draft route must never hand back template/heuristic content as
+  success; either the model result is used or an explicit error code is returned.
+* R6-T03 — triage adoption submits only the fields the user ticked, and a field
+  without candidates is refused with an explicit message.
+* R6-R01 — a project report draft with real items succeeds instead of 502.
+"""
 import argparse
 import getpass
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
+
+
+DIGITS = re.compile(r"[0-9０-９]")
 
 
 def main():
@@ -16,51 +30,124 @@ def main():
     token = None
     failures = []
 
-    def request(path, payload=None):
+    def request(method, path, payload=None):
         headers = {'Content-Type': 'application/json'}
         if token:
             headers['Authorization'] = 'Bearer ' + token
-        req = urllib.request.Request(args.base_url + path, data=json.dumps(payload).encode() if payload is not None else None, headers=headers)
+        req = urllib.request.Request(
+            args.base_url + path,
+            data=json.dumps(payload).encode() if payload is not None else None,
+            headers=headers,
+            method=method,
+        )
         try:
-            with urllib.request.urlopen(req, timeout=60) as response:
+            with urllib.request.urlopen(req, timeout=120) as response:
                 return response.status, json.load(response)
         except urllib.error.HTTPError as exc:
-            return exc.code, json.load(exc)
+            try:
+                return exc.code, json.load(exc)
+            except ValueError:
+                return exc.code, {}
 
     def check(name, passed):
         print(('PASS ' if passed else 'FAIL ') + name)
         if not passed:
             failures.append(name)
 
+    def error_code(data):
+        detail = (data or {}).get('detail')
+        if isinstance(detail, dict):
+            return detail.get('code')
+        return None
+
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     for path in ['/health/version', '/version.json']:
-        status, data = request(path)
+        status, data = request('GET', path)
         check('version ' + path, status == 200 and data.get('commit') == head)
     username = os.environ.get('TRIAL_USERNAME') or input('Trial username: ')
     password = os.environ.get('TRIAL_PASSWORD') or getpass.getpass('Trial password: ')
-    status, data = request('/api/v1/auth/login', {'username': username, 'password': password})
+    status, data = request('POST', '/api/v1/auth/login', {'username': username, 'password': password})
     if status != 200:
         check('authentication', False)
         return 1
     token = data['access_token']
-    status, projects = request('/api/v1/projects')
+    status, projects = request('GET', '/api/v1/projects')
     if isinstance(projects, dict):
         projects = projects.get('items', projects.get('data', []))
     project = next(p for p in projects if p.get('key') == 'TRIAL')
     project_id = project['id']
-    status, items = request('/api/v1/work-items?project_id=' + project_id + '&limit=200')
+    status, items = request('GET', '/api/v1/work-items?project_id=' + project_id + '&limit=200')
     if isinstance(items, dict):
         items = items.get('items', items.get('data', []))
     keys = {item['key'] for item in items}
     check('TRIAL-1 through TRIAL-7 retained', {f'TRIAL-{i}' for i in range(1, 8)} <= keys)
     item = next(item for item in items if item['key'] == 'TRIAL-1')
-    status, data = request('/api/v1/ai/detect-duplicates', {})
+
+    # D01 / D02: duplicate detection errors explicitly and excludes the item itself.
+    status, data = request('POST', '/api/v1/ai/detect-duplicates', {})
     check('D01 explicit invalid-request error', status == 422 and bool(data.get('detail')))
-    status, data = request('/api/v1/ai/detect-duplicates', {'project_id': project_id, 'text': item['title'], 'current_work_item_id': item['id']})
+    status, data = request('POST', '/api/v1/ai/detect-duplicates', {
+        'project_id': project_id, 'text': item['title'], 'current_work_item_id': item['id'],
+    })
     check('D02 current item excluded', status == 200 and item['id'] not in json.dumps(data.get('data', {})))
-    status, data = request('/api/v1/work-items/' + item['id'] + '/ai/triage-drafts', {})
+
+    # T01: triage suggestions carry all six fields.
+    status, data = request('POST', '/api/v1/work-items/' + item['id'] + '/ai/triage-drafts', {})
     suggestions = data.get('payload', {}).get('suggestions', {})
-    check('T01 six triage fields', status == 200 and {'owner_id', 'type', 'priority', 'component_id', 'label_ids', 'parent_id'} <= suggestions.keys())
+    check('T01 six triage fields', status == 200 and
+          {'owner_id', 'type', 'priority', 'component_id', 'label_ids', 'parent_id'} <= suggestions.keys())
+
+    # R6-T03: adopting only the fields with candidates succeeds; a field that has
+    # no candidates is refused explicitly instead of being submitted blindly.
+    draft_id = data.get('id')
+    revision = data.get('revision')
+    options = data.get('payload', {}).get('options', {})
+    recommendations = data.get('payload', {}).get('recommendations', [])
+    if status == 200 and draft_id and recommendations:
+        owner_id = recommendations[0].get('value') or recommendations[0].get('id')
+        status, data = request('PUT', '/api/v1/work-items/ai-drafts/' + str(draft_id) + '/triage', {
+            'expected_revision': revision,
+            'owner_id': owner_id,
+        })
+        check('T03 adopt only the owner field', status == 200 and
+              data.get('payload', {}).get('suggestions', {}).get('owner_id', {}).get('value') == owner_id)
+        if not options.get('components'):
+            status, data = request('PUT', '/api/v1/work-items/ai-drafts/' + str(draft_id) + '/triage', {
+                'expected_revision': data.get('revision', revision),
+                'component_id': '00000000-0000-0000-0000-000000000001',
+            })
+            check('T03 field without candidates refused explicitly',
+                  status == 422 and 'component' in str(data.get('detail')))
+    else:
+        check('T03 adopt only the owner field', False)
+
+    # R6-F01: a draft route either returns a real model draft or an explicit error
+    # code — never heuristic/template content presented as success.
+    status, data = request('POST', '/api/v1/work-items/intake/drafts', {
+        'project_id': project_id,
+        'raw_text': 'TRIAL 部署后检查：为导出功能增加权限校验，并补充审计日志。',
+    })
+    if status < 400:
+        payload = data.get('payload', {})
+        check('F01 no heuristic fallback in a successful draft',
+              payload.get('po_mode') != 'heuristic' and payload.get('degraded') is not True)
+    else:
+        check('F01 failure returns an explicit error code',
+              status in (502, 503, 504) and bool(error_code(data)))
+
+    # R6-R01: a report draft over real items succeeds and keeps numbers out of prose.
+    status, data = request('POST', '/api/v1/ai/project-reports/drafts', {
+        'project_id': project_id,
+        'report_type': 'daily',
+    })
+    narrative = (data or {}).get('payload', {}).get('narrative', {})
+    texts = [narrative.get('summary', '')] + [
+        entry.get('text', '')
+        for section in ('highlights', 'risks', 'next_steps')
+        for entry in narrative.get(section, [])
+    ]
+    check('R01 report draft succeeds without metrics in prose',
+          status == 200 and not any(DIGITS.search(text or '') for text in texts))
     return int(bool(failures))
 
 
