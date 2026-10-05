@@ -891,6 +891,78 @@
       "bytes": 9277,
       "produced_by_commit_sha": "eb6bd15d2c8805ea79cf3ad4eedd79b74c2fd08f",
       "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r6-final-gate-1",
+      "original_path": "eval-artifacts/r6-final-gates/gate-1.log",
+      "new_path": "eval-artifacts/r6-final-gates/gate-1.log",
+      "sha256": "e22453262f001835b27eadb2348817588579b61c965bbc0f2476e070b7ede933",
+      "bytes": 178389,
+      "produced_by_commit_sha": "be88bb2fe03bea60ae67a5f79ad0b69b24f76c05",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "r6-final-gate-2",
+      "original_path": "eval-artifacts/r6-final-gates/gate-2.log",
+      "new_path": "eval-artifacts/r6-final-gates/gate-2.log",
+      "sha256": "c22fae3722e4b506bff8bd976683244f9b388de6548f3f0763ec4381c9757bf7",
+      "bytes": 177912,
+      "produced_by_commit_sha": "be88bb2fe03bea60ae67a5f79ad0b69b24f76c05",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "r6-final-gate-3",
+      "original_path": "eval-artifacts/r6-final-gates/gate-3.log",
+      "new_path": "eval-artifacts/r6-final-gates/gate-3.log",
+      "sha256": "68c543cd4e054b9d2044c02624a82f3d763eb72d7264fd8766c9b9ecce95b817",
+      "bytes": 177627,
+      "produced_by_commit_sha": "be88bb2fe03bea60ae67a5f79ad0b69b24f76c05",
+      "model_name": "not_applicable"
+    },
+    {
+      "id": "r7-report-repro-before",
+      "original_path": "eval-artifacts/report-repro-before-20261005T082402-4a3b495b.json",
+      "new_path": "eval-artifacts/report-repro-before-20261005T082402-4a3b495b.json",
+      "sha256": "3139ea1296b4871d079d8fae1f1c285a997bcd3175f673989505e3842646f43d",
+      "bytes": 47177,
+      "produced_by_commit_sha": "cf0f5ac9955919cf8f65039683cff9691c63948a",
+      "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r7-report-repro-after",
+      "original_path": "eval-artifacts/report-repro-after-20261005T083144-d8ba899f.json",
+      "new_path": "eval-artifacts/report-repro-after-20261005T083144-d8ba899f.json",
+      "sha256": "696daeccca07b202e694804b0a9bb4bf2fd5d62bbba72cfba5dd03ae612dff02",
+      "bytes": 44735,
+      "produced_by_commit_sha": "e1e5de094aaf21182946b5beea0641facb790b0d",
+      "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r7-report-repro-after5",
+      "original_path": "eval-artifacts/report-repro-after5-20261005T094842-0c1b88c0.json",
+      "new_path": "eval-artifacts/report-repro-after5-20261005T094842-0c1b88c0.json",
+      "sha256": "47fa031de1bece0332c5af48e23793ec8f2ecfa0e2b6fb29b6583a3fca2693d9",
+      "bytes": 30696,
+      "produced_by_commit_sha": "e1e5de094aaf21182946b5beea0641facb790b0d",
+      "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r7-latency-after",
+      "original_path": "eval-artifacts/latency-after-r7b-20261005T100045-146f4bf3.json",
+      "new_path": "eval-artifacts/latency-after-r7b-20261005T100045-146f4bf3.json",
+      "sha256": "61b92f9ceb563d6af0b297c3b23328ce456f9d293bbf262be6de2c586412167c",
+      "bytes": 19290,
+      "produced_by_commit_sha": "e1e5de094aaf21182946b5beea0641facb790b0d",
+      "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r7-gateway-latency-control",
+      "original_path": "eval-artifacts/gateway-latency-control-20261005T092810-d6472f11.json",
+      "new_path": "eval-artifacts/gateway-latency-control-20261005T092810-d6472f11.json",
+      "sha256": "5c12f4ea899b2491624f8046cdbe34b68558a87d49a287a33dbc4cd025f232e7",
+      "bytes": 7223,
+      "produced_by_commit_sha": "e1e5de094aaf21182946b5beea0641facb790b0d",
+      "model_name": "cline-pass/glm-5.3-flash"
     }
   ]
 }
