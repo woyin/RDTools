@@ -982,3 +982,222 @@ async def test_triage_rejects_off_project_component_label_and_bad_parent(db_sess
             },
         )
         assert adopted.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_triage_adopts_only_owner_when_other_fields_have_no_candidates(
+    db_session, committed_api, seed_project, seed_user
+):
+    """R6-T03: a field with no candidate must not be sent; owner-only adoption
+    writes exactly the owner field and bumps the revision by one."""
+    project_owner_id = str(seed_user.id)
+
+    class OwnerOnlyProvider(E2EStubProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({
+                'recommendations': [
+                    {'user_id': project_owner_id, 'name': '项目负责人', 'score': 90, 'reason': '项目负责人'},
+                ],
+                'best_match': project_owner_id,
+                'suggested_type': 'bug',
+                'type_reason': '描述中包含可复现故障',
+                'suggested_priority': 'high',
+                'priority_reason': '影响主要流程',
+                'suggested_component_id': None,
+                'component_reason': '',
+                'suggested_label_ids': [],
+                'label_reason': '',
+                'suggested_parent_id': None,
+                'parent_reason': '',
+            }, ensure_ascii=False)
+
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=OwnerOnlyProvider())
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='登录验证码不生效')
+        before_revision = item['revision']
+        created = await client.post(f"/api/v1/work-items/{item['id']}/ai/triage-drafts")
+        assert created.status_code == 200, created.text
+        draft = created.json()
+        assert draft['payload']['options']['components'] == []
+        assert draft['payload']['options']['labels'] == []
+        assert draft['payload']['options']['parents'] == []
+
+        # Only the owner field is reviewed and adopted — no component_id /
+        # label_ids / parent_id may be sent (they would be rejected with 422).
+        # Submitting a no-candidate field is refused with an explicit 422 while
+        # the draft is still pending.
+        refused = await client.put(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage",
+            json={'expected_revision': draft['revision'], 'component_id': None},
+        )
+        assert refused.status_code == 422
+        assert '组件候选' in str(refused.json()['detail'])
+        from app.models.component import WorkItemComponent
+        assert list((await db_session.scalars(
+            select(WorkItemComponent).where(WorkItemComponent.work_item_id == uuid.UUID(item['id']))
+        )).all()) == []
+
+        reviewed = await client.put(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage",
+            json={'expected_revision': draft['revision'], 'owner_id': project_owner_id},
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        adopted = await client.post(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage/decision",
+            json={
+                'decision': 'accept',
+                'expected_revision': reviewed.json()['revision'],
+                'selected_fields': ['owner_id'],
+                'operation_id': 'triage-owner-only',
+            },
+        )
+        assert adopted.status_code == 200, adopted.text
+        work_item = adopted.json()['work_item']
+        assert work_item['owner_id'] == project_owner_id
+        # Every unselected field keeps its original value.
+        assert work_item['type'] == 'requirement'
+        assert work_item['priority'] == 'medium'
+        assert work_item['revision'] == before_revision + 1
+
+
+@pytest.mark.asyncio
+async def test_triage_adopts_only_component_and_leaves_owner_unset(
+    db_session, committed_api, seed_project, seed_user
+):
+    """R6-T03: component-only adoption changes the component and nothing else."""
+    from app.models.component import Component, WorkItemComponent
+
+    component = Component(project_id=seed_project.id, name='登录模块')
+    db_session.add(component)
+    await db_session.flush()
+
+    class ComponentOnlyProvider(E2EStubProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({
+                'recommendations': [],
+                'best_match': None,
+                'suggested_type': None,
+                'type_reason': '',
+                'suggested_priority': None,
+                'priority_reason': '',
+                'suggested_component_id': str(component.id),
+                'component_reason': '登录相关故障属于登录模块',
+                'suggested_label_ids': [],
+                'label_reason': '',
+                'suggested_parent_id': None,
+                'parent_reason': '',
+            }, ensure_ascii=False)
+
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=ComponentOnlyProvider())
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='登录验证码不生效')
+        before_revision = item['revision']
+        created = await client.post(f"/api/v1/work-items/{item['id']}/ai/triage-drafts")
+        assert created.status_code == 200, created.text
+        draft = created.json()
+        assert draft['payload']['recommendations'] == []
+
+        reviewed = await client.put(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage",
+            json={'expected_revision': draft['revision'], 'component_id': str(component.id)},
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        adopted = await client.post(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage/decision",
+            json={
+                'decision': 'accept',
+                'expected_revision': reviewed.json()['revision'],
+                'selected_fields': ['component_id'],
+                'operation_id': 'triage-component-only',
+            },
+        )
+        assert adopted.status_code == 200, adopted.text
+        work_item = adopted.json()['work_item']
+        # The component link is not a work-item column, so the documented CAS
+        # rule ("changes that change nothing keep the revision untouched")
+        # leaves the revision alone while every field stays as it was.
+        assert work_item['revision'] == before_revision
+        assert work_item['owner_id'] is None
+        assert work_item['type'] == 'requirement'
+        assert work_item['priority'] == 'medium'
+        links = (await db_session.scalars(
+            select(WorkItemComponent).where(WorkItemComponent.work_item_id == uuid.UUID(item['id']))
+        )).all()
+        assert [str(row.component_id) for row in links] == [str(component.id)]
+
+
+@pytest.mark.asyncio
+async def test_triage_adopts_all_six_fields_with_one_revision_bump(
+    db_session, committed_api, seed_project, seed_user
+):
+    """R6-T03: adopting every candidate field writes all values in one revision."""
+    from app.models.component import Component, WorkItemComponent
+    from app.models.label import Label
+
+    project_owner_id = str(seed_user.id)
+    component = Component(project_id=seed_project.id, name='登录模块')
+    label = Label(project_id=seed_project.id, name='线上问题', name_lower='线上问题')
+    epic = WorkItem(project_id=seed_project.id, number=7, reporter_id=seed_user.id,
+                    title='账号体系史诗', type='epic', status='needs_triage', priority='high')
+    db_session.add_all([component, label, epic])
+    await db_session.flush()
+
+    class AllFieldsProvider(E2EStubProvider):
+        async def chat_completion(self, messages, **kwargs):
+            return json.dumps({
+                'recommendations': [
+                    {'user_id': project_owner_id, 'name': '项目负责人', 'score': 95, 'reason': '项目负责人'},
+                ],
+                'best_match': project_owner_id,
+                'suggested_type': 'bug',
+                'type_reason': '可复现故障',
+                'suggested_priority': 'high',
+                'priority_reason': '影响主要流程',
+                'suggested_component_id': str(component.id),
+                'component_reason': '登录相关',
+                'suggested_label_ids': [str(label.id)],
+                'label_reason': '线上故障',
+                'suggested_parent_id': str(epic.id),
+                'parent_reason': '归属账号体系史诗',
+            }, ensure_ascii=False)
+
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=AllFieldsProvider())
+    async with await _client(committed_api) as client:
+        item = await _create_item(client, seed_project.id, title='登录验证码不生效')
+        before_revision = item['revision']
+        created = await client.post(f"/api/v1/work-items/{item['id']}/ai/triage-drafts")
+        assert created.status_code == 200, created.text
+        draft = created.json()
+        reviewed = await client.put(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage",
+            json={
+                'expected_revision': draft['revision'],
+                'owner_id': project_owner_id,
+                'type': 'bug',
+                'priority': 'high',
+                'component_id': str(component.id),
+                'label_ids': [str(label.id)],
+                'parent_id': str(epic.id),
+            },
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        adopted = await client.post(
+            f"/api/v1/work-items/ai-drafts/{draft['id']}/triage/decision",
+            json={
+                'decision': 'accept',
+                'expected_revision': reviewed.json()['revision'],
+                'selected_fields': ['owner_id', 'type', 'priority', 'component_id', 'label_ids', 'parent_id'],
+                'operation_id': 'triage-all-six',
+            },
+        )
+        assert adopted.status_code == 200, adopted.text
+        work_item = adopted.json()['work_item']
+        assert (work_item['owner_id'], work_item['type'], work_item['priority']) == (project_owner_id, 'bug', 'high')
+        assert work_item['parent_id'] == str(epic.id)
+        assert work_item['revision'] == before_revision + 1
+        links = (await db_session.scalars(
+            select(WorkItemComponent).where(WorkItemComponent.work_item_id == uuid.UUID(item['id']))
+        )).all()
+        assert [str(row.component_id) for row in links] == [str(component.id)]
+        refreshed = await db_session.get(WorkItem, uuid.UUID(item['id']))
+        assert [row.name for row in refreshed.labels] == ['线上问题']

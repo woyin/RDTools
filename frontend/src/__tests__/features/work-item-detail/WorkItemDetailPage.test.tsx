@@ -234,6 +234,107 @@ describe('WorkItemDetailPage', () => {
     }));
   });
 
+  it('disables triage fields with no candidate and never submits them (R6-T03)', async () => {
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [{ id: 'work_item.triage', enabled: true }] } });
+    const draft = {
+      id: 'draft-empty',
+      revision: 1,
+      source_revision: ITEM.revision,
+      payload: {
+        // The model suggested a type/priority but the project has no component,
+        // label or parent candidates — and no owner recommendation either.
+        suggestions: {
+          owner_id: { value: null, reason: '' },
+          type: { value: 'task', reason: '包含明确交付动作' },
+          priority: { value: 'medium', reason: '无紧急影响描述' },
+          component_id: { value: null, reason: '' },
+          label_ids: { value: [], reason: '' },
+          parent_id: { value: null, reason: '' },
+        },
+        recommendations: [],
+        options: { components: [], labels: [], parents: [] },
+      },
+    };
+    workItemsApi.ai.createTriageDraft.mockResolvedValue({ data: draft });
+    workItemsApi.ai.reviewTriageDraft.mockResolvedValue({ data: { ...draft, revision: 2 } });
+    workItemsApi.ai.decideTriageDraft.mockResolvedValue({ data: { work_item: { ...ITEM, type: 'task', revision: 6 } } });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: '生成分诊建议' }));
+    await screen.findByLabelText('事项分诊草稿');
+
+    // No candidate → the checkbox and its input are disabled.
+    expect(screen.getByLabelText('采纳责任人')).toBeDisabled();
+    expect(screen.getByLabelText('分诊建议责任人')).toBeDisabled();
+    expect(screen.getByLabelText('采纳组件')).toBeDisabled();
+    expect(screen.getByLabelText('分诊建议组件')).toBeDisabled();
+    expect(screen.getByLabelText('采纳标签')).toBeDisabled();
+    expect(screen.getByLabelText('采纳父级史诗')).toBeDisabled();
+    expect(screen.getByLabelText('分诊建议父级')).toBeDisabled();
+    // Only the fields the model actually suggested are adoptable.
+    expect(screen.getByLabelText('采纳事项类型')).toBeEnabled();
+    expect(screen.getByLabelText('采纳优先级')).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: '采纳分诊建议' }));
+    // Only the checked (candidate-bearing) fields go to the review request.
+    await waitFor(() => expect(workItemsApi.ai.reviewTriageDraft).toHaveBeenCalledWith('draft-empty', {
+      expected_revision: 1,
+      type: 'task',
+      priority: 'medium',
+    }));
+    const reviewPayload = workItemsApi.ai.reviewTriageDraft.mock.calls[0][1];
+    expect(reviewPayload).not.toHaveProperty('component_id');
+    expect(reviewPayload).not.toHaveProperty('label_ids');
+    expect(reviewPayload).not.toHaveProperty('parent_id');
+    expect(reviewPayload).not.toHaveProperty('owner_id');
+    await waitFor(() => expect(workItemsApi.ai.decideTriageDraft).toHaveBeenCalledWith('draft-empty', {
+      decision: 'accept',
+      expected_revision: 2,
+      selected_fields: ['type', 'priority'],
+      operation_id: expect.any(String),
+    }));
+  });
+
+  it('submits only the owner when that is the only field the user keeps (R6-T03)', async () => {
+    projectsApi.aiFeatures.mockResolvedValue({ data: { features: [{ id: 'work_item.triage', enabled: true }] } });
+    const draft = {
+      id: 'draft-owner',
+      revision: 1,
+      source_revision: ITEM.revision,
+      payload: {
+        suggestions: {
+          owner_id: { value: 'u-9', reason: '负责过登录模块' },
+          type: { value: 'task', reason: '包含明确交付动作' },
+        },
+        recommendations: [{ user_id: 'u-9', name: 'alice', score: 90, reason: '负责过登录模块' }],
+        options: { components: [], labels: [], parents: [] },
+      },
+    };
+    workItemsApi.ai.createTriageDraft.mockResolvedValue({ data: draft });
+    workItemsApi.ai.reviewTriageDraft.mockResolvedValue({ data: { ...draft, revision: 2 } });
+    workItemsApi.ai.decideTriageDraft.mockResolvedValue({ data: { work_item: { ...ITEM, owner_id: 'u-9', revision: 6 } } });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: '生成分诊建议' }));
+    await screen.findByLabelText('事项分诊草稿');
+    // Uncheck the type the model pre-selected: only the owner stays adopted.
+    await userEvent.click(screen.getByLabelText('采纳事项类型'));
+    expect(screen.getByLabelText('采纳事项类型')).not.toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: '采纳分诊建议' }));
+    await waitFor(() => expect(workItemsApi.ai.reviewTriageDraft).toHaveBeenCalledWith('draft-owner', {
+      expected_revision: 1,
+      owner_id: 'u-9',
+    }));
+    expect(workItemsApi.ai.reviewTriageDraft.mock.calls[0][1]).not.toHaveProperty('type');
+    await waitFor(() => expect(workItemsApi.ai.decideTriageDraft).toHaveBeenCalledWith('draft-owner', {
+      decision: 'accept',
+      expected_revision: 2,
+      selected_fields: ['owner_id'],
+      operation_id: expect.any(String),
+    }));
+  });
+
   it('starts a test case draft from selected acceptance item ids', async () => {
     seedHappyPath({ acceptance_items: [
       { id: 'ac-1', text: '错误验证码不创建账号' },

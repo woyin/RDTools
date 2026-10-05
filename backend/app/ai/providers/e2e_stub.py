@@ -8,6 +8,7 @@ deployment can never answer model calls with canned responses.
 from __future__ import annotations
 
 import json
+import re
 from typing import AsyncGenerator
 
 from app.ai.providers.base import AIInvalidResponseError, AIProvider
@@ -67,27 +68,60 @@ _FIXED = {
 }
 
 
+def _section(prompt: str, marker: str) -> list[dict]:
+    """Parse the JSON array that follows ``marker`` in a triage prompt."""
+    _, sep, tail = prompt.partition(marker)
+    if not sep:
+        return []
+    match = re.match(r"\s*(\[.*?\])", tail, re.DOTALL)
+    if match is None:
+        return []
+    try:
+        rows = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return []
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
 def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
     if _PO_MARKER in prompt:
         # PO draft: a complete answer (3 structured specs, questions and edge
         # cases) because an incomplete one is now rejected explicitly (R6-F01).
         return json.dumps(_PO_STUB, ensure_ascii=False)
     if "对 6 个字段给出可解释的建议" in prompt:
-        # Six-field triage stub: suggestions stay empty so adopters see "不变".
+        # Six-field triage stub: the prompt carries the real project members and
+        # candidate components/labels/parents, so recommend the first of each.
+        # A candidate list that is empty yields no suggestion for that field,
+        # which is what makes "no candidate = disabled and never submitted"
+        # observable in the browser (R6-T03).
+        member = _section(prompt, "团队成员：")
+        recommendations = (
+            [{
+                "user_id": member[0]["user_id"],
+                "name": member[0].get("name", ""),
+                "score": 90,
+                "reason": "E2E stub 固定建议。",
+            }]
+            if member
+            else []
+        )
+        components = _section(prompt, "项目已有组件：")
+        labels = _section(prompt, "项目已有标签：")
+        parents = _section(prompt, "可选父级事项：")
         return json.dumps(
             {
-                "recommendations": [],
-                "best_match": None,
+                "recommendations": recommendations,
+                "best_match": recommendations[0]["user_id"] if recommendations else None,
                 "suggested_type": "task",
                 "type_reason": "E2E stub 固定建议。",
                 "suggested_priority": "medium",
                 "priority_reason": "E2E stub 固定建议。",
-                "suggested_component_id": None,
-                "component_reason": "",
-                "suggested_label_ids": [],
-                "label_reason": "",
-                "suggested_parent_id": None,
-                "parent_reason": "",
+                "suggested_component_id": components[0]["id"] if components else None,
+                "component_reason": "E2E stub 固定建议。" if components else "",
+                "suggested_label_ids": [labels[0]["id"]] if labels else [],
+                "label_reason": "E2E stub 固定建议。" if labels else "",
+                "suggested_parent_id": parents[0]["id"] if parents else None,
+                "parent_reason": "E2E stub 固定建议。" if parents else "",
             },
             ensure_ascii=False,
         )
