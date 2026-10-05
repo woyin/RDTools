@@ -963,6 +963,87 @@
       "bytes": 7223,
       "produced_by_commit_sha": "e1e5de094aaf21182946b5beea0641facb790b0d",
       "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r7-final-gate-1",
+      "original_path": "eval-artifacts/r7-final-gates/gate-1.log",
+      "new_path": "eval-artifacts/r7-final-gates/gate-1.log",
+      "sha256": "4c5e93ffb6bfc9fbe3429f5002cedc9f9a65d6da249134a93ea3291b68f2a297",
+      "bytes": 182211,
+      "produced_by_commit_sha": "b54b0ffcefa0eac84c62e46d3f26080605e2fed1",
+      "model_name": "gate: verify-all.sh --live 第1次"
+    },
+    {
+      "id": "r7-final-gate-2",
+      "original_path": "eval-artifacts/r7-final-gates/gate-2.log",
+      "new_path": "eval-artifacts/r7-final-gates/gate-2.log",
+      "sha256": "6a57b59099d8910bda3fd25e02a1139bce28d9dff766bb3974545abf11110ac4",
+      "bytes": 182087,
+      "produced_by_commit_sha": "b54b0ffcefa0eac84c62e46d3f26080605e2fed1",
+      "model_name": "gate: verify-all.sh --live 第2次"
+    },
+    {
+      "id": "r7-final-gate-3",
+      "original_path": "eval-artifacts/r7-final-gates/gate-3.log",
+      "new_path": "eval-artifacts/r7-final-gates/gate-3.log",
+      "sha256": "fc3cad16c2a1d725396be209dc0253eec1faa64803e0230107cf986ea964d78f",
+      "bytes": 181314,
+      "produced_by_commit_sha": "b54b0ffcefa0eac84c62e46d3f26080605e2fed1",
+      "model_name": "gate: verify-all.sh --live 第3次"
+    },
+    {
+      "id": "r7-post-deploy-check",
+      "original_path": "eval-artifacts/r7-final-gates/post-deploy-check.log",
+      "new_path": "eval-artifacts/r7-final-gates/post-deploy-check.log",
+      "sha256": "f5a1e698dbf272b9041bc008e5340915e82e814a78c1b19682ea7327a7172443",
+      "bytes": 390,
+      "produced_by_commit_sha": "b54b0ffcefa0eac84c62e46d3f26080605e2fed1",
+      "model_name": "deploy: trial_post_deploy_check.py on 18080"
+    },
+    {
+      "id": "r8-latency-before-w1",
+      "original_path": "eval-artifacts/latency-profile-before-w1-20261005T135434-5ea29b3b.json",
+      "new_path": "eval-artifacts/latency-profile-before-w1-20261005T135434-5ea29b3b.json",
+      "sha256": "c3fbba0086945d2ec749d0386e54676fe3a7c7e3857c2d65b6fcd690e1247541",
+      "bytes": 47031,
+      "produced_by_commit_sha": "b54b0ffcefa0eac84c62e46d3f26080605e2fed1",
+      "model_name": "measure: latency_profile.py on 18080 trial"
+    },
+    {
+      "id": "r8-latency-before-w2",
+      "original_path": "eval-artifacts/latency-profile-before-w2-20261005T153728-b6a32e5c.json",
+      "new_path": "eval-artifacts/latency-profile-before-w2-20261005T153728-b6a32e5c.json",
+      "sha256": "89e9093aa556e0fd761d483745e41f011c300daad146f5790c607ee7515cb8df",
+      "bytes": 47579,
+      "produced_by_commit_sha": "b54b0ffcefa0eac84c62e46d3f26080605e2fed1",
+      "model_name": "measure: latency_profile.py on 18080 trial"
+    },
+    {
+      "id": "r8-latency-after-w1-limiter-discovery",
+      "original_path": "eval-artifacts/latency-profile-after-w1-20261005T160750-67436d97.json",
+      "new_path": "eval-artifacts/latency-profile-after-w1-20261005T160750-67436d97.json",
+      "sha256": "9d4fc6e2fc4470ce8de36f691217e336aa9c0cae1920595091e6f0c3536daa41",
+      "bytes": 34331,
+      "produced_by_commit_sha": "c5f43f35f6bfdd67c7757ee87bc7d9dd8752cecf",
+      "model_name": "measure: latency_profile.py on 18080 trial"
+    },
+    {
+      "id": "r8-latency-after-w1",
+      "original_path": "eval-artifacts/latency-profile-after-w1-20261005T162542-bda45af1.json",
+      "new_path": "eval-artifacts/latency-profile-after-w1-20261005T162542-bda45af1.json",
+      "sha256": "748f6fd075497ecdf9d0f8338d7575cf5fa937d938cfe6b67ed0550a4b186b3a",
+      "bytes": 49169,
+      "produced_by_commit_sha": "c5f43f35f6bfdd67c7757ee87bc7d9dd8752cecf",
+      "model_name": "measure: latency_profile.py on 18080 trial"
+    },
+    {
+      "id": "r8-latency-after-w2",
+      "original_path": "eval-artifacts/latency-profile-after-w2-20261005T164448-e3cad160.json",
+      "new_path": "eval-artifacts/latency-profile-after-w2-20261005T164448-e3cad160.json",
+      "sha256": "927667e87a0ae64fc6006e597d02060725b198931a675b7bd373c076bdb5ab39",
+      "bytes": 54384,
+      "produced_by_commit_sha": "c5f43f35f6bfdd67c7757ee87bc7d9dd8752cecf",
+      "model_name": "measure: latency_profile.py on 18080 trial"
     }
   ]
 }

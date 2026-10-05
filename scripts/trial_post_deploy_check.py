@@ -168,7 +168,7 @@ def main():
                 error_text = str((data or {}).get('error_code')) + ': ' \
                     + str((data or {}).get('error_detail'))
                 break
-            time.sleep(1.0)
+            time.sleep(3.0)
         if draft_id:
             status, drafts = request(
                 'GET', '/api/v1/ai/project-reports/drafts?project_id=' + str(project_id))

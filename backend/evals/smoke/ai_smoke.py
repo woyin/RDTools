@@ -286,7 +286,7 @@ async def _call_paths(
                             )
                             terminal = True
                             break
-                        await asyncio.sleep(1.0)
+                        await asyncio.sleep(3.0)
                     elapsed = int((time.perf_counter() - started) * 1000)
                     structured = False
                     if draft_id:
