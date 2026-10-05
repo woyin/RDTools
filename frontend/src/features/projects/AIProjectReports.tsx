@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aiApi, sprintsApi } from '../../api/client';
 
 type ReportType = 'daily' | 'weekly' | 'retrospective';
@@ -15,6 +15,13 @@ type ReportPayload = {
   references: Reference[];
 };
 type Draft = { id: string; revision: number; status: string; payload: ReportPayload };
+type DraftTask = {
+  task_id: string;
+  status: 'queued' | 'generating' | 'succeeded' | 'failed' | 'cancelled';
+  draft_id?: string | null;
+  error_code?: string | null;
+  error_detail?: string | null;
+};
 type PublishedReport = { id: string; report_type: ReportType; date_from: string; date_to: string; published_at: string; metrics: ReportPayload['metrics']; narrative: Narrative };
 type Sprint = { id: string; name: string; start_date?: string | null; end_date?: string | null };
 
@@ -28,6 +35,20 @@ function localDate(offset = 0): string {
   date.setDate(date.getDate() + offset);
   const timezoneOffset = date.getTimezoneOffset() * 60_000;
   return new Date(date.getTime() - timezoneOffset).toISOString().slice(0, 10);
+}
+
+function taskFailureMessage(task: DraftTask): string {
+  const detail = task.error_detail || '';
+  switch (task.error_code) {
+    case 'ai_report_draft_timeout':
+      return 'AI 生成报告超时（含全部重试，总时限 180 秒），请稍后重试。';
+    case 'ai_report_draft_upstream_error':
+      return 'AI 上游服务出错，报告生成失败，请稍后重试。';
+    case 'ai_report_draft_invalid_response':
+      return 'AI 返回内容未通过校验，报告生成失败。请重试或调整时间范围。';
+    default:
+      return detail ? `报告生成失败：${detail}` : '报告生成失败，请稍后重试。';
+  }
 }
 
 function errorMessage(error: unknown): string {
@@ -69,8 +90,14 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // JR-AI08: report drafts run as a background task; the API returns a task id
+  // immediately and the UI polls until the task reaches a terminal state.
+  const [task, setTask] = useState<DraftTask | null>(null);
+  const taskRef = useRef<DraftTask | null>(null);
+  taskRef.current = task;
 
   const selectedDraft = drafts.find((draft) => draft.id === selectedDraftId) || null;
+  const taskActive = Boolean(task && (task.status === 'queued' || task.status === 'generating'));
   const refresh = useCallback(async () => {
     if (!projectId) return;
     const [draftResponse, reportResponse] = await Promise.all([
@@ -94,6 +121,7 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
       setPublished([]);
       setSelectedDraftId('');
       setNarrative(null);
+      setTask(null);
       return;
     }
     let active = true;
@@ -122,7 +150,7 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
   ), [selectedDraft]);
 
   const createDraft = async () => {
-    if (!projectId || loading || saving) return;
+    if (!projectId || loading || saving || taskActive) return;
     setSaving(true);
     setError('');
     setNotice('');
@@ -131,17 +159,81 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
         ? { project_id: projectId, report_type: reportType, sprint_id: sprintId }
         : { project_id: projectId, report_type: reportType, date_from: dateFrom, date_to: reportType === 'daily' ? dateFrom : dateTo };
       const response = await aiApi.createProjectReportDraft(body);
-      const draft = response.data as Draft;
-      await refresh();
-      setSelectedDraftId(draft.id);
-      setNarrative(narrativeOf(draft.payload));
-      setNotice('报告草稿已生成；数值和事项引用由项目数据提供。');
+      setTask({ task_id: (response.data as { task_id: string }).task_id, status: 'queued' });
+      setNotice('报告生成中，完成后自动显示草稿。');
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
       setSaving(false);
     }
   };
+
+  const cancelTask = useCallback(async () => {
+    const current = taskRef.current;
+    if (!projectId || !current) return;
+    try {
+      await aiApi.cancelReportDraftTask(current.task_id, projectId);
+      setNotice('已取消生成。');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setTask(null);
+    }
+  }, [projectId]);
+
+  // Poll the background task until it reaches a terminal state. The server
+  // enforces the 180-second total budget (including retries); the client just
+  // mirrors it with a slightly larger watch window.
+  useEffect(() => {
+    if (!projectId || !task || (task.status !== 'queued' && task.status !== 'generating')) return;
+    const taskId = task.task_id;
+    let stopped = false;
+    const stop = () => { stopped = true; window.clearInterval(timer); };
+    const startedAt = Date.now();
+    const timer = window.setInterval(async () => {
+      if (stopped) return;
+      if (Date.now() - startedAt > 200_000) {
+        stop();
+        setTask(null);
+        setError('报告任务状态轮询超时，请稍后在草稿列表中查看结果。');
+        return;
+      }
+      try {
+        const response = await aiApi.getReportDraftTask(taskId, projectId);
+        const next = response.data as DraftTask;
+        if (stopped) return;
+        if (next.status === 'queued' || next.status === 'generating') {
+          setTask(next);
+          return;
+        }
+        stop();
+        setTask(next);
+        if (next.status === 'succeeded' && next.draft_id) {
+          const draftResponse = await aiApi.listProjectReportDrafts(projectId);
+          const nextDrafts = draftResponse.data as Draft[];
+          setDrafts(nextDrafts);
+          const created = nextDrafts.find((draft) => draft.id === next.draft_id);
+          if (created) {
+            setSelectedDraftId(created.id);
+            setNarrative(narrativeOf(created.payload));
+          }
+          setNotice('报告草稿已生成；数值和事项引用由项目数据提供。');
+        } else if (next.status === 'failed') {
+          setError(taskFailureMessage(next));
+        } else {
+          setNotice('已取消生成。');
+        }
+      } catch {
+        if (!stopped) {
+          stop();
+          setTask(null);
+          setError('无法获取报告任务状态，请稍后在草稿列表中查看结果。');
+        }
+      }
+    }, 2000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, task?.task_id, task === null]);
 
   const saveDraft = async () => {
     if (!selectedDraft || !narrative || saving) return;
@@ -215,7 +307,13 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
           <label className="grid gap-1 text-xs text-gray-500">开始日期<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); if (reportType === 'daily') setDateTo(event.target.value); }} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>
           {reportType === 'weekly' && <label className="grid gap-1 text-xs text-gray-500">结束日期<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>}
         </>}
-        <button type="button" disabled={!projectId || loading || saving || (reportType === 'retrospective' && !sprintId)} onClick={() => void createDraft()} className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? '处理中…' : '生成草稿'}</button>
+        <button type="button" disabled={!projectId || loading || saving || taskActive || (reportType === 'retrospective' && !sprintId)} onClick={() => void createDraft()} className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">生成草稿</button>
+        {taskActive && (
+          <span className="flex items-center gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-700" role="status">
+            正在生成报告…
+            <button type="button" onClick={() => void cancelTask()} className="rounded border border-indigo-300 px-2 py-0.5 text-xs text-indigo-700">取消</button>
+          </span>
+        )}
       </div>
 
       {loading && <p role="status" className="text-sm text-gray-500">正在读取报告…</p>}
