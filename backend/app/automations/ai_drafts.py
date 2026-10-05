@@ -298,8 +298,7 @@ async def execute_ai_automation(db: AsyncSession, job: ExecutionJob) -> Automati
             generation_model=model,
         )
     else:
-        from app.ai.router import create_project_report_draft
-        from app.ai.schemas import ProjectReportDraftRequest
+        from app.reports.draft_jobs import create_sync_project_report_draft
 
         window_start = datetime.fromisoformat(str(payload["week_start"])).date()
         window_end = datetime.fromisoformat(str(payload["week_end"])).date()
@@ -318,22 +317,18 @@ async def execute_ai_automation(db: AsyncSession, job: ExecutionJob) -> Automati
             usage_context=context,
         )
         setattr(scoped_service, "automation_job_id", job.id)
-        response = await create_project_report_draft(
-            ProjectReportDraftRequest(
-                project_id=rule.project_id,
-                report_type="weekly",
-                date_from=window_start,
-                date_to=window_end,
-            ),
-            db=db,
-            current_user=reviewer,
-            ai_service=scoped_service,
-        )
-        from app.models.ai_draft import AIDraft
+        from app.core.config import get_settings
 
-        draft = await db.get(AIDraft, response.id)
-        if draft is None:
-            raise ValueError("automation_draft_missing")
+        draft = await create_sync_project_report_draft(
+            db,
+            project_id=rule.project_id,
+            user=reviewer,
+            report_type="weekly",
+            date_from=window_start,
+            date_to=window_end,
+            ai_service=scoped_service,
+            timeout_seconds=get_settings().ai.draft_timeout_seconds,
+        )
 
     await db.refresh(job)
     if job.cancel_requested:

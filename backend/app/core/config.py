@@ -153,6 +153,11 @@ class AIConfig(BaseModel):
     # R4-G01: AI draft endpoints (report drafts) must fail within a bounded
     # window instead of hanging on a slow upstream provider.
     draft_timeout_seconds: int = 60
+    # JR-AI08: report drafts run as background worker jobs. This is the total
+    # wall-clock budget for one task — data assembly, every model call and
+    # every retry included. A task that exceeds it fails with an explicit
+    # error instead of lingering (or being killed by a reverse proxy).
+    report_draft_task_timeout_seconds: int = 180
 
 
 class ACPAgentConfig(BaseModel):

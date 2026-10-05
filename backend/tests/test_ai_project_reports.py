@@ -17,8 +17,40 @@ from app.ai.report_drafts import validate_report_narrative_text
 from app.ai.service import AIService, get_ai_service
 from app.main import app
 from app.models.ai_draft import AIDraft
+from app.models.execution_job import ExecutionJob, ExecutionJobStatus
 from app.models.project_report import ProjectReport
 from app.models.work_item import WorkItem
+
+
+class _SessionContext:
+    def __init__(self, session):
+        self.session = session
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _SessionFactory:
+    def __init__(self, session):
+        self.session = session
+
+    def __call__(self):
+        return _SessionContext(self.session)
+
+
+async def _run_report_worker(db_session):
+    """Drive one worker poll so the enqueued report draft job executes."""
+    from app.execution.worker import run_worker_poll_once
+
+    return await run_worker_poll_once(_SessionFactory(db_session), "report-worker")
+
+
+async def _job_error(db_session):
+    job = (await db_session.execute(select(ExecutionJob))).scalar_one()
+    return job.status, job.error_code, job.error_detail
 
 
 class ReportProvider(AIProvider):
@@ -65,7 +97,7 @@ async def _client(app_client):
 
 @pytest.mark.asyncio
 async def test_report_numbers_are_authoritative_and_publish_requires_decision(
-    db_session, app_client, seed_project, seed_user,
+    db_session, app_client, seed_project, seed_user, monkeypatch,
 ):
     item = WorkItem(
         project_id=seed_project.id,
@@ -80,6 +112,9 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
     await db_session.refresh(item)
     provider = ReportProvider(response="")
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr(
+        "app.ai.service.AIService", lambda: AIService(provider=provider)
+    )
 
     async with await _client(app_client) as client:
         generated = await client.post(
@@ -91,19 +126,33 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
                 "date_to": date.today().isoformat(),
             },
         )
-        assert generated.status_code == 200, generated.text
-        draft = generated.json()
-        assert draft["status"] == "pending"
-        assert draft["payload"]["metrics"]["visible_work_item_count"] == 1
-        assert draft["payload"]["metrics"]["work_hours"]["actual_hours"] == 0
-        assert draft["payload"]["narrative"]["highlights"][0]["work_item_ids"] == [str(item.id)]
+        assert generated.status_code == 202, generated.text
+        task = generated.json()
+        assert task["status"] == "queued"
+        assert task["draft_id"] is None
+
+        assert await _run_report_worker(db_session) == 1
+
+        draft = (await db_session.execute(select(AIDraft))).scalar_one()
+        assert draft.status == "pending"
+        assert draft.payload["metrics"]["visible_work_item_count"] == 1
+        assert draft.payload["metrics"]["work_hours"]["actual_hours"] == 0
+        assert draft.payload["narrative"]["highlights"][0]["work_item_ids"] == [str(item.id)]
         assert await db_session.scalar(select(ProjectReport.id)) is None
 
+        status = await client.get(
+            f"/api/v1/ai/project-reports/drafts/tasks/{task['task_id']}",
+            params={"project_id": str(seed_project.id)},
+        )
+        assert status.status_code == 200, status.text
+        assert status.json()["status"] == "succeeded"
+        assert status.json()["draft_id"] == str(draft.id)
+
         published = await client.post(
-            f"/api/v1/ai/project-reports/drafts/{draft['id']}/decision",
+            f"/api/v1/ai/project-reports/drafts/{draft.id}/decision",
             json={
                 "decision": "accept",
-                "expected_revision": draft["revision"],
+                "expected_revision": draft.revision,
                 "operation_id": str(uuid.uuid4()),
             },
         )
@@ -123,13 +172,16 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
 
 @pytest.mark.asyncio
 async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
-    db_session, app_client, seed_project,
+    db_session, app_client, seed_project, monkeypatch,
 ):
     provider = ReportProvider(response=json.dumps({
         "summary": "今天完成 8 项工作。",
         "highlights": [], "risks": [], "next_steps": [],
     }, ensure_ascii=False))
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr(
+        "app.ai.service.AIService", lambda: AIService(provider=provider)
+    )
 
     async with await _client(app_client) as client:
         response = await client.post(
@@ -141,8 +193,12 @@ async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
                 "date_to": date.today().isoformat(),
             },
         )
+        assert response.status_code == 202, response.text
+        assert await _run_report_worker(db_session) == 1
 
-    assert response.status_code == 502
+    status, error_code, _ = await _job_error(db_session)
+    assert status == ExecutionJobStatus.failed.value
+    assert error_code == "ai_invalid_project_report_narrative"
     assert await db_session.scalar(select(AIDraft.id)) is None
 
 
@@ -201,6 +257,9 @@ async def test_slow_provider_fails_fast_with_timeout_code(
     monkeypatch.setattr(config_module, "get_settings", lambda: settings)
     provider = SlowProvider()
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr(
+        "app.ai.service.AIService", lambda: AIService(provider=provider)
+    )
 
     async with await _client(app_client) as client:
         response = await client.post(
@@ -212,20 +271,52 @@ async def test_slow_provider_fails_fast_with_timeout_code(
                 "date_to": date.today().isoformat(),
             },
         )
+        assert response.status_code == 202, response.text
+        assert await _run_report_worker(db_session) == 1
 
-    assert response.status_code == 504, response.text
-    assert response.json()["detail"]["code"] == "ai_report_draft_timeout"
-    assert response.json()["detail"]["timeout_seconds"] == 1
     assert provider.calls, "provider should have been invoked"
+    status, error_code, _ = await _job_error(db_session)
+    assert status == ExecutionJobStatus.failed.value
+    assert error_code == "ai_report_draft_timeout"
     assert await db_session.scalar(select(AIDraft.id)) is None
 
 
 @pytest.mark.asyncio
 async def test_erroring_provider_returns_explicit_upstream_code(
-    db_session, app_client, seed_project,
+    db_session, app_client, seed_project, monkeypatch,
 ):
     """R4-G01: an upstream exception must surface a clear error code."""
     provider = FailingProvider()
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr(
+        "app.ai.service.AIService", lambda: AIService(provider=provider)
+    )
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+        assert response.status_code == 202, response.text
+        assert await _run_report_worker(db_session) == 1
+
+    status, error_code, _ = await _job_error(db_session)
+    assert status == ExecutionJobStatus.failed.value
+    assert error_code == "ai_report_draft_upstream_error"
+    assert await db_session.scalar(select(AIDraft.id)) is None
+
+
+@pytest.mark.asyncio
+async def test_queued_report_task_can_be_cancelled(
+    db_session, app_client, seed_project,
+):
+    """JR-AI08: a queued task is cancelled outright before a worker claims it."""
+    provider = SlowProvider()
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
 
     async with await _client(app_client) as client:
@@ -238,10 +329,22 @@ async def test_erroring_provider_returns_explicit_upstream_code(
                 "date_to": date.today().isoformat(),
             },
         )
+        assert response.status_code == 202, response.text
+        task_id = response.json()["task_id"]
 
-    assert response.status_code == 502, response.text
-    assert response.json()["detail"]["code"] == "ai_report_draft_upstream_error"
+        cancelled = await client.post(
+            f"/api/v1/ai/project-reports/drafts/tasks/{task_id}/cancel",
+            params={"project_id": str(seed_project.id)},
+        )
+        assert cancelled.status_code == 200, cancelled.text
+        assert cancelled.json()["status"] == "cancelled"
+
+        assert await _run_report_worker(db_session) == 0
+
+    status, error_code, _ = await _job_error(db_session)
+    assert status == ExecutionJobStatus.cancelled.value
     assert await db_session.scalar(select(AIDraft.id)) is None
+    assert provider.calls == []
 
 
 @pytest.mark.asyncio

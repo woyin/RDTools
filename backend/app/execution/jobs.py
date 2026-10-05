@@ -29,6 +29,25 @@ from app.models.execution_job import (
 DEFAULT_LEASE_SECONDS = 120
 DEFAULT_MAX_CONCURRENT_PER_WORKER = 4
 
+# Actions that run as durable system jobs without a bound run row.
+# JR-AI08 added project_report_draft to this family.
+SYSTEM_JOB_ACTIONS = (
+    ExecutionJobAction.scheduled_task.value,
+    ExecutionJobAction.project_report_draft.value,
+)
+
+
+def _system_job_condition():
+    return or_(
+        *(
+            and_(
+                ExecutionJob.action == action,
+                ExecutionJob.lineage_status == "system",
+            )
+            for action in SYSTEM_JOB_ACTIONS
+        )
+    )
+
 
 class CancellationOutcome(StrEnum):
     """The durable state reached by a cancellation request."""
@@ -134,14 +153,9 @@ async def claim_due_job(
         return None
 
     now = await database_now(db)
+    system_condition = _system_job_condition()
     conditions = [
-        or_(
-            ExecutionJob.lineage_status == "bound",
-            and_(
-                ExecutionJob.action == ExecutionJobAction.scheduled_task.value,
-                ExecutionJob.lineage_status == "system",
-            ),
-        ),
+        or_(ExecutionJob.lineage_status == "bound", system_condition),
         # Expired work must first cross the recovery classifier. An expired
         # lease by itself says nothing about whether its effects are replayable.
         ExecutionJob.status == ExecutionJobStatus.pending.value,
@@ -170,13 +184,7 @@ async def claim_due_job(
         update(ExecutionJob)
         .where(
             ExecutionJob.id == candidate,
-            or_(
-                ExecutionJob.lineage_status == "bound",
-                and_(
-                    ExecutionJob.action == ExecutionJobAction.scheduled_task.value,
-                    ExecutionJob.lineage_status == "system",
-                ),
-            ),
+            or_(ExecutionJob.lineage_status == "bound", _system_job_condition()),
             ExecutionJob.status == ExecutionJobStatus.pending.value,
             ExecutionJob.cancel_requested.is_(False),
         )

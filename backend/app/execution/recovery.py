@@ -344,22 +344,30 @@ async def recover_expired_jobs(
             payload = job.payload if isinstance(job.payload, dict) else {}
             valid_task = False
             if (
-                job.action == "scheduled_task"
-                and job.lineage_status == "system"
+                job.lineage_status == "system"
                 and job.agent_run_id is None
                 and job.coding_run_id is None
             ):
-                from app.execution.scheduler import validate_scheduled_task_payload
+                if job.action == "scheduled_task":
+                    from app.execution.scheduler import validate_scheduled_task_payload
 
-                try:
-                    validate_scheduled_task_payload(
-                        project_id=job.project_id,
-                        payload=payload,
-                        idempotency_key=job.idempotency_key,
-                    )
-                    valid_task = True
-                except ValueError:
-                    valid_task = False
+                    try:
+                        validate_scheduled_task_payload(
+                            project_id=job.project_id,
+                            payload=payload,
+                            idempotency_key=job.idempotency_key,
+                        )
+                        valid_task = True
+                    except ValueError:
+                        valid_task = False
+                elif job.action == "project_report_draft":
+                    from app.reports.draft_jobs import validate_report_draft_payload
+
+                    try:
+                        validate_report_draft_payload(job.project_id, payload)
+                        valid_task = True
+                    except ValueError:
+                        valid_task = False
             if live_session_alive:
                 verdict = {
                     "recovery": "worker_alive",
@@ -374,7 +382,7 @@ async def recover_expired_jobs(
                     "pending_intents": [],
                 }
                 outcome, error_code = "failed", "invalid_scheduled_task"
-                error_detail = "持久调度任务的种类或项目范围无效。"
+                error_detail = "持久后台任务的种类或项目范围无效。"
             elif job.cancel_requested:
                 verdict = {
                     "recovery": "cancelled",
@@ -561,8 +569,10 @@ async def requeue_expired_job(
                     ),
                 ),
                 and_(
-                    ExecutionJob.action == "scheduled_task",
                     ExecutionJob.lineage_status == "system",
+                    ExecutionJob.action.in_(
+                        ["scheduled_task", "project_report_draft"]
+                    ),
                     ExecutionJob.agent_run_id.is_(None),
                     ExecutionJob.coding_run_id.is_(None),
                 ),

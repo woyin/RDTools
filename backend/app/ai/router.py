@@ -706,131 +706,113 @@ async def predict_completion(
     return result
 
 
-@router.post("/project-reports/drafts")
+@router.post("/project-reports/drafts", status_code=202)
 async def create_project_report_draft(
     request: ProjectReportDraftRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
 ):
-    from app.ai.drafts.schemas import AIDraftResponse
+    """Enqueue a background report draft task and return its id (JR-AI08).
+
+    Permission, feature flag and request validation stay synchronous so the
+    caller gets immediate 4xx feedback; generation happens on the worker
+    under the configured total task budget.
+    """
     from app.ai.features import ensure_ai_feature_enabled
-    from app.ai.providers.base import AIUsageContext, bind_usage_context
-    from app.ai.report_drafts import (
-        generate_report_narrative,
-        visible_report_activity,
-        visible_report_references,
-    )
-    from app.core.config import get_settings
     from app.core.permissions import ensure_project_permission
-    from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
     from app.models.permission import PermissionAction, PermissionResource
     from app.models.sprint import Sprint
-    from app.reports.management import build_project_management_report
+    from app.reports.draft_jobs import enqueue_project_report_draft
 
     await ensure_project_permission(
         db, current_user, request.project_id,
         PermissionResource.projects, PermissionAction.view,
     )
     await ensure_ai_feature_enabled(db, request.project_id, "report.draft")
-
-    report_from, report_to = request.date_from, request.date_to
-    source_ref = f"{request.report_type}:{report_from}:{report_to}"
-    sprint_id: uuid.UUID | None = None
     if request.report_type == "retrospective":
-        sprint_id = request.sprint_id
-        if sprint_id is None:
+        if request.sprint_id is None:
             raise HTTPException(status_code=422, detail="迭代回顾需要选择迭代")
-        sprint = await db.get(Sprint, sprint_id)
+        sprint = await db.get(Sprint, request.sprint_id)
         if sprint is None or sprint.project_id != request.project_id:
             raise HTTPException(status_code=404, detail="项目迭代不存在")
         if sprint.start_date is None or sprint.end_date is None:
             raise HTTPException(status_code=422, detail="迭代回顾需要迭代开始和结束日期")
-        report_from, report_to = sprint.start_date, sprint.end_date
-        source_ref = str(sprint.id)
 
-    assert report_from is not None and report_to is not None
-    as_of = date.today()
-    report = await build_project_management_report(
+    job = await enqueue_project_report_draft(
         db,
-        project_id=request.project_id,
-        user=current_user,
-        date_from=report_from,
-        date_to=report_to,
-        as_of=as_of,
-    )
-    metrics = report.model_dump(mode="json")
-    references = await visible_report_references(
-        db, user=current_user, project_id=request.project_id,
-    )
-    activity_events = await visible_report_activity(
-        db,
-        project_id=request.project_id,
-        date_from=report_from.isoformat(),
-        date_to=report_to.isoformat(),
-        references=references,
-    )
-    metrics["activity_events"] = activity_events
-    if request.report_type == "retrospective":
-        from app.sprint_reports.service import SprintReportService
-
-        assert sprint_id is not None
-        sprint_reports = SprintReportService(db)
-        burndown = await sprint_reports.get_burndown(sprint_id)
-        flow = await sprint_reports.get_cumulative_flow(sprint_id)
-        metrics["sprint_history"] = {
-            "burndown": burndown.model_dump(mode="json"),
-            "cumulative_flow": flow.model_dump(mode="json"),
-        }
-    model = getattr(ai_service.provider, "model", None)
-    usage_context = AIUsageContext(
         project_id=request.project_id,
         user_id=current_user.id,
-        task_type=f"project_report_{request.report_type}",
-        feature_id="report.draft",
-        model_name=model,
-        subject_id=source_ref,
-        job_id=getattr(ai_service, "automation_job_id", None),
-        prompt_version="project-report.v1",
-    )
-    provider = bind_usage_context(ai_service.provider, usage_context)
-    narrative = await generate_report_narrative(
-        provider,
         report_type=request.report_type,
-        date_from=report_from.isoformat(),
-        date_to=report_to.isoformat(),
-        metrics=metrics,
-        references=references,
-        activity_events=activity_events,
-        timeout_seconds=get_settings().ai.draft_timeout_seconds,
+        date_from=request.date_from,
+        date_to=request.date_to,
+        sprint_id=request.sprint_id,
     )
-    payload = {
-        "report_type": request.report_type,
-        "date_from": report_from.isoformat(),
-        "date_to": report_to.isoformat(),
-        "as_of": as_of.isoformat(),
-        "metrics": metrics,
-        "narrative": narrative,
-        "references": references,
-    }
-    source_hash = _summary_source_hash(payload)
-    draft = AIDraft(
-        project_id=request.project_id,
-        kind=AIDraftKind.project_report.value,
-        created_by=current_user.id,
-        payload_schema_version=1,
-        payload=payload,
-        source_ref=source_ref,
-        source_hash=source_hash,
-        generation_mode=type(provider).__name__,
-        generation_model=model,
-        prompt_version="project-report.v1",
-        status=AIDraftStatus.pending.value,
-        revision=1,
+    await db.commit()
+    from app.ai.schemas import ReportDraftTaskResponse
+
+    return ReportDraftTaskResponse(task_id=job.id, status="queued")
+
+
+@router.get("/project-reports/drafts/tasks/{task_id}")
+async def get_project_report_draft_task(
+    task_id: uuid.UUID,
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.ai.schemas import ReportDraftTaskResponse
+    from app.core.permissions import ensure_project_permission
+    from app.models.execution_job import ExecutionJob
+    from app.models.permission import PermissionAction, PermissionResource
+    from app.reports.draft_jobs import REPORT_DRAFT_JOB_ACTION, report_draft_task_status
+
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.projects, PermissionAction.view,
     )
-    db.add(draft)
-    await db.flush()
-    return AIDraftResponse.model_validate(draft)
+    job = await db.get(ExecutionJob, task_id)
+    if (
+        job is None
+        or job.project_id != project_id
+        or job.action != REPORT_DRAFT_JOB_ACTION
+    ):
+        raise HTTPException(status_code=404, detail="报告任务不存在")
+    return ReportDraftTaskResponse(**report_draft_task_status(job))
+
+
+@router.post("/project-reports/drafts/tasks/{task_id}/cancel")
+async def cancel_project_report_draft_task(
+    task_id: uuid.UUID,
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.ai.schemas import ReportDraftTaskResponse
+    from app.core.permissions import ensure_project_permission
+    from app.execution.jobs import CancellationOutcome, request_cancel
+    from app.models.execution_job import ExecutionJob
+    from app.models.permission import PermissionAction, PermissionResource
+    from app.reports.draft_jobs import REPORT_DRAFT_JOB_ACTION, report_draft_task_status
+
+    await ensure_project_permission(
+        db, current_user, project_id,
+        PermissionResource.projects, PermissionAction.view,
+    )
+    job = await db.get(ExecutionJob, task_id)
+    if (
+        job is None
+        or job.project_id != project_id
+        or job.action != REPORT_DRAFT_JOB_ACTION
+    ):
+        raise HTTPException(status_code=404, detail="报告任务不存在")
+    outcome = await request_cancel(db, task_id, run_event=False)
+    if outcome in {CancellationOutcome.not_found, CancellationOutcome.already_terminal}:
+        if job.status not in {"pending", "leased", "running"}:
+            return ReportDraftTaskResponse(**report_draft_task_status(job))
+        raise HTTPException(status_code=409, detail="报告任务已结束，无法取消")
+    await db.commit()
+    await db.refresh(job)
+    return ReportDraftTaskResponse(**report_draft_task_status(job))
 
 
 @router.get("/project-reports/drafts")

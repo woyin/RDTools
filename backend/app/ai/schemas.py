@@ -181,6 +181,17 @@ class ProjectReportDraftRequest(BaseModel):
         return self
 
 
+class ReportDraftTaskResponse(BaseModel):
+    """Background report draft task (JR-AI08): immediate enqueue result and
+    the pollable task state."""
+
+    task_id: uuid.UUID
+    status: Literal["queued", "generating", "succeeded", "failed", "cancelled"]
+    draft_id: uuid.UUID | None = None
+    error_code: str | None = None
+    error_detail: str | None = None
+
+
 class ProjectReportNarrativeEntry(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     work_item_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)

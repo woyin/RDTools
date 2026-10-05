@@ -165,12 +165,34 @@ async def test_non_transient_upstream_error_is_not_retried(
         assert response.status_code == 500, response.text
     assert provider.calls == 1
 
+class _SessionContext:
+    def __init__(self, session):
+        self.session = session
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _SessionFactory:
+    def __init__(self, session):
+        self.session = session
+
+    def __call__(self):
+        return _SessionContext(self.session)
+
+
 @pytest.mark.asyncio
 async def test_report_draft_retries_transient_5xx_once_then_succeeds(
-    app_client, seed_project,
+    db_session, app_client, seed_project, monkeypatch,
 ):
     provider = FlakyUpstreamProvider(failures=1, answer=REPORT_ANSWER)
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr(
+        "app.ai.service.AIService", lambda: AIService(provider=provider)
+    )
 
     async with await _client(app_client) as client:
         response = await client.post(
@@ -182,17 +204,26 @@ async def test_report_draft_retries_transient_5xx_once_then_succeeds(
                 "date_to": date.today().isoformat(),
             },
         )
+        assert response.status_code == 202, response.text
 
-    assert response.status_code == 200, response.text
+        from app.execution.worker import run_worker_poll_once
+
+        assert await run_worker_poll_once(_SessionFactory(db_session), "r-worker") == 1
+
     assert provider.calls == 2
+    draft = (await db_session.execute(select(AIDraft))).scalar_one()
+    assert draft.status == "pending"
 
 
 @pytest.mark.asyncio
 async def test_report_draft_reports_explicit_code_after_retry_still_fails(
-    app_client, db_session, seed_project,
+    db_session, app_client, seed_project, monkeypatch,
 ):
     provider = FlakyUpstreamProvider(failures=2, answer=REPORT_ANSWER)
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr(
+        "app.ai.service.AIService", lambda: AIService(provider=provider)
+    )
 
     async with await _client(app_client) as client:
         response = await client.post(
@@ -204,10 +235,17 @@ async def test_report_draft_reports_explicit_code_after_retry_still_fails(
                 "date_to": date.today().isoformat(),
             },
         )
+        assert response.status_code == 202, response.text
 
-    assert response.status_code == 503, response.text
-    body = response.json()
-    assert body["code"] == "ai_upstream_unavailable"
+        from app.execution.worker import run_worker_poll_once
+
+        assert await run_worker_poll_once(_SessionFactory(db_session), "r-worker") == 1
+
     assert provider.calls == 2, "retry at most once"
+    from app.models.execution_job import ExecutionJob
+
+    job = (await db_session.execute(select(ExecutionJob))).scalar_one()
+    assert job.status == "failed"
+    assert job.error_code == "ai_report_draft_upstream_error"
     assert await db_session.scalar(select(ProjectReport.id)) is None
     assert await db_session.scalar(select(AIDraft.id)) is None

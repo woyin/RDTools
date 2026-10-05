@@ -226,6 +226,12 @@ class AgentJobRunner:
                 )
                 return
 
+            if job.action == "project_report_draft":
+                await self._execute_report_draft_once(
+                    db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                )
+                return
+
             from app.ai.agents.errors import AgentError
             from app.ai.agents.service import AgentService
             from app.models.user import User
@@ -314,6 +320,101 @@ class AgentJobRunner:
                 db, job_id=job_id, lease_token=lease_token,
                 worker_id=worker_id, outcome=outcome,
                 error_code=error_code, error_detail=error_detail,
+            )
+            await db.commit()
+
+    async def _execute_report_draft_once(
+        self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        """Generate one background project report draft (JR-AI08).
+
+        The total task budget (assembly + model calls + retries) is bounded
+        by ``ai.report_draft_task_timeout_seconds``, measured from task
+        creation so queued time is never hidden from the caller.
+        """
+        from app.core.config import get_settings
+        from app.execution import jobs as job_ops
+        from app.models.execution_job import ExecutionJobStatus
+        from app.reports.draft_jobs import (
+            ReportDraftJobError,
+            execute_project_report_draft,
+            validate_report_draft_payload,
+        )
+
+        try:
+            payload = job.payload if isinstance(job.payload, dict) else {}
+            if (
+                job.lineage_status != "system"
+                or job.agent_run_id is not None
+                or job.coding_run_id is not None
+            ):
+                raise ValueError("report_draft_scope_invalid")
+            validate_report_draft_payload(job.project_id, payload)
+
+            budget = get_settings().ai.report_draft_task_timeout_seconds
+            created_at = job.created_at
+            if created_at is not None and created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=UTC)
+            elapsed = (
+                (datetime.now(UTC) - created_at).total_seconds()
+                if created_at is not None else 0.0
+            )
+            remaining = max(1.0, float(budget) - elapsed)
+
+            await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
+            await db.commit()
+            await asyncio.wait_for(
+                execute_project_report_draft(
+                    db, job,
+                    total_budget_seconds=int(remaining),
+                    draft_timeout_seconds=get_settings().ai.draft_timeout_seconds,
+                ),
+                timeout=remaining,
+            )
+            await job_ops.complete_job(
+                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                outcome=ExecutionJobStatus.succeeded,
+            )
+            await db.commit()
+        except job_ops.JobLeaseError:
+            await db.rollback()
+            raise
+        except asyncio.TimeoutError:
+            await db.rollback()
+            await self._fail_report_draft(
+                job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                error_code="ai_report_draft_timeout",
+                error_detail=(
+                    f"报告任务超出总时限（{get_settings().ai.report_draft_task_timeout_seconds} 秒），"
+                    "已终止；所有重试均计入时限"
+                ),
+            )
+        except ReportDraftJobError as exc:
+            await db.rollback()
+            await self._fail_report_draft(
+                job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                error_code=exc.code, error_detail=exc.message,
+            )
+        except Exception as exc:  # noqa: BLE001
+            await db.rollback()
+            await self._fail_report_draft(
+                job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                error_code="report_draft_failed",
+                error_detail=type(exc).__name__,
+            )
+
+    async def _fail_report_draft(
+        self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+        error_code: str, error_detail: str,
+    ) -> None:
+        from app.execution import jobs as job_ops
+        from app.models.execution_job import ExecutionJobStatus
+
+        async with self._session_factory() as db:
+            await job_ops.complete_job(
+                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                outcome=ExecutionJobStatus.failed,
+                error_code=error_code[:50], error_detail=error_detail,
             )
             await db.commit()
 
