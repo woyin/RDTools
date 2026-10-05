@@ -864,6 +864,33 @@
       "produced_by_commit_sha": "828f00bd546cfb70873cf1d14765fc39dc13655a",
       "model_name": "cline-pass/glm-5.3-flash",
       "description": "Round-5 final rerun on gate-fixed code (R4-E01): extended management 100-case live suite (triage with 6-field expectations)"
+    },
+    {
+      "id": "r6-latency-before-20261005T022105-3a02695b",
+      "original_path": "eval-artifacts/latency-before-20261005T022105-3a02695b.json",
+      "new_path": "eval-artifacts/latency-before-20261005T022105-3a02695b.json",
+      "sha256": "ef93cf7389521618b11a2a8aec7aebcdd0d4d29110e364190140c0e8b28e2062",
+      "bytes": 10495,
+      "produced_by_commit_sha": "eb6bd15d2c8805ea79cf3ad4eedd79b74c2fd08f",
+      "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r6-gateway-latency-control-20261005T024144-ffb41d96",
+      "original_path": "eval-artifacts/gateway-latency-control-20261005T024144-ffb41d96.json",
+      "new_path": "eval-artifacts/gateway-latency-control-20261005T024144-ffb41d96.json",
+      "sha256": "7c28bc956c8cd0cdd4e98e07ce5b9304497cc8e8c5fd40a7b4ac033c1c8ef64a",
+      "bytes": 7327,
+      "produced_by_commit_sha": "eb6bd15d2c8805ea79cf3ad4eedd79b74c2fd08f",
+      "model_name": "cline-pass/glm-5.3-flash"
+    },
+    {
+      "id": "r6-latency-after-validated-20261005T030347-2a7f9613",
+      "original_path": "eval-artifacts/latency-after-validated-20261005T030347-2a7f9613.json",
+      "new_path": "eval-artifacts/latency-after-validated-20261005T030347-2a7f9613.json",
+      "sha256": "0d7e3459d0b9b6353989e8c010bd2f7a983ae898fa868b413a15f3fb2f769421",
+      "bytes": 9277,
+      "produced_by_commit_sha": "eb6bd15d2c8805ea79cf3ad4eedd79b74c2fd08f",
+      "model_name": "cline-pass/glm-5.3-flash"
     }
   ]
 }

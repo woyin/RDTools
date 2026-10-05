@@ -68,7 +68,7 @@ class OpenAIProvider(AIProvider):
         self.client = client if client is not None else AsyncOpenAI(
             api_key=provider_cfg.api_key,
             base_url=provider_cfg.api_base,
-            timeout=120.0,
+            timeout=60.0,
         )
         self.model = provider_cfg.model
         self.usage_observer = usage_observer

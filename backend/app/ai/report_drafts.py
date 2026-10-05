@@ -234,12 +234,14 @@ async def generate_report_narrative(
                                 "你的文字字段不得包含数字、日期、数字中文词或事项编号。"
                                 "每条亮点、风险、下一步必须引用 visible_work_items 中给出的真实 id；不能编造 id。"
                                 "不得补充未提供的事实、归因、承诺或项目外信息。"
+                                "visible_work_items 为空时，summary 只能写‘暂无可报告的事项’，三个列表均返回空数组。"
                             ),
                         },
                         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
                     ],
                     temperature=0.2,
-                    max_tokens=2500,
+                    max_tokens=1200,
+                    reasoning_effort="low",
                 )
             ),
             timeout=timeout_seconds,

@@ -156,6 +156,8 @@ _LLM_PROMPT = """你是资深产品负责人。分析以下需求文本，输出
   assertion_type 取值 unit_test | api_contract | regex_output | manual_observation
 - edge_cases: 字符串数组，必须覆盖的边界情况
 
+保持精简：description 不复述全文，验收和范围只列原文明确要求；问题及边界各至多三项，executable_specs 恰好三项。不要新增原文没有的权限、禁止或例外规则。
+
 需求文本：
 {requirement_text}
 """
@@ -172,7 +174,9 @@ async def analyze_requirement(
         return heuristic_analysis(requirement_text)
     try:
         raw = await provider.chat_completion(
-            [{"role": "user", "content": _LLM_PROMPT.format(requirement_text=requirement_text)}]
+            [{"role": "user", "content": _LLM_PROMPT.format(requirement_text=requirement_text)}],
+            max_tokens=1800,
+            reasoning_effort="low",
         )
         if not isinstance(raw, str) or not raw.strip():
             raise AIEmptyResponseError("AI provider returned an empty response")
