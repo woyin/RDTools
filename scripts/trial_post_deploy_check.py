@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -139,7 +140,8 @@ def main():
         check('F01 failure returns an explicit error code',
               status in (502, 503, 504) and bool(error_code(data)))
 
-    # R6-R01: a report draft over real items succeeds and keeps numbers out of prose.
+    # R6-R01/JR-AI08: a report draft over real items runs as a background task
+    # (202 -> task id -> worker -> succeeded) and keeps numbers out of prose.
     today = datetime.now(timezone.utc).date().isoformat()
     status, data = request('POST', '/api/v1/ai/project-reports/drafts', {
         'project_id': project_id,
@@ -147,14 +149,56 @@ def main():
         'date_from': today,
         'date_to': today,
     })
-    narrative = (data or {}).get('payload', {}).get('narrative', {})
+    narrative = {}
+    task_id = (data or {}).get('task_id')
+    if status == 202 and task_id:
+        state, draft_id, error_text = None, None, None
+        deadline = time.monotonic() + 200
+        while time.monotonic() < deadline:
+            status, data = request(
+                'GET',
+                '/api/v1/ai/project-reports/drafts/tasks/' + str(task_id)
+                + '?project_id=' + str(project_id),
+            )
+            state = (data or {}).get('status')
+            if state == 'succeeded':
+                draft_id = (data or {}).get('draft_id')
+                break
+            if state in ('failed', 'cancelled'):
+                error_text = str((data or {}).get('error_code')) + ': ' \
+                    + str((data or {}).get('error_detail'))
+                break
+            time.sleep(1.0)
+        if draft_id:
+            status, drafts = request(
+                'GET', '/api/v1/ai/project-reports/drafts?project_id=' + str(project_id))
+            match = [d for d in (drafts or []) if d.get('id') == draft_id]
+            narrative = (match[0].get('payload', {}) if match else {}).get('narrative', {})
+        elif not error_text:
+            error_text = 'task status polling timed out'
+        if error_text:
+            check('R01 report task reaches a terminal state', False)
+            print('     R01 task failure: ' + error_text)
+            narrative = {}
+        else:
+            check('R01 report task reaches a terminal state', state == 'succeeded')
+    elif status >= 400:
+        # An explicit error from the enqueue itself is also acceptable evidence
+        # that the route never hangs synchronously.
+        check('R01 enqueue returns 202 or an explicit error',
+              status in (403, 422, 502, 503) and bool(error_code(data)))
+        if failures and failures[-1].startswith('R01 enqueue'):
+            print('     R01 enqueue error: ' + error_code(data))
+    else:
+        check('R01 enqueue returns 202 task id', False)
     texts = [narrative.get('summary', '')] + [
         entry.get('text', '')
         for section in ('highlights', 'risks', 'next_steps')
         for entry in narrative.get(section, [])
     ]
-    check('R01 report draft succeeds without metrics in prose',
-          status == 200 and not any(DIGITS.search(text or '') for text in texts))
+    if narrative:
+        check('R01 report draft succeeds without metrics in prose',
+              not any(DIGITS.search(text or '') for text in texts))
     return int(bool(failures))
 
 

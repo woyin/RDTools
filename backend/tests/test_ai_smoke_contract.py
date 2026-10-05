@@ -25,6 +25,8 @@ async def test_smoke_paths_follow_current_project_contract(app_client, seed_user
             return await super().chat_completion(messages, **kwargs)
 
     app_client.dependency_overrides[get_ai_service] = lambda: AIService(SmokeStub())
+    # 后台 worker 不走 DI：它直接构造 app.ai.service.AIService，同样指向桩实现。
+    monkeypatch.setattr('app.ai.service.AIService', lambda: AIService(SmokeStub()))
 
     class SharedSession:
         async def __aenter__(self): return db_session

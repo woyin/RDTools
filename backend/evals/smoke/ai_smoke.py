@@ -238,25 +238,74 @@ async def _call_paths(
                     detail=f"异常: {type(exc).__name__}",
                 ))
 
-            # 4. 项目报告草稿：仅生成，不采纳。
+            # 4. 项目报告草稿：后台任务（202 入队 → worker 生成 → 轮询任务状态）。
+            # 事务提交会使 ORM 对象过期；提前取出标量，避免提交后触发同步加载。
+            project_id_str = str(project.id)
             started = time.perf_counter()
             try:
                 today = datetime.now(timezone.utc).date().isoformat()
                 resp = await post(f"{API}/ai/project-reports/drafts", json={
-                    "project_id": str(project.id), "report_type": "daily",
+                    "project_id": project_id_str, "report_type": "daily",
                     "date_from": today, "date_to": today,
                 })
-                elapsed = int((time.perf_counter() - started) * 1000)
-                body = resp.json() if resp.status_code == 200 else {}
-                payload = body.get("payload") if isinstance(body, dict) else None
-                structured = bool(body.get("id")) and isinstance(payload, dict) and isinstance(payload.get("narrative"), dict)
-                results.append(PathResult(
-                    name="POST /ai/project-reports/drafts",
-                    ok=resp.status_code == 200 and structured,
-                    http_status=resp.status_code,
-                    latency_ms=elapsed,
-                    detail="结构化报告草稿已持久化" if structured else "缺少草稿或 narrative",
-                ))
+                task = resp.json() if resp.status_code == 202 else {}
+                task_id = task.get("task_id") if isinstance(task, dict) else None
+                if not task_id:
+                    results.append(PathResult(
+                        name="POST /ai/project-reports/drafts", ok=False,
+                        http_status=resp.status_code,
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        detail="未返回后台任务 id",
+                    ))
+                else:
+                    # 冒烟进程内驱动一次 worker 轮询；若外部 worker 先认领则本次为 0，
+                    # 状态轮询依旧成立（认领栅栏保证不重复执行）。
+                    from app.core.database import async_session as _session_factory
+                    from app.execution.worker import run_worker_poll_once
+
+                    await run_worker_poll_once(_session_factory, "ai-smoke-worker")
+
+                    draft_id = None
+                    error_detail = None
+                    terminal = False
+                    deadline = time.monotonic() + 190.0
+                    while time.monotonic() < deadline:
+                        status_resp = await asyncio.wait_for(client.get(
+                            f"{API}/ai/project-reports/drafts/tasks/{task_id}",
+                            params={"project_id": project_id_str},
+                        ), 10.0)
+                        body = status_resp.json() if status_resp.status_code == 200 else {}
+                        state = body.get("status")
+                        if state == "succeeded":
+                            draft_id = body.get("draft_id")
+                            terminal = True
+                            break
+                        if state in {"failed", "cancelled"}:
+                            error_detail = (
+                                f"{body.get('error_code')}: {body.get('error_detail')}"
+                            )
+                            terminal = True
+                            break
+                        await asyncio.sleep(1.0)
+                    elapsed = int((time.perf_counter() - started) * 1000)
+                    structured = False
+                    if draft_id:
+                        draft_resp = await client.get(
+                            f"{API}/ai/project-reports/drafts",
+                            params={"project_id": project_id_str},
+                        )
+                        drafts = draft_resp.json() if draft_resp.status_code == 200 else []
+                        match = [d for d in drafts if d.get("id") == draft_id]
+                        payload = match[0].get("payload") if match else None
+                        structured = bool(match) and isinstance(payload, dict) and isinstance(payload.get("narrative"), dict)
+                    results.append(PathResult(
+                        name="POST /ai/project-reports/drafts",
+                        ok=terminal and structured,
+                        http_status=resp.status_code,
+                        latency_ms=elapsed,
+                        detail=("后台任务完成且草稿结构合法" if structured
+                                else (f"任务失败: {error_detail}" if terminal else "任务状态轮询超时")),
+                    ))
             except Exception as exc:  # pragma: no cover
                 results.append(PathResult(
                     name="POST /ai/project-reports/drafts", ok=False,
