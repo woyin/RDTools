@@ -70,10 +70,7 @@ async def run(label: str, counts: list[int], spacing: float = 0.0) -> None:
         if request.url.path.endswith("/chat/completions"):
             payload = json.loads(request.content)
             response = await original(self, request)
-            body = b""
-            async for part in response.stream:
-                body += part
-            response.stream = httpx.ByteStream(body)
+            body = await response.aread()
             try:
                 envelope = json.loads(body)
                 data = envelope.get("data", envelope)
