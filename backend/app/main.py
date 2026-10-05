@@ -308,6 +308,14 @@ async def health_check():
     return health_data
 
 
+@app.get("/health/version")
+async def build_version():
+    """Immutable source revision embedded at image build time."""
+    import os
+
+    return {"commit": os.environ.get("RDTOOLS_BUILD_COMMIT", "unknown")}
+
+
 @app.get("/health/liveness")
 async def liveness_check():
     """Simple liveness probe for Kubernetes/orchestration."""

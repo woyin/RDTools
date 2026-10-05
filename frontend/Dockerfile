@@ -3,7 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+ARG GIT_COMMIT=unknown
+RUN printf '{"commit":"%s"}\n' "$GIT_COMMIT" > public/version.json && npm run build
 
 FROM nginx:1.29-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

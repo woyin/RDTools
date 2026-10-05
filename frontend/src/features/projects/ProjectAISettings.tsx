@@ -41,6 +41,11 @@ export default function ProjectAISettings({ projectId }: { projectId: string }) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [commit, setCommit] = useState('unknown');
+  useEffect(() => {
+    fetch('/version.json', { cache: 'no-store' }).then((response) => response.json())
+      .then((version: { commit: string }) => setCommit(version.commit)).catch(() => setCommit('unknown'));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +137,7 @@ export default function ProjectAISettings({ projectId }: { projectId: string }) 
         </div>
       </div>
       <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? '保存中…' : '保存 AI 设置'}</button>
+      <p className="text-xs text-gray-400">构建版本：{commit.slice(0, 8)}</p>
     </section>
   );
 }

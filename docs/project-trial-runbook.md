@@ -116,3 +116,19 @@ docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.en
 ```
 
 确认数据不再需要后，再由操作者手动删除本地忽略文件 `deploy/local-trial.env` 和 `deploy/local-trial-credentials.txt`；不要在共享终端打印凭据。
+## 升级到当前代码（18080，保留数据卷）
+
+在仓库根目录执行，先备份数据库（见上文），不执行 down 或删除卷，不操作其他项目：
+
+```bash
+cd /Users/woyin/Development/RDTools
+SHA=$(git rev-parse HEAD)
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env build --build-arg GIT_COMMIT="$SHA" backend worker frontend
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps --force-recreate backend worker frontend
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
+curl --fail http://127.0.0.1:18080/health/version
+curl --fail http://127.0.0.1:18080/version.json
+python3 scripts/trial_post_deploy_check.py
+```
+
+两个 commit 必须完整等于 `$SHA`；脚本交互输入试用账号密码（也支持 TRIAL_USERNAME/TRIAL_PASSWORD，不打印凭据），核对 TRIAL-1 至 TRIAL-7、D01、D02、T01。全部 PASS 才验收。设置页底部显示同一短 SHA。构建参数只在构建时注入，不以运行时 HEAD 假冒镜像版本。
