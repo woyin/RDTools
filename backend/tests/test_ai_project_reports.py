@@ -8,10 +8,12 @@ from datetime import date
 import uuid
 
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.ai.providers.base import AIProvider
+from app.ai.report_drafts import validate_report_narrative_text
 from app.ai.service import AIService, get_ai_service
 from app.main import app
 from app.models.ai_draft import AIDraft
@@ -35,7 +37,7 @@ class ReportProvider(AIProvider):
         if self.response:
             return self.response
         content = json.loads(messages[-1]["content"])
-        references = content["visible_work_items"]
+        references = content["citation_reference_items"]
         if references:
             self.report["highlights"] = [{
                 "text": "关键事项持续向预期方向推进。",
@@ -116,7 +118,7 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
     assert history.json()[0]["metrics"]["work_hours"]["actual_hours"] == 0
     assert provider.calls
     prompt_context = json.loads(provider.calls[0][-1]["content"])
-    assert prompt_context["authoritative_metrics"]["visible_work_item_count"] == 1
+    assert prompt_context["aggregate_metrics"]["visible_work_item_count"] == 1
 
 
 @pytest.mark.asyncio
@@ -142,6 +144,36 @@ async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
 
     assert response.status_code == 502
     assert await db_session.scalar(select(AIDraft.id)) is None
+
+
+@pytest.mark.parametrize("text", [
+    "共 12 个事项需要推进。",       # ASCII digits
+    "完成率 75%。",                   # full-width/ASCII digits
+    "十二个事项需要推进。",           # two adjacent CJK numerals spell a number
+    "三个阻塞项需要处理。",           # numeral + measure word
+    "两位负责人尚未指定。",           # 两 + measure word
+    "实际工时为零小时。",             # numeral + measure word
+])
+def test_numeric_prose_is_rejected(text):
+    """R6-R01: fabricated or restated metrics never reach the narrative."""
+    with pytest.raises(HTTPException) as excinfo:
+        validate_report_narrative_text(text, field="summary")
+    assert excinfo.value.status_code == 422
+    assert excinfo.value.detail["code"] == "report_narrative_must_not_contain_metrics"
+
+
+@pytest.mark.parametrize("text", [
+    "事项整体处于待办与进行中两种状态。",                       # 两 as "both", not a count
+    "进行中的事项覆盖需求与缺陷两类。",                         # 两类 likewise
+    "实际工时为零，历史曲线未生成。",                           # 零 as "none"
+    "全部事项均未纳入计划安排。",
+    "多个缺陷事项已进入进行中状态，工作正在推进。",
+    "无逾期、无阻塞事项，亦无期内活动记录。",
+    "本期没有任何已完成事项。",
+])
+def test_ordinary_prose_without_metrics_is_accepted(text):
+    """R6-R01 root cause: the old rule rejected these and 502'd valid reports."""
+    assert validate_report_narrative_text(text, field="summary") == text
 
 
 class SlowProvider(ReportProvider):
