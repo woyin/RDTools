@@ -18,6 +18,7 @@ import re
 import subprocess
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 
 
 DIGITS = re.compile(r"[0-9０-９]")
@@ -66,6 +67,8 @@ def main():
         check('version ' + path, status == 200 and data.get('commit') == head)
     username = os.environ.get('TRIAL_USERNAME') or input('Trial username: ')
     password = os.environ.get('TRIAL_PASSWORD') or getpass.getpass('Trial password: ')
+    username = username.split('=', 1)[1] if username.startswith('username=') else username
+    password = password.split('=', 1)[1] if password.startswith('password=') else password
     status, data = request('POST', '/api/v1/auth/login', {'username': username, 'password': password})
     if status != 200:
         check('authentication', False)
@@ -104,7 +107,8 @@ def main():
     options = data.get('payload', {}).get('options', {})
     recommendations = data.get('payload', {}).get('recommendations', [])
     if status == 200 and draft_id and recommendations:
-        owner_id = recommendations[0].get('value') or recommendations[0].get('id')
+        owner_id = (recommendations[0].get('user_id') or recommendations[0].get('value')
+                    or recommendations[0].get('id'))
         status, data = request('PUT', '/api/v1/work-items/ai-drafts/' + str(draft_id) + '/triage', {
             'expected_revision': revision,
             'owner_id': owner_id,
@@ -117,7 +121,7 @@ def main():
                 'component_id': '00000000-0000-0000-0000-000000000001',
             })
             check('T03 field without candidates refused explicitly',
-                  status == 422 and 'component' in str(data.get('detail')))
+                  status == 422 and '组件' in str(data.get('detail')))
     else:
         check('T03 adopt only the owner field', False)
 
@@ -136,9 +140,12 @@ def main():
               status in (502, 503, 504) and bool(error_code(data)))
 
     # R6-R01: a report draft over real items succeeds and keeps numbers out of prose.
+    today = datetime.now(timezone.utc).date().isoformat()
     status, data = request('POST', '/api/v1/ai/project-reports/drafts', {
         'project_id': project_id,
         'report_type': 'daily',
+        'date_from': today,
+        'date_to': today,
     })
     narrative = (data or {}).get('payload', {}).get('narrative', {})
     texts = [narrative.get('summary', '')] + [
