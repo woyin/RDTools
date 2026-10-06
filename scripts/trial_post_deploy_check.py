@@ -32,7 +32,9 @@ DIGITS = re.compile(r"[0-9０-９]")
 # that the server renders from the management report. Any digit OUTSIDE a
 # placeholder is a hallucinated number and must be rejected.
 PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
-PLACEHOLDER_FAMILIES = ('metrics', 'period', 'activity')
+# Placeholders may only come from the management report (metrics.*) or the
+# requested window (period.*), so every rendered number is checkable there.
+PLACEHOLDER_FAMILIES = ('metrics', 'period')
 
 
 def _narrative_texts(narrative):
