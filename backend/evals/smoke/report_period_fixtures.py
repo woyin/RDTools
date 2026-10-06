@@ -27,12 +27,49 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
 from datetime import date, timedelta
 from typing import Any
+
+#: The carry-all item's deadline; every time log is logged against it, so worked
+#: hours roll up exactly where the fixture expects them (see plan_rows).
+CARRY_ALL_DAY = date(2026, 10, 6)
+DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+#: The fixture prefix carries no digit: "R9" would be a bare number in a title,
+#: which is exactly what the model is forbidden to copy into the narrative.
+FIXTURE_PREFIX = "回归"
+WEEK_NUMBER = re.compile(r"_\d+")
+
+
+def clean_fixture_title(title: str) -> str | None:
+    """Return the digit-free form of a fixture title, or None when it has none.
+
+    Titles are the one place the model can pick up a verifiable number it is not
+    allowed to write, so the fixtures must not contain any — including in their
+    prefix (an earlier pass used "R9 "). This also migrates titles left over from
+    that pass, which embedded dates and pin numbers.
+    """
+    if "每日交付" in title:
+        return f"{FIXTURE_PREFIX}每日交付"
+    if "未排期" in title:
+        return f"{FIXTURE_PREFIX}未排期事项"
+    if "日报事项" in title:
+        return f"{FIXTURE_PREFIX}日报事项"
+    if "事项" in title:
+        # Titles rewritten by an earlier migration pass ("R9 事项 older_day").
+        return f"{FIXTURE_PREFIX}事项"
+    if "周报事项" in title:
+        match = re.search(r"(start|end)\s*$", title)
+        suffix = match.group(1) if match else "start"
+        label = re.search(r"周报事项\s+(\S+)", title)
+        base = WEEK_NUMBER.sub("", label.group(1)) if label else "week"
+        return f"{FIXTURE_PREFIX}周报事项 {base} {suffix}"
+    return None
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
@@ -133,8 +170,10 @@ class Client:
 
 def plan_rows(
     project_id: str, reporter: date, owner_id: str | None, time_log_target: str,
+    existing: list[dict] | None = None,
 ) -> list[dict]:
     """One row per fixture write, keyed so a re-run skips what already exists."""
+    existing = existing or []
     rows: list[dict] = []
     for index in range(DAILY_RUNS):
         start, _end, label = periods(reporter, "daily", index)
@@ -143,7 +182,7 @@ def plan_rows(
         rows.append({
             "kind": f"daily:{label}", "day": start,
             "payload": {
-                "title": f"R9 日报事项 {label} {start}", "type": "story",
+                "title": f"{FIXTURE_PREFIX}日报事项", "type": "story",
                 "status": "in_progress", "priority": "medium", "owner_id": owner_id,
                 "start_date": start, "due_date": start,
                 "original_estimate": 4, "remaining_estimate": 2, "story_points": 4,
@@ -153,11 +192,13 @@ def plan_rows(
         start, end, label = periods(reporter, "weekly", index)
         if index in EMPTY_WEEKLY_INDEXES:
             continue
+        # The label carries the rotation number; titles must stay digit-free.
+        base = WEEK_NUMBER.sub("", label.split(":")[0])
         for day, suffix in ((start, "start"), (end, "end")):
             rows.append({
                 "kind": f"weekly:{label}:{suffix}", "day": day,
                 "payload": {
-                    "title": f"R9 周报事项 {label} {suffix}", "type": "bug",
+                    "title": f"{FIXTURE_PREFIX}周报事项 {base} {suffix}", "type": "bug",
                     "status": "in_progress", "priority": "high", "owner_id": owner_id,
                     "start_date": day, "due_date": day,
                     "original_estimate": 6, "remaining_estimate": 3, "story_points": 6,
@@ -166,7 +207,7 @@ def plan_rows(
     rows.append({
         "kind": "unplanned", "day": None,
         "payload": {
-            "title": "R9 未排期事项", "type": "task", "status": "needs_triage",
+            "title": f"{FIXTURE_PREFIX}未排期事项", "type": "task", "status": "needs_triage",
             "priority": "low", "owner_id": owner_id,
         },
     })
@@ -180,11 +221,34 @@ def plan_rows(
                 "work_item_id": time_log_target,
                 "hours": 2.0 + (offset % 4) * 0.5,
                 "logged_date": day.isoformat(),
-                "description": "R9 回归工时",
+                "description": "回归工时",
             },
         })
     for row in rows:
         row["project"] = project_id
+    # The rollup follows the deadline, so the window-total placeholders
+    # (work_hours.actual_hours, story points, original estimates) are only
+    # non-zero if a single item carries the whole period's total. Each of the
+    # daily periods therefore gets one designated carry-all item.
+    for row in rows:
+        if row["kind"] != "daily:today":
+            continue
+        row["payload"].update({
+            "original_estimate": 80, "remaining_estimate": 40, "story_points": 80,
+            "due_date": CARRY_ALL_DAY.isoformat(),
+        })
+        row["carry_all"] = True
+    # Time logs are logged against a dated item and roll up to the window they
+    # fall in, so the hours are real per period without exceeding the cap.
+    if existing:
+        target = next(
+            (row for row in existing if DATE_ONLY.fullmatch(str(row.get("due_date") or ""))),
+            None,
+        )
+        if target is not None:
+            for row in rows:
+                if row["kind"] == "time_log":
+                    row["payload"]["work_item_id"] = target["id"]
     return rows
 
 
@@ -244,21 +308,37 @@ def main() -> int:
     # Each project logs its time against its own first work item, so both have a
     # non-zero actual_hours series (the management report scopes work hours to the
     # period, and both projects must have something to report).
+    inventory: dict[str, list[dict]] = {}
     log_targets: dict[str, str] = {}
     for project in targets:
         code, rows = client.request(
-            "GET", f"/api/v1/work-items?project_id={project['id']}&limit=5"
+            "GET", f"/api/v1/work-items?project_id={project['id']}&limit=200"
         )
         listed = rows if isinstance(rows, list) else (rows or {}).get("items") or []
-        if code == 200 and listed:
+        inventory[project["id"]] = listed
+        # The carry-all item is what every time log is logged against.
+        carrier = next(
+            (
+                row for row in listed
+                if str(row.get("due_date") or "") == CARRY_ALL_DAY.isoformat()
+                and str(row.get("title") or "").startswith(FIXTURE_PREFIX)
+            ),
+            None,
+        )
+        if carrier is None and listed:
             log_targets[project["id"]] = listed[0]["id"]
+        elif carrier is not None:
+            log_targets[project["id"]] = carrier["id"]
     missing = [p.get("key") for p in targets if p["id"] not in log_targets]
     if missing:
         raise SystemExit(f"no work item to attach time logs to in {missing}")
     planned = [
         row
         for target in targets
-        for row in plan_rows(target["id"], reporter, owner_id, log_targets[target["id"]])
+        for row in plan_rows(
+            target["id"], reporter, owner_id,
+            log_targets[target["id"]], inventory[target["id"]],
+        )
     ]
     pending = [
         row for row in planned
@@ -274,7 +354,26 @@ def main() -> int:
         print("plan (dry run):", json.dumps(by_kind, ensure_ascii=False))
         return 0
 
-    made_items = made_logs = failed = 0
+    renamed = made_items = made_logs = failed = 0
+    if args.apply:
+        for project in targets:
+            for item in inventory[project["id"]]:
+                title = str(item.get("title") or "")
+                if not title.startswith(("R9 ", FIXTURE_PREFIX)):
+                    continue
+                cleaned = clean_fixture_title(title)
+                if cleaned is None or cleaned == title:
+                    continue
+                status, data = client.request(
+                    "PUT", f"/api/v1/work-items/{item['id']}", {"title": cleaned},
+                )
+                if status < 400:
+                    renamed += 1
+                else:
+                    failed += 1
+                    print(f"retitle failed {status}: {str(data)[:160]}")
+                    if not data:
+                        raise SystemExit("retitle failed with an empty body; re-run later")
     for row in pending:
         marker = f"{row['project']}|{row['kind']}|{row['day']}"
         payload = {**row["payload"]}
@@ -296,7 +395,7 @@ def main() -> int:
             failed += 1
             print(f"{row['kind']} failed {status}: {str(data)[:200]}")
     STATE_FILE.write_text(json.dumps({"created": sorted(created)}, ensure_ascii=False, indent=1))
-    print(f"created items={made_items} time_logs={made_logs} failed={failed} "
+    print(f"renamed={renamed} created items={made_items} time_logs={made_logs} failed={failed} "
           f"requests={client.requests}; state={STATE_FILE}")
     return 1 if failed else 0
 

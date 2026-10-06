@@ -42,6 +42,12 @@ from evals.artifacts import require_artifact_path, timestamped_prefix  # noqa: E
 PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
 DIGITS = re.compile(r"[0-9０-９]")
 REQUIRED_FAMILIES = ("metrics.", "period.", "activity.")
+#: Digits and Chinese numerals inside a title are exactly what the model copies,
+#: so the fixture projects' titles are kept free of them (see FIXTURE_TITLE).
+TITLE_NUMBER_WORDS = re.compile(r"[一二两三三十零百千万]")
+#: Only the regression's own R9 fixtures are held to that rule; older trial items
+#: have historical titles and are not part of the measurement.
+FIXTURE_TITLE = re.compile(r"^(?:回归|R9 )")
 #: The regression always runs 20 daily + 20 weekly per project, so the frozen
 #: period matrix is shared with the fixture seeder (report_period_fixtures.py).
 DAILY_RUNS = 20
@@ -408,6 +414,26 @@ def run_one(
         "period_label": label,
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
+    # Titles carrying digits are the one thing the prompt cannot be saved from, so
+    # the fixture projects must not contain them. Guard the measurement.
+    code, rows = client.request(
+        "GET", f"/api/v1/work-items?project_id={project_id}&limit=200"
+    )
+    listed = rows if isinstance(rows, list) else (rows or {}).get("items") or []
+    run["item_count"] = len(listed)
+    offenders = [
+        row.get("key") or row.get("title")
+        for row in listed
+        if (DIGITS.search(str(row.get("title") or "")) or TITLE_NUMBER_WORDS.search(str(row.get("title") or "")))
+        and FIXTURE_TITLE.search(str(row.get("title") or ""))
+    ]
+    if offenders:
+        run["ok"] = False
+        run["problems"] = [
+            "fixture titles contain verifiable numbers, which no prompt can prevent "
+            f"the model from copying: {offenders[:5]}"
+        ]
+        return run
     begin = time.monotonic()
     status, data = client.request("POST", "/api/v1/ai/project-reports/drafts", {
         "project_id": project_id,
