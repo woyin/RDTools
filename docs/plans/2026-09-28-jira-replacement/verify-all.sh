@@ -102,7 +102,7 @@ ensure_postgres() {
 }
 
 # Mirrors CI: the default suite runs without a PostgreSQL URL.
-backend_tests()    { (cd "$ROOT/backend" && env -u RDTOOLS_TEST_POSTGRES_URL uv run --extra dev pytest -q --durations=15); }
+backend_tests()    { (cd "$ROOT/backend" && env -u RDTOOLS_TEST_POSTGRES_URL uv run --extra dev pytest -q --durations=30); }
 backend_coverage() {
   (cd "$ROOT/backend" && env -u RDTOOLS_TEST_POSTGRES_URL uv run --extra dev pytest -q \
     --cov=app.work_items.status --cov=app.work_items.intake \
@@ -133,7 +133,7 @@ postgres_tests() {
   ensure_postgres || return 1
   local log code
   log="$(mktemp)" || return 1
-  (cd "$ROOT/backend" && RDTOOLS_TEST_POSTGRES_URL="$PG_URL" uv run --frozen --extra dev python -m pytest -q -rs --durations=15 tests/postgres 2>&1) | tee "$log"
+  (cd "$ROOT/backend" && RDTOOLS_TEST_POSTGRES_URL="$PG_URL" uv run --frozen --extra dev python -m pytest -q -rs --durations=30 tests/postgres 2>&1) | tee "$log"
   code=${PIPESTATUS[0]}
   if [[ $code -eq 0 ]] && grep -Eq '[0-9]+ skipped' "$log"; then
     echo "PostgreSQL tests were skipped; this counts as a failure"
