@@ -77,6 +77,24 @@ uv run python -m evals.management.runner --output ../eval-artifacts/新专项报
 
 `--replay-from 原报告.json` 可在不调用模型的情况下重新评分；核心 `--resume-from 原报告.json --mode live` 只调用未通过样本。管理 runner 使用 `--resume-from 原报告.json --rerun-failed-only`。数据集哈希与模型必须相同；历史失败报告保留，不自动重试产品请求。
 
+## 重放规则（何时重放、何时真实调用）
+
+改动只需要在已保存的模型输出上重新验证时，用重放；重放永远不发生真实模型调用：
+
+- **只改校验或后处理逻辑**（评分器、契约检查、语义审阅聚合、JSON 解析、生成适配器、报告后处理）：重放早前 live 报告的已保存输出，一条命令（backend 目录）：
+
+  ```sh
+  uv run python scripts/replay-evals.py ../eval-artifacts/原报告.json               # 校验/评分重放（当前解析器+评分器）
+  uv run python scripts/replay-evals.py ../eval-artifacts/原报告.json --generation  # 后处理/适配器重放（保存的原始补全过当前适配器）
+  uv run python scripts/replay-evals.py --latest [--generation]                    # 自动选 eval-artifacts 最新 live 报告
+  ```
+
+  重放报告 `evidence_kind` 标注零调用来源，`replay_source_hash` 绑定原报告，`model_calls_attempted` 为 0；数据集哈希不一致时 runner 拒绝重放（工具按原报告 cohort 自动加 `--include-heldout`）。
+
+- **改了提示词（措辞/结构/版本）、模型或推理参数**：重放结果不能代表新候选，必须真实调用（`--mode live`，模型仍由 Settings 读 `.env`）。重放不能替代真实调用，也不能与真实调用的分子合并。
+
+- 历史报告的数据集哈希与当前冻结数据集不一致时（例如核心 92 例早期批次），重放会被拒绝；这是预期保护，不要为重放而改动冻结数据集。
+
 ## 历史核心评测结果与复核
 
 [汇总报告](verification/raw-evidence-manifest.json#raw-071)包含 64 例：创建 20/20、完善 20/20、拆分 23/24 自动检查通过；全部结构、层级和依赖校验通过。split-18 将需求关联与缺陷关联分别拆成两项，原句匹配失败仍保留，开发复核判定核心事实完整。不能宣称 64/64 自动检查或全部首次通过。
