@@ -14,7 +14,11 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.ai.providers.base import AIProvider
-from app.ai.report_drafts import validate_report_narrative_text
+from app.ai.report_drafts import (
+    narrative_placeholder_values,
+    render_narrative_text,
+    validate_report_narrative_text,
+)
 from app.ai.service import AIService, get_ai_service
 from app.main import app
 from app.models.ai_draft import AIDraft
@@ -862,3 +866,47 @@ def test_citation_catalog_hides_titles_and_keys_from_the_model():
     assert item["description"] == "进行中缺陷"
     # Only the description survives, with its numbers stripped.
     assert item["summary"] == "登录超时 秒后失败，需要重试 次。"
+
+
+def test_narrative_validation_covers_empty_periods_and_cross_month_dates():
+    """R8-R01 acceptance cases: no-activity text, cross-month and unknown tokens."""
+    # A week that straddles a month boundary renders both bounds verbatim.
+    values = narrative_placeholder_values(
+        report_type="weekly",
+        date_from="2026-09-30",
+        date_to="2026-10-06",
+        as_of="2026-10-06",
+        metrics={"visible_work_item_count": 0, "work_hours": {"actual_hours": 0.0}},
+        activity_events=[],
+    )
+    drawn = render_narrative_text(
+        "报告期 {{period.start}} 至 {{period.end}}，实际工时 "
+        "{{metrics.work_hours.actual_hours}} 小时。",
+        values=values,
+    )
+    assert drawn == "报告期 2026-09-30 至 2026-10-06，实际工时 0 小时。"
+    assert validate_report_narrative_text(
+        "报告期 {{period.start}} 至 {{period.end}}，实际工时 "
+        "{{metrics.work_hours.actual_hours}} 小时。",
+        field="summary", render_values=values,
+    )
+
+    # The designated empty-period text carries no number at all.
+    assert validate_report_narrative_text(
+        "暂无可报告的事项", field="summary", render_values=values,
+    ) == "暂无可报告的事项"
+
+    # A malformed token is treated as unknown, like a key that does not resolve.
+    with pytest.raises(HTTPException) as excinfo:
+        validate_report_narrative_text(
+            "本期 {{metrics.visible_work_item_count} 项。", field="summary", render_values=values,
+        )
+    assert excinfo.value.detail["reason"] in {"unknown_placeholder", "unverified_number"}
+
+    # A date written literally instead of through the period placeholder is a
+    # bare number and must be refused.
+    with pytest.raises(HTTPException) as excinfo:
+        validate_report_narrative_text(
+            "报告期 2026-09-30 至 2026-10-06。", field="summary", render_values=values,
+        )
+    assert excinfo.value.detail["reason"] == "unverified_number"

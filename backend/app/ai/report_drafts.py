@@ -382,6 +382,13 @@ def _narrative_text_issue(text: str, *, render_values: dict[str, Any] | None) ->
             "message": f"生成内容引用了未知的指标占位符（{unknown[0]}），已拒绝",
         }
     residual = _PLACEHOLDER_SPAN.sub(" ", text)
+    # A stray "{{" or "}}" is a token the grammar never matched, so it would
+    # reach the reader as literal brace noise: refuse it like an unknown key.
+    if "{{" in residual or "}}" in residual:
+        return {
+            "reason": "unknown_placeholder",
+            "message": "生成内容包含无法解析的占位符写法，已拒绝",
+        }
     if _contains_metric(residual):
         excerpt = _number_excerpt(residual)
         # Naming the offending phrase makes the reason actionable for the
