@@ -12,6 +12,7 @@ export const navigationGroups = [
   {
     label: '规划',
     items: [
+      { name: '我的工作', href: '/my-work', icon: 'user', adminOnly: false },
       { name: '工作台', href: '/', icon: 'dashboard', adminOnly: false },
       { name: '仪表盘', href: '/dashboard', icon: 'chart', adminOnly: false },
       { name: '事项池', href: '/work-items', icon: 'file', adminOnly: false },

@@ -78,6 +78,7 @@ const iconMap = {
   link: Link2,
   award: Award,
   help: HelpCircle,
+  user: User,
 };
 
 const pageTitles = {
@@ -111,6 +112,7 @@ const pageTitles = {
   '/ai-agent': 'AI Agent',
   '/ai-sdlc': 'AI SDLC 编排',
   '/metrics': '开发指标',
+  '/my-work': '我的工作',
   '/pm-assessment': '项目经理考核',
   '/gantt': '甘特图',
   '/lean-kanban': '精益看板',

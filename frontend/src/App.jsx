@@ -11,6 +11,7 @@ const WorkItems = lazy(() => import('./pages/WorkItems'));
 const WorkItemDetailPage = lazy(() => import('./features/work-item-detail/WorkItemDetailPage'));
 const ProjectBoardPage = lazy(() => import('./features/board/ProjectBoardPage'));
 const BacklogPage = lazy(() => import('./features/backlog/BacklogPage'));
+const MyWorkPage = lazy(() => import('./features/my-work/MyWorkPage'));
 const Insights = lazy(() => import('./pages/Insights'));
 const Projects = lazy(() => import('./pages/Projects'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
@@ -110,6 +111,7 @@ export default function App() {
           <Route index element={<Workspace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="work-items" element={<WorkItems />} />
+          <Route path="my-work" element={<MyWorkPage />} />
           <Route path="browse/:key" element={<WorkItemDetailPage />} />
           <Route path="insights" element={<FeatureGate module="insights"><Insights /></FeatureGate>} />
           <Route path="projects" element={<Projects />} />

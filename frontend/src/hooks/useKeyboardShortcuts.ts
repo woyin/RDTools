@@ -21,7 +21,7 @@ const GOTO_ROUTES: Record<string, string> = {
   s: '/sprints',
   r: '/requirements',
   k: '/wiki',
-  m: '/metrics',
+  m: '/my-work',
   n: '/notifications',
 };
 
@@ -110,7 +110,7 @@ export const SHORTCUTS = [
   { keys: ['g', 's'], description: '前往迭代' },
   { keys: ['g', 'r'], description: '前往需求' },
   { keys: ['g', 'k'], description: '前往知识库' },
-  { keys: ['g', 'm'], description: '前往指标' },
+  { keys: ['g', 'm'], description: '前往我的工作' },
   { keys: ['g', 'n'], description: '前往通知' },
   { keys: ['?'], description: '显示快捷键帮助' },
 ];
