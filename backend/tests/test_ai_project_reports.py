@@ -270,7 +270,10 @@ def test_placeholder_tokens_are_accepted_and_bare_numbers_are_not():
     with pytest.raises(HTTPException) as excinfo:
         validate_report_narrative_text("本期实际工时为零小时。", field="summary", render_values=values)
     assert excinfo.value.detail["reason"] == "unverified_number"
-    assert excinfo.value.detail["message"] == "生成内容包含未经核实的数字，已拒绝"
+    assert excinfo.value.detail["message"].startswith("生成内容包含未经核实的数字")
+    # The detail quotes the offending fragment, so a reviewer can see what was
+    # rejected and the repair attempt has something concrete to fix.
+    assert "为零小时" in excinfo.value.detail["message"]
 
 
 def test_unknown_placeholder_is_rejected():
@@ -815,3 +818,45 @@ async def test_assistant_rql_tool_uses_project_and_item_visibility_scope(
     tool_message = provider.calls[1][-1]["content"]
     assert '"key": "' + seed_project.key + '-17"' in tool_message
     assert response.json()["citations"][0]["work_item_id"] == str(visible_item.id)
+
+
+def test_citation_catalog_hides_titles_and_keys_from_the_model():
+    """R8-R01: the model cannot repeat a number it was never shown.
+
+    Work-item titles and keys contain digits ("R8P651EB-42", "修复登录问题 2").
+    The prompt keeps the id the citation rule needs plus a descriptive label, so
+    the model has nothing numeric to copy into the narrative.
+    """
+    from app.ai.report_drafts import report_narrative_prompt
+
+    references = [
+        {
+            "id": "11111111-1111-1111-1111-111111111111",
+            "key": "R8P651EB-42",
+            "title": "修复登录问题 2：密码重置",
+            "type": "bug",
+            "status": "in_progress",
+            "priority": "high",
+            "description": "登录超时 30 秒后失败，需要重试 3 次。",
+            "owner_id": None,
+            "due_date": None,
+            "story_points": 2,
+        }
+    ]
+    prompt = report_narrative_prompt(
+        report_type="daily",
+        date_from="2026-10-06",
+        date_to="2026-10-06",
+        metrics={"visible_work_item_count": 1, "as_of": "2026-10-06"},
+        references=references,
+        activity_events=[],
+    )
+    serialized = json.dumps(prompt, ensure_ascii=False)
+    assert "R8P651EB-42" not in serialized
+    assert "修复登录问题" not in serialized
+    assert "30 秒" not in serialized
+    item = prompt["citation_reference_items"][0]
+    assert item["id"] == "11111111-1111-1111-1111-111111111111"
+    assert item["description"] == "进行中缺陷"
+    # Only the description survives, with its numbers stripped.
+    assert item["summary"] == "登录超时 秒后失败，需要重试 次。"
