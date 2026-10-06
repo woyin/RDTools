@@ -9,6 +9,11 @@ round-7 fixes:
 * R6-T03 — triage adoption submits only the fields the user ticked, and a field
   without candidates is refused with an explicit message.
 * R6-R01 — a project report draft with real items succeeds instead of 502.
+* R8-R01 — report prose carries {{metrics.<field>}}/{{period.start}} placeholders
+  that the server renders, every rendered number names its source metric, and a
+  placeholder resolves to the management report's own value.
+* R8-W01 — a rejected narrative reports the real validation reason (never just
+  an HTTP status that reads like an upstream outage).
 """
 import argparse
 import getpass
@@ -23,6 +28,42 @@ from datetime import datetime, timezone
 
 
 DIGITS = re.compile(r"[0-9０-９]")
+# R8-R01: narrative text carries {{metrics.<field>}} / {{period.start}} tokens
+# that the server renders from the management report. Any digit OUTSIDE a
+# placeholder is a hallucinated number and must be rejected.
+PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
+PLACEHOLDER_FAMILIES = ('metrics', 'period', 'activity')
+
+
+def _narrative_texts(narrative):
+    return [narrative.get('summary', '')] + [
+        entry.get('text', '')
+        for section in ('highlights', 'risks', 'next_steps')
+        for entry in narrative.get(section, [])
+    ]
+
+
+def _placeholder_keys(texts):
+    return {match.strip() for text in texts for match in PLACEHOLDER.findall(text or '')}
+
+
+def _leaked_digits(narrative):
+    """Digits a reviewer could read as an unverified number (placeholders removed)."""
+    return any(DIGITS.search(PLACEHOLDER.sub(' ', text or '')) for text in _narrative_texts(narrative))
+
+
+def _resolve(document, dotted):
+    current = document
+    for part in dotted.split('.'):
+        if not isinstance(current, dict) or part not in current:
+            return None
+        current = current[part]
+    return current
+
+
+def _resolve_metric(management, key):
+    """Resolve {{metrics.<field>}} against the management report body itself."""
+    return _resolve(management, key[len('metrics.'):])
 
 
 def main():
@@ -150,6 +191,7 @@ def main():
         'date_to': today,
     })
     narrative = {}
+    management = {}
     task_id = (data or {}).get('task_id')
     if status == 202 and task_id:
         state, draft_id, error_text = None, None, None
@@ -174,6 +216,9 @@ def main():
                 'GET', '/api/v1/ai/project-reports/drafts?project_id=' + str(project_id))
             match = [d for d in (drafts or []) if d.get('id') == draft_id]
             narrative = (match[0].get('payload', {}) if match else {}).get('narrative', {})
+            status, management = request(
+                'GET', '/api/v1/reports/projects/' + str(project_id) + '/management'
+                + '?date_from=' + today + '&date_to=' + today)
         elif not error_text:
             error_text = 'task status polling timed out'
         if error_text:
@@ -188,17 +233,36 @@ def main():
         check('R01 enqueue returns 202 or an explicit error',
               status in (403, 422, 502, 503) and bool(error_code(data)))
         if failures and failures[-1].startswith('R01 enqueue'):
-            print('     R01 enqueue error: ' + error_code(data))
+            print('     R01 enqueue error: ' + str(error_code(data)))
     else:
         check('R01 enqueue returns 202 task id', False)
-    texts = [narrative.get('summary', '')] + [
-        entry.get('text', '')
-        for section in ('highlights', 'risks', 'next_steps')
-        for entry in narrative.get(section, [])
-    ]
     if narrative:
-        check('R01 report draft succeeds without metrics in prose',
-              not any(DIGITS.search(text or '') for text in texts))
+        texts = _narrative_texts(narrative)
+        # The template must show placeholders instead of model-authored numbers...
+        check('R01 report narrative keeps numbers in placeholders',
+              not _leaked_digits(narrative))
+        keys = _placeholder_keys(texts)
+        check('R01 placeholders come from known metric families',
+              bool(keys) and all(k.split('.')[0] in PLACEHOLDER_FAMILIES for k in keys))
+        # ...every placeholder resolves to a real management-report value...
+        if management:
+            check('R01 every placeholder resolves from the management report',
+                  all(_resolve_metric(management, k) is not None
+                      for k in keys if k.startswith('metrics.')))
+        else:
+            check('R01 management report reachable for placeholder provenance', False)
+        # ...and the rendered view is what a reviewer actually reads.
+        rendered = narrative.get('rendered') or {}
+        rendered_texts = [rendered.get('summary', '')] + [
+            entry.get('text', '')
+            for section in ('highlights', 'risks', 'next_steps')
+            for entry in rendered.get(section, [])
+        ]
+        check('R01 rendered narrative replaces every placeholder',
+              bool(rendered_texts) and not _placeholder_keys(rendered_texts))
+        provenance = narrative.get('placeholders') or {}
+        check('R01 every rendered number names its source metric',
+              all(k in provenance and provenance[k].get('source') for k in keys))
     return int(bool(failures))
 
 
