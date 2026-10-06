@@ -4,19 +4,28 @@
 #
 # Usage: bash docs/plans/2026-09-28-jira-replacement/verify-all.sh
 #        [--gates BE,TYPE,LINT] [--skip-e2e]
+#        [--changed-since <ref>]
 # Default: all gates. Selected gates and --skip-e2e are partial verification.
-# Exit code is non-zero if any gate fails. PostgreSQL tests must actually run:
-# a run where they are skipped counts as a failure.
+# --changed-since <ref> derives the gate list from the paths changed since
+# <ref> (committed + working tree + untracked): backend-only changes skip the
+# frontend gates, frontend-only changes skip BE/PG/MIG, and MIG/PG only run
+# when migrations or models changed. E2E then runs only the specs that touch
+# the changed API surface (all specs for wide changes). --gates overrides the
+# derived gate list. Exit code is non-zero if any gate fails. PostgreSQL
+# tests must actually run: a run where they are skipped counts as a failure.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKIP_E2E=0
 RUN_LIVE=0
 SELECTED_GATES=""
+CHANGED_SINCE=""
+E2E_SPEC_ARGS=""
 RUN_STARTED=$SECONDS
 
 usage() {
-  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e] [--live]"
+  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e] [--changed-since <ref>] [--live]"
   echo "Gates: BE,BE-COV,COMPILE,TYPE,LINT,EVAL,MIG,PG,API,FE-LINT,FE-TEST,FE-TYPE,FE-BUILD,E2E,LIVE"
   echo "Without --gates every gate runs; a selected run is not full verification."
 }
@@ -28,12 +37,44 @@ while [[ $# -gt 0 ]]; do
       SELECTED_GATES="$2"
       shift 2
       ;;
+    --changed-since)
+      if [[ $# -lt 2 || -z "$2" ]]; then usage >&2; exit 2; fi
+      CHANGED_SINCE="$2"
+      shift 2
+      ;;
     --live) RUN_LIVE=1; shift ;;
     --skip-e2e) SKIP_E2E=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$CHANGED_SINCE" ]]; then
+  if ! git -C "$ROOT" rev-parse --verify --quiet "${CHANGED_SINCE}^{commit}" >/dev/null; then
+    echo "--changed-since: not a valid git ref: $CHANGED_SINCE" >&2; exit 2
+  fi
+fi
+
+if [[ -n "$CHANGED_SINCE" && -z "$SELECTED_GATES" ]]; then
+  # Committed changes since the ref + working tree changes + untracked files.
+  CHANGED_FILES=()
+  while IFS= read -r line; do CHANGED_FILES+=("$line"); done < <(
+    { git -C "$ROOT" diff --name-only "${CHANGED_SINCE}" --;
+      git -C "$ROOT" ls-files --others --exclude-standard; } | sort -u
+  )
+  if [[ ${#CHANGED_FILES[@]} -eq 0 ]]; then
+    echo "--changed-since $CHANGED_SINCE: no changed files detected; running all gates"
+  else
+    selection="$(printf '%s\n' "${CHANGED_FILES[@]}" | python3 "$SCRIPT_DIR/select-gates.py" "$ROOT")"
+    SELECTED_GATES="$(echo "$selection" | sed -n 1p)"
+    E2E_SPEC_ARGS="$(echo "$selection" | sed -n 2p)"
+    echo "Changed-path verification since $CHANGED_SINCE (${#CHANGED_FILES[@]} files)"
+    echo "  gates: ${SELECTED_GATES:-none}"
+    if [[ "$E2E_SPEC_ARGS" != "ALL" && -n "$E2E_SPEC_ARGS" ]]; then
+      echo "  e2e specs: $E2E_SPEC_ARGS"
+    fi
+  fi
+fi
 
 if [[ -n "$SELECTED_GATES" ]]; then
   if [[ "$SELECTED_GATES" == ,* || "$SELECTED_GATES" == *, || "$SELECTED_GATES" == *,,* ]]; then
@@ -42,6 +83,7 @@ if [[ -n "$SELECTED_GATES" ]]; then
   IFS=',' read -r -a requested_gates <<< "$SELECTED_GATES"
   for requested in "${requested_gates[@]}"; do
     case "$requested" in
+      NONE) ;;  # derived selection: no gate matches the changed paths
       BE|BE-COV|COMPILE|TYPE|LINT|EVAL|MIG|PG|API|FE-LINT|FE-TEST|FE-TYPE|FE-BUILD|E2E|LIVE) ;;
       *) echo "Unknown gate: $requested" >&2; usage >&2; exit 2 ;;
     esac
@@ -170,7 +212,16 @@ frontend_lint()    { (cd "$ROOT/frontend" && npm run --silent lint); }
 frontend_tests()   { (cd "$ROOT/frontend" && npm test --silent); }
 frontend_types()   { (cd "$ROOT/frontend" && npm run --silent typecheck); }
 frontend_build()   { (cd "$ROOT/frontend" && npm run --silent build >/dev/null); }
-e2e()              { (cd "$ROOT/frontend" && npm run --silent test:e2e); }
+e2e() {
+  if [[ -n "$E2E_SPEC_ARGS" && "$E2E_SPEC_ARGS" != "ALL" ]]; then
+    local -a spec_args
+    read -r -a spec_args <<< "$E2E_SPEC_ARGS"
+    echo "Running E2E subset: ${spec_args[*]}"
+    (cd "$ROOT/frontend" && npm run --silent test:e2e -- "${spec_args[@]}")
+  else
+    (cd "$ROOT/frontend" && npm run --silent test:e2e)
+  fi
+}
 
 live_smoke() { (cd "$ROOT/backend" && uv run python -m evals.smoke.ai_smoke); }
 
