@@ -309,23 +309,35 @@ def verify_narrative(run: dict[str, Any], management: dict[str, Any]) -> list[st
 
 
 def collect_project_all(client: Client, projects: list[dict[str, Any]], output: dict[str, Any], started: float) -> None:
-    """Run the full 20+20 matrix per project, rotating projects between runs.
+    """Run the full daily+weekly matrix on every project.
 
-    The API rate-limits report generation per user, so interleaving the two
-    projects keeps the cadence low while still producing 80 real tasks.
+    Acceptance asks for 20 daily and 20 weekly reports on each of two projects —
+    eighty real generations — so each project gets its own complete slate rather
+    than a shared one. Projects are interleaved (one run each, alternating) so the
+    per-user rate limit sees a low sustained cadence.
     """
     reporter = date.today()
     totals = {project["id"]: _empty_summary(project) for project in projects}
-    slate: list[tuple[str, int, dict[str, Any]]] = []
-    for kind, count in (("daily", DAILY_RUNS), ("weekly", WEEKLY_RUNS)):
-        for index in range(count):
-            date_from, date_to, label = periods(reporter, kind, index)
-            slate.append((kind, index, {
-                "report_type": kind, "date_from": date_from, "date_to": date_to,
-                "period_label": label, "index": index,
-            }))
-    for position, (kind, index, spec) in enumerate(slate):
+    slates: dict[str, list[tuple[str, int, dict[str, Any]]]] = {}
+    for project in projects:
+        slate: list[tuple[str, int, dict[str, Any]]] = []
+        for kind, count in (("daily", DAILY_RUNS), ("weekly", WEEKLY_RUNS)):
+            for index in range(count):
+                date_from, date_to, label = periods(reporter, kind, index)
+                slate.append((kind, index, {
+                    "report_type": kind, "date_from": date_from, "date_to": date_to,
+                    "period_label": label, "index": index,
+                }))
+        slates[project["id"]] = slate
+    longest = max(len(slate) for slate in slates.values())
+    for position in range(longest):
         project = projects[position % len(projects)]
+        slate = slates[project["id"]]
+        # Alternate which project leads, so both are exercised across the window.
+        index_in_slate = position // len(projects)
+        if index_in_slate >= len(slate):
+            continue
+        kind, index, spec = slate[index_in_slate]
         summary = totals[project["id"]]
         run = run_one(client, project, spec, output, started)
         run["index"] = index
@@ -591,8 +603,9 @@ def main() -> int:
     output["coverage"] = coverage
     output["total_runs"] = total_runs
     output["total_succeeded"] = total_ok
+    output["expected_runs"] = (DAILY_RUNS + WEEKLY_RUNS) * len(projects)
     output["all_passed"] = (
-        total_runs == total_ok == DAILY_RUNS + WEEKLY_RUNS
+        total_runs == total_ok == output["expected_runs"]
         and all(coverage[key] for key in ("cross_month", "cross_year", "empty_period"))
     )
     output["elapsed_seconds"] = round(time.monotonic() - started, 1)
