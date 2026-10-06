@@ -394,6 +394,7 @@ class AgentJobRunner:
             await self._fail_report_draft(
                 job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 error_code=exc.code, error_detail=exc.message,
+                attempts=getattr(exc, "attempts", None),
             )
         except Exception as exc:  # noqa: BLE001
             await db.rollback()
@@ -405,17 +406,41 @@ class AgentJobRunner:
 
     async def _fail_report_draft(
         self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
-        error_code: str, error_detail: str,
+        error_code: str, error_detail: str, attempts: list | None = None,
     ) -> None:
         from app.execution import jobs as job_ops
-        from app.models.execution_job import ExecutionJobStatus
+        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+        from sqlalchemy import update as sql_update
 
         async with self._session_factory() as db:
+            # R8-R01: the task detail must show every generation attempt and why
+            # it was rejected, including any automatic repair round-trip. Read the
+            # payload before completion expires the row's attributes.
+            merged_payload = None
+            job = None
+            if attempts:
+                job = await db.get(ExecutionJob, job_id)
+                if job is not None and isinstance(job.payload, dict):
+                    merged_payload = {
+                        **job.payload,
+                        "attempts": attempts,
+                        "attempt_count": len(attempts),
+                    }
             await job_ops.complete_job(
                 db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 outcome=ExecutionJobStatus.failed,
                 error_code=error_code[:50], error_detail=error_detail,
             )
+            if merged_payload is not None:
+                # complete_job's synchronize_session=fetch refreshes the ORM row
+                # from the completed state and would drop the attempt audit trail;
+                # write it back without syncing the session.
+                await db.execute(
+                    sql_update(ExecutionJob)
+                    .where(ExecutionJob.id == job_id)
+                    .values(payload=merged_payload)
+                    .execution_options(synchronize_session=False)
+                )
             await db.commit()
 
     async def _execute_scheduled_once(

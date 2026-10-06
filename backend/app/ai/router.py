@@ -850,7 +850,11 @@ async def update_project_report_draft(
     current_user: User = Depends(get_current_user),
 ):
     from app.ai.drafts.schemas import AIDraftResponse
-    from app.ai.report_drafts import validate_edited_narrative
+    from app.ai.report_drafts import (
+        attach_rendered_narrative,
+        payload_render_values,
+        validate_edited_narrative,
+    )
     from app.core.permissions import ensure_project_permission
     from app.models.ai_draft import AIDraft, AIDraftKind, AIDraftStatus
     from app.models.permission import PermissionAction, PermissionResource
@@ -872,11 +876,16 @@ async def update_project_report_draft(
         name: [entry.model_dump(mode="json") for entry in getattr(request, name)]
         for name in ("highlights", "risks", "next_steps")
     }
-    narrative = validate_edited_narrative(
+    # R8-R01: an edit may reference the same metrics, but every placeholder must
+    # still resolve; the rendered text is regenerated from the saved metrics.
+    render_values = payload_render_values(draft.payload)
+    edited = validate_edited_narrative(
         summary=request.summary,
         sections=sections,
         allowed_reference_ids=allowed_ids,
+        render_values=render_values,
     )
+    narrative = attach_rendered_narrative(edited, values=render_values)
     payload = {**draft.payload, "narrative": narrative}
     result = await db.execute(
         update(AIDraft)
@@ -907,7 +916,7 @@ async def decide_project_report_draft(
     current_user: User = Depends(get_current_user),
 ):
     from app.ai.drafts.adoption import decide_draft
-    from app.ai.report_drafts import validate_edited_narrative
+    from app.ai.report_drafts import payload_render_values, validate_edited_narrative
     from app.core.permissions import ensure_project_permission
     from app.models.ai_draft import AIDraft, AIDraftKind
     from app.models.permission import PermissionAction, PermissionResource
@@ -934,6 +943,7 @@ async def decide_project_report_draft(
             summary=narrative.get("summary"),
             sections={name: narrative.get(name, []) for name in ("highlights", "risks", "next_steps")},
             allowed_reference_ids=allowed_ids,
+            render_values=payload_render_values(payload),
         )
         row = ProjectReport(
             project_id=report_draft.project_id,

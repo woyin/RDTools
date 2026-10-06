@@ -183,13 +183,19 @@ class ProjectReportDraftRequest(BaseModel):
 
 class ReportDraftTaskResponse(BaseModel):
     """Background report draft task (JR-AI08): immediate enqueue result and
-    the pollable task state."""
+    the pollable task state.
+
+    ``attempts``/``attempt_count`` are the R8-R01 audit trail: every generation
+    attempt (including the automatic repair round-trip) and why it was rejected.
+    """
 
     task_id: uuid.UUID
     status: Literal["queued", "generating", "succeeded", "failed", "cancelled"]
     draft_id: uuid.UUID | None = None
     error_code: str | None = None
     error_detail: str | None = None
+    attempt_count: int | None = None
+    attempts: list[dict] = Field(default_factory=list)
 
 
 class ProjectReportNarrativeEntry(BaseModel):

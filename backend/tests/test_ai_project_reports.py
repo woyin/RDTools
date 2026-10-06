@@ -82,13 +82,17 @@ class ReportProvider(AIProvider):
 
 
 class SequencedProvider(ReportProvider):
+    """Replays ``responses`` in order; the final response repeats once exhausted."""
+
     def __init__(self, responses: list[str]):
         super().__init__(response="")
         self.responses = responses
 
     async def chat_completion(self, messages, **kwargs):
         self.calls.append(messages)
-        return self.responses.pop(0)
+        if len(self.responses) > 1:
+            return self.responses.pop(0)
+        return self.responses[0]
 
 
 async def _client(app_client):
@@ -171,13 +175,15 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
 
 
 @pytest.mark.asyncio
-async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
+async def test_numeric_claim_from_model_fails_after_one_repair_without_persisting(
     db_session, app_client, seed_project, monkeypatch,
 ):
-    provider = ReportProvider(response=json.dumps({
+    """R8-R01: a numeric claim is rejected, retried once, then fails explicitly."""
+    bad = json.dumps({
         "summary": "今天完成 8 项工作。",
         "highlights": [], "risks": [], "next_steps": [],
-    }, ensure_ascii=False))
+    }, ensure_ascii=False)
+    provider = SequencedProvider([bad])
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
     monkeypatch.setattr(
         "app.ai.service.AIService", lambda: AIService(provider=provider)
@@ -200,6 +206,7 @@ async def test_numeric_claim_from_model_fails_without_persisting_report_draft(
     assert status == ExecutionJobStatus.failed.value
     assert error_code == "ai_invalid_project_report_narrative"
     assert await db_session.scalar(select(AIDraft.id)) is None
+    assert len(provider.calls) == 2  # initial + one repair, then give up
 
 
 @pytest.mark.parametrize("text", [
@@ -230,6 +237,256 @@ def test_numeric_prose_is_rejected(text):
 def test_ordinary_prose_without_metrics_is_accepted(text):
     """R6-R01 root cause: the old rule rejected these and 502'd valid reports."""
     assert validate_report_narrative_text(text, field="summary") == text
+
+
+def test_placeholder_tokens_are_accepted_and_bare_numbers_are_not():
+    """R8-R01: metrics may be referenced through placeholders, never as literals."""
+    values = {"metrics.work_hours.actual_hours": 0.0, "period.start": "2026-09-30"}
+    text = "本期实际工时 {{metrics.work_hours.actual_hours}} 小时，自 {{period.start}} 起。"
+    assert validate_report_narrative_text(text, field="summary", render_values=values) == text
+    with pytest.raises(HTTPException) as excinfo:
+        validate_report_narrative_text("本期实际工时为零小时。", field="summary", render_values=values)
+    assert excinfo.value.detail["reason"] == "unverified_number"
+    assert excinfo.value.detail["message"] == "生成内容包含未经核实的数字，已拒绝"
+
+
+def test_unknown_placeholder_is_rejected():
+    """R8-R01: a placeholder the server cannot resolve is never accepted."""
+    values = {"metrics.visible_work_item_count": 3}
+    with pytest.raises(HTTPException) as excinfo:
+        validate_report_narrative_text("共计 {{metrics.nope}} 项。", field="summary", render_values=values)
+    assert excinfo.value.detail["code"] == "report_narrative_must_not_contain_metrics"
+    assert excinfo.value.detail["reason"] == "unknown_placeholder"
+    assert "未知的指标占位符" in excinfo.value.detail["message"]
+    # Without a render context nothing resolves, so even a well-formed key fails.
+    with pytest.raises(HTTPException):
+        validate_report_narrative_text("共计 {{metrics.visible_work_item_count}} 项。", field="summary")
+
+
+def test_placeholder_catalog_and_render_values_cover_metrics_and_period():
+    """The catalog handed to the model is exactly what the renderer resolves."""
+    from app.ai.report_drafts import (
+        narrative_placeholder_values,
+        placeholder_catalog,
+        render_narrative_text,
+    )
+
+    metrics = {
+        "visible_work_item_count": 3,
+        "work_hours": {"actual_hours": 1.5},
+        "defects": {"by_priority": {"p1": 2}},
+        "warnings": ["ignored"],
+        "activity_events": [{"work_item_id": "a"}, {"work_item_id": "a"}],
+    }
+    values = narrative_placeholder_values(
+        report_type="weekly", date_from="2026-09-30", date_to="2026-10-06",
+        as_of="2026-10-06", metrics=metrics,
+        activity_events=metrics["activity_events"],
+    )
+    drawn = render_narrative_text(
+        "{{period.start}} 至 {{period.end}} 共 {{metrics.visible_work_item_count}} 项，"
+        "工时 {{metrics.work_hours.actual_hours}} 小时，P1 {{metrics.defects.by_priority.p1}} 个，"
+        "活动 {{activity.event_count}} 条。",
+        values=values,
+    )
+    assert drawn == "2026-09-30 至 2026-10-06 共 3 项，工时 1.5 小时，P1 2 个，活动 2 条。"
+    catalog = placeholder_catalog(values)
+    assert catalog["metrics.visible_work_item_count"].startswith("management 接口字段")
+    assert catalog["period.start"] == "报告期开始日期"
+    assert "metrics.warnings" not in catalog
+    assert "metrics.activity_events" not in values
+
+
+@pytest.mark.asyncio
+async def test_generated_placeholder_narrative_is_rendered_from_metrics(
+    db_session, app_client, seed_project, seed_user, monkeypatch,
+):
+    """R8-R01: the draft stores tokens and the server renders the real numbers."""
+    item = WorkItem(
+        project_id=seed_project.id, number=71, title="Ship the report renderer",
+        type="story", status="in_progress", owner_id=seed_user.id,
+    )
+    db_session.add(item)
+    await db_session.flush()
+    await db_session.refresh(item)
+    provider = ReportProvider(response=json.dumps({
+        "summary": "本期可见事项 {{metrics.visible_work_item_count}} 项，实际工时 {{metrics.work_hours.actual_hours}} 小时。",
+        "highlights": [], "risks": [], "next_steps": [],
+    }, ensure_ascii=False))
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr("app.ai.service.AIService", lambda: AIService(provider=provider))
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id),
+                "report_type": "daily",
+                "date_from": date.today().isoformat(),
+                "date_to": date.today().isoformat(),
+            },
+        )
+        assert response.status_code == 202, response.text
+        assert await _run_report_worker(db_session) == 1
+
+    draft = (await db_session.execute(select(AIDraft))).scalar_one()
+    narrative = draft.payload["narrative"]
+    count = draft.payload["metrics"]["visible_work_item_count"]
+    assert "{{metrics.visible_work_item_count}}" in narrative["summary"]
+    assert narrative["rendered"]["summary"] == (
+        f"本期可见事项 {count} 项，实际工时 0 小时。"
+    )
+    assert narrative["attempts"][-1]["outcome"] == "succeeded"
+    # The catalog the model was given names the metric behind every placeholder.
+    prompt_context = json.loads(provider.calls[0][-1]["content"])
+    assert prompt_context["placeholder_catalog"]["metrics.visible_work_item_count"]
+
+
+@pytest.mark.asyncio
+async def test_unverified_number_triggers_one_repair_then_succeeds(
+    db_session, app_client, seed_project, monkeypatch,
+):
+    """Item 3: at most one automatic repair, and the retry is recorded."""
+    bad = json.dumps({"summary": "今天完成 8 项工作。", "highlights": [], "risks": [], "next_steps": []}, ensure_ascii=False)
+    good = json.dumps({
+        "summary": "本期可见事项 {{metrics.visible_work_item_count}} 项。",
+        "highlights": [], "risks": [], "next_steps": [],
+    }, ensure_ascii=False)
+    provider = SequencedProvider([bad, good])
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr("app.ai.service.AIService", lambda: AIService(provider=provider))
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id), "report_type": "daily",
+                "date_from": date.today().isoformat(), "date_to": date.today().isoformat(),
+            },
+        )
+        assert response.status_code == 202, response.text
+        task_id = response.json()["task_id"]
+        assert await _run_report_worker(db_session) == 1
+        status = await client.get(
+            f"/api/v1/ai/project-reports/drafts/tasks/{task_id}",
+            params={"project_id": str(seed_project.id)},
+        )
+
+    assert status.status_code == 200, status.text
+    body = status.json()
+    assert body["status"] == "succeeded"
+    assert body["attempt_count"] == 2
+    reasons = [row["reason"] for row in body["attempts"]]
+    assert reasons[0] == "initial"
+    assert "未经核实" in reasons[1]
+    assert len(provider.calls) == 2
+    # The repair request carries the rejection reason back to the model.
+    repair_prompt = json.loads(provider.calls[1][-1]["content"])
+    assert repair_prompt["repair"]["previous_attempt_rejected"] is True
+
+
+@pytest.mark.asyncio
+async def test_failed_report_shows_real_reason_not_http_502(
+    db_session, app_client, seed_project, seed_user, monkeypatch,
+):
+    """R8-W01: a validation rejection must not read as an upstream 502."""
+    bad = json.dumps({"summary": "今天完成 8 项工作。", "highlights": [], "risks": [], "next_steps": []}, ensure_ascii=False)
+    provider = SequencedProvider([bad])
+    project_id = str(seed_project.id)
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr("app.ai.service.AIService", lambda: AIService(provider=provider))
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": project_id, "report_type": "daily",
+                "date_from": date.today().isoformat(), "date_to": date.today().isoformat(),
+            },
+        )
+        assert response.status_code == 202, response.text
+        task_id = response.json()["task_id"]
+        assert await _run_report_worker(db_session) == 1
+        # The worker's failure path rolls back its transaction, which expires the
+        # ORM objects this shared test session holds; refresh them so the follow-up
+        # request's sync permission check does not lazy-load outside a greenlet.
+        await db_session.refresh(seed_project)
+        await db_session.refresh(seed_user)
+        status = await client.get(
+            f"/api/v1/ai/project-reports/drafts/tasks/{task_id}",
+            params={"project_id": project_id},
+        )
+
+    body = status.json()
+    assert body["status"] == "failed"
+    assert body["error_code"] == "ai_invalid_project_report_narrative"
+    assert "未经核实的数字" in body["error_detail"]
+    assert "HTTP 502" not in body["error_detail"]
+    assert len(provider.calls) == 2  # initial + one repair
+    job = (
+        await db_session.execute(
+            select(ExecutionJob).execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    assert job.payload["attempt_count"] == 2
+    assert all(row["outcome"] == "rejected" for row in job.payload["attempts"])
+
+
+@pytest.mark.asyncio
+async def test_edited_placeholder_narrative_is_revalidated_and_rendered(
+    db_session, app_client, seed_project, seed_user, monkeypatch,
+):
+    """The review editor saves tokens; the server re-renders and re-validates."""
+    item = WorkItem(
+        project_id=seed_project.id, number=72, title="Edit the narrative",
+        type="story", status="in_progress", owner_id=seed_user.id,
+    )
+    db_session.add(item)
+    await db_session.flush()
+    await db_session.refresh(item)
+    provider = ReportProvider(response="")
+    app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
+    monkeypatch.setattr("app.ai.service.AIService", lambda: AIService(provider=provider))
+
+    async with await _client(app_client) as client:
+        response = await client.post(
+            "/api/v1/ai/project-reports/drafts",
+            json={
+                "project_id": str(seed_project.id), "report_type": "daily",
+                "date_from": date.today().isoformat(), "date_to": date.today().isoformat(),
+            },
+        )
+        assert response.status_code == 202, response.text
+        assert await _run_report_worker(db_session) == 1
+        draft = (await db_session.execute(select(AIDraft))).scalar_one()
+        draft_id = str(draft.id)
+        revision = draft.revision
+
+        rejected = await client.put(
+            f"/api/v1/ai/project-reports/drafts/{draft_id}",
+            json={
+                "expected_revision": revision,
+                "summary": "本期可见事项为 3 项。",
+                "highlights": [], "risks": [], "next_steps": [],
+            },
+        )
+        assert rejected.status_code == 422, rejected.text
+        assert rejected.json()["detail"]["reason"] == "unverified_number"
+
+        saved = await client.put(
+            f"/api/v1/ai/project-reports/drafts/{draft_id}",
+            json={
+                "expected_revision": revision,
+                "summary": "本期 {{metrics.visible_work_item_count}} 项，实际工时 {{metrics.work_hours.actual_hours}} 小时。",
+                "highlights": [], "risks": [], "next_steps": [],
+            },
+        )
+
+    assert saved.status_code == 200, saved.text
+    narrative = saved.json()["payload"]["narrative"]
+    count = saved.json()["payload"]["metrics"]["visible_work_item_count"]
+    assert narrative["summary"].startswith("本期 {{metrics.visible_work_item_count}}")
+    assert narrative["rendered"]["summary"] == f"本期 {count} 项，实际工时 0 小时。"
 
 
 class SlowProvider(ReportProvider):

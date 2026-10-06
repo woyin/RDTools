@@ -21,6 +21,10 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.providers.base import (
+    AIInvalidResponseError,
+    AIUpstreamUnavailableError,
+)
 from app.models.execution_job import ExecutionJob, ExecutionJobAction
 
 REPORT_DRAFT_JOB_ACTION = ExecutionJobAction.project_report_draft.value
@@ -31,9 +35,10 @@ _REPORT_TYPES = {"daily", "weekly", "retrospective"}
 class ReportDraftJobError(Exception):
     """A report draft task failed; ``code`` is a stable product error code."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, attempts: list[dict] | None = None):
         self.code = code
         self.message = message
+        self.attempts = attempts or []
         super().__init__(message)
 
 
@@ -79,6 +84,8 @@ def report_draft_task_status(job: ExecutionJob) -> dict[str, Any]:
         "draft_id": payload.get("draft_id"),
         "error_code": job.error_code,
         "error_detail": job.error_detail,
+        "attempt_count": payload.get("attempt_count"),
+        "attempts": payload.get("attempts") or [],
     }
 
 
@@ -189,48 +196,104 @@ async def _generate_narrative_or_raise(
     references: list,
     activity_events: list,
     timeout_seconds: int,
+    as_of: date | None = None,
+    max_attempts: int = 1,
+    render_values: dict | None = None,
 ) -> dict:
-    """One bounded model call; maps every failure to a stable product code."""
-    from app.ai.providers.base import (
-        AIInvalidResponseError,
-        AIUpstreamUnavailableError,
-    )
+    """Bounded model calls; maps every failure to a stable product code.
+
+    ``max_attempts`` is at most 2 (R8-R01): the first rejection in this session
+    triggers one repair round-trip that carries the validation reason back to the
+    model. Every attempt and its outcome are recorded on the draft payload so the
+    task detail shows why a repair happened. All attempts share the caller's
+    total task budget — the caller passes the remaining seconds each time.
+    """
     from app.ai.report_drafts import generate_report_narrative
 
-    try:
-        return await generate_report_narrative(
-            provider,
-            report_type=report_type,
-            date_from=report_from.isoformat(),
-            date_to=report_to.isoformat(),
-            metrics=metrics,
-            references=references,
-            activity_events=activity_events,
-            timeout_seconds=timeout_seconds,
-        )
-    except HTTPException as exc:
-        detail = exc.detail if isinstance(exc.detail, dict) else {}
-        code = detail.get("code") if isinstance(detail, dict) else None
-        message = detail.get("detail") if isinstance(detail, dict) else None
-        raise ReportDraftJobError(
-            code or "ai_report_draft_failed",
-            "AI 报告生成失败" + (f"（{message}）" if message else f"（HTTP {exc.status_code}）"),
-        ) from exc
-    except AIUpstreamUnavailableError as exc:
-        raise ReportDraftJobError(
-            "ai_report_draft_upstream_error",
-            "AI 上游服务出错，报告生成失败，请稍后重试",
-        ) from exc
-    except AIInvalidResponseError as exc:
-        raise ReportDraftJobError(
-            "ai_report_draft_invalid_response",
-            f"AI 返回的报告未通过校验（{exc.code}），已放弃本次草稿，请重试",
-        ) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise ReportDraftJobError(
-            "ai_report_draft_upstream_error",
-            "AI 上游服务出错，报告生成失败，请稍后重试",
-        ) from exc
+    attempts: list[dict] = []
+    repair: str | None = None
+    last_error: ReportDraftJobError | None = None
+    narrative: dict = {}
+    total_attempts = max(1, min(int(max_attempts), 2))
+    for number in range(1, total_attempts + 1):
+        attempt: dict = {"attempt": number, "reason": repair or "initial"}
+        try:
+            narrative = await generate_report_narrative(
+                provider,
+                report_type=report_type,
+                date_from=report_from.isoformat(),
+                date_to=report_to.isoformat(),
+                metrics=metrics,
+                references=references,
+                activity_events=activity_events,
+                timeout_seconds=timeout_seconds,
+                as_of=as_of.isoformat() if as_of else None,
+                repair=repair,
+                render_values=render_values,
+            )
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            code = detail.get("code") if isinstance(detail, dict) else None
+            upstream_message = detail.get("detail") if isinstance(detail, dict) else None
+            if code == "ai_invalid_project_report_narrative":
+                # R8-W01: the operator sees the real validation reason, never a
+                # misleading "HTTP 502" that reads like an upstream outage.
+                reason = str(detail.get("message") or "生成内容包含未经核实的数字，已拒绝")
+            else:
+                reason = str(upstream_message) if upstream_message else ""
+            attempts.append(
+                {
+                    **attempt,
+                    "outcome": "rejected",
+                    "code": code,
+                    **({"detail": reason} if reason else {}),
+                }
+            )
+            last_error = ReportDraftJobError(
+                code or "ai_report_draft_failed",
+                "AI 报告生成失败"
+                + (f"（{reason}）" if reason else f"（HTTP {exc.status_code}）"),
+            )
+            if number >= total_attempts or code != "ai_invalid_project_report_narrative":
+                break
+            repair = reason
+            continue
+        except AIUpstreamUnavailableError as exc:
+            attempts.append({**attempt, "outcome": "upstream_unavailable"})
+            last_error = ReportDraftJobError(
+                "ai_report_draft_upstream_error",
+                "AI 上游服务出错，报告生成失败，请稍后重试",
+            )
+            break
+        except AIInvalidResponseError as exc:
+            attempts.append({**attempt, "outcome": "invalid_response", "code": exc.code})
+            last_error = ReportDraftJobError(
+                "ai_report_draft_invalid_response",
+                f"AI 返回的报告未通过校验（{exc.code}），已放弃本次草稿，请重试",
+            )
+            break
+        except Exception as exc:  # noqa: BLE001
+            attempts.append({**attempt, "outcome": "upstream_error"})
+            last_error = ReportDraftJobError(
+                "ai_report_draft_upstream_error",
+                "AI 上游服务出错，报告生成失败，请稍后重试",
+            )
+            break
+        attempts.append({**attempt, "outcome": "succeeded"})
+        narrative["attempts"] = attempts
+        return narrative
+
+    # Exhausted: keep the attempt history on the error so the task detail shows it.
+    assert last_error is not None
+    history = "; ".join(
+        f"第{row['attempt']}次({row['outcome']}"
+        + (f":{row['detail']}" if row.get("detail") else "")
+        + ")"
+        for row in attempts
+    )
+    last_error.attempts = attempts
+    last_error.message = f"{last_error.message}［{history}］"
+    raise last_error
 
 
 async def _persist_report_draft(
@@ -385,6 +448,16 @@ async def execute_project_report_draft(
             sprint_id=sprint_id,
         )
     )
+    from app.ai.report_drafts import narrative_placeholder_values
+
+    render_values = narrative_placeholder_values(
+        report_type=report_type,
+        date_from=report_from.isoformat(),
+        date_to=report_to.isoformat(),
+        as_of=as_of.isoformat(),
+        metrics=metrics,
+        activity_events=activity_events,
+    )
 
     ai_service = AIService()
     model = getattr(ai_service.provider, "model", None)
@@ -415,6 +488,9 @@ async def execute_project_report_draft(
         references=references,
         activity_events=activity_events,
         timeout_seconds=narrative_timeout,
+        as_of=as_of,
+        max_attempts=2,
+        render_values=render_values,
     )
 
     draft = await _persist_report_draft(
@@ -432,5 +508,10 @@ async def execute_project_report_draft(
         provider=provider,
         model=model,
     )
-    job.payload = {**payload, "draft_id": str(draft.id)}
+    job.payload = {
+        **payload,
+        "draft_id": str(draft.id),
+        "attempts": narrative.get("attempts") or [],
+        "attempt_count": len(narrative.get("attempts") or []),
+    }
     return draft.id
