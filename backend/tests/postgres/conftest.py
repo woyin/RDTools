@@ -8,14 +8,21 @@ They run ONLY against an explicitly provided throwaway test database via
 default SQLite test runs are unaffected. As a second guard the URL must
 look like a test database (name containing "test"); anything else is
 refused instead of being trusted.
+
+Under pytest-xdist each worker provisions its own throwaway database
+(``<base>_gwN``, dropped afterwards) from the shared "postgres"
+maintenance database, so workers never fight over one schema.
 """
 
+import asyncio
+import os
 import re
 from collections.abc import AsyncIterator
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  # register all models on Base
@@ -55,6 +62,50 @@ def _guarded_test_url() -> str:
             "so a business database can never be targeted by accident"
         )
     return url
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _per_worker_database():
+    """One throwaway database per xdist worker (serial runs unaffected).
+
+    All tests in this package rebuild the schema on a shared database, so
+    parallel workers need physical isolation, not just transactions. The
+    worker database keeps the base name (and with it the "test" guard), is
+    created before the worker's first test and dropped (WITH (FORCE),
+    PostgreSQL >= 13) afterwards so a crashed run leaves at most an empty
+    database behind.
+    """
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if not worker or not os.environ.get(ENV_VAR):
+        return
+    url = make_url(_guarded_test_url())
+    worker_db = f"{url.database}_{worker}".lower()
+    admin_url = url.set(database="postgres").render_as_string(hide_password=False)
+    worker_url = url.set(database=worker_db).render_as_string(hide_password=False)
+
+    async def _execute(*statements: str) -> None:
+        engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+        try:
+            async with engine.begin() as conn:
+                for statement in statements:
+                    await conn.execute(text(statement))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(
+        _execute(
+            f'DROP DATABASE IF EXISTS "{worker_db}" WITH (FORCE)',
+            f'CREATE DATABASE "{worker_db}"',
+        )
+    )
+    previous = os.environ[ENV_VAR]
+    os.environ[ENV_VAR] = worker_url
+    yield
+    os.environ[ENV_VAR] = previous
+    try:
+        asyncio.run(_execute(f'DROP DATABASE IF EXISTS "{worker_db}" WITH (FORCE)'))
+    except Exception:  # noqa: BLE001 - cleanup is best-effort
+        pass
 
 
 @pytest_asyncio.fixture

@@ -50,15 +50,18 @@ from app.models.user import User
 from tests.migration_support import MigrationDbCache
 
 @pytest.fixture(scope="session")
-def migration_db_cache(tmp_path_factory: pytest.TempPathFactory) -> MigrationDbCache:
+def migration_db_cache() -> MigrationDbCache:
     """One chain walk (empty -> head, every revision snapshotted), copied per test.
 
     Migration tests need a database already at their parent revision; the
-    identical prefix chain used to rerun from empty in every test. The cache
-    builds each needed revision once per session; every test receives its own
-    file copy so per-test writes stay isolated.
+    identical prefix chain used to rerun from empty in every test. The walk
+    runs once per machine per migration set: snapshots live in
+    backend/.migration-cache/<content-hash>/ keyed by the hash of the
+    alembic env + version scripts, so repeated pytest sessions and parallel
+    xdist workers share one build. Every test receives its own file copy so
+    per-test writes stay isolated.
     """
-    return MigrationDbCache(tmp_path_factory.mktemp("migration-cache"))
+    return MigrationDbCache()
 
 @pytest.fixture(scope="session")
 def _sqlite_schema_template(tmp_path_factory: pytest.TempPathFactory) -> Path:

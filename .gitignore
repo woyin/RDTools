@@ -71,3 +71,4 @@ eval-artifacts/
 # Local trial secrets and credentials.
 deploy/local-trial.env
 deploy/local-trial-credentials.txt
+.migration-cache/

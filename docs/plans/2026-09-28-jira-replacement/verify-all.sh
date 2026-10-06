@@ -88,9 +88,12 @@ gate() {
 
 ensure_postgres() {
   if ! docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
+    # Parallel workers rebuild the schema per test on one instance: raise the
+    # lock budget (default 64 exhausts under concurrent DDL) and connections.
     docker run -d --name "$PG_CONTAINER" \
       -e POSTGRES_USER=rdtools -e POSTGRES_PASSWORD=rdtools -e POSTGRES_DB=rdtools_test \
-      -p "${PG_PORT}:5432" postgres:17-alpine >/dev/null || return 1
+      -p "${PG_PORT}:5432" postgres:17-alpine \
+      -c max_locks_per_transaction=256 -c max_connections=200 >/dev/null || return 1
   elif [[ "$(docker inspect -f '{{.State.Running}}' "$PG_CONTAINER")" != "true" ]]; then
     docker start "$PG_CONTAINER" >/dev/null || return 1
   fi

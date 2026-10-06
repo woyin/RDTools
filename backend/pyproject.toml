@@ -31,12 +31,17 @@ dev = [
     "pytest-asyncio>=0.25.0",
     "pytest-cov>=6.0.0",
     "httpx>=0.28.0",
+    "pytest-xdist>=3.5",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py", "*_test.py"]
 pythonpath = ["."]
+# Backend tests run in parallel xdist workers by default (pytest-xdist);
+# per-test state is tmp_path/monkeypatch based and the shared migration
+# snapshot cache is cross-process, so no serial runs are needed.
+addopts = "-n auto"
 filterwarnings = ["error::pytest.PytestCollectionWarning"]
 markers = [
     "ai_native_event: repeatable tests for durable AI Native run-event boundaries",

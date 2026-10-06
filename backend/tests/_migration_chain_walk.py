@@ -43,7 +43,9 @@ def main() -> int:
         manifest[revision.revision] = dest.name
 
     manifest["head"] = manifest[order[-1].revision]
-    (cache_dir / "manifest.json").write_text(json.dumps(manifest))
+    tmp = cache_dir / "manifest.json.tmp"
+    tmp.write_text(json.dumps(manifest))
+    os.replace(tmp, cache_dir / "manifest.json")  # atomic: readers never see a half manifest
     return 0
 
 
