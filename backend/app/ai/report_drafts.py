@@ -291,6 +291,36 @@ REPORT_NARRATIVE_SYSTEM_PROMPT = (
 )
 
 
+#: R8-R01 repair fallback: if the model's first narrative is rejected for carrying an
+#: unverified number, the repair turn is restricted to these complete, number-free
+#: sentence frames (placeholders only), so there is no room left for a stray "一项".
+REPORT_NARRATIVE_SAFE_TEMPLATES = (
+    "本报告期（{{period.start}} 至 {{period.end}}）共有 {{metrics.visible_work_item_count}} 项可见事项，"
+    "实际工时 {{metrics.work_hours.actual_hours}} 小时。",
+    "本报告期内事项整体处于推进阶段，实际工时 {{metrics.work_hours.actual_hours}} 小时。",
+    "本期缺陷总数 {{metrics.defects.total}}，实际工时 {{metrics.work_hours.actual_hours}} 小时。",
+    "部分事项尚无计划日期或负责人，进度基线有待建立。",
+    "已完成事项的投入与剩余工作存在差距，需关注排期。",
+    "存在被阻塞事项，需要优先协调解除阻塞。",
+    "建议尽快补录工时并明确负责人，便于形成可跟踪的进度基线。",
+    "建议持续跟进进行中的缺陷，并在下个报告期复核优先级。",
+)
+
+
+def safe_sentence_templates(values: dict[str, Any]) -> list[str]:
+    """The repair-time sentence frames whose placeholders all resolve here.
+
+    A template naming a metric this report does not carry would itself be rejected
+    as an unknown placeholder, so only the usable ones are offered.
+    """
+    usable: list[str] = []
+    for template in REPORT_NARRATIVE_SAFE_TEMPLATES:
+        keys = [match.group(1).strip() for match in _PLACEHOLDER_SPAN.finditer(template)]
+        if all(key in values for key in keys):
+            usable.append(template)
+    return usable
+
+
 def report_narrative_prompt(
     *, report_type: str, date_from: str, date_to: str, metrics: dict[str, Any],
     references: list[dict[str, Any]], activity_events: list[dict[str, Any]],
@@ -352,11 +382,14 @@ def report_narrative_prompt(
             "previous_attempt_rejected": True,
             "reason": repair,
             "instruction": (
-                "请完整重写并逐字段自检：所有数字、日期、工时、点数、百分比只能写成 "
-                "placeholder_catalog 中的占位符；不得出现阿拉伯数字或中文数字（一二两三三十零百千万）、"
-                "不得出现日期字面量（如 2026年10月5日）、不得复制或改写事项标题（标题里带数字），"
-                "也没有对应占位符时就不要写数量；只输出 output_schema 要求的 JSON。"
+                "上一次输出已被拒绝，本次必须逐字自检后重写：summary 只能从 "
+                "safe_sentence_templates 中原样挑选一条（保留其中的占位符，不得增删任何文字）；"
+                "highlights、risks、next_steps 的每条 text 也只能改写为 safe_sentence_templates "
+                "风格的一句话：只允许出现占位符和模板里的固定用词，不得出现任何阿拉伯数字、"
+                "中文数字（一二两三三十零百千万）或“一项”“两个”“若干项”这类数量说法；"
+                "只输出 output_schema 要求的 JSON。"
             ),
+            "safe_sentence_templates": safe_sentence_templates(values),
         }
     return prompt
 

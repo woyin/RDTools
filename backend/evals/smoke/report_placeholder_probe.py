@@ -112,6 +112,13 @@ async def main(count: int, samples: int, label: str, report_type: str) -> None:
         report_type=report_type, date_from=date_from, date_to=date_from,
         metrics=metrics, references=references, activity_events=[],
     )
+    # The interesting measurement is the repair turn: the first attempt is allowed
+    # to be rejected, and this is what the model does with the reason.
+    repair_prompt = report_narrative_prompt(
+        report_type=report_type, date_from=date_from, date_to=date_from,
+        metrics=metrics, references=references, activity_events=[],
+        repair="生成内容包含未经核实的数字（“一项”），已拒绝",
+    )
 
     samples_out: list[dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0)) as client:
@@ -123,7 +130,12 @@ async def main(count: int, samples: int, label: str, report_type: str) -> None:
                         "role": "system",
                         "content": REPORT_NARRATIVE_SYSTEM_PROMPT,
                     },
-                    {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            prompt if index % 2 == 0 else repair_prompt, ensure_ascii=False
+                        ),
+                    },
                 ],
                 "temperature": 0.2,
                 "max_tokens": 1200,
@@ -135,7 +147,12 @@ async def main(count: int, samples: int, label: str, report_type: str) -> None:
                 headers={"Authorization": f"Bearer {settings.api_key}"},
             )
             raw = response.text
-            entry: dict[str, Any] = {"sample": index, "status": response.status_code, "raw": raw[:4000]}
+            entry: dict[str, Any] = {
+                "sample": index,
+                "turn": "initial" if index % 2 == 0 else "repair",
+                "status": response.status_code,
+                "raw": raw[:4000],
+            }
             content = ""
             try:
                 payload = response.json()
