@@ -2,35 +2,19 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "20261001_0026"
 REVISION = "20261001_0027"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_legacy_gantt(db_path: Path) -> dict[str, str]:
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+def _seed_legacy_gantt(db_path: Path, cache: MigrationDbCache) -> dict[str, str]:
+    cache.copy(PARENT_REVISION, db_path)
 
     ids = {
         "owner": uuid.uuid4().hex,
@@ -109,9 +93,10 @@ def _seed_legacy_gantt(db_path: Path) -> dict[str, str]:
 
 def test_gantt_rows_map_to_canonical_records_and_unsupported_rows_stay_readable(
     tmp_path: Path,
+    migration_db_cache: MigrationDbCache,
 ):
     db_path = tmp_path / "gantt-migration.db"
-    ids = _seed_legacy_gantt(db_path)
+    ids = _seed_legacy_gantt(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", REVISION)
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

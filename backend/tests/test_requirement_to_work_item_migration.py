@@ -10,16 +10,17 @@ chain (PARENT_REVISION = 20260928_0013).
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
 import sqlalchemy as sa
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
+
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
+
 PARENT_REVISION = "20260928_0013"
 REVISION = "20260928_0014"
 
@@ -32,25 +33,11 @@ NEW_COLUMNS = (
 )
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> dict[str, str]:
+def _seed_parent_state(db_path: Path, cache: MigrationDbCache) -> dict[str, str]:
     """Build the parent schema through the real migration chain, then seed
     requirements of every kind the merge must understand."""
 
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
 
     ids = {
         "owner": uuid.uuid4().hex,
@@ -157,9 +144,11 @@ def _work_item(db: sqlite3.Connection, work_item_id: str) -> sqlite3.Row:
     return row
 
 
-def test_requirement_merge_maps_every_field_and_backfills(tmp_path: Path):
+def test_requirement_merge_maps_every_field_and_backfills(
+    tmp_path: Path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "requirement-merge.db"
-    ids = _seed_parent_state(db_path)
+    ids = _seed_parent_state(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", REVISION)
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

@@ -1,26 +1,10 @@
 """Integration tests for the actor foundation schema migration."""
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
 
 def _columns(db_path: Path, table: str) -> set[str]:
@@ -28,8 +12,11 @@ def _columns(db_path: Path, table: str) -> set[str]:
         return {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
 
 
-def test_upgrade_head_creates_actor_foundation_schema(tmp_path: Path):
+def test_upgrade_head_creates_actor_foundation_schema(
+    tmp_path: Path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "rdtools.db"
+    migration_db_cache.copy("head", db_path)
     run = _alembic(db_path, "upgrade", "head")
     assert run.returncode == 0, run.stderr
 
@@ -43,6 +30,9 @@ def test_upgrade_head_creates_actor_foundation_schema(tmp_path: Path):
 
 
 def test_upgrade_head_is_alembic_check_clean(tmp_path: Path):
+    """Full from-empty chain kept uncached: this is the session's guarantee
+    that a pristine database upgrades to head and is alembic-check clean
+    (mirrors the MIG gate inside the test suite)."""
     db_path = tmp_path / "rdtools.db"
     assert _alembic(db_path, "upgrade", "head").returncode == 0
     check = _alembic(db_path, "check")

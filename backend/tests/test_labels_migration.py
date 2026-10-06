@@ -10,38 +10,24 @@ migration chain can represent the backfill faithfully.
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "20260928_0010"
 REVISION = "20260928_0011"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> tuple[str, dict[str, str]]:
+def _seed_parent_state(
+    db_path: Path, cache: MigrationDbCache
+) -> tuple[str, dict[str, str]]:
     """Insert tag variants at the parent revision; return (project_id, ids)."""
 
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
 
     user_id = uuid.uuid4().hex
     project_id = uuid.uuid4().hex
@@ -91,9 +77,11 @@ def _seed_parent_state(db_path: Path) -> tuple[str, dict[str, str]]:
     return project_id, ids
 
 
-def test_tags_backfill_creates_labels_without_loss(tmp_path) -> None:
+def test_tags_backfill_creates_labels_without_loss(
+    tmp_path, migration_db_cache: MigrationDbCache
+) -> None:
     db_path = tmp_path / "labels-migration.db"
-    project_id, ids = _seed_parent_state(db_path)
+    project_id, ids = _seed_parent_state(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", REVISION)
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

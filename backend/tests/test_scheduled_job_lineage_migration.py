@@ -2,40 +2,24 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "20260928_0001"
 REVISION = "20260928_0002"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_schema(db_path: Path) -> None:
+def _seed_parent_schema(db_path: Path, cache: MigrationDbCache) -> None:
     # Build the parent schema through the real migration chain. A real
     # database at PARENT_REVISION already contains the tables later
     # migrations batch-alter (delivery_webhook_events, delivery_artifacts,
     # issues, ai_usage_records, ...), so only the chain itself can represent
     # that state faithfully.
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
     user_id = uuid.uuid4().hex
     project_id = uuid.uuid4().hex
     with sqlite3.connect(db_path) as db:
@@ -51,9 +35,11 @@ def _seed_parent_schema(db_path: Path) -> None:
         )
 
 
-def test_system_job_lineage_migration_round_trips(tmp_path: Path):
+def test_system_job_lineage_migration_round_trips(
+    tmp_path: Path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "scheduled-job-lineage.db"
-    _seed_parent_schema(db_path)
+    _seed_parent_schema(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

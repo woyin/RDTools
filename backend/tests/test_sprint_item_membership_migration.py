@@ -19,40 +19,24 @@ keeps the converted items alive.  Executed through the real alembic chain
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
 import pytest
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
+
 
 PARENT_REVISION = "20260928_0017"
 REVISION = "20260928_0018"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> dict[str, str]:
+def _seed_parent_state(db_path: Path, cache: MigrationDbCache) -> dict[str, str]:
     """Build the parent schema through the real migration chain, then seed
     sprint items in all three conversion shapes."""
 
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
 
     ids = {
         "owner": uuid.uuid4().hex,
@@ -143,9 +127,11 @@ def _seed_parent_state(db_path: Path) -> dict[str, str]:
 
 
 @pytest.mark.asyncio
-async def test_sprint_membership_migration_round_trip(tmp_path):
+async def test_sprint_membership_migration_round_trip(
+    tmp_path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "m.db"
-    ids = _seed_parent_state(db_path)
+    ids = _seed_parent_state(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

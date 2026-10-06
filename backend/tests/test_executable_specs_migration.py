@@ -1,25 +1,15 @@
 """Legacy verification survives migration as history, never as current evidence."""
 
-import os
 import sqlite3
-import subprocess
-import sys
-from pathlib import Path
+
+from tests.migration_support import MigrationDbCache, run_alembic as alembic
 
 
-def alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=Path(__file__).resolve().parents[1],
-        env={**os.environ, "RDTOOLS_DATABASE__URL": f"sqlite+aiosqlite:///{db_path}"},
-        capture_output=True, text=True,
-    )
-
-
-def test_upgrade_preserves_legacy_rules_without_attesting_them(tmp_path):
+def test_upgrade_preserves_legacy_rules_without_attesting_them(
+    tmp_path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "legacy-specs.db"
-    prepared = alembic(db_path, "upgrade", "b8c4d0e2f6a3")
-    assert prepared.returncode == 0, prepared.stderr
+    migration_db_cache.copy("b8c4d0e2f6a3", db_path)
     with sqlite3.connect(db_path) as db:
         # This deliberately obsolete payload is preserved, not silently repaired
         # or hashed as if it had passed the new strict assertion schema.

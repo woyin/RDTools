@@ -25,6 +25,7 @@ from sqlalchemy import select
 from app.models.lean_kanban import KanbanBoard, KanbanColumn
 from app.models.work_item import WorkItem
 from app.work_items.categories import STATUS_CATEGORIES
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "20260928_0012"
@@ -163,23 +164,11 @@ async def test_ensure_default_board_is_idempotent(db_session, seed_project):
 # --- migration backfill ----------------------------------------------------
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_board_migration_backfills_default_boards(tmp_path: Path):
+def test_board_migration_backfills_default_boards(
+    tmp_path: Path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "board-migration.db"
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    migration_db_cache.copy(PARENT_REVISION, db_path)
 
     base = datetime(2026, 9, 1, tzinfo=timezone.utc)
     base_str = base.isoformat(" ")

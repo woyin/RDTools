@@ -3,35 +3,20 @@
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
+
+
 PARENT_REVISION = "20260928_0018"
 REVISION = "20260928_0019"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_schema(db_path: Path) -> tuple[str, str]:
+def _seed_parent_schema(db_path: Path, cache: MigrationDbCache) -> tuple[str, str]:
     """Build the parent schema through the real chain and seed saved filters."""
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
 
     user_id = uuid.uuid4().hex
     project_id = uuid.uuid4().hex
@@ -74,9 +59,11 @@ def _seed_parent_schema(db_path: Path) -> tuple[str, str]:
     return user_id, project_id
 
 
-def test_saved_filter_rql_migration_round_trips(tmp_path: Path):
+def test_saved_filter_rql_migration_round_trips(
+    tmp_path: Path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "filter-rql.db"
-    _user_id, _project_id = _seed_parent_schema(db_path)
+    _user_id, _project_id = _seed_parent_schema(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

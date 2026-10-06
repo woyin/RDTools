@@ -2,40 +2,26 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.work_items.ranking import backfill_rank_at
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "20260928_0011"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> list[tuple[str, str]]:
+def _seed_parent_state(
+    db_path: Path, cache: MigrationDbCache
+) -> list[tuple[str, str]]:
     """Build the parent schema through the real migration chain, then insert
     two projects of unranked work items whose created_at order the
     backfill must preserve."""
 
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
     base = datetime(2026, 9, 1, tzinfo=timezone.utc)
     project_ids = [uuid.uuid4().hex, uuid.uuid4().hex]
     owner_id = uuid.uuid4().hex
@@ -73,9 +59,11 @@ def _seed_parent_state(db_path: Path) -> list[tuple[str, str]]:
     return items
 
 
-def test_rank_migration_backfills_by_created_at_and_round_trips(tmp_path: Path):
+def test_rank_migration_backfills_by_created_at_and_round_trips(
+    tmp_path: Path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "rank-migration.db"
-    items = _seed_parent_state(db_path)
+    items = _seed_parent_state(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

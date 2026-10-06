@@ -1,25 +1,17 @@
 """Backfill only unambiguous, same-project run references from legacy jobs."""
 
 import json
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
-from pathlib import Path
+
+from tests.migration_support import MigrationDbCache, run_alembic as alembic
 
 
-def alembic(db_path, *args):
-    return subprocess.run([sys.executable, "-m", "alembic", *args],
-        cwd=Path(__file__).resolve().parents[1],
-        env={**os.environ, "RDTOOLS_DATABASE__URL": f"sqlite+aiosqlite:///{db_path}"},
-        capture_output=True, text=True)
-
-
-def test_legacy_payload_backfill_preserves_ambiguous_rows_and_blocks_lossy_downgrade(tmp_path):
+def test_legacy_payload_backfill_preserves_ambiguous_rows_and_blocks_lossy_downgrade(
+    tmp_path, migration_db_cache: MigrationDbCache
+):
     path = tmp_path / "lineage.db"
-    prepared = alembic(path, "upgrade", "e19a42cf730b")
-    assert prepared.returncode == 0, prepared.stderr
+    migration_db_cache.copy("e19a42cf730b", path)
     project, foreign_project, run, user = [uuid.uuid4() for _ in range(4)]
     payloads = [
         {"run_id": str(run)},

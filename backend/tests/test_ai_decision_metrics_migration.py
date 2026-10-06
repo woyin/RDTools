@@ -2,38 +2,22 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "fa17b30182ce"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> str:
+def _seed_parent_state(db_path: Path, cache: MigrationDbCache) -> str:
     # Build the parent schema through the real migration chain. A real
     # database at PARENT_REVISION already contains every table later
     # migrations batch-alter (execution_jobs, delivery_webhook_events, ...),
     # so only the chain itself can represent that state faithfully.
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
     event_id = uuid.uuid4().hex
     with sqlite3.connect(db_path) as db:
         db.execute(
@@ -46,9 +30,10 @@ def _seed_parent_state(db_path: Path) -> str:
 
 def test_decision_metrics_migration_round_trips_without_backfilling_legacy_rows(
     tmp_path: Path,
+    migration_db_cache: MigrationDbCache,
 ):
     db_path = tmp_path / "decision-metrics.db"
-    event_id = _seed_parent_state(db_path)
+    event_id = _seed_parent_state(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout

@@ -8,38 +8,22 @@ step the task card requires.
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "20260928_0009"
 REVISION = "20260928_0010"
 REPORT_PREFIX = "[work-item-hierarchy]"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_legacy_rows(db_path: Path) -> dict[str, str]:
+def _seed_legacy_rows(db_path: Path, cache: MigrationDbCache) -> dict[str, str]:
     """Seed pre-hierarchy rows, several of which violate the new rules."""
 
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
 
     user_id = uuid.uuid4().hex
     project_id = uuid.uuid4().hex
@@ -86,10 +70,10 @@ def _seed_legacy_rows(db_path: Path) -> dict[str, str]:
 
 
 def test_upgrade_reports_violations_without_failing_and_downgrade_folds_back(
-    tmp_path: Path,
+    tmp_path: Path, migration_db_cache: MigrationDbCache
 ):
     db_path = tmp_path / "work-item-hierarchy.db"
-    ids = _seed_legacy_rows(db_path)
+    ids = _seed_legacy_rows(db_path, migration_db_cache)
 
     upgraded = _alembic(db_path, "upgrade", REVISION)
     # The migration must NOT fail on the non-conforming legacy rows.

@@ -19,40 +19,23 @@ Executed through the real alembic chain (PARENT_REVISION = 20260928_0016).
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
 import pytest
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
 PARENT_REVISION = "20260928_0016"
 REVISION = "20260928_0017"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> dict[str, str]:
+def _seed_parent_state(db_path: Path, cache: MigrationDbCache) -> dict[str, str]:
     """Build the parent schema through the real migration chain, then seed
     two issues: one fully mapped in legacy_id_map, one not (yet)."""
 
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+    cache.copy(PARENT_REVISION, db_path)
 
     ids = {
         "owner": uuid.uuid4().hex,
@@ -107,9 +90,11 @@ def _seed_parent_state(db_path: Path) -> dict[str, str]:
     return ids
 
 
-def test_issue_table_drop_requires_full_legacy_mapping(tmp_path):
+def test_issue_table_drop_requires_full_legacy_mapping(
+    tmp_path, migration_db_cache: MigrationDbCache
+):
     db_path = tmp_path / "migr.db"
-    ids = _seed_parent_state(db_path)
+    ids = _seed_parent_state(db_path, migration_db_cache)
 
     # --- upgrade refuses while one issue is unmapped ---
     refused = _alembic(db_path, "upgrade", "head")

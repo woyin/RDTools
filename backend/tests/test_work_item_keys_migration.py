@@ -9,36 +9,20 @@ chain can represent the backfill faithfully.
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
-import sys
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from tests.migration_support import MigrationDbCache, run_alembic as _alembic
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
 PARENT_REVISION = "20260928_0008"
 REVISION = "20260928_0009"
 
 
-def _alembic(db_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["RDTOOLS_DATABASE__URL"] = f"sqlite+aiosqlite:///{db_path}"
-    return subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=BACKEND_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _seed_parent_state(db_path: Path) -> tuple[str, list[str]]:
-    prepared = _alembic(db_path, "upgrade", PARENT_REVISION)
-    assert prepared.returncode == 0, prepared.stderr or prepared.stdout
+def _seed_parent_state(db_path: Path, cache: MigrationDbCache) -> tuple[str, list[str]]:
+    cache.copy(PARENT_REVISION, db_path)
 
     user_id = uuid.uuid4().hex
     project_id = uuid.uuid4().hex
@@ -92,9 +76,12 @@ def _seed_parent_state(db_path: Path) -> tuple[str, list[str]]:
 
 def test_backfill_orders_existing_items_per_project_and_advances_the_counter(
     tmp_path: Path,
+    migration_db_cache: MigrationDbCache,
 ):
     db_path = tmp_path / "work-item-keys.db"
-    project_id, (b3_id, b1_id, b2_id, orphan_id, other_id) = _seed_parent_state(db_path)
+    project_id, (b3_id, b1_id, b2_id, orphan_id, other_id) = _seed_parent_state(
+        db_path, migration_db_cache
+    )
 
     upgraded = _alembic(db_path, "upgrade", REVISION)
     assert upgraded.returncode == 0, upgraded.stderr or upgraded.stdout
