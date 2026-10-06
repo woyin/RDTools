@@ -41,7 +41,10 @@ from evals.artifacts import require_artifact_path, timestamped_prefix  # noqa: E
 
 PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
 DIGITS = re.compile(r"[0-9０-９]")
-REQUIRED_FAMILIES = ("metrics.", "period.", "activity.")
+#: Every placeholder family must come from the management report, because the
+#: acceptance criterion is that each rendered number maps to a management value.
+#: Period bounds are the requested window, which the management call echoes back.
+REQUIRED_FAMILIES = ("metrics.", "period.")
 #: Digits and Chinese numerals inside a title are exactly what the model copies,
 #: so the fixture projects' titles are kept free of them (see FIXTURE_TITLE).
 TITLE_NUMBER_WORDS = re.compile(r"[一二两三三十零百千万]")
@@ -301,27 +304,6 @@ def verify_narrative(run: dict[str, Any], management: dict[str, Any]) -> list[st
         if _format(expected) and _format(expected) not in " ".join(_rendered_texts(rendered)):
             problems.append(f"rendered text does not contain the management value for {key}")
 
-    # Cross-check the activity family against the activity API when it is used.
-    # The API caps at 100 rows, so only compare below that cap.
-    for key in keys:
-        if not key.startswith("activity."):
-            continue
-        reported = run.get("activity_reported_by_api")
-        if not isinstance(reported, int) or reported >= 100:
-            continue
-        value = values.get(key)
-        if key == "activity.event_count" and reported != int(value or 0):
-            problems.append(f"activity.event_count {value} != activities API {reported}")
-        # Two queries walk the activity log in pages, so their distinct-item
-        # counts must agree: the snapshot must contain every API event.
-        if key == "activity.distinct_item_count":
-            api_items = set(run.get("activity_item_ids_by_api") or [])
-            snapshot_items = set(run.get("activity_item_ids") or [])
-            if not api_items.issubset(snapshot_items):
-                problems.append(
-                    "activity snapshot is missing items the activities API reports: "
-                    f"{sorted(api_items - snapshot_items)[:3]}"
-                )
     run["placeholder_keys"] = keys
     return problems
 
@@ -487,8 +469,23 @@ def run_one(
         else:
             run["management_status"] = status
             # The management report is the authority for every metrics.* value.
-            values = {"period.start": date_from, "period.end": date_to}
+            draft_metrics = run.get("draft_metrics") or {}
+            # The report's as_of is the management report's basis date and is not a
+            # management field; the draft records it, so seed it from there.
+            values = {
+                "period.start": date_from,
+                "period.end": date_to,
+                "period.as_of": str(draft_metrics.get("as_of") or date_to),
+                "period.report_type": str(run.get("report_type") or ""),
+            }
             _flatten("metrics", management, values)
+            run["placeholder_values"] = values
+            hours = _resolve(management, "work_hours.actual_hours") or 0
+            # "No activity at all" is a classification of the period, not a value
+            # the narrative may cite: the item requires periods with nothing
+            # happening, so count how many measured periods were like that. The
+            # activity log is used only for the classification (and is outside the
+            # placeholder contract, which is limited to management-sourced values).
             status, act = client.request(
                 "GET", f"/api/v1/activities/?project_id={project_id}&limit=100&offset=0"
             )
@@ -499,32 +496,7 @@ def run_one(
                     if date_from <= str(row.get("created_at") or "")[:10] <= date_to
                 ]
                 run["activity_reported_by_api"] = len(events)
-                run["activity_item_ids_by_api"] = sorted({
-                    str(row.get("entity_id")) for row in events if row.get("entity_id")
-                })
-            # activity.* is not a management field: it is the period's activity
-            # log, which the draft carries as metrics.activity_events. Seed it from
-            # that snapshot so the activity placeholders resolve like the rest.
-            # The snapshot rows use `occurred_at`; the activities API uses
-            # `created_at`, so each side is filtered on its own timestamp field.
-            draft_events = [
-                row for row in ((run.get("draft_metrics") or {}).get("activity_events") or [])
-                if date_from <= str(row.get("occurred_at") or "")[:10] <= date_to
-            ]
-            values["activity.event_count"] = len(draft_events)
-            values["activity.distinct_item_count"] = len({
-                str(row.get("work_item_id"))
-                for row in draft_events
-                if row.get("work_item_id")
-            })
-            run["activity_item_ids"] = sorted({
-                str(row.get("work_item_id")) for row in draft_events if row.get("work_item_id")
-            })
-            run["placeholder_values"] = values
-            hours = _resolve(management, "work_hours.actual_hours") or 0
-            run["empty_period"] = (
-                int(run.get("activity_reported_by_api") or 0) == 0 and float(hours) == 0
-            )
+            run["empty_period"] = float(hours) == 0 and len(events) == 0
             problems.extend(verify_narrative(run, management))
     run["ok"] = not problems
     run["problems"] = problems

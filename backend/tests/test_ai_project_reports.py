@@ -311,16 +311,18 @@ def test_placeholder_catalog_and_render_values_cover_metrics_and_period():
     )
     drawn = render_narrative_text(
         "{{period.start}} 至 {{period.end}} 共 {{metrics.visible_work_item_count}} 项，"
-        "工时 {{metrics.work_hours.actual_hours}} 小时，P1 {{metrics.defects.by_priority.p1}} 个，"
-        "活动 {{activity.event_count}} 条。",
+        "工时 {{metrics.work_hours.actual_hours}} 小时，P1 {{metrics.defects.by_priority.p1}} 个。",
         values=values,
     )
-    assert drawn == "2026-09-30 至 2026-10-06 共 3 项，工时 1.5 小时，P1 2 个，活动 2 条。"
+    assert drawn == "2026-09-30 至 2026-10-06 共 3 项，工时 1.5 小时，P1 2 个。"
     catalog = placeholder_catalog(values)
     assert catalog["metrics.visible_work_item_count"].startswith("management 接口字段")
     assert catalog["period.start"] == "报告期开始日期"
     assert "metrics.warnings" not in catalog
     assert "metrics.activity_events" not in values
+    # Every placeholder family maps to the management report, so a rendered
+    # number can always be checked against it (acceptance criterion).
+    assert not any(key.startswith("activity.") for key in values)
 
 
 @pytest.mark.asyncio

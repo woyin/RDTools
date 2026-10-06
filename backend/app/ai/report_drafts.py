@@ -98,9 +98,6 @@ def narrative_placeholder_values(
         "period.report_type": report_type,
     }
     _flatten_placeholder_values("metrics", metrics or {}, values)
-    counts = activity_summary(activity_events or [])
-    values["activity.event_count"] = counts["event_count"]
-    values["activity.distinct_item_count"] = counts["distinct_item_count"]
     return values
 
 
@@ -131,8 +128,6 @@ def placeholder_catalog(values: dict[str, Any]) -> dict[str, str]:
     for key in sorted(values):
         if key in period_descriptions:
             catalog[key] = period_descriptions[key]
-        elif key.startswith("activity."):
-            catalog[key] = "本报告期活动日志统计"
         else:
             catalog[key] = f"management 接口字段 {key}"
     return catalog
@@ -338,7 +333,6 @@ def report_narrative_prompt(
         "report_type": report_type,
         "period": {"date_from": date_from, "date_to": date_to},
         "aggregate_metrics": aggregate_metrics,
-        "activity_summary": activity_summary(activity_events),
         "citation_reference_items": references[:_MAX_CITATION_REFERENCES],
         "placeholder_catalog": placeholder_catalog(values),
         "output_schema": {
@@ -346,7 +340,7 @@ def report_narrative_prompt(
                 "qualitative summary, at most two sentences; every number, date, "
                 "hours figure, point count and percentage must be written as a "
                 "placeholder from placeholder_catalog ({{metrics.*}}, {{period.*}}, "
-                "{{activity.*}}); never write a bare digit"
+                "{{period.*}}); never write a bare digit"
             ),
             "highlights": [{"text": "one short sentence using placeholders for all numbers", "work_item_ids": ["one supplied item id"]}],
             "risks": [{"text": "one short sentence using placeholders for all numbers", "work_item_ids": ["one supplied item id"]}],
@@ -365,21 +359,6 @@ def report_narrative_prompt(
             ),
         }
     return prompt
-
-
-def activity_summary(activity_events: list[dict[str, Any]]) -> dict[str, int]:
-    """Collapse the per-event activity log into counts.
-
-    The raw log is proportional to how busy the project is, so sending it verbatim
-    makes latency grow with activity volume for no analytic gain: the narrative is
-    forbidden from restating numbers anyway.
-    """
-    distinct_items = {
-        str(event.get("work_item_id"))
-        for event in activity_events
-        if event.get("work_item_id") is not None
-    }
-    return {"event_count": len(activity_events), "distinct_item_count": len(distinct_items)}
 
 
 def _narrative_text_issue(text: str, *, render_values: dict[str, Any] | None) -> dict[str, str] | None:
