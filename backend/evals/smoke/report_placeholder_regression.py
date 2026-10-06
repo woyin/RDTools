@@ -329,44 +329,46 @@ def collect_project_all(client: Client, projects: list[dict[str, Any]], output: 
                     "period_label": label, "index": index,
                 }))
         slates[project["id"]] = slate
-    longest = max(len(slate) for slate in slates.values())
-    for position in range(longest):
-        project = projects[position % len(projects)]
-        slate = slates[project["id"]]
-        # Alternate which project leads, so both are exercised across the window.
-        index_in_slate = position // len(projects)
-        if index_in_slate >= len(slate):
-            continue
-        kind, index, spec = slate[index_in_slate]
-        summary = totals[project["id"]]
-        run = run_one(client, project, spec, output, started)
-        run["index"] = index
-        output["runs"].append(run)
-        summary["runs"] += 1
-        summary["period_labels"][spec["period_label"]] = run.get("ok")
-        summary["attempt_counts"][str(run.get("attempt_count"))] = (
-            summary["attempt_counts"].get(str(run.get("attempt_count")), 0) + 1
-        )
-        if run.get("seconds") is not None:
-            summary["durations"].append(run["seconds"])
-        if run.get("placeholder_keys"):
-            summary["runs_with_placeholders"] += 1
-        else:
-            summary["runs_without_placeholders"] += 1
-        if run.get("empty_period"):
-            summary["empty_periods"] += 1
-        if run.get("ok"):
-            summary["succeeded"] += 1
-        else:
-            summary["failed"] += 1
-            summary["problems"].append(run)
-        print(
-            f"   [{position + 1}/{len(slate)}] {project.get('key')} {kind} "
-            f"{spec['date_from']}~{spec['date_to']} {spec['period_label']} "
-            f"ok={run.get('ok')} attempts={run.get('attempt_count')} "
-            f"{run.get('seconds')}s {run.get('problems') or ''}",
-            flush=True,
-        )
+    # One run from each project per round, until every project has exhausted its
+        # own slate — that is how each project reaches 20 daily + 20 weekly.
+    cursors = {project["id"]: 0 for project in projects}
+    for round_index in range(max(len(slate) for slate in slates.values())):
+        for project in projects:
+            slate = slates[project["id"]]
+            cursor = cursors[project["id"]]
+            if cursor >= len(slate):
+                continue
+            cursors[project["id"]] = cursor + 1
+            kind, index, spec = slate[cursor]
+            summary = totals[project["id"]]
+            run = run_one(client, project, spec, output, started)
+            run["index"] = index
+            output["runs"].append(run)
+            summary["runs"] += 1
+            summary["period_labels"][spec["period_label"]] = run.get("ok")
+            summary["attempt_counts"][str(run.get("attempt_count"))] = (
+                summary["attempt_counts"].get(str(run.get("attempt_count")), 0) + 1
+            )
+            if run.get("seconds") is not None:
+                summary["durations"].append(run["seconds"])
+            if run.get("placeholder_keys"):
+                summary["runs_with_placeholders"] += 1
+            else:
+                summary["runs_without_placeholders"] += 1
+            if run.get("empty_period"):
+                summary["empty_periods"] += 1
+            if run.get("ok"):
+                summary["succeeded"] += 1
+            else:
+                summary["failed"] += 1
+                summary["problems"].append(run)
+            print(
+                f"   [{summary['runs']}/{len(slate)}] {project.get('key')} {kind} "
+                f"{spec['date_from']}~{spec['date_to']} {spec['period_label']} "
+                f"ok={run.get('ok')} attempts={run.get('attempt_count')} "
+                f"{run.get('seconds')}s {run.get('problems') or ''}",
+                flush=True,
+            )
     for project in projects:
         summary = totals[project["id"]]
         summary["elapsed_seconds"] = round(time.monotonic() - started, 1)
