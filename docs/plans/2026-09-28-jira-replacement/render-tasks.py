@@ -24,7 +24,7 @@ for task in d["tasks"]:
             assert dependency in active, (task["id"], dependency)
             assert positions[dependency] < positions[task["id"]], (task["id"], dependency)
 
-lines=['# RDTools 实施任务卡','','修订日期：2026-09-30。本文件由 [tasks.json](tasks.json) 同源生成；状态以 JSON 为准。历史状态未因规划修订升级。顺序与门禁见[计划总览](README.md)，边界见[产品范围](product-scope.md)。','','## 任务总览','','| ID | 阶段 | 优先级 | 状态 | 标题 | 依赖 |','|---|---|---|---|---|---|']
+lines=['# RDTools 实施任务卡','','修订日期：2026-10-01。本文件由 [tasks.json](tasks.json) 同源生成；状态以 JSON 为准。历史状态未因规划修订升级。顺序与门禁见[计划总览](README.md)，边界见[产品范围](product-scope.md)。','','## 任务总览','','| ID | 阶段 | 优先级 | 状态 | 标题 | 依赖 |','|---|---|---|---|---|---|']
 for t in d['tasks']:
  lines.append('| ['+t['id']+'](#'+t['id'].lower()+') | '+t['delivery_stage']+' | '+t['priority']+' | '+t['status']+' | '+t['title']+' | '+(', '.join(t['depends_on']) or '—')+' |')
 for m,label in d['milestones'].items():

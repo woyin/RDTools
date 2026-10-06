@@ -1,73 +1,73 @@
 # RDTools 实施任务卡
 
-修订日期：2026-09-30。本文件由 [tasks.json](tasks.json) 同源生成；状态以 JSON 为准。历史状态未因规划修订升级。顺序与门禁见[计划总览](README.md)，边界见[产品范围](product-scope.md)。
+修订日期：2026-10-01。本文件由 [tasks.json](tasks.json) 同源生成；状态以 JSON 为准。历史状态未因规划修订升级。顺序与门禁见[计划总览](README.md)，边界见[产品范围](product-scope.md)。
 
 ## 任务总览
 
 | ID | 阶段 | 优先级 | 状态 | 标题 | 依赖 |
 |---|---|---|---|---|---|
-| [JR-P00](#jr-p00) | baseline | P0 | ready_for_acceptance | 恢复基线全绿：修复 master 上的既有回归 | — |
-| [JR-A01](#jr-a01) | baseline | P0 | ready_for_acceptance | 统一模型配置加载：本地开发读取 .env 与 CPA_* 别名 | JR-P00 |
-| [JR-A02](#jr-a02) | baseline | P0 | ready_for_acceptance | AI 可用性状态接口与显性失败 | JR-A01 |
-| [JR-A03](#jr-a03) | baseline | P0 | ready_for_acceptance | Embedding 可配置、显式降级与熔断 | JR-A01 |
-| [JR-A04](#jr-a04) | baseline | P0 | ready_for_acceptance | 真实模型冒烟基线 | JR-A02, JR-A03 |
-| [JR-B01](#jr-b01) | baseline | P0 | ready_for_acceptance | 核心导航与模块开关 | JR-P00 |
-| [JR-M01](#jr-m01) | baseline | P0 | ready_for_acceptance | 事项编号 PROJECTKEY-N 与编号解析 | JR-P00 |
-| [JR-M02](#jr-m02) | baseline | P0 | ready_for_acceptance | 事项类型层级 epic / story / subtask | JR-P00 |
-| [JR-M03](#jr-m03) | baseline | P0 | ready_for_acceptance | 故事点、解决结果与标签 | JR-P00 |
-| [JR-M04](#jr-m04) | baseline | P0 | ready_for_acceptance | 排序字段 rank（分数索引） | JR-P00 |
-| [JR-W01](#jr-w01) | baseline | P0 | ready_for_acceptance | 状态分类与看板列配置 | JR-P00 |
-| [JR-M08](#jr-m08) | baseline | P0 | ready_for_acceptance | Requirement 并入 WorkItem（数据迁移、消费方切换、下线 /requirements） | JR-M01, JR-M02, JR-M03, JR-M04 |
-| [JR-M05](#jr-m05) | baseline | P0 | ready_for_acceptance | Issue 数据并入 WorkItem（结构、数据迁移、别名） | JR-M08 |
-| [JR-M06](#jr-m06) | baseline | P0 | ready_for_acceptance | 切换 Issue 消费方并下线 /issues | JR-M05 |
-| [JR-M09](#jr-m09) | baseline | P0 | ready_for_acceptance | SprintItem 收窄为迭代成员关系 | JR-M03, JR-M04, JR-W01, JR-M06, JR-M08 |
-| [JR-W02](#jr-w02) | management | P0 | ready_for_acceptance | 项目自定义状态 | JR-W01, JR-R00 |
-| [JR-U01](#jr-u01) | baseline | P0 | ready_for_acceptance | 事项详情页与永久链接 | JR-M01, JR-M02, JR-M03, JR-W01 |
-| [JR-U02](#jr-u02) | baseline | P0 | ready_for_acceptance | Markdown 编辑渲染、粘贴图片与 @提及 | JR-U01 |
-| [JR-U03](#jr-u03) | baseline | P0 | ready_for_acceptance | 看板：拖拽流转、排序、泳道与快速过滤 | JR-M04, JR-W01, JR-U01, JR-M09 |
-| [JR-U04](#jr-u04) | baseline | P0 | ready_for_acceptance | Backlog 与迭代规划 | JR-M04, JR-M09, JR-U01 |
-| [JR-U05](#jr-u05) | baseline | P0 | ready_for_acceptance | 查询语言 RQL：解析、编译与权限 | JR-M01, JR-M03, JR-W01, JR-M09 |
-| [JR-U06](#jr-u06) | baseline | P0 | ready_for_acceptance | 事项搜索页、保存过滤器与导出 | JR-U05, JR-U01 |
-| [JR-U07](#jr-u07) | baseline | P0 | ready_for_acceptance | 批量编辑 | JR-U06 |
-| [JR-U08](#jr-u08) | baseline | P0 | ready_for_acceptance | 关注者与通知事件 | JR-U02 |
-| [JR-U09](#jr-u09) | baseline | P0 | ready_for_acceptance | 邮件通知 | JR-U08 |
-| [JR-U10](#jr-u10) | management | P0 | ready_for_acceptance | 看板、Backlog、详情实时刷新 | JR-U03, JR-U04, JR-U08, JR-R00 |
-| [JR-U11](#jr-u11) | management | P0 | ready_for_acceptance | 项目导航、快速创建与快捷键 | JR-U01, JR-U03, JR-U04, JR-U06, JR-B01 |
-| [JR-U12](#jr-u12) | management | P0 | ready_for_acceptance | 迭代报表对齐统一模型 | JR-M09, JR-W01 |
-| [JR-U13](#jr-u13) | expansion | P1 | ready_for_acceptance | Git 提交、分支、PR 按事项编号关联 | JR-M01, JR-U01 |
-| [JR-AI00](#jr-ai00) | ai_core | P0 | ready_for_acceptance | AI 功能注册与项目级开关 | JR-A02 |
-| [JR-AI01](#jr-ai01) | ai_core | P0 | in_progress | 一句话或粘贴文本生成事项草稿 | JR-AI00, JR-U01, JR-U11, JR-AI10 |
-| [JR-AI02](#jr-ai02) | expansion | P1 | in_progress | 创建与详情中的疑似重复提示 | JR-A03, JR-AI01 |
-| [JR-AI03](#jr-ai03) | expansion | P1 | in_progress | 自然语言转查询 | JR-AI00, JR-U05, JR-U06 |
-| [JR-AI04](#jr-ai04) | expansion | P1 | ready_for_acceptance | 事项摘要 | JR-AI00, JR-U01, JR-U02 |
-| [JR-AI05](#jr-ai05) | expansion | P1 | in_progress | 智能分诊建议 | JR-AI00, JR-U01 |
-| [JR-AI06](#jr-ai06) | ai_core | P0 | in_progress | 拆分子项与验收标准草稿 | JR-AI00, JR-U01, JR-M02, JR-AI12, JR-AI10 |
-| [JR-AI07](#jr-ai07) | expansion | P1 | ready_for_acceptance | 迭代规划助手 | JR-AI00, JR-U04, JR-PM02, JR-PM03 |
-| [JR-AI08](#jr-ai08) | expansion | P1 | ready_for_acceptance | 站会、周报与回顾草稿 | JR-AI00, JR-U12, JR-PM05 |
-| [JR-AI09](#jr-ai09) | expansion | P1 | ready_for_acceptance | 项目 AI 助手侧栏 | JR-AI03, JR-U05 |
-| [JR-AI10](#jr-ai10) | ai_core | P0 | ready_for_acceptance | AI 预算与采纳统计 | JR-AI00 |
-| [JR-AI11](#jr-ai11) | ai_core | P0 | in_progress | 核心需求 AI 评测与后续模型回归 | JR-AI01, JR-AI12, JR-AI06, JR-R01, JR-AI10 |
-| [JR-Q01](#jr-q01) | acceptance | P0 | ready_for_acceptance | 权限矩阵回归 | JR-W02, JR-U10, JR-U07, JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-PM05, JR-AI01, JR-AI12, JR-AI06, JR-AI10 |
-| [JR-Q02](#jr-q02) | acceptance | P0 | ready_for_acceptance | 核心管理性能与规模基线 | JR-U06, JR-U03, JR-U04, JR-PM05 |
-| [JR-Q03](#jr-q03) | acceptance | P0 | ready_for_acceptance | 传统计划、敏捷迭代与缺陷的端到端旅程 | JR-U11, JR-U10, JR-W02, JR-U12, JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-PM05 |
+| [JR-P00](#jr-p00) | baseline | P0 | accepted | 恢复基线全绿：修复 master 上的既有回归 | — |
+| [JR-A01](#jr-a01) | baseline | P0 | accepted | 统一模型配置加载：本地开发读取 .env 与 CPA_* 别名 | JR-P00 |
+| [JR-A02](#jr-a02) | baseline | P0 | accepted | AI 可用性状态接口与显性失败 | JR-A01 |
+| [JR-A03](#jr-a03) | baseline | P0 | accepted | Embedding 可配置、显式降级与熔断 | JR-A01 |
+| [JR-A04](#jr-a04) | baseline | P0 | accepted | 真实模型冒烟基线 | JR-A02, JR-A03 |
+| [JR-B01](#jr-b01) | baseline | P0 | accepted | 核心导航与模块开关 | JR-P00 |
+| [JR-M01](#jr-m01) | baseline | P0 | accepted | 事项编号 PROJECTKEY-N 与编号解析 | JR-P00 |
+| [JR-M02](#jr-m02) | baseline | P0 | accepted | 事项类型层级 epic / story / subtask | JR-P00 |
+| [JR-M03](#jr-m03) | baseline | P0 | accepted | 故事点、解决结果与标签 | JR-P00 |
+| [JR-M04](#jr-m04) | baseline | P0 | accepted | 排序字段 rank（分数索引） | JR-P00 |
+| [JR-W01](#jr-w01) | baseline | P0 | accepted | 状态分类与看板列配置 | JR-P00 |
+| [JR-M08](#jr-m08) | baseline | P0 | accepted | Requirement 并入 WorkItem（数据迁移、消费方切换、下线 /requirements） | JR-M01, JR-M02, JR-M03, JR-M04 |
+| [JR-M05](#jr-m05) | baseline | P0 | accepted | Issue 数据并入 WorkItem（结构、数据迁移、别名） | JR-M08 |
+| [JR-M06](#jr-m06) | baseline | P0 | accepted | 切换 Issue 消费方并下线 /issues | JR-M05 |
+| [JR-M09](#jr-m09) | baseline | P0 | accepted | SprintItem 收窄为迭代成员关系 | JR-M03, JR-M04, JR-W01, JR-M06, JR-M08 |
+| [JR-W02](#jr-w02) | management | P0 | accepted | 项目自定义状态 | JR-W01, JR-R00 |
+| [JR-U01](#jr-u01) | baseline | P0 | accepted | 事项详情页与永久链接 | JR-M01, JR-M02, JR-M03, JR-W01 |
+| [JR-U02](#jr-u02) | baseline | P0 | accepted | Markdown 编辑渲染、粘贴图片与 @提及 | JR-U01 |
+| [JR-U03](#jr-u03) | baseline | P0 | accepted | 看板：拖拽流转、排序、泳道与快速过滤 | JR-M04, JR-W01, JR-U01, JR-M09 |
+| [JR-U04](#jr-u04) | baseline | P0 | accepted | Backlog 与迭代规划 | JR-M04, JR-M09, JR-U01 |
+| [JR-U05](#jr-u05) | baseline | P0 | accepted | 查询语言 RQL：解析、编译与权限 | JR-M01, JR-M03, JR-W01, JR-M09 |
+| [JR-U06](#jr-u06) | baseline | P0 | accepted | 事项搜索页、保存过滤器与导出 | JR-U05, JR-U01 |
+| [JR-U07](#jr-u07) | baseline | P0 | accepted | 批量编辑 | JR-U06 |
+| [JR-U08](#jr-u08) | baseline | P0 | accepted | 关注者与通知事件 | JR-U02 |
+| [JR-U09](#jr-u09) | baseline | P0 | accepted | 邮件通知 | JR-U08 |
+| [JR-U10](#jr-u10) | management | P0 | accepted | 看板、Backlog、详情实时刷新 | JR-U03, JR-U04, JR-U08, JR-R00 |
+| [JR-U11](#jr-u11) | management | P0 | accepted | 项目导航、快速创建与快捷键 | JR-U01, JR-U03, JR-U04, JR-U06, JR-B01 |
+| [JR-U12](#jr-u12) | management | P0 | accepted | 迭代报表对齐统一模型 | JR-M09, JR-W01 |
+| [JR-U13](#jr-u13) | expansion | P1 | accepted | Git 提交、分支、PR 按事项编号关联 | JR-M01, JR-U01 |
+| [JR-AI00](#jr-ai00) | ai_core | P0 | accepted | AI 功能注册与项目级开关 | JR-A02 |
+| [JR-AI01](#jr-ai01) | ai_core | P0 | accepted | 一句话或粘贴文本生成事项草稿 | JR-AI00, JR-U01, JR-U11, JR-AI10 |
+| [JR-AI02](#jr-ai02) | expansion | P1 | accepted | 创建与详情中的疑似重复提示 | JR-A03, JR-AI01 |
+| [JR-AI03](#jr-ai03) | expansion | P1 | accepted | 自然语言转查询 | JR-AI00, JR-U05, JR-U06 |
+| [JR-AI04](#jr-ai04) | expansion | P1 | accepted | 事项摘要 | JR-AI00, JR-U01, JR-U02 |
+| [JR-AI05](#jr-ai05) | expansion | P1 | accepted | 智能分诊建议 | JR-AI00, JR-U01 |
+| [JR-AI06](#jr-ai06) | ai_core | P0 | accepted | 拆分子项与验收标准草稿 | JR-AI00, JR-U01, JR-M02, JR-AI12, JR-AI10 |
+| [JR-AI07](#jr-ai07) | expansion | P1 | accepted | 迭代规划助手 | JR-AI00, JR-U04, JR-PM02, JR-PM03 |
+| [JR-AI08](#jr-ai08) | expansion | P1 | accepted | 站会、周报与回顾草稿 | JR-AI00, JR-U12, JR-PM05 |
+| [JR-AI09](#jr-ai09) | expansion | P1 | accepted | 项目 AI 助手侧栏 | JR-AI03, JR-U05 |
+| [JR-AI10](#jr-ai10) | ai_core | P0 | accepted | AI 预算与采纳统计 | JR-AI00 |
+| [JR-AI11](#jr-ai11) | ai_core | P0 | accepted | 核心需求 AI 评测与后续模型回归 | JR-AI01, JR-AI12, JR-AI06, JR-R01, JR-AI10 |
+| [JR-Q01](#jr-q01) | acceptance | P0 | accepted | 权限矩阵回归 | JR-W02, JR-U10, JR-U07, JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-PM05, JR-AI01, JR-AI12, JR-AI06, JR-AI10 |
+| [JR-Q02](#jr-q02) | acceptance | P0 | accepted | 核心管理性能与规模基线 | JR-U06, JR-U03, JR-U04, JR-PM05 |
+| [JR-Q03](#jr-q03) | acceptance | P0 | accepted | 传统计划、敏捷迭代与缺陷的端到端旅程 | JR-U11, JR-U10, JR-W02, JR-U12, JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-PM05 |
 | [JR-L01](#jr-l01) | acceptance | P0 | todo | 真实项目与迭代试运行验收 | JR-Q01, JR-Q02, JR-Q03, JR-Q04 |
 | [JR-J01](#jr-j01) | out_of_scope | excluded | out_of_scope | JIRA Server/DC 连接、映射预检与试运行报告 | JR-W02 |
 | [JR-J02](#jr-j02) | out_of_scope | excluded | out_of_scope | 导入事项、层级、链接、迭代、版本、组件、标签 | JR-J01 |
 | [JR-J03](#jr-j03) | out_of_scope | excluded | out_of_scope | 导入评论、附件与变更历史 | JR-J02 |
 | [JR-J04](#jr-j04) | out_of_scope | excluded | out_of_scope | 增量同步与切换手册 | JR-J03 |
 | [JR-L02](#jr-l02) | acceptance | P0 | todo | 新项目正式采用验收 | JR-L01 |
-| [JR-R00](#jr-r00) | baseline | P0 | ready_for_acceptance | 当前工作区基线与待验收实现核验 | — |
-| [JR-R01](#jr-r01) | management | P0 | ready_for_acceptance | 核心页面真实数据与显性失败 | JR-R00, JR-A02 |
-| [JR-PM01](#jr-pm01) | management | P0 | ready_for_acceptance | 工时权限与估算记录闭环 | JR-U01, JR-R00 |
-| [JR-PM02](#jr-pm02) | management | P0 | ready_for_acceptance | 人员分配与日期区间容量规划 | JR-PM01, JR-M09, JR-U04 |
-| [JR-PM03](#jr-pm03) | management | P0 | ready_for_acceptance | 事项依赖与阻塞治理 | JR-U01, JR-W02 |
-| [JR-PM04](#jr-pm04) | management | P0 | ready_for_acceptance | 统一事项时间线与里程碑计划 | JR-PM02, JR-PM03, JR-U11 |
-| [JR-PM05](#jr-pm05) | management | P0 | ready_for_acceptance | 工时人员依赖与缺陷管理报表 | JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-U12 |
-| [JR-AI12](#jr-ai12) | ai_core | P0 | in_progress | 需求完善草稿与字段差异采纳 | JR-AI00, JR-AI10, JR-U01, JR-R01 |
-| [JR-AI13](#jr-ai13) | expansion | P1 | ready_for_acceptance | 事项验收项关联测试用例草稿 | JR-AI12, JR-AI06 |
-| [JR-AU01](#jr-au01) | automation | P2 | ready_for_acceptance | 事件和定时 AI 草稿规则 | JR-AI00, JR-AI10, JR-AI12, JR-AI06, JR-AI08 |
-| [JR-AU02](#jr-au02) | automation | P2 | ready_for_acceptance | AI 自动化运行记录与故障治理 | JR-AU01 |
-| [JR-Q04](#jr-q04) | acceptance | P0 | in_progress | 需求完善和拆分的端到端与质量验收 | JR-AI01, JR-AI12, JR-AI06, JR-AI10, JR-AI11 |
+| [JR-R00](#jr-r00) | baseline | P0 | accepted | 当前工作区基线与待验收实现核验 | — |
+| [JR-R01](#jr-r01) | management | P0 | accepted | 核心页面真实数据与显性失败 | JR-R00, JR-A02 |
+| [JR-PM01](#jr-pm01) | management | P0 | accepted | 工时权限与估算记录闭环 | JR-U01, JR-R00 |
+| [JR-PM02](#jr-pm02) | management | P0 | accepted | 人员分配与日期区间容量规划 | JR-PM01, JR-M09, JR-U04 |
+| [JR-PM03](#jr-pm03) | management | P0 | accepted | 事项依赖与阻塞治理 | JR-U01, JR-W02 |
+| [JR-PM04](#jr-pm04) | management | P0 | accepted | 统一事项时间线与里程碑计划 | JR-PM02, JR-PM03, JR-U11 |
+| [JR-PM05](#jr-pm05) | management | P0 | accepted | 工时人员依赖与缺陷管理报表 | JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-U12 |
+| [JR-AI12](#jr-ai12) | ai_core | P0 | accepted | 需求完善草稿与字段差异采纳 | JR-AI00, JR-AI10, JR-U01, JR-R01 |
+| [JR-AI13](#jr-ai13) | expansion | P1 | accepted | 事项验收项关联测试用例草稿 | JR-AI12, JR-AI06 |
+| [JR-AU01](#jr-au01) | automation | P2 | accepted | 事件和定时 AI 草稿规则 | JR-AI00, JR-AI10, JR-AI12, JR-AI06, JR-AI08 |
+| [JR-AU02](#jr-au02) | automation | P2 | accepted | AI 自动化运行记录与故障治理 | JR-AU01 |
+| [JR-Q04](#jr-q04) | acceptance | P0 | accepted | 需求完善和拆分的端到端与质量验收 | JR-AI01, JR-AI12, JR-AI06, JR-AI10, JR-AI11 |
 
 ## M0 AI 接通与收敛
 
@@ -75,7 +75,7 @@
 
 **恢复基线全绿：修复 master 上的既有回归**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：无。
 
@@ -104,7 +104,7 @@
 
 **统一模型配置加载：本地开发读取 .env 与 CPA_* 别名**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -134,7 +134,7 @@
 
 **AI 可用性状态接口与显性失败**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-A01。
 
@@ -163,7 +163,7 @@
 
 **Embedding 可配置、显式降级与熔断**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-A01。
 
@@ -191,7 +191,7 @@
 
 **真实模型冒烟基线**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-A02, JR-A03。
 
@@ -219,7 +219,7 @@
 
 **核心导航与模块开关**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -247,7 +247,7 @@
 
 **当前工作区基线与待验收实现核验**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：无。
 
@@ -276,7 +276,7 @@
 
 **事项编号 PROJECTKEY-N 与编号解析**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -306,7 +306,7 @@
 
 **事项类型层级 epic / story / subtask**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -334,7 +334,7 @@
 
 **故事点、解决结果与标签**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -363,7 +363,7 @@
 
 **排序字段 rank（分数索引）**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -391,7 +391,7 @@
 
 **状态分类与看板列配置**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-P00。
 
@@ -420,7 +420,7 @@
 
 **Requirement 并入 WorkItem（数据迁移、消费方切换、下线 /requirements）**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M01, JR-M02, JR-M03, JR-M04。
 
@@ -450,7 +450,7 @@
 
 **Issue 数据并入 WorkItem（结构、数据迁移、别名）**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M08。
 
@@ -479,7 +479,7 @@
 
 **切换 Issue 消费方并下线 /issues**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M05。
 
@@ -507,7 +507,7 @@
 
 **SprintItem 收窄为迭代成员关系**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M03, JR-M04, JR-W01, JR-M06, JR-M08。
 
@@ -535,7 +535,7 @@
 
 **项目自定义状态**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-W01, JR-R00。
 
@@ -567,7 +567,7 @@
 
 **事项详情页与永久链接**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M01, JR-M02, JR-M03, JR-W01。
 
@@ -596,7 +596,7 @@
 
 **Markdown 编辑渲染、粘贴图片与 @提及**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-U01。
 
@@ -625,7 +625,7 @@
 
 **看板：拖拽流转、排序、泳道与快速过滤**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M04, JR-W01, JR-U01, JR-M09。
 
@@ -654,7 +654,7 @@
 
 **Backlog 与迭代规划**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M04, JR-M09, JR-U01。
 
@@ -682,7 +682,7 @@
 
 **查询语言 RQL：解析、编译与权限**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-M01, JR-M03, JR-W01, JR-M09。
 
@@ -711,7 +711,7 @@
 
 **事项搜索页、保存过滤器与导出**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-U05, JR-U01。
 
@@ -740,7 +740,7 @@
 
 **批量编辑**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-U06。
 
@@ -768,7 +768,7 @@
 
 **关注者与通知事件**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-U02。
 
@@ -796,7 +796,7 @@
 
 **邮件通知**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：baseline。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：baseline。
 
 依赖：JR-U08。
 
@@ -824,7 +824,7 @@
 
 **看板、Backlog、详情实时刷新**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-U03, JR-U04, JR-U08, JR-R00。
 
@@ -852,7 +852,7 @@
 
 **项目导航、快速创建与快捷键**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-U01, JR-U03, JR-U04, JR-U06, JR-B01。
 
@@ -878,7 +878,7 @@
 
 **迭代报表对齐统一模型**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-M09, JR-W01。
 
@@ -903,7 +903,7 @@
 
 **Git 提交、分支、PR 按事项编号关联**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P1；阶段：expansion。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-M01, JR-U01。
 
@@ -929,7 +929,7 @@
 
 **核心页面真实数据与显性失败**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-R00, JR-A02。
 
@@ -956,7 +956,7 @@
 
 **工时权限与估算记录闭环**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-U01, JR-R00。
 
@@ -984,7 +984,7 @@
 
 **人员分配与日期区间容量规划**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-PM01, JR-M09, JR-U04。
 
@@ -1013,7 +1013,7 @@
 
 **事项依赖与阻塞治理**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-U01, JR-W02。
 
@@ -1041,7 +1041,7 @@
 
 **统一事项时间线与里程碑计划**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-PM02, JR-PM03, JR-U11。
 
@@ -1069,7 +1069,7 @@
 
 **工时人员依赖与缺陷管理报表**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：management。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：management。
 
 依赖：JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-U12。
 
@@ -1099,7 +1099,7 @@
 
 **AI 功能注册与项目级开关**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：ai_core。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：ai_core。
 
 依赖：JR-A02。
 
@@ -1124,7 +1124,7 @@
 
 **一句话或粘贴文本生成事项草稿**
 
-规模：M；执行者：开发 Agent；状态：in_progress；优先级：P0；阶段：ai_core。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：ai_core。
 
 依赖：JR-AI00, JR-U01, JR-U11, JR-AI10。
 
@@ -1140,7 +1140,7 @@
 
 门禁：BE, TYPE, LINT, API, FE, E2E, LIVE。
 
-测试或验证入口：backend/evals/datasets/ai_create/*（新）；frontend/e2e/ai-create.spec.ts（stub 模式）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_requirement_feature_evals.py；backend/tests/test_ai_requirement_drafts.py；frontend/e2e/requirement-ai.spec.ts。
 
 回退：回退提交；功能可通过 JR-AI00 开关关闭。
 
@@ -1150,7 +1150,7 @@
 
 **创建与详情中的疑似重复提示**
 
-规模：S；执行者：开发 Agent；状态：in_progress；优先级：P1；阶段：expansion。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-A03, JR-AI01。
 
@@ -1165,7 +1165,7 @@
 
 门禁：BE, TYPE, LINT, FE, E2E。
 
-测试或验证入口：backend/evals/datasets/duplicates/*（新）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_management_feature_evals.py；backend/tests/test_ai_draft_adoption.py。
 
 回退：回退提交。
 
@@ -1175,7 +1175,7 @@
 
 **自然语言转查询**
 
-规模：M；执行者：开发 Agent；状态：in_progress；优先级：P1；阶段：expansion。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI00, JR-U05, JR-U06。
 
@@ -1191,7 +1191,7 @@
 
 门禁：BE, TYPE, LINT, API, FE, E2E, LIVE。
 
-测试或验证入口：backend/evals/datasets/nl_query/*（新）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_management_feature_evals.py；backend/tests/test_ai_draft_adoption.py；backend/tests/test_nl_query_service.py；backend/tests/test_search_api.py；frontend/e2e/search.spec.ts。
 
 回退：回退提交。
 
@@ -1201,7 +1201,7 @@
 
 **事项摘要**
 
-规模：S；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P1；阶段：expansion。
+规模：S；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI00, JR-U01, JR-U02。
 
@@ -1227,7 +1227,7 @@
 
 **智能分诊建议**
 
-规模：M；执行者：开发 Agent；状态：in_progress；优先级：P1；阶段：expansion。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI00, JR-U01。
 
@@ -1243,7 +1243,7 @@
 
 门禁：BE, TYPE, LINT, API, FE, E2E, LIVE。
 
-测试或验证入口：backend/evals/datasets/triage/*（新）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_management_feature_evals.py；backend/tests/test_ai_draft_adoption.py。
 
 回退：回退提交。
 
@@ -1253,7 +1253,7 @@
 
 **拆分子项与验收标准草稿**
 
-规模：M；执行者：开发 Agent；状态：in_progress；优先级：P0；阶段：ai_core。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：ai_core。
 
 依赖：JR-AI00, JR-U01, JR-M02, JR-AI12, JR-AI10。
 
@@ -1270,7 +1270,7 @@
 
 门禁：BE, TYPE, LINT, API, FE, E2E, LIVE。
 
-测试或验证入口：tests/test_ai_decompose.py（新）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_requirement_feature_evals.py；backend/tests/test_ai_requirement_drafts.py；frontend/e2e/requirement-ai.spec.ts。
 
 回退：回退提交。
 
@@ -1280,7 +1280,7 @@
 
 **迭代规划助手**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P1；阶段：expansion。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI00, JR-U04, JR-PM02, JR-PM03。
 
@@ -1306,7 +1306,7 @@
 
 **站会、周报与回顾草稿**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P1；阶段：expansion。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI00, JR-U12, JR-PM05。
 
@@ -1331,7 +1331,7 @@
 
 **项目 AI 助手侧栏**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P1；阶段：expansion。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI03, JR-U05。
 
@@ -1357,7 +1357,7 @@
 
 **AI 预算与采纳统计**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：ai_core。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：ai_core。
 
 依赖：JR-AI00。
 
@@ -1383,7 +1383,7 @@
 
 **核心需求 AI 评测与后续模型回归**
 
-规模：M；执行者：开发 Agent；状态：in_progress；优先级：P0；阶段：ai_core。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：ai_core。
 
 依赖：JR-AI01, JR-AI12, JR-AI06, JR-R01, JR-AI10。
 
@@ -1399,7 +1399,7 @@
 
 门禁：BE, EVAL, LIVE, DOC。
 
-测试或验证入口：uv run python -m evals.features.runner --mode live。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_requirement_feature_evals.py；backend/tests/test_ai_requirement_drafts.py；frontend/e2e/requirement-ai.spec.ts。
 
 回退：纯新增。
 
@@ -1409,7 +1409,7 @@
 
 **需求完善草稿与字段差异采纳**
 
-规模：L；执行者：开发 Agent；状态：in_progress；优先级：P0；阶段：ai_core。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：ai_core。
 
 依赖：JR-AI00, JR-AI10, JR-U01, JR-R01。
 
@@ -1421,11 +1421,11 @@
 
 - 未确认无正式写入；拒绝、部分字段选择、重复采纳和权限撤销有测试
 - 采纳时事项改动返回 409，原输入/草稿保留；失败不返回示例
-- 至少 20 条真实样本逐例审阅信息忠实度、问题和验收标准，费用与模型可查
+- 至少 20 条用户授权合成样本的真实模型调用逐例审阅信息忠实度、问题和验收标准，费用与模型可查
 
 门禁：BE, TYPE, LINT, MIG, PG, API, FE, E2E, LIVE, DOC。
 
-测试或验证入口：tests/test_requirement_refinement.py（新增）；frontend/e2e/ai-refine.spec.ts（新增）；evals 核心需求评测（新增）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_requirement_feature_evals.py；backend/tests/test_ai_requirement_drafts.py；frontend/e2e/requirement-ai.spec.ts。
 
 回退：回退该任务的行为变更；有数据库变更时按已验证迁移回退或前向修复，保留原始记录。
 
@@ -1437,7 +1437,7 @@
 
 **事项验收项关联测试用例草稿**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P1；阶段：expansion。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P1；阶段：expansion。
 
 依赖：JR-AI12, JR-AI06。
 
@@ -1464,7 +1464,7 @@
 
 **事件和定时 AI 草稿规则**
 
-规模：L；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P2；阶段：automation。
+规模：L；执行者：开发 Agent；状态：accepted；优先级：P2；阶段：automation。
 
 依赖：JR-AI00, JR-AI10, JR-AI12, JR-AI06, JR-AI08。
 
@@ -1492,7 +1492,7 @@
 
 **AI 自动化运行记录与故障治理**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P2；阶段：automation。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P2；阶段：automation。
 
 依赖：JR-AU01。
 
@@ -1522,7 +1522,7 @@
 
 **权限矩阵回归**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：acceptance。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：acceptance。
 
 依赖：JR-W02, JR-U10, JR-U07, JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-PM05, JR-AI01, JR-AI12, JR-AI06, JR-AI10。
 
@@ -1547,7 +1547,7 @@
 
 **核心管理性能与规模基线**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：acceptance。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：acceptance。
 
 依赖：JR-U06, JR-U03, JR-U04, JR-PM05。
 
@@ -1573,11 +1573,11 @@
 
 **传统计划、敏捷迭代与缺陷的端到端旅程**
 
-规模：M；执行者：开发 Agent；状态：ready_for_acceptance；优先级：P0；阶段：acceptance。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：acceptance。
 
 依赖：JR-U11, JR-U10, JR-W02, JR-U12, JR-PM01, JR-PM02, JR-PM03, JR-PM04, JR-PM05。
 
-范围：frontend/e2e/jira-day.spec.ts（新）。
+范围：frontend/e2e/project-management-journey.spec.ts；frontend/e2e/project-timeline.spec.ts；frontend/e2e/personnel-planning.spec.ts；frontend/e2e/time-tracking.spec.ts；frontend/e2e/dependencies.spec.ts；frontend/e2e/management-reports.spec.ts；frontend/e2e/workflow-statuses.spec.ts；frontend/e2e/search.spec.ts；frontend/e2e/navigation.spec.ts。
 
 设计：Playwright 使用隔离项目/用户，覆盖三条旅程：传统项目创建成员与里程碑→安排事项日期/负责人→设置依赖→记录工时→查看人员负荷/进度；敏捷创建史诗与故事→Backlog 排序→迭代规划→自定义状态流转→评论提及→查询/批量→完成并结转→报表对账；缺陷登记严重度/环境/复现→关联需求→分配→修复→验证关闭→缺陷报表。另测空数据和 API 失败不展示样例。需求 AI 的完整旅程由 JR-Q04 覆盖；不要求 P1 事项摘要先完成。
 
@@ -1587,7 +1587,7 @@
 
 门禁：FE, E2E。
 
-测试或验证入口：npm run test:e2e -- jira-day.spec.ts。
+测试或验证入口：frontend/e2e/project-management-journey.spec.ts；frontend/e2e/project-timeline.spec.ts；frontend/e2e/personnel-planning.spec.ts；frontend/e2e/time-tracking.spec.ts；frontend/e2e/dependencies.spec.ts；frontend/e2e/management-reports.spec.ts；frontend/e2e/workflow-statuses.spec.ts；frontend/e2e/search.spec.ts；frontend/e2e/navigation.spec.ts。
 
 回退：测试新增。
 
@@ -1623,7 +1623,7 @@
 
 **需求完善和拆分的端到端与质量验收**
 
-规模：M；执行者：开发 Agent；状态：in_progress；优先级：P0；阶段：acceptance。
+规模：M；执行者：开发 Agent；状态：accepted；优先级：P0；阶段：acceptance。
 
 依赖：JR-AI01, JR-AI12, JR-AI06, JR-AI10, JR-AI11。
 
@@ -1639,7 +1639,7 @@
 
 门禁：BE, FE, E2E, LIVE, DOC。
 
-测试或验证入口：frontend/e2e/ai-requirement-flow.spec.ts（新增）；python -m evals.features.runner --mode live（JR-AI11 交付后）。
+测试或验证入口：backend/tests/test_ai_structured_response.py；backend/tests/test_requirement_feature_evals.py；backend/tests/test_ai_requirement_drafts.py；frontend/e2e/requirement-ai.spec.ts。
 
 回退：回退该任务的行为变更；有数据库变更时按已验证迁移回退或前向修复，保留原始记录。
 

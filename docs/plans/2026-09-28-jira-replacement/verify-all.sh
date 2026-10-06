@@ -11,12 +11,13 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SKIP_E2E=0
+RUN_LIVE=0
 SELECTED_GATES=""
 RUN_STARTED=$SECONDS
 
 usage() {
-  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e]"
-  echo "Gates: BE,BE-COV,COMPILE,TYPE,LINT,EVAL,MIG,PG,API,FE-LINT,FE-TEST,FE-TYPE,FE-BUILD,E2E"
+  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e] [--live]"
+  echo "Gates: BE,BE-COV,COMPILE,TYPE,LINT,EVAL,MIG,PG,API,FE-LINT,FE-TEST,FE-TYPE,FE-BUILD,E2E,LIVE"
   echo "Without --gates every gate runs; a selected run is not full verification."
 }
 
@@ -27,6 +28,7 @@ while [[ $# -gt 0 ]]; do
       SELECTED_GATES="$2"
       shift 2
       ;;
+    --live) RUN_LIVE=1; shift ;;
     --skip-e2e) SKIP_E2E=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -40,7 +42,7 @@ if [[ -n "$SELECTED_GATES" ]]; then
   IFS=',' read -r -a requested_gates <<< "$SELECTED_GATES"
   for requested in "${requested_gates[@]}"; do
     case "$requested" in
-      BE|BE-COV|COMPILE|TYPE|LINT|EVAL|MIG|PG|API|FE-LINT|FE-TEST|FE-TYPE|FE-BUILD|E2E) ;;
+      BE|BE-COV|COMPILE|TYPE|LINT|EVAL|MIG|PG|API|FE-LINT|FE-TEST|FE-TYPE|FE-BUILD|E2E|LIVE) ;;
       *) echo "Unknown gate: $requested" >&2; usage >&2; exit 2 ;;
     esac
   done
@@ -69,6 +71,9 @@ gate() {
   fi
   if [[ "$name" == "E2E" && $SKIP_E2E -eq 1 ]]; then
     RESULTS+=("SKIP  E2E (--skip-e2e)"); return 0
+  fi
+  if [[ "$name" == "LIVE" && $RUN_LIVE -eq 0 && -z "$SELECTED_GATES" ]]; then
+    RESULTS+=("SKIP  LIVE (opt-in; use --live or --gates LIVE)"); return 0
   fi
   local started=$SECONDS
   echo
@@ -164,6 +169,8 @@ frontend_types()   { (cd "$ROOT/frontend" && npm run --silent typecheck); }
 frontend_build()   { (cd "$ROOT/frontend" && npm run --silent build >/dev/null); }
 e2e()              { (cd "$ROOT/frontend" && npm run --silent test:e2e); }
 
+live_smoke() { (cd "$ROOT/backend" && uv run python -m evals.smoke.ai_smoke); }
+
 gate "BE"        backend_tests
 gate "BE-COV"    backend_coverage
 gate "COMPILE"   backend_compile
@@ -178,6 +185,7 @@ gate "FE-TEST"   frontend_tests
 gate "FE-TYPE"   frontend_types
 gate "FE-BUILD"  frontend_build
 gate "E2E" e2e
+gate "LIVE" live_smoke
 
 echo
 echo "===== Summary"
