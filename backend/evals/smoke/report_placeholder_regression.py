@@ -16,7 +16,12 @@ registered in ``docs/verification/raw-evidence-manifest.json`` by the operator.
 
 Usage (repository root):
     backend/.venv/bin/python backend/evals/smoke/report_placeholder_regression.py \
-        --base-url http://127.0.0.1:18080 [--runs-per-kind 20]
+        --base-url http://127.0.0.1:18080 [--runs-per-kind 20] [--projects TRIAL,+biggest]
+
+``--runs-per-kind`` sets the daily and weekly count per project (default: the
+acceptance matrix of 20+20). The period matrix adapts: the first, second and
+year-boundary periods are always included, the last index of each kind is kept
+free of activity, and older periods are filled in between.
 """
 
 from __future__ import annotations
@@ -523,8 +528,23 @@ def main() -> int:
     parser.add_argument("--username", default=os.environ.get("TRIAL_USERNAME", "trial-admin"))
     parser.add_argument("--password", default=os.environ.get("TRIAL_PASSWORD"))
     parser.add_argument("--min-items", type=int, default=50)
+    parser.add_argument(
+        "--runs-per-kind", type=int, default=None,
+        help="daily and weekly reports per project (default: the 20+20 matrix)",
+    )
+    parser.add_argument(
+        "--projects", default="TRIAL,+biggest",
+        help="comma-separated project keys; the token +biggest appends the "
+             "largest other project (used for the >=50-item coverage)",
+    )
     parser.add_argument("--label", default="r9-placeholder-regression")
     args = parser.parse_args()
+
+    if args.runs_per_kind:
+        # The period matrix and the fixture seeder read these module constants,
+        # so shrinking the matrix for a quick pass must happen before collection.
+        global DAILY_RUNS, WEEKLY_RUNS
+        DAILY_RUNS = WEEKLY_RUNS = args.runs_per_kind
 
     if not args.password:
         creds = REPO_ROOT / "deploy" / "local-trial-credentials.txt"
@@ -541,25 +561,45 @@ def main() -> int:
     status, projects = client.request("GET", "/api/v1/projects")
     if isinstance(projects, dict):
         projects = projects.get("items") or projects.get("data") or []
-    trial = next((p for p in projects if p.get("key") == "TRIAL"), None)
-    if trial is None:
-        raise SystemExit("TRIAL project not found")
-    candidates: list[tuple[int, dict[str, Any]]] = []
-    for project in projects:
-        if project.get("key") == "TRIAL":
-            continue
-        code, items = client.request(
-            "GET", f"/api/v1/work-items?project_id={project['id']}&limit=200"
-        )
-        if code != 200:
-            continue
-        if isinstance(items, dict):
-            items = items.get("items") or items.get("data") or []
-        candidates.append((len(items), project))
-    candidates.sort(key=lambda row: -row[0])
-    if not candidates or candidates[0][0] < args.min_items:
-        raise SystemExit(f"no project with >= {args.min_items} items: {[c[0] for c in candidates[:5]]}")
-    big_count, big = candidates[0]
+    by_key = {project.get("key"): project for project in projects}
+    wanted = [token for token in args.projects.split(",") if token]
+    tally: dict[str, int] = {}
+    selected: list[dict[str, Any]] = []
+    for token in wanted:
+        if token == "+biggest":
+            candidates: list[tuple[int, dict[str, Any]]] = []
+            for project in projects:
+                if project.get("key") in by_key and project in selected:
+                    continue
+                code, items = client.request(
+                    "GET", f"/api/v1/work-items?project_id={project['id']}&limit=200"
+                )
+                if code != 200:
+                    continue
+                if isinstance(items, dict):
+                    items = items.get("items") or items.get("data") or []
+                candidates.append((len(items), project))
+            candidates.sort(key=lambda row: -row[0])
+            if not candidates or candidates[0][0] < args.min_items:
+                raise SystemExit(
+                    f"no project with >= {args.min_items} items: {[c[0] for c in candidates[:5]]}"
+                )
+            count, project = candidates[0]
+        else:
+            project = by_key.get(token)
+            if project is None:
+                raise SystemExit(f"project not found: {token}")
+            code, items = client.request(
+                "GET", f"/api/v1/work-items?project_id={project['id']}&limit=200"
+            )
+            if isinstance(items, dict):
+                items = items.get("items") or items.get("data") or []
+            count = len(items) if code == 200 else 0
+        selected.append(project)
+        tally[project["id"]] = count
+    if not selected:
+        raise SystemExit("no projects selected")
+    print(f"== projects {[p.get('key') for p in selected]} ==", flush=True)
 
     output: dict[str, Any] = {
         "label": args.label,
@@ -569,11 +609,9 @@ def main() -> int:
         "runs": [],
         "projects": [],
     }
-    print(f"== projects {[p.get('key') for p in (trial, big)]} ==", flush=True)
-    collect_project_all(client, [trial, big], output, started)
-    item_counts = {trial["id"]: None, big["id"]: big_count}
+    collect_project_all(client, selected, output, started)
     for summary in output["projects"]:
-        summary["item_count"] = item_counts.get(summary["project_id"])
+        summary["item_count"] = tally.get(summary["project_id"])
         print(
             f"   {summary['project_key']}: runs={summary['runs']} ok={summary['succeeded']} "
             f"failed={summary['failed']} empty_periods={summary['empty_periods']} "
@@ -605,10 +643,23 @@ def main() -> int:
     output["coverage"] = coverage
     output["total_runs"] = total_runs
     output["total_succeeded"] = total_ok
-    output["expected_runs"] = (DAILY_RUNS + WEEKLY_RUNS) * len(projects)
+    # Count only the projects actually measured: ``projects`` still holds the full
+    # listing from the API at this point.
+    output["expected_runs"] = (DAILY_RUNS + WEEKLY_RUNS) * len(output["projects"])
+    # A period only counts as required coverage when the matrix is large enough to
+    # contain it: at small --runs-per-kind the cross-month/cross-year/empty periods
+    # are simply not part of the slate, and demanding them would fail every probe.
+    required = []
+    if WEEKLY_RUNS >= 4:
+        required.append("cross_month")
+    if WEEKLY_RUNS >= 3:
+        required.append("cross_year")
+    if DAILY_RUNS >= 4 or WEEKLY_RUNS >= 20:
+        required.append("empty_period")
+    output["required_coverage"] = required
     output["all_passed"] = (
         total_runs == total_ok == output["expected_runs"]
-        and all(coverage[key] for key in ("cross_month", "cross_year", "empty_period"))
+        and all(coverage[key] for key in required)
     )
     output["elapsed_seconds"] = round(time.monotonic() - started, 1)
     path = require_artifact_path(timestamped_prefix(args.label).with_suffix(".json"))
