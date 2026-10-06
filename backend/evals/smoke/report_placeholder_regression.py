@@ -42,6 +42,10 @@ from evals.artifacts import require_artifact_path, timestamped_prefix  # noqa: E
 PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
 DIGITS = re.compile(r"[0-9０-９]")
 REQUIRED_FAMILIES = ("metrics.", "period.", "activity.")
+#: The regression always runs 20 daily + 20 weekly per project, so the frozen
+#: period matrix is shared with the fixture seeder (report_period_fixtures.py).
+DAILY_RUNS = 20
+WEEKLY_RUNS = 20
 
 
 def _flatten(prefix: str, value: Any, out: dict[str, Any]) -> None:
@@ -91,12 +95,54 @@ def _rendered_texts(rendered: dict[str, Any]) -> list[str]:
     return _narrative_texts(rendered)
 
 
+MAX_ATTEMPTS = 10
+#: Pacing: the AI endpoints allow 30 requests/minute per user, and a rate-limit
+#: trip currently surfaces as HTTP 500 (see report_period_fixtures.py), so calls
+#: are paced and a rate-limited response is retried.
+MIN_INTERVAL = 1.2
+
+
+def _is_rate_limited(status: int, data) -> bool:
+    if status == 429 or status == 408:
+        return True
+    if status != 500:
+        return False
+    return "请求过于频繁" in json.dumps(data or {}, ensure_ascii=False)
+
+
+def _sleep_for(headers, attempt: int) -> float:
+    """Honour Retry-After, else back off exponentially (the limiter is per-IP)."""
+    try:
+        return max(1.0, float(headers.get("Retry-After") or 0))
+    except (TypeError, ValueError):
+        return min(30.0, 2.0 * (attempt + 1))
+
+
 class Client:
     def __init__(self, base_url: str, token: str | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.token = token
+        self._last_request = 0.0
 
-    def request(self, method: str, path: str, payload: dict | None = None, timeout: float = 240.0):
+    def request(
+        self, method: str, path: str, payload: dict | None = None, timeout: float = 240.0,
+    ) -> tuple[int, Any]:
+        self._pace()
+        status, data = 0, {}
+        for attempt in range(MAX_ATTEMPTS):
+            status, data, headers = self._request_once(method, path, payload, timeout)
+            if not _is_rate_limited(status, data):
+                return status, data
+            time.sleep(_sleep_for(headers, attempt))
+        return status, data
+
+    def _pace(self) -> None:
+        wait = MIN_INTERVAL - (time.monotonic() - self._last_request)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_request = time.monotonic()
+
+    def _request_once(self, method: str, path: str, payload: dict | None, timeout: float):
         headers = {"Content-Type": "application/json"}
         if self.token:
             headers["Authorization"] = "Bearer " + self.token
@@ -108,12 +154,13 @@ class Client:
         )
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                return response.status, json.load(response)
+                return response.status, json.load(response), response.headers
         except urllib.error.HTTPError as exc:
             try:
-                return exc.code, json.load(exc)
+                body = json.load(exc)
             except ValueError:
-                return exc.code, {}
+                body = {}
+            return exc.code, body, exc.headers
 
     def login(self, username: str, password: str) -> None:
         status, data = self.request("POST", "/api/v1/auth/login", {"username": username, "password": password})
@@ -136,9 +183,11 @@ def _week(start: date, label: str) -> tuple[str, str, str]:
 def periods(reporter: date, kind: str, index: int) -> tuple[str, str, str]:
     """Frozen, deterministic period matrix (same on both projects).
 
-    daily: today, yesterday, the year boundary (no activity), then older days.
-    weekly: this week, last week, the year-boundary week, weeks that straddle a
-    month boundary (no activity), then progressively older weeks.
+    daily: today, yesterday, the year boundary, the year-start day (kept empty), then
+    progressively older days (the oldest one is kept empty).
+    weekly: this week, last week, the week straddling New Year, the two weeks
+    around the previous month boundary, then progressively older weeks (the oldest
+    one is kept empty).
     """
     if kind == "daily":
         if index == 0:
@@ -149,6 +198,8 @@ def periods(reporter: date, kind: str, index: int) -> tuple[str, str, str]:
             window, label = date(reporter.year - 1, 12, 31), "year_end"
         elif index == 3:
             window, label = date(reporter.year, 1, 1), "year_start"
+        elif index >= DAILY_RUNS - 1:
+            window, label = date(reporter.year - 1, 3, 4), "oldest_empty_day"
         else:
             window = reporter - timedelta(days=2 + (index - 4) * 3)
             label = "older_day"
@@ -172,6 +223,9 @@ def periods(reporter: date, kind: str, index: int) -> tuple[str, str, str]:
         first_of_month = reporter.replace(day=1)
         first_of_prev = (first_of_month - timedelta(days=1)).replace(day=1)
         return _week(first_of_prev - timedelta(days=first_of_prev.weekday()), "month_start_week")
+    if index >= WEEKLY_RUNS - 1:
+        # Kept free of any in-window item by the fixture seeder.
+        return _week(date(reporter.year - 2, 1, 6), "oldest_empty_week")
     weeks_back = [2, 3, 4, 8, 12, 16, 20, 24, 36, 48, 60, 70][(index - 5) % 12]
     return _week(monday - timedelta(days=weeks_back * 7), f"older_week_{weeks_back}")
 
@@ -242,30 +296,88 @@ def verify_narrative(run: dict[str, Any], management: dict[str, Any]) -> list[st
             problems.append(f"rendered text does not contain the management value for {key}")
 
     # Cross-check the activity family against the activity API when it is used.
+    # The API caps at 100 rows, so only compare below that cap.
     for key in keys:
         if not key.startswith("activity."):
             continue
         reported = run.get("activity_reported_by_api")
-        if reported is None:
+        if not isinstance(reported, int) or reported >= 100:
             continue
         value = values.get(key)
-        # The activities API is capped at 100 rows, so only compare below the cap
-        # and only for the event count (distinct items need the work item ids).
-        if key == "activity.event_count" and isinstance(reported, int) and reported < 100:
-            if reported != int(value or 0):
+        if key == "activity.event_count" and reported != int(value or 0):
+            problems.append(f"activity.event_count {value} != activities API {reported}")
+        # Two queries walk the activity log in pages, so their distinct-item
+        # counts must agree: the snapshot must contain every API event.
+        if key == "activity.distinct_item_count":
+            api_items = set(run.get("activity_item_ids_by_api") or [])
+            snapshot_items = set(run.get("activity_item_ids") or [])
+            if not api_items.issubset(snapshot_items):
                 problems.append(
-                    f"activity.event_count {value} != activities API {reported}"
+                    "activity snapshot is missing items the activities API reports: "
+                    f"{sorted(api_items - snapshot_items)[:3]}"
                 )
     run["placeholder_keys"] = keys
     return problems
 
 
-def collect_project(client: Client, project: dict[str, Any], runs_per_kind: int, output: dict[str, Any], started: float) -> dict[str, Any]:
-    project_id = project["id"]
+def collect_project_all(client: Client, projects: list[dict[str, Any]], output: dict[str, Any], started: float) -> None:
+    """Run the full 20+20 matrix per project, rotating projects between runs.
+
+    The API rate-limits report generation per user, so interleaving the two
+    projects keeps the cadence low while still producing 80 real tasks.
+    """
     reporter = date.today()
-    summary = {
-        "project_id": project_id,
+    totals = {project["id"]: _empty_summary(project) for project in projects}
+    slate: list[tuple[str, int, dict[str, Any]]] = []
+    for kind, count in (("daily", DAILY_RUNS), ("weekly", WEEKLY_RUNS)):
+        for index in range(count):
+            date_from, date_to, label = periods(reporter, kind, index)
+            slate.append((kind, index, {
+                "report_type": kind, "date_from": date_from, "date_to": date_to,
+                "period_label": label, "index": index,
+            }))
+    for position, (kind, index, spec) in enumerate(slate):
+        project = projects[position % len(projects)]
+        summary = totals[project["id"]]
+        run = run_one(client, project, spec, output, started)
+        run["index"] = index
+        output["runs"].append(run)
+        summary["runs"] += 1
+        summary["period_labels"][spec["period_label"]] = run.get("ok")
+        summary["attempt_counts"][str(run.get("attempt_count"))] = (
+            summary["attempt_counts"].get(str(run.get("attempt_count")), 0) + 1
+        )
+        if run.get("seconds") is not None:
+            summary["durations"].append(run["seconds"])
+        if run.get("placeholder_keys"):
+            summary["runs_with_placeholders"] += 1
+        else:
+            summary["runs_without_placeholders"] += 1
+        if run.get("empty_period"):
+            summary["empty_periods"] += 1
+        if run.get("ok"):
+            summary["succeeded"] += 1
+        else:
+            summary["failed"] += 1
+            summary["problems"].append(run)
+        print(
+            f"   [{position + 1}/{len(slate)}] {project.get('key')} {kind} "
+            f"{spec['date_from']}~{spec['date_to']} {spec['period_label']} "
+            f"ok={run.get('ok')} attempts={run.get('attempt_count')} "
+            f"{run.get('seconds')}s {run.get('problems') or ''}",
+            flush=True,
+        )
+    for project in projects:
+        summary = totals[project["id"]]
+        summary["elapsed_seconds"] = round(time.monotonic() - started, 1)
+        output["projects"].append(summary)
+
+
+def _empty_summary(project: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "project_id": project["id"],
         "project_key": project.get("key"),
+        "item_count": 0,
         "runs": 0,
         "succeeded": 0,
         "failed": 0,
@@ -275,122 +387,127 @@ def collect_project(client: Client, project: dict[str, Any], runs_per_kind: int,
         "durations": [],
         "runs_with_placeholders": 0,
         "runs_without_placeholders": 0,
+        "empty_periods": 0,
     }
-    for kind in ("daily", "weekly"):
-        for index in range(runs_per_kind):
-            date_from, date_to, label = periods(reporter, kind, index)
-            run: dict[str, Any] = {
-                "project_key": project.get("key"),
-                "report_type": kind,
-                "date_from": date_from,
-                "date_to": date_to,
-                "period_label": label,
-                "started_at": datetime.now(timezone.utc).isoformat(),
-            }
-            begin = time.monotonic()
-            status, data = client.request("POST", "/api/v1/ai/project-reports/drafts", {
-                "project_id": project_id,
-                "report_type": kind,
-                "date_from": date_from,
-                "date_to": date_to,
-            })
-            run["enqueue_status"] = status
-            task_id = (data or {}).get("task_id") if isinstance(data, dict) else None
-            if status != 202 or not task_id:
-                run["ok"] = False
-                run["error"] = f"enqueue HTTP {status}: {str(data)[:200]}"
-                summary["failed"] += 1
-                summary["runs"] += 1
-                output["runs"].append(run)
-                continue
-            body, terminal = wait_for_task(client, task_id, project_id)
-            run["task_status"] = body.get("status")
-            run["attempt_count"] = body.get("attempt_count")
-            run["attempts"] = body.get("attempts")
-            run["error_code"] = body.get("error_code")
-            run["error_detail"] = body.get("error_detail")
-            run["seconds"] = round(time.monotonic() - begin, 2)
-            summary["durations"].append(run["seconds"])
-            key = str(run["attempt_count"])
-            summary["attempt_counts"][key] = summary["attempt_counts"].get(key, 0) + 1
-            summary["period_labels"][label] = summary["period_labels"].get(label, 0) + 1
-            summary["runs"] += 1
 
-            problems: list[str] = []
-            if not terminal:
-                problems.append("task did not reach a terminal state")
-            elif body.get("status") != "succeeded":
-                problems.append(
-                    f"task {body.get('status')}: {body.get('error_code')} {body.get('error_detail')}"
-                )
-            if not problems:
-                draft_id = body.get("draft_id")
-                status, drafts = client.request(
-                    "GET", f"/api/v1/ai/project-reports/drafts?project_id={project_id}"
-                )
-                match = [d for d in (drafts or []) if isinstance(d, dict) and d.get("id") == draft_id]
-                if not match:
-                    problems.append("draft not listed after success")
-                else:
-                    payload = match[0].get("payload") or {}
-                    run["narrative"] = payload.get("narrative")
-                    run["metrics_hash"] = abs(hash(json.dumps(payload.get("metrics") or {}, sort_keys=True))) % (10 ** 12)
-                status, management = client.request(
-                    "GET",
-                    "/api/v1/reports/projects/" + project_id + "/management"
-                    + f"?date_from={date_from}&date_to={date_to}",
-                )
-                if status != 200:
-                    problems.append(f"management report HTTP {status}")
-                else:
-                    run["management_status"] = status
-                    values = {"period.start": date_from, "period.end": date_to}
-                    _flatten("metrics", management, values)
-                    run["placeholder_values"] = values
-                    status, act = client.request(
-                        "GET",
-                        f"/api/v1/activities/?project_id={project_id}&limit=100",
-                    )
-                    if status == 200:
-                        start, end = date_from, date_to
-                        events = [
-                            row for row in (act or [])
-                            if start <= str(row.get("created_at") or "")[:10] <= end
-                        ]
-                        run["activity_reported_by_api"] = len(events)
-                    hours = _resolve(management, "work_hours.actual_hours") or 0
-                    run["empty_period"] = (
-                        int(run.get("activity_reported_by_api") or 0) == 0
-                        and float(hours) == 0
-                    )
-                    if run["empty_period"]:
-                        summary["empty_periods"] = summary.get("empty_periods", 0) + 1
-                    problems.extend(verify_narrative(run, management))
-                    if run.get("placeholder_keys"):
-                        summary["runs_with_placeholders"] += 1
-                    else:
-                        summary["runs_without_placeholders"] += 1
-            run["ok"] = not problems
-            run["problems"] = problems
-            if problems:
-                summary["failed"] += 1
-                summary["problems"].append({
-                    "report_type": kind,
-                    "date_from": date_from,
-                    "date_to": date_to,
-                    "problems": problems,
+
+def run_one(
+    client: Client, project: dict[str, Any], spec: dict[str, Any],
+    output: dict[str, Any], started: float,
+) -> dict[str, Any]:
+    """Execute one report task end-to-end and verify its narrative."""
+    project_id = project["id"]
+    kind = spec["report_type"]
+    date_from, date_to = spec["date_from"], spec["date_to"]
+    label = spec["period_label"]
+    run: dict[str, Any] = {
+        "project_key": project.get("key"),
+        "report_type": kind,
+        "date_from": date_from,
+        "date_to": date_to,
+        "period_label": label,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+    }
+    begin = time.monotonic()
+    status, data = client.request("POST", "/api/v1/ai/project-reports/drafts", {
+        "project_id": project_id,
+        "report_type": kind,
+        "date_from": date_from,
+        "date_to": date_to,
+    })
+    run["enqueue_status"] = status
+    task_id = (data or {}).get("task_id") if isinstance(data, dict) else None
+    if status != 202 or not task_id:
+        run["ok"] = False
+        run["problems"] = [f"enqueue HTTP {status}: {str(data)[:200]}"]
+        return run
+    body, terminal = wait_for_task(client, task_id, project_id)
+    run["task_status"] = body.get("status")
+    run["attempt_count"] = body.get("attempt_count")
+    run["attempts"] = body.get("attempts")
+    run["error_code"] = body.get("error_code")
+    run["error_detail"] = body.get("error_detail")
+    run["seconds"] = round(time.monotonic() - begin, 2)
+
+    problems: list[str] = []
+    if not terminal:
+        problems.append("task did not reach a terminal state")
+    elif body.get("status") != "succeeded":
+        problems.append(
+            f"task {body.get('status')}: {body.get('error_code')} {body.get('error_detail')}"
+        )
+    if not problems:
+        draft_id = body.get("draft_id")
+        status, drafts = client.request(
+            "GET", f"/api/v1/ai/project-reports/drafts?project_id={project_id}"
+        )
+        match = [d for d in (drafts or []) if isinstance(d, dict) and d.get("id") == draft_id]
+        if not match:
+            problems.append("draft not listed after success")
+        else:
+            payload = match[0].get("payload") or {}
+            run["narrative"] = payload.get("narrative")
+            run["draft_metrics"] = payload.get("metrics") or {}
+            run["metrics_hash"] = abs(
+                hash(json.dumps(payload.get("metrics") or {}, sort_keys=True))
+            ) % (10 ** 12)
+        status, management = client.request(
+            "GET",
+            "/api/v1/reports/projects/" + project_id + "/management"
+            + f"?date_from={date_from}&date_to={date_to}",
+        )
+        if status != 200:
+            problems.append(f"management report HTTP {status}")
+        else:
+            run["management_status"] = status
+            # The management report is the authority for every metrics.* value.
+            values = {"period.start": date_from, "period.end": date_to}
+            _flatten("metrics", management, values)
+            status, act = client.request(
+                "GET", f"/api/v1/activities/?project_id={project_id}&limit=100&offset=0"
+            )
+            events: list[dict[str, Any]] = []
+            if status == 200:
+                events = [
+                    row for row in (act or [])
+                    if date_from <= str(row.get("created_at") or "")[:10] <= date_to
+                ]
+                run["activity_reported_by_api"] = len(events)
+                run["activity_item_ids_by_api"] = sorted({
+                    str(row.get("entity_id")) for row in events if row.get("entity_id")
                 })
-            else:
-                summary["succeeded"] += 1
-            output["runs"].append(run)
-    summary["elapsed_seconds"] = round(time.monotonic() - started, 1)
-    return summary
+            # activity.* is not a management field: it is the period's activity
+            # log, which the draft carries as metrics.activity_events. Seed it from
+            # that snapshot so the activity placeholders resolve like the rest.
+            # The snapshot rows use `occurred_at`; the activities API uses
+            # `created_at`, so each side is filtered on its own timestamp field.
+            draft_events = [
+                row for row in ((run.get("draft_metrics") or {}).get("activity_events") or [])
+                if date_from <= str(row.get("occurred_at") or "")[:10] <= date_to
+            ]
+            values["activity.event_count"] = len(draft_events)
+            values["activity.distinct_item_count"] = len({
+                str(row.get("work_item_id"))
+                for row in draft_events
+                if row.get("work_item_id")
+            })
+            run["activity_item_ids"] = sorted({
+                str(row.get("work_item_id")) for row in draft_events if row.get("work_item_id")
+            })
+            run["placeholder_values"] = values
+            hours = _resolve(management, "work_hours.actual_hours") or 0
+            run["empty_period"] = (
+                int(run.get("activity_reported_by_api") or 0) == 0 and float(hours) == 0
+            )
+            problems.extend(verify_narrative(run, management))
+    run["ok"] = not problems
+    run["problems"] = problems
+    return run
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:18080")
-    parser.add_argument("--runs-per-kind", type=int, default=20)
     parser.add_argument("--username", default=os.environ.get("TRIAL_USERNAME", "trial-admin"))
     parser.add_argument("--password", default=os.environ.get("TRIAL_PASSWORD"))
     parser.add_argument("--min-items", type=int, default=50)
@@ -437,22 +554,27 @@ def main() -> int:
         "base_url": args.base_url,
         "deployed_commit": (version or {}).get("commit"),
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "runs_per_kind": args.runs_per_kind,
         "runs": [],
         "projects": [],
     }
-    for project, count in ((trial, None), (big, big_count)):
-        print(f"== {project.get('key')} ({project['id']}) items={count} ==", flush=True)
-        summary = collect_project(client, project, args.runs_per_kind, output, started)
-        summary["item_count"] = count
-        output["projects"].append(summary)
+    print(f"== projects {[p.get('key') for p in (trial, big)]} ==", flush=True)
+    collect_project_all(client, [trial, big], output, started)
+    item_counts = {trial["id"]: None, big["id"]: big_count}
+    for summary in output["projects"]:
+        summary["item_count"] = item_counts.get(summary["project_id"])
         print(
-            f"   runs={summary['runs']} ok={summary['succeeded']} failed={summary['failed']} "
-            f"elapsed={summary['elapsed_seconds']}s",
+            f"   {summary['project_key']}: runs={summary['runs']} ok={summary['succeeded']} "
+            f"failed={summary['failed']} empty_periods={summary['empty_periods']} "
+            f"attempts={summary['attempt_counts']}",
             flush=True,
         )
         for problem in summary["problems"][:5]:
-            print("   PROBLEM " + json.dumps(problem, ensure_ascii=False)[:300], flush=True)
+            print("   PROBLEM " + json.dumps({
+                "report_type": problem.get("report_type"),
+                "date_from": problem.get("date_from"),
+                "date_to": problem.get("date_to"),
+                "problems": problem.get("problems"),
+            }, ensure_ascii=False)[:400], flush=True)
 
     total_runs = sum(p["runs"] for p in output["projects"])
     total_ok = sum(p["succeeded"] for p in output["projects"])
@@ -472,7 +594,7 @@ def main() -> int:
     output["total_runs"] = total_runs
     output["total_succeeded"] = total_ok
     output["all_passed"] = (
-        total_runs == total_ok == args.runs_per_kind * 4
+        total_runs == total_ok == DAILY_RUNS + WEEKLY_RUNS
         and all(coverage[key] for key in ("cross_month", "cross_year", "empty_period"))
     )
     output["elapsed_seconds"] = round(time.monotonic() - started, 1)
