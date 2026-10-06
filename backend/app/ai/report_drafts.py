@@ -174,7 +174,8 @@ def narrative_placeholder_values(
 
 def payload_render_values(payload: dict[str, Any]) -> dict[str, Any]:
     """Rebuild the render context from a saved draft payload."""
-    metrics = payload.get("metrics") if isinstance(payload.get("metrics"), dict) else {}
+    raw_metrics = payload.get("metrics")
+    metrics: dict[str, Any] = raw_metrics if isinstance(raw_metrics, dict) else {}
     activity_events = metrics.get("activity_events")
     return narrative_placeholder_values(
         report_type=str(payload.get("report_type") or ""),
@@ -227,12 +228,43 @@ def render_narrative_text(text: str, *, values: dict[str, Any]) -> str:
     return _PLACEHOLDER_TOKEN.sub(_replace, text)
 
 
+def narrative_placeholders_used(
+    narrative: dict[str, Any], *, values: dict[str, Any]
+) -> dict[str, dict[str, str]]:
+    """Provenance for every placeholder the narrative actually references.
+
+    Maps each token to the value it rendered to and where that value came from,
+    so the review UI can show which metric produced each number.
+    """
+    catalog = placeholder_catalog(values)
+    texts = [str(narrative.get("summary") or "")]
+    for section in _SECTIONS:
+        entries = narrative.get(section)
+        texts.extend(
+            str(entry.get("text") or "")
+            for entry in (entries if isinstance(entries, list) else [])
+            if isinstance(entry, dict)
+        )
+    used: dict[str, dict[str, str]] = {}
+    for text in texts:
+        for match in _PLACEHOLDER_TOKEN.finditer(text):
+            key = match.group(1).strip()
+            if key in used or key not in values:
+                continue
+            used[key] = {
+                "value": format_placeholder_value(values[key]),
+                "source": catalog.get(key, key),
+            }
+    return used
+
+
 def attach_rendered_narrative(narrative: dict[str, Any], *, values: dict[str, Any]) -> dict[str, Any]:
     """Keep the placeholder template and store the rendered text beside it.
 
     ``narrative.summary``/``highlights`` stay as the model wrote them (tokens),
     so the draft remains editable and re-renderable; ``narrative.rendered`` is
-    what the reviewer and the published report display.
+    what the reviewer and the published report display, and
+    ``narrative.placeholders`` names the metric behind every rendered number.
     """
     rendered: dict[str, Any] = {
         "summary": render_narrative_text(str(narrative.get("summary") or ""), values=values)
@@ -247,7 +279,11 @@ def attach_rendered_narrative(narrative: dict[str, Any], *, values: dict[str, An
             for entry in (entries if isinstance(entries, list) else [])
             if isinstance(entry, dict)
         ]
-    return {**narrative, "rendered": rendered}
+    return {
+        **narrative,
+        "rendered": rendered,
+        "placeholders": narrative_placeholders_used(narrative, values=values),
+    }
 
 
 def _contains_metric(text: str) -> bool:
@@ -473,10 +509,12 @@ def normalize_generated_narrative(
     except (ValueError, HTTPException) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) and isinstance(exc.detail, dict) else {}
         rejection: dict[str, Any] = {"code": "ai_invalid_project_report_narrative"}
-        if detail.get("reason"):
-            rejection["reason"] = detail["reason"]
-        if detail.get("field"):
-            rejection["field"] = detail["field"]
+        reason = detail.get("reason")
+        field = detail.get("field")
+        if isinstance(reason, str) and reason:
+            rejection["reason"] = reason
+        if isinstance(field, str) and field:
+            rejection["field"] = field
         raise HTTPException(status_code=502, detail=rejection) from exc
     return narrative
 

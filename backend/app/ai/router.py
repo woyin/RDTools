@@ -44,6 +44,7 @@ from app.ai.schemas import (
     PredictCompletionRequest,
     ProjectReportDraftRequest,
     ProjectReportDraftUpdate,
+    ReportDraftTaskResponse,
     SplitRequest,
     SummarizeRequest,
     SummarizeResponse,
@@ -753,7 +754,7 @@ async def create_project_report_draft(
     return ReportDraftTaskResponse(task_id=job.id, status="queued")
 
 
-@router.get("/project-reports/drafts/tasks/{task_id}")
+@router.get("/project-reports/drafts/tasks/{task_id}", response_model=ReportDraftTaskResponse)
 async def get_project_report_draft_task(
     task_id: uuid.UUID,
     project_id: uuid.UUID,
@@ -780,7 +781,7 @@ async def get_project_report_draft_task(
     return ReportDraftTaskResponse(**report_draft_task_status(job))
 
 
-@router.post("/project-reports/drafts/tasks/{task_id}/cancel")
+@router.post("/project-reports/drafts/tasks/{task_id}/cancel", response_model=ReportDraftTaskResponse)
 async def cancel_project_report_draft_task(
     task_id: uuid.UUID,
     project_id: uuid.UUID,
@@ -916,7 +917,7 @@ async def decide_project_report_draft(
     current_user: User = Depends(get_current_user),
 ):
     from app.ai.drafts.adoption import decide_draft
-    from app.ai.report_drafts import payload_render_values, validate_edited_narrative
+    from app.ai.report_drafts import attach_rendered_narrative, payload_render_values, validate_edited_narrative
     from app.core.permissions import ensure_project_permission
     from app.models.ai_draft import AIDraft, AIDraftKind
     from app.models.permission import PermissionAction, PermissionResource
@@ -939,12 +940,16 @@ async def decide_project_report_draft(
         refs = payload.get("references", [])
         allowed_ids = {str(row.get("id")) for row in refs if isinstance(row, dict)}
         narrative = payload.get("narrative") or {}
+        render_values = payload_render_values(payload)
         normalized = validate_edited_narrative(
             summary=narrative.get("summary"),
             sections={name: narrative.get(name, []) for name in ("highlights", "risks", "next_steps")},
             allowed_reference_ids=allowed_ids,
-            render_values=payload_render_values(payload),
+            render_values=render_values,
         )
+        # The published report stores both the placeholder template and the
+        # server-rendered text, so every displayed number stays traceable to
+        # the frozen metrics snapshot next to it.
         row = ProjectReport(
             project_id=report_draft.project_id,
             draft_id=report_draft.id,
@@ -953,7 +958,7 @@ async def decide_project_report_draft(
             date_to=date.fromisoformat(payload["date_to"]),
             as_of=date.fromisoformat(payload["as_of"]),
             metrics=payload["metrics"],
-            narrative=normalized,
+            narrative=attach_rendered_narrative(normalized, values=render_values),
             created_by=report_draft.created_by,
             published_by=actor.user.id,
             published_at=datetime.now(UTC).replace(tzinfo=None),

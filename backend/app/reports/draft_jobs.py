@@ -25,6 +25,7 @@ from app.ai.providers.base import (
     AIInvalidResponseError,
     AIUpstreamUnavailableError,
 )
+from app.ai.report_drafts import narrative_placeholder_values
 from app.models.execution_job import ExecutionJob, ExecutionJobAction
 
 REPORT_DRAFT_JOB_ACTION = ExecutionJobAction.project_report_draft.value
@@ -199,6 +200,7 @@ async def _generate_narrative_or_raise(
     as_of: date | None = None,
     max_attempts: int = 1,
     render_values: dict | None = None,
+    deadline: float | None = None,
 ) -> dict:
     """Bounded model calls; maps every failure to a stable product code.
 
@@ -206,7 +208,9 @@ async def _generate_narrative_or_raise(
     triggers one repair round-trip that carries the validation reason back to the
     model. Every attempt and its outcome are recorded on the draft payload so the
     task detail shows why a repair happened. All attempts share the caller's
-    total task budget — the caller passes the remaining seconds each time.
+    total task budget: ``deadline`` is a ``time.monotonic()`` instant and each
+    attempt gets whatever is left of it, so the repair round-trip can never push
+    the task past its 180-second limit.
     """
     from app.ai.report_drafts import generate_report_narrative
 
@@ -217,6 +221,9 @@ async def _generate_narrative_or_raise(
     total_attempts = max(1, min(int(max_attempts), 2))
     for number in range(1, total_attempts + 1):
         attempt: dict = {"attempt": number, "reason": repair or "initial"}
+        attempt_timeout = int(timeout_seconds)
+        if deadline is not None:
+            attempt_timeout = max(1, min(attempt_timeout, int(deadline - time.monotonic())))
         try:
             narrative = await generate_report_narrative(
                 provider,
@@ -226,7 +233,7 @@ async def _generate_narrative_or_raise(
                 metrics=metrics,
                 references=references,
                 activity_events=activity_events,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=attempt_timeout,
                 as_of=as_of.isoformat() if as_of else None,
                 repair=repair,
                 render_values=render_values,
@@ -258,7 +265,7 @@ async def _generate_narrative_or_raise(
                 break
             repair = reason
             continue
-        except AIUpstreamUnavailableError as exc:
+        except AIUpstreamUnavailableError:
             attempts.append({**attempt, "outcome": "upstream_unavailable"})
             last_error = ReportDraftJobError(
                 "ai_report_draft_upstream_error",
@@ -272,7 +279,7 @@ async def _generate_narrative_or_raise(
                 f"AI 返回的报告未通过校验（{exc.code}），已放弃本次草稿，请重试",
             )
             break
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             attempts.append({**attempt, "outcome": "upstream_error"})
             last_error = ReportDraftJobError(
                 "ai_report_draft_upstream_error",
@@ -375,6 +382,16 @@ async def create_sync_project_report_draft(
     )
     provider = ai_service.provider
     model = getattr(provider, "model", None)
+    # R8-R01: the automation path shares the placeholder renderer and the single
+    # bounded repair round-trip with the background task path.
+    render_values = narrative_placeholder_values(
+        report_type=report_type,
+        date_from=date_from.isoformat(),
+        date_to=date_to.isoformat(),
+        as_of=as_of.isoformat(),
+        metrics=metrics,
+        activity_events=activity_events,
+    )
     narrative = await _generate_narrative_or_raise(
         provider,
         report_type=report_type,
@@ -384,6 +401,9 @@ async def create_sync_project_report_draft(
         references=references,
         activity_events=activity_events,
         timeout_seconds=timeout_seconds,
+        as_of=as_of,
+        max_attempts=2,
+        render_values=render_values,
     )
     return await _persist_report_draft(
         db,
@@ -448,8 +468,6 @@ async def execute_project_report_draft(
             sprint_id=sprint_id,
         )
     )
-    from app.ai.report_drafts import narrative_placeholder_values
-
     render_values = narrative_placeholder_values(
         report_type=report_type,
         date_from=report_from.isoformat(),
@@ -491,6 +509,7 @@ async def execute_project_report_draft(
         as_of=as_of,
         max_attempts=2,
         render_values=render_values,
+        deadline=started + float(total_budget_seconds),
     )
 
     draft = await _persist_report_draft(

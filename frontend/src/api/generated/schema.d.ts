@@ -12165,6 +12165,38 @@ export interface components {
             items: components["schemas"]["ReorderItem"][];
         };
         /**
+         * ReportDraftTaskResponse
+         * @description Background report draft task (JR-AI08): immediate enqueue result and
+         *     the pollable task state.
+         *
+         *     ``attempts``/``attempt_count`` are the R8-R01 audit trail: every generation
+         *     attempt (including the automatic repair round-trip) and why it was rejected.
+         */
+        ReportDraftTaskResponse: {
+            /** Attempt Count */
+            attempt_count?: number | null;
+            /** Attempts */
+            attempts?: {
+                [key: string]: unknown;
+            }[];
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Detail */
+            error_detail?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "generating" | "succeeded" | "failed" | "cancelled";
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+        };
+        /**
          * ReportExportRequest
          * @description Request body for report export.
          */
@@ -17076,7 +17108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ReportDraftTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -17109,7 +17141,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ReportDraftTaskResponse"];
                 };
             };
             /** @description Validation Error */

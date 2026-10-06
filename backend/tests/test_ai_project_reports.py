@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import date
 import uuid
 
@@ -114,7 +115,12 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
     db_session.add(item)
     await db_session.flush()
     await db_session.refresh(item)
-    provider = ReportProvider(response="")
+    provider = ReportProvider(report={
+        "summary": "本期可见事项 {{metrics.visible_work_item_count}} 项，实际工时 {{metrics.work_hours.actual_hours}} 小时。",
+        "highlights": [],
+        "risks": [],
+        "next_steps": [],
+    }, response="")
     app.dependency_overrides[get_ai_service] = lambda: AIService(provider=provider)
     monkeypatch.setattr(
         "app.ai.service.AIService", lambda: AIService(provider=provider)
@@ -165,10 +171,27 @@ async def test_report_numbers_are_authoritative_and_publish_requires_decision(
         history = await client.get(
             "/api/v1/ai/project-reports", params={"project_id": str(seed_project.id)}
         )
+        management = await client.get(
+            f"/api/v1/reports/projects/{seed_project.id}/management",
+            params={"date_from": date.today().isoformat(), "date_to": date.today().isoformat()},
+        )
 
     assert history.status_code == 200
     assert len(history.json()) == 1
-    assert history.json()[0]["metrics"]["work_hours"]["actual_hours"] == 0
+    published_report = history.json()[0]
+    assert published_report["metrics"]["work_hours"]["actual_hours"] == 0
+    # The published report keeps the template AND the rendered text, and the
+    # rendered numbers are byte-identical to the management report snapshot.
+    assert "{{metrics.visible_work_item_count}}" in published_report["narrative"]["summary"]
+    assert management.status_code == 200, management.text
+    authoritative = management.json()["visible_work_item_count"]
+    assert published_report["narrative"]["rendered"]["summary"] == (
+        f"本期可见事项 {authoritative} 项，实际工时 0 小时。"
+    )
+    assert published_report["narrative"]["placeholders"]["metrics.visible_work_item_count"] == {
+        "value": str(authoritative),
+        "source": "management 接口字段 metrics.visible_work_item_count",
+    }
     assert provider.calls
     prompt_context = json.loads(provider.calls[0][-1]["content"])
     assert prompt_context["aggregate_metrics"]["visible_work_item_count"] == 1
@@ -487,6 +510,71 @@ async def test_edited_placeholder_narrative_is_revalidated_and_rendered(
     count = saved.json()["payload"]["metrics"]["visible_work_item_count"]
     assert narrative["summary"].startswith("本期 {{metrics.visible_work_item_count}}")
     assert narrative["rendered"]["summary"] == f"本期 {count} 项，实际工时 0 小时。"
+
+
+@pytest.mark.asyncio
+async def test_repair_attempt_stays_inside_the_total_task_budget(monkeypatch):
+    """Item 3: the repair call gets only what is left of the 180-second budget."""
+    from app.reports.draft_jobs import ReportDraftJobError, _generate_narrative_or_raise
+
+    recorded: list[int] = []
+    calls = {"count": 0, "always_reject": False}
+
+    async def fake_generate(provider, **kwargs):
+        calls["count"] += 1
+        recorded.append(kwargs["timeout_seconds"])
+        if calls["count"] == 1 or calls["always_reject"]:
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "code": "ai_invalid_project_report_narrative",
+                    "reason": "unverified_number",
+                    "message": "生成内容包含未经核实的数字，已拒绝",
+                },
+            )
+        return {"summary": "占位 {{period.start}}", "highlights": [], "risks": [], "next_steps": []}
+
+    monkeypatch.setattr(
+        "app.ai.report_drafts.generate_report_narrative", fake_generate
+    )
+    narrative = await _generate_narrative_or_raise(
+        object(),
+        report_type="daily",
+        report_from=date(2026, 10, 5),
+        report_to=date(2026, 10, 5),
+        metrics={},
+        references=[],
+        activity_events=[],
+        timeout_seconds=60,
+        as_of=date(2026, 10, 5),
+        max_attempts=2,
+        render_values={},
+        deadline=time.monotonic() + 5,
+    )
+    assert calls["count"] == 2
+    # Neither attempt may outlive the shared budget window.
+    assert recorded and all(seconds <= 5 for seconds in recorded)
+    assert [row["outcome"] for row in narrative["attempts"]] == ["rejected", "succeeded"]
+
+    # An exhausted budget still leaves every attempt a positive timeout.
+    recorded.clear()
+    calls["count"] = 0
+    calls["always_reject"] = True
+    with pytest.raises(ReportDraftJobError) as failure:
+        await _generate_narrative_or_raise(
+            object(),
+            report_type="daily",
+            report_from=date(2026, 10, 5),
+            report_to=date(2026, 10, 5),
+            metrics={},
+            references=[],
+            activity_events=[],
+            timeout_seconds=60,
+            max_attempts=2,
+            deadline=time.monotonic() - 10,
+        )
+    assert recorded and all(seconds >= 1 for seconds in recorded)
+    assert len(failure.value.attempts) == 2
 
 
 class SlowProvider(ReportProvider):

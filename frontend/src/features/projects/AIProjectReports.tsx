@@ -3,7 +3,16 @@ import { aiApi, sprintsApi } from '../../api/client';
 
 type ReportType = 'daily' | 'weekly' | 'retrospective';
 type Entry = { text: string; work_item_ids: string[] };
-type Narrative = { summary: string; highlights: Entry[]; risks: Entry[]; next_steps: Entry[] };
+// R8-R01: the stored narrative holds {{metric}} placeholders; `rendered` is the
+// server-rendered text and `placeholders` names the metric behind every number.
+type Narrative = {
+  summary: string;
+  highlights: Entry[];
+  risks: Entry[];
+  next_steps: Entry[];
+  rendered?: Omit<Narrative, 'rendered' | 'placeholders'>;
+  placeholders?: Record<string, { value: string; source: string }>;
+};
 type Reference = { id: string; key: string | null; title: string };
 type ReportPayload = {
   report_type: ReportType;
@@ -21,11 +30,13 @@ type DraftTask = {
   draft_id?: string | null;
   error_code?: string | null;
   error_detail?: string | null;
+  attempt_count?: number | null;
+  attempts?: { attempt: number; reason: string; outcome: string; code?: string | null; detail?: string }[];
 };
 type PublishedReport = { id: string; report_type: ReportType; date_from: string; date_to: string; published_at: string; metrics: ReportPayload['metrics']; narrative: Narrative };
 type Sprint = { id: string; name: string; start_date?: string | null; end_date?: string | null };
 
-const sectionLabels: Record<keyof Omit<Narrative, 'summary'>, string> = {
+const sectionLabels: Record<'highlights' | 'risks' | 'next_steps', string> = {
   highlights: '进展', risks: '风险', next_steps: '下一步',
 };
 const reportLabels: Record<ReportType, string> = { daily: '站会', weekly: '周报', retrospective: '迭代回顾' };
@@ -39,6 +50,9 @@ function localDate(offset = 0): string {
 
 function taskFailureMessage(task: DraftTask): string {
   const detail = task.error_detail || '';
+  const retries = task.attempt_count && task.attempt_count > 1
+    ? `（已自动重试 ${task.attempt_count - 1} 次）`
+    : '';
   switch (task.error_code) {
     case 'ai_report_draft_timeout':
       return 'AI 生成报告超时（含全部重试，总时限 180 秒），请稍后重试。';
@@ -46,9 +60,50 @@ function taskFailureMessage(task: DraftTask): string {
       return 'AI 上游服务出错，报告生成失败，请稍后重试。';
     case 'ai_report_draft_invalid_response':
       return 'AI 返回内容未通过校验，报告生成失败。请重试或调整时间范围。';
+    case 'ai_invalid_project_report_narrative':
+      // R8-W01: report the real validation reason, never a bare HTTP status.
+      return `报告生成失败：${detail || '生成内容包含未经核实的数字，已拒绝'}${retries}`;
     default:
-      return detail ? `报告生成失败：${detail}` : '报告生成失败，请稍后重试。';
+      return detail ? `报告生成失败：${detail}${retries}` : '报告生成失败，请稍后重试。';
   }
+}
+
+/** Render {{key}} tokens the way the server did, for instant local preview. */
+function renderTemplate(
+  text: string,
+  placeholders: Record<string, { value: string; source: string }> | undefined,
+): string {
+  const values = placeholders || {};
+  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, key: string) => (
+    values[key.trim()]?.value ?? token
+  ));
+}
+
+function NarrativeProvenance({ placeholders }: { placeholders?: Record<string, { value: string; source: string }> }) {
+  const rows = Object.entries(placeholders || {});
+  if (rows.length === 0) {
+    return <p className="text-xs text-gray-500">本段叙述未引用任何指标数值。</p>;
+  }
+  return (
+    <table className="w-full text-xs text-gray-600">
+      <thead>
+        <tr className="text-left text-gray-500">
+          <th className="py-1 pr-3 font-medium">占位符</th>
+          <th className="py-1 pr-3 font-medium">渲染值</th>
+          <th className="py-1 font-medium">数值来源</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([key, meta]) => (
+          <tr key={key} className="border-t border-indigo-100">
+            <td className="py-1 pr-3 font-mono text-[11px] text-indigo-700">{`{{${key}}}`}</td>
+            <td className="py-1 pr-3 font-medium text-gray-800">{meta.value}</td>
+            <td className="py-1">{meta.source}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 function errorMessage(error: unknown): string {
@@ -73,6 +128,8 @@ function narrativeOf(payload: ReportPayload): Narrative {
     highlights: payload.narrative?.highlights || [],
     risks: payload.narrative?.risks || [],
     next_steps: payload.narrative?.next_steps || [],
+    rendered: payload.narrative?.rendered,
+    placeholders: payload.narrative?.placeholders || {},
   };
 }
 
@@ -243,7 +300,10 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
     try {
       const response = await aiApi.updateProjectReportDraft(selectedDraft.id, {
         expected_revision: selectedDraft.revision,
-        ...narrative,
+        summary: narrative.summary,
+        highlights: narrative.highlights,
+        risks: narrative.risks,
+        next_steps: narrative.next_steps,
       });
       const updated = response.data as Draft;
       setDrafts((current) => current.map((row) => row.id === updated.id ? updated : row));
@@ -277,7 +337,7 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
     }
   };
 
-  const updateEntry = (section: keyof Omit<Narrative, 'summary'>, index: number, patch: Partial<Entry>) => {
+  const updateEntry = (section: keyof Omit<Narrative, 'summary' | 'rendered' | 'placeholders'>, index: number, patch: Partial<Entry>) => {
     setNarrative((current) => current ? {
       ...current,
       [section]: current[section].map((entry, entryIndex) => entryIndex === index ? { ...entry, ...patch } : entry),
@@ -328,8 +388,58 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
             <span>事项：{selectedDraft.payload.metrics.visible_work_item_count} 项</span>
             <span>实际工时：{selectedDraft.payload.metrics.work_hours.actual_hours} 小时</span>
             <span>统计日期：{selectedDraft.payload.date_from} 至 {selectedDraft.payload.date_to}</span>
+            {selectedDraft.payload.as_of !== selectedDraft.payload.date_to && (
+              <span>生成基准：{selectedDraft.payload.as_of}</span>
+            )}
           </div>
-          <label className="grid gap-1 text-xs font-medium text-gray-600">摘要<textarea value={narrative.summary} onChange={(event) => setNarrative((current) => current ? { ...current, summary: event.target.value } : current)} rows={3} className="rounded-md border border-gray-200 bg-white p-2 text-sm font-normal text-gray-800" /></label>
+
+          <div className="rounded-md border border-indigo-100 bg-white p-3">
+            <h3 className="text-xs font-semibold text-gray-700">渲染后的报告正文</h3>
+            <p className="mt-1 text-sm leading-relaxed text-gray-800">
+              {narrative.rendered?.summary || renderTemplate(narrative.summary, narrative.placeholders)}
+            </p>
+            {(['highlights', 'risks', 'next_steps'] as const).map((section) => (
+              (narrative.rendered?.[section] || narrative[section]).length > 0 && (
+                <div key={`rendered-${section}`} className="mt-3">
+                  <h4 className="text-xs font-semibold text-gray-600">{sectionLabels[section]}</h4>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-800">
+                    {(narrative.rendered?.[section] || narrative[section]).map((entry, index) => (
+                      <li key={`rendered-${section}-${index}`}>
+                        {entry.text}
+                        {entry.work_item_ids.length > 0 && (
+                          <span className="ml-2 text-xs text-gray-500">
+                            [{entry.work_item_ids.map((id) => referenceLabels.get(id) || '事项引用').join('、')}]
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            ))}
+          </div>
+
+          <details className="rounded-md border border-indigo-100 bg-white p-3">
+            <summary className="cursor-pointer text-xs font-semibold text-gray-700">
+              数字来源（共 {Object.keys(narrative.placeholders || {}).length} 项指标）
+            </summary>
+            <p className="mt-1 text-xs text-gray-500">
+              正文中的数字全部由以下 management 指标渲染，AI 无法自行编造数值。
+            </p>
+            <div className="mt-2">
+              <NarrativeProvenance placeholders={narrative.placeholders} />
+            </div>
+          </details>
+
+          <label className="grid gap-1 text-xs font-medium text-gray-600">摘要模板
+            <span className="text-[11px] font-normal text-gray-500">只可引用 {'{{metrics.<字段>}}'} / {'{{period.start}}'} 等占位符；出现裸数字或未知占位符会被拒绝。</span>
+            <textarea aria-label="摘要模板" value={narrative.summary} onChange={(event) => setNarrative((current) => current ? { ...current, summary: event.target.value } : current)} rows={3} className="rounded-md border border-gray-200 bg-white p-2 text-sm font-normal text-gray-800" />
+          </label>
+          {narrative.summary && (
+            <p className="text-xs text-gray-600">
+              将渲染为：<span className="font-medium text-gray-800">{renderTemplate(narrative.summary, narrative.placeholders)}</span>
+            </p>
+          )}
           {(['highlights', 'risks', 'next_steps'] as const).map((section) => (
             <div key={section} className="space-y-2">
               <h3 className="text-xs font-semibold text-gray-700">{sectionLabels[section]}</h3>
@@ -337,6 +447,9 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
               {narrative[section].map((entry, index) => (
                 <div key={`${section}-${index}`} className="grid gap-2 rounded-md border border-gray-100 bg-white p-2">
                   <textarea aria-label={`${sectionLabels[section]} ${index + 1}`} value={entry.text} onChange={(event) => updateEntry(section, index, { text: event.target.value })} rows={2} className="rounded border border-gray-200 p-2 text-sm text-gray-800" />
+                  <p className="text-xs text-gray-600">
+                    将渲染为：<span className="font-medium text-gray-800">{renderTemplate(entry.text, narrative.placeholders)}</span>
+                  </p>
                   <div className="flex flex-wrap gap-2">{entry.work_item_ids.map((id) => <span key={id} className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-600">{referenceLabels.get(id) || '事项引用'}</span>)}</div>
                 </div>
               ))}
@@ -354,7 +467,16 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
         <h3 className="text-sm font-semibold text-gray-700">已发布报告</h3>
         {published.slice(0, 5).map((report) => <details key={report.id} className="rounded-md border border-gray-100 px-3 py-2">
           <summary className="cursor-pointer text-sm text-gray-700">{reportLabels[report.report_type]} · {report.date_from} 至 {report.date_to} · {report.published_at.slice(0, 10)}</summary>
-          <p className="mt-2 text-sm text-gray-700">{report.narrative.summary}</p>
+          <p className="mt-2 text-sm text-gray-700">{report.narrative.rendered?.summary || renderTemplate(report.narrative.summary, report.narrative.placeholders)}</p>
+          {(['highlights', 'risks', 'next_steps'] as const).map((section) => {
+            const entries = report.narrative.rendered?.[section] || report.narrative[section];
+            return entries.length > 0 && <div key={`pub-${section}`} className="mt-2">
+              <h4 className="text-xs font-semibold text-gray-600">{sectionLabels[section]}</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-700">
+                {entries.map((entry, index) => <li key={`pub-${section}-${index}`}>{entry.text}</li>)}
+              </ul>
+            </div>;
+          })}
           <p className="mt-1 text-xs text-gray-500">事项 {report.metrics.visible_work_item_count} 项；实际工时 {report.metrics.work_hours.actual_hours} 小时</p>
         </details>)}
       </div>}
