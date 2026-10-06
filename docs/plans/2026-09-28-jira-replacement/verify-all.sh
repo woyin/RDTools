@@ -13,19 +13,24 @@
 # the changed API surface (all specs for wide changes). --gates overrides the
 # derived gate list. Exit code is non-zero if any gate fails. PostgreSQL
 # tests must actually run: a run where they are skipped counts as a failure.
+# Gates that pass are recorded in eval-artifacts/gate-cache/<sha|sha-dirty>.json
+# (per-gate result, duration, log summary). --reuse skips gates that already
+# passed for this exact commit with a clean working tree and reports them as
+# reused; --changed-since subsets and LIVE results are never reused.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKIP_E2E=0
 RUN_LIVE=0
+REUSE=0
 SELECTED_GATES=""
 CHANGED_SINCE=""
 E2E_SPEC_ARGS=""
 RUN_STARTED=$SECONDS
 
 usage() {
-  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e] [--changed-since <ref>] [--live]"
+  echo "Usage: bash $0 [--gates BE,TYPE,LINT] [--skip-e2e] [--changed-since <ref>] [--reuse] [--live]"
   echo "Gates: BE,BE-COV,COMPILE,TYPE,LINT,EVAL,MIG,PG,API,FE-LINT,FE-TEST,FE-TYPE,FE-BUILD,E2E,LIVE"
   echo "Without --gates every gate runs; a selected run is not full verification."
 }
@@ -43,6 +48,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --live) RUN_LIVE=1; shift ;;
+    --reuse) REUSE=1; shift ;;
     --skip-e2e) SKIP_E2E=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -100,6 +106,31 @@ PG_CONTAINER=rdtools-test-pg
 PG_PORT=56432
 PG_URL="postgresql+asyncpg://rdtools:rdtools@127.0.0.1:${PG_PORT}/rdtools_test"
 
+# --- Pass-result cache: eval-artifacts/gate-cache/<sha|sha-dirty>.json.
+# Lookup always uses the clean-tree file (reuse requires the same commit and
+# a clean working tree); new pass results are recorded under the key that
+# matches the current tree state.
+CACHE_DIR="$ROOT/eval-artifacts/gate-cache"
+CACHE_LOOKUP_FILE=""
+CACHE_RECORD_FILE=""
+E2E_CACHE_SPECS="ALL"
+if [[ -z "$E2E_SPEC_ARGS" || "$E2E_SPEC_ARGS" == "ALL" ]]; then
+  E2E_CACHE_SPECS="ALL"
+else
+  E2E_CACHE_SPECS="$E2E_SPEC_ARGS"
+fi
+HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)"
+if [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
+  CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}-dirty.json"
+else
+  CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}.json"
+  CACHE_LOOKUP_FILE="$CACHE_DIR/${HEAD_SHA}.json"
+fi
+if [[ $REUSE -eq 1 && -z "$CACHE_LOOKUP_FILE" ]]; then
+  echo "--reuse ignored: working tree is dirty (cache requires a clean tree)"
+  REUSE=0
+fi
+
 declare -a RESULTS=()
 FAILED=0
 
@@ -117,15 +148,37 @@ gate() {
   if [[ "$name" == "LIVE" && $RUN_LIVE -eq 0 && -z "$SELECTED_GATES" ]]; then
     RESULTS+=("SKIP  LIVE (opt-in; use --live or --gates LIVE)"); return 0
   fi
+  if [[ $REUSE -eq 1 && "$name" != "LIVE" ]]; then
+    local cached_specs_args=( )
+    [[ "$name" == "E2E" ]] && cached_specs_args=(--specs "$E2E_CACHE_SPECS")
+    local cached_secs
+    if cached_secs="$(python3 "$SCRIPT_DIR/gate-cache.py" lookup "$CACHE_LOOKUP_FILE" "$name" ${cached_specs_args[@]+"${cached_specs_args[@]}"} 2>/dev/null)"; then
+      echo "===== [$name] reused from gate-cache (${cached_secs}s)"
+      RESULTS+=("REUSE  $name (reused from cache, ${cached_secs}s)")
+      return 0
+    fi
+  fi
   local started=$SECONDS
+  local log code
+  log="$(mktemp)" || return 1
   echo
   echo "===== [$name] $*"
-  if "$@"; then
+  "$@" 2>&1 | tee "$log"
+  code=${PIPESTATUS[0]}
+  if [[ $code -eq 0 ]]; then
     RESULTS+=("PASS  $name ($((SECONDS - started))s)")
+    if [[ "$name" != "LIVE" ]]; then
+      local cache_specs_args=( )
+      [[ "$name" == "E2E" ]] && cache_specs_args=(--specs "$E2E_CACHE_SPECS")
+      python3 "$SCRIPT_DIR/gate-cache.py" update "$CACHE_RECORD_FILE" "$name" \
+        "$((SECONDS - started))" "$(tail -n 40 "$log")" ${cache_specs_args[@]+"${cache_specs_args[@]}"} || true
+    fi
   else
     RESULTS+=("FAIL  $name ($((SECONDS - started))s)")
     FAILED=1
   fi
+  rm -f "$log"
+  return "$code"
 }
 
 ensure_postgres() {
@@ -244,5 +297,6 @@ gate "LIVE" live_smoke
 echo
 echo "===== Summary"
 printf '%s\n' "${RESULTS[@]}"
+echo "Gate cache: $CACHE_RECORD_FILE"
 echo "Elapsed: $((SECONDS - RUN_STARTED))s"
 exit $FAILED
