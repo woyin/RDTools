@@ -137,6 +137,27 @@ async def _seed(db_path: Path) -> tuple["User", "Project"]:
         )
         session.add(project)
         await session.flush()
+        # R8-R01: give the report path real items so its narrative has metrics to
+        # reference; an empty project would legitimately render no placeholders.
+        from app.models.work_item import WorkItem
+
+        for number, (title, status) in enumerate(
+            (
+                ("冒烟：完成登录串联", "done"),
+                ("冒烟：修复上报重复", "in_progress"),
+                ("冒烟：补齐导出权限", "in_progress"),
+            ),
+            start=1,
+        ):
+            session.add(WorkItem(
+                project_id=project.id,
+                number=number,
+                title=title,
+                type="bug" if number == 2 else "story",
+                status=status,
+                priority="p1",
+                owner_id=user.id,
+            ))
         await session.commit()
         return user, project
 
@@ -289,6 +310,7 @@ async def _call_paths(
                         await asyncio.sleep(3.0)
                     elapsed = int((time.perf_counter() - started) * 1000)
                     structured = False
+                    placeholder_ok = False
                     if draft_id:
                         draft_resp = await client.get(
                             f"{API}/ai/project-reports/drafts",
@@ -298,13 +320,44 @@ async def _call_paths(
                         match = [d for d in drafts if d.get("id") == draft_id]
                         payload = match[0].get("payload") if match else None
                         structured = bool(match) and isinstance(payload, dict) and isinstance(payload.get("narrative"), dict)
+                        if structured and isinstance(payload, dict):
+                            # R8-R01: prose holds placeholders, never bare numbers,
+                            # and the server rendered them from the real metrics.
+                            import re as _re
+
+                            narrative = payload.get("narrative") or {}
+                            token = _re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
+                            texts = [str(narrative.get("summary") or "")] + [
+                                str(entry.get("text") or "")
+                                for section in ("highlights", "risks", "next_steps")
+                                for entry in (narrative.get(section) or [])
+                            ]
+                            keys = {k.strip() for text in texts for k in token.findall(text)}
+                            leaked = any(
+                                _re.search(r"[0-9０-９]", token.sub(" ", text))
+                                for text in texts
+                            )
+                            rendered = narrative.get("rendered") or {}
+                            rendered_texts = [str(rendered.get("summary") or "")] + [
+                                str(entry.get("text") or "")
+                                for section in ("highlights", "risks", "next_steps")
+                                for entry in (rendered.get(section) or [])
+                            ]
+                            placeholder_ok = (
+                                bool(keys)
+                                and not leaked
+                                and not token.search(" ".join(rendered_texts))
+                                and payload.get("metrics", {}).get("visible_work_item_count", 0) > 0
+                            )
                     results.append(PathResult(
                         name="POST /ai/project-reports/drafts",
-                        ok=terminal and structured,
+                        ok=terminal and structured and placeholder_ok,
                         http_status=resp.status_code,
                         latency_ms=elapsed,
-                        detail=("后台任务完成且草稿结构合法" if structured
-                                else (f"任务失败: {error_detail}" if terminal else "任务状态轮询超时")),
+                        detail=("后台任务完成，叙述使用占位符且已渲染" if structured and placeholder_ok
+                                else (f"任务失败: {error_detail}" if terminal
+                                      else ("叙述未使用占位符或仍含裸数字" if structured
+                                            else "任务状态轮询超时"))),
                     ))
             except Exception as exc:  # pragma: no cover
                 results.append(PathResult(
