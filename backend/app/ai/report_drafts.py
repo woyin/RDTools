@@ -133,8 +133,10 @@ def report_narrative_prompt(
             "previous_attempt_rejected": True,
             "reason": repair,
             "instruction": (
-                "上一次输出被拒绝（以上 reason）。请重新生成：只使用 placeholder_catalog "
-                "中的占位符，不得出现裸数字、日期或未知占位符。"
+                "请完整重写并逐字段自检：所有数字、日期、工时、点数、百分比只能写成 "
+                "placeholder_catalog 中的占位符；不得出现阿拉伯数字或中文数字（一二两三三十零百千万）、"
+                "不得出现日期字面量（如 2026年10月5日）、不得复制或改写事项标题（标题里带数字），"
+                "也没有对应占位符时就不要写数量；只输出 output_schema 要求的 JSON。"
             ),
         }
     return prompt
