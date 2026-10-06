@@ -109,8 +109,9 @@ PG_URL="postgresql+asyncpg://rdtools:rdtools@127.0.0.1:${PG_PORT}/rdtools_test"
 # --- Pass-result cache: eval-artifacts/gate-cache/<sha|sha-dirty>.json.
 # Lookup always uses the clean-tree file (reuse requires the same commit and
 # a clean working tree); new pass results are recorded under the key that
-# matches the current tree state.
-CACHE_DIR="$ROOT/eval-artifacts/gate-cache"
+# matches the current tree state. VERIFY_GATE_CACHE_DIR relocates the cache
+# (tests use a temp dir so runs never write the repo's eval-artifacts).
+CACHE_DIR="${VERIFY_GATE_CACHE_DIR:-$ROOT/eval-artifacts/gate-cache}"
 CACHE_LOOKUP_FILE=""
 CACHE_RECORD_FILE=""
 E2E_CACHE_SPECS="ALL"
@@ -119,8 +120,12 @@ if [[ -z "$E2E_SPEC_ARGS" || "$E2E_SPEC_ARGS" == "ALL" ]]; then
 else
   E2E_CACHE_SPECS="$E2E_SPEC_ARGS"
 fi
-HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)"
-if [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
+HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
+if [[ -z "$HEAD_SHA" ]]; then
+  # No usable commit identity (offline/gitless checkouts, stubbed tests):
+  # keep caching off rather than writing meaningless files.
+  REUSE=0
+elif [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
   CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}-dirty.json"
 else
   CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}.json"
@@ -167,8 +172,7 @@ gate() {
   code=${PIPESTATUS[0]}
   if [[ $code -eq 0 ]]; then
     RESULTS+=("PASS  $name ($((SECONDS - started))s)")
-    if [[ "$name" != "LIVE" ]]; then
-      local cache_specs_args=( )
+    if [[ "$name" != "LIVE" && -n "$CACHE_RECORD_FILE" ]]; then
       [[ "$name" == "E2E" ]] && cache_specs_args=(--specs "$E2E_CACHE_SPECS")
       python3 "$SCRIPT_DIR/gate-cache.py" update "$CACHE_RECORD_FILE" "$name" \
         "$((SECONDS - started))" "$(tail -n 40 "$log")" ${cache_specs_args[@]+"${cache_specs_args[@]}"} || true

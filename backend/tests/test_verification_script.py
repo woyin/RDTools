@@ -40,6 +40,9 @@ def gate_runner(tmp_path):
             "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
             "GATE_TEST_LOG": str(log),
             "TMPDIR": str(tmp_path),
+            # Keep pass-result cache bookkeeping out of the repo's
+            # eval-artifacts (script writes there after each passing gate).
+            "VERIFY_GATE_CACHE_DIR": str(tmp_path / "gate-cache"),
         }
         if fail:
             env["GATE_TEST_FAIL"] = fail
@@ -58,12 +61,24 @@ def gate_runner(tmp_path):
     return run
 
 
+REPO_ROOT = SCRIPT.parents[3]
+# With the stubbed `git` (prints nothing), HEAD_SHA resolves empty and the
+# cache prelude is just the rev-parse; real runs also add status --porcelain.
+CACHE_PRELUDE_CALLS = [
+    ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+]
+
+
 def test_selected_gates_do_not_run_unrelated_suites(gate_runner):
     result, calls = gate_runner("--gates", "BE,TYPE")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert len(calls) == 2, calls
-    assert all(call[0] == "uv" for call in calls)
-    assert "pytest" in calls[0] and "pyright" in calls[1]
+    # The cache-key prelude (git rev-parse/status) plus exactly the two
+    # selected suites; nothing unrelated.
+    assert [c for c in calls if c[0] == "uv"] == [
+        ["uv", "run", "--extra", "dev", "pytest", "-q", "--durations=30"],
+        ["uv", "run", "pyright", "app", "scripts", "evals"],
+    ]
+    assert [c for c in calls if c[0] != "uv"] == CACHE_PRELUDE_CALLS
     assert "Partial verification" in result.stdout
     assert "Elapsed" in result.stdout
 
@@ -73,7 +88,10 @@ def test_api_gate_checks_generation_without_rejecting_uncommitted_schema(gate_ru
     before = schema.read_bytes()
     result, calls = gate_runner("--gates", "API", fail="git")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert calls == [["npm", "run", "--silent", "generate:api-types"]]
+    assert [c for c in calls if c[0] == "npm"] == [
+        ["npm", "run", "--silent", "generate:api-types"]
+    ]
+    assert [c for c in calls if c[0] != "npm"] == CACHE_PRELUDE_CALLS
     assert schema.read_bytes() == before
 
 
@@ -86,7 +104,11 @@ def test_unknown_gate_is_rejected_before_any_command(gate_runner):
 def test_failure_is_not_hidden_in_timed_summary(gate_runner):
     result, calls = gate_runner("--gates", "BE,TYPE", fail="uv")
     assert result.returncode == 1
-    assert len(calls) == 2
+    assert [c for c in calls if c[0] == "uv"] == [
+        ["uv", "run", "--extra", "dev", "pytest", "-q", "--durations=30"],
+        ["uv", "run", "pyright", "app", "scripts", "evals"],
+    ]
+    assert [c for c in calls if c[0] != "uv"] == CACHE_PRELUDE_CALLS
     assert "FAIL  BE" in result.stdout
 
 
