@@ -2206,3 +2206,21 @@ L01/L02 仍为 `todo`，JR-J01–J04 仍 `out_of_scope`。manifest/产品/测试
 - **JR-AI08：accepted**。R8-R01（5/6、周报显式失败）在第 9 轮复测中消除：6/6 成功、指标一致、无数字伪造、人工确认前不发布。写回 tasks.json（round 9 accepted，previous 保留 R8 rejected 原文）。
 - 遗留警告：R9-W01（验收人轮询脚本 422 瑕疵，非产品问题）；R9-W02（叙述正文按设计保留未渲染占位符，数字仅在 rendered 块且逐键溯源）。
 - 仍需团队完成：JR-L01、JR-L02（保持 todo）。
+
+## 「我的工作」功能（/my-work）
+
+基线：`e06c439`（验证速度优化之后）。交付提交：`d6d09a7`（页面+导航+g m 快捷键+单测）→ `2f434e3`（E2E）→ `584244e`（修复：日期边界改用用户本地日期字面量）。
+
+**实现要点。** 新增 `frontend/src/features/my-work/`（grouping.ts 纯函数、queries.ts RQL 组合、MyWorkPage.tsx）。路由 `/my-work`；导航"规划"组最上方新增"我的工作"（icon user）；快捷键 `g m` 从"前往指标"改绑"我的工作"（指标失去快捷键，入口仍在导航中）。详情侧栏复用 `WorkItemDetail` + `BriefEditor`。分组顺序：已逾期 → 本周到期 → 进行中 → 待开始 → 我报告的；每事项只归第一个匹配组。
+
+**RQL 表达力说明（要求 5）。** "负责人不是我"在 RQL 中编译为 SQL `NOT IN`，对 `owner_id IS NULL`（未分配）的行结果为 NULL 而被丢弃。RQL 无括号 OR+IS EMPTY 之外的可靠单查询写法，故"我报告的"组由两条查询在前端合并：`reporter = currentUser() AND statusCategory != done AND assignee != currentUser()` 与同条件 `AND assignee IS EMPTY`（两结果集互斥）。另：首版用 `startOfDay()` 表达"今天"，实测后端按 UTC 时钟求值，UTC+8 用户上午会差一天（"昨天截止"被算成"今天到期"）；已改为前端以用户本地日期生成字面量（`due < "YYYY-MM-DDT00:00:00"`），语义与需求一致且可单测。
+
+**验证（按风险分级）。**
+- 单测先行：20 个（分组/去重/首组优先、逾期判断跨天边界、RQL 契约锁定、页面渲染/数量/红色逾期/空状态/焦点刷新/错误处理）。
+- E2E：`frontend/e2e/my-work.spec.ts` 1 例 —— 两个项目、专属非 admin 用户（隔离其他 spec 的 e2e-admin 数据，计数可精确断言），覆盖逾期、逾期+进行中（首组去重）、本周到期、未分配、他人负责、已完成排除；断言五组数量 2/2/1/1/2、逾期红字、点击行打开详情侧栏。
+- 开发中 `verify-all.sh --changed-since e06c439~1` 两轮：第 1 轮 194s 暴露 3 个 lint/type/E2E 问题（未用变量、mock 类型、admin 路由尾斜杠与 `.local` 邮箱被拒、计数时区），修复后第 2 轮 118s 全 PASS（执行 FE-LINT/FE-TEST/FE-TYPE/FE-BUILD/E2E；跳过 BE/BE-COV/COMPILE/TYPE/LINT/EVAL/MIG/PG/API/LIVE——纯前端改动）。
+- 最终全量 `verify-all.sh`（最终提交 584244e，不带 --live，本功能不涉及 AI）：14 门禁全 PASS，exit 0，门禁累计 252s（墙钟 4m12s）。测试数无减少：BE 3382 passed/115 skipped（持平）、PG 108、FE 267（247+20）、E2E 41（40+1）。
+
+**部署。** 按 `docs/project-trial-runbook.md` 重建 18080 实例（`--build-arg GIT_COMMIT` 注入版本），`/health/version` 与 `/version.json` 均等于 HEAD `584244e523a3320e70c9e0af82e77fff55cf69be`；`scripts/trial_post_deploy_check.py` 14 项全 PASS；产物 bundle 含新路由。
+
+**耗时统计。** 开发编码（含单测与 E2E 编写、调试修复）约 55 分钟；开发过程中验证用时约 8 分钟（--changed-since 194s + 118s，单 spec E2E 调试与 RQL 探针若干）；最终全量门禁 252s。
