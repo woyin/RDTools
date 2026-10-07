@@ -6,7 +6,7 @@ import {
   parseDay,
   toDayString,
 } from '../../../features/my-work/grouping';
-import { buildMyWorkQueries } from '../../../features/my-work/queries';
+import { buildMyWorkQueries, dayBoundary } from '../../../features/my-work/queries';
 
 function item(id: string, overrides: Partial<{ key: string; title: string; status: string; priority: string; due_date: string | null; project_id: string }> = {}) {
   return {
@@ -99,18 +99,29 @@ describe('isOverdue（逾期判断与跨天边界）', () => {
 });
 
 describe('buildMyWorkQueries（RQL 组合契约）', () => {
+  const today = new Date(2026, 1, 10); // 2026-02-10 本地午夜
+
+  it('日期边界用用户本地日期字面量（而非服务器时区的 startOfDay）', () => {
+    const queries = buildMyWorkQueries(today);
+    expect(queries[0].rql).toBe('assignee = currentUser() AND statusCategory != done AND due < "2026-02-10T00:00:00" ORDER BY due ASC');
+    expect(queries[1].rql).toBe('assignee = currentUser() AND statusCategory != done AND due >= "2026-02-10T00:00:00" AND due <= "2026-02-17T00:00:00" ORDER BY due ASC');
+  });
+
   it('前四组都是“负责人是我”', () => {
-    const queries = buildMyWorkQueries();
-    expect(queries[0].rql).toBe('assignee = currentUser() AND statusCategory != done AND due < startOfDay() ORDER BY due ASC');
-    expect(queries[1].rql).toContain('due >= startOfDay() AND due <= startOfDay(7d)');
+    const queries = buildMyWorkQueries(today);
     expect(queries[2].rql).toBe('assignee = currentUser() AND statusCategory = in_progress');
     expect(queries[3].rql).toBe('assignee = currentUser() AND statusCategory = todo');
   });
 
   it('“我报告的”拆成两条查询以保留未分配事项（NOT IN 会丢 NULL）', () => {
-    const reported = buildMyWorkQueries().filter((q) => q.id === 'reportedByMe');
+    const reported = buildMyWorkQueries(today).filter((q) => q.id === 'reportedByMe');
     expect(reported).toHaveLength(2);
     expect(reported[0].rql).toBe('reporter = currentUser() AND statusCategory != done AND assignee != currentUser()');
     expect(reported[1].rql).toBe('reporter = currentUser() AND statusCategory != done AND assignee IS EMPTY');
+  });
+
+  it('dayBoundary 跨月/跨年正确', () => {
+    expect(dayBoundary(new Date(2026, 0, 31), 1)).toBe('2026-02-01T00:00:00');
+    expect(dayBoundary(new Date(2025, 11, 31), 1)).toBe('2026-01-01T00:00:00');
   });
 });

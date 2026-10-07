@@ -50,7 +50,7 @@ export default function MyWorkPage() {
     setLoading(true);
     setError(null);
     try {
-      const queries = buildMyWorkQueries();
+      const queries = buildMyWorkQueries(new Date());
       const projectRes = await projectsApi.list();
       const projectMap: Record<string, ProjectInfo> = {};
       for (const p of projectRes.data as Array<{ id: string; key: string; name: string }>) {

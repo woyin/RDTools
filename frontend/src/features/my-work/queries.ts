@@ -4,6 +4,12 @@ import type { MyWorkGroupId } from './grouping';
 // signed-in user via currentUser(); the backend additionally enforces project
 // visibility, so groups only span projects the user can see.
 //
+// Day boundaries use literal dates computed in the USER's local timezone
+// (passed in by the caller) instead of startOfDay(): the backend evaluates
+// startOfDay() on the server clock (UTC), which during e.g. UTC+8 mornings
+// disagrees with the user's "today" by one day. "截止日期早于今天" must mean
+// the user's today.
+//
 // The "我报告的" group needs 负责人不是我. In RQL `assignee != currentUser()`
 // compiles to SQL `NOT IN`, which drops rows where owner_id is NULL — exactly
 // the unassigned items the requirement wants to keep. RQL cannot express
@@ -21,15 +27,25 @@ export interface MyWorkQuery {
 const ME = 'currentUser()';
 const NOT_DONE = 'statusCategory != done';
 
-export function buildMyWorkQueries(): MyWorkQuery[] {
+/** Local midnight of `today` as an ISO datetime string for RQL literals. */
+export function dayBoundary(date: Date, dayOffset = 0): string {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate() + dayOffset);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}T00:00:00`;
+}
+
+export function buildMyWorkQueries(today: Date = new Date()): MyWorkQuery[] {
+  const start = dayBoundary(today);
+  const weekEnd = dayBoundary(today, 7);
   return [
     {
       id: 'overdue',
-      rql: `assignee = ${ME} AND ${NOT_DONE} AND due < startOfDay() ORDER BY due ASC`,
+      rql: `assignee = ${ME} AND ${NOT_DONE} AND due < "${start}" ORDER BY due ASC`,
     },
     {
       id: 'dueThisWeek',
-      rql: `assignee = ${ME} AND ${NOT_DONE} AND due >= startOfDay() AND due <= startOfDay(7d) ORDER BY due ASC`,
+      rql: `assignee = ${ME} AND ${NOT_DONE} AND due >= "${start}" AND due <= "${weekEnd}" ORDER BY due ASC`,
     },
     {
       id: 'inProgress',

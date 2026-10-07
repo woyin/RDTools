@@ -71,12 +71,12 @@ const unassignedItem: FixtureItem = {
   priority: 'medium', due_date: null, project_id: 'p2',
 };
 
-function seedSearchResults(items: FixtureItem[]) {
-  mockedSearch.rqlSearch.mockImplementation(async (body: { rql: string }) => {
-    const rql = body.rql;
+function seedSearchResults() {
+  mockedSearch.rqlSearch.mockImplementation(async (body: unknown) => {
+    const rql = (body as { rql: string }).rql;
     let hits: FixtureItem[] = [];
-    if (rql.includes('due < startOfDay()')) hits = [overdueItem];
-    else if (rql.includes('due >= startOfDay()')) hits = [weekItem, overdueItem]; // 重叠：验证去重
+    if (rql.includes('due < "')) hits = [overdueItem];
+    else if (rql.includes('due >= "')) hits = [weekItem, overdueItem]; // 重叠：验证去重
     else if (rql.includes('statusCategory = in_progress')) hits = [progressItem];
     else if (rql.includes('statusCategory = todo')) hits = [todoItem];
     else if (rql.includes('assignee != currentUser()')) hits = [reportedItem];
@@ -96,7 +96,7 @@ beforeEach(() => {
 
 describe('MyWorkPage（我的工作）', () => {
   it('跨项目分组展示五个分组、数量与项目名', async () => {
-    seedSearchResults([]);
+    seedSearchResults();
     render(<MyWorkPage />);
 
     await waitFor(() => {
@@ -115,7 +115,7 @@ describe('MyWorkPage（我的工作）', () => {
   });
 
   it('逾期事项的截止日期显示为红色', async () => {
-    seedSearchResults([]);
+    seedSearchResults();
     render(<MyWorkPage />);
     const overdueRow = await screen.findByTestId('my-work-row-ALPHA-1');
     const dateCell = overdueRow.lastElementChild as HTMLElement;
@@ -127,7 +127,7 @@ describe('MyWorkPage（我的工作）', () => {
   });
 
   it('点击事项打开共用详情侧栏', async () => {
-    seedSearchResults([]);
+    seedSearchResults();
     render(<MyWorkPage />);
     await screen.findByTestId('my-work-row-ALPHA-1');
     expect(screen.queryByTestId('detail-stub')).not.toBeInTheDocument();
@@ -143,7 +143,7 @@ describe('MyWorkPage（我的工作）', () => {
   });
 
   it('页面重新获得焦点时刷新数据', async () => {
-    seedSearchResults([]);
+    seedSearchResults();
     render(<MyWorkPage />);
     await screen.findByTestId('my-work-row-ALPHA-1');
     const callsBefore = mockedSearch.rqlSearch.mock.calls.length;
