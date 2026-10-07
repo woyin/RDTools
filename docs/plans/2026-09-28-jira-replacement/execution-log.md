@@ -2224,3 +2224,36 @@ L01/L02 仍为 `todo`，JR-J01–J04 仍 `out_of_scope`。manifest/产品/测试
 **部署。** 按 `docs/project-trial-runbook.md` 重建 18080 实例（`--build-arg GIT_COMMIT` 注入版本），`/health/version` 与 `/version.json` 均等于 HEAD `584244e523a3320e70c9e0af82e77fff55cf69be`；`scripts/trial_post_deploy_check.py` 14 项全 PASS；产物 bundle 含新路由。
 
 **耗时统计。** 开发编码（含单测与 E2E 编写、调试修复）约 55 分钟；开发过程中验证用时约 8 分钟（--changed-since 194s + 118s，单 spec E2E 调试与 RQL 探针若干）；最终全量门禁 252s。
+
+## 验收结论（第 10 轮：我的工作 /my-work）
+
+验收人：独立验收人。对象：「我的工作」新功能（`d6d09a7` 页面+导航+g m → `2f434e3` E2E → `584244e` 本地日期边界修复）。**结论：accepted**。
+
+1. **门禁**：`verify-all.sh --reuse`（HEAD `1fa5008`，工作树干净）。gate-cache 中只有 `584244e`（功能提交）的开发者结果，HEAD 严格查找无缓存可复用，14 门禁全部实际重跑：全 PASS，687s（E2E 41 passed，含新增 my-work spec；LIVE 为 opt-in 未跑——本功能无 AI 面，与开发分级一致）。
+2. **提交范围**（`git show --stat` 逐个核对）：三个功能提交均只改 `frontend/`（组件、测试、路由、快捷键、导航），无后端代码；`1fa5008` 仅提交本功能执行记录（execution-log.md），无产品内容。
+3. **版本一致性**：18080 `/health/version` 与 `/version.json` = `584244e523a…`（功能最终提交）；HEAD 比其多一个纯 docs 提交（即本记录），部署代码与验收对象一致。
+4. **本地实例实测**（127.0.0.1:8080，浏览器亲手操作）：
+   - 造数：TRIAL 项目新建 TRIAL-110（逾期，due 2026-10-05，负责=我）、TRIAL-115（本周到期，due 2026-10-10，负责=我）、TRIAL-114（我报告、负责人=新建成员 r10-acceptor）；过程重复创建的 TRIAL-111/112/113 已按工作流合法流转至 done/清理。
+   - `g m` 快捷键从任意页跳转 `/my-work` ✓；导航「规划」组入口存在 ✓。
+   - 五组计数与验收人用页面同一 RQL（`search/work-items`，page_size=100）独立复算完全一致：已逾期 100 / 本周到期 3 / 进行中 18 / 待开始 5 / 我报告的 101；三个造数事项分别落在正确分组（TRIAL-110→已逾期且按 due 升序居首；TRIAL-115→本周到期，跨项目 TRIAL-72、R8P651EB-72 同组；TRIAL-114→我报告的）✓。
+   - 点击 TRIAL-110 行打开详情侧栏（WorkItemDetail 完整编辑表单）✓。
+   - 深色模式：`html.dark` 生效，事项文本近白（oklch 0.967），逾期日期红色（oklch 0.704 0.19 22.2）在深底上清晰可读 ✓（截图 /tmp/rdtools-r10-mywork-dark.png、/tmp/rdtools-r10-detail-light.png）。
+5. **备注**：造数用户 r10-acceptor 与 3 个事项保留在 TRIAL 实例中备查；「我的工作」不在原 62 张任务卡内，未改动 tasks.json/tasks.md。
+6. **验收用时**：约 18 分钟（含门禁重跑 687s 与造数/浏览器操作）。
+
+## 第 11 轮：我的工作数量截断 + 门禁缓存祖先复用
+
+基线：`1fa5008`（第 10 轮验收记录提交）。交付提交：`a26cc66`（my-work 数量/截断/互斥 + 单测）→ `a614a91`（my-work E2E >50 场景）→ `aa54037`（verify-all 祖先复用 + meta 测试）→ 另加仅 docs 的本记录提交。
+
+**实现要点。** ①「我的工作」五组改为互斥 RQL：进行中/待开始用 `(due IS EMPTY OR due > 周末)` 排除已逾期与本周到期；「我报告的」由两条查询合并为单条 `(assignee != currentUser() OR assignee IS EMPTY)`（补 NOT IN 丢 NULL 行缺口）；删除前端 `dedupeByFirstMatch`，>50 条不再可能分错组。每组 `page_size=50` 拉取，数量徽标取接口 `total`；超出时组尾显示「共 N 条，查看全部」链接 `/work-items?q=<该组 RQL>`（ItemNavigator 挂载时已支持 q 参数直达搜索）。②`verify-all.sh --reuse` 在 HEAD 自身无缓存且工作区干净时，向前找最近有缓存的祖先提交，若祖先→HEAD 仅改 `docs/` 则复用其门禁结果并在汇总输出「复用自 <sha>，之后仅有文档改动」。
+
+**验证（按风险分级）。**
+- 单测：FE 272 个全过（新增 toGroups 截断/total 汇总 4 例；互斥真值表用测试内迷你 RQL 求值器穷举 reporter×assignee×状态类别×截止日 108 组合断言任一事项至多落一组 + 7 个边界；RQL 契约字符串锁定；页面 total=57 截 50 行/查看全部 href/无多余组）；typecheck、lint 干净。
+- E2E：`my-work.spec.ts` 2 例全过——原跨项目分组例计数 2/2/1/1/2 不变（互斥 RQL 下语义一致），新增 55 事项例（数量显示 total=55、组内 50 行、查看全部进入搜索页且 rql-input/results-total 正确）；全套 42 例过。
+- 开发中 `verify-all.sh --changed-since 1fa5008`：14 门禁全 PASS，320s（改动含前后端，派生全部门禁）。
+- 交付前全量 `verify-all.sh`（`aa54037`，不带 --live）：14 门禁全 PASS，283s；BE 3385 passed（含 3 个新 meta 测试：正例全门禁零执行+标注、代码改动负例实际执行、脏树忽略复用）、PG 108、FE-TEST 272、E2E 42。
+- 新规则对本轮不适用（本轮有产品代码改动，缓存如实记入 `aa54037…-dirty.json`）。
+
+**部署。** 按 `docs/project-trial-runbook.md` 重建 18080 实例，`/health/version` 与 `/version.json` 均等于 `aa54037e9b6e6d92be7040ca286b4528fd696136`；`scripts/trial_post_deploy_check.py` 14 项全 PASS。HEAD 仅比部署提交多本 docs 记录（同第 10 轮验收先例）。
+
+**耗时统计。** 编码（含单测/E2E/脚本与 meta 测试编写、调试）约 45 分钟；开发中验证约 7 分钟（--changed-since 320s 与单测/E2E 快速迭代）；最终全量门禁 283s；部署与部署后检查约 4 分钟。
