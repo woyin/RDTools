@@ -1,8 +1,11 @@
-/** 我的工作 (My Work) e2e — cross-project RQL grouping into five buckets:
- * 已逾期 / 本周到期 / 进行中 / 待开始 / 我报告的, with first-match dedup,
- * unassigned-but-reported items, exact counts, red overdue dates, and the
- * shared detail sidebar. Seeded as a dedicated non-admin user so other
- * specs' items (owned by e2e-admin) cannot leak into the counts. */
+/** 我的工作 (My Work) e2e — cross-project RQL grouping into five mutually
+ * exclusive buckets (已逾期 / 本周到期 / 进行中 / 待开始 / 我报告的):
+ * exact counts, unassigned-but-reported items, red overdue dates, and the
+ * shared detail sidebar; plus the >50-items-per-group truncation behavior
+ * (count shows API total, only 50 rows render, "查看全部" deep-links into the
+ * work-item search page with the group's RQL). Seeded as a dedicated
+ * non-admin user so other specs' items (owned by e2e-admin) cannot leak into
+ * the counts. */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { backendBaseUrl, loginViaApi } from './fixtures/auth';
 
@@ -109,7 +112,8 @@ test('我的工作跨项目分组展示并打开详情侧栏', async ({ page, re
   await expect(navLink).toBeVisible();
   await expect(navLink).toHaveAttribute('href', '/my-work');
 
-  // 精确计数：me 是全新用户，无其他 spec 的数据干扰。
+  // 精确计数：me 是全新用户，无其他 spec 的数据干扰。互斥 RQL 下各计数与
+  // 旧行为一致：逾期组含"纯逾期+逾期但进行中"，进行中只含无截止的那条。
   await expect(page.getByTestId('my-work-page')).toBeVisible();
   await expect(page.getByTestId('group-count-overdue')).toHaveText('2');
   await expect(page.getByTestId('group-count-dueThisWeek')).toHaveText('2');
@@ -134,4 +138,55 @@ test('我的工作跨项目分组展示并打开详情侧栏', async ({ page, re
   const detail = page.getByTestId('my-work-detail');
   await expect(detail).toBeVisible();
   await expect(detail.getByTestId('detail-title-input')).toHaveValue(/已逾期甲/);
+});
+
+test('组内超过 50 条：数量显示 total，只渲染 50 行，查看全部进入事项搜索页', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const adminToken = await loginViaApi(request);
+  const admin = await makeApi(request, adminToken);
+  const suffix = Date.now().toString(36);
+
+  const me = await admin('POST', '/api/v1/admin/users/', {
+    username: `mw50-me-${suffix}`,
+    email: `mw50-me-${suffix}@e2e.example.com`,
+    password: 'MyWork#2026x',
+    full_name: '截断E2E甲',
+    role: 'developer',
+    must_change_password: false,
+  }) as { id: string };
+  const p1 = await admin('POST', '/api/v1/projects', { name: `截断项目甲 ${suffix}`, key: `MWC${suffix.slice(-6)}` }) as { id: string; key: string };
+  await admin('POST', `/api/v1/teams/projects/${p1.id}/members`, { user_id: me.id, role: 'member' });
+
+  const tokenMe = await (async () => {
+    const res = await request.post(`${backendBaseUrl()}/api/v1/auth/login`, {
+      data: { username: `mw50-me-${suffix}`, password: 'MyWork#2026x' },
+    });
+    return ((await res.json()) as { access_token: string }).access_token;
+  })();
+  const api = await makeApi(request, tokenMe);
+
+  // 55 个无截止、默认状态（待开始）的事项：RQL 不互斥依赖，全量落在一个组。
+  const create = (i: number) =>
+    api('POST', '/api/v1/work-items', { type: 'task', project_id: p1.id, title: `批量待开始 ${i}`, owner_id: me.id });
+  for (let start = 1; start <= 55; start += 10) {
+    await Promise.all(Array.from({ length: Math.min(10, 56 - start) }, (_, k) => create(start + k)));
+  }
+
+  await loginAs(page, tokenMe, '/my-work');
+  await expect(page.getByTestId('my-work-page')).toBeVisible();
+
+  // 数量以接口 total 为准（55），而不是已拉取的条数。
+  await expect(page.getByTestId('group-count-todo')).toHaveText('55');
+
+  // 组内最多渲染 50 行，超出时出现"共 N 条，查看全部"。
+  const todoGroup = page.getByTestId('group-todo');
+  await expect(todoGroup.locator('li')).toHaveCount(50);
+  const more = page.getByTestId('group-more-todo');
+  await expect(more).toHaveText('共 55 条，查看全部');
+
+  // 点击后进入事项搜索页，携带该组 RQL 并已执行搜索。
+  await more.click();
+  await expect(page).toHaveURL(/\/work-items\?q=/);
+  await expect(page.getByTestId('rql-input')).toHaveValue(/statusCategory = todo/);
+  await expect(page.getByTestId('results-total')).toHaveText('共 55 条');
 });
