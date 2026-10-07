@@ -71,4 +71,8 @@ eval-artifacts/
 # Local trial secrets and credentials.
 deploy/local-trial.env
 deploy/local-trial-credentials.txt
+
+# Team pilot instance secrets and credentials (clean-data trial on 18090).
+deploy/pilot.env
+deploy/pilot-credentials.txt
 .migration-cache/
