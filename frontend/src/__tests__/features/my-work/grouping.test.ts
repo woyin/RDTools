@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dedupeByFirstMatch,
+  MY_WORK_MAX_ITEMS,
   emptyGroups,
   isOverdue,
   parseDay,
   toDayString,
+  toGroups,
+  totalItems,
+  type MyWorkGroupResult,
+  type MyWorkItem,
 } from '../../../features/my-work/grouping';
 import { buildMyWorkQueries, dayBoundary } from '../../../features/my-work/queries';
 
@@ -20,45 +24,217 @@ function item(id: string, overrides: Partial<{ key: string; title: string; statu
   };
 }
 
-describe('dedupeByFirstMatch（分组 + 去重）', () => {
-  it('每个事项只出现在第一个匹配的分组中', () => {
-    const a = item('a', { due_date: '2026-02-01' }); // 逾期
-    const b = item('b', { due_date: '2026-02-10' }); // 本周
-    const groups = dedupeByFirstMatch([
-      { id: 'overdue', items: [a, b] },           // b 同时被逾期查询返回（边界重叠时）
-      { id: 'dueThisWeek', items: [b, a] },
-      { id: 'inProgress', items: [] },
-      { id: 'todo', items: [a] },                 // a 已被逾期组认领
-      { id: 'reportedByMe', items: [] },
-    ]);
-    expect(groups.overdue.map((i) => i.id)).toEqual(['a', 'b']);
-    expect(groups.dueThisWeek).toEqual([]);
-    expect(groups.todo).toEqual([]);
+describe('toGroups（截断显示 + total 为准）', () => {
+  const rql = 'assignee = currentUser()';
+
+  function result(id: MyWorkGroupResult['id'], count: number, total?: number): MyWorkGroupResult {
+    const items: MyWorkItem[] = Array.from({ length: count }, (_, i) => item(`${id}-${i}`));
+    return { id, rql, items, total: total ?? count };
+  }
+
+  it('total 大于显示条数：只保留前 50 条，total 原样保留', () => {
+    const groups = toGroups([result('todo', 57, 57)]);
+    expect(groups.todo.items).toHaveLength(MY_WORK_MAX_ITEMS);
+    expect(groups.todo.items[0].id).toBe('todo-0');
+    expect(groups.todo.total).toBe(57);
+    expect(groups.todo.rql).toBe(rql);
   });
 
-  it('首个出现顺序决定组内排序，重复项不产生第二份', () => {
-    const x = item('x');
-    const y = item('y');
-    const groups = dedupeByFirstMatch([
-      { id: 'inProgress', items: [x] },
-      { id: 'reportedByMe', items: [x, y] },
-    ]);
-    expect(groups.inProgress).toEqual([x]);
-    expect(groups.reportedByMe.map((i) => i.id)).toEqual(['y']);
-    expect(groups.overdue).toEqual([]);
-    expect(groups.dueThisWeek).toEqual([]);
-    expect(groups.todo).toEqual([]);
+  it('未超过 50 条时全量保留', () => {
+    const groups = toGroups([result('overdue', 3)]);
+    expect(groups.overdue.items).toHaveLength(3);
+    expect(groups.overdue.total).toBe(3);
   });
 
-  it('空结果集返回五个空分组', () => {
-    const groups = dedupeByFirstMatch([
-      { id: 'overdue', items: [] },
-      { id: 'dueThisWeek', items: [] },
-      { id: 'inProgress', items: [] },
-      { id: 'todo', items: [] },
-      { id: 'reportedByMe', items: [] },
+  it('totalItems 汇总各组接口 total（分组互斥，总和即整体数量）', () => {
+    const groups = toGroups([
+      result('overdue', 50, 120),
+      result('dueThisWeek', 2),
+      result('inProgress', 0, 7),
+      result('todo', 0, 0),
+      result('reportedByMe', 1, 9),
     ]);
+    expect(totalItems(groups)).toBe(120 + 2 + 7 + 0 + 9);
+  });
+
+  it('空结果返回全零分组', () => {
+    const groups = toGroups([]);
     expect(groups).toEqual(emptyGroups());
+    expect(totalItems(groups)).toBe(0);
+  });
+});
+
+describe('各组 RQL 互斥（真值表：任意事项至多落在一个分组）', () => {
+  // 把 buildMyWorkQueries 生成的 RQL 子集编译成可执行的谓词，直接对
+  // “超过一页也不会分错组”做穷举验证，而不是只锁字符串。
+  interface EvalItem {
+    assignee: 'me' | 'other' | null;
+    reporter: 'me' | 'other';
+    statusCategory: string;
+    due: string | null; // 'YYYY-MM-DD' 或 null
+  }
+
+  type Tok = { t: string; v: string };
+
+  function tokenize(rql: string): Tok[] {
+    const s = rql.replace(/ORDER BY.*$/i, '');
+    const toks: Tok[] = [];
+    let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i += 1; continue; }
+      if (c === '(' || c === ')') { toks.push({ t: c, v: c }); i += 1; continue; }
+      if (c === '"') {
+        const end = s.indexOf('"', i + 1);
+        toks.push({ t: 'str', v: s.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+      const two = s.slice(i, i + 2);
+      if (two === '>=' || two === '<=' || two === '!=') { toks.push({ t: two, v: two }); i += 2; continue; }
+      if (c === '=' || c === '>' || c === '<') { toks.push({ t: c, v: c }); i += 1; continue; }
+      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i));
+      if (m) { toks.push({ t: 'word', v: m[0] }); i += m[0].length; continue; }
+      throw new Error(`无法分词: ${s.slice(i)}`);
+    }
+    return toks;
+  }
+
+  function compile(rql: string): (item: EvalItem) => boolean {
+    const toks = tokenize(rql);
+    let pos = 0;
+    const peek = () => toks[pos];
+    const eat = (t: string) => {
+      const tok = toks[pos];
+      if (!tok || tok.t !== t) throw new Error(`期望 ${t}，实际 ${tok?.v ?? 'EOF'} @${pos}`);
+      pos += 1;
+      return tok;
+    };
+
+    // comparison 值：currentUser()、裸词（statusCategory）或字符串字面量（日期取前 10 位比较）。
+    const parseValue = (): string => {
+      const tok = peek();
+      if (tok?.t === 'word' && tok.v === 'currentUser') {
+        eat('word'); eat('('); eat(')');
+        return 'me';
+      }
+      if (tok?.t === 'word') return eat('word').v;
+      return eat('str').v.slice(0, 10);
+    };
+
+    const evalComparison = (field: string, op: string, value: string): Pred => {
+      const actual = field === 'due' ? (item: EvalItem) => item.due
+        : field === 'assignee' ? (item: EvalItem) => item.assignee
+        : field === 'reporter' ? (item: EvalItem) => item.reporter
+        : (item: EvalItem) => item.statusCategory;
+      // assignee 的 != 编译为 SQL NOT IN：NULL 行不匹配（见 queries.ts 说明）。
+      switch (op) {
+        case '=': return (i) => actual(i) === value;
+        case '!=': return (i) => actual(i) !== null && actual(i) !== value;
+        case '>': return (i) => actual(i) !== null && (actual(i) as string) > value;
+        case '>=': return (i) => actual(i) !== null && (actual(i) as string) >= value;
+        case '<': return (i) => actual(i) !== null && (actual(i) as string) < value;
+        case '<=': return (i) => actual(i) !== null && (actual(i) as string) <= value;
+        default: throw new Error(`不支持的操作符 ${op}`);
+      }
+    };
+
+    type Pred = (i: EvalItem) => boolean;
+
+    function parsePrimary(): Pred {
+      if (peek()?.t === '(') {
+        eat('(');
+        const inner = parseOr();
+        eat(')');
+        return inner;
+      }
+      const field = eat('word').v;
+      const opTok = peek();
+      if (opTok?.t === 'word' && opTok.v === 'IS') {
+        eat('word'); eat('word'); // IS EMPTY
+        const isEmpty = field === 'due'
+          ? (i: EvalItem) => i.due === null
+          : (i: EvalItem) => i.assignee === null;
+        return isEmpty;
+      }
+      const op = opTok ? eat(opTok.t).t : '';
+      return evalComparison(field, op, parseValue());
+    }
+
+    function parseNot(): Pred {
+      if (peek()?.t === 'word' && peek().v === 'NOT') {
+        eat('word');
+        const inner = parseNot();
+        return (i) => !inner(i);
+      }
+      return parsePrimary();
+    }
+
+    function parseAnd(): Pred {
+      let left = parseNot();
+      while (peek()?.t === 'word' && peek().v === 'AND') {
+        eat('word');
+        const right = parseNot();
+        const l = left;
+        left = (i) => l(i) && right(i);
+      }
+      return left;
+    }
+
+    function parseOr(): Pred {
+      let left = parseAnd();
+      while (peek()?.t === 'word' && peek().v === 'OR') {
+        eat('word');
+        const right = parseAnd();
+        const l = left;
+        left = (i) => l(i) || right(i);
+      }
+      return left;
+    }
+
+    const pred = parseOr();
+    if (pos !== toks.length) throw new Error(`有剩余 token @${pos}`);
+    return pred;
+  }
+
+  const today = new Date(2026, 1, 10); // 2026-02-10
+  const compiled = buildMyWorkQueries(today).map((q) => ({ id: q.id, match: compile(q.rql) }));
+
+  const dueSamples = ['2026-02-09', '2026-02-10', '2026-02-13', '2026-02-17', '2026-02-18', null];
+  const categories = ['todo', 'in_progress', 'done'];
+  const assignees: Array<'me' | 'other' | null> = ['me', 'other', null];
+  const reporters: Array<'me' | 'other'> = ['me', 'other'];
+
+  it('穷举组合：每个事项至多匹配一个分组（截断到第二页也不会分错组）', () => {
+    const conflicts: string[] = [];
+    for (const reporter of reporters) {
+      for (const assignee of assignees) {
+        for (const statusCategory of categories) {
+          for (const due of dueSamples) {
+            const evalItem: EvalItem = { assignee, reporter, statusCategory, due };
+            const hits = compiled.filter(({ match }) => match(evalItem)).map(({ id }) => id);
+            if (hits.length > 1) {
+              conflicts.push(`${JSON.stringify(evalItem)} -> ${hits.join(',')}`);
+            }
+          }
+        }
+      }
+    }
+    expect(conflicts).toEqual([]);
+  });
+
+  it('代表性边界：逾期+进行中只在已逾期，本周+待开始只在本周，无截止照旧归组', () => {
+    const hitsOf = (evalItem: EvalItem) => compiled.filter(({ match }) => match(evalItem)).map(({ id }) => id);
+    expect(hitsOf({ assignee: 'me', reporter: 'me', statusCategory: 'in_progress', due: '2026-02-09' })).toEqual(['overdue']);
+    expect(hitsOf({ assignee: 'me', reporter: 'me', statusCategory: 'todo', due: '2026-02-13' })).toEqual(['dueThisWeek']);
+    expect(hitsOf({ assignee: 'me', reporter: 'me', statusCategory: 'in_progress', due: null })).toEqual(['inProgress']);
+    expect(hitsOf({ assignee: 'me', reporter: 'me', statusCategory: 'todo', due: '2026-02-18' })).toEqual(['todo']);
+    // 我报告 + 他人负责 + 已逾期：只在“我报告的”，不再与已逾期重叠。
+    expect(hitsOf({ assignee: 'other', reporter: 'me', statusCategory: 'todo', due: '2026-02-09' })).toEqual(['reportedByMe']);
+    // 我报告 + 未分配：NOT IN 丢 NULL 的缺口由 IS EMPTY 补上。
+    expect(hitsOf({ assignee: null, reporter: 'me', statusCategory: 'todo', due: null })).toEqual(['reportedByMe']);
+    // 已完成的事项不属于任何分组。
+    expect(hitsOf({ assignee: 'me', reporter: 'me', statusCategory: 'done', due: '2026-02-09' })).toEqual([]);
   });
 });
 
@@ -101,23 +277,22 @@ describe('isOverdue（逾期判断与跨天边界）', () => {
 describe('buildMyWorkQueries（RQL 组合契约）', () => {
   const today = new Date(2026, 1, 10); // 2026-02-10 本地午夜
 
-  it('日期边界用用户本地日期字面量（而非服务器时区的 startOfDay）', () => {
+  it('五条查询，日期边界用用户本地日期字面量（而非服务器时区的 startOfDay）', () => {
     const queries = buildMyWorkQueries(today);
+    expect(queries).toHaveLength(5);
     expect(queries[0].rql).toBe('assignee = currentUser() AND statusCategory != done AND due < "2026-02-10T00:00:00" ORDER BY due ASC');
     expect(queries[1].rql).toBe('assignee = currentUser() AND statusCategory != done AND due >= "2026-02-10T00:00:00" AND due <= "2026-02-17T00:00:00" ORDER BY due ASC');
   });
 
-  it('前四组都是“负责人是我”', () => {
+  it('进行中/待开始排除已逾期与本周到期（互斥条件落在 RQL 内，不靠前端去重）', () => {
     const queries = buildMyWorkQueries(today);
-    expect(queries[2].rql).toBe('assignee = currentUser() AND statusCategory = in_progress');
-    expect(queries[3].rql).toBe('assignee = currentUser() AND statusCategory = todo');
+    expect(queries[2].rql).toBe('assignee = currentUser() AND statusCategory = in_progress AND (due IS EMPTY OR due > "2026-02-17T00:00:00")');
+    expect(queries[3].rql).toBe('assignee = currentUser() AND statusCategory = todo AND (due IS EMPTY OR due > "2026-02-17T00:00:00")');
   });
 
-  it('“我报告的”拆成两条查询以保留未分配事项（NOT IN 会丢 NULL）', () => {
-    const reported = buildMyWorkQueries(today).filter((q) => q.id === 'reportedByMe');
-    expect(reported).toHaveLength(2);
-    expect(reported[0].rql).toBe('reporter = currentUser() AND statusCategory != done AND assignee != currentUser()');
-    expect(reported[1].rql).toBe('reporter = currentUser() AND statusCategory != done AND assignee IS EMPTY');
+  it('“我报告的”用单条查询保留未分配事项（NOT IN 丢 NULL 由 IS EMPTY 补齐）', () => {
+    const queries = buildMyWorkQueries(today);
+    expect(queries[4].rql).toBe('reporter = currentUser() AND statusCategory != done AND (assignee != currentUser() OR assignee IS EMPTY)');
   });
 
   it('dayBoundary 跨月/跨年正确', () => {

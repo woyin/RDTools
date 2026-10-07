@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ClipboardList, Loader2, X } from 'lucide-react';
 import { projectsApi, searchApi } from '../../api/client';
 import { describeApiError } from '../../lib/apiError';
@@ -9,12 +10,13 @@ import { BriefEditor } from '../work-item-brief/BriefEditor';
 import {
   MY_WORK_GROUP_ORDER,
   MY_WORK_GROUP_TITLES,
-  dedupeByFirstMatch,
   emptyGroups,
   isOverdue,
   priorityLabel,
   statusLabel,
+  toGroups,
   totalItems,
+  type MyWorkGroupResult,
   type MyWorkGroups,
   type MyWorkItem,
 } from './grouping';
@@ -58,13 +60,16 @@ export default function MyWorkPage() {
       }
       setProjects(projectMap);
 
-      const results = await Promise.all(
+      const results: MyWorkGroupResult[] = await Promise.all(
         queries.map(async ({ id, rql }) => {
-          const res = await searchApi.rqlSearch({ rql, page: 1, page_size: 100 });
-          return { id, items: (res.data.items ?? []).map(toMyWorkItem) };
+          // 数量取接口的 total（可能远大于本页）；显示条数由 toGroups 截断。
+          const res = await searchApi.rqlSearch({ rql, page: 1, page_size: 50 });
+          const body = res.data as { items?: unknown[]; total?: number };
+          const items = ((body.items ?? []) as Record<string, unknown>[]).map(toMyWorkItem);
+          return { id, rql, items, total: body.total ?? items.length };
         }),
       );
-      setGroups(dedupeByFirstMatch(results));
+      setGroups(toGroups(results));
     } catch (err) {
       setError(describeApiError(err));
       setGroups(emptyGroups());
@@ -106,8 +111,8 @@ export default function MyWorkPage() {
 
       <div className="mt-4 space-y-6">
         {MY_WORK_GROUP_ORDER.map((groupId) => {
-          const items = groups[groupId];
-          if (items.length === 0) return null;
+          const group = groups[groupId];
+          if (group.total === 0) return null;
           return (
             <section key={groupId} data-testid={`group-${groupId}`}>
               <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
@@ -116,11 +121,11 @@ export default function MyWorkPage() {
                   data-testid={`group-count-${groupId}`}
                   className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300"
                 >
-                  {items.length}
+                  {group.total}
                 </span>
               </h2>
               <ul className="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-100 bg-white shadow-sm dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800">
-                {items.map((item) => {
+                {group.items.map((item) => {
                   const overdue = groupId === 'overdue' || isOverdue(item.due_date, today);
                   return (
                     <li key={item.id}>
@@ -145,6 +150,15 @@ export default function MyWorkPage() {
                   );
                 })}
               </ul>
+              {group.total > group.items.length && (
+                <Link
+                  to={`/work-items?q=${encodeURIComponent(group.rql)}`}
+                  data-testid={`group-more-${groupId}`}
+                  className="mt-1.5 inline-block text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  共 {group.total} 条，查看全部
+                </Link>
+              )}
             </section>
           );
         })}

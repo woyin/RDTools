@@ -1,10 +1,10 @@
 // 我的工作 (My Work): pure grouping/display logic shared by the page and tests.
 //
-// Group membership is decided by the backend RQL queries (see queries.ts) —
-// the server filters by startOfDay() so "overdue" and "due this week" follow
-// one authoritative clock. The frontend only has to (a) place each item in
-// the FIRST group that returned it and (b) decide whether a due date is
-// overdue for the red-date presentation.
+// Group membership is decided entirely by the backend RQL queries (see
+// queries.ts), which are mutually exclusive — an item can match at most one
+// group no matter how many pages of results each group has. The frontend
+// never deduplicates: it only caps how many items are DISPLAYED per group
+// and takes the authoritative count from the API `total`.
 
 export type MyWorkGroupId =
   | 'overdue'
@@ -39,37 +39,48 @@ export interface MyWorkItem {
   project_id: string | null;
 }
 
-export type MyWorkGroups = Record<MyWorkGroupId, MyWorkItem[]>;
+/** 每组最多显示的条数；超出部分以“共 N 条，查看全部”入口指向搜索页。 */
+export const MY_WORK_MAX_ITEMS = 50;
 
-// Place every item into the first group whose result list contains it.
-// Later groups must not re-show an item that an earlier group already claimed.
-export function dedupeByFirstMatch(
-  groupResults: Array<{ id: MyWorkGroupId; items: MyWorkItem[] }>,
-): MyWorkGroups {
-  const claimed = new Set<string>();
+/** One group's display data: capped items, authoritative total, and the RQL
+ * behind the group (used by the “查看全部” link to the item search page). */
+export interface MyWorkGroupData {
+  rql: string;
+  items: MyWorkItem[];
+  total: number;
+}
+
+export type MyWorkGroups = Record<MyWorkGroupId, MyWorkGroupData>;
+
+export interface MyWorkGroupResult {
+  id: MyWorkGroupId;
+  rql: string;
+  items: MyWorkItem[];
+  total: number;
+}
+
+// Cap the displayed items; keep the API total as the authoritative count.
+export function toGroups(results: MyWorkGroupResult[]): MyWorkGroups {
   const groups = emptyGroups();
-  for (const { id, items } of groupResults) {
-    for (const item of items) {
-      if (claimed.has(item.id)) continue;
-      claimed.add(item.id);
-      groups[id].push(item);
-    }
+  for (const { id, rql, items, total } of results) {
+    groups[id] = { rql, items: items.slice(0, MY_WORK_MAX_ITEMS), total };
   }
   return groups;
 }
 
 export function emptyGroups(): MyWorkGroups {
+  const empty: MyWorkGroupData = { rql: '', items: [], total: 0 };
   return {
-    overdue: [],
-    dueThisWeek: [],
-    inProgress: [],
-    todo: [],
-    reportedByMe: [],
+    overdue: { ...empty, items: [] },
+    dueThisWeek: { ...empty, items: [] },
+    inProgress: { ...empty, items: [] },
+    todo: { ...empty, items: [] },
+    reportedByMe: { ...empty, items: [] },
   };
 }
 
 export function totalItems(groups: MyWorkGroups): number {
-  return MY_WORK_GROUP_ORDER.reduce((sum, id) => sum + groups[id].length, 0);
+  return MY_WORK_GROUP_ORDER.reduce((sum, id) => sum + groups[id].total, 0);
 }
 
 // 'YYYY-MM-DD' -> local midnight. Keeps day arithmetic timezone-stable.
