@@ -2257,3 +2257,22 @@ L01/L02 仍为 `todo`，JR-J01–J04 仍 `out_of_scope`。manifest/产品/测试
 **部署。** 按 `docs/project-trial-runbook.md` 重建 18080 实例，`/health/version` 与 `/version.json` 均等于 `aa54037e9b6e6d92be7040ca286b4528fd696136`；`scripts/trial_post_deploy_check.py` 14 项全 PASS。HEAD 仅比部署提交多本 docs 记录（同第 10 轮验收先例）。
 
 **耗时统计。** 编码（含单测/E2E/脚本与 meta 测试编写、调试）约 45 分钟；开发中验证约 7 分钟（--changed-since 320s 与单测/E2E 快速迭代）；最终全量门禁 283s；部署与部署后检查约 4 分钟。
+
+**第 11 轮验收结论（独立验收人）。** 对象：`a26cc66`（my-work 数量以 total 为准 + 每组截 50 条 + 查看全部）→ `a614a91`（E2E >50 场景）→ `aa54037`（verify-all 祖先复用 + meta 测试）；HEAD `bc7d527`（仅本执行记录 docs 提交）。**结论：accepted。**
+
+1. **门禁**（`verify-all.sh --reuse`，工作树干净）：本次未发生复用——`aa54037` 在 gate-cache 仅有脏树缓存（开发方交付全量时执行记录尚未提交），无干净缓存；向前找到的最近干净缓存祖先 `1fa5008` 与 HEAD 之间存在非 docs 改动（my-work 功能、E2E、verify-all.sh 及 meta 测试），脚本如实拒绝复用。14 个门禁全部实际运行且 PASS（BE 3385 passed/115 skipped、BE-COV 98 passed、PG 108 passed、FE-TEST 272、E2E 42；合计 263s；LIVE 为 opt-in SKIP），结果写入 `gate-cache/bc7d527….json`。
+2. **提交范围**（`git show --stat` 逐个核对）：`a26cc66` 仅 `frontend/src/features/my-work/` 三文件 + 对应单测（共 5 文件）；`a614a91` 仅 `frontend/e2e/my-work.spec.ts`；`aa54037` 仅 `verify-all.sh` 与 `backend/tests/test_verification_script.py`；`bc7d527` 仅本执行记录。无越界文件。
+3. **版本一致性**：18080 `/health/version` 与 `/version.json` = `aa54037e9b6e6d92be7040ca286b4528fd696136`（部署提交）；HEAD 仅多纯 docs 提交（同第 10 轮先例）。
+4. **独立计数核对**（与页面不同的方法：以 `assignee = currentUser()` / `reporter = currentUser()` 大分页拉取原始事项（156/470 条），按原始字段 status→状态类别、due_date 与本地日期在验收侧独立判定五组归属，不使用页面 RQL）：已逾期 145 / 本周到期 3 / 进行中 0 / 待开始 5 / 我报告的 314；穷举 626 条无任何事项落入多组（互斥性成立）。页面徽标与之完全一致；进行中 total=0 整组隐藏。两个 >50 组（已逾期 145、我报告的 314）均只渲染 50 行，行键唯一、跨组无重叠，且带「共 N 条，查看全部」；链接查询解码后与分组语义一致，经 API 实际执行 total=145/314 与徽标相等；实点链接跳转 `/work-items?q=<组 RQL>`，搜索页 rql-input 与 results-total（共 145 条 / 共 314 条）均正确；已逾期首条 TRIAL-110（due 2026-10-05，due 升序生效）。
+5. **观察项（不阻塞）**：「跑门禁→补执行记录→提交」的工作流使功能提交的缓存始终以 `-dirty` 形式存在，祖先复用条件（祖先→HEAD 仅 docs 差异）在含产品改动的轮次天然不成立；本轮如实全量重跑，符合脚本契约。仅当后续连续多轮只改 docs 时复用才会生效。
+6. **验收用时**：约 15 分钟（含门禁实际重跑 263s）。
+
+## 第 12 轮：门禁缓存按内容寻址 + 团队试运行实例（18090）
+
+**门禁缓存内容寻址（`2fa5169`）。** `verify-all.sh` 缓存键从「提交号 + 工作区干净/脏」改为对 `backend/`、`frontend/`、`compose.yaml` 与门禁脚本自身内容（含未提交改动与未跟踪非忽略文件；`docs/`、`eval-artifacts/` 不参与）计算的 SHA-256 摘要，查找与记录使用同一 `gate-cache/content-<hash>.json`：内容相同即复用，不再依赖提交号或树是否干净。第 11 轮的祖先提交回退被删除——内容寻址严格覆盖其场景（仅 docs 提交与父提交键相同天然复用），而提交图回退看不到工作区改动、rebase 后失效，是更弱的近似。meta 测试替换为三个内容寻址场景：仅改文档（未提交）全量复用且键不分裂、提交代码改动不复用并生成新条目、未提交代码修改/新增未跟踪文件不复用；stub git 失败时仅记录 ls-files 尝试、缓存保持关闭。
+
+**团队试运行实例（`da0a5f8` docs + 本地操作）。** 新建 Compose 项目 `rdtools-pilot`：独立卷 `rdtools-pilot_postgres-data`/`rdtools-pilot_uploads`，只监听 `127.0.0.1:18090`，密钥全新生成写入被忽略的 `deploy/pilot.env`（0600），管理员 `pilot-admin` 写入被忽略的 `deploy/pilot-credentials.txt`（0600，经 `create_admin_user.py` 在容器内创建，密码全程不回显），未导入任何测试数据（登录后 projects 为 0）。`docs/project-trial-runbook.md` 写明双实例用途（18080 验收测试 / 18090 团队试运行）及各自命令；`.gitignore` 增加 pilot 两个忽略文件。18080 实例全程未动（仍为 `aa54037e9b6e6d92be7040ca286b4528fd696136`、healthy），8080 上的 CloudWisePod 未触碰。
+
+**验证与门禁。** 开发中 `verify-all.sh --changed-since 1fa5008` 14 门禁全 PASS（309s）；meta 测试 11/11 过。按「先提交全部代码和文档，再跑最终门禁」执行：最终 `verify-all.sh`（`da0a5f8`，不带 --live）**14 门禁全 PASS，262s**（BE 3385 passed/115 skipped、BE-COV 98、PG 108、FE-TEST 272、E2E 42；LIVE 为 opt-in SKIP）。
+
+**耗时统计。** 门禁缓存改造（脚本 + meta 测试 + 调试）约 35 分钟；pilot 实例（runbook/.gitignore/env 生成/构建/启动/检查）约 30 分钟（其中镜像构建约 4 分钟）；开发中验证约 5 分钟；最终全量门禁 262s。
