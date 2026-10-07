@@ -16,7 +16,10 @@
 # Gates that pass are recorded in eval-artifacts/gate-cache/<sha|sha-dirty>.json
 # (per-gate result, duration, log summary). --reuse skips gates that already
 # passed for this exact commit with a clean working tree and reports them as
-# reused; --changed-since subsets and LIVE results are never reused.
+# reused; when HEAD itself has no cache yet, --reuse also reuses the nearest
+# cached ancestor commit provided HEAD differs from it only in docs/ (clean
+# tree required) and the summary notes it: "复用自 <sha>，之后仅有文档改动".
+# --changed-since subsets and LIVE results are never reused.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -121,6 +124,7 @@ else
   E2E_CACHE_SPECS="$E2E_SPEC_ARGS"
 fi
 HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
+REUSE_SOURCE_NOTE=""
 if [[ -z "$HEAD_SHA" ]]; then
   # No usable commit identity (offline/gitless checkouts, stubbed tests):
   # keep caching off rather than writing meaningless files.
@@ -130,6 +134,20 @@ elif [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
 else
   CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}.json"
   CACHE_LOOKUP_FILE="$CACHE_DIR/${HEAD_SHA}.json"
+  # Ancestor reuse: when HEAD itself has no cache yet, the nearest cached
+  # ancestor's results still describe HEAD's code if HEAD only changed docs/
+  # after that ancestor — reuse them and flag the source in the summary.
+  if [[ $REUSE -eq 1 && ! -f "$CACHE_LOOKUP_FILE" ]]; then
+    ANCESTOR_SHA=""
+    while IFS= read -r anc; do
+      if [[ -f "$CACHE_DIR/${anc}.json" ]]; then ANCESTOR_SHA="$anc"; break; fi
+    done < <(git -C "$ROOT" rev-list --skip=1 HEAD 2>/dev/null)
+    if [[ -n "$ANCESTOR_SHA" ]] && [[ -z "$(git -C "$ROOT" diff --name-only "$ANCESTOR_SHA" HEAD -- ':(exclude)docs')" ]]; then
+      CACHE_LOOKUP_FILE="$CACHE_DIR/${ANCESTOR_SHA}.json"
+      REUSE_SOURCE_NOTE="复用自 ${ANCESTOR_SHA}，之后仅有文档改动"
+      echo "--reuse: HEAD has no gate cache; ${REUSE_SOURCE_NOTE}"
+    fi
+  fi
 fi
 if [[ $REUSE -eq 1 && -z "$CACHE_LOOKUP_FILE" ]]; then
   echo "--reuse ignored: working tree is dirty (cache requires a clean tree)"
@@ -301,6 +319,9 @@ gate "LIVE" live_smoke
 echo
 echo "===== Summary"
 printf '%s\n' "${RESULTS[@]}"
+if [[ -n "${REUSE_SOURCE_NOTE:-}" ]]; then
+  echo "Gate reuse: $REUSE_SOURCE_NOTE"
+fi
 echo "Gate cache: $CACHE_RECORD_FILE"
 echo "Elapsed: $((SECONDS - RUN_STARTED))s"
 exit $FAILED
