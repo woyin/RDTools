@@ -64,18 +64,41 @@ def gate_runner(tmp_path):
 
 
 REPO_ROOT = SCRIPT.parents[3]
-# With the stubbed `git` (prints nothing), HEAD_SHA resolves empty and the
-# cache prelude is just the rev-parse; real runs also add status --porcelain.
+# Content-key pathspecs are the same literals the script passes to git
+# ls-files (the gate scripts live next to SCRIPT in real runs).
+CACHE_KEY_PATHS = [
+    "backend",
+    "frontend",
+    "compose.yaml",
+    str(SCRIPT),
+    str(SCRIPT.parent / "gate-cache.py"),
+    str(SCRIPT.parent / "select-gates.py"),
+]
+# With the stubbed `git` (exits 0, prints nothing) the content digest
+# resolves to the constant hash of two empty streams, so cache bookkeeping
+# still works; the cache prelude is exactly these two git calls.
 CACHE_PRELUDE_CALLS = [
-    ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+    [
+        "git",
+        "-C",
+        str(REPO_ROOT),
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        "--",
+        *CACHE_KEY_PATHS,
+    ],
+    ["git", "-C", str(REPO_ROOT), "hash-object", "--stdin-paths", "--no-filters"],
 ]
 
 
 def test_selected_gates_do_not_run_unrelated_suites(gate_runner):
     result, calls = gate_runner("--gates", "BE,TYPE")
     assert result.returncode == 0, result.stdout + result.stderr
-    # The cache-key prelude (git rev-parse/status) plus exactly the two
-    # selected suites; nothing unrelated.
+    # The cache-key prelude (two git calls) plus exactly the two selected
+    # suites; nothing unrelated.
     assert [c for c in calls if c[0] == "uv"] == [
         ["uv", "run", "--extra", "dev", "pytest", "-q", "--durations=30"],
         ["uv", "run", "pyright", "app", "scripts", "evals"],
@@ -93,7 +116,9 @@ def test_api_gate_checks_generation_without_rejecting_uncommitted_schema(gate_ru
     assert [c for c in calls if c[0] == "npm"] == [
         ["npm", "run", "--silent", "generate:api-types"]
     ]
-    assert [c for c in calls if c[0] != "npm"] == CACHE_PRELUDE_CALLS
+    # git fails in this run, so only the ls-files attempt happens and the
+    # content key cannot be computed: caching stays off, gates still run.
+    assert [c for c in calls if c[0] != "npm"] == CACHE_PRELUDE_CALLS[:1]
     assert schema.read_bytes() == before
 
 
@@ -149,10 +174,10 @@ ALL_GATES = [
 ]
 
 
-def _ancestor_repo(tmp_path):
+def _content_repo(tmp_path):
     """Real git repo with the gate scripts at <repo>/docs/plans/... so the
     script's ROOT resolves to the temp repo; uv/npm/docker are stubbed but
-    git stays real so rev-parse/status/diff operate on the temp history."""
+    git stays real so ls-files/hash-object read the temp worktree."""
     repo = tmp_path / "repo"
     plan_dir = repo / "docs/plans/2026-09-28-jira-replacement"
     plan_dir.mkdir(parents=True)
@@ -217,24 +242,6 @@ def _ancestor_repo(tmp_path):
     return SimpleNamespace(repo=repo, env=env, log=log, git=git, commit_file=commit_file)
 
 
-def _write_full_pass_cache(repo: Path, sha: str) -> None:
-    cache = repo / "eval-artifacts/gate-cache"
-    cache.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "gates": {
-            gate: {
-                "status": "pass",
-                "seconds": "12",
-                "log_summary": f"{gate} ok",
-                "specs": "ALL",
-                "recorded_at": "2026-10-07T00:00:00",
-            }
-            for gate in ALL_GATES
-        }
-    }
-    (cache / f"{sha}.json").write_text(json.dumps(payload))
-
-
 def _run_in(repo: SimpleNamespace, *args: str, timeout: int = 30):
     result = subprocess.run(
         ["bash", str(repo.repo / "docs/plans/2026-09-28-jira-replacement/verify-all.sh"), *args],
@@ -252,43 +259,65 @@ def _run_in(repo: SimpleNamespace, *args: str, timeout: int = 30):
 
 
 @pytest.fixture
-def ancestor_repo(tmp_path):
-    repo = _ancestor_repo(tmp_path)
-    sha_a = repo.commit_file("docs/design.md", "v1\n", "docs v1")
-    _write_full_pass_cache(repo.repo, sha_a)
-    repo.sha_a = sha_a
+def content_repo(tmp_path):
+    repo = _content_repo(tmp_path)
+    repo.commit_file("docs/design.md", "v1\n", "docs v1")
     return repo
 
 
-def test_reuse_falls_back_to_cached_ancestor_for_docs_only_head(ancestor_repo):
-    # HEAD (docs-only) has no cache of its own; the nearest cached ancestor
-    # differs only in docs/, so every gate is answered from that ancestor.
-    sha_head = ancestor_repo.commit_file("docs/design.md", "v2\n", "docs v2")
-    assert sha_head != ancestor_repo.sha_a
-    result, calls = _run_in(ancestor_repo, "--reuse")
+def _gate_cache_files(repo: Path) -> list[Path]:
+    return sorted((repo / "eval-artifacts/gate-cache").glob("content-*.json"))
+
+
+def test_reuse_survives_uncommitted_docs_only_changes(content_repo):
+    # First run records every gate under the current content key.
+    result, calls = _run_in(content_repo)
     assert result.returncode == 0, result.stdout + result.stderr
-    # No gate command ran at all: every result came from the ancestor cache.
+    assert any(call[0] == "uv" for call in calls)
+    cache_files = _gate_cache_files(content_repo.repo)
+    assert len(cache_files) == 1
+    # Docs-only edits — even uncommitted — do not change the content key.
+    (content_repo.repo / "docs/design.md").write_text("v2 uncommitted\n")
+    content_repo.log.write_text("")  # only observe the --reuse run's calls
+    result, calls = _run_in(content_repo, "--reuse")
+    assert result.returncode == 0, result.stdout + result.stderr
+    # No gate command ran at all: every result came from the content cache.
     assert calls == []
-    assert f"复用自 {ancestor_repo.sha_a}，之后仅有文档改动" in result.stdout
-    assert "Gate reuse: " in result.stdout
     for gate in ALL_GATES:
         assert f"REUSE  {gate}" in result.stdout
+    # Same single cache file: the dirty docs state did not fork the key.
+    assert _gate_cache_files(content_repo.repo) == cache_files
 
 
-def test_reuse_does_not_fall_back_when_code_changed_since_ancestor(ancestor_repo):
-    ancestor_repo.commit_file("backend/app/boom.py", "x = 1\n", "code change")
-    result, calls = _run_in(ancestor_repo, "--reuse")
+def test_committed_code_change_does_not_reuse(content_repo):
+    result, _ = _run_in(content_repo)
     assert result.returncode == 0, result.stdout + result.stderr
-    # Gates genuinely re-ran (uv stub) instead of reusing the stale ancestor.
+    content_repo.commit_file("backend/app/boom.py", "x = 1\n", "code change")
+    content_repo.log.write_text("")
+    result, calls = _run_in(content_repo, "--reuse")
+    assert result.returncode == 0, result.stdout + result.stderr
+    # Gates genuinely re-ran against the new content instead of reusing.
     assert any(call[0] == "uv" for call in calls)
-    assert "Gate reuse: " not in result.stdout
+    assert "REUSE  BE" not in result.stdout
     assert "PASS  BE" in result.stdout
+    # The new content key got its own cache entry.
+    assert len(_gate_cache_files(content_repo.repo)) == 2
 
 
-def test_reuse_ignored_when_tree_is_dirty(ancestor_repo):
-    (ancestor_repo.repo / "docs/design.md").write_text("uncommitted\n")
-    result, calls = _run_in(ancestor_repo, "--reuse")
+def test_uncommitted_code_changes_do_not_reuse(content_repo):
+    result, _ = _run_in(content_repo)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "--reuse ignored" in result.stdout
+    # Modifying a tracked backend file without committing changes the key.
+    (content_repo.repo / "backend/app/__init__.py").write_text("# dirty\n")
+    content_repo.log.write_text("")
+    result, calls = _run_in(content_repo, "--reuse")
+    assert result.returncode == 0, result.stdout + result.stderr
     assert any(call[0] == "uv" for call in calls)
-    assert "Gate reuse: " not in result.stdout
+    assert "REUSE  BE" not in result.stdout
+    # Adding an untracked backend file also invalidates the content key.
+    (content_repo.repo / "backend/app/untracked_new.py").write_text("x = 2\n")
+    content_repo.log.write_text("")
+    result, calls = _run_in(content_repo, "--reuse")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  BE" not in result.stdout

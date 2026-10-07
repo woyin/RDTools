@@ -13,13 +13,14 @@
 # the changed API surface (all specs for wide changes). --gates overrides the
 # derived gate list. Exit code is non-zero if any gate fails. PostgreSQL
 # tests must actually run: a run where they are skipped counts as a failure.
-# Gates that pass are recorded in eval-artifacts/gate-cache/<sha|sha-dirty>.json
-# (per-gate result, duration, log summary). --reuse skips gates that already
-# passed for this exact commit with a clean working tree and reports them as
-# reused; when HEAD itself has no cache yet, --reuse also reuses the nearest
-# cached ancestor commit provided HEAD differs from it only in docs/ (clean
-# tree required) and the summary notes it: "复用自 <sha>，之后仅有文档改动".
-# --changed-since subsets and LIVE results are never reused.
+# Gates that pass are recorded in eval-artifacts/gate-cache/content-<hash>.json
+# (per-gate result, duration, log summary). The cache key is a digest over the
+# contents of the product and test paths (backend/, frontend/, compose.yaml)
+# plus the gate scripts themselves — tracked files at their working-tree state
+# plus untracked files; docs/ and eval-artifacts/ are excluded. --reuse skips
+# gates that already passed for the same content, regardless of commit id or
+# whether the working tree is clean, so docs-only edits (committed or not)
+# still reuse. --changed-since subsets and LIVE results are never reused.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -109,11 +110,18 @@ PG_CONTAINER=rdtools-test-pg
 PG_PORT=56432
 PG_URL="postgresql+asyncpg://rdtools:rdtools@127.0.0.1:${PG_PORT}/rdtools_test"
 
-# --- Pass-result cache: eval-artifacts/gate-cache/<sha|sha-dirty>.json.
-# Lookup always uses the clean-tree file (reuse requires the same commit and
-# a clean working tree); new pass results are recorded under the key that
-# matches the current tree state. VERIFY_GATE_CACHE_DIR relocates the cache
-# (tests use a temp dir so runs never write the repo's eval-artifacts).
+# --- Pass-result cache: eval-artifacts/gate-cache/content-<hash>.json.
+# Content-addressed key: digest over the path set and the per-file worktree
+# content hashes of the product/test paths (backend/, frontend/, compose.yaml)
+# and the gate scripts. Tracked files are hashed at their working-tree state,
+# so uncommitted edits change the key; untracked (non-ignored) files in those
+# paths are included too; docs/ and eval-artifacts/ never enter the key.
+# No commit id and no clean/dirty distinction: identical contents reuse.
+# The ancestor-commit fallback this replaces was strictly weaker — a docs-only
+# commit now has the same content key as its parent, and the commit-graph walk
+# could neither see working-tree changes nor survive rebases. It is removed.
+# VERIFY_GATE_CACHE_DIR relocates the cache (tests use a temp dir so runs
+# never write the repo's eval-artifacts).
 CACHE_DIR="${VERIFY_GATE_CACHE_DIR:-$ROOT/eval-artifacts/gate-cache}"
 CACHE_LOOKUP_FILE=""
 CACHE_RECORD_FILE=""
@@ -123,35 +131,31 @@ if [[ -z "$E2E_SPEC_ARGS" || "$E2E_SPEC_ARGS" == "ALL" ]]; then
 else
   E2E_CACHE_SPECS="$E2E_SPEC_ARGS"
 fi
-HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
-REUSE_SOURCE_NOTE=""
-if [[ -z "$HEAD_SHA" ]]; then
-  # No usable commit identity (offline/gitless checkouts, stubbed tests):
+CACHE_KEY_TMP="$(mktemp)" || CACHE_KEY_TMP=""
+CACHE_CONTENT_HASH=""
+if [[ -n "$CACHE_KEY_TMP" ]] && git -C "$ROOT" ls-files --cached --others --exclude-standard -z -- \
+      backend frontend compose.yaml \
+      "$SCRIPT_DIR/verify-all.sh" "$SCRIPT_DIR/gate-cache.py" "$SCRIPT_DIR/select-gates.py" \
+      > "$CACHE_KEY_TMP" 2>/dev/null; then
+  # Digest of two NUL-separated parts: (1) the path set itself — added or
+  # deleted files change it; (2) per-file content hashes of exactly those
+  # worktree files — deleted tracked files fail to hash and drop out of this
+  # part, which also changes the digest.
+  CACHE_CONTENT_HASH="$(
+    {
+      cat "$CACHE_KEY_TMP"
+      git -C "$ROOT" hash-object --stdin-paths --no-filters < "$CACHE_KEY_TMP" 2>/dev/null
+    } | shasum -a 256 | cut -d' ' -f1
+  )"
+fi
+rm -f "$CACHE_KEY_TMP"
+if [[ -z "$CACHE_CONTENT_HASH" ]]; then
+  # No usable content identity (gitless checkout, stubbed git failure):
   # keep caching off rather than writing meaningless files.
   REUSE=0
-elif [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
-  CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}-dirty.json"
 else
-  CACHE_RECORD_FILE="$CACHE_DIR/${HEAD_SHA}.json"
-  CACHE_LOOKUP_FILE="$CACHE_DIR/${HEAD_SHA}.json"
-  # Ancestor reuse: when HEAD itself has no cache yet, the nearest cached
-  # ancestor's results still describe HEAD's code if HEAD only changed docs/
-  # after that ancestor — reuse them and flag the source in the summary.
-  if [[ $REUSE -eq 1 && ! -f "$CACHE_LOOKUP_FILE" ]]; then
-    ANCESTOR_SHA=""
-    while IFS= read -r anc; do
-      if [[ -f "$CACHE_DIR/${anc}.json" ]]; then ANCESTOR_SHA="$anc"; break; fi
-    done < <(git -C "$ROOT" rev-list --skip=1 HEAD 2>/dev/null)
-    if [[ -n "$ANCESTOR_SHA" ]] && [[ -z "$(git -C "$ROOT" diff --name-only "$ANCESTOR_SHA" HEAD -- ':(exclude)docs')" ]]; then
-      CACHE_LOOKUP_FILE="$CACHE_DIR/${ANCESTOR_SHA}.json"
-      REUSE_SOURCE_NOTE="复用自 ${ANCESTOR_SHA}，之后仅有文档改动"
-      echo "--reuse: HEAD has no gate cache; ${REUSE_SOURCE_NOTE}"
-    fi
-  fi
-fi
-if [[ $REUSE -eq 1 && -z "$CACHE_LOOKUP_FILE" ]]; then
-  echo "--reuse ignored: working tree is dirty (cache requires a clean tree)"
-  REUSE=0
+  CACHE_RECORD_FILE="$CACHE_DIR/content-${CACHE_CONTENT_HASH}.json"
+  CACHE_LOOKUP_FILE="$CACHE_RECORD_FILE"
 fi
 
 declare -a RESULTS=()
@@ -319,9 +323,6 @@ gate "LIVE" live_smoke
 echo
 echo "===== Summary"
 printf '%s\n' "${RESULTS[@]}"
-if [[ -n "${REUSE_SOURCE_NOTE:-}" ]]; then
-  echo "Gate reuse: $REUSE_SOURCE_NOTE"
-fi
 echo "Gate cache: $CACHE_RECORD_FILE"
 echo "Elapsed: $((SECONDS - RUN_STARTED))s"
 exit $FAILED
