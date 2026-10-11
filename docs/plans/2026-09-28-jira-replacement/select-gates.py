@@ -17,12 +17,39 @@ ALL = "BE,BE-COV,COMPILE,TYPE,LINT,EVAL,MIG,PG,API,FE-LINT,FE-TEST,FE-TYPE,FE-BU
 def under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + "/")
 
-ALL_GATES = ("docs/plans/2026-09-28-jira-replacement/verify-all.sh",)
-UNKNOWN = tuple(
-    f for f in files
-    if not (f.startswith("backend/") or f.startswith("frontend/") or f.startswith("docs/"))
+GATE_TOOLS = tuple(
+    f"docs/plans/2026-09-28-jira-replacement/{name}"
+    for name in ("verify-all.sh", "gate-cache.py", "select-gates.py")
 )
-if UNKNOWN or any(f in ALL_GATES for f in files):
+BACKEND_DIRECTORIES = ("app", "scripts", "evals", "tests", "alembic")
+BACKEND_CONFIG = ("backend/pyproject.toml", "backend/uv.lock", "backend/alembic.ini")
+FRONTEND_DEPENDENCIES = ("frontend/package.json", "frontend/package-lock.json")
+FRONTEND_CONFIG_PREFIXES = (
+    "frontend/vite.config", "frontend/vitest.config", "frontend/tsconfig",
+    "frontend/eslint.config", "frontend/playwright.config",
+)
+
+
+def known_input(path: str) -> bool:
+    """Only known inputs may use a reduced gate set; new tools fail closed."""
+    if path.startswith("docs/"):
+        return True
+    if path in BACKEND_CONFIG or any(
+        under(path, f"backend/{directory}") for directory in BACKEND_DIRECTORIES
+    ):
+        return True
+    return (
+        any(under(path, f"frontend/{directory}") for directory in ("src", "public", "e2e"))
+        or path == "frontend/index.html"
+        or path in FRONTEND_DEPENDENCIES
+        or path.startswith(FRONTEND_CONFIG_PREFIXES)
+    )
+
+
+# Backend dependency changes can affect SQL behavior, migrations, API types and
+# browser bootstrapping as well as unit tests. Unknown product/config paths must
+# not silently turn into NONE merely because they live under backend/frontend.
+if any(not known_input(f) or f in GATE_TOOLS or f in BACKEND_CONFIG for f in files):
     print(ALL)
     print("ALL")
     sys.exit(0)
@@ -39,6 +66,8 @@ if be_any:
     gates += ["BE", "BE-COV", "COMPILE", "TYPE", "LINT", "EVAL"]
 if any(under(f, "backend/app") for f in files):
     gates.append("API")  # the OpenAPI schema lives under backend/app
+if any(f in FRONTEND_DEPENDENCIES for f in files):
+    gates.append("API")  # dependencies also run the OpenAPI type generator
 
 mig_pg = any(
     under(f, "backend/alembic") or under(f, "backend/app/models")
@@ -49,9 +78,7 @@ if mig_pg:
     gates += ["MIG", "PG"]
 
 fe_any = any(
-    under(f, "frontend/src") or under(f, "frontend/public")
-    or f in ("frontend/index.html", "frontend/package.json")
-    or f.startswith(("frontend/vite.config", "frontend/tsconfig"))
+    under(f, "frontend")
     for f in files
 )
 if fe_any:

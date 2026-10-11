@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -70,13 +71,15 @@ CACHE_KEY_PATHS = [
     "backend",
     "frontend",
     "compose.yaml",
+    "pyrightconfig.json",
+    ".github/workflows",
     str(SCRIPT),
     str(SCRIPT.parent / "gate-cache.py"),
     str(SCRIPT.parent / "select-gates.py"),
 ]
 # With the stubbed `git` (exits 0, prints nothing) the content digest
-# resolves to the constant hash of two empty streams, so cache bookkeeping
-# still works; the cache prelude is exactly these two git calls.
+# resolves to the empty selected-path set, so cache bookkeeping still works;
+# the Python helper consumes that list without a second git command.
 CACHE_PRELUDE_CALLS = [
     [
         "git",
@@ -90,14 +93,13 @@ CACHE_PRELUDE_CALLS = [
         "--",
         *CACHE_KEY_PATHS,
     ],
-    ["git", "-C", str(REPO_ROOT), "hash-object", "--stdin-paths", "--no-filters"],
 ]
 
 
 def test_selected_gates_do_not_run_unrelated_suites(gate_runner):
     result, calls = gate_runner("--gates", "BE,TYPE")
     assert result.returncode == 0, result.stdout + result.stderr
-    # The cache-key prelude (two git calls) plus exactly the two selected
+    # The cache-key prelude (one git call) plus exactly the two selected
     # suites; nothing unrelated.
     assert [c for c in calls if c[0] == "uv"] == [
         ["uv", "run", "--extra", "dev", "pytest", "-q", "--durations=30"],
@@ -177,7 +179,7 @@ ALL_GATES = [
 def _content_repo(tmp_path):
     """Real git repo with the gate scripts at <repo>/docs/plans/... so the
     script's ROOT resolves to the temp repo; uv/npm/docker are stubbed but
-    git stays real so ls-files/hash-object read the temp worktree."""
+    git stays real so ls-files reads the temp worktree."""
     repo = tmp_path / "repo"
     plan_dir = repo / "docs/plans/2026-09-28-jira-replacement"
     plan_dir.mkdir(parents=True)
@@ -321,3 +323,229 @@ def test_uncommitted_code_changes_do_not_reuse(content_repo):
     assert result.returncode == 0, result.stdout + result.stderr
     assert any(call[0] == "uv" for call in calls)
     assert "REUSE  BE" not in result.stdout
+
+
+def test_editing_later_tracked_file_invalidates_cache(content_repo):
+    """A changed filename set is not enough: every file's bytes must be hashed."""
+    result, _ = _run_in(content_repo, "--gates", "FE-TYPE")
+    assert result.returncode == 0, result.stdout + result.stderr
+    (content_repo.repo / "frontend/src/api/generated/schema.d.ts").write_text(
+        "export interface ChangedContract { title: string }\n"
+    )
+    content_repo.log.write_text("")
+    result, calls = _run_in(content_repo, "--gates", "FE-TYPE", "--reuse")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ["npm", "run", "--silent", "typecheck"] in calls
+    assert "REUSE  FE-TYPE" not in result.stdout
+
+
+def _run_type_gate(repo, *, reuse=False):
+    repo.log.write_text("")
+    args = ["--gates", "TYPE"]
+    if reuse:
+        args.append("--reuse")
+    result, calls = _run_in(repo, *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result, calls
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+@pytest.mark.parametrize("name", ["with space.py", "line\nbreak.py", 'quoted"path.py'])
+def test_path_safe_content_hash_covers_tracked_and_untracked_files(content_repo, name, tracked):
+    relative = f"backend/app/{name}"
+    path = content_repo.repo / relative
+    path.write_text("value = 1\n")
+    if tracked:
+        content_repo.git("add", "--", relative)
+    _run_type_gate(content_repo)
+    path.write_text("value = 2\n")
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  TYPE" not in result.stdout
+    # Unchanged input still reuses, even with non-line-oriented names.
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert calls == []
+    assert "REUSE  TYPE" in result.stdout
+
+
+@pytest.mark.parametrize("staged", [True, False])
+def test_tracked_deletion_invalidates_cache(content_repo, staged):
+    relative = "frontend/src/api/generated/schema.d.ts"
+    _run_type_gate(content_repo)
+    if staged:
+        content_repo.git("rm", "--", relative)
+    else:
+        (content_repo.repo / relative).unlink()
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  TYPE" not in result.stdout
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert calls == []
+    assert "REUSE  TYPE" in result.stdout
+
+
+@pytest.mark.parametrize("relative", [
+    "pyrightconfig.json",
+    ".github/workflows/ci.yml",
+    "compose.yaml",
+    "backend/pyproject.toml",
+    "backend/uv.lock",
+    "frontend/package-lock.json",
+])
+def test_verification_config_edits_invalidate_cache(content_repo, relative):
+    content_repo.commit_file(relative, "version = 1\n", "config baseline")
+    _run_type_gate(content_repo)
+    (content_repo.repo / relative).write_text("version = 2\n")
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  TYPE" not in result.stdout
+
+
+@pytest.mark.parametrize("name", ["verify-all.sh", "gate-cache.py", "select-gates.py"])
+def test_gate_tool_edits_invalidate_cache(content_repo, name):
+    _run_type_gate(content_repo)
+    path = content_repo.repo / "docs/plans/2026-09-28-jira-replacement" / name
+    path.write_text(path.read_text() + "\n# gate tool changed\n")
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  TYPE" not in result.stdout
+
+
+def test_content_hash_error_disables_reuse_and_recording(content_repo):
+    _run_type_gate(content_repo)
+    cache_files = _gate_cache_files(content_repo.repo)
+    # A tracked file replaced by a directory cannot be safely content-hashed.
+    path = content_repo.repo / "frontend/package.json"
+    path.unlink()
+    path.mkdir()
+    for _ in range(2):
+        result, calls = _run_type_gate(content_repo, reuse=True)
+        assert "Gate cache disabled:" in result.stderr
+        assert "REUSE  TYPE" not in result.stdout
+        assert any(call[0] == "uv" for call in calls)
+        assert _gate_cache_files(content_repo.repo) == cache_files
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX executable/symlink semantics")
+def test_executable_bit_change_invalidates_cache(content_repo):
+    path = content_repo.repo / "backend/app/__init__.py"
+    _run_type_gate(content_repo)
+    path.chmod(0o755)
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  TYPE" not in result.stdout
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink semantics")
+def test_symlink_target_change_invalidates_cache(content_repo):
+    for name in ("a.py", "b.py"):
+        content_repo.commit_file(f"backend/app/{name}", "value = 1\n", f"add {name}")
+    path = content_repo.repo / "backend/app/alias.py"
+    path.symlink_to("a.py")
+    content_repo.git("add", "backend/app/alias.py")
+    _run_type_gate(content_repo)
+    path.unlink()
+    path.symlink_to("b.py")
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert any(call[0] == "uv" for call in calls)
+    assert "REUSE  TYPE" not in result.stdout
+
+
+def _selected_gates(*paths):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT.parent / "select-gates.py"), str(REPO_ROOT)],
+        input="\n".join(paths) + "\n",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    gates, specs = result.stdout.splitlines()
+    return set(gates.split(",")), specs
+
+
+FRONTEND_GATES = {"FE-LINT", "FE-TEST", "FE-TYPE", "FE-BUILD", "E2E"}
+
+
+@pytest.mark.parametrize("path", ["frontend/package.json", "frontend/package-lock.json"])
+def test_frontend_dependency_changes_select_contract_and_frontend_gates(path):
+    gates, specs = _selected_gates(path)
+    assert gates == FRONTEND_GATES | {"API"}
+    assert specs == "ALL"
+
+
+@pytest.mark.parametrize("path", [
+    "frontend/eslint.config.js",
+    "frontend/tsconfig.json",
+    "frontend/tsconfig.app.json",
+    "frontend/vite.config.js",
+    "frontend/vitest.config.ts",
+    "frontend/playwright.config.ts",
+])
+def test_frontend_tool_configs_select_all_affected_gates(path):
+    gates, specs = _selected_gates(path)
+    assert FRONTEND_GATES <= gates
+    assert specs == "ALL"
+
+
+@pytest.mark.parametrize("path", [
+    "backend/pyproject.toml",
+    "backend/uv.lock",
+    "backend/new-runner/config.toml",
+    "frontend/new-tool.config.mjs",
+    "frontend/scripts/generate-api-types.mjs",
+    ".github/workflows/ci.yml",
+    "docs/plans/2026-09-28-jira-replacement/gate-cache.py",
+    "docs/plans/2026-09-28-jira-replacement/select-gates.py",
+])
+def test_wide_or_unknown_verification_inputs_select_all_gates(path):
+    gates, specs = _selected_gates(path)
+    assert gates == set(ALL_GATES)
+    assert specs == "ALL"
+
+
+def test_docs_only_selection_stays_empty():
+    gates, _ = _selected_gates("docs/design.md")
+    assert gates == {"NONE"}
+
+
+def test_frontend_source_selection_stays_focused():
+    gates, specs = _selected_gates("frontend/src/pages/Projects.tsx")
+    assert gates == FRONTEND_GATES
+    assert specs == "ALL"
+
+
+def test_staging_and_committing_unchanged_content_keeps_cache_key(content_repo):
+    relative = "frontend/new-input.ts"
+    (content_repo.repo / relative).write_text("export const value = 1;\n")
+    _run_type_gate(content_repo)
+    cache_files = _gate_cache_files(content_repo.repo)
+    content_repo.git("add", "--", relative)
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert calls == []
+    assert "REUSE  TYPE" in result.stdout
+    content_repo.git("commit", "-q", "-m", "same content")
+    result, calls = _run_type_gate(content_repo, reuse=True)
+    assert calls == []
+    assert "REUSE  TYPE" in result.stdout
+    assert _gate_cache_files(content_repo.repo) == cache_files
+
+
+def test_changed_since_lockfile_runs_affected_gates_end_to_end(content_repo):
+    baseline = content_repo.git("rev-parse", "HEAD")
+    (content_repo.repo / "frontend/package-lock.json").write_text("{}\n")
+    result, calls = _run_in(content_repo, "--changed-since", baseline)
+    assert result.returncode == 0, result.stdout + result.stderr
+    for gate in FRONTEND_GATES | {"API"}:
+        assert f"PASS  {gate}" in result.stdout
+    assert "SKIP  BE (not selected)" in result.stdout
+    assert ["npm", "run", "--silent", "typecheck"] in calls
+    assert ["npm", "run", "--silent", "generate:api-types"] in calls
+
+
+def test_changed_since_unknown_product_input_runs_all_gates(content_repo):
+    baseline = content_repo.git("rev-parse", "HEAD")
+    (content_repo.repo / "frontend/new-tool.config.mjs").write_text("export default {};\n")
+    result, _ = _run_in(content_repo, "--changed-since", baseline)
+    assert result.returncode == 0, result.stdout + result.stderr
+    for gate in ALL_GATES:
+        assert f"PASS  {gate}" in result.stdout

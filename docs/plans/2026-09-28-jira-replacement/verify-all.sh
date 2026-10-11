@@ -15,9 +15,10 @@
 # tests must actually run: a run where they are skipped counts as a failure.
 # Gates that pass are recorded in eval-artifacts/gate-cache/content-<hash>.json
 # (per-gate result, duration, log summary). The cache key is a digest over the
-# contents of the product and test paths (backend/, frontend/, compose.yaml)
-# plus the gate scripts themselves — tracked files at their working-tree state
-# plus untracked files; docs/ and eval-artifacts/ are excluded. --reuse skips
+# contents of the product and test paths (backend/, frontend/, compose.yaml),
+# root typechecker/CI configuration and the gate scripts themselves — tracked
+# files at their working-tree state plus untracked files; other docs/ and
+# eval-artifacts/ are excluded. --reuse skips
 # gates that already passed for the same content, regardless of commit id or
 # whether the working tree is clean, so docs-only edits (committed or not)
 # still reuse. --changed-since subsets and LIVE results are never reused.
@@ -112,8 +113,9 @@ PG_URL="postgresql+asyncpg://rdtools:rdtools@127.0.0.1:${PG_PORT}/rdtools_test"
 
 # --- Pass-result cache: eval-artifacts/gate-cache/content-<hash>.json.
 # Content-addressed key: digest over the path set and the per-file worktree
-# content hashes of the product/test paths (backend/, frontend/, compose.yaml)
-# and the gate scripts. Tracked files are hashed at their working-tree state,
+# content hashes of the product/test paths (backend/, frontend/, compose.yaml),
+# root typechecker/CI configuration and the gate scripts. Tracked files are
+# hashed at their working-tree state,
 # so uncommitted edits change the key; untracked (non-ignored) files in those
 # paths are included too; docs/ and eval-artifacts/ never enter the key.
 # No commit id and no clean/dirty distinction: identical contents reuse.
@@ -134,19 +136,13 @@ fi
 CACHE_KEY_TMP="$(mktemp)" || CACHE_KEY_TMP=""
 CACHE_CONTENT_HASH=""
 if [[ -n "$CACHE_KEY_TMP" ]] && git -C "$ROOT" ls-files --cached --others --exclude-standard -z -- \
-      backend frontend compose.yaml \
+      backend frontend compose.yaml pyrightconfig.json .github/workflows \
       "$SCRIPT_DIR/verify-all.sh" "$SCRIPT_DIR/gate-cache.py" "$SCRIPT_DIR/select-gates.py" \
       > "$CACHE_KEY_TMP" 2>/dev/null; then
-  # Digest of two NUL-separated parts: (1) the path set itself — added or
-  # deleted files change it; (2) per-file content hashes of exactly those
-  # worktree files — deleted tracked files fail to hash and drop out of this
-  # part, which also changes the digest.
-  CACHE_CONTENT_HASH="$(
-    {
-      cat "$CACHE_KEY_TMP"
-      git -C "$ROOT" hash-object --stdin-paths --no-filters < "$CACHE_KEY_TMP" 2>/dev/null
-    } | shasum -a 256 | cut -d' ' -f1
-  )"
+  # Keep Git's NUL delimiters intact, including for spaces/newlines in paths.
+  # Any hashing failure disables the cache, never a partial content identity.
+  CACHE_CONTENT_HASH="$(python3 "$SCRIPT_DIR/gate-cache.py" content-key "$ROOT" \
+      < "$CACHE_KEY_TMP")" || CACHE_CONTENT_HASH=""
 fi
 rm -f "$CACHE_KEY_TMP"
 if [[ -z "$CACHE_CONTENT_HASH" ]]; then
