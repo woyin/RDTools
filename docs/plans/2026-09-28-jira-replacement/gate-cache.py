@@ -17,6 +17,10 @@ exits 1 otherwise. Never errors on a malformed cache file: the cache is an
 optimization, so lookup simply reports a miss.
 """
 
+# verify-all.sh invokes this file with the system python3, which may predate
+# PEP 604 (e.g. 3.9); annotations must stay lazily evaluated.
+from __future__ import annotations
+
 import hashlib
 import json
 import os
