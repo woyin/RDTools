@@ -129,7 +129,10 @@ async def analyze_requirement(
         )
     raw = await provider.chat_completion(
         [{"role": "user", "content": _LLM_PROMPT.format(requirement_text=requirement_text)}],
-        max_tokens=1800,
+        # Routed models (e.g. deepseek via gateway aliases) may spend reasoning
+        # tokens from this budget before emitting content; 1800 (tuned for
+        # glm-5.3-flash) truncated them to empty/unparseable JSON.
+        max_tokens=4096,
         reasoning_effort="low",
     )
     if not isinstance(raw, str) or not raw.strip():

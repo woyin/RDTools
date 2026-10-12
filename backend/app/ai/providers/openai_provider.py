@@ -127,9 +127,18 @@ class OpenAIProvider(AIProvider):
         call_id = uuid4().hex
         model = kwargs.get("model", self.model)
         structured_options: dict[str, Any] = {
-            key: kwargs[key] for key in ("response_format", "reasoning_effort")
+            key: kwargs[key] for key in ("response_format",)
             if kwargs.get(key) is not None
         }
+        # reasoning_effort bounds GLM reasoning for extraction workloads
+        # (mirrors BaseAIService._structured_response_options). Other routed
+        # models (e.g. deepseek via gateway aliases) turn it into reasoning
+        # output that consumes max_tokens and empties/truncates the content,
+        # so it must not be forwarded blindly.
+        if kwargs.get("reasoning_effort") is not None and any(
+            name in model for name in ("glm-5.3", "glm-5.2")
+        ):
+            structured_options["reasoning_effort"] = kwargs["reasoning_effort"]
         response = None
         truncated = False
         success = False

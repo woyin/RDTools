@@ -686,7 +686,10 @@ async def generate_report_narrative(
                         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
                     ],
                     temperature=0.2,
-                    max_tokens=1200,
+                    # Reasoning-capable routed models spend this budget on
+                    # reasoning first; 1200 (tuned for glm-5.3-flash) left
+                    # the narrative empty or truncated.
+                    max_tokens=4096,
                     reasoning_effort="low",
                 )
             ),

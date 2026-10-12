@@ -69,7 +69,8 @@ async def test_glm_structured_service_requests_json_and_low_reasoning():
 
 
 @pytest.mark.asyncio
-async def test_openai_adapter_forwards_explicit_structured_options():
+@pytest.mark.parametrize('model,forward_effort', [('glm-5.3-flash', True), ('test', False)])
+async def test_openai_adapter_forwards_explicit_structured_options(model, forward_effort):
     from types import SimpleNamespace
     from openai.types.chat import ChatCompletion
     from app.ai.providers.openai_provider import OpenAIProvider
@@ -78,11 +79,16 @@ async def test_openai_adapter_forwards_explicit_structured_options():
                               choices=[{'index': 0, 'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': '{"ok":true}'}}])
     create = AsyncMock(return_value=response)
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    provider = OpenAIProvider(OpenAIProviderConfig(api_key='test', model='test'), client=client)
+    provider = OpenAIProvider(OpenAIProviderConfig(api_key='test', model=model), client=client)
     await provider.chat_completion([{'role': 'user', 'content': 'JSON'}],
                                    response_format={'type': 'json_object'}, reasoning_effort='low')
     assert create.call_args.kwargs['response_format'] == {'type': 'json_object'}
-    assert create.call_args.kwargs['reasoning_effort'] == 'low'
+    # reasoning_effort is forwarded only for models whose reasoning it bounds;
+    # routed reasoning models spend it from max_tokens and truncate content.
+    if forward_effort:
+        assert create.call_args.kwargs['reasoning_effort'] == 'low'
+    else:
+        assert 'reasoning_effort' not in create.call_args.kwargs
     await provider.chat_completion([{'role': 'user', 'content': 'plain chat'}])
     assert 'response_format' not in create.call_args.kwargs
     assert 'reasoning_effort' not in create.call_args.kwargs
