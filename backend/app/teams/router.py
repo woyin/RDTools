@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -37,6 +37,7 @@ def _to_member_response(member: ProjectMember) -> MemberResponse:
         created_at=member.created_at,
         username=member.user.username if member.user else None,
         full_name=member.user.full_name if member.user else None,
+        email=member.user.email if member.user else None,
         user_kind=member.user.user_kind if member.user else "human",
     )
 
@@ -216,6 +217,44 @@ async def list_users(
             if owner:
                 members.append(owner)
     return members
+
+@router.get("/users/available", response_model=list[UserListResponse])
+async def list_available_users(
+    project_id: uuid.UUID = Query(..., description="排除该项目现有成员的候选用户"),
+    q: str | None = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """列出可加入项目的候选用户（已排除现有成员，仅限可添加成员者查询）。"""
+    await ensure_project_permission(
+        db, current_user, project_id, PermissionResource.projects, PermissionAction.administer
+    )
+    project = await db.scalar(select(Project).where(Project.id == project_id))
+    member_ids = select(ProjectMember.user_id).where(
+        ProjectMember.project_id == project_id
+    )
+    stmt = select(User).where(
+        User.is_active.is_(True),
+        User.id.not_in(member_ids),
+    )
+    # The owner is always part of the project even without a member row.
+    if project is not None and project.owner_id:
+        stmt = stmt.where(User.id != project.owner_id)
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                User.username.ilike(pattern),
+                User.email.ilike(pattern),
+                User.full_name.ilike(pattern),
+            )
+        )
+    result = await db.execute(
+        stmt.order_by(User.username.asc()).offset(offset).limit(limit)
+    )
+    return list(result.scalars().all())
 
 @router.get("/{team_id}", response_model=TeamResponse)
 async def get_team(

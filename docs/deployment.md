@@ -8,7 +8,7 @@
 
 ### 1.1 Docker Compose 部署（推荐）
 
-仓库根目录提供 `compose.yaml`，包含五个服务：
+仓库根目录提供 `compose.yaml`，包含六个服务：
 
 | 服务 | 说明 |
 |------|------|
@@ -16,6 +16,7 @@
 | `redis` | Redis 7，仅作事件提示，持久事件仍在 PostgreSQL |
 | `worker` | 持久任务执行 worker，复用 backend 镜像与 uploads 卷 |
 | `backend` | FastAPI + uvicorn，启动时自动执行 `alembic upgrade head` |
+| `scheduler` | 常驻调度进程，只写定时 intent，由 worker 执行；不运行 uvicorn |
 | `frontend` | nginx 托管构建产物并反代 `/api`，对外暴露 `${RDTOOLS_PORT:-8080}` |
 
 #### 步骤 1：准备 `.env`
@@ -35,7 +36,7 @@ openssl rand -hex 32   # 分别生成 POSTGRES_PASSWORD、RDTOOLS_APP_SECRET_KEY
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `RDTOOLS_PORT` | `8080` | 宿主机对外端口 |
+| `RDTOOLS_PORT` | `8080` | 宿主机监听地址与端口，支持 `[host_ip:]port`；不写地址时 Docker 绑定 `0.0.0.0` |
 | `RDTOOLS_PUBLIC_ORIGIN` | `http://127.0.0.1:8080` | 浏览器访问来源，用于 CORS；反向代理部署时改为 `https://<域名>` |
 | `WEB_CONCURRENCY` | `1` | 当前只支持单 Web worker，其他值启动失败 |
 | `FORWARDED_ALLOW_IPS` | `172.16.0.0/12` | 信任的反向代理来源网段 |
@@ -44,7 +45,7 @@ openssl rand -hex 32   # 分别生成 POSTGRES_PASSWORD、RDTOOLS_APP_SECRET_KEY
 
 ```bash
 docker compose up -d --build
-docker compose ps        # postgres/redis/backend 有健康检查；worker/frontend 应运行
+docker compose ps        # postgres/redis/backend 有健康检查；worker/scheduler/frontend 应运行
 ```
 
 健康检查端点：
@@ -88,10 +89,75 @@ coding-agent 的容器模型访问使用 R09 受控代理：每次尝试创建�
 #### 日志与排查
 
 ```bash
-docker compose logs -f backend     # 生产模式输出 JSON 日志
-docker compose ps                  # 健康状态
+docker compose logs -f backend             # 生产模式输出 JSON 日志
+docker compose logs --tail=100 scheduler   # 调度进程日志
+docker compose ps                          # 健康状态
 docker compose restart backend
 ```
+
+#### 团队可访问部署（内网监听）
+
+`RDTOOLS_PORT` 支持 `[监听地址:]端口` 语法。默认值 `8080` 让 Docker 绑定 `0.0.0.0:8080`，同网段成员可用宿主机 IP 访问。若监听地址限定为 `127.0.0.1`，则只有宿主机本机可访问。
+
+让团队访问时，成对修改监听地址与公开来源：
+
+```bash
+RDTOOLS_PORT=0.0.0.0:18090
+RDTOOLS_PUBLIC_ORIGIN=http://<宿主机内网 IP>:18090
+```
+
+规则：
+
+- `RDTOOLS_PORT` 只写端口（如 `18090`）时 Docker 也绑定 `0.0.0.0`；显式写 `0.0.0.0:18090` 语义更清楚。只允许内网访问时，把 `0.0.0.0` 换成宿主机内网 IP。
+- `RDTOOLS_PUBLIC_ORIGIN` 经 `compose.yaml` 写入 `RDTOOLS_APP__CORS_ORIGINS`（单元素列表）。浏览器跨域要求协议、主机、端口与实际访问地址完全一致，否则请求被拒绝。
+- `FORWARDED_ALLOW_IPS` 默认 `172.16.0.0/12`，覆盖 Compose 容器网段，无需随端口修改。若在宿主机前新增反向代理，再改成代理网段。
+- 宿主机 IP 由 DHCP 分配时会变化；变化后同步更新 `RDTOOLS_PUBLIC_ORIGIN` 并重启。
+
+重启并验证（只改环境变量，无需 `--build`）：
+
+```bash
+docker compose up -d
+docker compose ps
+docker compose port frontend 8080                 # 查看实际绑定地址
+curl -fsS http://<宿主机内网 IP>:18090/healthz    # 期望输出 ok；请在成员机器上执行
+```
+
+`curl` 失败时，检查宿主机防火墙、内网路由，并确认 `docker compose port frontend 8080` 显示 `0.0.0.0` 或内网 IP。
+
+#### scheduler 服务（定时调度）
+
+`scheduler` 常驻进程执行 `python -m app.execution.scheduler`。它复用 backend 镜像，只向数据库写 intent，由 worker 执行；自身不启动 uvicorn，不影响“单 Web worker”约束，也不连接 Redis。
+
+触发规则（UTC）：
+
+| 时刻 | intent | 作用 |
+|------|--------|------|
+| 每日 00:00 后 | `daily_snapshot` | 写项目每日快照，报表数据来源 |
+| 每日 00:00 后（补跑窗口内） | `ai_health` | AI 健康扫描 |
+| 每 15 分钟 | `workspace_sweep` | 回收过期 workspace |
+| 周一 09:00 后 | `ai_automation` | 按启用规则生成周报 AI 草稿 |
+
+`compose.yaml` 已配置启动参数：
+
+- `--poll-seconds 60`：tick 间隔。单 tick 失败后 5 秒重试，进程不退出。
+- `--catch-up-days 3`：补跑最近 3 天遗漏的每日任务。
+
+验证：
+
+```bash
+docker compose ps scheduler
+docker compose logs --tail=100 scheduler
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -c "select snapshot_date, count(*) from sprint_snapshots group by 1 order by 1 desc limit 5;"'
+```
+
+预期：`ps` 显示进程运行；`sprint_snapshots` 在每日 UTC 00:00 后逐日新增。启动当天尚未到窗口时查不到新快照，属正常。
+
+注意：
+
+- `scheduler` 依赖 `postgres`、`redis`、`backend` 健康后启动，与 worker 相同；`backend` 健康表示 `alembic upgrade head` 已完成。
+- 该服务没有 healthcheck。`restart: unless-stopped` 只在进程退出时重启，不能发现“进程存活但停止工作”。
+- `scheduler` 未调用 `setup_logging`，正常 tick 的 INFO 日志不会输出，只有 WARNING/ERROR 可见。日志为空不代表进程未运行；请用 `ps` 状态和 `sprint_snapshots` 增长判断。
 
 ### 1.2 裸机部署（数据库配置）
 

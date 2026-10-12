@@ -14,7 +14,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // A wrong current password on the change-password form also returns 401;
+    // let the form show that error instead of signing the user out.
+    const isPasswordChange = error.config?.url === '/auth/password';
+    if (error.response?.status === 401 && !isPasswordChange) {
       localStorage.removeItem('token');
       window.location.href = '/login';
     }
@@ -409,6 +412,9 @@ export const teamsApi = {
   updateMember: (projectId: Id, userId: Id, data: Data) => api.put(`/teams/projects/${projectId}/members/${userId}`, data),
   removeMember: (projectId: Id, userId: Id) => api.delete(`/teams/projects/${projectId}/members/${userId}`),
   listUsers: (projectId: Id) => api.get('/teams/users', { params: { project_id: projectId } }),
+  // Candidate users for the "add member" picker: active users who are not
+  // project members yet. Requires projects:administer on the backend.
+  listCandidateUsers: (projectId: Id, params: Params = {}) => api.get('/teams/users/available', { params: { project_id: projectId, ...params } }),
 };
 
 export const reposApi = {

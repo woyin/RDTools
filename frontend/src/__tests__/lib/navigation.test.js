@@ -69,6 +69,24 @@ describe('filterNavigation (JR-B01)', () => {
     }
   });
 
+  it('exposes the notification center to every member (not the admin group)', () => {
+    const item = navigationGroups
+      .flatMap((g) => g.items.map((i) => ({ ...i, group: g.label })))
+      .find((i) => i.href === '/notifications');
+    expect(item, '通知中心 stays in the navigation').toBeTruthy();
+    expect(item.name).toBe('通知中心');
+    expect(item.group).not.toBe('管理');
+    expect(item.adminOnly).toBeFalsy();
+    expect(item.module).toBeUndefined();
+    // The sidebar hides the whole 管理 group for non-admins, so a member
+    // sees 通知中心 only while it lives outside that group.
+    const memberVisible = filterNavigation(
+      navigationGroups.map((g) => (g.label === '管理' ? { ...g, items: [] } : g)),
+      ALL_OFF,
+    ).flatMap((g) => g.items.map((i) => i.name));
+    expect(memberVisible).toContain('通知中心');
+  });
+
   it('restores navigation items once the feature flag is enabled', () => {
     const enabled = { ...ALL_OFF, insights: true, repos: true };
     const names = filterNavigation(navigationGroups, enabled).flatMap((g) => g.items.map((i) => i.name));

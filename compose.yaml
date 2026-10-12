@@ -77,6 +77,23 @@ services:
         condition: service_healthy
     networks: [internal]
 
+  # 定时调度进程：只写 intent，由 worker 执行；不启动 uvicorn（单 Web worker 约束不变）。
+  scheduler:
+    build: ./backend
+    image: ${COMPOSE_PROJECT_NAME:-rdtools}-backend
+    entrypoint: ["python", "-m", "app.execution.scheduler"]
+    command: ["--poll-seconds", "60", "--catch-up-days", "3"]
+    restart: unless-stopped
+    environment: *rdtools-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks: [internal]
+
   frontend:
     build: ./frontend
     restart: unless-stopped

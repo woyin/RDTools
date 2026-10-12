@@ -41,6 +41,7 @@ export const navigationGroups = [
       { name: 'AI助手', href: '/ai', icon: 'bot', adminOnly: false },
       { name: 'AI Agent', href: '/ai-agent', icon: 'bot', adminOnly: false, module: 'ai_agent' },
       { name: 'AI SDLC', href: '/ai-sdlc', icon: 'wand', adminOnly: false, module: 'ai_sdlc' },
+      { name: '通知中心', href: '/notifications', icon: 'bell', adminOnly: false },
     ],
   },
   {
@@ -51,7 +52,6 @@ export const navigationGroups = [
       { name: '价值地图', href: '/value-map', icon: 'map', adminOnly: true, module: 'value_map' },
       { name: '工作流规则', href: '/workflows', icon: 'workflow', adminOnly: true },
       { name: '自动化规则', href: '/automations', icon: 'wand', adminOnly: true },
-      { name: '通知集成', href: '/notifications', icon: 'bell', adminOnly: true },
       { name: '流程管理', href: '/processes', icon: 'process', adminOnly: true, module: 'processes' },
       { name: 'Issue管理', href: '/issues', icon: 'bug', adminOnly: true },
       { name: '迭代报告', href: '/sprint-reports', icon: 'chart', adminOnly: true },

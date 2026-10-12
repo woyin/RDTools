@@ -5314,6 +5314,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/users/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Available Users
+         * @description 列出可加入项目的候选用户（已排除现有成员，仅限可添加成员者查询）。
+         */
+        get: operations["list_available_users_api_v1_teams_users_available_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teams/{team_id}": {
         parameters: {
             query?: never;
@@ -10523,6 +10543,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Email */
+            email?: string | null;
             /** Full Name */
             full_name?: string | null;
             /**
@@ -27514,6 +27536,41 @@ export interface operations {
             query: {
                 /** @description 按项目过滤可见用户 */
                 project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_available_users_api_v1_teams_users_available_get: {
+        parameters: {
+            query: {
+                /** @description 排除该项目现有成员的候选用户 */
+                project_id: string;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;

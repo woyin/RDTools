@@ -46,7 +46,7 @@ import useAuth from '../hooks/useAuth';
 import useAIStatus, { AI_UNCONFIGURED_REASON } from '../hooks/useAIStatus';
 import useFeatures from '../hooks/useFeatures';
 import { navigationGroups, filterNavigation } from '../lib/navigation';
-import { projectsApi } from '../api/client';
+import { projectsApi, notificationsApi } from '../api/client';
 import QuickCreateDialog from '../features/create-work-item/QuickCreateDialog';
 
 // Icon string keys (see src/lib/navigation.js) mapped to lucide components.
@@ -92,7 +92,8 @@ const pageTitles = {
   '/permissions': '权限矩阵',
   '/workflows': '工作流规则',
   '/automations': '自动化规则',
-  '/notifications': '通知集成',
+  '/notifications': '通知中心',
+  '/account': '账号设置',
   '/requirements': '需求管理',
   '/processes': '流程管理',
   '/issues': 'Issue管理',
@@ -239,10 +240,13 @@ function SidebarFooter({ userInitial, displayName, displayRole, darkMode, setDar
         >
           {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
-        <button className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors">
+        <Link
+          to="/account"
+          className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors"
+        >
           <Settings className="w-4 h-4" />
           设置
-        </button>
+        </Link>
         <button
           onClick={logout}
           className="flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors ml-auto"
@@ -258,6 +262,7 @@ function SidebarFooter({ userInitial, displayName, displayRole, darkMode, setDar
 function HeaderBar({
   currentTitle, setSidebarOpen, darkMode, setDarkMode, userInitial, setShowHelp,
   projects, selectedProjectId, projectLoading, projectError, onProjectChange, onQuickCreate,
+  unreadCount, onOpenNotifications,
 }) {
   return (
     <header className="h-16 bg-white dark:bg-gray-850 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 sm:px-6 shadow-sm">
@@ -317,6 +322,24 @@ function HeaderBar({
         >
           {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
+        <button
+          type="button"
+          onClick={onOpenNotifications}
+          data-testid="header-notification-button"
+          className="relative p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+          title="通知中心"
+          aria-label={unreadCount > 0 ? `通知中心（${unreadCount} 条未读）` : '通知中心'}
+        >
+          <Bell className="w-4 h-4" />
+          {unreadCount > 0 && (
+            <span
+              data-testid="header-unread-badge"
+              className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white"
+            >
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
+        </button>
         <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center">
           <span className="text-sm font-medium text-indigo-600 dark:text-indigo-300">{userInitial}</span>
         </div>
@@ -341,6 +364,7 @@ export default function MainLayout() {
   const [projectLoading, setProjectLoading] = useState(true);
   const [projectError, setProjectError] = useState('');
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [createdNotice, setCreatedNotice] = useState(null);
   const noticeTimer = useRef(null);
   const [darkMode, setDarkMode] = useState(() => {
@@ -416,6 +440,33 @@ export default function MainLayout() {
   useEffect(() => () => {
     if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
   }, []);
+
+  // JR-U08 visibility: the notification center is a member surface, so the
+  // header badge polls the existing unread-count endpoint (60s, visible tab
+  // only). It covers the selected project; a cross-project aggregate would
+  // need a new backend endpoint.
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setUnreadCount(0);
+      return;
+    }
+    let active = true;
+    const load = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const response = await notificationsApi.unreadCount(selectedProjectId);
+        if (active) setUnreadCount(response.data?.count ?? 0);
+      } catch {
+        if (active) setUnreadCount(0);
+      }
+    };
+    load();
+    const timer = window.setInterval(load, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [selectedProjectId]);
 
   const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
   const { status: aiStatus } = useAIStatus();
@@ -496,6 +547,8 @@ export default function MainLayout() {
           projectError={projectError}
           onProjectChange={changeProject}
           onQuickCreate={() => setQuickCreateOpen(true)}
+          unreadCount={unreadCount}
+          onOpenNotifications={() => navigate('/notifications')}
         />
 
         {projectError && <p role="alert" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">{projectError}</p>}

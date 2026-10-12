@@ -6,6 +6,7 @@ import useAuth from '../hooks/useAuth';
 interface LoginResponse {
   data: {
     mfa_required?: boolean;
+    must_change_password?: boolean;
     pending_token?: string;
     access_token?: string;
   };
@@ -18,7 +19,7 @@ interface LoginForm {
 
 export default function Login() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, refreshUser } = useAuth();
   const [form, setForm] = useState<LoginForm>({ username: '', password: '' });
   const [mfaCode, setMfaCode] = useState('');
   const [mfaRequired, setMfaRequired] = useState(false);
@@ -39,7 +40,7 @@ export default function Login() {
         setLoading(false);
         return;
       }
-      navigate('/');
+      navigate(res.data.must_change_password ? '/account' : '/');
     } catch (err) {
       const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
       setError(typeof detail === 'string' ? detail : '登录失败，请检查用户名和密码');
@@ -60,7 +61,17 @@ export default function Login() {
         code: mfaCode,
       })) as LoginResponse;
       localStorage.setItem('token', res.data.access_token ?? '');
-      navigate('/');
+      // MFAVerifyResponse does not carry must_change_password, so read the
+      // authoritative flag from /auth/me before deciding where to land.
+      let mustChange = false;
+      try {
+        const me = await authApi.me();
+        mustChange = Boolean(me.data.must_change_password);
+      } catch {
+        // Best effort: fall back to the workspace when the probe fails.
+      }
+      await refreshUser();
+      navigate(mustChange ? '/account' : '/');
     } catch (err) {
       const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
       setError(typeof detail === 'string' ? detail : 'MFA 验证码错误');

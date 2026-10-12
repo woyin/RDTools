@@ -12,6 +12,8 @@ import uuid
 import httpx
 import pytest
 
+from app.core.deps import get_current_user
+from app.main import app
 from app.models.notification import (
     Notification,
     NotificationChannel,
@@ -35,6 +37,15 @@ def _make_client(app_client):
     )
 
 
+async def _act_as(user: User) -> None:
+    """Install the current-user override so the app runs as ``user``."""
+
+    async def _override():
+        return user
+
+    app.dependency_overrides[get_current_user] = _override
+
+
 async def _make_user(db_session, suffix: str) -> User:
     user = User(
         username=f"extra-user-{suffix}-{uuid.uuid4().hex[:6]}",
@@ -44,6 +55,68 @@ async def _make_user(db_session, suffix: str) -> User:
     await db_session.flush()
     await db_session.refresh(user)
     return user
+
+
+# ---------------------------------------------------------------------------
+# Router: member visibility (notification center is not an admin surface)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_member_reads_notifications_but_not_channels(
+    db_session, app_client, seed_project
+):
+    """A plain project member sees their notifications and unread count.
+
+    The notification center used to be reachable only through the admin-only
+    navigation group; the API already allowed members (analytics:view). This
+    test pins that contract so a later permission edit cannot silently take
+    the page away again. Channel administration stays admin-only.
+    """
+    member = await _make_user(db_session, "reader")
+    db_session.add(ProjectMember(project_id=seed_project.id, user_id=member.id, role="member"))
+    notification = Notification(
+        project_id=seed_project.id,
+        recipient_id=member.id,
+        title="你被提及",
+        message="成员可见的通知",
+        status=NotificationStatus.sent.value,
+    )
+    db_session.add(notification)
+    await db_session.flush()
+
+    await _act_as(member)
+    async with _make_client(app_client) as c:
+        listed = await c.get(
+            "/api/v1/notifications", params={"project_id": str(seed_project.id)}
+        )
+        unread = await c.get(
+            "/api/v1/notifications/unread-count",
+            params={"project_id": str(seed_project.id)},
+        )
+        channels = await c.get(
+            "/api/v1/notifications/channels",
+            params={"project_id": str(seed_project.id)},
+        )
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()] == [str(notification.id)]
+    assert unread.status_code == 200, unread.text
+    assert unread.json()["count"] == 1
+    # settings:view stays denied for members (channel administration).
+    assert channels.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_non_member_cannot_read_project_notifications(
+    db_session, app_client, seed_project
+):
+    outsider = await _make_user(db_session, "outsider-read")
+    await _act_as(outsider)
+    async with _make_client(app_client) as c:
+        listed = await c.get(
+            "/api/v1/notifications", params={"project_id": str(seed_project.id)}
+        )
+    assert listed.status_code == 403
 
 
 # ---------------------------------------------------------------------------

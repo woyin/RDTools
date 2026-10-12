@@ -1,6 +1,7 @@
-import { useState, useEffect, type FormEvent } from 'react';
-import { Users, UserPlus, Shield, Crown, Eye, Trash2, X, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Users, UserPlus, Shield, Crown, Eye, Trash2, X, Search, type LucideIcon } from 'lucide-react';
 import { teamsApi, projectsApi } from '../api/client';
+import { describeApiError } from '../lib/apiError';
 
 type Project = { id: string | number; name: string };
 
@@ -20,25 +21,8 @@ type MemberRow = Member & { full_name?: string; username?: string; created_at?: 
 
 type User = { id: number | string; name?: string; email?: string };
 
-const mockProjects: Project[] = [
-  { id: '1', name: '智能客服系统' },
-  { id: '2', name: '数据分析平台' },
-  { id: '3', name: '移动办公APP' },
-];
-
-const mockMembers: Member[] = [
-  { id: 1, user_id: 101, name: '张三', email: 'zhangsan@example.com', role: 'owner', joined_at: '2024-01-01', avatar_color: 'bg-indigo-500' },
-  { id: 2, user_id: 102, name: '李四', email: 'lisi@example.com', role: 'admin', joined_at: '2024-01-03', avatar_color: 'bg-rose-500' },
-  { id: 3, user_id: 103, name: '王五', email: 'wangwu@example.com', role: 'member', joined_at: '2024-01-05', avatar_color: 'bg-emerald-500' },
-  { id: 4, user_id: 104, name: '赵六', email: 'zhaoliu@example.com', role: 'member', joined_at: '2024-01-08', avatar_color: 'bg-amber-500' },
-  { id: 5, user_id: 105, name: '孙七', email: 'sunqi@example.com', role: 'viewer', joined_at: '2024-01-10', avatar_color: 'bg-cyan-500' },
-];
-
-const mockUsers: User[] = [
-  { id: 106, name: '周八', email: 'zhouba@example.com' },
-  { id: 107, name: '吴九', email: 'wujiu@example.com' },
-  { id: 108, name: '郑十', email: 'zhengshi@example.com' },
-];
+// The candidate endpoint pages results; the native select shows one page.
+const CANDIDATE_LIMIT = 200;
 
 type RoleConfig = { label: string; color: string; icon: LucideIcon };
 const roleConfig: Record<string, RoleConfig> = {
@@ -52,94 +36,157 @@ const roleOptions = ['owner', 'admin', 'member', 'viewer'];
 
 type NewMemberForm = { user_id: string; role: string };
 
+function requestError(error: unknown): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  // The server usually names the missing permission; keep a page-specific
+  // hint for 403 bodies that do not carry a detail.
+  if (status === 403) return describeApiError(error, '没有权限管理此项目的成员');
+  return describeApiError(error, status ? `请求失败（HTTP ${status}）` : '网络请求失败');
+}
+
 export default function TeamManagement() {
-  const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(String(mockProjects[0]?.id || ''));
-  const [members, setMembers] = useState<Member[]>(mockMembers);
-  const [availableUsers, setAvailableUsers] = useState<User[]>(mockUsers);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsError, setProjectsError] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [members, setMembers] = useState<Member[]>([]);
+  const [membersError, setMembersError] = useState('');
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
+  const [candidatesError, setCandidatesError] = useState('');
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidateQuery, setCandidateQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRoleModal, setShowRoleModal] = useState<number | string | null>(null);
   const [newMember, setNewMember] = useState<NewMemberForm>({ user_id: '', role: 'member' });
+  const [addError, setAddError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await projectsApi.list();
-        if (res.data?.length) {
-          setProjects(res.data);
-          setSelectedProjectId(String(res.data[0].id));
-        }
-      } catch { /* keep mock projects */ }
-    };
-    load();
+    let active = true;
+    projectsApi.list()
+      .then((res) => {
+        if (!active) return;
+        const rows = (res.data || []) as Project[];
+        setProjects(rows);
+        setProjectsError('');
+        setSelectedProjectId((current) => (
+          current && rows.some((p) => String(p.id) === current) ? current : String(rows[0]?.id || '')
+        ));
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setProjects([]);
+        setSelectedProjectId('');
+        setProjectsError(`项目列表加载失败：${requestError(error)}`);
+      });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!selectedProjectId) return;
-    const load = async () => {
-      try {
-        const res = await teamsApi.listMembers(selectedProjectId);
-        if (res.data?.length) {
-          const normalized: Member[] = res.data.map((m: MemberRow) => ({
-            ...m,
-            name: m.full_name || m.username || m.name || '',
-            email: m.email || '',
-            joined_at: m.joined_at || m.created_at || '',
-          }));
-          setMembers(normalized);
-        } else setMembers(mockMembers);
-      } catch {
-        setMembers(mockMembers);
-      }
-      try {
-        const res = await teamsApi.listUsers(selectedProjectId);
-        if (res.data?.length) {
-          const normalized: User[] = res.data.map((u: User & { full_name?: string; username?: string }) => ({
-            ...u,
-            name: u.full_name || u.username || u.name || '',
-          }));
-          setAvailableUsers(normalized);
-        } else setAvailableUsers(mockUsers);
-      } catch {
-        setAvailableUsers(mockUsers);
-      }
-    };
-    load();
-  }, [selectedProjectId]);
+    if (!selectedProjectId) {
+      setMembers([]);
+      setMembersError('');
+      return;
+    }
+    let active = true;
+    setMembersError('');
+    teamsApi.listMembers(selectedProjectId)
+      .then((res) => {
+        if (!active) return;
+        const rows = (res.data || []) as MemberRow[];
+        setMembers(rows.map((m) => ({
+          ...m,
+          name: m.full_name || m.username || m.name || '',
+          email: m.email || '',
+          joined_at: m.joined_at || m.created_at || '',
+        })));
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setMembers([]);
+        setMembersError(`成员列表加载失败：${requestError(error)}`);
+      });
+    return () => { active = false; };
+  }, [selectedProjectId, membersReloadKey]);
+
+  const loadCandidates = useCallback(async (projectId: string, query: string) => {
+    if (!projectId) {
+      setAvailableUsers([]);
+      return;
+    }
+    setCandidatesLoading(true);
+    try {
+      const res = await teamsApi.listCandidateUsers(projectId, {
+        q: query.trim() || undefined,
+        limit: CANDIDATE_LIMIT,
+      });
+      const rows = (res.data || []) as Array<User & { full_name?: string; username?: string }>;
+      setAvailableUsers(rows.map((u) => ({
+        ...u,
+        name: u.full_name || u.username || u.name || '',
+      })));
+      setCandidatesError('');
+    } catch (error) {
+      setAvailableUsers([]);
+      setCandidatesError(`候选用户加载失败：${requestError(error)}`);
+    } finally {
+      setCandidatesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showAddModal || !selectedProjectId) return;
+    const timer = window.setTimeout(() => {
+      void loadCandidates(selectedProjectId, candidateQuery);
+    }, candidateQuery ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [showAddModal, selectedProjectId, candidateQuery, loadCandidates]);
 
   const handleAddMember = async (e: FormEvent) => {
     e.preventDefault();
     const user = availableUsers.find((u) => String(u.id) === String(newMember.user_id));
-    if (!user) return;
+    if (!user || !selectedProjectId) return;
+    setAddError('');
     try {
       const res = await teamsApi.addMember(selectedProjectId, { user_id: user.id, role: newMember.role });
-      setMembers([...members, res.data]);
-    } catch {
-      const mock: Member = {
-        id: Date.now(), user_id: user.id, name: user.name || '', email: user.email || '',
-        role: newMember.role, joined_at: new Date().toISOString().split('T')[0],
-        avatar_color: 'bg-violet-500',
-      };
-      setMembers([...members, mock]);
+      setMembers((current) => [...current, res.data]);
+    } catch (error) {
+      setAddError(requestError(error));
+      if ((error as { response?: { status?: number } })?.response?.status === 409) {
+        // The user joined meanwhile: refresh the list and drop them from the candidates.
+        setMembersReloadKey((key) => key + 1);
+        void loadCandidates(selectedProjectId, candidateQuery);
+      }
+      return;
     }
     setShowAddModal(false);
     setNewMember({ user_id: '', role: 'member' });
+    setCandidateQuery('');
   };
 
   const handleChangeRole = async (member: Member, newRole: string) => {
+    setActionError('');
     try {
       await teamsApi.updateMember(selectedProjectId, String(member.user_id), { role: newRole });
-    } catch { /* continue with local role update */ }
-    setMembers(members.map((m) => (m.id === member.id ? { ...m, role: newRole } : m)));
+    } catch (error) {
+      setActionError(`更改角色失败：${requestError(error)}`);
+      setShowRoleModal(null);
+      return;
+    }
+    setMembers((current) => current.map((m) => (m.id === member.id ? { ...m, role: newRole } : m)));
     setShowRoleModal(null);
   };
 
   const handleRemove = async (member: Member) => {
     if (!confirm(`确定要移除成员 ${member.name} 吗？`)) return;
+    setActionError('');
     try {
       await teamsApi.removeMember(selectedProjectId, String(member.user_id));
-    } catch { /* continue with local removal */ }
-    setMembers(members.filter((m) => m.id !== member.id));
+    } catch (error) {
+      setActionError(`移除成员失败：${requestError(error)}`);
+      return;
+    }
+    setMembers((current) => current.filter((m) => m.id !== member.id));
   };
 
   const roleCounts = members.reduce<Record<string, number>>((acc, m) => {
@@ -155,13 +202,18 @@ export default function TeamManagement() {
           <p className="text-sm text-gray-500 mt-1">管理项目团队成员和权限</p>
         </div>
         <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+          onClick={() => { setAddError(''); setCandidatesError(''); setShowAddModal(true); }}
+          disabled={!selectedProjectId}
+          className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <UserPlus className="w-4 h-4" />
           添加成员
         </button>
       </div>
+
+      {projectsError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{projectsError}</p>}
+      {membersError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{membersError}</p>}
+      {actionError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
 
       {/* Project Selector */}
       <div className="mb-6">
@@ -171,6 +223,7 @@ export default function TeamManagement() {
           onChange={(e) => setSelectedProjectId(e.target.value)}
           className="w-full max-w-xs px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
         >
+          {projects.length === 0 && <option value="">暂无可管理项目</option>}
           {projects.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
@@ -214,6 +267,13 @@ export default function TeamManagement() {
             </tr>
           </thead>
           <tbody>
+            {members.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-sm text-gray-400">
+                  {selectedProjectId ? '该项目暂无成员' : '请先选择项目'}
+                </td>
+              </tr>
+            )}
             {members.map((member) => {
               const config = roleConfig[member.role] || roleConfig.member;
               return (
@@ -281,7 +341,21 @@ export default function TeamManagement() {
                 <X className="w-5 h-5" />
               </button>
             </div>
+            {candidatesError && <p role="alert" className="mb-3 text-sm text-red-600">{candidatesError}</p>}
             <form onSubmit={handleAddMember} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">搜索用户</label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={candidateQuery}
+                    onChange={(e) => setCandidateQuery(e.target.value)}
+                    placeholder="按用户名、姓名或邮箱搜索"
+                    className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm"
+                  />
+                </div>
+              </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">选择用户</label>
                 <select
@@ -290,11 +364,14 @@ export default function TeamManagement() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                   required
                 >
-                  <option value="">请选择用户</option>
+                  <option value="">{candidatesLoading ? '加载中...' : '请选择用户'}</option>
                   {availableUsers.map((u) => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+                    <option key={u.id} value={u.id}>{u.email ? `${u.name} (${u.email})` : u.name}</option>
                   ))}
                 </select>
+                {!candidatesLoading && availableUsers.length === 0 && !candidatesError && (
+                  <p className="mt-1 text-xs text-gray-400">没有可添加的用户</p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">角色</label>
@@ -309,6 +386,9 @@ export default function TeamManagement() {
                 </select>
               </div>
               <div className="flex justify-end gap-3 pt-2">
+                {addError && (
+                  <p role="alert" className="text-sm text-red-600 self-center mr-auto">{addError}</p>
+                )}
                 <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
                   取消
                 </button>

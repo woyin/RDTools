@@ -18,7 +18,7 @@
 端口由 `deploy/local-trial.env` 中的 `RDTOOLS_PORT` 控制。如需修改端口（例如冲突解除后改回 `127.0.0.1:8080`）：
 
 1. 编辑 `deploy/local-trial.env`，把 `RDTOOLS_PORT=127.0.0.1:18080` 改为目标地址（如 `RDTOOLS_PORT=127.0.0.1:8080`）。不要停止或改配其他项目的服务来释放端口。
-2. 重建并重启实例：`docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --build`（frontend 镜像内固化了 API 基地址，必须 `--build` 重建，仅 restart 不生效）。
+2. 重建并重启实例：`docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d`（改 `RDTOOLS_PORT`/`RDTOOLS_PUBLIC_ORIGIN` 只是环境变量与端口映射变化，无需 `--build`；但必须用 `up -d` 重建容器，仅 `restart` 不会重读端口映射）。
 3. 用新地址验证：`curl --fail http://127.0.0.1:8080/healthz` 与 `curl --fail http://127.0.0.1:8080/health/readiness`。
 
 ## 当前实测状态

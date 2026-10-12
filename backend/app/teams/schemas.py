@@ -75,6 +75,7 @@ class MemberResponse(BaseModel):
     created_at: datetime
     username: str | None = None
     full_name: str | None = None
+    email: str | None = None
     user_kind: str = "human"
 
     model_config = ConfigDict(from_attributes=True)
@@ -87,7 +88,5 @@ class UserListResponse(BaseModel):
     full_name: str | None = None
     role: str
     user_kind: str = "human"
-
-    model_config = ConfigDict(from_attributes=True)
 
     model_config = ConfigDict(from_attributes=True)

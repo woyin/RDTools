@@ -86,6 +86,14 @@ describe('api client', () => {
     expect(localStorage.getItem('token')).toBe('keep-me');
   });
 
+  it('keeps the token on a 401 from the password change endpoint', async () => {
+    localStorage.setItem('token', 'keep-me');
+    const error = { config: { url: '/auth/password' }, response: { status: 401 } };
+
+    await expect(responseErrorHandler(error)).rejects.toBe(error);
+    expect(localStorage.getItem('token')).toBe('keep-me');
+  });
+
   it('builds resource URLs for the projects API', () => {
     projectsApi.list();
     expect(mockInstance.get).toHaveBeenCalledWith('/projects');
