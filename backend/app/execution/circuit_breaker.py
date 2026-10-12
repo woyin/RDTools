@@ -43,7 +43,11 @@ class CircuitBreakerTriggered(HTTPException):
 async def get_task_spend(
     db: AsyncSession, job_id: uuid.UUID
 ) -> tuple[int | None, float | None]:
-    """Return known spend; ``None`` means at least one observation is unknown."""
+    """Return known spend; ``None`` means at least one observation is unknown.
+
+    Tokens and cost degrade independently: an unpriced model leaves cost
+    unknown while tokens stay measurable.
+    """
     res = await db.execute(
         select(
             func.sum(AIUsageRecord.total_tokens),
@@ -72,16 +76,21 @@ async def check_task_circuit_breaker(
 ) -> dict[str, object]:
     """Evaluate the breaker. Raises :class:`CircuitBreakerTriggered` and
     freezes the job when a hard limit is exceeded; returns usage stats
-    otherwise."""
+    otherwise.
+
+    An unpriced model records measured tokens with unknown cost; that alone
+    must not freeze a job - the token and attempt gates still bound runaway
+    spend. Only usage with no token measurement at all fails closed.
+    """
     total_tokens, total_cost = await get_task_spend(db, job.id)
 
-    if total_tokens is None or total_cost is None:
+    if total_tokens is None:
         await freeze_job_for_budget(db, job)
         raise CircuitBreakerTriggered(
-            "任务累计 AI 用量或费用未知，已暂停自动重试并冻结任务，请人工核对"
+            "任务累计 AI token 用量未知，已暂停自动重试并冻结任务，请人工核对"
         )
 
-    if total_cost >= cost_limit_usd:
+    if total_cost is not None and total_cost >= cost_limit_usd:
         await freeze_job_for_budget(db, job)
         raise CircuitBreakerTriggered(
             f"任务级熔断：累计 AI 成本 ${total_cost:.2f} 已达硬上限 ${cost_limit_usd:.2f}，"

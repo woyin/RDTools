@@ -152,7 +152,25 @@ async def test_breaker_429_status_is_distinct_from_conflict(db_session):
 
 
 @pytest.mark.asyncio
+async def test_unpriced_model_with_measured_tokens_does_not_freeze(db_session):
+    """Unpriced models (e.g. gateway aliases) record tokens_only: retry stays
+    available under the token/attempt gates instead of freezing the job."""
+    owner, job = await _failed_job(db_session)
+    _usage(db_session, job, cost=None, tokens=10_000)
+    await db_session.commit()
+
+    stats = await check_task_circuit_breaker(db_session, job)
+    assert stats["tripped"] is False
+    assert stats["total_tokens"] == 10_000
+    assert stats["total_cost_usd"] is None
+
+    result = await retry_failed_job(db_session, WorkItemPrincipal(owner), job.id, auto=True)
+    assert result["requeued"] is True
+
+
+@pytest.mark.asyncio
 async def test_unknown_provider_usage_fails_closed_in_task_budget(db_session):
+    """No token measurement at all still fails closed."""
     owner, job = await _failed_job(db_session)
     db_session.add(
         AIUsageRecord(
