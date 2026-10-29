@@ -10,7 +10,9 @@ Avoids conflating requirements triage with code review; prevents overlapping int
 
 from __future__ import annotations
 
+import json
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -30,6 +32,49 @@ def _to_utc(dt: datetime | None) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
+def _transition_states(changes: object) -> tuple[str | None, str | None]:
+    """(from_status, to_status) recorded by one audit row, if any."""
+
+    if isinstance(changes, str):
+        try:
+            changes = json.loads(changes)
+        except ValueError:
+            return None, None
+    if not isinstance(changes, dict):
+        return None, None
+    status_change = changes.get("status")
+    if isinstance(status_change, dict):
+        return status_change.get("from"), status_change.get("to")
+    if isinstance(status_change, str):
+        return None, status_change
+    return None, None
+
+
+def _interval_seconds(start: datetime | None, end: datetime | None) -> float:
+    """Non-negative duration between two transitions."""
+
+    if start is None or end is None or end <= start:
+        return 0.0
+    return (end - start).total_seconds()
+
+
+def _waiting_review_seconds(approvals: Sequence[ApprovalRequest]) -> tuple[float, float]:
+    """Approval waiting time and the nominal rework of rejected requests."""
+
+    waiting = 0.0
+    rework = 0.0
+    for approval in approvals:
+        diff = _interval_seconds(
+            _to_utc(approval.created_at), _to_utc(approval.decided_at)
+        )
+        if diff <= 0:
+            continue
+        waiting += diff
+        if approval.status == "rejected":
+            rework += 3600.0  # nominal rework block
+    return waiting, rework
+
+
 class FlowStagesCalculator:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -39,91 +84,48 @@ class FlowStagesCalculator:
         if not item:
             return {"status": "not_found", "work_item_id": str(work_item_id)}
 
-        # Fetch audit mutations ordered by timestamp
         audit_stmt = (
             select(AuditLog)
             .where(
                 AuditLog.entity_id == str(work_item_id),
-                AuditLog.action.in_([
-                    "work_item.create",
-                    "work_item.status_transition",
-                    "work_item.update",
-                ]),
+                AuditLog.action.in_(
+                    [
+                        "work_item.create",
+                        "work_item.status_transition",
+                        "work_item.update",
+                    ]
+                ),
             )
             .order_by(AuditLog.created_at.asc())
         )
         audits = (await self.db.execute(audit_stmt)).scalars().all()
 
-        # Fetch approvals
         appr_stmt = (
             select(ApprovalRequest)
-            .where(
-                ApprovalRequest.entity_id == work_item_id,
-            )
+            .where(ApprovalRequest.entity_id == work_item_id)
             .order_by(ApprovalRequest.created_at.asc())
         )
         approvals = (await self.db.execute(appr_stmt)).scalars().all()
 
+        waiting_review_seconds, rework_seconds = _waiting_review_seconds(approvals)
+
+        # Coding and verification time accrue while the item sits in that
+        # state; triage and planning states accrue nothing. The state used for
+        # an interval is the transition's recorded from_status, falling back to
+        # the state left by the previous audit row.
         coding_seconds = 0.0
-        waiting_review_seconds = 0.0
         waiting_verification_seconds = 0.0
-        rework_seconds = 0.0
-
-        # Calculate waiting_review from actual approval request to decision
-        for appr in approvals:
-            d_at = _to_utc(appr.decided_at)
-            c_at = _to_utc(appr.created_at)
-            if d_at and c_at:
-                diff = (d_at - c_at).total_seconds()
-                if diff > 0:
-                    waiting_review_seconds += diff
-                    if appr.status == "rejected":
-                        rework_seconds += 3600.0  # nominal rework block
-
-        # Calculate coding vs verification from status transitions
         prev_time = _to_utc(item.created_at)
         prev_status = "needs_triage"
         for log in audits:
             curr_time = _to_utc(log.created_at)
-            if prev_time and curr_time and curr_time > prev_time:
-                duration = (curr_time - prev_time).total_seconds()
-                if prev_status == "in_progress":
-                    coding_seconds += duration
-                elif prev_status in ("needs_review", "ready_for_planning"):
-                    # Triage / requirement planning waiting
-                    pass
-                elif prev_status == "needs_validation":
-                    waiting_verification_seconds += duration
-
-            changes = log.changes
-            if isinstance(changes, str):
-                import json
-                try:
-                    changes = json.loads(changes)
-                except Exception:
-                    changes = {}
-            from_status = None
-            to_status = None
-            if isinstance(changes, dict) and "status" in changes:
-                st = changes["status"]
-                if isinstance(st, dict):
-                    from_status = st.get("from")
-                    to_status = st.get("to")
-                elif isinstance(st, str):
-                    to_status = st
-
-            # Active status during the interval ending at this transition
+            from_status, to_status = _transition_states(log.changes)
             active_state = from_status or prev_status
-
-            if prev_time and curr_time and curr_time > prev_time:
-                duration = (curr_time - prev_time).total_seconds()
-                if active_state == "in_progress":
-                    coding_seconds += duration
-                elif active_state in ("needs_review", "ready_for_planning"):
-                    pass
-                elif active_state == "needs_validation":
-                    waiting_verification_seconds += duration
-
+            duration = _interval_seconds(prev_time, curr_time)
+            if active_state == "in_progress":
+                coding_seconds += duration
+            elif active_state == "needs_validation":
+                waiting_verification_seconds += duration
             if to_status:
                 prev_status = to_status
             prev_time = curr_time

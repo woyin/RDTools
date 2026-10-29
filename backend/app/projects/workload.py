@@ -113,6 +113,219 @@ def _item_schedule_days(
     )
 
 
+def _schedule_slots(
+    item: WorkItem,
+    load: _MemberLoad,
+    *,
+    date_from: date,
+    date_to: date,
+    as_of: date,
+    working_days: set[int],
+) -> list[date] | None:
+    """Scheduled working days of an item for this member's calendar."""
+
+    return _item_schedule_days(
+        item,
+        as_of=as_of,
+        working_days=working_days,
+        unavailable_dates=_unavailable_dates(load.capacity),
+    )
+
+
+def _count_review_slot(
+    item: WorkItem,
+    reviewer_id: uuid.UUID | None,
+    member_loads: dict[uuid.UUID, _MemberLoad],
+    *,
+    date_from: date,
+    date_to: date,
+    as_of: date,
+    working_days: set[int],
+) -> None:
+    """Count this item as a used or unplanned review slot for its reviewer."""
+
+    reviewer_load = member_loads.get(reviewer_id) if reviewer_id else None
+    if reviewer_load is None:
+        return
+    review_days = _schedule_slots(
+        item,
+        reviewer_load,
+        date_from=date_from,
+        date_to=date_to,
+        as_of=as_of,
+        working_days=working_days,
+    )
+    if review_days is None:
+        reviewer_load.review_slots_unplanned += 1
+    elif any(date_from <= day <= date_to for day in review_days):
+        reviewer_load.review_slots_used += 1
+
+
+def _add_planned_hours(
+    item: WorkItem,
+    load: _MemberLoad,
+    *,
+    date_from: date,
+    date_to: date,
+    as_of: date,
+    working_days: set[int],
+) -> None:
+    """Add the item's in-range planned hours, or record why it cannot."""
+
+    if item.story_points is not None:
+        load.story_points += float(item.story_points)
+    estimate = item.remaining_estimate
+    if estimate is None:
+        load.unknown_estimates += 1
+        load.load_complete = False
+        return
+    scheduled_days = _schedule_slots(
+        item,
+        load,
+        date_from=date_from,
+        date_to=date_to,
+        as_of=as_of,
+        working_days=working_days,
+    )
+    if not scheduled_days or (item.due_date is not None and item.due_date < as_of):
+        if scheduled_days is not None and item.due_date is not None and item.due_date < as_of:
+            load.overdue_items += 1
+        else:
+            load.unplanned_items += 1
+        load.load_complete = False
+        return
+    hours_per_day = float(estimate) / len(scheduled_days)
+    load.planned_hours += hours_per_day * sum(
+        date_from <= day <= date_to for day in scheduled_days
+    )
+
+
+async def _load_member_loads(
+    db: AsyncSession, project: Project, *, visibility_complete: bool
+) -> dict[uuid.UUID, _MemberLoad]:
+    """Active human members of the project with their base capacity."""
+
+    member_ids = set(
+        (
+            await db.scalars(
+                select(ProjectMember.user_id).where(
+                    ProjectMember.project_id == project.id
+                )
+            )
+        ).all()
+    )
+    member_ids.add(project.owner_id)
+    if not member_ids:
+        return {}
+    members = list(
+        (
+            await db.scalars(
+                select(User).where(
+                    User.id.in_(member_ids),
+                    User.is_active.is_(True),
+                    User.user_kind != UserKind.agent.value,
+                )
+            )
+        ).all()
+    )
+    member_by_id = {member.id: member for member in members}
+    if not member_by_id:
+        return {}
+    capacity_rows = list(
+        (
+            await db.scalars(
+                select(ExecutorCapacity).where(
+                    ExecutorCapacity.project_id == project.id,
+                    ExecutorCapacity.sprint_id.is_(None),
+                    ExecutorCapacity.user_id.in_(member_by_id),
+                )
+            )
+        ).all()
+    )
+    capacity_by_user = {row.user_id: row for row in capacity_rows}
+    return {
+        member_id: _MemberLoad(
+            user=member,
+            capacity=capacity_by_user.get(member_id),
+            load_complete=visibility_complete,
+        )
+        for member_id, member in member_by_id.items()
+    }
+
+
+async def _load_sprint_assignments(
+    db: AsyncSession, project_id: uuid.UUID, visible_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[uuid.UUID | None, uuid.UUID | None]]:
+    """Planning/active sprint assignee and reviewer per visible item."""
+
+    if not visible_ids:
+        return {}
+    assignment_rows = (
+        await db.execute(
+            select(
+                SprintItem.work_item_id,
+                SprintItem.assignee_id,
+                SprintItem.reviewer_id,
+                Sprint.status,
+            )
+            .join(Sprint, Sprint.id == SprintItem.sprint_id)
+            .where(
+                Sprint.project_id == project_id,
+                Sprint.status.in_(("planning", "active")),
+                SprintItem.work_item_id.in_(visible_ids),
+            )
+        )
+    ).all()
+    assignments: dict[uuid.UUID, tuple[uuid.UUID | None, uuid.UUID | None]] = {}
+    for item_id, assignee_id, reviewer_id, sprint_status in assignment_rows:
+        previous = assignments.get(item_id)
+        if previous is None or sprint_status == "active":
+            assignments[item_id] = (assignee_id, reviewer_id)
+    return assignments
+
+
+def _member_workload_row(
+    member_id: uuid.UUID,
+    load: _MemberLoad,
+    *,
+    date_from: date,
+    date_to: date,
+    working_days: set[int],
+    visibility_complete: bool,
+) -> MemberWorkload:
+    """Build one member row, keeping unknown capacity distinguishable from 0."""
+
+    capacity_hours = _capacity_hours(
+        load.capacity,
+        date_from=date_from,
+        date_to=date_to,
+        working_days=working_days,
+    )
+    complete = load.load_complete and visibility_complete
+    overloaded: bool | None = None
+    if capacity_hours is not None and load.planned_hours > capacity_hours:
+        overloaded = True
+    elif capacity_hours is not None and complete:
+        overloaded = False
+    return MemberWorkload(
+        user_id=member_id,
+        user_name=load.user.full_name or load.user.username,
+        capacity_share=(load.capacity.capacity_share if load.capacity else None),
+        capacity_hours=capacity_hours,
+        planned_hours=round(load.planned_hours, 2),
+        story_points=round(load.story_points, 2),
+        overloaded=overloaded,
+        load_complete=complete,
+        visibility_complete=visibility_complete,
+        unknown_estimate_count=load.unknown_estimates,
+        unplanned_work_item_count=load.unplanned_items,
+        overdue_work_item_count=load.overdue_items,
+        review_slots_used=load.review_slots_used,
+        review_slots_capacity=(load.capacity.max_review_slots if load.capacity else None),
+        review_slots_unplanned_count=load.review_slots_unplanned,
+    )
+
+
 async def project_workload(
     db: AsyncSession,
     *,
@@ -142,97 +355,31 @@ async def project_workload(
     )
     visibility_complete = len(items) == total_item_count
 
-    member_ids = set(
-        (
-            await db.scalars(
-                select(ProjectMember.user_id).where(
-                    ProjectMember.project_id == project_id
-                )
-            )
-        ).all()
+    member_loads = await _load_member_loads(
+        db, project, visibility_complete=visibility_complete
     )
-    member_ids.add(project.owner_id)
-    members = list(
-        (
-            await db.scalars(
-                select(User).where(
-                    User.id.in_(member_ids),
-                    User.is_active.is_(True),
-                    User.user_kind != UserKind.agent.value,
-                )
-            )
-        ).all()
-    ) if member_ids else []
-    member_by_id = {member.id: member for member in members}
-
-    capacity_rows = list(
-        (
-            await db.scalars(
-                select(ExecutorCapacity).where(
-                    ExecutorCapacity.project_id == project_id,
-                    ExecutorCapacity.sprint_id.is_(None),
-                    ExecutorCapacity.user_id.in_(member_by_id),
-                )
-            )
-        ).all()
-    ) if member_by_id else []
-    capacity_by_user = {row.user_id: row for row in capacity_rows}
-    member_loads = {
-        member_id: _MemberLoad(
-            user=member,
-            capacity=capacity_by_user.get(member_id),
-            load_complete=visibility_complete,
-        )
-        for member_id, member in member_by_id.items()
-    }
-
-    sprint_assignment_by_item: dict[uuid.UUID, tuple[uuid.UUID | None, uuid.UUID | None]] = {}
-    visible_ids = [item.id for item in items]
-    if visible_ids:
-        assignment_rows = (
-            await db.execute(
-                select(
-                    SprintItem.work_item_id,
-                    SprintItem.assignee_id,
-                    SprintItem.reviewer_id,
-                    Sprint.status,
-                )
-                .join(Sprint, Sprint.id == SprintItem.sprint_id)
-                .where(
-                    Sprint.project_id == project_id,
-                    Sprint.status.in_(("planning", "active")),
-                    SprintItem.work_item_id.in_(visible_ids),
-                )
-            )
-        ).all()
-        for item_id, assignee_id, reviewer_id, sprint_status in assignment_rows:
-            previous = sprint_assignment_by_item.get(item_id)
-            if previous is None or sprint_status == "active":
-                sprint_assignment_by_item[item_id] = (assignee_id, reviewer_id)
+    sprint_assignment_by_item = await _load_sprint_assignments(
+        db, project_id, [item.id for item in items]
+    )
 
     done_keys = await done_status_keys(db, project_id)
     working_days = set(project.working_days or [0, 1, 2, 3, 4])
     unassigned_count = 0
     agent_count = 0
 
+    window = {
+        "date_from": date_from,
+        "date_to": date_to,
+        "as_of": as_of,
+        "working_days": working_days,
+    }
     for item in items:
         if item.status in done_keys:
             continue
         sprint_assignee, reviewer_id = sprint_assignment_by_item.get(
             item.id, (None, None)
         )
-        reviewer_load = member_loads.get(reviewer_id) if reviewer_id else None
-        if reviewer_load is not None:
-            review_days = _item_schedule_days(
-                item,
-                as_of=as_of,
-                working_days=working_days,
-                unavailable_dates=_unavailable_dates(reviewer_load.capacity),
-            )
-            if review_days is None:
-                reviewer_load.review_slots_unplanned += 1
-            elif any(date_from <= day <= date_to for day in review_days):
-                reviewer_load.review_slots_used += 1
+        _count_review_slot(item, reviewer_id, member_loads, **window)
 
         assignee_id = sprint_assignee or item.owner_id
         if assignee_id is None:
@@ -241,6 +388,7 @@ async def project_workload(
 
         member_load = member_loads.get(assignee_id)
         if member_load is None:
+            # Outside the visible member set: classify agent work separately.
             assigned_user = await db.get(User, assignee_id)
             if assigned_user and assigned_user.user_kind == UserKind.agent.value:
                 agent_count += 1
@@ -248,81 +396,19 @@ async def project_workload(
                 unassigned_count += 1
             continue
 
-        if item.story_points is not None:
-            member_load.story_points += float(item.story_points)
+        _add_planned_hours(item, member_load, **window)
 
-        estimate = item.remaining_estimate
-        if estimate is None:
-            member_load.unknown_estimates += 1
-            member_load.load_complete = False
-            continue
-
-        unavailable_dates = _unavailable_dates(member_load.capacity)
-        scheduled_days = _item_schedule_days(
-            item,
-            as_of=as_of,
-            working_days=working_days,
-            unavailable_dates=unavailable_dates,
-        )
-        if scheduled_days is None:
-            member_load.unplanned_items += 1
-            member_load.load_complete = False
-            continue
-        if item.due_date is not None and item.due_date < as_of:
-            member_load.overdue_items += 1
-            member_load.load_complete = False
-            continue
-        if not scheduled_days:
-            member_load.unplanned_items += 1
-            member_load.load_complete = False
-            continue
-
-        hours_per_day = float(estimate) / len(scheduled_days)
-        member_load.planned_hours += hours_per_day * sum(
-            date_from <= day <= date_to for day in scheduled_days
-        )
-
-    rows: list[MemberWorkload] = []
-    for member_id, load in member_loads.items():
-        capacity_hours = _capacity_hours(
-            load.capacity,
+    rows = [
+        _member_workload_row(
+            member_id,
+            load,
             date_from=date_from,
             date_to=date_to,
             working_days=working_days,
+            visibility_complete=visibility_complete,
         )
-        complete = load.load_complete and visibility_complete
-        overloaded: bool | None
-        if capacity_hours is None:
-            overloaded = None
-        elif load.planned_hours > capacity_hours:
-            overloaded = True
-        elif complete:
-            overloaded = False
-        else:
-            overloaded = None
-        rows.append(
-            MemberWorkload(
-                user_id=member_id,
-                user_name=load.user.full_name or load.user.username,
-                capacity_share=(
-                    load.capacity.capacity_share if load.capacity else None
-                ),
-                capacity_hours=capacity_hours,
-                planned_hours=round(load.planned_hours, 2),
-                story_points=round(load.story_points, 2),
-                overloaded=overloaded,
-                load_complete=complete,
-                visibility_complete=visibility_complete,
-                unknown_estimate_count=load.unknown_estimates,
-                unplanned_work_item_count=load.unplanned_items,
-                overdue_work_item_count=load.overdue_items,
-                review_slots_used=load.review_slots_used,
-                review_slots_capacity=(
-                    load.capacity.max_review_slots if load.capacity else None
-                ),
-                review_slots_unplanned_count=load.review_slots_unplanned,
-            )
-        )
+        for member_id, load in member_loads.items()
+    ]
     rows.sort(key=lambda row: (row.user_name.casefold(), str(row.user_id)))
 
     return ProjectWorkloadResponse(

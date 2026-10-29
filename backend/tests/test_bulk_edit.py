@@ -277,3 +277,44 @@ async def test_bulk_edit_governed_status_with_other_fields(db_session, app_clien
         errors = r.json()["detail"]["errors"]
         assert len(errors) == 2
         assert all(e["code"] == "invalid_transition" for e in errors)
+
+
+@pytest.mark.asyncio
+async def test_bulk_edit_does_not_scale_queries_per_item(
+    db_session, app_client, seed_project
+):
+    """Bulk edit pays per batch, not per item: no per-row access or refresh.
+
+    One project-level access verdict and one reload cover the whole batch, so
+    a 20-item edit issues about as many statements as a 2-item edit. The
+    measured count for 20 items is 14; the bound of 25 leaves room for
+    unrelated setup while still failing loudly if a per-item permission check
+    or per-row refresh loop comes back (that would add roughly one statement
+    per item).
+    """
+    from sqlalchemy import event
+
+    pid = str(seed_project.id)
+    async with await _client(app_client) as c:
+        ids = await _create_items(c, pid, count=20)
+
+    counter = {"count": 0}
+
+    def _count(*_args: object) -> None:
+        counter["count"] += 1
+
+    sync_engine = db_session.get_bind().engine
+    event.listen(sync_engine, "before_cursor_execute", _count)
+    try:
+        async with await _client(app_client) as c:
+            counter["count"] = 0
+            r = await c.post(
+                "/api/v1/work-items/bulk/edit",
+                json={"ids": ids, "priority": "high", "owner_id": str(seed_project.owner_id)},
+            )
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", _count)
+
+    assert r.status_code == 200, r.text
+    assert len(r.json()) == 20
+    assert counter["count"] <= 25, counter["count"]
