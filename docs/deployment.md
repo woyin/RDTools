@@ -55,6 +55,28 @@ curl http://127.0.0.1:8080/healthz               # 前端 nginx
 docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/readiness').read().decode())"
 ```
 
+#### 使用 CI 构建的镜像（可选）
+
+推送 `master`、`main` 或 `v*` 标签时，`Container images` 工作流构建并推送两个镜像：
+
+| 镜像 | 内容 |
+|---|---|
+| `ghcr.io/woyin/rdtools-backend` | 后端，worker 与 scheduler 共用 |
+| `ghcr.io/woyin/rdtools-frontend` | nginx 与前端构建产物 |
+
+标签包括分支名、`sha-<短提交>` 和 `v*` 的语义化版本；默认分支另有 `latest`。默认只构建 `linux/amd64`。Apple Silicon 或 arm64 服务器在 Actions 页面手动触发 `Container images`，把 `platforms` 填为 `linux/amd64,linux/arm64`。
+
+改用预构建镜像：
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin   # 令牌需 read:packages
+export RDTOOLS_IMAGE_TAG=sha-1234abcd
+docker compose pull
+docker compose up -d --no-build
+```
+
+三个后端服务共用同一个 `RDTOOLS_IMAGE_TAG`，避免版本错配；不设置时使用 `latest`。镜像沿用仓库可见性，私有仓库需先在部署主机登录 GHCR。仍可 `docker compose up -d --build` 从源码构建。
+
 #### 步骤 3：创建首个用户
 
 生产模式强制关闭公开注册（`auth.allow_registration=false`）。登录方式二选一：

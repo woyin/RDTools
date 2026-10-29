@@ -17,6 +17,11 @@ x-rdtools-environment: &rdtools-environment
   WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
   FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
 
+# Images published by the "Container images" workflow (GHCR). Compose still
+# builds locally when the image is absent, so --build keeps working.
+x-rdtools-backend-image: &rdtools-backend-image ghcr.io/woyin/rdtools-backend:${RDTOOLS_IMAGE_TAG:-latest}
+x-rdtools-frontend-image: &rdtools-frontend-image ghcr.io/woyin/rdtools-frontend:${RDTOOLS_IMAGE_TAG:-latest}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -47,6 +52,7 @@ services:
 
   backend:
     build: ./backend
+    image: *rdtools-backend-image
     restart: unless-stopped
     environment: *rdtools-environment
     volumes:
@@ -66,6 +72,7 @@ services:
 
   worker:
     build: ./backend
+    image: *rdtools-backend-image
     entrypoint: ["python", "-m", "app.execution.worker"]
     command: ["--drain-timeout", "30"]
     restart: unless-stopped
@@ -80,7 +87,7 @@ services:
   # 定时调度进程：只写 intent，由 worker 执行；不启动 uvicorn（单 Web worker 约束不变）。
   scheduler:
     build: ./backend
-    image: ${COMPOSE_PROJECT_NAME:-rdtools}-backend
+    image: *rdtools-backend-image
     entrypoint: ["python", "-m", "app.execution.scheduler"]
     command: ["--poll-seconds", "60", "--catch-up-days", "3"]
     restart: unless-stopped
@@ -96,6 +103,7 @@ services:
 
   frontend:
     build: ./frontend
+    image: *rdtools-frontend-image
     restart: unless-stopped
     ports:
       - "${RDTOOLS_PORT:-8080}:8080"
