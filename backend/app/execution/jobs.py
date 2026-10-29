@@ -344,6 +344,87 @@ async def complete_job(
     await db.flush()
 
 
+async def _cancel_unclaimed_job(
+    db: AsyncSession,
+    job_id: uuid.UUID,
+    *,
+    now: datetime,
+    run_id: uuid.UUID,
+    attempt: int,
+    run_event: bool,
+) -> CancellationOutcome | None:
+    """Cancel a job that no worker owns, or return None if a lease took it."""
+    from app.execution.events_stream import append_run_event
+
+    immediate = await db.execute(
+        update(ExecutionJob)
+        .where(
+            ExecutionJob.id == job_id,
+            ExecutionJob.status.in_([
+                ExecutionJobStatus.pending.value,
+                ExecutionJobStatus.awaiting_approval.value,
+            ]),
+        )
+        .values(
+            status=ExecutionJobStatus.cancelled.value,
+            cancel_requested=True,
+            finished_cancel=now,
+        )
+        .execution_options(synchronize_session="fetch")
+        .returning(ExecutionJob.id)
+    )
+    if immediate.scalar_one_or_none() is None:
+        return None
+    if run_event:
+        await append_run_event(
+            db, run_id=run_id, type="cancelled",
+            payload={"phase": "before_execution"}, attempt=max(1, attempt),
+        )
+    await db.flush()
+    return CancellationOutcome.cancelled
+
+
+async def _mark_leased_job_cancel_requested(
+    db: AsyncSession,
+    job: ExecutionJob,
+    *,
+    run_id: uuid.UUID,
+    attempt: int,
+    run_event: bool,
+) -> CancellationOutcome | None:
+    """Flag a leased/running job so its worker stops the real process.
+
+    Returns None when the CAS lost the race, so the caller re-reads the row.
+    """
+    from app.execution.events_stream import append_run_event
+
+    if job.cancel_requested:
+        return CancellationOutcome.cancel_requested
+    running = await db.execute(
+        update(ExecutionJob)
+        .where(
+            ExecutionJob.id == job.id,
+            ExecutionJob.status.in_([
+                ExecutionJobStatus.leased.value,
+                ExecutionJobStatus.running.value,
+            ]),
+            ExecutionJob.cancel_requested.is_(False),
+        )
+        .values(cancel_requested=True)
+        .execution_options(synchronize_session="fetch")
+        .returning(ExecutionJob.id)
+    )
+    if running.scalar_one_or_none() is not None:
+        if run_event:
+            await append_run_event(
+                db, run_id=run_id, type="cancel_requested",
+                payload={"phase": "running"}, attempt=max(1, attempt),
+            )
+        await db.flush()
+        return CancellationOutcome.cancel_requested
+    return None
+
+
 async def request_cancel(
     db: AsyncSession,
     job_id: uuid.UUID,
@@ -358,8 +439,6 @@ async def request_cancel(
     process owns them. Leased/running jobs retain their status until the
     worker confirms that the actual process has stopped.
     """
-    from app.execution.events_stream import append_run_event
-
     run_id = run_id or job_id
     now = await database_now(db)
     job = await db.get(ExecutionJob, job_id, populate_existing=True)
@@ -371,31 +450,11 @@ async def request_cancel(
         ExecutionJobStatus.awaiting_approval.value,
     }:
         # Cancel outright only if no lease holder owns process cleanup.
-        immediate = await db.execute(
-            update(ExecutionJob)
-            .where(
-                ExecutionJob.id == job_id,
-                ExecutionJob.status.in_([
-                    ExecutionJobStatus.pending.value,
-                    ExecutionJobStatus.awaiting_approval.value,
-                ]),
-            )
-            .values(
-                status=ExecutionJobStatus.cancelled.value,
-                cancel_requested=True,
-                finished_cancel=now,
-            )
-            .execution_options(synchronize_session="fetch")
-            .returning(ExecutionJob.id)
+        outcome = await _cancel_unclaimed_job(
+            db, job_id, now=now, run_id=run_id, attempt=attempt, run_event=run_event,
         )
-        if immediate.scalar_one_or_none() is not None:
-            if run_event:
-                await append_run_event(
-                    db, run_id=run_id, type="cancelled",
-                    payload={"phase": "before_execution"}, attempt=max(1, attempt),
-                )
-            await db.flush()
-            return CancellationOutcome.cancelled
+        if outcome is not None:
+            return outcome
         job = await db.get(ExecutionJob, job_id, populate_existing=True)
         if job is None:
             return CancellationOutcome.not_found
@@ -404,30 +463,11 @@ async def request_cancel(
         ExecutionJobStatus.leased.value,
         ExecutionJobStatus.running.value,
     }:
-        if job.cancel_requested:
-            return CancellationOutcome.cancel_requested
-        running = await db.execute(
-            update(ExecutionJob)
-            .where(
-                ExecutionJob.id == job_id,
-                ExecutionJob.status.in_([
-                    ExecutionJobStatus.leased.value,
-                    ExecutionJobStatus.running.value,
-                ]),
-                ExecutionJob.cancel_requested.is_(False),
-            )
-            .values(cancel_requested=True)
-            .execution_options(synchronize_session="fetch")
-            .returning(ExecutionJob.id)
+        outcome = await _mark_leased_job_cancel_requested(
+            db, job, run_id=run_id, attempt=attempt, run_event=run_event,
         )
-        if running.scalar_one_or_none() is not None:
-            if run_event:
-                await append_run_event(
-                    db, run_id=run_id, type="cancel_requested",
-                    payload={"phase": "running"}, attempt=max(1, attempt),
-                )
-            await db.flush()
-            return CancellationOutcome.cancel_requested
+        if outcome is not None:
+            return outcome
 
     current = await db.get(ExecutionJob, job_id, populate_existing=True)
     if current is None:

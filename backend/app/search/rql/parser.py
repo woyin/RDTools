@@ -196,23 +196,9 @@ class _Parser:
         if op_token is None:
             raise RqlError("比较缺少运算符", len(self.text))
 
-        # IS [NOT] EMPTY
         if self._is_keyword(op_token, "IS"):
-            self._next()
-            nxt = self._peek()
-            if self._is_keyword(nxt, "NOT"):
-                self._next()
-                empty_token = self._peek()
-                if not self._is_keyword(empty_token, "EMPTY"):
-                    raise self._error("期望 EMPTY", empty_token)
-                self._next()
-                return Comparison(field=field_token.value, op="is_not_empty", values=(), position=field_token.position)
-            if not self._is_keyword(nxt, "EMPTY"):
-                raise self._error("期望 EMPTY", nxt)
-            self._next()
-            return Comparison(field=field_token.value, op="is_empty", values=(), position=field_token.position)
+            return self._parse_is_empty(field_token)
 
-        # [NOT] IN (...)
         negate = False
         cursor = op_token
         if self._is_keyword(cursor, "NOT"):
@@ -220,55 +206,77 @@ class _Parser:
             negate = True
             cursor = self._peek()
         if self._is_keyword(cursor, "IN"):
-            self._next()
-            # IN may take either a parenthesized list or a set-valued
-            # function (sprint IN openSprints()).
-            follow = self._peek(offset=1)
-            current = self._peek()
-            if (
-                cursor is not None
-                and current is not None
-                and current.kind == "ident"
-                and follow is not None
-                and follow.kind == "lparen"
-            ):
-                values = [self._parse_value()]
-                return Comparison(
-                    field=field_token.value,
-                    op="not_in" if negate else "in",
-                    values=tuple(values),
-                    position=field_token.position,
-                )
-            lparen = self._next()
-            if lparen.kind != "lparen":
-                raise self._error("IN 后需要左括号", lparen)
-            values = [self._parse_value()]
-            while (nxt := self._peek()) is not None and nxt.kind == "comma":
-                self._next()
-                values.append(self._parse_value())
-            rparen = self._next()
-            if rparen.kind != "rparen":
-                raise self._error("IN 列表缺少右括号", rparen)
-            return Comparison(
-                field=field_token.value,
-                op="not_in" if negate else "in",
-                values=tuple(values),
-                position=field_token.position,
-            )
+            return self._parse_in_list(field_token, negate=negate)
         if negate:
             raise self._error("NOT 后只允许 IN", cursor)
 
-        if op_token.kind == "op":
-            self._next()
-            if op_token.value in (">", ">=", "<", "<="):
-                value = self._parse_value()
-                return Comparison(field=field_token.value, op=op_token.value, values=(value,), position=field_token.position)
-            if op_token.value in ("=", "!=", "~", "!~"):
-                value = self._parse_value()
-                return Comparison(field=field_token.value, op=op_token.value, values=(value,), position=field_token.position)
-            raise self._error(f"不支持的运算符 {op_token.value}", op_token)
+        return self._parse_operator(field_token, op_token)
 
-        raise self._error("比较缺少运算符", op_token)
+    def _parse_is_empty(self, field_token: Token) -> Comparison:
+        """Parse an IS [NOT] EMPTY comparison after the field token."""
+        self._next()
+        nxt = self._peek()
+        if self._is_keyword(nxt, "NOT"):
+            self._next()
+            empty_token = self._peek()
+            if not self._is_keyword(empty_token, "EMPTY"):
+                raise self._error("期望 EMPTY", empty_token)
+            self._next()
+            return Comparison(field=field_token.value, op="is_not_empty", values=(), position=field_token.position)
+        if not self._is_keyword(nxt, "EMPTY"):
+            raise self._error("期望 EMPTY", nxt)
+        self._next()
+        return Comparison(field=field_token.value, op="is_empty", values=(), position=field_token.position)
+
+    def _parse_in_list(self, field_token: Token, *, negate: bool) -> Comparison:
+        """Parse the operand of [NOT] IN after the IN keyword."""
+        self._next()
+        # IN may take either a parenthesized list or a set-valued
+        # function (sprint IN openSprints()).
+        follow = self._peek(offset=1)
+        current = self._peek()
+        op = "not_in" if negate else "in"
+        if (
+            current is not None
+            and current.kind == "ident"
+            and follow is not None
+            and follow.kind == "lparen"
+        ):
+            return Comparison(
+                field=field_token.value,
+                op=op,
+                values=(self._parse_value(),),
+                position=field_token.position,
+            )
+        lparen = self._next()
+        if lparen.kind != "lparen":
+            raise self._error("IN 后需要左括号", lparen)
+        values = [self._parse_value()]
+        while (nxt := self._peek()) is not None and nxt.kind == "comma":
+            self._next()
+            values.append(self._parse_value())
+        rparen = self._next()
+        if rparen.kind != "rparen":
+            raise self._error("IN 列表缺少右括号", rparen)
+        return Comparison(
+            field=field_token.value,
+            op=op,
+            values=tuple(values),
+            position=field_token.position,
+        )
+
+    def _parse_operator(self, field_token: Token, op_token: Token) -> Comparison:
+        """Parse the operator and single value of a comparison."""
+        if op_token.kind != "op":
+            raise self._error("比较缺少运算符", op_token)
+        self._next()
+        if op_token.value in (">", ">=", "<", "<="):
+            value = self._parse_value()
+            return Comparison(field=field_token.value, op=op_token.value, values=(value,), position=field_token.position)
+        if op_token.value in ("=", "!=", "~", "!~"):
+            value = self._parse_value()
+            return Comparison(field=field_token.value, op=op_token.value, values=(value,), position=field_token.position)
+        raise self._error(f"不支持的运算符 {op_token.value}", op_token)
 
     def _parse_value(self) -> str | float | Function:
         token = self._next()

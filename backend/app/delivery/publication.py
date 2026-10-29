@@ -11,7 +11,7 @@ import json
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_, select, update
@@ -390,14 +390,44 @@ async def record_publication_outcome(
     error_code: str | None = None,
 ) -> DeliveryPublicationIntent:
     """Record a provider result only for the active claim that performed it."""
+    _require_recordable_outcome(outcome)
+    intent = await db.get(DeliveryPublicationIntent, intent_id, populate_existing=True)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    intent = _require_active_claim(intent, lease_token, now)
+    _validate_provider_pr_url(provider_pr_url, intent.provider)
+    _validate_provider_pr_id(provider_pr_id)
+    _validate_outcome_fields(
+        outcome, provider_pr_id=provider_pr_id,
+        provider_pr_url=provider_pr_url, error_code=error_code,
+    )
+    return await _apply_publication_outcome(
+        db,
+        intent_id=intent_id,
+        lease_token=lease_token,
+        outcome=outcome,
+        provider_pr_id=provider_pr_id,
+        provider_pr_url=provider_pr_url,
+        error_code=error_code,
+        now=now,
+    )
+
+
+def _require_recordable_outcome(outcome: DeliveryPublicationStatus) -> None:
+    """Reject outcomes that no provider result may set."""
     if outcome not in {
         DeliveryPublicationStatus.succeeded,
         DeliveryPublicationStatus.unknown,
         DeliveryPublicationStatus.failed,
     }:
         raise HTTPException(status_code=422, detail="发布结果状态无效")
-    intent = await db.get(DeliveryPublicationIntent, intent_id, populate_existing=True)
-    now = datetime.now(UTC).replace(tzinfo=None)
+
+
+def _require_active_claim(
+    intent: DeliveryPublicationIntent | None,
+    lease_token: uuid.UUID,
+    now: datetime,
+) -> DeliveryPublicationIntent:
+    """Return the intent only while this caller still holds a valid claim."""
     if (
         intent is None
         or intent.lease_token != lease_token
@@ -413,36 +443,71 @@ async def record_publication_outcome(
             status_code=status.HTTP_409_CONFLICT,
             detail="发布领取已失效或结果已记录",
         )
-    if provider_pr_url:
-        parsed_url = urlsplit(provider_pr_url)
-        try:
-            port = parsed_url.port
-        except ValueError:
-            port = -1
-        if (
-            parsed_url.scheme != "https"
-            or not parsed_url.hostname
-            or parsed_url.hostname.lower() != intent.provider
-            or parsed_url.username is not None
-            or parsed_url.password is not None
-            or port not in (None, 443)
-            or not parsed_url.path
-            or parsed_url.path == "/"
-            or parsed_url.fragment
-            or len(provider_pr_url) > 1000
-            or provider_pr_url != provider_pr_url.strip()
-            or any(ord(char) < 32 or ord(char) == 127 for char in provider_pr_url)
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="provider PR URL 必须使用仓库对应的 HTTPS host",
-            )
+    return intent
+
+
+def _validate_provider_pr_url(provider_pr_url: str | None, provider: str) -> None:
+    """Reject a provider PR URL that does not target the repository provider."""
+    if not provider_pr_url:
+        return
+    parsed_url = urlsplit(provider_pr_url)
+    try:
+        port = parsed_url.port
+    except ValueError:
+        port = -1
+    if not _provider_url_matches(parsed_url, provider, port):
+        raise HTTPException(
+            status_code=422,
+            detail="provider PR URL 必须使用仓库对应的 HTTPS host",
+        )
+    if not _provider_url_text_is_clean(provider_pr_url):
+        raise HTTPException(
+            status_code=422,
+            detail="provider PR URL 必须使用仓库对应的 HTTPS host",
+        )
+
+
+def _provider_url_matches(parsed_url: SplitResult, provider: str, port: int | None) -> bool:
+    """Check the parsed PR URL scheme, host, credentials, port and path parts."""
+    hostname = parsed_url.hostname
+    return (
+        parsed_url.scheme == "https"
+        and bool(hostname)
+        and (hostname or "").lower() == provider
+        and parsed_url.username is None
+        and parsed_url.password is None
+        and port in (None, 443)
+        and bool(parsed_url.path)
+        and parsed_url.path != "/"
+        and not parsed_url.fragment
+    )
+
+
+def _provider_url_text_is_clean(provider_pr_url: str) -> bool:
+    """Check the raw PR URL length, surrounding whitespace and control characters."""
+    if len(provider_pr_url) > 1000 or provider_pr_url != provider_pr_url.strip():
+        return False
+    return not any(ord(char) < 32 or ord(char) == 127 for char in provider_pr_url)
+
+
+def _validate_provider_pr_id(provider_pr_id: str | None) -> None:
+    """Reject a provider PR ID that is blank, padded or too long."""
     if provider_pr_id is not None and (
         not provider_pr_id.strip()
         or len(provider_pr_id) > 100
         or provider_pr_id != provider_pr_id.strip()
     ):
         raise HTTPException(status_code=422, detail="provider PR ID 无效")
+
+
+def _validate_outcome_fields(
+    outcome: DeliveryPublicationStatus,
+    *,
+    provider_pr_id: str | None,
+    provider_pr_url: str | None,
+    error_code: str | None,
+) -> None:
+    """Require the provider fields that each successful or failed result carries."""
     if outcome == DeliveryPublicationStatus.succeeded and (
         not provider_pr_id or not provider_pr_url or error_code is not None
     ):
@@ -459,6 +524,19 @@ async def record_publication_outcome(
     ):
         raise HTTPException(status_code=422, detail="失败回执必须包含 error_code")
 
+
+async def _apply_publication_outcome(
+    db: AsyncSession,
+    *,
+    intent_id: uuid.UUID,
+    lease_token: uuid.UUID,
+    outcome: DeliveryPublicationStatus,
+    provider_pr_id: str | None,
+    provider_pr_url: str | None,
+    error_code: str | None,
+    now: datetime,
+) -> DeliveryPublicationIntent:
+    """Write the result and return the reloaded intent."""
     result = await db.scalar(
         update(DeliveryPublicationIntent)
         .where(

@@ -508,7 +508,59 @@ async def list_project_approvals(
     ]
 
 
+async def _select_project_repository(
+    db: AsyncSession, project_id: uuid.UUID, requested_repo_id: object
+) -> Repository:
+    """Return the coding target repository of a project.
+
+    Ambiguity is never resolved by silently taking the first repository:
+    multi-repo projects must name the target explicitly.
+    """
+    repo_result = await db.execute(
+        select(Repository).where(Repository.project_id == project_id)
+    )
+    repos = repo_result.scalars().all()
+    if not repos:
+        raise HTTPException(status_code=400, detail="该项目未配置仓库，无法启动 coding agent")
+    if len(repos) == 1:
+        return repos[0]
+    if not requested_repo_id:
+        raise HTTPException(
+            status_code=400,
+            detail="项目配置了多个仓库，必须显式指定 repository_id",
+        )
+    try:
+        wanted = uuid.UUID(str(requested_repo_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="repository_id 必须是 UUID") from exc
+    repo = next((r for r in repos if r.id == wanted), None)
+    if repo is None:
+        raise HTTPException(status_code=400, detail="repository_id 不属于该项目")
+    return repo
+
+
+async def _resolve_work_item_ref(
+    db: AsyncSession, project_id: uuid.UUID, raw_work_item_id: object
+) -> uuid.UUID | None:
+    """Parse and validate the optional work item a coding run is started for."""
+    if raw_work_item_id is None:
+        return None
+    work_item_id = raw_work_item_id
+    if not isinstance(work_item_id, uuid.UUID):
+        try:
+            work_item_id = uuid.UUID(str(work_item_id))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400, detail="work_item_id 必须是 UUID"
+            ) from exc
+    linked_item = await db.get(WorkItem, work_item_id)
+    if linked_item is None or linked_item.project_id != project_id:
+        raise HTTPException(status_code=400, detail="工作项不存在或不属于该项目")
+    return work_item_id
+
+
 async def start_project_code_agent_run(
+
     db: AsyncSession,
     user: User,
     project_id: uuid.UUID,
@@ -519,43 +571,13 @@ async def start_project_code_agent_run(
     请求体: ``{"prompt": "...", "agent_name": "claude-code"(可选),
               "timeout_seconds": 1800(可选)}``
     """
-    repo_result = await db.execute(
-        select(Repository).where(Repository.project_id == project_id)
-    )
-    repos = repo_result.scalars().all()
-    if not repos:
-        raise HTTPException(status_code=400, detail="该项目未配置仓库，无法启动 coding agent")
-    # Ambiguity is never resolved by silently taking the first repository:
-    # multi-repo projects must name the target explicitly.
-    requested_repo_id = body.get("repository_id")
-    if len(repos) > 1:
-        if not requested_repo_id:
-            raise HTTPException(
-                status_code=400,
-                detail="项目配置了多个仓库，必须显式指定 repository_id",
-            )
-        try:
-            wanted = uuid.UUID(str(requested_repo_id))
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="repository_id 必须是 UUID") from exc
-        repo = next((r for r in repos if r.id == wanted), None)
-        if repo is None:
-            raise HTTPException(status_code=400, detail="repository_id 不属于该项目")
-    else:
-        repo = repos[0]
+    repo = await _select_project_repository(db, project_id, body.get("repository_id"))
     prompt = body.get("prompt")
     if not prompt:
         raise HTTPException(status_code=400, detail="prompt 不能为空")
-    work_item_id = body.get("work_item_id")
-    if work_item_id is not None:
-        if not isinstance(work_item_id, uuid.UUID):
-            try:
-                work_item_id = uuid.UUID(str(work_item_id))
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail="work_item_id 必须是 UUID") from exc
-        linked_item = await db.get(WorkItem, work_item_id)
-        if linked_item is None or linked_item.project_id != project_id:
-            raise HTTPException(status_code=400, detail="工作项不存在或不属于该项目")
+    work_item_id = await _resolve_work_item_ref(
+        db, project_id, body.get("work_item_id")
+    )
     service = CodeAgentService(db)
     try:
         run = await service.start_run(

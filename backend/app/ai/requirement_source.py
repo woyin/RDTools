@@ -26,47 +26,76 @@ def _business_text(text: str) -> str:
     return text.strip(' 。；;\n')
 
 
+def _split_units_by_number(raw: str, shared: list[str]) -> list[dict]:
+    """Parse explicit numbered sub-items; an unnumbered list yields no units."""
+    matches = list(re.finditer(r'(?:^|[。；;]\s*)(\d+)\.\s*', raw))
+    if not matches or [m.group(1) for m in matches] != [str(i + 1) for i in range(len(matches))]:
+        return []
+    units = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(raw)
+        units.append(_numbered_unit(raw, match.end(), end, index, shared))
+    return units
+
+
+def _numbered_unit(raw: str, start: int, end: int, index: int, shared: list[str]) -> dict:
+    """Build one sub-item, lifting its explicit fields and shared context out."""
+    text = raw[start:end]
+    fields = re.search(r'[（(]类别\s*(\w+)[，,]\s*优先级\s*(\w+)[）)]', text)
+    explicit = {'type': fields[1], 'priority': fields[2]} if fields else {}
+    if fields:
+        text = text[:fields.start()] + text[fields.end():]
+    text = _business_text(text)
+    for marker in ('例外：', '讨论中'):
+        if marker in text:
+            text, context = text.split(marker, 1)
+            shared.append(marker + context)
+    return {'id': f'source-{index + 1}', 'text': text.strip(' 。；;'), 'fields': explicit}
+
+
+def _single_unit(raw: str, kind: str) -> dict:
+    """Fall back to one unit built from the whole request."""
+    explicit = {}
+    if kind == 'create' and raw.startswith('请创建一条事项'):
+        for field, pattern in (('type', r'类别明确为\s*(\w+)'), ('priority', r'优先级明确为\s*(\w+)')):
+            match = re.search(pattern, raw)
+            if match:
+                explicit[field] = match[1]
+    return {'id': 'source-1', 'text': _business_text(raw), 'fields': explicit}
+
+
+def _strip_withdrawals(units: list[dict], background: list[str]) -> None:
+    """Only an explicit withdrawal is background; disputed prose stays business."""
+    for unit in units:
+        unit['text'] = re.sub(r'(?:[，,；;]\s*)?((?:早期|原先|此前)[^。；;]*?已撤回)',
+                              lambda match: background.append(match[1]) or '', unit['text'])
+
+
+def _append_existing_business(item: dict, business: list[str]) -> None:
+    """Quote existing trusted business fields, never operational ones."""
+    for field in ('title', 'acceptance_criteria', 'risk', 'execution_constraints'):
+        value = item.get(field)
+        if isinstance(value, str) and value.strip():
+            business.append(_business_text(value))
+
+
 def generation_spec(source: dict, kind: str) -> dict:
     """Only explicit input syntax supplies counts/fields; other prose stays intact."""
     item = source.get('work_item') or {}
     raw = source.get('raw_text', item.get('description') or item.get('title') or '')
-    units, shared, background = [], [], []
-    if kind == 'create' and '每项各建一条事项' in raw:
-        matches = list(re.finditer(r'(?:^|[。；;]\s*)(\d+)\.\s*', raw))
-        if matches and [m.group(1) for m in matches] == [str(i + 1) for i in range(len(matches))]:
-            for index, match in enumerate(matches):
-                end = matches[index + 1].start() if index + 1 < len(matches) else len(raw)
-                text = raw[match.end():end]
-                fields = re.search(r'[（(]类别\s*(\w+)[，,]\s*优先级\s*(\w+)[）)]', text)
-                explicit = {'type': fields[1], 'priority': fields[2]} if fields else {}
-                if fields:
-                    text = text[:fields.start()] + text[fields.end():]
-                text = _business_text(text)
-                for marker in ('例外：', '讨论中'):
-                    if marker in text:
-                        text, context = text.split(marker, 1)
-                        shared.append(marker + context)
-                units.append({'id': f'source-{index + 1}', 'text': text.strip(' 。；;'), 'fields': explicit})
+    shared: list[str] = []
+    background: list[str] = []
+    units = (
+        _split_units_by_number(raw, shared)
+        if kind == 'create' and '每项各建一条事项' in raw
+        else []
+    )
     if not units:
-        explicit = {}
-        if kind == 'create' and raw.startswith('请创建一条事项'):
-            for field, pattern in (('type', r'类别明确为\s*(\w+)'), ('priority', r'优先级明确为\s*(\w+)')):
-                match = re.search(pattern, raw)
-                if match:
-                    explicit[field] = match[1]
-        units = [{'id': 'source-1', 'text': _business_text(raw), 'fields': explicit}]
-    # Only an explicit withdrawal is background; disputed/unresolved prose stays business.
-    for unit in units:
-        unit['text'] = re.sub(r'(?:[，,；;]\s*)?((?:早期|原先|此前)[^。；;]*?已撤回)',
-                              lambda match: background.append(match[1]) or '', unit['text'])
+        units = [_single_unit(raw, kind)]
+    _strip_withdrawals(units, background)
     business = [u['text'] for u in units if u['text']]
     if kind != 'create':
-        # Existing trusted business fields remain quotable; operational fields
-        # such as priority/revision are deliberately not business facts.
-        for field in ('title', 'acceptance_criteria', 'risk', 'execution_constraints'):
-            value = item.get(field)
-            if isinstance(value, str) and value.strip():
-                business.append(_business_text(value))
+        _append_existing_business(item, business)
     if source.get('project_context'):
         shared.append(source['project_context'])
     business += shared

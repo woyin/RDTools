@@ -149,6 +149,98 @@ def _serialize_bucket(bucket: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _event_cohort(event: AIDecisionEvent) -> dict[str, Any]:
+    """Describe the cohort one deduplicated ledger event belongs to."""
+    if (
+        event.task_type is None
+        or event.generation_batch_id is None
+        or event.prompt_version is None
+    ):
+        return {
+            "task_type": "unclassified",
+            "prompt_version": "unclassified",
+            "batch_id": "unclassified",
+            "state": "unclassified",
+            "generated_at": None,
+        }
+    return {
+        "task_type": event.task_type,
+        "prompt_version": event.prompt_version,
+        "batch_id": str(event.generation_batch_id),
+        "state": event.decision,
+        "generated_at": event.generated_at,
+        "decided_at": event.decided_at,
+    }
+
+
+async def _collect_ai_draft_cohorts(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    pending_cohorts: list[tuple[str, uuid.UUID, str, str, datetime | None]],
+    legacy_closed: set[tuple[str, uuid.UUID]],
+) -> None:
+    """An open AI draft is a pending sample; a closed one is a legacy gap."""
+    ai_drafts = (await db.execute(select(
+        AIDraft.id,
+        AIDraft.status,
+        AIDraft.kind,
+        AIDraft.prompt_version,
+        AIDraft.created_at,
+    ).where(AIDraft.project_id == project_id))).all()
+    for draft in ai_drafts:
+        if draft.status == AIDraftStatus.pending.value:
+            pending_cohorts.append((
+                "ai_draft", draft.id, draft.kind, draft.prompt_version or "unknown",
+                draft.created_at,
+            ))
+        elif draft.status in {AIDraftStatus.accepted.value, AIDraftStatus.rejected.value}:
+            legacy_closed.add(("ai_draft", draft.id))
+
+
+async def _collect_test_draft_cohorts(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    pending_cohorts: list[tuple[str, uuid.UUID, str, str, datetime | None]],
+    legacy_closed: set[tuple[str, uuid.UUID]],
+) -> None:
+    """An undecided test-case draft is a pending sample; a decided one is legacy."""
+    test_drafts = (await db.execute(select(
+        TestCaseDraft.id,
+        TestCaseDraft.accepted,
+        TestCaseDraft.prompt_version,
+        TestCaseDraft.created_at,
+    ).where(TestCaseDraft.project_id == project_id))).all()
+    for draft in test_drafts:
+        if draft.accepted is None:
+            pending_cohorts.append((
+                "test_case_draft", draft.id, "test_case_draft", draft.prompt_version or "unknown",
+                draft.created_at,
+            ))
+        else:
+            legacy_closed.add(("test_case_draft", draft.id))
+
+
+async def _collect_schedule_cohorts(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    pending_cohorts: list[tuple[str, uuid.UUID, str, str, datetime | None]],
+    legacy_closed: set[tuple[str, uuid.UUID]],
+) -> None:
+    """An undecided schedule suggestion is a pending sample; a decided one is legacy."""
+    schedule_drafts = (await db.execute(select(
+        AIScheduleSuggestion.id,
+        AIScheduleSuggestion.accepted,
+        AIScheduleSuggestion.created_at,
+    ).where(AIScheduleSuggestion.project_id == project_id))).all()
+    for draft in schedule_drafts:
+        if draft.accepted is None:
+            pending_cohorts.append((
+                "ai_schedule_suggestion", draft.id, "schedule", "unknown", draft.created_at,
+            ))
+        else:
+            legacy_closed.add(("ai_schedule_suggestion", draft.id))
+
+
 async def project_decision_metrics(
     db: AsyncSession,
     project_id: uuid.UUID,
@@ -193,78 +285,14 @@ async def project_decision_metrics(
             _add_cohort(groups.setdefault(key, _new_bucket()), state, generated_at, decided_at)
 
     for event in decisions_by_subject.values():
-        classified = (
-            event.task_type is not None
-            and event.generation_batch_id is not None
-            and event.prompt_version is not None
-        )
-        if not classified:
-            add(
-                task_type="unclassified",
-                prompt_version="unclassified",
-                batch_id="unclassified",
-                state="unclassified",
-                generated_at=None,
-            )
-            continue
-        add(
-            task_type=event.task_type or "unclassified",
-            prompt_version=event.prompt_version or "unknown",
-            batch_id=str(event.generation_batch_id),
-            state=event.decision,
-            generated_at=event.generated_at,
-            decided_at=event.decided_at,
-        )
+        add(**_event_cohort(event))
 
     legacy_closed: set[tuple[str, uuid.UUID]] = set()
     pending_cohorts: list[tuple[str, uuid.UUID, str, str, datetime | None]] = []
 
-    ai_drafts = (await db.execute(select(
-        AIDraft.id,
-        AIDraft.status,
-        AIDraft.kind,
-        AIDraft.prompt_version,
-        AIDraft.created_at,
-    ).where(AIDraft.project_id == project_id))).all()
-    for draft in ai_drafts:
-        key = ("ai_draft", draft.id)
-        if draft.status == AIDraftStatus.pending.value:
-            pending_cohorts.append((
-                key[0], key[1], draft.kind, draft.prompt_version or "unknown",
-                draft.created_at,
-            ))
-        elif draft.status in {AIDraftStatus.accepted.value, AIDraftStatus.rejected.value}:
-            legacy_closed.add(key)
-
-    test_drafts = (await db.execute(select(
-        TestCaseDraft.id,
-        TestCaseDraft.accepted,
-        TestCaseDraft.prompt_version,
-        TestCaseDraft.created_at,
-    ).where(TestCaseDraft.project_id == project_id))).all()
-    for draft in test_drafts:
-        key = ("test_case_draft", draft.id)
-        if draft.accepted is None:
-            pending_cohorts.append((
-                key[0], key[1], "test_case_draft", draft.prompt_version or "unknown",
-                draft.created_at,
-            ))
-        else:
-            legacy_closed.add(key)
-
-    schedule_drafts = (await db.execute(select(
-        AIScheduleSuggestion.id,
-        AIScheduleSuggestion.accepted,
-        AIScheduleSuggestion.created_at,
-    ).where(AIScheduleSuggestion.project_id == project_id))).all()
-    for draft in schedule_drafts:
-        key = ("ai_schedule_suggestion", draft.id)
-        if draft.accepted is None:
-            pending_cohorts.append((
-                key[0], key[1], "schedule", "unknown", draft.created_at,
-            ))
-        else:
-            legacy_closed.add(key)
+    await _collect_ai_draft_cohorts(db, project_id, pending_cohorts, legacy_closed)
+    await _collect_test_draft_cohorts(db, project_id, pending_cohorts, legacy_closed)
+    await _collect_schedule_cohorts(db, project_id, pending_cohorts, legacy_closed)
 
     for subject_type, subject_id, task_type, prompt_version, generated_at in pending_cohorts:
         if (subject_type, subject_id) not in scoped_subjects:

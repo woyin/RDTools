@@ -242,6 +242,7 @@ def _status_target_params(
 
 
 async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
+    """Apply the status change configured on an update_status rule."""
     config = _action_config(rule)
     if not config:
         return None
@@ -251,31 +252,61 @@ async def _update_status(db: AsyncSession, rule: AutomationRule) -> str | None:
         # JR-M06: "issue" 规则继续生效——旧 issue id 经 legacy_id_map
         # 解析到合并后的工作事项，旧状态值映射到 M05 词汇表，再走与
         # work_item 相同的受治理路径（workflow + CAS）。
-        raw_status = str(config.get("status") or config.get("to_status") or "")
-        if entity_type == "issue":
-            if raw_status not in _LEGACY_ISSUE_STATUS_MAP:
-                return None
-            status = _LEGACY_ISSUE_STATUS_MAP[raw_status]
-            try:
-                legacy_id = uuid.UUID(str(config.get("entity_id")))
-            except ValueError:
-                return None
-            item_id = await db.scalar(
-                select(LegacyIdMap.work_item_id).where(
-                    LegacyIdMap.entity_type == "issue",
-                    LegacyIdMap.legacy_id == legacy_id,
-                )
-            )
-        else:
-            status = raw_status
-            try:
-                item_id = uuid.UUID(str(config.get("entity_id")))
-            except ValueError:
-                return None
-        if not status or item_id is None:
+        target = await _work_item_status_target(db, entity_type, config)
+        if target is None:
             return None
+        item_id, status = target
         return await _set_work_item_status(db, rule, item_id, status)
 
+    return await _apply_entity_status(db, rule, entity_type, config)
+
+
+async def _work_item_status_target(
+    db: AsyncSession, entity_type: str, config: dict[str, Any]
+) -> tuple[uuid.UUID, str] | None:
+    """Resolve the work item and status a work_item/issue rule targets."""
+    if entity_type == "issue":
+        return await _legacy_issue_status_target(db, config)
+    status = str(config.get("status") or config.get("to_status") or "")
+    try:
+        item_id = uuid.UUID(str(config.get("entity_id")))
+    except ValueError:
+        return None
+    if not status:
+        return None
+    return item_id, status
+
+
+async def _legacy_issue_status_target(
+    db: AsyncSession, config: dict[str, Any]
+) -> tuple[uuid.UUID, str] | None:
+    """Map a retired issue rule onto its merged work item and M05 status."""
+    raw_status = str(config.get("status") or config.get("to_status") or "")
+    if raw_status not in _LEGACY_ISSUE_STATUS_MAP:
+        return None
+    status = _LEGACY_ISSUE_STATUS_MAP[raw_status]
+    try:
+        legacy_id = uuid.UUID(str(config.get("entity_id")))
+    except ValueError:
+        return None
+    item_id = await db.scalar(
+        select(LegacyIdMap.work_item_id).where(
+            LegacyIdMap.entity_type == "issue",
+            LegacyIdMap.legacy_id == legacy_id,
+        )
+    )
+    if not status or item_id is None:
+        return None
+    return item_id, status
+
+
+async def _apply_entity_status(
+    db: AsyncSession,
+    rule: AutomationRule,
+    entity_type: str,
+    config: dict[str, Any],
+) -> str | None:
+    """Apply the status change for approval/release/test_run entities."""
     target = STATUS_TARGETS.get(entity_type)
     if not target:
         return None

@@ -66,13 +66,8 @@ def scheduled_task_idempotency_key(
     return daily_idempotency_key(kind, day=day, project_id=project_id)
 
 
-def validate_scheduled_task_payload(
-    *,
-    project_id: uuid.UUID,
-    payload: Any,
-    idempotency_key: str | None,
-) -> tuple[str, datetime]:
-    """Validate a persisted task's project and window before dispatch/replay."""
+def _scheduled_task_window(project_id: uuid.UUID, payload: Any) -> tuple[str, datetime]:
+    """Validate the payload envelope and return its kind and UTC window."""
     if not isinstance(payload, dict):
         raise ValueError("scheduled task payload must be an object")
     kind = payload.get("kind")
@@ -87,30 +82,44 @@ def validate_scheduled_task_payload(
         raise ValueError("scheduled task window is invalid") from exc
     if scheduled_for.tzinfo is None:
         raise ValueError("scheduled task window must include a timezone")
-    scheduled_for = scheduled_for.astimezone(UTC)
-    if kind == "ai_automation":
-        dedupe_key = payload.get("dedupe_key")
-        if not isinstance(dedupe_key, str) or not dedupe_key:
-            raise ValueError("AI automation source key is missing")
-        from app.automations.ai_drafts import automation_idempotency_key
+    return kind, scheduled_for.astimezone(UTC)
 
-        if idempotency_key != automation_idempotency_key(dedupe_key):
-            raise ValueError("AI automation source does not match its idempotency key")
-        return kind, scheduled_for
+
+def _validate_automation_source_key(payload: dict, idempotency_key: str | None) -> None:
+    """Require an automation payload whose source matches its idempotency key."""
+    dedupe_key = payload.get("dedupe_key")
+    if not isinstance(dedupe_key, str) or not dedupe_key:
+        raise ValueError("AI automation source key is missing")
+    from app.automations.ai_drafts import automation_idempotency_key
+
+    if idempotency_key != automation_idempotency_key(dedupe_key):
+        raise ValueError("AI automation source does not match its idempotency key")
+
+
+def _expected_window_key(project_id: uuid.UUID, kind: str, scheduled_for: datetime) -> str:
+    """Return the idempotency key implied by an aligned task window."""
     if kind == "workspace_sweep":
         if _sweep_window_start(scheduled_for) != scheduled_for:
             raise ValueError("workspace sweep window is not aligned")
-        expected_key = scheduled_task_idempotency_key(
-            project_id, kind, window_start=scheduled_for
-        )
-    else:
-        if any((scheduled_for.hour, scheduled_for.minute, scheduled_for.second,
-                scheduled_for.microsecond)):
-            raise ValueError("daily task window is not aligned")
-        expected_key = scheduled_task_idempotency_key(
-            project_id, kind, day=scheduled_for.date()
-        )
-    if idempotency_key != expected_key:
+        return scheduled_task_idempotency_key(project_id, kind, window_start=scheduled_for)
+    if any((scheduled_for.hour, scheduled_for.minute, scheduled_for.second,
+            scheduled_for.microsecond)):
+        raise ValueError("daily task window is not aligned")
+    return scheduled_task_idempotency_key(project_id, kind, day=scheduled_for.date())
+
+
+def validate_scheduled_task_payload(
+    *,
+    project_id: uuid.UUID,
+    payload: Any,
+    idempotency_key: str | None,
+) -> tuple[str, datetime]:
+    """Validate a persisted task's project and window before dispatch/replay."""
+    kind, scheduled_for = _scheduled_task_window(project_id, payload)
+    if kind == "ai_automation":
+        _validate_automation_source_key(payload, idempotency_key)
+        return kind, scheduled_for
+    if idempotency_key != _expected_window_key(project_id, kind, scheduled_for):
         raise ValueError("scheduled task window does not match its idempotency key")
     return kind, scheduled_for
 

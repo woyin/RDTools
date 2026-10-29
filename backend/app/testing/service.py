@@ -34,11 +34,83 @@ from app.ai.entity_text import resolve_requirement_work_item_id
 from app.models.work_item import WorkItem
 from app.testing.schemas import (
     DraftAdoptResponse,
+    DraftEditItem,
     DraftEditRequest,
     TestCaseCreate,
     TestCaseUpdate,
 )
 from app.work_items.access import WorkItemPrincipal
+
+
+
+def _draft_item_ids(draft: TestCaseDraft) -> set[str]:
+    """Ids of the entries a draft currently carries."""
+    existing_ids: set[str] = set()
+    if isinstance(draft.payload, dict):
+        for item in draft.payload.get("test_cases") or []:
+            if isinstance(item, dict) and item.get("item_id"):
+                existing_ids.add(str(item["item_id"]))
+    return existing_ids
+
+
+def _draft_coverage_item_ids(draft: TestCaseDraft) -> set[str]:
+    """Ids of the acceptance items the draft was generated from."""
+    return {
+        str(entry.get("id"))
+        for entry in (draft.payload.get("acceptance_items") or [])
+        if isinstance(entry, dict) and entry.get("id")
+    }
+
+
+def _normalize_draft_entries(
+    items: list[DraftEditItem],
+    *,
+    existing_ids: set[str],
+    coverage_items: set[str],
+) -> list[dict]:
+    """Validate edited entries, keeping stable ids and allocating new ones."""
+    normalized: list[dict] = []
+    for index, entry in enumerate(items):
+        if not entry.title.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"第 {index + 1} 条缺少有效标题",
+            )
+        item_id = _claim_draft_entry_id(entry, index, existing_ids)
+        invalid_coverage = set(entry.covered_acceptance_item_ids) - coverage_items
+        if invalid_coverage:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"第 {index + 1} 条引用了不属于该草稿的验收项",
+            )
+        normalized_item: dict = {
+            "item_id": item_id,
+            "title": entry.title.strip(),
+            "steps": entry.steps,
+            "expected_result": entry.expected_result,
+        }
+        if coverage_items:
+            normalized_item["covered_acceptance_item_ids"] = list(dict.fromkeys(
+                entry.covered_acceptance_item_ids
+            ))
+        normalized.append(normalized_item)
+    return normalized
+
+
+def _claim_draft_entry_id(
+    entry: DraftEditItem, index: int, existing_ids: set[str]
+) -> str:
+    """Return the id to store for an edited entry, consuming it if reused."""
+    item_id = entry.item_id
+    if item_id is None:
+        return uuid.uuid4().hex
+    if item_id not in existing_ids:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"第 {index + 1} 条引用了不属于该草稿的条目 ID",
+        )
+    existing_ids.discard(item_id)  # no duplicate ids in one draft
+    return item_id
 
 
 def _generation_mode(ai_service: AIService) -> str | None:
@@ -155,17 +227,12 @@ class TestCaseService:
     # AI Draft lifecycle
     # ------------------------------------------------------------------
 
-    async def _load_generation_source(
+    async def _load_generation_records(
         self,
-        principal: WorkItemPrincipal,
         requirement_id: uuid.UUID | None,
         work_item_id: uuid.UUID | None,
-    ) -> tuple[str, str, uuid.UUID, int | None, WorkItem]:
-        """Resolve the source record and return its prompt material and revision.
-
-        Enforces view permission on the resolved project BEFORE any model
-        call, and rejects cross-project requirement/work_item combinations.
-        """
+    ) -> tuple[WorkItem | None, WorkItem | None]:
+        """Load the work item and requirement a draft generation refers to."""
         work_item = None
         requirement_item = None
         if work_item_id:
@@ -188,22 +255,47 @@ class TestCaseService:
             requirement_item = await self.db.get(WorkItem, resolved_id)
             if requirement_item is None:
                 raise not_found_error("需求")
+        return work_item, requirement_item
 
+    @staticmethod
+    def _generation_source_project(
+        work_item: WorkItem | None, requirement_item: WorkItem | None
+    ) -> uuid.UUID:
+        """Return the source project, rejecting absent or cross-project sources."""
+        if (
+            work_item is not None
+            and requirement_item is not None
+            and requirement_item.project_id != work_item.project_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="需求与事项不属于同一项目",
+            )
         source_project = (
             work_item.project_id if work_item is not None else None
         ) or (requirement_item.project_id if requirement_item is not None else None)
-        if work_item is not None and requirement_item is not None:
-            if requirement_item.project_id != work_item.project_id:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="需求与事项不属于同一项目",
-                )
         if source_project is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="必须提供 requirement_id 或 work_item_id",
             )
-        resolved_project: uuid.UUID = source_project
+        return source_project
+
+    async def _load_generation_source(
+        self,
+        principal: WorkItemPrincipal,
+        requirement_id: uuid.UUID | None,
+        work_item_id: uuid.UUID | None,
+    ) -> tuple[str, str, uuid.UUID, int | None, WorkItem]:
+        """Resolve the source record and return its prompt material and revision.
+
+        Enforces view permission on the resolved project BEFORE any model
+        call, and rejects cross-project requirement/work_item combinations.
+        """
+        work_item, requirement_item = await self._load_generation_records(
+            requirement_id, work_item_id
+        )
+        source_project = self._generation_source_project(work_item, requirement_item)
 
         # The caller must be able to view the source project before its
         # content enters a model prompt.
@@ -224,7 +316,7 @@ class TestCaseService:
         return (
             source.title,
             source.description or source.acceptance_criteria or "",
-            resolved_project,
+            source_project,
             source.revision,
             source,
         )
@@ -515,8 +607,6 @@ class TestCaseService:
         ids. ``original_payload`` is never touched — it always reflects the
         first generation. Decided drafts are immutable; regenerate instead.
         """
-        from fastapi import HTTPException as _HTTPException
-
         draft = await self.get_draft(principal, draft_id)
         await ensure_project_permission(
             self.db,
@@ -526,56 +616,17 @@ class TestCaseService:
             PermissionAction.edit,
         )
         if draft.accepted is not None:
-            raise _HTTPException(
+            raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="草稿已被处理，不能修改；请重新生成",
             )
 
-        existing_ids = set()
-        if isinstance(draft.payload, dict):
-            for item in draft.payload.get("test_cases") or []:
-                if isinstance(item, dict) and item.get("item_id"):
-                    existing_ids.add(str(item["item_id"]))
-
-        normalized: list[dict] = []
-        coverage_items = {
-            str(entry.get("id"))
-            for entry in (draft.payload.get("acceptance_items") or [])
-            if isinstance(entry, dict) and entry.get("id")
-        }
-        for index, entry in enumerate(data.items):
-            if not entry.title.strip():
-                raise _HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"第 {index + 1} 条缺少有效标题",
-                )
-            item_id = entry.item_id
-            if item_id is not None and item_id in existing_ids:
-                existing_ids.discard(item_id)  # no duplicate ids in one draft
-            elif item_id is not None:
-                raise _HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"第 {index + 1} 条引用了不属于该草稿的条目 ID",
-                )
-            else:
-                item_id = uuid.uuid4().hex
-            invalid_coverage = set(entry.covered_acceptance_item_ids) - coverage_items
-            if invalid_coverage:
-                raise _HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"第 {index + 1} 条引用了不属于该草稿的验收项",
-                )
-            normalized_item = {
-                "item_id": item_id,
-                "title": entry.title.strip(),
-                "steps": entry.steps,
-                "expected_result": entry.expected_result,
-            }
-            if coverage_items:
-                normalized_item["covered_acceptance_item_ids"] = list(dict.fromkeys(
-                    entry.covered_acceptance_item_ids
-                ))
-            normalized.append(normalized_item)
+        coverage_items = _draft_coverage_item_ids(draft)
+        normalized = _normalize_draft_entries(
+            data.items,
+            existing_ids=_draft_item_ids(draft),
+            coverage_items=coverage_items,
+        )
 
         from sqlalchemy import update as _update
 
@@ -596,20 +647,24 @@ class TestCaseService:
             .returning(TestCaseDraft.id)
         )
         if result.scalar_one_or_none() is None:
-            current = await self.db.get(TestCaseDraft, draft_id)
-            if current is None:
-                raise not_found_error("用例草稿")
-            if current.accepted is not None:
-                raise _HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="草稿已被处理，不能修改；请重新生成",
-                )
-            raise _HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="草稿已被其他人更新，请刷新后重试",
-            )
+            await self._raise_draft_edit_conflict(draft_id)
         await self.db.refresh(draft)
         return draft
+
+    async def _raise_draft_edit_conflict(self, draft_id: uuid.UUID) -> None:
+        """Explain why a draft edit lost its compare-and-swap."""
+        current = await self.db.get(TestCaseDraft, draft_id)
+        if current is None:
+            raise not_found_error("用例草稿")
+        if current.accepted is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="草稿已被处理，不能修改；请重新生成",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="草稿已被其他人更新，请刷新后重试",
+        )
 
     def _resolve_selected_items(
         self, draft: TestCaseDraft, item_ids: list[str] | None

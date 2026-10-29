@@ -590,6 +590,58 @@ def _parse_json_response(response: str) -> dict[str, Any]:
     return value
 
 
+def _narrative_entries(
+    section: str,
+    raw_entries: object,
+    *,
+    render_values: dict[str, Any] | None,
+    allowed_reference_ids: set[str],
+) -> list[dict[str, Any]]:
+    """Validate one section's entries and drop ungrounded references."""
+    if not isinstance(raw_entries, list):
+        raise ValueError(section)
+    entries: list[dict[str, Any]] = []
+    for index, entry in enumerate(raw_entries[:50]):
+        if not isinstance(entry, dict):
+            continue
+        text = validate_report_narrative_text(
+            entry.get("text"),
+            field=f"{section}[{index}].text",
+            render_values=render_values,
+        )
+        raw_refs = entry.get("work_item_ids", [])
+        if not isinstance(raw_refs, list):
+            continue
+        refs = [
+            value
+            for value in dict.fromkeys(str(ref) for ref in raw_refs)
+            if value in allowed_reference_ids
+        ]
+        if refs:
+            entries.append({"text": text, "work_item_ids": refs})
+    return entries
+
+
+def _narrative_rejection(exc: ValueError | HTTPException) -> HTTPException:
+    """Build the 502 payload, carrying the field-level repair reason (R8-W01).
+
+    The task detail and the repair attempt both show this reason; without it
+    the caller can only say "HTTP 502".
+    """
+    detail = exc.detail if isinstance(exc, HTTPException) and isinstance(exc.detail, dict) else {}
+    rejection: dict[str, Any] = {"code": "ai_invalid_project_report_narrative"}
+    reason = detail.get("reason")
+    field = detail.get("field")
+    message = detail.get("message")
+    if isinstance(message, str) and message:
+        rejection["message"] = message
+    if isinstance(reason, str) and reason:
+        rejection["reason"] = reason
+    if isinstance(field, str) and field:
+        rejection["field"] = field
+    return HTTPException(status_code=502, detail=rejection)
+
+
 def normalize_generated_narrative(
     raw: dict[str, Any], *, allowed_reference_ids: set[str],
     render_values: dict[str, Any] | None = None,
@@ -601,41 +653,14 @@ def normalize_generated_narrative(
         )
         narrative: dict[str, Any] = {"summary": summary}
         for section in _SECTIONS:
-            raw_entries = raw.get(section, [])
-            if not isinstance(raw_entries, list):
-                raise ValueError(section)
-            entries: list[dict[str, Any]] = []
-            for index, entry in enumerate(raw_entries[:50]):
-                if not isinstance(entry, dict):
-                    continue
-                text = validate_report_narrative_text(
-                    entry.get("text"),
-                    field=f"{section}[{index}].text",
-                    render_values=render_values,
-                )
-                raw_refs = entry.get("work_item_ids", [])
-                if not isinstance(raw_refs, list):
-                    continue
-                refs = list(dict.fromkeys(str(value) for value in raw_refs))
-                refs = [value for value in refs if value in allowed_reference_ids]
-                if refs:
-                    entries.append({"text": text, "work_item_ids": refs})
-            narrative[section] = entries
+            narrative[section] = _narrative_entries(
+                section,
+                raw.get(section, []),
+                render_values=render_values,
+                allowed_reference_ids=allowed_reference_ids,
+            )
     except (ValueError, HTTPException) as exc:
-        detail = exc.detail if isinstance(exc, HTTPException) and isinstance(exc.detail, dict) else {}
-        rejection: dict[str, Any] = {"code": "ai_invalid_project_report_narrative"}
-        reason = detail.get("reason")
-        field = detail.get("field")
-        message = detail.get("message")
-        # Carry the human-readable reason: the task detail and the repair attempt
-        # both show it, and without it the caller can only say "HTTP 502" (R8-W01).
-        if isinstance(message, str) and message:
-            rejection["message"] = message
-        if isinstance(reason, str) and reason:
-            rejection["reason"] = reason
-        if isinstance(field, str) and field:
-            rejection["field"] = field
-        raise HTTPException(status_code=502, detail=rejection) from exc
+        raise _narrative_rejection(exc) from exc
     return narrative
 
 

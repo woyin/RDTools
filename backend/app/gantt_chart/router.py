@@ -267,12 +267,10 @@ async def list_dependencies(
     ] + projected
 
 
-@router.post("/dependencies", status_code=status.HTTP_201_CREATED)
-async def create_dependency(
-    data: DependencyCreate,
-    db: AsyncSession = Depends(get_db),
-    _user: User = Depends(get_current_user),
-):
+async def _dependency_tasks(
+    db: AsyncSession, user: User, data: DependencyCreate
+) -> tuple[GanttTask, GanttTask]:
+    """Load and validate the predecessor/successor tasks of a new dependency."""
     if data.predecessor_id == data.successor_id:
         raise HTTPException(status_code=400, detail="不能创建自依赖")
     pred = await db.get(GanttTask, data.predecessor_id)
@@ -284,8 +282,61 @@ async def create_dependency(
     if successor.project_id != pred.project_id:
         raise HTTPException(status_code=422, detail="甘特依赖仅支持同一项目")
     await ensure_project_permission(
-        db, _user, pred.project_id, PermissionResource.projects, PermissionAction.edit
+        db, user, pred.project_id, PermissionResource.projects, PermissionAction.edit
     )
+    return pred, successor
+
+
+async def _create_or_reuse_blocks_link(
+    db: AsyncSession,
+    user: User,
+    pred_item_id: uuid.UUID,
+    successor_item_id: uuid.UUID,
+) -> tuple[WorkItemLink, bool]:
+    """Create the canonical blocks link, or reuse the identical existing edge.
+
+    A Gantt view created over an existing canonical edge reuses that relation
+    and reports created=False. A different conflict (such as an inverse path
+    cycle) remains a 409.
+    """
+    principal = WorkItemPrincipal.from_request(user)
+    source_item = await get_visible_work_item(
+        db, principal, pred_item_id, PermissionAction.edit
+    )
+    target_item = await get_visible_work_item(
+        db, principal, successor_item_id, PermissionAction.edit
+    )
+    try:
+        link = await create_work_item_link(
+            db,
+            source_item,
+            target_item,
+            WorkItemLinkType.blocks.value,
+        )
+    except WorkItemLinkScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except WorkItemLinkConflict as exc:
+        existing = await db.scalar(
+            select(WorkItemLink).where(
+                WorkItemLink.source_id == source_item.id,
+                WorkItemLink.target_id == target_item.id,
+                WorkItemLink.link_type == WorkItemLinkType.blocks.value,
+            )
+        )
+        if existing is None:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return existing, False
+    return link, True
+
+
+@router.post("/dependencies", status_code=status.HTTP_201_CREATED)
+async def create_dependency(
+
+    data: DependencyCreate,
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    pred, successor = await _dependency_tasks(db, _user, data)
 
     pred_item_id = await _task_work_item_id(db, pred)
     successor_item_id = await _task_work_item_id(db, successor)
@@ -300,38 +351,9 @@ async def create_dependency(
                 status_code=422,
                 detail="事项阻塞投影目前只支持 finish_to_start 且 lag_days 为 0",
             )
-        principal = WorkItemPrincipal.from_request(_user)
-        source_item = await get_visible_work_item(
-            db, principal, pred_item_id, PermissionAction.edit
+        link, created_link = await _create_or_reuse_blocks_link(
+            db, _user, pred_item_id, successor_item_id
         )
-        target_item = await get_visible_work_item(
-            db, principal, successor_item_id, PermissionAction.edit
-        )
-        created_link = True
-        try:
-            link = await create_work_item_link(
-                db,
-                source_item,
-                target_item,
-                WorkItemLinkType.blocks.value,
-            )
-        except WorkItemLinkScopeError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except WorkItemLinkConflict as exc:
-            # Creating a Gantt view over an existing canonical edge reuses that
-            # relation. A different conflict (such as an inverse path cycle)
-            # remains a 409.
-            existing = await db.scalar(
-                select(WorkItemLink).where(
-                    WorkItemLink.source_id == source_item.id,
-                    WorkItemLink.target_id == target_item.id,
-                    WorkItemLink.link_type == WorkItemLinkType.blocks.value,
-                )
-            )
-            if existing is None:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            link = existing
-            created_link = False
         if created_link:
             await AuditService.log_action(
                 db,

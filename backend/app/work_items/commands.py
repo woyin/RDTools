@@ -425,33 +425,8 @@ async def _compute_rank(
     raise AssertionError("unreachable")
 
 
-async def update_work_item(
-    db: AsyncSession,
-    principal: WorkItemPrincipal,
-    work_item_id: uuid.UUID,
-    data: WorkItemUpdate,
-    *,
-    entrypoint: str = "http",
-) -> WorkItem:
-    """Apply any field/status update under the governed rules.
-
-    Every accepted mutation bumps ``revision`` exactly once: a mixed
-    status+fields request rides the status transition's compare-and-set, a
-    fields-only request runs its own CAS. A stale ``expected_revision``
-    (or a stale read when the caller omits it) fails with
-    ``WorkItemStatusConflict`` before any field is written. Requests that
-    change nothing keep the revision untouched.
-    """
-    work_item = await get_visible_work_item(
-        db, principal, work_item_id, PermissionAction.edit
-    )
-    # JR-U02: capture the pre-edit description so mention notifications can
-    # diff old vs new mention sets after the write.
-    previous_description = work_item.description
-    update_data: dict[str, Any] = data.model_dump(exclude_unset=True)
-    if not update_data:
-        return work_item
-
+def _ensure_date_range(update_data: dict[str, Any], work_item: WorkItem) -> None:
+    """Reject a window whose effective start date lands after its due date."""
     effective_start_date = update_data.get("start_date", work_item.start_date)
     effective_due_date = update_data.get("due_date", work_item.due_date)
     if (
@@ -461,15 +436,14 @@ async def update_work_item(
     ):
         raise HTTPException(status_code=422, detail="开始日期不能晚于截止日期")
 
-    requested_status = update_data.pop("status", None)
-    expected_revision = update_data.pop("expected_revision", None)
-    # JR-M03: labels are associations, not columns — popped before the
-    # field_changes comparison and applied after the column write.
-    labels_input = update_data.pop("labels", None)
 
-    # Project migration: the target project must allow the move and the
-    # owner/association rules re-apply against the effective project.
-    target_project_id = update_data.get("project_id", work_item.project_id)
+async def _apply_project_move(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item: WorkItem,
+    update_data: dict[str, Any],
+) -> None:
+    """Authorize a project migration and re-key the item for its target."""
     if (
         "project_id" in update_data
         and update_data["project_id"] != work_item.project_id
@@ -482,13 +456,25 @@ async def update_work_item(
         # the item draws a fresh number in the target project — same
         # transaction as the project_id field write below.
         await _rekey_for_project_move(db, work_item, update_data["project_id"])
+
+
+async def _ensure_effective_associations(
+    db: AsyncSession,
+    work_item: WorkItem,
+    update_data: dict[str, Any],
+    target_project_id: uuid.UUID | None,
+) -> None:
+    """Validate the effective repository, owner, associations and hierarchy."""
     if "target_repository_id" in update_data and update_data["target_repository_id"]:
         await ensure_repository_in_project(
             db, update_data["target_repository_id"], target_project_id
         )
     if "owner_id" in update_data:
         await ensure_work_item_owner(db, update_data["owner_id"], target_project_id)
-    if any(k in update_data for k in ("parent_id", "team_id", "portfolio_id", "milestone_id", "project_id")):
+    if any(
+        key in update_data
+        for key in ("parent_id", "team_id", "portfolio_id", "milestone_id", "project_id")
+    ):
         await ensure_work_item_associations(
             db,
             project_id=target_project_id,
@@ -511,130 +497,26 @@ async def update_work_item(
             work_item_id=work_item.id,
         )
 
-    # Normalize acceptance entries: entries without a stable id get one.
-    if "acceptance_items" in update_data and update_data["acceptance_items"]:
-        for entry in update_data["acceptance_items"]:
-            if isinstance(entry, dict) and not entry.get("id"):
-                entry["id"] = uuid.uuid4().hex
 
-    new_status = getattr(requested_status, "value", requested_status)
-    status_changed = (
-        requested_status is not None and new_status != work_item.status
-    )
-    if (
-        status_changed
-        and await status_category_for(db, target_project_id, new_status) != "done"
-    ):
-        # JR-M03: leaving the done class always clears the resolution — an
-        # explicit value sent alongside a leaving transition is dropped.
-        update_data.pop("resolution", None)
-    field_changes: dict[str, Any] = {
-        field: converted
-        for field, value in update_data.items()
-        if (converted := getattr(value, "value", value)) != getattr(work_item, field)
-    }
+async def _notify_watchers_and_assignee(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item: WorkItem,
+    *,
+    previous_owner_id: uuid.UUID | None,
+    mentioned_new: set[uuid.UUID],
+    target_project_id: uuid.UUID | None,
+    status_changed: bool,
+    before_status: str,
+    field_changes: dict[str, Any],
+    labels_input: list[str] | None,
+) -> None:
+    """JR-U08: assignment notification + merged status-change notification.
 
-    if not status_changed and not field_changes and labels_input is None:
-        return work_item
-
-    before_status: str = work_item.status
-    before_revision: int = work_item.revision
-    previous_owner_id: uuid.UUID | None = work_item.owner_id
-
-    if status_changed:
-        try:
-            work_item = await change_work_item_status(
-                db,
-                principal.user,
-                work_item_id,
-                new_status,
-                expected_revision=expected_revision,
-                work_item=work_item,
-                check_permission=False,
-                audit=False,
-            )
-        except WorkItemStatusRejected as exc:
-            raise WorkItemStatusRejected(str(exc)) from exc
-        # The status CAS consumed the single revision bump; fields ride along.
-
-    if field_changes:
-        if status_changed:
-            for field, value in field_changes.items():
-                setattr(work_item, field, value)
-            await db.flush()
-            await db.refresh(work_item)
-        else:
-            # Fields-only: compare-and-set against the expected revision (or
-            # the one we read, for legacy callers that omit it) so a stale
-            # writer fails instead of clobbering concurrent changes.
-            guard_revision = (
-                expected_revision
-                if expected_revision is not None
-                else work_item.revision
-            )
-            result = await db.execute(
-                update(WorkItem)
-                .where(
-                    WorkItem.id == work_item_id,
-                    WorkItem.revision == guard_revision,
-                )
-                .values(**field_changes, revision=WorkItem.revision + 1)
-                .returning(WorkItem.id)
-            )
-            if result.scalar_one_or_none() is None:
-                raise WorkItemStatusConflict(work_item_id)
-            await db.refresh(work_item)
-
-    # JR-M03: replace-all label write rides the same transaction/audit as
-    # the rest of the change (only when the caller passed the key).
-    if labels_input is not None and target_project_id is not None:
-        await apply_labels(db, work_item, labels_input, project_id=target_project_id)
-
-    # JR-U02: description edits notify newly mentioned project members only.
-    mentioned_new: set[uuid.UUID] = set()
-    if "description" in field_changes and target_project_id is not None:
-        from app.mentions.service import resolve_project_mention_ids
-
-        old_mention_ids = await resolve_project_mention_ids(
-            db, previous_description, target_project_id
-        )
-        mentioned_new = (
-            await resolve_project_mention_ids(db, work_item.description, target_project_id)
-            - old_mention_ids
-        )
-        await notify_new_mentions(
-            db,
-            project_id=target_project_id,
-            old_text=previous_description or "",
-            new_text=work_item.description or "",
-            actor=principal.user,
-            entity_label=f"事项 {work_item.key or work_item_id}",
-            related_entity_type="work_item",
-            related_entity_id=work_item.id,
-        )
-
-    # One logical modification, one audit: the combined field+status change
-    # records a single structured entry covering both aspects.
-    await AuditService.log_work_item_mutation(
-        db,
-        user_id=principal.user.id,
-        action="work_item.status_change" if status_changed else "work_item.update",
-        entity_id=str(work_item_id),
-        entrypoint=entrypoint,
-        from_status=before_status,
-        to_status=work_item.status,
-        before_revision=before_revision,
-        after_revision=work_item.revision,
-        changed_fields=sorted(
-            set(field_changes) | ({"labels"} if labels_input is not None else set())
-        ),
-        actor_type=principal.user.actor_type,
-    )
-
-    # JR-U08: assignment notification + merged status-change notification.
-    # Per the event catalog, watchers hear about status changes only — a
-    # plain field edit (title/description/labels…) produces no watcher
-    # notification, so the U02 mention contract stays intact.
+    Per the event catalog, watchers hear about status changes only — a
+    plain field edit (title/description/labels…) produces no watcher
+    notification, so the U02 mention contract stays intact.
+    """
     from app.notifications.work_item_events import (
         ensure_watch,
         notify_users,
@@ -693,7 +575,130 @@ async def update_work_item(
             email_prefix="事项更新",
         )
 
-    # JR-U10: durable project-stream event for live board/backlog updates.
+
+def _ensure_acceptance_entry_ids(update_data: dict[str, Any]) -> None:
+    """Normalize acceptance entries: entries without a stable id get one."""
+    if "acceptance_items" in update_data and update_data["acceptance_items"]:
+        for entry in update_data["acceptance_items"]:
+            if isinstance(entry, dict) and not entry.get("id"):
+                entry["id"] = uuid.uuid4().hex
+
+
+async def _apply_field_changes(
+    db: AsyncSession,
+    work_item: WorkItem,
+    *,
+    work_item_id: uuid.UUID,
+    field_changes: dict[str, Any],
+    status_changed: bool,
+    expected_revision: int | None,
+) -> None:
+    """Write the field columns, riding the status CAS or running their own."""
+    if not field_changes:
+        return
+    if status_changed:
+        for field, value in field_changes.items():
+            setattr(work_item, field, value)
+        await db.flush()
+        await db.refresh(work_item)
+        return
+    # Fields-only: compare-and-set against the expected revision (or
+    # the one we read, for legacy callers that omit it) so a stale
+    # writer fails instead of clobbering concurrent changes.
+    guard_revision = (
+        expected_revision
+        if expected_revision is not None
+        else work_item.revision
+    )
+    result = await db.execute(
+        update(WorkItem)
+        .where(
+            WorkItem.id == work_item_id,
+            WorkItem.revision == guard_revision,
+        )
+        .values(**field_changes, revision=WorkItem.revision + 1)
+        .returning(WorkItem.id)
+    )
+    if result.scalar_one_or_none() is None:
+        raise WorkItemStatusConflict(work_item_id)
+    await db.refresh(work_item)
+
+
+async def _notify_new_mentions_for_description(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item: WorkItem,
+    *,
+    previous_description: str | None,
+    target_project_id: uuid.UUID | None,
+    field_changes: dict[str, Any],
+    work_item_id: uuid.UUID,
+) -> set[uuid.UUID]:
+    """JR-U02: description edits notify newly mentioned project members only."""
+    mentioned_new: set[uuid.UUID] = set()
+    if "description" not in field_changes or target_project_id is None:
+        return mentioned_new
+    from app.mentions.service import resolve_project_mention_ids
+
+    old_mention_ids = await resolve_project_mention_ids(
+        db, previous_description, target_project_id
+    )
+    mentioned_new = (
+        await resolve_project_mention_ids(db, work_item.description, target_project_id)
+        - old_mention_ids
+    )
+    await notify_new_mentions(
+        db,
+        project_id=target_project_id,
+        old_text=previous_description or "",
+        new_text=work_item.description or "",
+        actor=principal.user,
+        entity_label=f"事项 {work_item.key or work_item_id}",
+        related_entity_type="work_item",
+        related_entity_id=work_item.id,
+    )
+    return mentioned_new
+
+
+async def _log_update_audit(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item: WorkItem,
+    *,
+    work_item_id: uuid.UUID,
+    entrypoint: str,
+    status_changed: bool,
+    before_status: str,
+    before_revision: int,
+    field_changes: dict[str, Any],
+    labels_input: list[str] | None,
+) -> None:
+    """Record the single audit entry covering this logical modification."""
+    await AuditService.log_work_item_mutation(
+        db,
+        user_id=principal.user.id,
+        action="work_item.status_change" if status_changed else "work_item.update",
+        entity_id=str(work_item_id),
+        entrypoint=entrypoint,
+        from_status=before_status,
+        to_status=work_item.status,
+        before_revision=before_revision,
+        after_revision=work_item.revision,
+        changed_fields=sorted(
+            set(field_changes) | ({"labels"} if labels_input is not None else set())
+        ),
+        actor_type=principal.user.actor_type,
+    )
+
+
+async def _append_update_stream_event(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item: WorkItem,
+    *,
+    status_changed: bool,
+) -> None:
+    """JR-U10: durable project-stream event for live board/backlog updates."""
     from app.events.project_stream import append_project_event
 
     await append_project_event(
@@ -704,6 +709,149 @@ async def update_work_item(
         entity_type="work_item",
         entity_id=work_item.id,
         entity_title=work_item.title,
+    )
+
+
+async def update_work_item(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item_id: uuid.UUID,
+    data: WorkItemUpdate,
+    *,
+    entrypoint: str = "http",
+) -> WorkItem:
+    """Apply any field/status update under the governed rules.
+
+    Every accepted mutation bumps ``revision`` exactly once: a mixed
+    status+fields request rides the status transition's compare-and-set, a
+    fields-only request runs its own CAS. A stale ``expected_revision``
+    (or a stale read when the caller omits it) fails with
+    ``WorkItemStatusConflict`` before any field is written. Requests that
+    change nothing keep the revision untouched.
+    """
+    work_item = await get_visible_work_item(
+        db, principal, work_item_id, PermissionAction.edit
+    )
+    # JR-U02: capture the pre-edit description so mention notifications can
+    # diff old vs new mention sets after the write.
+    previous_description = work_item.description
+    update_data: dict[str, Any] = data.model_dump(exclude_unset=True)
+    if not update_data:
+        return work_item
+
+    _ensure_date_range(update_data, work_item)
+
+    requested_status = update_data.pop("status", None)
+    expected_revision = update_data.pop("expected_revision", None)
+    # JR-M03: labels are associations, not columns — popped before the
+    # field_changes comparison and applied after the column write.
+    labels_input = update_data.pop("labels", None)
+
+    # Project migration: the target project must allow the move and the
+    # owner/association rules re-apply against the effective project.
+    target_project_id = update_data.get("project_id", work_item.project_id)
+    await _apply_project_move(db, principal, work_item, update_data)
+    await _ensure_effective_associations(
+        db, work_item, update_data, target_project_id
+    )
+
+    _ensure_acceptance_entry_ids(update_data)
+
+    new_status = getattr(requested_status, "value", requested_status)
+    status_changed = (
+        requested_status is not None and new_status != work_item.status
+    )
+    if (
+        status_changed
+        and await status_category_for(db, target_project_id, new_status) != "done"
+    ):
+        # JR-M03: leaving the done class always clears the resolution — an
+        # explicit value sent alongside a leaving transition is dropped.
+        update_data.pop("resolution", None)
+    field_changes: dict[str, Any] = {
+        field: converted
+        for field, value in update_data.items()
+        if (converted := getattr(value, "value", value)) != getattr(work_item, field)
+    }
+
+    if not status_changed and not field_changes and labels_input is None:
+        return work_item
+
+    before_status: str = work_item.status
+    before_revision: int = work_item.revision
+    previous_owner_id: uuid.UUID | None = work_item.owner_id
+
+    if status_changed:
+        try:
+            work_item = await change_work_item_status(
+                db,
+                principal.user,
+                work_item_id,
+                new_status,
+                expected_revision=expected_revision,
+                work_item=work_item,
+                check_permission=False,
+                audit=False,
+            )
+        except WorkItemStatusRejected as exc:
+            raise WorkItemStatusRejected(str(exc)) from exc
+        # The status CAS consumed the single revision bump; fields ride along.
+
+    await _apply_field_changes(
+        db,
+        work_item,
+        work_item_id=work_item_id,
+        field_changes=field_changes,
+        status_changed=status_changed,
+        expected_revision=expected_revision,
+    )
+
+    # JR-M03: replace-all label write rides the same transaction/audit as
+    # the rest of the change (only when the caller passed the key).
+    if labels_input is not None and target_project_id is not None:
+        await apply_labels(db, work_item, labels_input, project_id=target_project_id)
+
+    mentioned_new = await _notify_new_mentions_for_description(
+        db,
+        principal,
+        work_item,
+        previous_description=previous_description,
+        target_project_id=target_project_id,
+        field_changes=field_changes,
+        work_item_id=work_item_id,
+    )
+
+    # One logical modification, one audit: the combined field+status change
+    # records a single structured entry covering both aspects.
+    await _log_update_audit(
+        db,
+        principal,
+        work_item,
+        work_item_id=work_item_id,
+        entrypoint=entrypoint,
+        status_changed=status_changed,
+        before_status=before_status,
+        before_revision=before_revision,
+        field_changes=field_changes,
+        labels_input=labels_input,
+    )
+
+    await _notify_watchers_and_assignee(
+        db,
+        principal,
+        work_item,
+        previous_owner_id=previous_owner_id,
+        mentioned_new=mentioned_new,
+        target_project_id=target_project_id,
+        status_changed=status_changed,
+        before_status=before_status,
+        field_changes=field_changes,
+        labels_input=labels_input,
+    )
+
+    # JR-U10: durable project-stream event for live board/backlog updates.
+    await _append_update_stream_event(
+        db, principal, work_item, status_changed=status_changed
     )
     return work_item
 

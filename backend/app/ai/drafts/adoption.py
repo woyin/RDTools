@@ -67,6 +67,72 @@ async def _replay_receipt(
     }
 
 
+async def _resolve_claim_conflict(
+    db: AsyncSession,
+    draft_id: uuid.UUID,
+    request: AIDraftDecisionRequest,
+    request_hash: str,
+) -> dict[str, Any]:
+    """Explain a lost CAS claim; replay a committed receipt when one exists."""
+    current = await db.get(AIDraft, draft_id)
+    if current is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="草稿不存在")
+    await db.refresh(current)
+    if current.status != AIDraftStatus.pending.value:
+        # The winning transaction may have committed the receipt while
+        # this CAS waited on its row lock. Re-read so a concurrent retry
+        # with the same operation_id receives the durable response.
+        if request.operation_id:
+            replay = await _replay_receipt(
+                db, draft_id, request.operation_id, request_hash
+            )
+            if replay is not None:
+                return replay
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="草稿已被处理，不能重复决策"
+        )
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT, detail="草稿已被其他人更新，请刷新后重试"
+    )
+
+
+async def _record_adoption(
+    db: AsyncSession,
+    *,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+    draft_id: uuid.UUID,
+    request: AIDraftDecisionRequest,
+) -> None:
+    """Write the audit entry and decision-ledger record for one adoption."""
+    context = get_execution_context()
+    await AuditService.log_work_item_mutation(
+        db,
+        user_id=principal.user.id,
+        action="ai_draft.decision",
+        entity_id=str(draft_id),
+        entrypoint=context.entrypoint if context else "http",
+        extra={
+            "kind": draft.kind,
+            "decision": request.decision,
+        },
+        actor_type=principal.user.actor_type,
+    )
+    await record_decision(
+        db,
+        subject_type="ai_draft",
+        subject_id=draft_id,
+        decision=AIDecisionType.accepted.value if request.decision == "accept" else AIDecisionType.rejected.value,
+        user_id=principal.user.id,
+        note=request.note,
+        project_id=draft.project_id,
+        generation_batch_id=draft.id,
+        task_type=draft.kind,
+        prompt_version=draft.prompt_version,
+        generated_at=draft.created_at,
+    )
+
+
 async def decide_draft(
     db: AsyncSession,
     principal: WorkItemPrincipal,
@@ -116,26 +182,7 @@ async def decide_draft(
         .returning(AIDraft.id)
     )
     if claim.scalar_one_or_none() is None:
-        current = await db.get(AIDraft, draft_id)
-        if current is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="草稿不存在")
-        await db.refresh(current)
-        if current.status != AIDraftStatus.pending.value:
-            # The winning transaction may have committed the receipt while
-            # this CAS waited on its row lock. Re-read so a concurrent retry
-            # with the same operation_id receives the durable response.
-            if request.operation_id:
-                replay = await _replay_receipt(
-                    db, draft_id, request.operation_id, request_hash
-                )
-                if replay is not None:
-                    return replay
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="草稿已被处理，不能重复决策"
-            )
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="草稿已被其他人更新，请刷新后重试"
-        )
+        return await _resolve_claim_conflict(db, draft_id, request, request_hash)
 
     created: list[dict[str, Any]] = []
     if request.decision == "accept":
@@ -152,31 +199,12 @@ async def decide_draft(
     )
     db.add(receipt)
 
-    context = get_execution_context()
-    await AuditService.log_work_item_mutation(
+    await _record_adoption(
         db,
-        user_id=principal.user.id,
-        action="ai_draft.decision",
-        entity_id=str(draft_id),
-        entrypoint=context.entrypoint if context else "http",
-        extra={
-            "kind": draft.kind,
-            "decision": request.decision,
-        },
-        actor_type=principal.user.actor_type,
-    )
-    await record_decision(
-        db,
-        subject_type="ai_draft",
-        subject_id=draft_id,
-        decision=AIDecisionType.accepted.value if request.decision == "accept" else AIDecisionType.rejected.value,
-        user_id=principal.user.id,
-        note=request.note,
-        project_id=draft.project_id,
-        generation_batch_id=draft.id,
-        task_type=draft.kind,
-        prompt_version=draft.prompt_version,
-        generated_at=draft.created_at,
+        principal=principal,
+        draft=draft,
+        draft_id=draft_id,
+        request=request,
     )
     await db.flush()
     return {"replayed": False, "receipt_id": receipt.id, "created": created}

@@ -90,6 +90,50 @@ class AdversarialReport:
         }
 
 
+def _scan_added_line(content: str, diff_text: str, current_file: str) -> list[Finding]:
+    """Scan one added line with the secret and static-defect patterns."""
+    findings: list[Finding] = []
+    for pattern, description in SECRET_PATTERNS:
+        if pattern.search(content):
+            findings.append(
+                Finding(
+                    severity="error",
+                    file=current_file,
+                    line=0,
+                    description=f"[static/security] {description}",
+                    action="ask-user",
+                    source="static",
+                )
+            )
+    for pattern, description, category in STATIC_SCANS:
+        if category == "concurrency" and not pattern.search(diff_text):
+            continue
+        if category != "concurrency" and pattern.search(content):
+            findings.append(
+                Finding(
+                    severity="error" if category in ("security", "concurrency") else "warning",
+                    file=current_file,
+                    line=0,
+                    description=f"[static/{category}] {description}",
+                    action="ask-user",
+                    source="static",
+                )
+            )
+    return findings
+
+
+def _dedupe_findings(findings: list[Finding]) -> list[Finding]:
+    """Drop identical findings repeated on the same file."""
+    seen: set[tuple[str, str, str]] = set()
+    unique: list[Finding] = []
+    for f in findings:
+        key = (f.file, f.severity, f.description)
+        if key not in seen:
+            seen.add(key)
+            unique.append(f)
+    return unique
+
+
 def static_adversarial_scan(diff_text: str) -> list[Finding]:
     """Deterministic high-signal scans over the diff text.
 
@@ -102,47 +146,13 @@ def static_adversarial_scan(diff_text: str) -> list[Finding]:
         if line.startswith("+++ b/"):
             current_file = line[6:]
             continue
-        if line.startswith("+++") :
+        if line.startswith("+++"):
             current_file = line[4:].lstrip("b/")
             continue
         if not line.startswith("+") or line.startswith("+++"):
             continue
-        content = line[1:]
-        for pattern, description in SECRET_PATTERNS:
-            if pattern.search(content):
-                findings.append(
-                    Finding(
-                        severity="error",
-                        file=current_file,
-                        line=0,
-                        description=f"[static/security] {description}",
-                        action="ask-user",
-                        source="static",
-                    )
-                )
-        for pattern, description, category in STATIC_SCANS:
-            if category == "concurrency" and not pattern.search(diff_text):
-                continue
-            if category != "concurrency" and pattern.search(content):
-                findings.append(
-                    Finding(
-                        severity="error" if category in ("security", "concurrency") else "warning",
-                        file=current_file,
-                        line=0,
-                        description=f"[static/{category}] {description}",
-                        action="ask-user",
-                        source="static",
-                    )
-                )
-    # De-duplicate identical findings on the same file.
-    seen: set[tuple[str, str, str]] = set()
-    unique: list[Finding] = []
-    for f in findings:
-        key = (f.file, f.severity, f.description)
-        if key not in seen:
-            seen.add(key)
-            unique.append(f)
-    return unique
+        findings.extend(_scan_added_line(line[1:], diff_text, current_file))
+    return _dedupe_findings(findings)
 
 
 async def run_adversarial_review(

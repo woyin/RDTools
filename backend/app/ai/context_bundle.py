@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException
@@ -162,6 +163,147 @@ def _execution_identity(principal: WorkItemPrincipal) -> dict[str, Any]:
     }
 
 
+async def _require_bundle_scope(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    work_item: WorkItem,
+) -> uuid.UUID:
+    """Refuse assembly before any retrieval when the caller cannot view the item."""
+    project_id = work_item.project_id
+    if project_id is None:
+        raise HTTPException(status_code=422, detail="事项未关联项目")
+    if principal.scopes.restricts_projects() and str(project_id) not in (
+        principal.scopes.projects
+    ):
+        raise HTTPException(status_code=404, detail="事项不存在")
+    await ensure_project_permission(
+        db,
+        principal.user,
+        project_id,
+        PermissionResource.work_items,
+        PermissionAction.view,
+    )
+    return project_id
+
+
+async def _visible_repository_snapshot(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    repository_id: uuid.UUID | None,
+    project_id: uuid.UUID,
+) -> dict[str, Any] | None:
+    """Return the baseline repository reference only when the caller may see it."""
+    if not repository_id:
+        return None
+    if not await _can_view_project_resource(
+        db, principal, project_id, PermissionResource.repositories,
+    ):
+        return None
+    from app.models.repository import Repository
+
+    repo = await db.get(Repository, repository_id)
+    if repo is None or repo.project_id != project_id:
+        return None
+    return {
+        "id": str(repo.id),
+        "name": repo.name,
+        "default_branch": repo.default_branch,
+        # Do not put URLs (which may contain credentials) or local
+        # paths into model-visible context.
+        "origin_sha256": _sha256(repo.url),
+    }
+
+
+def _source_provenance(source_rows: list[IntakeSource]) -> list[dict[str, Any]]:
+    """Describe where each intake text came from without exposing its content."""
+    return [
+        {
+            "source_type": source.source_type,
+            "source_reference": source.source_reference,
+            "source_url_sha256": _sha256(source.source_url) if source.source_url else None,
+            "created_at": source.created_at.isoformat(),
+            "content_sha256": _sha256(source.raw_text),
+        }
+        for source in source_rows
+    ]
+
+
+def _task_snapshot(
+    work_item: WorkItem,
+    spec_rows: list[ExecutableSpec],
+    repository_snapshot: dict[str, Any] | None,
+    source_rows: list[IntakeSource],
+) -> dict[str, Any]:
+    """Freeze the item, its specs, the baseline and the intake provenance."""
+    return {
+        "work_item": _work_item_snapshot(work_item),
+        "specs": _spec_snapshot(spec_rows, work_item),
+        "repository": repository_snapshot,
+        "source_provenance": _source_provenance(source_rows),
+    }
+
+
+async def _add_wiki_entries(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    project_id: uuid.UUID,
+    add: Callable[[str, str, Any, str], None],
+) -> None:
+    """Add viewable project wiki pages (titles + digests) to the bundle."""
+    if not await _can_view_project_resource(
+        db, principal, project_id, PermissionResource.projects,
+    ):
+        return
+    wiki_condition = _visible_project_condition(principal)
+    wiki_stmt = (
+        select(WikiPage)
+        .join(WikiSpace, WikiPage.space_id == WikiSpace.id)
+        .where(WikiSpace.project_id == project_id)
+        .limit(10)
+    )
+    if wiki_condition is not None:
+        wiki_stmt = wiki_stmt.where(wiki_condition)
+    wiki_rows = (await db.execute(wiki_stmt)).scalars().all()
+    for page in wiki_rows:
+        add(
+            "wiki_page",
+            str(page.id),
+            getattr(page, "revision", 1),
+            f"{page.title}\n{getattr(page, 'content', '') or ''}",
+        )
+
+
+async def _add_test_run_entries(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    project_id: uuid.UUID,
+    work_item_id: uuid.UUID,
+    add: Callable[[str, str, Any, str], None],
+) -> None:
+    """Add the five most recent viewable test runs for the item."""
+    if not await _can_view_project_resource(
+        db, principal, project_id, PermissionResource.testing,
+    ):
+        return
+    from app.models.test_run import TestRun
+
+    run_rows = (
+        await db.execute(
+            select(TestRun)
+            .where(TestRun.work_item_id == work_item_id)
+            .order_by(TestRun.created_at.desc())
+            .limit(5)
+        )
+    ).scalars().all()
+    for run in run_rows:
+        add(
+            "test_run",
+            str(run.id),
+            run.status,
+            f"{run.name} · {run.status}",
+        )
+
+
 async def build_task_context_bundle(
     db: AsyncSession,
     principal: WorkItemPrincipal,
@@ -177,22 +319,9 @@ async def build_task_context_bundle(
     reference versions/digests, truncation notes, and the missing-execution
     information; credentials never enter it.
     """
-    if work_item.project_id is None:
-        raise HTTPException(status_code=422, detail="事项未关联项目")
-
     # Permission envelope first — a caller who cannot view the project can
     # assemble nothing.
-    if principal.scopes.restricts_projects() and str(work_item.project_id) not in (
-        principal.scopes.projects
-    ):
-        raise HTTPException(status_code=404, detail="事项不存在")
-    await ensure_project_permission(
-        db,
-        principal.user,
-        work_item.project_id,
-        PermissionResource.work_items,
-        PermissionAction.view,
-    )
+    project_id = await _require_bundle_scope(db, principal, work_item)
 
     entries: list[dict[str, Any]] = []
     used = 0
@@ -250,41 +379,11 @@ async def build_task_context_bundle(
         ).order_by(IntakeSource.created_at, IntakeSource.id)
     )).scalars().all())
 
-    repository_snapshot = None
-    if (
-        work_item.target_repository_id
-        and await _can_view_project_resource(
-            db, principal, work_item.project_id, PermissionResource.repositories,
-        )
-    ):
-        from app.models.repository import Repository
+    repository_snapshot = await _visible_repository_snapshot(
+        db, principal, work_item.target_repository_id, project_id
+    )
 
-        repo = await db.get(Repository, work_item.target_repository_id)
-        if repo is not None and repo.project_id == work_item.project_id:
-            repository_snapshot = {
-                "id": str(repo.id),
-                "name": repo.name,
-                "default_branch": repo.default_branch,
-                # Do not put URLs (which may contain credentials) or local
-                # paths into model-visible context.
-                "origin_sha256": _sha256(repo.url),
-            }
-
-    task_snapshot = {
-        "work_item": _work_item_snapshot(work_item),
-        "specs": _spec_snapshot(spec_rows, work_item),
-        "repository": repository_snapshot,
-        "source_provenance": [
-            {
-                "source_type": source.source_type,
-                "source_reference": source.source_reference,
-                "source_url_sha256": _sha256(source.source_url) if source.source_url else None,
-                "created_at": source.created_at.isoformat(),
-                "content_sha256": _sha256(source.raw_text),
-            }
-            for source in source_rows
-        ],
-    }
+    task_snapshot = _task_snapshot(work_item, spec_rows, repository_snapshot, source_rows)
     actions = (
         allowed_actions if allowed_actions is not None
         else _allowed_agent_actions(principal.scopes)
@@ -295,27 +394,7 @@ async def build_task_context_bundle(
     identity = _execution_identity(principal)
     budget = {"context_chars": budget_chars, **(execution_budget or {})}
 
-    # 2. Project wiki pages (view-permission filtered, titles + digests).
-    if await _can_view_project_resource(
-        db, principal, work_item.project_id, PermissionResource.projects,
-    ):
-        wiki_condition = _visible_project_condition(principal)
-        wiki_stmt = (
-            select(WikiPage)
-            .join(WikiSpace, WikiPage.space_id == WikiSpace.id)
-            .where(WikiSpace.project_id == work_item.project_id)
-            .limit(10)
-        )
-        if wiki_condition is not None:
-            wiki_stmt = wiki_stmt.where(wiki_condition)
-        wiki_rows = (await db.execute(wiki_stmt)).scalars().all()
-        for page in wiki_rows:
-            _add(
-                "wiki_page",
-                str(page.id),
-                getattr(page, "revision", 1),
-                f"{page.title}\n{getattr(page, 'content', '') or ''}",
-            )
+    await _add_wiki_entries(db, principal, project_id, _add)
 
     # 3. Repository baseline (reference only — never credentials).
     if repository_snapshot is not None:
@@ -326,27 +405,7 @@ async def build_task_context_bundle(
             f"{repository_snapshot['name']} {repository_snapshot['default_branch']}",
         )
 
-    # 4. Related test runs.
-    if await _can_view_project_resource(
-        db, principal, work_item.project_id, PermissionResource.testing,
-    ):
-        from app.models.test_run import TestRun
-
-        run_rows = (
-            await db.execute(
-                select(TestRun)
-                .where(TestRun.work_item_id == work_item.id)
-                .order_by(TestRun.created_at.desc())
-                .limit(5)
-            )
-        ).scalars().all()
-        for run in run_rows:
-            _add(
-                "test_run",
-                str(run.id),
-                run.status,
-                f"{run.name} · {run.status}",
-            )
+    await _add_test_run_entries(db, principal, project_id, work_item.id, _add)
 
     hash_material = {
         "schema_version": 1,

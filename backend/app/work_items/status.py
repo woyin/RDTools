@@ -92,11 +92,7 @@ async def change_work_item_status(
     audit for the combined change themselves.
     """
 
-    if work_item is None:
-        result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
-        work_item = result.scalar_one_or_none()
-    if work_item is None:
-        raise WorkItemStatusNotFound(work_item_id)
+    work_item = await _load_item_for_status_change(db, work_item_id, work_item)
 
     if check_permission:
         await ensure_work_item_status_permission(db, user, work_item)
@@ -104,6 +100,60 @@ async def change_work_item_status(
     before_status = work_item.status
     before_revision = work_item.revision
 
+    next_category = await _ensure_transition_allowed(db, work_item, next_status)
+
+    conditions = [WorkItem.id == work_item_id]
+    if expected_revision is not None:
+        conditions.append(WorkItem.revision == expected_revision)
+
+    resolution_values = _resolution_values(work_item, next_category)
+    updated = await _apply_status_update(
+        db,
+        work_item,
+        conditions=conditions,
+        next_status=next_status,
+        resolution_values=resolution_values,
+    )
+    if updated is None:
+        if expected_revision is not None:
+            raise WorkItemStatusConflict(work_item_id)
+        raise WorkItemStatusNotFound(work_item_id)
+
+    if audit:
+        await _record_direct_status_change(
+            db,
+            user,
+            work_item,
+            work_item_id=work_item_id,
+            before_status=before_status,
+            before_revision=before_revision,
+            next_status=next_status,
+            entrypoint=entrypoint,
+            actor_type=actor_type,
+        )
+    return updated
+
+
+async def _load_item_for_status_change(
+    db: AsyncSession, work_item_id: uuid.UUID, work_item: WorkItem | None
+) -> WorkItem:
+    """Return the target item, loading it by id when the caller did not."""
+    if work_item is None:
+        result = await db.execute(select(WorkItem).where(WorkItem.id == work_item_id))
+        work_item = result.scalar_one_or_none()
+    if work_item is None:
+        raise WorkItemStatusNotFound(work_item_id)
+    return work_item
+
+
+async def _ensure_transition_allowed(
+    db: AsyncSession, work_item: WorkItem, next_status: str
+) -> str | None:
+    """Run the activation, blocker and workflow checks for one transition.
+
+    Returns the status category of `next_status` so the caller can apply the
+    resolution rule without resolving it twice.
+    """
     try:
         await ensure_status_is_active(db, work_item.project_id, next_status)
     except HTTPException as exc:
@@ -126,20 +176,32 @@ async def change_work_item_status(
         )
     except ValueError as exc:
         raise WorkItemStatusRejected(str(exc)) from exc
+    return next_category
 
-    conditions = [WorkItem.id == work_item_id]
-    if expected_revision is not None:
-        conditions.append(WorkItem.revision == expected_revision)
 
-    # JR-M03: entering a done-class status without an explicit resolution
-    # defaults to ``done``; leaving the done class always clears it.
+def _resolution_values(
+    work_item: WorkItem, next_category: str | None
+) -> dict[str, str | None]:
+    """JR-M03: entering a done-class status without an explicit resolution
+    defaults to ``done``; leaving the done class always clears it."""
     resolution_values: dict[str, str | None] = {}
     if next_category == "done":
         if not work_item.resolution:
             resolution_values["resolution"] = "done"
     elif work_item.resolution is not None:
         resolution_values["resolution"] = None
+    return resolution_values
 
+
+async def _apply_status_update(
+    db: AsyncSession,
+    work_item: WorkItem,
+    *,
+    conditions: list,
+    next_status: str,
+    resolution_values: dict[str, str | None],
+) -> WorkItem | None:
+    """Compare-and-set the status write and synchronize the loaded instance."""
     result = await db.execute(
         update(WorkItem)
         .where(*conditions)
@@ -147,57 +209,69 @@ async def change_work_item_status(
         .returning(WorkItem)
     )
     updated = result.scalar_one_or_none()
-    if updated is not None:
-        # Synchronize the identity-mapped instance: the Core UPDATE does not
-        # refresh other cached copies, and a same-session caller (MCP tools,
-        # batch flows) would otherwise validate the next transition against a
-        # stale status.
-        work_item.status = updated.status
-        work_item.revision = updated.revision
-        work_item.resolution = updated.resolution
-        if audit:
-            await AuditService.log_work_item_mutation(
-                db,
-                user_id=user.id,
-                action="work_item.status_change",
-                entity_id=str(work_item_id),
-                entrypoint=entrypoint,
-                from_status=before_status,
-                to_status=next_status,
-                before_revision=before_revision,
-                after_revision=updated.revision,
-                actor_type=actor_type or user.actor_type,
-            )
-            # JR-U08: watchers hear about the direct transition; the combined
-            # field+status path in commands.update_work_item dispatches its
-            # own merged notification instead.
-            from app.notifications.work_item_events import notify_watchers_of_changes
+    if updated is None:
+        return None
+    # Synchronize the identity-mapped instance: the Core UPDATE does not
+    # refresh other cached copies, and a same-session caller (MCP tools,
+    # batch flows) would otherwise validate the next transition against a
+    # stale status.
+    work_item.status = updated.status
+    work_item.revision = updated.revision
+    work_item.resolution = updated.resolution
+    return updated
 
-            await notify_watchers_of_changes(
-                db,
-                work_item=work_item,
-                actor=user,
-                event_type="work_item.status_changed",
-                changes=[f"状态 {before_status} → {next_status}"],
-                email_prefix="事项更新",
-            )
-            # JR-U10: durable project-stream event (only on direct entry
-            # points; the combined field+status path emits its own event).
-            from app.events.project_stream import append_project_event
 
-            await append_project_event(
-                db,
-                project_id=work_item.project_id,
-                user_id=user.id,
-                action="work_item.status_change",
-                entity_type="work_item",
-                entity_id=work_item.id,
-                entity_title=work_item.title,
-            )
-        return updated
-    if expected_revision is not None:
-        raise WorkItemStatusConflict(work_item_id)
-    raise WorkItemStatusNotFound(work_item_id)
+async def _record_direct_status_change(
+    db: AsyncSession,
+    user: User,
+    work_item: WorkItem,
+    *,
+    work_item_id: uuid.UUID,
+    before_status: str,
+    before_revision: int,
+    next_status: str,
+    entrypoint: str,
+    actor_type: str | None,
+) -> None:
+    """Audit a direct transition and fan out its watcher and stream events."""
+    await AuditService.log_work_item_mutation(
+        db,
+        user_id=user.id,
+        action="work_item.status_change",
+        entity_id=str(work_item_id),
+        entrypoint=entrypoint,
+        from_status=before_status,
+        to_status=next_status,
+        before_revision=before_revision,
+        after_revision=work_item.revision,
+        actor_type=actor_type or user.actor_type,
+    )
+    # JR-U08: watchers hear about the direct transition; the combined
+    # field+status path in commands.update_work_item dispatches its
+    # own merged notification instead.
+    from app.notifications.work_item_events import notify_watchers_of_changes
+
+    await notify_watchers_of_changes(
+        db,
+        work_item=work_item,
+        actor=user,
+        event_type="work_item.status_changed",
+        changes=[f"状态 {before_status} → {next_status}"],
+        email_prefix="事项更新",
+    )
+    # JR-U10: durable project-stream event (only on direct entry
+    # points; the combined field+status path emits its own event).
+    from app.events.project_stream import append_project_event
+
+    await append_project_event(
+        db,
+        project_id=work_item.project_id,
+        user_id=user.id,
+        action="work_item.status_change",
+        entity_type="work_item",
+        entity_id=work_item.id,
+        entity_title=work_item.title,
+    )
 
 
 def _duplicate_id_failures(
@@ -519,9 +593,22 @@ async def _items_with_open_blockers(
     links are interpreted in reverse so older rows retain their meaning.
     Only status category ``done`` resolves a blocker, including custom states.
     """
-    requested = {item.id: item for item in items if item.project_id is not None}
+    requested = await _dependency_enabled_items(db, items)
     if not requested:
         return set()
+    blocker_to_dependents = await _load_blocker_links(db, requested)
+    if not blocker_to_dependents:
+        return set()
+    return await _unfinished_blocker_dependents(db, requested, blocker_to_dependents)
+
+
+async def _dependency_enabled_items(
+    db: AsyncSession, items: Sequence[WorkItem]
+) -> dict[uuid.UUID, WorkItem]:
+    """Keep only project items whose project enforces blocker checks."""
+    requested = {item.id: item for item in items if item.project_id is not None}
+    if not requested:
+        return {}
     project_ids = {item.project_id for item in requested.values()}
     enabled_projects = set(
         (
@@ -533,14 +620,17 @@ async def _items_with_open_blockers(
             )
         ).all()
     )
-    requested = {
+    return {
         item_id: item
         for item_id, item in requested.items()
         if item.project_id in enabled_projects
     }
-    if not requested:
-        return set()
 
+
+async def _load_blocker_links(
+    db: AsyncSession, requested: dict[uuid.UUID, WorkItem]
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Map each blocker id to the requested dependents it blocks."""
     links = (
         await db.execute(
             select(WorkItemLink).where(
@@ -561,13 +651,18 @@ async def _items_with_open_blockers(
             blocker_id, dependent_id = link.source_id, link.target_id
         else:
             dependent_id, blocker_id = link.source_id, link.target_id
-        dependent = requested.get(dependent_id)
-        if dependent is None:
+        if requested.get(dependent_id) is None:
             continue
         blocker_to_dependents.setdefault(blocker_id, set()).add(dependent_id)
-    if not blocker_to_dependents:
-        return set()
+    return blocker_to_dependents
 
+
+async def _unfinished_blocker_dependents(
+    db: AsyncSession,
+    requested: dict[uuid.UUID, WorkItem],
+    blocker_to_dependents: dict[uuid.UUID, set[uuid.UUID]],
+) -> set[uuid.UUID]:
+    """Dependents of same-project blockers that are not in a done category."""
     blockers = (
         await db.execute(
             select(WorkItem).where(WorkItem.id.in_(blocker_to_dependents))

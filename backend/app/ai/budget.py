@@ -6,6 +6,7 @@ import math
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
@@ -80,6 +81,85 @@ async def _usage_totals(db: AsyncSession, project_id: uuid.UUID, period: date) -
     return int(tokens or 0) + int(settled_tokens or 0) + int(active_tokens or 0), summed_cost, all_count != all_priced
 
 
+def _estimate_cost(model: str, prompt_tokens: int, max_output: Any) -> Decimal | None:
+    """Estimate the reservation cost for the maximum expected usage."""
+    return calculate_cost_usd(
+        model, prompt_tokens, max(1, int(max_output)), cached_tokens=0,
+    )
+
+
+def _require_known_pricing_for_usd_only(
+    *,
+    token_limit: Any,
+    usd_limit: Any,
+    unknown_cost: bool,
+    usage_cost: Decimal | None,
+    estimated_cost: Decimal | None,
+) -> None:
+    """A USD-only budget cannot treat unknown pricing or history as free."""
+    if usd_limit is None or token_limit is not None:
+        return
+    # Projects can always set a token ceiling instead of an unpriced USD one.
+    if unknown_cost or usage_cost is None or estimated_cost is None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"code": "ai_budget_requires_known_pricing", "message": "当前价格或历史费用未知，请设置月度 token 上限"},
+        )
+
+
+def _check_token_budget(
+    token_limit: Any, usage_tokens: int, reserve_tokens: int
+) -> None:
+    """Reject the call when the monthly token ceiling would be exceeded."""
+    if token_limit is not None and usage_tokens + reserve_tokens > int(token_limit):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"code": "ai_budget_exceeded", "budget": "tokens", "limit": int(token_limit), "used": usage_tokens},
+        )
+
+
+def _check_usd_budget(
+    usd_limit: Any,
+    *,
+    unknown_cost: bool,
+    usage_cost: Decimal | None,
+    estimated_cost: Decimal | None,
+) -> None:
+    """Reject the call when the monthly USD ceiling would be exceeded."""
+    if usd_limit is None:
+        return
+    if unknown_cost or usage_cost is None or estimated_cost is None:
+        # Unknown pricing already failed closed above unless a token ceiling
+        # is set; that ceiling stays the explicit guard for such projects.
+        return
+    if usage_cost + estimated_cost > Decimal(str(usd_limit)):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "ai_budget_exceeded", "budget": "usd", "limit": str(usd_limit), "used": str(usage_cost)},
+        )
+
+
+def _reservation_row(
+    *,
+    project: Project,
+    feature_id: str | None,
+    period: date,
+    reserve_tokens: int,
+    estimated_cost: Decimal | None,
+    now: datetime,
+) -> AIBudgetReservation:
+    """Build the in-flight reservation row with its 10-minute expiry."""
+    return AIBudgetReservation(
+        project_id=project.id,
+        feature_id=feature_id,
+        period_start=period,
+        reserved_tokens=reserve_tokens,
+        reserved_cost_usd=estimated_cost,
+        status="reserved",
+        expires_at=now + timedelta(minutes=10),
+    )
+
+
 async def reserve_ai_budget(
     context: AIUsageContext,
     messages: list[dict[str, str]],
@@ -110,49 +190,28 @@ async def reserve_ai_budget(
             return None
         usage_tokens, usage_cost, unknown_cost = await _usage_totals(db, project.id, period)
         model = context.model_name or ""
-        estimated_cost = calculate_cost_usd(
-            model,
-            estimated_prompt,
-            max(1, int(max_output)),
-            cached_tokens=0,
+        estimated_cost = _estimate_cost(model, estimated_prompt, max_output)
+        _require_known_pricing_for_usd_only(
+            token_limit=token_limit,
+            usd_limit=usd_limit,
+            unknown_cost=unknown_cost,
+            usage_cost=usage_cost,
+            estimated_cost=estimated_cost,
         )
-        # A USD budget cannot silently treat unknown historic usage or an
-        # unsupported model price as free; projects can set a token ceiling.
-        if usd_limit is not None and token_limit is None:
-            estimated_cost = calculate_cost_usd(
-                model, estimated_prompt, max(1, int(max_output)), cached_tokens=0,
-            )
-            if unknown_cost or estimated_cost is None or usage_cost is None:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail={"code": "ai_budget_requires_known_pricing", "message": "当前价格或历史费用未知，请设置月度 token 上限"},
-                )
-        elif usd_limit is not None:
-            estimated_cost = calculate_cost_usd(
-                model, estimated_prompt, max(1, int(max_output)), cached_tokens=0,
-            )
-        if token_limit is not None and usage_tokens + reserve_tokens > int(token_limit):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail={"code": "ai_budget_exceeded", "budget": "tokens", "limit": int(token_limit), "used": usage_tokens},
-            )
-        if usd_limit is not None:
-            if unknown_cost or usage_cost is None or estimated_cost is None:
-                if token_limit is None:
-                    raise HTTPException(status_code=429, detail={"code": "ai_budget_requires_known_pricing"})
-            elif usage_cost + estimated_cost > Decimal(str(usd_limit)):
-                raise HTTPException(
-                    status_code=429,
-                    detail={"code": "ai_budget_exceeded", "budget": "usd", "limit": str(usd_limit), "used": str(usage_cost)},
-                )
-        reservation = AIBudgetReservation(
-            project_id=project.id,
+        _check_token_budget(token_limit, usage_tokens, reserve_tokens)
+        _check_usd_budget(
+            usd_limit,
+            unknown_cost=unknown_cost,
+            usage_cost=usage_cost,
+            estimated_cost=estimated_cost,
+        )
+        reservation = _reservation_row(
+            project=project,
             feature_id=context.feature_id,
-            period_start=period,
-            reserved_tokens=reserve_tokens,
-            reserved_cost_usd=estimated_cost,
-            status="reserved",
-            expires_at=now + timedelta(minutes=10),
+            period=period,
+            reserve_tokens=reserve_tokens,
+            estimated_cost=estimated_cost,
+            now=now,
         )
         db.add(reservation)
         await db.commit()

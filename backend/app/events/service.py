@@ -61,12 +61,8 @@ class EventStreamService:
         if after_seq < 0:
             raise ValueError("after_seq must be nonnegative")
         from app.core.database import async_session
-        from app.events.redis_notify import (
-            close_run_hints,
-            subscribe_run_hints,
-            wait_for_run_hint,
-        )
-        from app.execution.events_stream import events_after_seq, run_event_message
+        from app.events.redis_notify import close_run_hints, subscribe_run_hints
+        from app.execution.events_stream import run_event_message
 
         session_factory = self._session_factory or async_session
         pubsub = await subscribe_run_hints(run_id)
@@ -74,11 +70,11 @@ class EventStreamService:
         terminal_types = {"done", "error", "cancelled", "timed_out"}
         try:
             while True:
-                if disconnect_check is not None and await disconnect_check():
+                if await _disconnected(disconnect_check):
                     return
-                async with session_factory() as db:
-                    events = await events_after_seq(db, run_id=run_id, after_seq=cursor)
-                    run_is_terminal = not events and await _run_is_terminal(db, run_id)
+                events, run_is_terminal = await self._fetch_run_batch(
+                    session_factory, run_id=run_id, after_seq=cursor
+                )
                 if events:
                     for event in events:
                         cursor = event.seq
@@ -89,18 +85,43 @@ class EventStreamService:
                 if run_is_terminal:
                     return
 
-                if pubsub is None:
-                    await asyncio.sleep(self._run_event_poll_seconds)
-                    continue
-                hint = await wait_for_run_hint(
-                    pubsub, run_id=run_id, timeout=self._redis_wait_seconds
-                )
-                if hint is None:
-                    await close_run_hints(pubsub)
-                    pubsub = None
+                # Sleep briefly or block on a Redis hint; a consumed hint
+                # channel is closed and dropped so the next loop falls back to
+                # polling until a fresh subscription is needed.
+                pubsub = await self._wait_for_run_wakeup(pubsub, run_id)
         finally:
             if pubsub is not None:
                 await close_run_hints(pubsub)
+
+    async def _fetch_run_batch(
+        self, session_factory: Any, *, run_id: uuid.UUID, after_seq: int
+    ) -> tuple[list[Any], bool]:
+        """Read one durable event batch plus the terminal-run fallback flag."""
+        from app.execution.events_stream import events_after_seq
+
+        async with session_factory() as db:
+            events = await events_after_seq(db, run_id=run_id, after_seq=after_seq)
+            run_is_terminal = not events and await _run_is_terminal(db, run_id)
+        return events, run_is_terminal
+
+    async def _wait_for_run_wakeup(self, pubsub: Any, run_id: uuid.UUID) -> Any:
+        """Block for a Redis run hint, or poll while no subscription is open.
+
+        A consumed hint channel is closed and dropped, so the returned value
+        is None and the caller polls until a fresh subscription is needed.
+        """
+        from app.events.redis_notify import close_run_hints, wait_for_run_hint
+
+        if pubsub is None:
+            await asyncio.sleep(self._run_event_poll_seconds)
+            return None
+        hint = await wait_for_run_hint(
+            pubsub, run_id=run_id, timeout=self._redis_wait_seconds
+        )
+        if hint is None:
+            await close_run_hints(pubsub)
+            return None
+        return pubsub
 
     async def subscribe_project_events(
         self,
@@ -202,6 +223,13 @@ class EventStreamService:
                 }
             )
         return list(reversed(events))  # oldest first for streaming
+
+
+async def _disconnected(
+    disconnect_check: Callable[[], Awaitable[bool]] | None,
+) -> bool:
+    """Whether the client asked to stop and the stream must end."""
+    return disconnect_check is not None and await disconnect_check()
 
 
 async def _run_is_terminal(db: AsyncSession, run_id: uuid.UUID) -> bool:

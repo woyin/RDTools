@@ -39,24 +39,25 @@ def allowed_direct_child_types(parent_type: str) -> frozenset[str]:
     return frozenset({SUBTASK})
 
 
-async def validate_type_hierarchy(
+async def _resolve_parent_item(
     db: AsyncSession,
     *,
-    item_type: str,
     parent_id: uuid.UUID | None,
-    project_id: uuid.UUID | None,
-    work_item_id: uuid.UUID | None = None,
-) -> None:
-    """Raise 422 when ``(item_type, parent_id)`` violates the hierarchy."""
+    work_item_id: uuid.UUID | None,
+) -> WorkItem | None:
+    """Load the proposed parent, rejecting self-parenting and missing rows."""
+    if parent_id is None:
+        return None
+    if work_item_id is not None and parent_id == work_item_id:
+        raise HTTPException(status_code=422, detail="父事项不能是事项自身")
+    parent = await db.get(WorkItem, parent_id)
+    if parent is None:
+        raise HTTPException(status_code=422, detail="父事项不存在")
+    return parent
 
-    parent: WorkItem | None = None
-    if parent_id is not None:
-        if work_item_id is not None and parent_id == work_item_id:
-            raise HTTPException(status_code=422, detail="父事项不能是事项自身")
-        parent = await db.get(WorkItem, parent_id)
-        if parent is None:
-            raise HTTPException(status_code=422, detail="父事项不存在")
 
+def _ensure_type_placement(item_type: str, parent: WorkItem | None) -> None:
+    """Apply the type-shaped parent rules for the proposed type."""
     if item_type == EPIC:
         if parent is not None:
             raise HTTPException(status_code=422, detail="epic 不能有父事项")
@@ -73,7 +74,14 @@ async def validate_type_hierarchy(
     elif parent is not None and item_type not in allowed_direct_child_types(parent.type):
         raise HTTPException(status_code=422, detail="该类型的父事项只能是 epic")
 
-    # Cycle detection: walk the ancestor chain from the proposed parent.
+
+async def _ensure_no_cycle(
+    db: AsyncSession,
+    *,
+    parent_id: uuid.UUID | None,
+    work_item_id: uuid.UUID | None,
+) -> None:
+    """Walk the ancestor chain from the proposed parent to reject cycles."""
     seen: set[uuid.UUID] = set()
     cursor_id = parent_id
     while cursor_id is not None:
@@ -88,3 +96,20 @@ async def validate_type_hierarchy(
         if cursor is None:
             break
         cursor_id = cursor.parent_id
+
+
+async def validate_type_hierarchy(
+    db: AsyncSession,
+    *,
+    item_type: str,
+    parent_id: uuid.UUID | None,
+    project_id: uuid.UUID | None,
+    work_item_id: uuid.UUID | None = None,
+) -> None:
+    """Raise 422 when ``(item_type, parent_id)`` violates the hierarchy."""
+
+    parent = await _resolve_parent_item(
+        db, parent_id=parent_id, work_item_id=work_item_id
+    )
+    _ensure_type_placement(item_type, parent)
+    await _ensure_no_cycle(db, parent_id=parent_id, work_item_id=work_item_id)

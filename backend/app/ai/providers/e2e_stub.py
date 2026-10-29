@@ -83,118 +83,150 @@ def _section(prompt: str, marker: str) -> list[dict]:
     return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
-def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
-    if _PO_MARKER in prompt:
-        # PO draft: a complete answer (3 structured specs, questions and edge
-        # cases) because an incomplete one is now rejected explicitly (R6-F01).
-        return json.dumps(_PO_STUB, ensure_ascii=False)
-    if "对 6 个字段给出可解释的建议" in prompt:
-        # Six-field triage stub: the prompt carries the real project members and
-        # candidate components/labels/parents, so recommend the first of each.
-        # A candidate list that is empty yields no suggestion for that field,
-        # which is what makes "no candidate = disabled and never submitted"
-        # observable in the browser (R6-T03).
-        member = _section(prompt, "团队成员：")
-        recommendations = (
-            [{
-                "user_id": member[0]["user_id"],
-                "name": member[0].get("name", ""),
-                "score": 90,
-                "reason": "E2E stub 固定建议。",
-            }]
-            if member
-            else []
-        )
-        components = _section(prompt, "项目已有组件：")
-        labels = _section(prompt, "项目已有标签：")
-        parents = _section(prompt, "可选父级事项：")
-        return json.dumps(
-            {
-                "recommendations": recommendations,
-                "best_match": recommendations[0]["user_id"] if recommendations else None,
-                "suggested_type": "task",
-                "type_reason": "E2E stub 固定建议。",
-                "suggested_priority": "medium",
-                "priority_reason": "E2E stub 固定建议。",
-                "suggested_component_id": components[0]["id"] if components else None,
-                "component_reason": "E2E stub 固定建议。" if components else "",
-                "suggested_label_ids": [labels[0]["id"]] if labels else [],
-                "label_reason": "E2E stub 固定建议。" if labels else "",
-                "suggested_parent_id": parents[0]["id"] if parents else None,
-                "parent_reason": "E2E stub 固定建议。" if parents else "",
-            },
-            ensure_ascii=False,
-        )
-    if "基于事项当前字段提出可审阅的改进建议" in prompt or "仅完善输入事项" in prompt:
-        return json.dumps(
-            {
-                "suggestions": {
-                    "acceptance_criteria": {
-                        "value": "用户可观察到主题切换结果。",
-                        "certainty": "assumption",
-                        "reason": "原事项提到主题切换，但没有说明验证方式。",
-                    },
-                    "clarification_questions": {
-                        "value": ["切换状态是否需要在下次访问时保留？"],
-                        "certainty": "question",
-                        "reason": "当前描述未说明状态持久化。",
-                    },
+def _first_id(rows: list[dict]) -> object:
+    """Return the first candidate's id, or None when the list is empty."""
+    return rows[0]["id"] if rows else None
+
+
+def _first_id_list(rows: list[dict]) -> list[object]:
+    """Return the first candidate's id as a single-element list, or empty."""
+    return [rows[0]["id"]] if rows else []
+
+
+def _first_user_id(recommendations: list[dict]) -> object:
+    """Return the first recommended member id, or None when none exist."""
+    return recommendations[0]["user_id"] if recommendations else None
+
+
+def _stub_reason(rows: list[dict]) -> str:
+    """Only present a fixed reason when a candidate exists."""
+    return "E2E stub 固定建议。" if rows else ""
+
+
+def _member_recommendations(member: list[dict]) -> list[dict]:
+    """Recommend the first candidate member, or nobody when none exists."""
+    if not member:
+        return []
+    return [{
+        "user_id": member[0]["user_id"],
+        "name": member[0].get("name", ""),
+        "score": 90,
+        "reason": "E2E stub 固定建议。",
+    }]
+
+
+def _triage_stub(prompt: str) -> str:
+    """Six-field triage stub: recommend the first candidate of each field.
+
+    The prompt carries the real project members and candidate
+    components/labels/parents, so recommend the first of each. A candidate
+    list that is empty yields no suggestion for that field, which is what
+    makes "no candidate = disabled and never submitted" observable in the
+    browser (R6-T03).
+    """
+    member = _section(prompt, "团队成员：")
+    components = _section(prompt, "项目已有组件：")
+    labels = _section(prompt, "项目已有标签：")
+    parents = _section(prompt, "可选父级事项：")
+    recommendations = _member_recommendations(member)
+    return json.dumps(
+        {
+            "recommendations": recommendations,
+            "best_match": _first_user_id(recommendations),
+            "suggested_type": "task",
+            "type_reason": "E2E stub 固定建议。",
+            "suggested_priority": "medium",
+            "priority_reason": "E2E stub 固定建议。",
+            "suggested_component_id": _first_id(components),
+            "component_reason": _stub_reason(components),
+            "suggested_label_ids": _first_id_list(labels),
+            "label_reason": _stub_reason(labels),
+            "suggested_parent_id": _first_id(parents),
+            "parent_reason": _stub_reason(parents),
+        },
+        ensure_ascii=False,
+    )
+
+
+def _improvement_stub() -> str:
+    """Reviewable improvement suggestions for the current work item fields."""
+    return json.dumps(
+        {
+            "suggestions": {
+                "acceptance_criteria": {
+                    "value": "用户可观察到主题切换结果。",
+                    "certainty": "assumption",
+                    "reason": "原事项提到主题切换，但没有说明验证方式。",
                 },
-                "clarification_questions": ["切换状态是否需要在下次访问时保留？"],
+                "clarification_questions": {
+                    "value": ["切换状态是否需要在下次访问时保留？"],
+                    "certainty": "question",
+                    "reason": "当前描述未说明状态持久化。",
+                },
             },
-            ensure_ascii=False,
-        )
-    if "将事项拆分为可交付子项" in prompt or "仅拆分父事项的直接子项" in prompt:
-        parent: dict = source_parent or {}
-        try:
-            if source_parent is None:
-                parent = json.loads(prompt.split("父事项：", 1)[1])
-        except (IndexError, json.JSONDecodeError):
-            pass
-        child_type = "story" if parent.get("type") == "epic" else "subtask"
-        return json.dumps(
-            {
-                "items": [
-                    {
-                        "id": "item-1",
-                        "title": "实现主要路径",
-                        "type": child_type,
-                        "description": "完成事项描述中的主要用户路径。",
-                        "story_points": None,
-                        "estimate_basis": None,
-                        "acceptance_criteria": ["主要路径按事项要求完成。"],
-                        "depends_on": [],
-                        "reason": "来自原事项描述。",
-                    },
-                    {
-                        "id": "item-2",
-                        "title": "验证边界情况",
-                        "type": child_type,
-                        "description": "验证事项描述中明确的边界条件。",
-                        "story_points": None,
-                        "estimate_basis": None,
-                        "acceptance_criteria": ["明确的边界条件有可观察结果。"],
-                        "depends_on": ["item-1"],
-                        "reason": "依赖主要路径实现后验证。",
-                    },
-                ],
-                "clarification_questions": [],
-                "assumptions": [],
-            },
-            ensure_ascii=False,
-        )
-    if "根据事项描述生成可验证的验收清单" in prompt:
-        return json.dumps(
-            {
-                "items": [
-                    {"id": "criterion-1", "text": "用户可以观察到操作完成后的结果。"}
-                ],
-                "clarification_questions": [],
-            },
-            ensure_ascii=False,
-        )
-    if "仅执行创建操作" in prompt:
-        return _FIXED["需求解析专家"]
+            "clarification_questions": ["切换状态是否需要在下次访问时保留？"],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _split_stub(prompt: str, source_parent: dict | None) -> str:
+    """Two deliverable children derived from the parent item's description."""
+    parent: dict = source_parent or {}
+    try:
+        if source_parent is None:
+            parent = json.loads(prompt.split("父事项：", 1)[1])
+    except (IndexError, json.JSONDecodeError):
+        pass
+    child_type = "story" if parent.get("type") == "epic" else "subtask"
+    return json.dumps(
+        {
+            "items": [
+                {
+                    "id": "item-1",
+                    "title": "实现主要路径",
+                    "type": child_type,
+                    "description": "完成事项描述中的主要用户路径。",
+                    "story_points": None,
+                    "estimate_basis": None,
+                    "acceptance_criteria": ["主要路径按事项要求完成。"],
+                    "depends_on": [],
+                    "reason": "来自原事项描述。",
+                },
+                {
+                    "id": "item-2",
+                    "title": "验证边界情况",
+                    "type": child_type,
+                    "description": "验证事项描述中明确的边界条件。",
+                    "story_points": None,
+                    "estimate_basis": None,
+                    "acceptance_criteria": ["明确的边界条件有可观察结果。"],
+                    "depends_on": ["item-1"],
+                    "reason": "依赖主要路径实现后验证。",
+                },
+            ],
+            "clarification_questions": [],
+            "assumptions": [],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _criteria_stub() -> str:
+    """One verifiable acceptance criterion for checklist generation."""
+    return json.dumps(
+        {
+            "items": [
+                {"id": "criterion-1", "text": "用户可以观察到操作完成后的结果。"}
+            ],
+            "clarification_questions": [],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _fixed_by_key(prompt: str) -> str:
+    """Fall back to the keyed fixtures, failing loudly when none matches."""
     for key, payload in _FIXED.items():
         if key in prompt:
             return payload
@@ -205,6 +237,24 @@ def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
         "ai_invalid_e2e_stub_response",
         "E2E stub 没有为该请求准备固定响应，未生成结果。",
     )
+
+
+def _fixed_for(prompt: str, source_parent: dict | None = None) -> str:
+    if _PO_MARKER in prompt:
+        # PO draft: a complete answer (3 structured specs, questions and edge
+        # cases) because an incomplete one is now rejected explicitly (R6-F01).
+        return json.dumps(_PO_STUB, ensure_ascii=False)
+    if "对 6 个字段给出可解释的建议" in prompt:
+        return _triage_stub(prompt)
+    if "基于事项当前字段提出可审阅的改进建议" in prompt or "仅完善输入事项" in prompt:
+        return _improvement_stub()
+    if "将事项拆分为可交付子项" in prompt or "仅拆分父事项的直接子项" in prompt:
+        return _split_stub(prompt, source_parent)
+    if "根据事项描述生成可验证的验收清单" in prompt:
+        return _criteria_stub()
+    if "仅执行创建操作" in prompt:
+        return _FIXED["需求解析专家"]
+    return _fixed_by_key(prompt)
 
 
 class E2EStubProvider(AIProvider):

@@ -53,6 +53,59 @@ async def reload_run_initiator(db: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
+def _ensure_key_not_expired(expires_at: datetime | None) -> None:
+    """Reject a saved API key whose expiry time has already passed."""
+    if expires_at is None:
+        return
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        raise AgentError("permission_denied", "运行使用的 API key 已过期。")
+
+
+async def _reload_key_scopes(
+    db: AsyncSession, user: User, key_id_value: Any
+) -> tuple[uuid.UUID | None, ExecutionScopes]:
+    """Reload the saved API-key reference and return its current action scopes."""
+    if key_id_value is None:
+        return None, ExecutionScopes.unrestricted()
+    try:
+        key_id = uuid.UUID(str(key_id_value))
+    except (ValueError, TypeError, AttributeError):
+        raise AgentError("permission_denied", "运行保存的凭据引用无效。") from None
+    key = await db.scalar(
+        select(ApiKey)
+        .where(ApiKey.id == key_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if key is None or key.user_id != user.id or not key.is_active:
+        raise AgentError("permission_denied", "运行使用的 API key 已撤销。")
+    _ensure_key_not_expired(key.expires_at)
+    try:
+        current_scopes = ExecutionScopes.from_columns(
+            key.scope_projects, key.scope_entities,
+        )
+    except ValueError:
+        raise AgentError("permission_denied", "运行使用的 API key scope 已损坏。") from None
+    return key_id, current_scopes
+
+
+def _narrow_scopes_to_project(
+    scopes: ExecutionScopes, project_id: uuid.UUID
+) -> ExecutionScopes:
+    """Restrict effective scopes to the single project bound by the run."""
+    project = str(project_id)
+    if scopes.restricts_projects() and project not in scopes.projects:
+        raise AgentError("permission_denied", "运行 scope 不再包含目标项目。")
+    return ExecutionScopes(
+        projects=frozenset({project}),
+        entities=scopes.entities,
+        projects_are_restricted=True,
+        entities_are_restricted=scopes.restricts_entities(),
+    )
+
+
 async def resolve_run_execution_context(
     db: AsyncSession,
     user: User,
@@ -67,46 +120,10 @@ async def resolve_run_execution_context(
         raise AgentError("permission_denied", "运行发起身份与保存的授权不一致。")
 
     initiating_scopes = _snapshot_scopes(snapshot)
-    key_id_value = snapshot.get("api_key_id")
-    key_id: uuid.UUID | None = None
-    current_scopes = ExecutionScopes.unrestricted()
-    if key_id_value is not None:
-        try:
-            key_id = uuid.UUID(str(key_id_value))
-        except (ValueError, TypeError, AttributeError):
-            raise AgentError("permission_denied", "运行保存的凭据引用无效。") from None
-        key = await db.scalar(
-            select(ApiKey)
-            .where(ApiKey.id == key_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        if key is None or key.user_id != user.id or not key.is_active:
-            raise AgentError("permission_denied", "运行使用的 API key 已撤销。")
-        expires_at = key.expires_at
-        if expires_at is not None:
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=UTC)
-            if expires_at <= datetime.now(UTC):
-                raise AgentError("permission_denied", "运行使用的 API key 已过期。")
-        try:
-            current_scopes = ExecutionScopes.from_columns(
-                key.scope_projects, key.scope_entities,
-            )
-        except ValueError:
-            raise AgentError("permission_denied", "运行使用的 API key scope 已损坏。") from None
-
+    key_id, current_scopes = await _reload_key_scopes(db, user, snapshot.get("api_key_id"))
     effective_scopes = initiating_scopes.intersect(current_scopes)
     if project_id is not None:
-        project = str(project_id)
-        if effective_scopes.restricts_projects() and project not in effective_scopes.projects:
-            raise AgentError("permission_denied", "运行 scope 不再包含目标项目。")
-        effective_scopes = ExecutionScopes(
-            projects=frozenset({project}),
-            entities=effective_scopes.entities,
-            projects_are_restricted=True,
-            entities_are_restricted=effective_scopes.restricts_entities(),
-        )
+        effective_scopes = _narrow_scopes_to_project(effective_scopes, project_id)
     return ExecutionContext(
         user_id=user.id,
         actor_type=ActorType(user.actor_type),
@@ -134,6 +151,66 @@ async def authorize_run_context_read(
         raise AgentError("permission_denied", "运行发起人已无权查看此项目。") from exc
 
 
+_WORK_ITEM_CREATE_TOOLS = frozenset({"create_work_item"})
+_WORK_ITEM_EDIT_TOOLS = frozenset({"assign_work_item", "update_work_item_status"})
+_CODE_AGENT_TOOLS = frozenset({
+    "drive_coding_agent", "open_pr", "read_file", "list_directory", "search_code",
+    "git_log", "get_git_status", "get_diff", "get_file_content", "list_tree",
+    "list_commits",
+})
+
+
+def _ensure_run_bound_project(project_id: uuid.UUID | None, arguments: dict[str, Any]) -> None:
+    """Reject a tool call that targets a project other than the bound one."""
+    if project_id is None:
+        return
+    declared_project = arguments.get("project_id")
+    if declared_project is not None and str(declared_project) != str(project_id):
+        raise AgentError("permission_denied", "工具不能切换到运行绑定以外的项目。")
+
+
+def _ensure_key_scope_allows_tool(tool: Any) -> None:
+    """Reject a tool that the live API-key action scope does not cover."""
+    from app.core.execution_context import get_execution_context
+
+    context = get_execution_context()
+    scopes = context.scopes if context is not None else ExecutionScopes.unrestricted()
+    if not scopes.restricts_entities():
+        return
+    names = scopes.entities
+    capability = "tools:write" if tool.mutating else "tools:read"
+    if tool.name not in names and capability not in names:
+        raise AgentError("permission_denied", "当前 API key scope 不允许该工具。")
+
+
+def _ensure_tool_in_saved_bundle(bundle: dict[str, Any] | None, tool: Any) -> None:
+    """Reject a tool that is absent from the run's saved action list."""
+    if bundle is None:
+        return
+    saved_actions = bundle.get("allowed_actions", [])
+    if not any(
+        isinstance(action, dict) and action.get("tool") == tool.name
+        for action in saved_actions
+    ):
+        raise AgentError("permission_denied", "该工具不在运行创建时保存的动作清单中。")
+
+
+def _required_permission(tool: Any) -> tuple[PermissionResource, PermissionAction]:
+    """Map a tool name to the project permission its effect needs."""
+    if tool.name in _WORK_ITEM_CREATE_TOOLS:
+        return PermissionResource.work_items, PermissionAction.create
+    if tool.name in _WORK_ITEM_EDIT_TOOLS:
+        return PermissionResource.work_items, PermissionAction.edit
+    if tool.name == "create_test_case":
+        return PermissionResource.testing, PermissionAction.create
+    if tool.name in _CODE_AGENT_TOOLS:
+        action = PermissionAction.create if tool.mutating else PermissionAction.view
+        return PermissionResource.code_agent, action
+    if tool.name == "plan_sprint":
+        return PermissionResource.sprints, PermissionAction.view
+    return PermissionResource.analytics, PermissionAction.view
+
+
 async def authorize_agent_tool(
     db: AsyncSession,
     user: User,
@@ -145,48 +222,12 @@ async def authorize_agent_tool(
 ) -> None:
     """Enforce saved tool policy, live key action scope, and current role."""
     user = await reload_run_initiator(db, user.id)
-    if project_id is not None:
-        declared_project = arguments.get("project_id")
-        if declared_project is not None and str(declared_project) != str(project_id):
-            raise AgentError("permission_denied", "工具不能切换到运行绑定以外的项目。")
-
-    from app.core.execution_context import get_execution_context
-
-    context = get_execution_context()
-    scopes = context.scopes if context is not None else ExecutionScopes.unrestricted()
-    if scopes.restricts_entities():
-        names = scopes.entities
-        capability = "tools:write" if tool.mutating else "tools:read"
-        if tool.name not in names and capability not in names:
-            raise AgentError("permission_denied", "当前 API key scope 不允许该工具。")
-
-    if bundle is not None:
-        saved_actions = bundle.get("allowed_actions", [])
-        if not any(
-            isinstance(action, dict) and action.get("tool") == tool.name
-            for action in saved_actions
-        ):
-            raise AgentError("permission_denied", "该工具不在运行创建时保存的动作清单中。")
-
+    _ensure_run_bound_project(project_id, arguments)
+    _ensure_key_scope_allows_tool(tool)
+    _ensure_tool_in_saved_bundle(bundle, tool)
     if project_id is None:
         return
-    if tool.name in {"create_work_item"}:
-        resource, action = PermissionResource.work_items, PermissionAction.create
-    elif tool.name in {"assign_work_item", "update_work_item_status"}:
-        resource, action = PermissionResource.work_items, PermissionAction.edit
-    elif tool.name == "create_test_case":
-        resource, action = PermissionResource.testing, PermissionAction.create
-    elif tool.name in {"drive_coding_agent", "open_pr"} or tool.name in {
-        "read_file", "list_directory", "search_code", "git_log",
-        "get_git_status", "get_diff", "get_file_content", "list_tree",
-        "list_commits",
-    }:
-        resource = PermissionResource.code_agent
-        action = PermissionAction.create if tool.mutating else PermissionAction.view
-    elif tool.name == "plan_sprint":
-        resource, action = PermissionResource.sprints, PermissionAction.view
-    else:
-        resource, action = PermissionResource.analytics, PermissionAction.view
+    resource, action = _required_permission(tool)
     invalidate_permission_cache(db)
     try:
         await ensure_project_permission(db, user, project_id, resource, action)

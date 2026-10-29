@@ -37,6 +37,7 @@ from app.work_items.commands import (
 )
 from app.work_items.schemas import WorkItemCreate, WorkItemUpdate
 from app.work_items.specs import (
+    ExecutableSpec,
     ExecutableSpecCreate,
     ExecutableSpecSetReplaceRequest,
     list_specs_for_work_item,
@@ -335,6 +336,145 @@ async def get_intake_draft(
     return draft
 
 
+async def _locked_intake_source(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+) -> WorkItem | None:
+    """Lock and re-validate the draft's source item, if the draft has one."""
+    if not (draft.source_ref and draft.source_ref.startswith("work_item:")):
+        return None
+    try:
+        source_item_id = uuid.UUID(draft.source_ref.removeprefix("work_item:"))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="草稿来源事项无效") from exc
+    source_item = await get_visible_work_item(
+        db, principal, source_item_id, PermissionAction.edit
+    )
+    await db.execute(
+        select(WorkItem.id)
+        .where(WorkItem.id == source_item_id)
+        .with_for_update()
+    )
+    await db.refresh(source_item)
+    if source_item.project_id != draft.project_id:
+        raise HTTPException(status_code=404, detail="草稿来源事项不存在")
+    if source_item.revision != draft.source_revision:
+        raise HTTPException(status_code=409, detail="来源事项已更新，需重新生成或审阅草稿")
+    return source_item
+
+
+async def _write_intake_work_item(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+    payload: dict,
+    constraints: str | None,
+    *,
+    source_item: WorkItem | None,
+) -> WorkItem:
+    """Update the source item, or create a new one, from the reviewed payload."""
+    if source_item is not None:
+        return await update_work_item_command(
+            db,
+            principal,
+            source_item.id,
+            WorkItemUpdate(
+                title=payload["title"],
+                description=payload.get("description"),
+                type=payload.get("type", "task"),
+                priority=payload.get("priority", "medium"),
+                acceptance_criteria=payload.get("acceptance_criteria"),
+                execution_constraints=constraints,
+                clarification_questions=payload.get("clarification_questions", []),
+                expected_revision=draft.source_revision,
+            ),
+            entrypoint="intake_draft",
+        )
+    create = WorkItemCreate(
+        title=payload["title"],
+        description=payload.get("description"),
+        type=payload.get("type", "task"),
+        priority=payload.get("priority", "medium"),
+        acceptance_criteria=payload.get("acceptance_criteria"),
+        execution_constraints=constraints,
+        clarification_questions=payload.get("clarification_questions", []),
+        project_id=draft.project_id,
+        parent_id=payload.get("parent_id"),
+        owner_id=payload.get("owner_id"),
+        labels=payload.get("labels", []),
+    )
+    work_item = await create_work_item_command(
+        db, principal, create, entrypoint="intake_draft"
+    )
+    await _attach_reviewed_components(db, draft, payload, work_item)
+    return work_item
+
+
+async def _attach_reviewed_components(
+    db: AsyncSession,
+    draft: AIDraft,
+    payload: dict,
+    work_item: WorkItem,
+) -> None:
+    """Attach the reviewed component ids, all of which must belong to the project."""
+    component_ids = [uuid.UUID(str(value)) for value in payload.get("component_ids", [])]
+    if not component_ids:
+        return
+    components = list((await db.scalars(
+        select(Component).where(
+            Component.id.in_(component_ids), Component.project_id == draft.project_id
+        )
+    )).all())
+    if len(components) != len(set(component_ids)):
+        raise HTTPException(status_code=422, detail="组件必须属于当前项目")
+    db.add_all(
+        WorkItemComponent(work_item_id=work_item.id, component_id=component.id)
+        for component in components
+    )
+
+
+async def _reviewed_executable_specs(
+    db: AsyncSession,
+    payload: dict,
+    work_item_id: uuid.UUID,
+    *,
+    source_item: WorkItem | None,
+) -> list[ExecutableSpecCreate]:
+    """Merge the reviewed rule proposals with the item's existing rules."""
+    proposals_by_id = {
+        str(proposal["rule_id"]): proposal
+        for proposal in payload.get("executable_specs", [])
+    }
+    proposed_specs: list[ExecutableSpecCreate] = []
+    if source_item is not None:
+        for current in await list_specs_for_work_item(db, work_item_id):
+            proposal = proposals_by_id.pop(str(current.rule_id), None)
+            if proposal is None:
+                proposed_specs.append(_existing_rule_as_create(current))
+                continue
+            proposed_specs.append(_proposal_as_rule(proposal))
+    proposed_specs.extend(
+        _proposal_as_rule(proposal)
+        for proposal in proposals_by_id.values()
+    )
+    return proposed_specs
+
+
+def _existing_rule_as_create(current: ExecutableSpec) -> ExecutableSpecCreate:
+    """Carry an untouched existing rule over into the replace-all write."""
+    return ExecutableSpecCreate.model_validate({
+        "rule_id": current.rule_id,
+        "given_clause": current.given_clause,
+        "when_clause": current.when_clause,
+        "then_clause": current.then_clause,
+        "assertion_type": current.assertion_type,
+        "assertion_payload": current.assertion_payload,
+        "auto_verifiable": current.auto_verifiable,
+        "verification_method": current.verification_method,
+    })
+
+
 async def adopt_intake_draft(
     db: AsyncSession,
     principal: WorkItemPrincipal,
@@ -380,99 +520,17 @@ async def adopt_intake_draft(
     async def _formal_writer(db, principal, draft, request):
         payload = dict(draft.payload)
         constraints = _review_constraints(payload)
-        source_item = None
-        if draft.source_ref and draft.source_ref.startswith("work_item:"):
-            try:
-                source_item_id = uuid.UUID(draft.source_ref.removeprefix("work_item:"))
-            except ValueError as exc:
-                raise HTTPException(status_code=409, detail="草稿来源事项无效") from exc
-            source_item = await get_visible_work_item(
-                db, principal, source_item_id, PermissionAction.edit
-            )
-            await db.execute(
-                select(WorkItem.id)
-                .where(WorkItem.id == source_item_id)
-                .with_for_update()
-            )
-            await db.refresh(source_item)
-            if source_item.project_id != draft.project_id:
-                raise HTTPException(status_code=404, detail="草稿来源事项不存在")
-            if source_item.revision != draft.source_revision:
-                raise HTTPException(status_code=409, detail="来源事项已更新，需重新生成或审阅草稿")
-
-        if source_item is not None:
-            work_item = await update_work_item_command(
-                db,
-                principal,
-                source_item.id,
-                WorkItemUpdate(
-                    title=payload["title"],
-                    description=payload.get("description"),
-                    type=payload.get("type", "task"),
-                    priority=payload.get("priority", "medium"),
-                    acceptance_criteria=payload.get("acceptance_criteria"),
-                    execution_constraints=constraints,
-                    clarification_questions=payload.get("clarification_questions", []),
-                    expected_revision=draft.source_revision,
-                ),
-                entrypoint="intake_draft",
-            )
-        else:
-            create = WorkItemCreate(
-                title=payload["title"],
-                description=payload.get("description"),
-                type=payload.get("type", "task"),
-                priority=payload.get("priority", "medium"),
-                acceptance_criteria=payload.get("acceptance_criteria"),
-                execution_constraints=constraints,
-                clarification_questions=payload.get("clarification_questions", []),
-                project_id=draft.project_id,
-                parent_id=payload.get("parent_id"),
-                owner_id=payload.get("owner_id"),
-                labels=payload.get("labels", []),
-            )
-            work_item = await create_work_item_command(
-                db, principal, create, entrypoint="intake_draft"
-            )
-            component_ids = [uuid.UUID(str(value)) for value in payload.get("component_ids", [])]
-            if component_ids:
-                components = list((await db.scalars(
-                    select(Component).where(
-                        Component.id.in_(component_ids), Component.project_id == draft.project_id
-                    )
-                )).all())
-                if len(components) != len(set(component_ids)):
-                    raise HTTPException(status_code=422, detail="组件必须属于当前项目")
-                db.add_all(
-                    WorkItemComponent(work_item_id=work_item.id, component_id=component.id)
-                    for component in components
-                )
+        source_item = await _locked_intake_source(db, principal, draft)
+        work_item = await _write_intake_work_item(
+            db, principal, draft, payload, constraints, source_item=source_item
+        )
 
         current_set = await read_executable_specs(db, principal, work_item.id)
-        proposals_by_id = {
-            str(proposal["rule_id"]): proposal
-            for proposal in payload.get("executable_specs", [])
-        }
-        proposed_specs: list[ExecutableSpecCreate] = []
-        if source_item is not None:
-            for current in await list_specs_for_work_item(db, work_item.id):
-                proposal = proposals_by_id.pop(str(current.rule_id), None)
-                if proposal is None:
-                    proposed_specs.append(ExecutableSpecCreate.model_validate({
-                        "rule_id": current.rule_id,
-                        "given_clause": current.given_clause,
-                        "when_clause": current.when_clause,
-                        "then_clause": current.then_clause,
-                        "assertion_type": current.assertion_type,
-                        "assertion_payload": current.assertion_payload,
-                        "auto_verifiable": current.auto_verifiable,
-                        "verification_method": current.verification_method,
-                    }))
-                    continue
-                proposed_specs.append(_proposal_as_rule(proposal))
-        proposed_specs.extend(
-            _proposal_as_rule(proposal)
-            for proposal in proposals_by_id.values()
+        proposed_specs = await _reviewed_executable_specs(
+            db,
+            payload,
+            work_item.id,
+            source_item=source_item,
         )
         await replace_executable_specs(
             db,

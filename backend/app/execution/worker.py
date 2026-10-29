@@ -29,6 +29,299 @@ POLL_INTERVAL_SECONDS = 1.0
 CANCEL_POLL_INTERVAL_SECONDS = 1.0
 
 
+async def _validate_coding_job(db, job):
+    """Verify the persisted coding-job lineage, bundle, user, and input hash."""
+    from app.core.config import get_settings
+    from app.models.agent_run import ContextBundle
+    from app.models.coding_agent_run import CodingAgentRun
+    from app.models.user import User
+    from app.code_agent.service import CodeAgentService
+
+    payload = job.payload or {}
+    if job.coding_run_id is None or payload.get("kind") != "coding_run":
+        raise ValueError("invalid coding job lineage")
+    run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
+    if run is None or payload.get("coding_run_id") != str(run.id):
+        raise ValueError("coding run missing or mismatched")
+    if str(run.project_id) != str(job.project_id) or payload.get("user_id") != str(run.user_id):
+        raise ValueError("coding job scope mismatch")
+    context_bundle = (
+        await db.get(ContextBundle, run.context_bundle_id)
+        if run.context_bundle_id is not None else None
+    )
+    bundle_hash = context_bundle.input_hash if context_bundle is not None else None
+    if (
+        (str(run.context_bundle_id) if run.context_bundle_id else None)
+        != payload.get("context_bundle_id")
+        or bundle_hash != payload.get("context_bundle_hash")
+        or (run.context_bundle_id is not None and context_bundle is None)
+    ):
+        raise ValueError("coding context bundle mismatch")
+    user = await db.get(User, run.user_id, populate_existing=True)
+    if user is None or not user.is_active:
+        raise ValueError("coding run initiator missing or inactive")
+    expected_hash = CodeAgentService._coding_input_hash(
+        repository_id=run.repository_id,
+        project_id=run.project_id,
+        user_id=run.user_id,
+        work_item_id=run.work_item_id,
+        prompt=run.prompt,
+        agent_name=run.agent_name,
+        timeout_seconds=(run.timeout_seconds
+                         or get_settings().code_agent.default_timeout_seconds),
+        context_bundle_hash=bundle_hash,
+        authorization_snapshot=run.authorization_snapshot,
+    )
+    if payload.get("input_hash") != expected_hash or (
+        run.input_version is not None and run.input_version != expected_hash
+    ):
+        raise ValueError("coding input mismatch")
+    return run, "run_coding_attempt"
+
+
+async def _run_coding_attempt(db, run, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str):
+    """Run the durable coding attempt under the current job lease."""
+    from app.code_agent.service import CodeAgentService
+    from app.execution import jobs as job_ops
+
+    return await CodeAgentService(db).run_durable(
+        run_id=run.id,
+        lease=job_ops.JobLease(job_id, lease_token, worker_id),
+    )
+
+
+async def _settle_coding_job(
+    db, run, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+) -> None:
+    """Complete the coding job from the finished run's status."""
+    from app.execution import jobs as job_ops
+    from app.models.execution_job import ExecutionJobStatus
+
+    succeeded = run.status == "completed"
+    await job_ops.complete_job(
+        db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        outcome=(ExecutionJobStatus.succeeded if succeeded else ExecutionJobStatus.failed),
+        error_code=None if succeeded else "coding_run_failed",
+        error_detail=None if succeeded else (run.error or run.status),
+    )
+    await db.commit()
+
+
+def _coding_failure_detail(exc: Exception) -> tuple[str, str]:
+    """Return the persisted error code and detail for a coding failure."""
+    from app.ai.agents.errors import AgentError
+    from sqlalchemy.exc import DBAPIError
+
+    detail = type(exc).__name__
+    error_code = "coding_run_failed"
+    if isinstance(exc, AgentError):
+        error_code = exc.code
+        detail = redact_execution_text(exc.user_message) or detail
+    if isinstance(exc, DBAPIError):
+        original = getattr(exc, "orig", None)
+        sqlstate = getattr(original, "sqlstate", None)
+        constraint = getattr(getattr(original, "diag", None), "constraint_name", None)
+        detail = "/".join(part for part in (detail, sqlstate, constraint) if part)
+    elif type(exc).__name__ == "CodeAgentError" and str(exc).startswith("coding_attempt_"):
+        detail = str(exc)
+    return error_code, detail
+
+
+async def _record_coding_failure(
+    db, exc: Exception, *, stage: str, coding_run_id, job_id: uuid.UUID,
+    lease_token: uuid.UUID, worker_id: str,
+) -> None:
+    """Fail the coding run and job after a discarded attempt transaction."""
+    from app.execution import jobs as job_ops
+    from app.execution.events_stream import (
+        append_run_event,
+        commit_and_publish_run_events,
+    )
+    from app.models.coding_agent_run import CodingAgentRun
+    from app.models.execution_job import ExecutionJob
+
+    error_code, detail = _coding_failure_detail(exc)
+    failed_run = await db.get(CodingAgentRun, coding_run_id) if coding_run_id else None
+    current_job = await db.get(ExecutionJob, job_id, populate_existing=True)
+    if failed_run is not None and failed_run.status in {"pending", "running"}:
+        failed_run.status = "failed"
+        failed_run.error = "编码任务执行失败"
+        failed_run.finished_at = datetime.now(UTC).replace(tzinfo=None)
+        await append_run_event(
+            db, run_id=failed_run.id, type="error",
+            payload={"status": failed_run.status, "error": failed_run.error},
+            attempt=max(1, current_job.attempt_count if current_job is not None else 1),
+        )
+    await job_ops.complete_job(
+        db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        succeeded=False, error_code=error_code,
+        error_detail=f"{stage}:{detail}",
+    )
+    await commit_and_publish_run_events(db)
+
+
+async def _run_scheduled_kind(db, job, kind: str, scheduled_for: datetime) -> None:
+    """Dispatch one validated scheduled task kind to its implementation."""
+    if kind == "daily_snapshot":
+        from app.scheduler.snapshot import take_daily_snapshots
+
+        await take_daily_snapshots(
+            db=db, project_id=job.project_id, snapshot_date=scheduled_for.date()
+        )
+    elif kind == "ai_health":
+        from app.scheduler.ai_health import run_daily_health_analysis
+
+        await run_daily_health_analysis(db=db, project_id=job.project_id)
+    elif kind == "workspace_sweep":
+        from app.scheduler.workspace_sweeper import sweep_workspaces
+
+        await sweep_workspaces(db=db, project_id=job.project_id)
+    else:
+        raise ValueError("unsupported scheduled task")
+
+
+async def _complete_ai_automation_task(
+    db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+) -> None:
+    """Execute an AI automation task and settle the job from its run status."""
+    from app.automations.ai_drafts import execute_ai_automation
+    from app.execution import jobs as job_ops
+    from app.models.execution_job import ExecutionJobStatus
+
+    run = await execute_ai_automation(db, job)
+    await db.refresh(job)
+    outcome = (
+        ExecutionJobStatus.cancelled
+        if run.status == "cancelled" or job.cancel_requested
+        else ExecutionJobStatus.failed
+        if run.status == "failed"
+        else ExecutionJobStatus.succeeded
+    )
+    await job_ops.complete_job(
+        db,
+        job_id=job_id,
+        lease_token=lease_token,
+        worker_id=worker_id,
+        outcome=outcome,
+        error_code=run.error_code if outcome == ExecutionJobStatus.failed else None,
+        error_detail="AI automation draft run failed" if outcome == ExecutionJobStatus.failed else None,
+    )
+    await db.commit()
+
+
+def _automation_error_code(exc: Exception) -> str:
+    """Map an automation failure onto its persisted error code."""
+    if isinstance(exc, TimeoutError):
+        return "provider_timeout"
+    if isinstance(exc, ValueError) and str(exc) in {
+        "automation_source_invalid", "automation_draft_kind_invalid",
+        "automation_dedupe_key_missing", "automation_run_missing",
+    }:
+        return str(exc)
+    exception_detail = getattr(exc, "detail", None)
+    candidate = exception_detail.get("code") if isinstance(exception_detail, dict) else None
+    if isinstance(candidate, str) and candidate.replace("_", "").isalnum():
+        return candidate[:50]
+    return "ai_automation_failed"
+
+
+async def _mark_automation_run_failed(db, payload, exc: Exception) -> str:
+    """Record the automation run failure; return the job's error code."""
+    from app.automations.ai_drafts import automation_idempotency_key
+    from app.models.automation import AutomationRun, AutomationRunStatus
+    from sqlalchemy import select
+
+    dedupe_key = payload.get("dedupe_key")
+    run = await db.scalar(select(AutomationRun).where(
+        AutomationRun.idempotency_key == automation_idempotency_key(str(dedupe_key)),
+    )) if isinstance(dedupe_key, str) else None
+    if run is None:
+        return "ai_automation_failed"
+    run.status = AutomationRunStatus.failed.value
+    run.result = "执行失败，查看错误代码"
+    error_code = _automation_error_code(exc)
+    run.error_code = error_code
+    run.executed_at = datetime.now(UTC)
+    return error_code
+
+
+async def _fail_scheduled_task(
+    db, exc: Exception, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+) -> None:
+    """Settle a failed scheduled task, including its automation run audit."""
+    from app.execution import jobs as job_ops
+    from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+
+    fresh_job = await db.get(ExecutionJob, job_id, populate_existing=True)
+    if fresh_job is None or fresh_job.lease_token != lease_token:
+        raise job_ops.JobLeaseError(job_id, "scheduled job lease was lost") from exc
+    is_ai_automation = (
+        isinstance(fresh_job.payload, dict)
+        and fresh_job.payload.get("kind") == "ai_automation"
+    )
+    error_code = "scheduled_task_failed"
+    if is_ai_automation:
+        error_code = await _mark_automation_run_failed(db, fresh_job.payload, exc)
+    await job_ops.complete_job(
+        db,
+        job_id=job_id,
+        lease_token=lease_token,
+        worker_id=worker_id,
+        outcome=ExecutionJobStatus.failed,
+        error_code=(
+            error_code
+            if is_ai_automation else "scheduled_task_failed"
+        ),
+        error_detail=(
+            "AI automation draft failed"
+            if is_ai_automation
+            else redact_execution_text(type(exc).__name__) or "task failed"
+        ),
+    )
+    await db.commit()
+
+
+async def _resume_approved_agent_run(db, job, *, approval_id, user, lease):
+    """Resume an approved run after re-verifying its recorded input identity."""
+    from app.ai.agents.errors import AgentError
+    from app.approvals.resume import resume_agent_run
+    from app.execution.recovery import _matches_recorded_input
+    from app.models.agent_run import AgentRun
+    from app.models.approval import ApprovalRequest
+
+    recorded_run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
+    recorded_approval = await db.get(ApprovalRequest, approval_id, populate_existing=True)
+    if (recorded_run is not None and recorded_approval is not None
+            and recorded_approval.status == "approved"
+            and recorded_run.approval_request_id == recorded_approval.id
+            and not await _matches_recorded_input(db, job, recorded_run)):
+        raise AgentError("input_mismatch", "审批恢复任务的原始动作或范围已变化。")
+    return await resume_agent_run(
+        run_id=job.agent_run_id,
+        approval_id=approval_id,
+        user_id=user.id, session=db,
+        lease=lease,
+    )
+
+
+async def _start_recorded_agent_run(db, job, *, payload, user, lease):
+    """Drive a durable agent run after re-verifying its recorded input."""
+    from app.ai.agents.errors import AgentError
+    from app.ai.agents.service import AgentService
+    from app.execution.recovery import _matches_recorded_input
+    from app.models.agent_run import AgentRun
+
+    recorded_run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
+    if recorded_run is None or not await _matches_recorded_input(db, job, recorded_run):
+        raise AgentError("input_mismatch", "任务的原始输入已变化，请重新发起运行。")
+    return await AgentService(db)._drive_existing_run(
+        run_id=job.agent_run_id, user=user, goal=payload.get("goal", ""),
+        project_id=job.project_id, context=payload.get("context"),
+        max_steps=payload.get("max_steps", 8),
+        lease=lease,
+    )
+
+
 class AgentJobRunner:
     """Executes one claimed agent_run job in its own DB session."""
 
@@ -193,23 +486,16 @@ class AgentJobRunner:
 
     async def _execute_once(self, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str) -> None:
         from app.execution import jobs as job_ops
-        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+        from app.models.execution_job import ExecutionJob
 
         async with self._session_factory() as db:
             job = await db.get(ExecutionJob, job_id)
             if job is None:
                 return
             if job.cancel_requested:
-                if job.action == "scheduled_task" and (job.payload or {}).get("kind") == "ai_automation":
-                    from app.automations.ai_drafts import mark_ai_automation_cancelled
-
-                    await mark_ai_automation_cancelled(db, job.payload or {})
-                await self._complete_cancellation(
-                    db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+                await self._cancel_preexisting_job(
+                    db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 )
-                from app.execution.events_stream import commit_and_publish_run_events
-
-                await commit_and_publish_run_events(db)
                 return
 
             if job.action == "coding_run":
@@ -232,96 +518,126 @@ class AgentJobRunner:
                 )
                 return
 
-            from app.ai.agents.errors import AgentError
-            from app.ai.agents.service import AgentService
-            from app.models.user import User
-
-            try:
-                await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
-                await db.commit()
-                payload = job.payload or {}
-                kind = payload.get("kind", "agent_run")
-                if job.action != "agent_run" or job.agent_run_id is None:
-                    raise AgentError("unsupported_job_action", "任务类型或运行关联无效。")
-                if kind not in {"agent_run", "approval_resume"}:
-                    raise AgentError("unsupported_job_kind", "任务种类尚未支持。")
-                try:
-                    user_id = uuid.UUID(payload["user_id"])
-                    approval_id = uuid.UUID(payload["approval_id"]) if kind == "approval_resume" else None
-                except (ValueError, KeyError, TypeError) as exc:
-                    raise AgentError("invalid_job_payload", "任务的身份或审批引用无效。") from exc
-                user = await db.get(User, user_id)
-                if user is None or not user.is_active:
-                    raise AgentError("initiator_missing", "发起人不存在或已被禁用。")
-                if kind == "approval_resume":
-                    from app.approvals.resume import resume_agent_run
-                    from app.execution.recovery import _matches_recorded_input
-                    from app.models.agent_run import AgentRun
-                    from app.models.approval import ApprovalRequest
-
-                    recorded_run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
-                    assert approval_id is not None
-                    recorded_approval = await db.get(ApprovalRequest, approval_id, populate_existing=True)
-                    if (recorded_run is not None and recorded_approval is not None
-                            and recorded_approval.status == "approved"
-                            and recorded_run.approval_request_id == recorded_approval.id
-                            and not await _matches_recorded_input(db, job, recorded_run)):
-                        raise AgentError("input_mismatch", "审批恢复任务的原始动作或范围已变化。")
-                    run = await resume_agent_run(
-                        run_id=job.agent_run_id,
-                        approval_id=approval_id,
-                        user_id=user.id, session=db,
-                        lease=job_ops.JobLease(job_id, lease_token, worker_id),
-                    )
-                else:  # the validated agent_run kind
-                    from app.execution.recovery import _matches_recorded_input
-                    from app.models.agent_run import AgentRun
-
-                    recorded_run = await db.get(AgentRun, job.agent_run_id, populate_existing=True)
-                    if recorded_run is None or not await _matches_recorded_input(db, job, recorded_run):
-                        raise AgentError("input_mismatch", "任务的原始输入已变化，请重新发起运行。")
-                    run = await AgentService(db)._drive_existing_run(
-                        run_id=job.agent_run_id, user=user, goal=payload.get("goal", ""),
-                        project_id=job.project_id, context=payload.get("context"),
-                        max_steps=payload.get("max_steps", 8),
-                        lease=job_ops.JobLease(job_id, lease_token, worker_id),
-                    )
-            except job_ops.JobLeaseError:
-                await db.rollback()
-                raise
-            except Exception as exc:  # noqa: BLE001
-                # A failed flush invalidates the transaction. Record the job
-                # failure only after discarding that transaction.
-                await db.rollback()
-                cancelled = False
-                async with self._session_factory() as check_db:
-                    fresh = await check_db.get(ExecutionJob, job_id)
-                    cancelled = fresh is not None and fresh.cancel_requested
-                await job_ops.complete_job(
-                    db, job_id=job_id, lease_token=lease_token,
-                    worker_id=worker_id, succeeded=False,
-                    error_code="cancelled" if cancelled else getattr(exc, "code", "execution_error"),
-                    error_detail=(redact_execution_text(exc.user_message) if isinstance(exc, AgentError)
-                                  else type(exc).__name__),
-                )
-                await db.commit()
-                return
-
-            error_code = error_detail = None
-            if run is not None and run.status == "completed":
-                outcome = ExecutionJobStatus.succeeded
-            elif run is not None and run.status == "awaiting_approval":
-                outcome = ExecutionJobStatus.awaiting_approval
-            else:
-                outcome = ExecutionJobStatus.failed
-                error_code = (run.error_code if run is not None else None) or "run_failed"
-                error_detail = run.answer if run is not None else "运行记录不存在"
-            await job_ops.complete_job(
-                db, job_id=job_id, lease_token=lease_token,
-                worker_id=worker_id, outcome=outcome,
-                error_code=error_code, error_detail=error_detail,
+            await self._execute_agent_once(
+                db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
             )
-            await db.commit()
+
+    async def _cancel_preexisting_job(
+        self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        """Complete a job that was already cancelled before this attempt ran."""
+        if job.action == "scheduled_task" and (job.payload or {}).get("kind") == "ai_automation":
+            from app.automations.ai_drafts import mark_ai_automation_cancelled
+
+            await mark_ai_automation_cancelled(db, job.payload or {})
+        await self._complete_cancellation(
+            db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        )
+        from app.execution.events_stream import commit_and_publish_run_events
+
+        await commit_and_publish_run_events(db)
+
+    async def _execute_agent_once(
+        self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        """Drive one agent_run/approval_resume job and settle its outcome."""
+        from app.execution import jobs as job_ops
+
+        try:
+            run = await self._drive_agent_run(
+                db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+            )
+        except job_ops.JobLeaseError:
+            await db.rollback()
+            raise
+        except Exception as exc:  # noqa: BLE001
+            await self._record_agent_failure(
+                db, exc, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+            )
+            return
+        await self._settle_agent_run(
+            db, run, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
+        )
+
+    async def _drive_agent_run(
+        self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ):
+        """Validate the persisted payload and drive the recorded agent run."""
+        from app.ai.agents.errors import AgentError
+        from app.execution import jobs as job_ops
+        from app.models.user import User
+
+        await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
+        await db.commit()
+        payload = job.payload or {}
+        kind = payload.get("kind", "agent_run")
+        if job.action != "agent_run" or job.agent_run_id is None:
+            raise AgentError("unsupported_job_action", "任务类型或运行关联无效。")
+        if kind not in {"agent_run", "approval_resume"}:
+            raise AgentError("unsupported_job_kind", "任务种类尚未支持。")
+        try:
+            user_id = uuid.UUID(payload["user_id"])
+            approval_id = uuid.UUID(payload["approval_id"]) if kind == "approval_resume" else None
+        except (ValueError, KeyError, TypeError) as exc:
+            raise AgentError("invalid_job_payload", "任务的身份或审批引用无效。") from exc
+        user = await db.get(User, user_id)
+        if user is None or not user.is_active:
+            raise AgentError("initiator_missing", "发起人不存在或已被禁用。")
+        lease = job_ops.JobLease(job_id, lease_token, worker_id)
+        if kind == "approval_resume":
+            assert approval_id is not None
+            return await _resume_approved_agent_run(
+                db, job, approval_id=approval_id, user=user, lease=lease,
+            )
+        return await _start_recorded_agent_run(
+            db, job, payload=payload, user=user, lease=lease,
+        )
+
+    async def _record_agent_failure(
+        self, db, exc: Exception, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        """Record a failed agent attempt after discarding its transaction."""
+        from app.ai.agents.errors import AgentError
+        from app.execution import jobs as job_ops
+        from app.models.execution_job import ExecutionJob
+
+        # A failed flush invalidates the transaction. Record the job
+        # failure only after discarding that transaction.
+        await db.rollback()
+        async with self._session_factory() as check_db:
+            fresh = await check_db.get(ExecutionJob, job_id)
+            cancelled = fresh is not None and fresh.cancel_requested
+        await job_ops.complete_job(
+            db, job_id=job_id, lease_token=lease_token,
+            worker_id=worker_id, succeeded=False,
+            error_code="cancelled" if cancelled else getattr(exc, "code", "execution_error"),
+            error_detail=(redact_execution_text(exc.user_message) if isinstance(exc, AgentError)
+                          else type(exc).__name__),
+        )
+        await db.commit()
+
+    async def _settle_agent_run(
+        self, db, run, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
+    ) -> None:
+        """Map the driven run's terminal state onto the execution job."""
+        from app.execution import jobs as job_ops
+        from app.models.execution_job import ExecutionJobStatus
+
+        error_code = error_detail = None
+        if run is not None and run.status == "completed":
+            outcome = ExecutionJobStatus.succeeded
+        elif run is not None and run.status == "awaiting_approval":
+            outcome = ExecutionJobStatus.awaiting_approval
+        else:
+            outcome = ExecutionJobStatus.failed
+            error_code = (run.error_code if run is not None else None) or "run_failed"
+            error_detail = run.answer if run is not None else "运行记录不存在"
+        await job_ops.complete_job(
+            db, job_id=job_id, lease_token=lease_token,
+            worker_id=worker_id, outcome=outcome,
+            error_code=error_code, error_detail=error_detail,
+        )
+        await db.commit()
 
     async def _execute_report_draft_once(
         self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
@@ -447,9 +763,8 @@ class AgentJobRunner:
         self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
     ) -> None:
         from app.execution import jobs as job_ops
-        from app.execution.redaction import redact_execution_text
         from app.execution.scheduler import validate_scheduled_task_payload
-        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
+        from app.models.execution_job import ExecutionJobStatus
 
         try:
             payload = job.payload if isinstance(job.payload, dict) else {}
@@ -472,44 +787,11 @@ class AgentJobRunner:
             await job_ops.mark_running(db, job_id=job_id, lease_token=lease_token)
             await db.commit()
             if kind == "ai_automation":
-                from app.automations.ai_drafts import execute_ai_automation
-
-                run = await execute_ai_automation(db, job)
-                await db.refresh(job)
-                outcome = (
-                    ExecutionJobStatus.cancelled
-                    if run.status == "cancelled" or job.cancel_requested
-                    else ExecutionJobStatus.failed
-                    if run.status == "failed"
-                    else ExecutionJobStatus.succeeded
+                await _complete_ai_automation_task(
+                    db, job, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
                 )
-                await job_ops.complete_job(
-                    db,
-                    job_id=job_id,
-                    lease_token=lease_token,
-                    worker_id=worker_id,
-                    outcome=outcome,
-                    error_code=run.error_code if outcome == ExecutionJobStatus.failed else None,
-                    error_detail="AI automation draft run failed" if outcome == ExecutionJobStatus.failed else None,
-                )
-                await db.commit()
                 return
-            if kind == "daily_snapshot":
-                from app.scheduler.snapshot import take_daily_snapshots
-
-                await take_daily_snapshots(
-                    db=db, project_id=job.project_id, snapshot_date=scheduled_for.date()
-                )
-            elif kind == "ai_health":
-                from app.scheduler.ai_health import run_daily_health_analysis
-
-                await run_daily_health_analysis(db=db, project_id=job.project_id)
-            elif kind == "workspace_sweep":
-                from app.scheduler.workspace_sweeper import sweep_workspaces
-
-                await sweep_workspaces(db=db, project_id=job.project_id)
-            else:
-                raise ValueError("unsupported scheduled task")
+            await _run_scheduled_kind(db, job, kind, scheduled_for)
 
             await job_ops.complete_job(
                 db,
@@ -524,169 +806,36 @@ class AgentJobRunner:
             raise
         except Exception as exc:  # noqa: BLE001
             await db.rollback()
-            fresh_job = await db.get(ExecutionJob, job_id, populate_existing=True)
-            if fresh_job is None or fresh_job.lease_token != lease_token:
-                raise job_ops.JobLeaseError(job_id, "scheduled job lease was lost") from exc
-            is_ai_automation = (
-                isinstance(fresh_job.payload, dict)
-                and fresh_job.payload.get("kind") == "ai_automation"
+            await _fail_scheduled_task(
+                db, exc, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
             )
-            error_code = "scheduled_task_failed"
-            if is_ai_automation:
-                error_code = "ai_automation_failed"
-                from app.automations.ai_drafts import automation_idempotency_key
-                from app.models.automation import AutomationRun, AutomationRunStatus
-                from sqlalchemy import select
-
-                dedupe_key = fresh_job.payload.get("dedupe_key")
-                run = await db.scalar(select(AutomationRun).where(
-                    AutomationRun.idempotency_key == automation_idempotency_key(str(dedupe_key)),
-                )) if isinstance(dedupe_key, str) else None
-                if run is not None:
-                    run.status = AutomationRunStatus.failed.value
-                    run.result = "执行失败，查看错误代码"
-                    if isinstance(exc, TimeoutError):
-                        error_code = "provider_timeout"
-                    elif isinstance(exc, ValueError) and str(exc) in {
-                        "automation_source_invalid", "automation_draft_kind_invalid",
-                        "automation_dedupe_key_missing", "automation_run_missing",
-                    }:
-                        error_code = str(exc)
-                    else:
-                        exception_detail = getattr(exc, "detail", None)
-                        candidate = exception_detail.get("code") if isinstance(exception_detail, dict) else None
-                        if isinstance(candidate, str) and candidate.replace("_", "").isalnum():
-                            error_code = candidate[:50]
-                    run.error_code = error_code
-                    run.executed_at = datetime.now(UTC)
-            await job_ops.complete_job(
-                db,
-                job_id=job_id,
-                lease_token=lease_token,
-                worker_id=worker_id,
-                outcome=ExecutionJobStatus.failed,
-                error_code=(
-                    error_code
-                    if is_ai_automation else "scheduled_task_failed"
-                ),
-                error_detail=(
-                    "AI automation draft failed"
-                    if is_ai_automation
-                    else redact_execution_text(type(exc).__name__) or "task failed"
-                ),
-            )
-            await db.commit()
 
     async def _execute_coding_once(
         self, db, job, *, job_id: uuid.UUID, lease_token: uuid.UUID, worker_id: str,
     ) -> None:
         from app.execution import jobs as job_ops
-        from app.models.coding_agent_run import CodingAgentRun
-        from app.models.execution_job import ExecutionJob, ExecutionJobStatus
-        from app.models.agent_run import ContextBundle
-        from app.models.user import User
-        from app.core.config import get_settings
-        from app.code_agent.service import CodeAgentService
 
-        payload = job.payload or {}
-        stage = "validate_coding_job"
         coding_run_id = job.coding_run_id
+        stage = "validate_coding_job"
         try:
-            if job.coding_run_id is None or payload.get("kind") != "coding_run":
-                raise ValueError("invalid coding job lineage")
-            run = await db.get(CodingAgentRun, job.coding_run_id, populate_existing=True)
-            if run is None or payload.get("coding_run_id") != str(run.id):
-                raise ValueError("coding run missing or mismatched")
-            if str(run.project_id) != str(job.project_id) or payload.get("user_id") != str(run.user_id):
-                raise ValueError("coding job scope mismatch")
+            run, stage = await _validate_coding_job(db, job)
             coding_run_id = run.id
-            context_bundle = (
-                await db.get(ContextBundle, run.context_bundle_id)
-                if run.context_bundle_id is not None else None
-            )
-            bundle_hash = context_bundle.input_hash if context_bundle is not None else None
-            if (
-                (str(run.context_bundle_id) if run.context_bundle_id else None)
-                != payload.get("context_bundle_id")
-                or bundle_hash != payload.get("context_bundle_hash")
-                or (run.context_bundle_id is not None and context_bundle is None)
-            ):
-                raise ValueError("coding context bundle mismatch")
-            user = await db.get(User, run.user_id, populate_existing=True)
-            if user is None or not user.is_active:
-                raise ValueError("coding run initiator missing or inactive")
-            expected_hash = CodeAgentService._coding_input_hash(
-                repository_id=run.repository_id,
-                project_id=run.project_id,
-                user_id=run.user_id,
-                work_item_id=run.work_item_id,
-                prompt=run.prompt,
-                agent_name=run.agent_name,
-                timeout_seconds=(run.timeout_seconds
-                                 or get_settings().code_agent.default_timeout_seconds),
-                context_bundle_hash=bundle_hash,
-                authorization_snapshot=run.authorization_snapshot,
-            )
-            if payload.get("input_hash") != expected_hash or (
-                run.input_version is not None and run.input_version != expected_hash
-            ):
-                raise ValueError("coding input mismatch")
             stage = "run_coding_attempt"
-            run = await CodeAgentService(db).run_durable(
-                run_id=run.id,
-                lease=job_ops.JobLease(job_id, lease_token, worker_id),
+            run = await _run_coding_attempt(
+                db, run, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
             )
-            succeeded = run.status == "completed"
-            await job_ops.complete_job(
-                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
-                outcome=(ExecutionJobStatus.succeeded if succeeded else ExecutionJobStatus.failed),
-                error_code=None if succeeded else "coding_run_failed",
-                error_detail=None if succeeded else (run.error or run.status),
+            await _settle_coding_job(
+                db, run, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
             )
-            await db.commit()
         except job_ops.JobLeaseError:
             await db.rollback()
             raise
         except Exception as exc:  # noqa: BLE001
             await db.rollback()
-            detail = type(exc).__name__
-            error_code = "coding_run_failed"
-            from app.ai.agents.errors import AgentError
-
-            if isinstance(exc, AgentError):
-                error_code = exc.code
-                detail = redact_execution_text(exc.user_message) or detail
-            from sqlalchemy.exc import DBAPIError
-            if isinstance(exc, DBAPIError):
-                original = getattr(exc, "orig", None)
-                sqlstate = getattr(original, "sqlstate", None)
-                constraint = getattr(getattr(original, "diag", None), "constraint_name", None)
-                detail = "/".join(part for part in (detail, sqlstate, constraint) if part)
-            elif type(exc).__name__ == "CodeAgentError" and str(exc).startswith("coding_attempt_"):
-                detail = str(exc)
-            failed_run = await db.get(CodingAgentRun, coding_run_id) if coding_run_id else None
-            current_job = await db.get(ExecutionJob, job_id, populate_existing=True)
-            if failed_run is not None and failed_run.status in {"pending", "running"}:
-                from datetime import UTC, datetime
-
-                failed_run.status = "failed"
-                failed_run.error = "编码任务执行失败"
-                failed_run.finished_at = datetime.now(UTC).replace(tzinfo=None)
-                from app.execution.events_stream import append_run_event
-
-                await append_run_event(
-                    db, run_id=failed_run.id, type="error",
-                    payload={"status": failed_run.status, "error": failed_run.error},
-                    attempt=max(1, current_job.attempt_count if current_job is not None else 1),
-                )
-            await job_ops.complete_job(
-                db, job_id=job_id, lease_token=lease_token, worker_id=worker_id,
-                succeeded=False, error_code=error_code,
-                error_detail=f"{stage}:{detail}",
+            await _record_coding_failure(
+                db, exc, stage=stage, coding_run_id=coding_run_id,
+                job_id=job_id, lease_token=lease_token, worker_id=worker_id,
             )
-            from app.execution.events_stream import commit_and_publish_run_events
-
-            await commit_and_publish_run_events(db)
 
 
 async def run_worker_poll_once(

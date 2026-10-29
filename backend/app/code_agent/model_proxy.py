@@ -17,7 +17,7 @@ import socket
 import ssl
 import time
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 MAX_HEADER_BYTES = 64 * 1024
 MAX_BODY_BYTES = 2 * 1024 * 1024
@@ -54,6 +54,47 @@ def authorization_is_valid(
     if not supplied or not supplied.startswith("Bearer "):
         return False
     return hmac.compare_digest(supplied[7:], expected)
+
+
+def _parse_request_head(raw_headers: bytes) -> tuple[str, str, dict[str, str]]:
+    """Split a raw request head into the method, target and lower-cased headers."""
+    request_line, *header_lines = raw_headers[:-4].split(b"\r\n")
+    method_b, target_b, _version = request_line.split(b" ", 2)
+    headers: dict[str, str] = {}
+    for line in header_lines:
+        if b":" not in line:
+            continue
+        key, value = line.split(b":", 1)
+        headers[key.decode("ascii").strip().lower()] = value.decode("latin-1").strip()
+    return method_b.decode("ascii"), target_b.decode("ascii"), headers
+
+
+def _route_is_denied(method: str, parsed_target: SplitResult) -> bool:
+    """Return True unless the method and target form a supported ``/v1/`` route."""
+    return (
+        method not in {"GET", "POST", "DELETE"}
+        or bool(parsed_target.scheme)
+        or bool(parsed_target.netloc)
+        or not parsed_target.path.startswith("/v1/")
+        or ".." in parsed_target.path.split("/")
+    )
+
+
+def _declared_content_length(headers: dict[str, str]) -> int | None:
+    """Return the declared body length, or None when it is not an integer."""
+    try:
+        return int(headers.get("content-length", "0"))
+    except ValueError:
+        return None
+
+
+def _body_exceeds_limits(content_length: int, headers: dict[str, str]) -> bool:
+    """Return True when the declared body is negative, oversized or chunked."""
+    return (
+        content_length < 0
+        or content_length > MAX_BODY_BYTES
+        or "transfer-encoding" in headers
+    )
 
 
 async def resolve_public_addresses(host: str, port: int) -> list[tuple]:
@@ -105,47 +146,7 @@ class ModelProxy:
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
     ) -> None:
         try:
-            raw_headers = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=10)
-            if len(raw_headers) > MAX_HEADER_BYTES:
-                await self._reply(writer, 431, b"headers too large")
-                return
-            request_line, *header_lines = raw_headers[:-4].split(b"\r\n")
-            method_b, target_b, _version = request_line.split(b" ", 2)
-            method, target = method_b.decode("ascii"), target_b.decode("ascii")
-            headers: dict[str, str] = {}
-            for line in header_lines:
-                if b":" not in line:
-                    continue
-                key, value = line.split(b":", 1)
-                headers[key.decode("ascii").strip().lower()] = value.decode("latin-1").strip()
-            if not authorization_is_valid(
-                headers.get("authorization"), self.attempt_token, self.expires_at,
-            ):
-                await self._reply(writer, 401, b"attempt credential invalid or expired")
-                return
-            parsed_target = urlsplit(target)
-            if (method not in {"GET", "POST", "DELETE"} or parsed_target.scheme
-                    or parsed_target.netloc or not parsed_target.path.startswith("/v1/")
-                    or ".." in parsed_target.path.split("/")):
-                await self._reply(writer, 403, b"model proxy route denied")
-                return
-            try:
-                content_length = int(headers.get("content-length", "0"))
-            except ValueError:
-                await self._reply(writer, 400, b"invalid content length")
-                return
-            if content_length < 0 or content_length > MAX_BODY_BYTES or "transfer-encoding" in headers:
-                await self._reply(writer, 413, b"request body limit exceeded")
-                return
-            body = (
-                await asyncio.wait_for(reader.readexactly(content_length), timeout=30)
-                if content_length else b""
-            )
-            if self.test_response:
-                await self._test_completion(writer, method, body)
-                return
-            await self._forward(writer, method, parsed_target.path, parsed_target.query,
-                                headers, body)
+            await self._serve(reader, writer)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, TimeoutError,
                 UnicodeError, ValueError):
             try:
@@ -163,6 +164,41 @@ class ModelProxy:
                 await writer.wait_closed()
             except (ConnectionError, OSError):
                 pass
+
+    async def _serve(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
+    ) -> None:
+        """Authorize, validate and then answer one forwarded request."""
+        raw_headers = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=10)
+        if len(raw_headers) > MAX_HEADER_BYTES:
+            await self._reply(writer, 431, b"headers too large")
+            return
+        method, target, headers = _parse_request_head(raw_headers)
+        if not authorization_is_valid(
+            headers.get("authorization"), self.attempt_token, self.expires_at,
+        ):
+            await self._reply(writer, 401, b"attempt credential invalid or expired")
+            return
+        parsed_target = urlsplit(target)
+        if _route_is_denied(method, parsed_target):
+            await self._reply(writer, 403, b"model proxy route denied")
+            return
+        content_length = _declared_content_length(headers)
+        if content_length is None:
+            await self._reply(writer, 400, b"invalid content length")
+            return
+        if _body_exceeds_limits(content_length, headers):
+            await self._reply(writer, 413, b"request body limit exceeded")
+            return
+        body = (
+            await asyncio.wait_for(reader.readexactly(content_length), timeout=30)
+            if content_length else b""
+        )
+        if self.test_response:
+            await self._test_completion(writer, method, body)
+            return
+        await self._forward(writer, method, parsed_target.path, parsed_target.query,
+                            headers, body)
 
     async def _forward(
         self, client_writer: asyncio.StreamWriter, method: str, path: str, query: str,
@@ -221,37 +257,15 @@ class ModelProxy:
         status_line = await asyncio.wait_for(upstream_reader.readline(), timeout=30)
         if len(status_line) > 8192 or not status_line.startswith(b"HTTP/"):
             raise ValueError("invalid upstream status")
-        try:
-            status_code = int(status_line.split(b" ", 2)[1])
-        except (IndexError, ValueError) as exc:
-            raise ValueError("invalid upstream status") from exc
+        status_code = _upstream_status_code(status_line)
         if 300 <= status_code < 400:
             # Never relay a Location header that could induce a private or
             # out-of-policy second request from an SDK.
             await self._reply(client_writer, 502, b"model upstream redirect denied")
             return
-
-        upstream_headers: list[bytes] = []
-        header_bytes = len(status_line)
-        while True:
-            line = await asyncio.wait_for(upstream_reader.readline(), timeout=30)
-            header_bytes += len(line)
-            if header_bytes > MAX_UPSTREAM_HEADER_BYTES:
-                raise ValueError("upstream headers too large")
-            if line in {b"\r\n", b"\n", b""}:
-                break
-            if b":" in line:
-                name = line.split(b":", 1)[0].decode("latin-1").lower()
-                if name not in HOP_BY_HOP_HEADERS:
-                    upstream_headers.append(line.rstrip(b"\r\n"))
-        client_writer.write(status_line)
-        for line in upstream_headers:
-            client_writer.write(line + b"\r\n")
-        client_writer.write(b"Connection: close\r\n\r\n")
-        await client_writer.drain()
-        while chunk := await asyncio.wait_for(upstream_reader.read(65536), timeout=120):
-            client_writer.write(chunk)
-            await client_writer.drain()
+        upstream_headers = await _read_upstream_headers(upstream_reader, len(status_line))
+        await _write_upstream_response_head(client_writer, status_line, upstream_headers)
+        await _relay_upstream_body(client_writer, upstream_reader)
 
     async def _test_completion(
         self, writer: asyncio.StreamWriter, method: str, body: bytes,
@@ -296,6 +310,53 @@ class ModelProxy:
         writer.write(f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode())
         writer.write(body)
         await writer.drain()
+
+
+def _upstream_status_code(status_line: bytes) -> int:
+    """Return the numeric status of a validated upstream status line."""
+    try:
+        return int(status_line.split(b" ", 2)[1])
+    except (IndexError, ValueError) as exc:
+        raise ValueError("invalid upstream status") from exc
+
+
+async def _read_upstream_headers(
+    upstream_reader: asyncio.StreamReader, status_bytes: int,
+) -> list[bytes]:
+    """Read upstream header lines that are not hop-by-hop, within the size limit."""
+    headers: list[bytes] = []
+    header_bytes = status_bytes
+    while True:
+        line = await asyncio.wait_for(upstream_reader.readline(), timeout=30)
+        header_bytes += len(line)
+        if header_bytes > MAX_UPSTREAM_HEADER_BYTES:
+            raise ValueError("upstream headers too large")
+        if line in {b"\r\n", b"\n", b""}:
+            return headers
+        if b":" in line:
+            name = line.split(b":", 1)[0].decode("latin-1").lower()
+            if name not in HOP_BY_HOP_HEADERS:
+                headers.append(line.rstrip(b"\r\n"))
+
+
+async def _write_upstream_response_head(
+    client_writer: asyncio.StreamWriter, status_line: bytes, headers: list[bytes],
+) -> None:
+    """Relay the upstream status line and filtered headers to the client."""
+    client_writer.write(status_line)
+    for line in headers:
+        client_writer.write(line + b"\r\n")
+    client_writer.write(b"Connection: close\r\n\r\n")
+    await client_writer.drain()
+
+
+async def _relay_upstream_body(
+    client_writer: asyncio.StreamWriter, upstream_reader: asyncio.StreamReader,
+) -> None:
+    """Copy the upstream body to the client until the upstream closes."""
+    while chunk := await asyncio.wait_for(upstream_reader.read(65536), timeout=120):
+        client_writer.write(chunk)
+        await client_writer.drain()
 
 
 async def main() -> None:

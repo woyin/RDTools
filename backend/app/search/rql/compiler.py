@@ -15,6 +15,7 @@ parameterized SQLAlchemy expression):
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import String, cast, func, or_, select
@@ -319,51 +320,47 @@ def _apply_operator(
 
 
 def _compile_equality(cmp: Comparison, user: User) -> ColumnElement[bool]:
-    field = cmp.field
-    op = cmp.op
-    if field == "labels":
-        return _compile_labels(cmp)
-    if field == "sprint":
-        return _compile_sprint(cmp)
-    if field == "key":
-        return _compile_key(cmp)
-    if field == "parent":
-        return _compile_parent(cmp)
-    if field == "epic":
-        return _compile_epic(cmp)
-    if field in ("assignee", "reporter"):
+    """Compile an equality-style comparison for a non-datetime field."""
+    if cmp.field in ("assignee", "reporter"):
         return _compile_user_field(cmp, user)
-    if field == "project":
-        return _compile_project(cmp)
-    if field == "component":
-        return _compile_component(cmp)
-    if field == "statusCategory":
-        return _compile_status_category(cmp)
+    field_compiler = _FIELD_COMPILERS.get(cmp.field)
+    if field_compiler is not None:
+        return field_compiler(cmp)
+    if cmp.field == "status":
+        return _compile_status(cmp)
+    return _compile_enum_column(cmp)
 
-    if field == "status":
-        values = [_as_string(v, cmp.position) for v in cmp.values]
-        names = select(WorkItem.id).join(
-            WorkflowStatus,
-            (WorkflowStatus.project_id == WorkItem.project_id)
-            & (WorkflowStatus.key == WorkItem.status),
-        ).where(WorkflowStatus.name.in_(values), WorkflowStatus.is_active.is_(True))
-        condition = or_(WorkItem.status.in_(values), WorkItem.id.in_(names))
-        if op in ("=", "in"):
-            return condition
-        if op in ("!=", "not_in"):
-            return ~condition
-        if op == "is_empty":
-            return WorkItem.status.is_(None)
-        if op == "is_not_empty":
-            return WorkItem.status.isnot(None)
-        raise RqlError("status 字段不支持该运算符", cmp.position)
 
+def _compile_status(cmp: Comparison) -> ColumnElement[bool]:
+    """Compile a status comparison against static values or workflow names."""
+    op = cmp.op
+    values = [_as_string(v, cmp.position) for v in cmp.values]
+    names = select(WorkItem.id).join(
+        WorkflowStatus,
+        (WorkflowStatus.project_id == WorkItem.project_id)
+        & (WorkflowStatus.key == WorkItem.status),
+    ).where(WorkflowStatus.name.in_(values), WorkflowStatus.is_active.is_(True))
+    condition = or_(WorkItem.status.in_(values), WorkItem.id.in_(names))
+    if op in ("=", "in"):
+        return condition
+    if op in ("!=", "not_in"):
+        return ~condition
+    if op == "is_empty":
+        return WorkItem.status.is_(None)
+    if op == "is_not_empty":
+        return WorkItem.status.isnot(None)
+    raise RqlError("status 字段不支持该运算符", cmp.position)
+
+
+def _compile_enum_column(cmp: Comparison) -> ColumnElement[bool]:
+    """Compile a comparison against a single-valued work item column."""
     column = {
         "type": WorkItem.type,
         "priority": WorkItem.priority,
         "resolution": WorkItem.resolution,
         "requirementKind": WorkItem.requirement_kind,
-    }[field]
+    }[cmp.field]
+    op = cmp.op
     if op == "is_empty":
         return column.is_(None)
     if op == "is_not_empty":
@@ -553,3 +550,16 @@ def _compile_status_category(cmp: Comparison) -> ColumnElement[bool]:
     if op in ("!=", "not_in"):
         return ~condition
     raise RqlError("statusCategory 字段不支持该运算符", cmp.position)
+
+
+# Field-specific equality compilers, dispatched by comparison field name.
+_FIELD_COMPILERS: dict[str, Callable[[Comparison], ColumnElement[bool]]] = {
+    "labels": _compile_labels,
+    "sprint": _compile_sprint,
+    "key": _compile_key,
+    "parent": _compile_parent,
+    "epic": _compile_epic,
+    "project": _compile_project,
+    "component": _compile_component,
+    "statusCategory": _compile_status_category,
+}

@@ -48,6 +48,18 @@ logger = get_logger("app.code_agent.acp_client")
 
 ACP_PROTOCOL_VERSION = "1"
 
+
+def _decode_message(line: bytes) -> dict[str, Any] | None:
+    """Decode one agent output line, ignoring blank and non-JSON lines."""
+    line = line.strip()
+    if not line:
+        return None
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError:
+        logger.debug("ignoring non-json agent line: %s", line[:200])
+        return None
+
 # Safe host environment keys permitted to be inherited into the child process.
 ALLOWED_HOST_ENV_KEYS: frozenset[str] = frozenset({
     "PATH",
@@ -179,7 +191,7 @@ class _StdioACP:
         env: dict[str, str],
         *,
         allowed_env_keys: list[str] | None = None,
-        executor=None,
+        executor: Any = None,
         run_id: uuid.UUID | None = None,
         attempt: int = 1,
         workspace_path: str | None = None,
@@ -239,40 +251,46 @@ class _StdioACP:
     async def _read_loop(self) -> None:
         assert self._proc is not None and self._proc.stdout is not None
         try:
-            while True:
-                line = await self._proc.stdout.readline()
-                if not line:
-                    break
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    msg = json.loads(line)
-                except json.JSONDecodeError:
-                    logger.debug("ignoring non-json agent line: %s", line[:200])
-                    continue
-                await self._dispatch(msg)
+            await self._pump_messages(self._proc.stdout)
         except Exception as exc:  # noqa: BLE001
             logger.warning("stdio reader failed (%s)", type(exc).__name__)
         finally:
-            try:
-                if self._executor is not None:
-                    self._exit_code = await self._executor.wait()
-                elif self._proc is not None:
-                    self._exit_code = await self._proc.wait()
-                if self._exit_code != 0:
-                    self._transport_error = f"ACP process exited with code {self._exit_code}"
-            except Exception as exc:  # noqa: BLE001
-                self._transport_error = f"ACP process exit status unavailable ({type(exc).__name__})"
-            exit_error = self._transport_error or (
-                f"ACP process exited before responding (code {self._exit_code})"
-            )
-            for future in self._pending.values():
-                if not future.done():
-                    future.set_exception(ACPError(exit_error))
-            self._pending.clear()
-            # Signal end-of-stream to any prompt consumer.
-            await self._event_queue.put(None)
+            await self._finish_event_stream()
+
+    async def _pump_messages(self, stdout: asyncio.StreamReader) -> None:
+        """Dispatch each newline-delimited JSON-RPC message until stdout closes."""
+        while True:
+            line = await stdout.readline()
+            if not line:
+                return
+            message = _decode_message(line)
+            if message is not None:
+                await self._dispatch(message)
+
+    async def _finish_event_stream(self) -> None:
+        """Fail pending requests and signal end-of-stream when the reader stops."""
+        try:
+            await self._collect_exit_code()
+        except Exception as exc:  # noqa: BLE001
+            self._transport_error = f"ACP process exit status unavailable ({type(exc).__name__})"
+        exit_error = self._transport_error or (
+            f"ACP process exited before responding (code {self._exit_code})"
+        )
+        for future in self._pending.values():
+            if not future.done():
+                future.set_exception(ACPError(exit_error))
+        self._pending.clear()
+        # Signal end-of-stream to any prompt consumer.
+        await self._event_queue.put(None)
+
+    async def _collect_exit_code(self) -> None:
+        """Record the transport exit code and any non-zero exit error."""
+        if self._executor is not None:
+            self._exit_code = await self._executor.wait()
+        elif self._proc is not None:
+            self._exit_code = await self._proc.wait()
+        if self._exit_code != 0:
+            self._transport_error = f"ACP process exited with code {self._exit_code}"
 
     async def _dispatch(self, msg: dict[str, Any]) -> None:
         # JSON-RPC response: resolve a pending request.
@@ -325,36 +343,50 @@ class _StdioACP:
 
     async def close(self) -> None:
         if self._executor is not None:
-            if self._proc and self._proc.stdin and not self._proc.stdin.is_closing():
-                self._proc.stdin.close()
-            if self._reader_task is not None and not self._reader_task.done():
-                try:
-                    await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=3)
-                except TimeoutError:
-                    await self._executor.stop()
-                    try:
-                        await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=5)
-                    except TimeoutError:
-                        await self._executor.kill()
-                        self._reader_task.cancel()
-                        await asyncio.gather(self._reader_task, return_exceptions=True)
-            elif self._proc is not None and self._proc.returncode is None:
-                await self._executor.stop()
-            await self._executor.cleanup()
+            await self._close_executor()
             return
         if self._reader_task:
             self._reader_task.cancel()
         if self._proc:
+            await self._terminate_process()
+
+    async def _close_executor(self) -> None:
+        """Close the container transport, escalating to stop and then kill."""
+        if self._proc and self._proc.stdin and not self._proc.stdin.is_closing():
+            self._proc.stdin.close()
+        if self._reader_task is not None and not self._reader_task.done():
+            await self._await_reader_stop()
+        elif self._proc is not None and self._proc.returncode is None:
+            await self._executor.stop()
+        await self._executor.cleanup()
+
+    async def _await_reader_stop(self) -> None:
+        """Wait for the reader task, stopping or killing the executor if it hangs."""
+        assert self._reader_task is not None
+        try:
+            await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=3)
+        except TimeoutError:
+            await self._executor.stop()
             try:
-                if self._proc.stdin:
-                    self._proc.stdin.close()
-                self._proc.terminate()
-                await asyncio.wait_for(self._proc.wait(), timeout=5)
-            except Exception:  # noqa: BLE001
-                try:
-                    self._proc.kill()
-                except ProcessLookupError:
-                    pass
+                await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=5)
+            except TimeoutError:
+                await self._executor.kill()
+                self._reader_task.cancel()
+                await asyncio.gather(self._reader_task, return_exceptions=True)
+
+    async def _terminate_process(self) -> None:
+        """Terminate a local stdio process, killing it when it does not exit."""
+        assert self._proc is not None
+        try:
+            if self._proc.stdin:
+                self._proc.stdin.close()
+            self._proc.terminate()
+            await asyncio.wait_for(self._proc.wait(), timeout=5)
+        except Exception:  # noqa: BLE001
+            try:
+                self._proc.kill()
+            except ProcessLookupError:
+                pass
 
 
 # ---------------------------------------------------------------------------

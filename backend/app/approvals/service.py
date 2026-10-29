@@ -19,6 +19,74 @@ from app.models.user import User
 from app.models.workflow import WorkflowEntityType
 
 
+def _is_managed_approval(approval: ApprovalRequest, status_value: str) -> bool:
+    """Whether a decided approval targets a managed custom AgentRun."""
+    return (
+        status_value == ApprovalStatus.approved.value
+        and approval.entity_type == ApprovalEntityType.custom.value
+        and approval.entity_id is not None
+    )
+
+
+def _review_metadata_missing(payload: dict) -> bool:
+    """Whether an open_pr approval lacks completed review and coverage metadata."""
+    if payload.get("tool") != "open_pr":
+        return False
+    return (
+        payload.get("review_status") != "completed"
+        or payload.get("coverage_status") != "complete"
+    )
+
+
+def _review_incomplete(payload: dict) -> bool:
+    """Whether the recorded review or coverage evidence is incomplete."""
+    return (
+        payload.get("review_status") in {"incomplete", "partial", "failed"}
+        or payload.get("coverage_status") in {"partial", "incomplete"}
+    )
+
+
+def _has_blocking_finding(payload: dict) -> bool:
+    """Whether the payload is flagged blocking or carries error findings."""
+    if payload.get("blocking") is True:
+        return True
+    findings = payload.get("findings")
+    if not isinstance(findings, list):
+        return False
+    return any(
+        isinstance(finding, dict) and finding.get("severity") == "error"
+        for finding in findings
+    )
+
+
+def _enforce_review_gate(
+    approval: ApprovalRequest, data: ApprovalDecision, risk_override_reason: str
+) -> None:
+    """Reject a manual approval while review evidence is missing or blocking."""
+    payload = approval.payload
+    if not isinstance(payload, dict):
+        return
+    blocking = (
+        _review_metadata_missing(payload)
+        or _review_incomplete(payload)
+        or _has_blocking_finding(payload)
+    )
+    if data.status == ApprovalStatus.approved and blocking and not risk_override_reason:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="审查未完成或存在阻塞发现；人工批准必须填写风险例外原因",
+        )
+
+
+def _decision_notes(data: ApprovalDecision, risk_override_reason: str) -> str:
+    """Decision notes, extended with the manual risk-override reason."""
+    decision_notes = (data.decision_notes or "").strip()
+    if not risk_override_reason:
+        return decision_notes
+    override_note = f"风险例外原因：{risk_override_reason}"
+    return "\n".join(item for item in (decision_notes, override_note) if item)
+
+
 class ApprovalService:
 
     def __init__(self, db: AsyncSession) -> None:
@@ -75,113 +143,15 @@ class ApprovalService:
         if approval.status != ApprovalStatus.pending.value:
             return approval
 
-        payload = approval.payload
-        payload_findings = payload.get("findings") if isinstance(payload, dict) else None
-        review_metadata_missing = (
-            isinstance(payload, dict)
-            and payload.get("tool") == "open_pr"
-            and (
-                payload.get("review_status") != "completed"
-                or payload.get("coverage_status") != "complete"
-            )
-        )
-        review_incomplete = (
-            isinstance(payload, dict)
-            and (
-                payload.get("review_status") in {"incomplete", "partial", "failed"}
-                or payload.get("coverage_status") in {"partial", "incomplete"}
-            )
-        )
-        has_blocking_finding = (
-            isinstance(payload, dict)
-            and (
-                payload.get("blocking") is True
-                or any(
-                    isinstance(finding, dict) and finding.get("severity") == "error"
-                    for finding in (payload_findings if isinstance(payload_findings, list) else [])
-                )
-            )
-        )
         risk_override_reason = (getattr(data, "risk_override_reason", None) or "").strip()
-        if (
-            data.status == ApprovalStatus.approved
-            and (review_metadata_missing or review_incomplete or has_blocking_finding)
-            and not risk_override_reason
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="审查未完成或存在阻塞发现；人工批准必须填写风险例外原因",
-            )
+        _enforce_review_gate(approval, data, risk_override_reason)
 
-        decision_notes = (data.decision_notes or "").strip()
-        if risk_override_reason:
-            override_note = f"风险例外原因：{risk_override_reason}"
-            decision_notes = "\n".join(
-                item for item in (decision_notes, override_note) if item
-            )
+        decision_notes = _decision_notes(data, risk_override_reason)
 
         decided_at = datetime.now(UTC).replace(tzinfo=None)
-        manifest_json: str | None = None
-        manifest_digest: str | None = None
-        managed_run = None
-        if (
-            data.status == ApprovalStatus.approved
-            and approval.entity_type == ApprovalEntityType.custom.value
-            and approval.entity_id is not None
-        ):
-            from app.models.agent_run import AgentRun, AgentRunStatus
-            from app.approvals.manifest import (
-                ApprovalManifestError,
-                approval_manifest_matches,
-                approved_manifest,
-                build_approval_manifest,
-                canonical_json,
-                manifest_hash,
-                manifest_hash_matches,
-                workspace_tree_digest,
-            )
-
-            candidate_run = await self.db.get(AgentRun, approval.entity_id)
-            if candidate_run is not None and candidate_run.approval_request_id == approval.id:
-                managed_run = candidate_run
-                if managed_run.status != AgentRunStatus.awaiting_approval.value:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="Agent 运行已离开审批等待状态，请为新运行重新审批",
-                    )
-                stored_manifest = approval.approval_manifest
-                if (
-                    stored_manifest is None
-                    or not manifest_hash_matches(
-                        stored_manifest, approval.approval_manifest_hash,
-                    )
-                ):
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="受管审批缺少有效的精确动作清单，请重新发起运行",
-                    )
-                try:
-                    current_manifest = await build_approval_manifest(
-                        self.db,
-                        managed_run,
-                        approval.payload,
-                        tree_digest=await workspace_tree_digest(managed_run.workspace_path),
-                    )
-                except ApprovalManifestError as exc:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=f"无法验证审批输入：{exc}",
-                    ) from exc
-                if not approval_manifest_matches(stored_manifest, current_manifest):
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="审批动作、输入版本、审查记录或文件树已变化，请重新发起审批",
-                    )
-                final_manifest = approved_manifest(
-                    stored_manifest, approver_id=current_user.id, decided_at=decided_at,
-                )
-                manifest_json = canonical_json(final_manifest)
-                manifest_digest = manifest_hash(final_manifest)
+        managed_run, manifest_json, manifest_digest = await self._managed_approval_manifest(
+            approval, data, current_user, decided_at
+        )
 
         await ensure_workflow_transition(
             self.db, current_user, approval.project_id,
@@ -233,61 +203,130 @@ class ApprovalService:
         # leaves the resume task durable. Duplicate approvals cannot enqueue
         # twice (idempotency key on the approval id). Permission re-checks
         # happen at execution time (worker), not enqueue time.
-        if (
-            new_status == ApprovalStatus.approved.value
-            and approval.entity_type == ApprovalEntityType.custom.value
-            and approval.entity_id is not None
-        ):
-            from app.models.agent_run import AgentRun, AgentRunStatus
-            from app.execution.input_identity import approval_resume_input_hash
-            from app.models.execution_job import (
-                ExecutionJob,
-                ExecutionJobAction,
-                ExecutionJobStatus,
-            )
-
-            linked_run = await self.db.scalar(select(AgentRun).where(
-                AgentRun.id == approval.entity_id,
-                AgentRun.project_id == approval.project_id,
-                AgentRun.approval_request_id == approval.id,
-                AgentRun.status == AgentRunStatus.awaiting_approval.value,
-            ))
-            if linked_run is None:
-                # A custom approval can refer to an ordinary business object.
-                # It is not an executable resume intent without run linkage.
-                return approval
-
-            existing = await self.db.execute(
-                select(ExecutionJob).where(
-                    ExecutionJob.action == ExecutionJobAction.agent_run.value,
-                    ExecutionJob.idempotency_key
-                    == f"approval_resume:{approval.id}",
-                    ExecutionJob.status.notin_(
-                        [
-                            ExecutionJobStatus.succeeded.value,
-                            ExecutionJobStatus.failed.value,
-                        ]
-                    ),
-                )
-            )
-            if existing.scalar_one_or_none() is None:
-                self.db.add(ExecutionJob(
-                    project_id=approval.project_id,
-                    agent_run_id=approval.entity_id,
-                    lineage_status="bound",
-                    action=ExecutionJobAction.agent_run.value,
-                    idempotency_key=f"approval_resume:{approval.id}",
-                    payload={
-                        "kind": "approval_resume",
-                        "run_id": str(approval.entity_id),
-                        "approval_id": str(approval.id),
-                        "user_id": str(current_user.id),
-                        "input_hash": approval_resume_input_hash(linked_run, approval),
-                    },
-                ))
-                await self.db.flush()
+        await self._enqueue_resume_job(approval, current_user, new_status=new_status)
 
         return approval
+
+    async def _managed_approval_manifest(
+        self,
+        approval: ApprovalRequest,
+        data: ApprovalDecision,
+        current_user: User,
+        decided_at: datetime,
+    ) -> tuple[object | None, str | None, str | None]:
+        """Verify and freeze the exact action manifest of a managed approval."""
+        if not _is_managed_approval(approval, data.status.value):
+            return None, None, None
+
+        from app.models.agent_run import AgentRun, AgentRunStatus
+        from app.approvals.manifest import (
+            ApprovalManifestError,
+            approval_manifest_matches,
+            approved_manifest,
+            build_approval_manifest,
+            canonical_json,
+            manifest_hash,
+            manifest_hash_matches,
+            workspace_tree_digest,
+        )
+
+        candidate_run = await self.db.get(AgentRun, approval.entity_id)
+        if candidate_run is None or candidate_run.approval_request_id != approval.id:
+            return None, None, None
+        managed_run = candidate_run
+        if managed_run.status != AgentRunStatus.awaiting_approval.value:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Agent 运行已离开审批等待状态，请为新运行重新审批",
+            )
+        stored_manifest = approval.approval_manifest
+        if (
+            stored_manifest is None
+            or not manifest_hash_matches(
+                stored_manifest, approval.approval_manifest_hash,
+            )
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="受管审批缺少有效的精确动作清单，请重新发起运行",
+            )
+        try:
+            current_manifest = await build_approval_manifest(
+                self.db,
+                managed_run,
+                approval.payload,
+                tree_digest=await workspace_tree_digest(managed_run.workspace_path),
+            )
+        except ApprovalManifestError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"无法验证审批输入：{exc}",
+            ) from exc
+        if not approval_manifest_matches(stored_manifest, current_manifest):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="审批动作、输入版本、审查记录或文件树已变化，请重新发起审批",
+            )
+        final_manifest = approved_manifest(
+            stored_manifest, approver_id=current_user.id, decided_at=decided_at,
+        )
+        return managed_run, canonical_json(final_manifest), manifest_hash(final_manifest)
+
+    async def _enqueue_resume_job(
+        self, approval: ApprovalRequest, current_user: User, *, new_status: str
+    ) -> None:
+        """Queue the durable resume intent of an approved managed run."""
+        if not _is_managed_approval(approval, new_status):
+            return
+
+        from app.models.agent_run import AgentRun, AgentRunStatus
+        from app.execution.input_identity import approval_resume_input_hash
+        from app.models.execution_job import (
+            ExecutionJob,
+            ExecutionJobAction,
+            ExecutionJobStatus,
+        )
+
+        linked_run = await self.db.scalar(select(AgentRun).where(
+            AgentRun.id == approval.entity_id,
+            AgentRun.project_id == approval.project_id,
+            AgentRun.approval_request_id == approval.id,
+            AgentRun.status == AgentRunStatus.awaiting_approval.value,
+        ))
+        if linked_run is None:
+            # A custom approval can refer to an ordinary business object.
+            # It is not an executable resume intent without run linkage.
+            return
+
+        existing = await self.db.execute(
+            select(ExecutionJob).where(
+                ExecutionJob.action == ExecutionJobAction.agent_run.value,
+                ExecutionJob.idempotency_key
+                == f"approval_resume:{approval.id}",
+                ExecutionJob.status.notin_(
+                    [
+                        ExecutionJobStatus.succeeded.value,
+                        ExecutionJobStatus.failed.value,
+                    ]
+                ),
+            )
+        )
+        if existing.scalar_one_or_none() is None:
+            self.db.add(ExecutionJob(
+                project_id=approval.project_id,
+                agent_run_id=approval.entity_id,
+                lineage_status="bound",
+                action=ExecutionJobAction.agent_run.value,
+                idempotency_key=f"approval_resume:{approval.id}",
+                payload={
+                    "kind": "approval_resume",
+                    "run_id": str(approval.entity_id),
+                    "approval_id": str(approval.id),
+                    "user_id": str(current_user.id),
+                    "input_hash": approval_resume_input_hash(linked_run, approval),
+                },
+            ))
+            await self.db.flush()
 
     async def ai_review_approval(
         self,

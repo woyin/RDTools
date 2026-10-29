@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -78,6 +79,150 @@ def _existing_attribution(record: AIUsageRecord) -> tuple[Any, ...]:
     )
 
 
+def _validate_usage_lineage(
+    *,
+    project_id: uuid.UUID | None,
+    job_id: uuid.UUID | None,
+    attempt_id: uuid.UUID | None,
+    work_item_id: uuid.UUID | None,
+) -> None:
+    """Execution lineage must resolve to one project and one job."""
+    if project_id is None and any((job_id, attempt_id, work_item_id)):
+        raise ValueError("usage_project_required_for_execution_lineage")
+    if attempt_id is not None and job_id is None:
+        raise ValueError("usage_attempt_requires_job")
+
+
+def _validate_usage_measurements(
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    cached_tokens: int | None,
+    total_tokens: int | None,
+    latency_ms: int | None,
+) -> None:
+    """Token and latency counts are never negative."""
+    for value in (prompt_tokens, completion_tokens, cached_tokens, total_tokens, latency_ms):
+        if value is not None and value < 0:
+            raise ValueError("usage_measurement_invalid")
+
+
+def _validate_usage_request(
+    *,
+    call_id: str,
+    project_id: uuid.UUID | None,
+    job_id: uuid.UUID | None,
+    attempt_id: uuid.UUID | None,
+    work_item_id: uuid.UUID | None,
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    cached_tokens: int | None,
+    total_tokens: int | None,
+    latency_ms: int | None,
+    outcome_status: str,
+) -> None:
+    """Reject an observation that cannot be attributed or measured."""
+    if not call_id or len(call_id) > 255:
+        raise ValueError("usage_call_id_invalid")
+    _validate_usage_lineage(
+        project_id=project_id,
+        job_id=job_id,
+        attempt_id=attempt_id,
+        work_item_id=work_item_id,
+    )
+    _validate_usage_measurements(
+        prompt_tokens, completion_tokens, cached_tokens, total_tokens, latency_ms
+    )
+    if outcome_status not in {"success", "error", "incomplete"}:
+        raise ValueError("usage_outcome_status_invalid")
+
+
+def _bounded_provider_fields(
+    provider_request_id: str | None,
+    provider_details: str | None,
+) -> tuple[str | None, str | None]:
+    """Provider-supplied text is truncated to the storage width, never rejected."""
+    if provider_request_id is not None and len(provider_request_id) > 255:
+        provider_request_id = provider_request_id[:255]
+    if provider_details is not None and len(provider_details) > 16_000:
+        provider_details = provider_details[:16_000]
+    return provider_request_id, provider_details
+
+
+def _effective_total_tokens(
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    total_tokens: int | None,
+) -> int | None:
+    """Keep the provider's own total; sum the two halves only when it is absent."""
+    if total_tokens is None and prompt_tokens is not None and completion_tokens is not None:
+        return prompt_tokens + completion_tokens
+    return total_tokens
+
+
+def _usage_cost(
+    *,
+    model: str,
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    cached_tokens: int | None,
+    pricing_version: str,
+) -> Decimal | None:
+    """Price only fully measured calls; a partial observation stays unpriced."""
+    if prompt_tokens is None or completion_tokens is None:
+        return None
+    return calculate_cost_usd(
+        model=model,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_tokens=cached_tokens,
+        pricing_version=pricing_version,
+    )
+
+
+def _measurement_status(
+    cost: Decimal | None,
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    total_tokens: int | None,
+    cached_tokens: int | None,
+) -> str:
+    """Name what the provider reported: priced, tokens only, or unknown."""
+    has_measurement = any(
+        value is not None
+        for value in (prompt_tokens, completion_tokens, total_tokens, cached_tokens)
+    )
+    return "measured" if cost is not None else ("tokens_only" if has_measurement else "unknown")
+
+
+async def _find_matching_usage(
+    db: AsyncSession,
+    call_id: str,
+    *,
+    attribution: tuple[Any, ...],
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    cached_tokens: int | None,
+    total_tokens: int | None,
+    outcome_status: str,
+) -> AIUsageRecord | None:
+    """Load the row for one call ID and reject a different observation."""
+    existing = await db.scalar(
+        select(AIUsageRecord).where(AIUsageRecord.call_id == call_id)
+    )
+    if existing is None:
+        return None
+    _ensure_same_observation(
+        existing,
+        attribution=attribution,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_tokens=cached_tokens,
+        total_tokens=total_tokens,
+        outcome_status=outcome_status,
+    )
+    return existing
+
+
 async def record_ai_usage(
     db: AsyncSession,
     *,
@@ -107,23 +252,23 @@ async def record_ai_usage(
     provider_details: str | None = None,
 ) -> tuple[bool, AIUsageRecord]:
     """Persist one provider observation; reject a call ID reused for other inputs."""
-    if not call_id or len(call_id) > 255:
-        raise ValueError("usage_call_id_invalid")
-    if project_id is None and any((job_id, attempt_id, work_item_id)):
-        raise ValueError("usage_project_required_for_execution_lineage")
-    if attempt_id is not None and job_id is None:
-        raise ValueError("usage_attempt_requires_job")
-    for value in (prompt_tokens, completion_tokens, cached_tokens, total_tokens, latency_ms):
-        if value is not None and value < 0:
-            raise ValueError("usage_measurement_invalid")
-    if outcome_status not in {"success", "error", "incomplete"}:
-        raise ValueError("usage_outcome_status_invalid")
-    if provider_request_id is not None and len(provider_request_id) > 255:
-        provider_request_id = provider_request_id[:255]
-    if provider_details is not None and len(provider_details) > 16_000:
-        provider_details = provider_details[:16_000]
-    if total_tokens is None and prompt_tokens is not None and completion_tokens is not None:
-        total_tokens = prompt_tokens + completion_tokens
+    _validate_usage_request(
+        call_id=call_id,
+        project_id=project_id,
+        job_id=job_id,
+        attempt_id=attempt_id,
+        work_item_id=work_item_id,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_tokens=cached_tokens,
+        total_tokens=total_tokens,
+        latency_ms=latency_ms,
+        outcome_status=outcome_status,
+    )
+    provider_request_id, provider_details = _bounded_provider_fields(
+        provider_request_id, provider_details
+    )
+    total_tokens = _effective_total_tokens(prompt_tokens, completion_tokens, total_tokens)
 
     attribution = _attribution_values(
         project_id=project_id,
@@ -141,36 +286,28 @@ async def record_ai_usage(
         feature_id=feature_id,
         budget_reservation_id=budget_reservation_id,
     )
-    existing = await db.scalar(
-        select(AIUsageRecord).where(AIUsageRecord.call_id == call_id)
+    existing = await _find_matching_usage(
+        db,
+        call_id,
+        attribution=attribution,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_tokens=cached_tokens,
+        total_tokens=total_tokens,
+        outcome_status=outcome_status,
     )
     if existing is not None:
-        _ensure_same_observation(
-            existing,
-            attribution=attribution,
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            cached_tokens=cached_tokens,
-            total_tokens=total_tokens,
-            outcome_status=outcome_status,
-        )
         return True, existing
 
-    cost = None
-    if prompt_tokens is not None and completion_tokens is not None:
-        cost = calculate_cost_usd(
-            model=model,
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            cached_tokens=cached_tokens,
-            pricing_version=pricing_version,
-        )
-    has_measurement = any(
-        value is not None
-        for value in (prompt_tokens, completion_tokens, total_tokens, cached_tokens)
+    cost = _usage_cost(
+        model=model,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cached_tokens=cached_tokens,
+        pricing_version=pricing_version,
     )
-    measurement_status = (
-        "measured" if cost is not None else ("tokens_only" if has_measurement else "unknown")
+    measurement_status = _measurement_status(
+        cost, prompt_tokens, completion_tokens, total_tokens, cached_tokens
     )
     record = AIUsageRecord(
         call_id=call_id,
@@ -206,13 +343,9 @@ async def record_ai_usage(
             db.add(record)
             await db.flush()
     except IntegrityError:
-        existing = await db.scalar(
-            select(AIUsageRecord).where(AIUsageRecord.call_id == call_id)
-        )
-        if existing is None:
-            raise
-        _ensure_same_observation(
-            existing,
+        existing = await _find_matching_usage(
+            db,
+            call_id,
             attribution=attribution,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
@@ -220,6 +353,8 @@ async def record_ai_usage(
             total_tokens=total_tokens,
             outcome_status=outcome_status,
         )
+        if existing is None:
+            raise
         return True, existing
     await db.refresh(record)
     return False, record

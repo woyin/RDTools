@@ -133,6 +133,40 @@ def _fit_entry(entry: ContextEntry, remaining_tokens: int) -> ContextEntry | Non
     )
 
 
+class _BundleAccumulator:
+    """Appends context entries until the compiled bundle's budget is spent."""
+
+    def __init__(self, bundle: JITBundle) -> None:
+        self.bundle = bundle
+        self.remaining = bundle.token_budget
+
+    def add(self, kind: str, ref: str, text: str) -> bool:
+        """Add one entry (clipped to the budget); report whether it fit whole."""
+        if not text:
+            return True
+        fitted = _fit_entry(
+            ContextEntry(kind=kind, ref=ref, text=text), self.remaining
+        )
+        if fitted is None:
+            self.bundle.omitted.append(ref)
+            return False
+        self.bundle.entries.append(fitted)
+        self.remaining -= fitted.approx_tokens
+        return not fitted.truncated
+
+
+def _ordered_refs(supplied: dict[str, str], stack_files: list[str] | None) -> list[str]:
+    """Order supplied refs with stack-trace files first, then the rest."""
+    ordered: list[str] = []
+    for ref in stack_files or []:
+        if ref in supplied and ref not in ordered:
+            ordered.append(ref)
+    for ref in supplied:
+        if ref not in ordered:
+            ordered.append(ref)
+    return ordered
+
+
 async def compile_jit_bundle(
     db: AsyncSession,
     *,
@@ -156,26 +190,12 @@ async def compile_jit_bundle(
         work_item_id=work_item_id,
         token_budget=token_budget,
     )
-    remaining = token_budget
-
-    async def _add(kind: str, ref: str, text: str) -> bool:
-        nonlocal remaining
-        if not text:
-            return True
-        fitted = _fit_entry(
-            ContextEntry(kind=kind, ref=ref, text=text), remaining
-        )
-        if fitted is None:
-            bundle.omitted.append(ref)
-            return False
-        bundle.entries.append(fitted)
-        remaining -= fitted.approx_tokens
-        return not fitted.truncated
+    adder = _BundleAccumulator(bundle)
 
     # 1. Learned constraints (K01) — hard rules for this project.
     rules = await get_context_constraints(db, project_id)
     if rules:
-        await _add(
+        adder.add(
             "learned_constraints",
             f"project:{project_id}",
             "\n".join(f"- {r}" for r in rules),
@@ -183,30 +203,23 @@ async def compile_jit_bundle(
 
     # 2. Task description / DoD.
     if task_description:
-        await _add("task", f"work_item:{work_item_id}", task_description)
+        adder.add("task", f"work_item:{work_item_id}", task_description)
     if dod_summary:
-        await _add("dod_summary", f"work_item:{work_item_id}", str(dod_summary))
+        adder.add("dod_summary", f"work_item:{work_item_id}", str(dod_summary))
 
     # 3. Stack-trace files first (they define the failure surface).
     supplied = file_sources or {}
-    ordered_refs: list[str] = []
-    for ref in stack_files or []:
-        if ref in supplied and ref not in ordered_refs:
-            ordered_refs.append(ref)
-    for ref in supplied:
-        if ref not in ordered_refs:
-            ordered_refs.append(ref)
 
     # Unnamed files with no stack: include only if budget allows, else omit.
-    for ref in ordered_refs:
-        await _add(
+    for ref in _ordered_refs(supplied, stack_files):
+        adder.add(
             "file_interface",
             ref,
             extract_python_interface(supplied[ref]),
         )
 
     if stack_files:
-        await _add(
+        adder.add(
             "stack_refs",
             "stack_trace_files",
             "\n".join(f"- {f}" for f in stack_files),

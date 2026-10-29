@@ -56,29 +56,28 @@ def _visible_project_condition(principal: WorkItemPrincipal):
 from sqlalchemy import or_ as _or
 
 
-async def collect_schedule_candidates(
+async def _require_sprint(
+    db: AsyncSession,
+    sprint_id: uuid.UUID | None,
+    project_id: uuid.UUID,
+) -> None:
+    """A named sprint must exist inside the caller's project."""
+    if sprint_id is None:
+        return
+    sprint = await db.get(Sprint, sprint_id)
+    if sprint is None or sprint.project_id != project_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="迭代不存在或不属于该项目",
+        )
+
+
+async def _load_backlog(
     db: AsyncSession,
     principal: WorkItemPrincipal,
     project_id: uuid.UUID,
-    sprint_id: uuid.UUID | None = None,
-) -> dict[str, Any]:
-    """Gather permission-filtered scheduling inputs: sprint + backlog items.
-
-    Each candidate carries its current revision so the suggestion can be
-    checked for drift at adoption time.
-    """
-    if sprint_id is not None:
-        sprint = await db.get(Sprint, sprint_id)
-        if sprint is None or sprint.project_id != project_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="迭代不存在或不属于该项目",
-            )
-    await ensure_project_permission(
-        db, principal.user, project_id,
-        PermissionResource.work_items, PermissionAction.view,
-    )
-
+) -> list[WorkItem]:
+    """Load the visible, unfinished backlog in priority order."""
     conditions = [WorkItem.project_id == project_id]
     visibility = _visible_project_condition(principal)
     if visibility is not None:
@@ -94,39 +93,57 @@ async def collect_schedule_candidates(
             .limit(100)
         )
     ).scalars().all()
+    return list(backlog)
 
-    candidate_ids = {item.id for item in backlog}
+
+async def _load_blocked_by(
+    db: AsyncSession,
+    candidate_ids: set[uuid.UUID],
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Map each candidate to the items that block it."""
     blocked_by: dict[uuid.UUID, list[uuid.UUID]] = {}
-    if candidate_ids:
-        links = (await db.scalars(
-            select(WorkItemLink).where(
-                WorkItemLink.link_type.in_(("blocks", "blocked_by")),
-                WorkItemLink.target_id.in_(candidate_ids)
-                | WorkItemLink.source_id.in_(candidate_ids),
+    if not candidate_ids:
+        return blocked_by
+    links = (await db.scalars(
+        select(WorkItemLink).where(
+            WorkItemLink.link_type.in_(("blocks", "blocked_by")),
+            WorkItemLink.target_id.in_(candidate_ids)
+            | WorkItemLink.source_id.in_(candidate_ids),
+        )
+    )).all()
+    for link in links:
+        blocker_id, blocked_id = (
+            (link.source_id, link.target_id)
+            if link.link_type == "blocks"
+            else (link.target_id, link.source_id)
+        )
+        if blocked_id in candidate_ids:
+            blocked_by.setdefault(blocked_id, []).append(blocker_id)
+    return blocked_by
+
+
+async def _load_blockers(
+    db: AsyncSession,
+    blocked_by: dict[uuid.UUID, list[uuid.UUID]],
+    project_id: uuid.UUID,
+) -> dict[uuid.UUID, WorkItem]:
+    """Load the blocker rows that stay inside the project."""
+    blocker_ids = {identifier for values in blocked_by.values() for identifier in values}
+    if not blocker_ids:
+        return {}
+    return {
+        item.id: item
+        for item in (await db.scalars(
+            select(WorkItem).where(
+                WorkItem.id.in_(blocker_ids),
+                WorkItem.project_id == project_id,
             )
         )).all()
-        for link in links:
-            blocker_id, blocked_id = (
-                (link.source_id, link.target_id)
-                if link.link_type == "blocks"
-                else (link.target_id, link.source_id)
-            )
-            if blocked_id in candidate_ids:
-                blocked_by.setdefault(blocked_id, []).append(blocker_id)
+    }
 
-    blocker_ids = {identifier for values in blocked_by.values() for identifier in values}
-    blocker_items: dict[uuid.UUID, WorkItem] = {}
-    if blocker_ids:
-        blocker_items = {
-            item.id: item
-            for item in (await db.scalars(
-                select(WorkItem).where(
-                    WorkItem.id.in_(blocker_ids),
-                    WorkItem.project_id == project_id,
-                )
-            )).all()
-        }
 
+async def _load_executors(db: AsyncSession, project_id: uuid.UUID) -> list[User]:
+    """Load the active human and agent members of the project."""
     member_ids = set((await db.scalars(
         select(ProjectMember.user_id).where(ProjectMember.project_id == project_id)
     )).all())
@@ -134,7 +151,9 @@ async def collect_schedule_candidates(
     project = await db.get(Project, project_id)
     if project is not None:
         member_ids.add(project.owner_id)
-    executors = list((await db.scalars(
+    if not member_ids:
+        return []
+    return list((await db.scalars(
         select(User)
         .where(
             User.id.in_(member_ids),
@@ -142,7 +161,15 @@ async def collect_schedule_candidates(
             User.user_kind.in_((UserKind.human.value, UserKind.agent.value)),
         )
         .order_by(User.full_name, User.username, User.id)
-    )).all()) if member_ids else []
+    )).all())
+
+
+async def _capacity_by_user(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    sprint_id: uuid.UUID | None,
+) -> dict[str, dict[str, Any]]:
+    """Prefer the sprint-specific capacity row over the project default."""
     capacity_query = select(ExecutorCapacity).where(
         ExecutorCapacity.project_id == project_id,
     )
@@ -154,7 +181,7 @@ async def collect_schedule_candidates(
     else:
         capacity_query = capacity_query.where(ExecutorCapacity.sprint_id.is_(None))
     capacity_rows = list((await db.scalars(capacity_query)).all())
-    capacity_by_user = {}
+    capacity_by_user: dict[str, dict[str, Any]] = {}
     for row in capacity_rows:
         existing = capacity_by_user.get(str(row.user_id))
         if existing is None or row.sprint_id == sprint_id:
@@ -165,62 +192,111 @@ async def collect_schedule_candidates(
                 "max_review_slots": row.max_review_slots,
                 "revision": row.revision,
             }
+    return capacity_by_user
 
-    sprint_items: list[dict[str, Any]] = []
-    if sprint_id is not None:
-        # JR-M09: item fields live on the linked work item.
-        rows = (
-            await db.execute(
-                select(SprintItem)
-                .join(WorkItem, SprintItem.work_item_id == WorkItem.id)
-                .where(SprintItem.sprint_id == sprint_id)
-            )
-        ).scalars().all()
-        sprint_items = [
+
+async def _sprint_items(
+    db: AsyncSession,
+    sprint_id: uuid.UUID | None,
+) -> list[dict[str, Any]]:
+    """List the items already scheduled in the target sprint."""
+    if sprint_id is None:
+        return []
+    # JR-M09: item fields live on the linked work item.
+    rows = (
+        await db.execute(
+            select(SprintItem)
+            .join(WorkItem, SprintItem.work_item_id == WorkItem.id)
+            .where(SprintItem.sprint_id == sprint_id)
+        )
+    ).scalars().all()
+    return [
+        {
+            "id": str(row.id),
+            "title": row.work_item.title,
+            "status": row.work_item.status,
+            "story_points": row.work_item.story_points,
+        }
+        for row in rows
+    ]
+
+
+def _candidate_payload(
+    item: WorkItem,
+    blocked_by: dict[uuid.UUID, list[uuid.UUID]],
+    blocker_items: dict[uuid.UUID, WorkItem],
+) -> dict[str, Any]:
+    """Describe one candidate together with its still-relevant blockers."""
+    return {
+        "id": str(item.id),
+        "title": item.title,
+        "status": item.status,
+        "type": item.type,
+        "priority": item.priority,
+        "revision": item.revision,
+        "owner_id": str(item.owner_id) if item.owner_id else None,
+        "story_points": item.story_points,
+        "blocked_by": [
             {
-                "id": str(row.id),
-                "title": row.work_item.title,
-                "status": row.work_item.status,
-                "story_points": row.work_item.story_points,
+                "id": str(blocker_id),
+                "title": blocker_items[blocker_id].title,
+                "status": blocker_items[blocker_id].status,
+                "story_points": blocker_items[blocker_id].story_points,
             }
-            for row in rows
-        ]
+            for blocker_id in blocked_by.get(item.id, [])
+            if blocker_id in blocker_items
+        ],
+    }
+
+
+def _executor_payload(
+    user: User,
+    capacity_by_user: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Describe one executor with the capacity row that applies to them."""
+    return {
+        "id": str(user.id),
+        "name": user.full_name or user.username,
+        "username": user.username,
+        "kind": user.user_kind,
+        "capacity": capacity_by_user.get(str(user.id)),
+    }
+
+
+async def collect_schedule_candidates(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    project_id: uuid.UUID,
+    sprint_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    """Gather permission-filtered scheduling inputs: sprint + backlog items.
+
+    Each candidate carries its current revision so the suggestion can be
+    checked for drift at adoption time.
+    """
+    await _require_sprint(db, sprint_id, project_id)
+    await ensure_project_permission(
+        db, principal.user, project_id,
+        PermissionResource.work_items, PermissionAction.view,
+    )
+
+    backlog = await _load_backlog(db, principal, project_id)
+    candidate_ids = {item.id for item in backlog}
+    blocked_by = await _load_blocked_by(db, candidate_ids)
+    blocker_items = await _load_blockers(db, blocked_by, project_id)
+
+    executors = await _load_executors(db, project_id)
+    capacity_by_user = await _capacity_by_user(db, project_id, sprint_id)
+    sprint_items = await _sprint_items(db, sprint_id)
 
     return {
         "sprint_id": str(sprint_id) if sprint_id else None,
         "candidates": [
-            {
-                "id": str(item.id),
-                "title": item.title,
-                "status": item.status,
-                "type": item.type,
-                "priority": item.priority,
-                "revision": item.revision,
-                "owner_id": str(item.owner_id) if item.owner_id else None,
-                "story_points": item.story_points,
-                "blocked_by": [
-                    {
-                        "id": str(blocker_id),
-                        "title": blocker_items[blocker_id].title,
-                        "status": blocker_items[blocker_id].status,
-                        "story_points": blocker_items[blocker_id].story_points,
-                    }
-                    for blocker_id in blocked_by.get(item.id, [])
-                    if blocker_id in blocker_items
-                ],
-            }
-            for item in backlog
+            _candidate_payload(item, blocked_by, blocker_items) for item in backlog
         ],
         "current_sprint_items": sprint_items,
         "executors": [
-            {
-                "id": str(user.id),
-                "name": user.full_name or user.username,
-                "username": user.username,
-                "kind": user.user_kind,
-                "capacity": capacity_by_user.get(str(user.id)),
-            }
-            for user in executors
+            _executor_payload(user, capacity_by_user) for user in executors
         ],
     }
 
@@ -239,16 +315,10 @@ def flag_unverifiable_assignments(
     )
 
 
-def normalize_schedule_suggestion(
-    suggestion: dict[str, Any],
-    candidate_data: dict[str, Any],
-    capacity_story_points: float | None,
-) -> dict[str, Any]:
-    """Keep only known items and executors, then validate order and capacity."""
-    flagged = dict(suggestion)
-    candidates = candidate_data.get("candidates", [])
-    candidate_by_id = {str(row["id"]): row for row in candidates}
-    executors = candidate_data.get("executors", [])
+def _executor_indexes(
+    executors: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Index the candidate executors by id and by case-folded name."""
     executor_by_id = {str(row["id"]): row for row in executors}
     executor_by_name = {
         str(name).casefold(): row
@@ -256,59 +326,131 @@ def normalize_schedule_suggestion(
         for name in (row.get("name"), row.get("username"))
         if name
     }
-    raw_assignments = flagged.get("assignments") or flagged.get("items") or []
-    if not isinstance(raw_assignments, list):
-        raw_assignments = []
+    return executor_by_id, executor_by_name
+
+
+def _has_assignee_hint(raw: dict[str, Any]) -> bool:
+    """A row that names any assignee must be corrected, not silently emptied."""
+    return bool(
+        raw.get("assignee_id")
+        or raw.get("assignee")
+        or raw.get("executor")
+        or raw.get("suggested_assignee")
+    )
+
+
+def _resolve_assignee(
+    raw: dict[str, Any],
+    executor_by_id: dict[str, dict[str, Any]],
+    executor_by_name: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Resolve a model-named executor only against the reviewed candidate set."""
+    raw_assignee = raw.get("assignee_id")
+    assignee = executor_by_id.get(str(raw_assignee)) if raw_assignee else None
+    if assignee is None and not raw_assignee:
+        name = raw.get("assignee") or raw.get("executor") or raw.get("suggested_assignee")
+        assignee = executor_by_name.get(str(name).casefold()) if name else None
+    return assignee
+
+
+def _apply_assignee(
+    normalized: dict[str, Any],
+    raw: dict[str, Any],
+    assignee: dict[str, Any] | None,
+    warnings: list[str],
+    title: Any,
+) -> None:
+    """Record the verified executor, or flag the row for human correction."""
+    if assignee is None:
+        normalized["assignee_id"] = None
+        normalized["assignee_name"] = None
+        normalized["assignee_kind"] = None
+        if _has_assignee_hint(raw):
+            warnings.append(f"{title} 的执行者建议不属于当前项目成员，需人工选择。")
+        return
+    normalized["assignee_id"] = str(assignee["id"])
+    normalized["assignee_name"] = assignee.get("name") or assignee.get("username")
+    normalized["assignee_kind"] = assignee.get("kind")
+
+
+def _normalize_assignment(
+    raw: Any,
+    candidate_by_id: dict[str, dict[str, Any]],
+    seen: set[str],
+    executor_by_id: dict[str, dict[str, Any]],
+    executor_by_name: dict[str, dict[str, Any]],
+    warnings: list[str],
+) -> dict[str, Any] | None:
+    """Normalize one assignment; ``None`` means it needs human correction."""
+    if not isinstance(raw, dict):
+        return None
+    item_id = str(raw.get("item_id") or raw.get("id") or "")
+    candidate = candidate_by_id.get(item_id)
+    if candidate is None or item_id in seen:
+        return None
+    seen.add(item_id)
+    normalized = dict(raw)
+    normalized.update({
+        "item_id": item_id,
+        "title": candidate.get("title", ""),
+        "item_type": candidate.get("type", "task"),
+        "story_points": candidate.get("story_points"),
+    })
+    assignee = _resolve_assignee(raw, executor_by_id, executor_by_name)
+    _apply_assignee(
+        normalized, raw, assignee, warnings, candidate.get("title", item_id),
+    )
+    return normalized
+
+
+def _normalize_assignments(
+    raw_assignments: list[Any],
+    candidate_by_id: dict[str, dict[str, Any]],
+    executor_by_id: dict[str, dict[str, Any]],
+    executor_by_name: dict[str, dict[str, Any]],
+    warnings: list[str],
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """Normalize every suggested assignment and flag the unverifiable ones."""
     valid: list[dict[str, Any]] = []
     needs_correction: list[int] = []
-    warnings = list(flagged.get("warnings") or [])
     seen: set[str] = set()
     for index, raw in enumerate(raw_assignments):
-        if not isinstance(raw, dict):
+        normalized = _normalize_assignment(
+            raw, candidate_by_id, seen, executor_by_id, executor_by_name, warnings,
+        )
+        if normalized is None:
             needs_correction.append(index)
-            continue
-        item_id = str(raw.get("item_id") or raw.get("id") or "")
-        candidate = candidate_by_id.get(item_id)
-        if candidate is None or item_id in seen:
-            needs_correction.append(index)
-            continue
-        seen.add(item_id)
-        normalized = dict(raw)
-        normalized.update({
-            "item_id": item_id,
-            "title": candidate.get("title", ""),
-            "item_type": candidate.get("type", "task"),
-            "story_points": candidate.get("story_points"),
-        })
-        raw_assignee = raw.get("assignee_id")
-        assignee = executor_by_id.get(str(raw_assignee)) if raw_assignee else None
-        if assignee is None and not raw_assignee:
-            name = raw.get("assignee") or raw.get("executor") or raw.get("suggested_assignee")
-            assignee = executor_by_name.get(str(name).casefold()) if name else None
-        if assignee is None:
-            normalized["assignee_id"] = None
-            normalized["assignee_name"] = None
-            normalized["assignee_kind"] = None
-            if raw_assignee or raw.get("assignee") or raw.get("executor") or raw.get("suggested_assignee"):
-                warnings.append(f"{candidate.get('title', item_id)} 的执行者建议不属于当前项目成员，需人工选择。")
         else:
-            normalized["assignee_id"] = str(assignee["id"])
-            normalized["assignee_name"] = assignee.get("name") or assignee.get("username")
-            normalized["assignee_kind"] = assignee.get("kind")
-        valid.append(normalized)
+            valid.append(normalized)
+    return valid, needs_correction
 
+
+def _ready_item_ids(
+    remaining: set[str],
+    candidate_by_id: dict[str, dict[str, Any]],
+) -> list[str]:
+    """Items whose blockers are all scheduled outside the remaining set."""
+    return [
+        item_id for item_id in remaining
+        if not any(
+            blocker["id"] in remaining
+            for blocker in candidate_by_id[item_id].get("blocked_by", [])
+        )
+    ]
+
+
+def _order_by_blockers(
+    valid: list[dict[str, Any]],
+    candidate_by_id: dict[str, dict[str, Any]],
+    warnings: list[str],
+) -> list[dict[str, Any]]:
+    """Emit a blocker-respecting order, reporting cycles and reorderings."""
     by_id = {row["item_id"]: row for row in valid}
     remaining = set(by_id)
     ordered: list[dict[str, Any]] = []
     original_position = {row["item_id"]: index for index, row in enumerate(valid)}
     while remaining:
-        ready = [
-            item_id for item_id in remaining
-            if not any(
-                blocker["id"] in remaining
-                for blocker in candidate_by_id[item_id].get("blocked_by", [])
-            )
-        ]
+        ready = _ready_item_ids(remaining, candidate_by_id)
         if not ready:
             warnings.append("建议事项之间存在循环依赖，顺序需人工复核。")
             ordered.extend(
@@ -322,13 +464,29 @@ def normalize_schedule_suggestion(
         remaining.remove(item_id)
     if [row["item_id"] for row in ordered] != [row["item_id"] for row in valid]:
         warnings.append("已按阻塞关系调整了建议顺序。")
+    return ordered
 
+
+def _append_blocker_warnings(
+    ordered: list[dict[str, Any]],
+    candidate_by_id: dict[str, dict[str, Any]],
+    warnings: list[str],
+) -> None:
+    """Warn about planned items still blocked by unscheduled work."""
     selected_ids = {row["item_id"] for row in ordered}
     for row in ordered:
         for blocker in candidate_by_id[row["item_id"]].get("blocked_by", []):
             if blocker["status"] not in {"done", "closed"} and blocker["id"] not in selected_ids:
                 warnings.append(f"{row['title']} 仍被未排入本建议的事项阻塞。")
 
+
+def _append_capacity_warnings(
+    ordered: list[dict[str, Any]],
+    candidate_by_id: dict[str, dict[str, Any]],
+    capacity_story_points: float | None,
+    warnings: list[str],
+) -> tuple[float, int]:
+    """Compare planned points with capacity and return the totals used."""
     known_points = [
         float(candidate_by_id[row["item_id"]]["story_points"])
         for row in ordered
@@ -347,6 +505,33 @@ def normalize_schedule_suggestion(
         )
     if unknown_points:
         warnings.append(f"{unknown_points} 个建议事项未估故事点，未计入容量比较。")
+    return planned_points, unknown_points
+
+
+def normalize_schedule_suggestion(
+    suggestion: dict[str, Any],
+    candidate_data: dict[str, Any],
+    capacity_story_points: float | None,
+) -> dict[str, Any]:
+    """Keep only known items and executors, then validate order and capacity."""
+    flagged = dict(suggestion)
+    candidates = candidate_data.get("candidates", [])
+    candidate_by_id = {str(row["id"]): row for row in candidates}
+    executors = candidate_data.get("executors", [])
+    executor_by_id, executor_by_name = _executor_indexes(executors)
+    raw_assignments = flagged.get("assignments") or flagged.get("items") or []
+    if not isinstance(raw_assignments, list):
+        raw_assignments = []
+    warnings = list(flagged.get("warnings") or [])
+    valid, needs_correction = _normalize_assignments(
+        raw_assignments, candidate_by_id, executor_by_id, executor_by_name, warnings,
+    )
+
+    ordered = _order_by_blockers(valid, candidate_by_id, warnings)
+    _append_blocker_warnings(ordered, candidate_by_id, warnings)
+    planned_points, unknown_points = _append_capacity_warnings(
+        ordered, candidate_by_id, capacity_story_points, warnings,
+    )
 
     flagged["assignments"] = ordered
     flagged.pop("items", None)

@@ -21,7 +21,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -170,6 +170,174 @@ async def record_tool_intent(
     return step.id
 
 
+class _EffectDispatchState:
+    """Track whether the external effect was dispatched during one checkpoint."""
+
+    dispatched: bool = False
+
+
+async def _load_checkpoint_run(
+    db: AsyncSession, run_id: uuid.UUID, service: AIService, arguments: dict,
+) -> AgentRun:
+    """Load the run and verify the actor and project scope of the tool call."""
+    run = await db.get(AgentRun, run_id)
+    if run is None or service.current_user is None or service.current_user.id != run.user_id:
+        raise CheckpointError("operation_actor_mismatch", "操作发起人与运行不一致。")
+    if run.project_id and arguments.get("project_id") and str(run.project_id) != arguments["project_id"]:
+        raise CheckpointError("operation_scope_mismatch", "操作不属于当前项目。")
+    return run
+
+
+async def _replay_settled_step(db: AsyncSession, step: AgentRunStep) -> str | None:
+    """Return the recorded observation of a settled step, or None to execute it."""
+    if step.step_status in {STATUS_COMPLETED, STATUS_FAILED}:
+        if step.step_status == STATUS_FAILED:
+            raise CheckpointError("operation_failed", "该操作已失败，不能自动重放。")
+        if step.classification == CLASSIFICATION_IDEMPOTENT and not step.effect_receipt:
+            raise CheckpointError("reconciliation_required", "已完成的创建缺少原子回执，需要人工对账。")
+        result = step.observation or ""
+        await db.commit()
+        return result
+    if step.step_status in {STATUS_STARTED, STATUS_NEEDS_VERIFICATION}:
+        await db.commit()
+        raise CheckpointError("reconciliation_required", "外部操作结果未知，需要人工对账。")
+    return None
+
+
+def _classify_observation(
+    observation: str, *, require_str: bool,
+) -> tuple[bool, dict[str, Any] | None]:
+    """Return whether the tool reported an error and its parsed JSON payload.
+
+    Durable child jobs must report valid JSON; a malformed observation is an
+    error, not a silent success. Other tools tolerate unparsable output.
+    """
+    if require_str:
+        payload = json.loads(observation) if isinstance(observation, str) else None
+    else:
+        payload = None
+        try:
+            payload = json.loads(observation)
+        except (ValueError, TypeError):
+            pass
+    return (isinstance(payload, dict) and "error" in payload), payload
+
+
+async def _record_effect_attempt(db: AsyncSession, step: AgentRunStep, lease: JobLease | None) -> None:
+    """Persist the execution attempt that produced this effect, if leased."""
+    if lease is None:
+        return
+    from app.models.execution_job import ExecutionAttempt
+
+    step.effect_attempt_id = await db.scalar(select(ExecutionAttempt.id).where(
+        ExecutionAttempt.job_id == lease.job_id,
+        ExecutionAttempt.lease_token == lease.token,
+    ))
+    if step.effect_attempt_id is None:
+        raise CheckpointError("operation_attempt_missing", "结果缺少有效执行尝试。")
+
+
+async def _verify_creation_receipt(
+    db: AsyncSession, step: AgentRunStep, *, tool: AgentTool, run: AgentRun,
+    payload: dict[str, Any] | None,
+) -> None:
+    """Validate and store the atomic receipt of an idempotent create operation."""
+    if not isinstance(payload, dict) or payload.get("created") is not True or not payload.get("id"):
+        raise CheckpointError("effect_receipt_invalid", "创建操作未返回有效回执。")
+    from app.models.work_item import WorkItem
+    from app.models.test_case import TestCase
+
+    entity_model = WorkItem if tool.name == "create_work_item" else TestCase
+    entity = await db.get(entity_model, uuid.UUID(str(payload["id"])))
+    if entity is None or (run.project_id is not None and entity.project_id != run.project_id):
+        raise CheckpointError("effect_receipt_invalid", "操作回执没有对应的项目内实体。")
+    step.effect_receipt = {
+        "version": 1, "entity_type": "work_item" if tool.name == "create_work_item" else "test_case",
+        "entity_id": str(payload["id"]), "input_hash": step.input_hash,
+    }
+
+
+async def _record_tool_outcome(
+    db: AsyncSession, step: AgentRunStep, *, tool: AgentTool, run: AgentRun,
+    lease: JobLease | None, observation: str, require_str_payload: bool,
+) -> None:
+    """Record the attempt, optional creation receipt, and the tool observation."""
+    failed, payload = _classify_observation(observation, require_str=require_str_payload)
+    await _record_effect_attempt(db, step, lease)
+    if step.classification == CLASSIFICATION_IDEMPOTENT and not failed:
+        await _verify_creation_receipt(db, step, tool=tool, run=run, payload=payload)
+    await complete_tool_intent(db, step.id, observation=observation,
+                               error="tool_error" if failed else None)
+
+
+async def _dispatch_tool_effect(
+    db: AsyncSession, state: _EffectDispatchState, *, tool: AgentTool, arguments: dict,
+    service: AIService, run: AgentRun, step: AgentRunStep, lease: JobLease | None,
+) -> str:
+    """Run the tool effect and persist its outcome inside the caller's fences."""
+    from app.ai.agents.tools import call_tool
+
+    if tool.name == "drive_coding_agent":
+        state.dispatched = True
+        observation = await call_tool(tool, service, arguments)
+        if lease is not None:
+            await lease.ensure_current(db, lock=True)
+        await _record_tool_outcome(
+            db, step, tool=tool, run=run, lease=lease, observation=observation,
+            require_str_payload=True,
+        )
+        return observation
+    async with db.begin_nested():
+        state.dispatched = True
+        observation = await call_tool(tool, service, arguments)
+        if lease is not None:
+            await lease.ensure_current(db, lock=True)
+        await _record_tool_outcome(
+            db, step, tool=tool, run=run, lease=lease, observation=observation,
+            require_str_payload=False,
+        )
+    return observation
+
+
+async def _record_effect_failure(
+    db: AsyncSession, step: AgentRunStep, lease: JobLease | None, exc: Exception,
+    *, dispatched: bool,
+) -> bool:
+    """Persist the failure state; return True when the caller must re-raise it."""
+    from app.execution.jobs import JobLeaseError
+
+    if isinstance(exc, JobLeaseError):
+        return True
+    if lease is not None:
+        await lease.ensure_current(db, lock=True)
+    await db.refresh(step)
+    step.step_status = (STATUS_NEEDS_VERIFICATION if dispatched and step.classification == CLASSIFICATION_UNSAFE
+                        else STATUS_FAILED)
+    step.error = type(exc).__name__
+    await db.commit()
+    return False
+
+
+async def _prepare_checkpoint_step(
+    db: AsyncSession, checkpoint_id: uuid.UUID, *, lease: JobLease | None,
+) -> tuple[AgentRunStep, str | None]:
+    """Lock the intent row and return its settled observation when it is final."""
+    step = await db.scalar(select(AgentRunStep).where(AgentRunStep.id == checkpoint_id)
+                           .with_for_update().execution_options(populate_existing=True))
+    assert step is not None
+    if lease is not None:
+        await lease.ensure_current(db)
+    settled = await _replay_settled_step(db, step)
+    if settled is not None:
+        return step, settled
+    if step.classification == CLASSIFICATION_UNSAFE:
+        step.step_status = STATUS_STARTED
+        await db.commit()  # A crash from this point may have an external effect.
+    if lease is not None:
+        await lease.ensure_current(db, lock=step.classification == CLASSIFICATION_IDEMPOTENT)
+    return step, None
+
+
 async def execute_checkpointed_tool(
     db: AsyncSession, *, run_id: uuid.UUID, index: int, tool: AgentTool,
     arguments: dict, service: AIService, operation_id: uuid.UUID | None = None,
@@ -182,13 +350,7 @@ async def execute_checkpointed_tool(
     outcomes remain fenced for reconciliation; no automatic second write.
     Callers own run/approval authorization; this boundary verifies actor/scope.
     """
-    from app.ai.agents.tools import call_tool
-
-    run = await db.get(AgentRun, run_id)
-    if run is None or service.current_user is None or service.current_user.id != run.user_id:
-        raise CheckpointError("operation_actor_mismatch", "操作发起人与运行不一致。")
-    if run.project_id and arguments.get("project_id") and str(run.project_id) != arguments["project_id"]:
-        raise CheckpointError("operation_scope_mismatch", "操作不属于当前项目。")
+    run = await _load_checkpoint_run(db, run_id, service, arguments)
     operation_id = operation_id or uuid.uuid5(run_id, f"step:{index}")
     checkpoint_id = await record_tool_intent(
         db, run_id=run_id, index=index, tool=tool.name,
@@ -196,28 +358,10 @@ async def execute_checkpointed_tool(
         lease=lease, receipt_managed=True,
     )
     await db.commit()
-    step = await db.scalar(select(AgentRunStep).where(AgentRunStep.id == checkpoint_id)
-                           .with_for_update().execution_options(populate_existing=True))
-    assert step is not None
-    if lease is not None:
-        await lease.ensure_current(db)
-    if step.step_status in {STATUS_COMPLETED, STATUS_FAILED}:
-        if step.step_status == STATUS_FAILED:
-            raise CheckpointError("operation_failed", "该操作已失败，不能自动重放。")
-        if step.classification == CLASSIFICATION_IDEMPOTENT and not step.effect_receipt:
-            raise CheckpointError("reconciliation_required", "已完成的创建缺少原子回执，需要人工对账。")
-        result = step.observation or ""
-        await db.commit()
-        return result
-    if step.step_status in {STATUS_STARTED, STATUS_NEEDS_VERIFICATION}:
-        await db.commit()
-        raise CheckpointError("reconciliation_required", "外部操作结果未知，需要人工对账。")
-    if step.classification == CLASSIFICATION_UNSAFE:
-        step.step_status = STATUS_STARTED
-        await db.commit()  # A crash from this point may have an external effect.
-    if lease is not None:
-        await lease.ensure_current(db, lock=step.classification == CLASSIFICATION_IDEMPOTENT)
-    effect_dispatched = False
+    step, settled = await _prepare_checkpoint_step(db, checkpoint_id, lease=lease)
+    if settled is not None:
+        return settled
+    dispatch_state = _EffectDispatchState()
     try:
         # Intent/start commits release authorization locks. Reacquire and
         # validate them in the effect transaction, not in the earlier one.
@@ -225,76 +369,19 @@ async def execute_checkpointed_tool(
             await before_effect()
         if lease is not None:
             await lease.ensure_current(db)
-        if tool.name == "drive_coding_agent":
-            effect_dispatched = True
-            observation = await call_tool(tool, service, arguments)
-            if lease is not None:
-                await lease.ensure_current(db, lock=True)
-        else:
-            async with db.begin_nested():
-                effect_dispatched = True
-                observation = await call_tool(tool, service, arguments)
-                if lease is not None:
-                    await lease.ensure_current(db, lock=True)
-                payload = None
-                try:
-                    payload = json.loads(observation)
-                except (ValueError, TypeError):
-                    pass
-                failed = isinstance(payload, dict) and "error" in payload
-                if lease is not None:
-                    from app.models.execution_job import ExecutionAttempt
-                    step.effect_attempt_id = await db.scalar(select(ExecutionAttempt.id).where(
-                        ExecutionAttempt.job_id == lease.job_id,
-                        ExecutionAttempt.lease_token == lease.token,
-                    ))
-                    if step.effect_attempt_id is None:
-                        raise CheckpointError("operation_attempt_missing", "结果缺少有效执行尝试。")
-                if step.classification == CLASSIFICATION_IDEMPOTENT and not failed:
-                    if not isinstance(payload, dict) or payload.get("created") is not True or not payload.get("id"):
-                        raise CheckpointError("effect_receipt_invalid", "创建操作未返回有效回执。")
-                    from app.models.work_item import WorkItem
-                    from app.models.test_case import TestCase
-                    entity_model = WorkItem if tool.name == "create_work_item" else TestCase
-                    entity = await db.get(entity_model, uuid.UUID(str(payload["id"])))
-                    if entity is None or (run.project_id is not None and entity.project_id != run.project_id):
-                        raise CheckpointError("effect_receipt_invalid", "操作回执没有对应的项目内实体。")
-                    step.effect_receipt = {
-                        "version": 1, "entity_type": "work_item" if tool.name == "create_work_item" else "test_case",
-                        "entity_id": str(payload["id"]), "input_hash": step.input_hash,
-                    }
-                await complete_tool_intent(db, checkpoint_id, observation=observation,
-                                           error="tool_error" if failed else None)
-        if tool.name == "drive_coding_agent":
-            payload = json.loads(observation) if isinstance(observation, str) else None
-            failed = isinstance(payload, dict) and "error" in payload
-            if lease is not None:
-                from app.models.execution_job import ExecutionAttempt
-                step.effect_attempt_id = await db.scalar(select(ExecutionAttempt.id).where(
-                    ExecutionAttempt.job_id == lease.job_id,
-                    ExecutionAttempt.lease_token == lease.token,
-                ))
-                if step.effect_attempt_id is None:
-                    raise CheckpointError("operation_attempt_missing", "结果缺少有效执行尝试。")
-            await complete_tool_intent(
-                db, checkpoint_id, observation=observation,
-                error="tool_error" if failed else None,
-            )
+        observation = await _dispatch_tool_effect(
+            db, dispatch_state, tool=tool, arguments=arguments, service=service,
+            run=run, step=step, lease=lease,
+        )
     except DBAPIError:
         # A database/connection fault is not a tool verdict. The savepoint
         # rolls back local effects; the previously committed intent survives.
         raise
     except Exception as exc:
-        from app.execution.jobs import JobLeaseError
-        if isinstance(exc, JobLeaseError):
+        if await _record_effect_failure(
+            db, step, lease, exc, dispatched=dispatch_state.dispatched
+        ):
             raise
-        if lease is not None:
-            await lease.ensure_current(db, lock=True)
-        await db.refresh(step)
-        step.step_status = (STATUS_NEEDS_VERIFICATION if effect_dispatched and step.classification == CLASSIFICATION_UNSAFE
-                            else STATUS_FAILED)
-        step.error = type(exc).__name__
-        await db.commit()
         if isinstance(exc, AgentError):
             raise CheckpointError(exc.code, redact_execution_text(exc.user_message) or "工具执行失败") from None
         raise RuntimeError(f"工具执行失败（{type(exc).__name__}）") from None

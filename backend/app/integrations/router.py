@@ -4,6 +4,7 @@ import hashlib
 import json
 import secrets
 import uuid
+from typing import Any
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -222,17 +223,10 @@ async def list_integration_events(
     return result.scalars().all()
 
 
-@router.post(
-    "/webhooks/{integration_id}/{token}",
-    response_model=WebhookReceiveResponse,
-)
-async def receive_webhook(
-    integration_id: uuid.UUID,
-    token: str,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-):
-    """Validate and persist a webhook receipt without waiting for its handler."""
+async def _load_webhook_integration(
+    db: AsyncSession, integration_id: uuid.UUID, token: str
+) -> Integration:
+    """Load the integration and verify it is enabled and the token matches."""
     result = await db.execute(
         select(Integration).where(Integration.id == integration_id)
     )
@@ -243,18 +237,15 @@ async def receive_webhook(
         raise HTTPException(status_code=400, detail="集成已禁用")
     if integration.webhook_token != token:
         raise HTTPException(status_code=403, detail="Webhook token 验证失败")
+    return integration
 
-    from app.delivery.webhooks import (
-        MAX_WEBHOOK_PAYLOAD_BYTES,
-        DeliveryConflictError,
-        extract_delivery_id,
-        extract_event_type,
-        repository_matches,
-        receive_delivery,
-        verify_webhook_signature,
-    )
 
-    raw_body = await _read_bounded_webhook_body(request, MAX_WEBHOOK_PAYLOAD_BYTES)
+def _verified_webhook_payload(
+    integration: Integration, raw_body: bytes, request: Request
+) -> dict[str, Any]:
+    """Verify the webhook signature, JSON shape, and repository binding."""
+    from app.delivery.webhooks import repository_matches, verify_webhook_signature
+
     try:
         signature_valid = verify_webhook_signature(integration, raw_body, request.headers)
     except ValueError:
@@ -273,12 +264,21 @@ async def receive_webhook(
         repository_valid = False
     if not repository_valid:
         raise HTTPException(status_code=403, detail="Webhook repository 不匹配集成配置")
-    delivery_id = extract_delivery_id(request, payload)
-    event_type = extract_event_type(request, payload)
-    if not delivery_id:
-        raise HTTPException(status_code=400, detail="缺少稳定的 webhook delivery ID")
+    return payload
+
+
+async def _receive_webhook_delivery(
+    db: AsyncSession,
+    integration: Integration,
+    delivery_id: str,
+    event_type: str,
+    payload: dict[str, Any],
+) -> tuple[bool, Any]:
+    """Persist the delivery receipt, mapping conflicts onto HTTP errors."""
+    from app.delivery.webhooks import DeliveryConflictError, receive_delivery
+
     try:
-        duplicated, event = await receive_delivery(
+        return await receive_delivery(
             db, integration, delivery_id, event_type, payload,
         )
     except DeliveryConflictError:
@@ -293,6 +293,36 @@ async def receive_webhook(
         raise HTTPException(status_code=409, detail="Webhook delivery ID 已对应其他内容") from None
     except ValueError:
         raise HTTPException(status_code=400, detail="Webhook delivery ID 无效") from None
+
+
+@router.post(
+    "/webhooks/{integration_id}/{token}",
+    response_model=WebhookReceiveResponse,
+)
+async def receive_webhook(
+    integration_id: uuid.UUID,
+    token: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Validate and persist a webhook receipt without waiting for its handler."""
+    integration = await _load_webhook_integration(db, integration_id, token)
+
+    from app.delivery.webhooks import (
+        MAX_WEBHOOK_PAYLOAD_BYTES,
+        extract_delivery_id,
+        extract_event_type,
+    )
+
+    raw_body = await _read_bounded_webhook_body(request, MAX_WEBHOOK_PAYLOAD_BYTES)
+    payload = _verified_webhook_payload(integration, raw_body, request)
+    delivery_id = extract_delivery_id(request, payload)
+    event_type = extract_event_type(request, payload)
+    if not delivery_id:
+        raise HTTPException(status_code=400, detail="缺少稳定的 webhook delivery ID")
+    duplicated, event = await _receive_webhook_delivery(
+        db, integration, delivery_id, event_type, payload
+    )
     return {
         "status": "accepted",
         "delivery_id": delivery_id,

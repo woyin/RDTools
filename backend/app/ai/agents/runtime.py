@@ -178,6 +178,54 @@ class AgentRuntime:
         if on_step:
             await _maybe_await(on_step, step)
 
+    def _resume_transcript(
+        self, messages: list[dict[str, str]], resume_steps: Sequence[AgentStep]
+    ) -> int:
+        """Replay saved steps into the transcript; return the next step index."""
+        for saved in resume_steps:
+            if saved.tool:
+                messages.append({"role": "assistant", "content": json.dumps({
+                    "thought": "", "action": {"tool": saved.tool, "arguments": saved.arguments},
+                    "final": False,
+                }, ensure_ascii=False)})
+            messages.append({"role": "user", "content": (
+                f"已记录步骤 {saved.index} 的结果：\n{self._observation_text(saved)}"
+            )})
+        return max((saved.index for saved in resume_steps), default=-1) + 1
+
+    @staticmethod
+    def _no_action_hint(raw: str) -> list[dict[str, str]]:
+        """Assistant echo plus the nudge to conclude without a tool call."""
+        return [
+            {"role": "assistant", "content": raw},
+            {"role": "user", "content": (
+                "你既没有调用工具也没有给出 final 答案。"
+                "请基于已有信息直接给出 final=true 的最终答案。"
+            )},
+        ]
+
+    @staticmethod
+    def _unknown_tool_hint(raw: str, tool_name: str | None) -> list[dict[str, str]]:
+        """Assistant echo plus the list of tools the model may choose from."""
+        return [
+            {"role": "assistant", "content": raw},
+            {"role": "user", "content": (
+                f"工具 '{tool_name}' 不存在。"
+                f"请从可用工具中选择：{[t.name for t in AGENT_TOOLS]}"
+            )},
+        ]
+
+    def _tool_feedback_messages(
+        self, raw: str, step: AgentStep
+    ) -> list[dict[str, str]]:
+        """Assistant echo plus the observation fed back into the transcript."""
+        return [
+            {"role": "assistant", "content": raw},
+            {"role": "user", "content": (
+                "工具调用结果 (observation):\n" + self._observation_text(step)
+            )},
+        ]
+
     async def _review_payload_for(self, tool: AgentTool, step: AgentStep) -> dict[str, Any]:
         """ADR-0001 Branch F (Q3a, p2): for open_pr, auto-run an independent
         review_diff pass BEFORE raising ApprovalRequired, so the approval
@@ -222,6 +270,25 @@ class AgentRuntime:
                 "auto_approvable": False,
             }
 
+    async def _execute_tool(self, index: int, tool: AgentTool, step: AgentStep) -> None:
+        """Persist the tool intent (R10), then run the tool and record its result."""
+        if self.intent_recorder is not None:
+            await self.intent_recorder(index, tool.name, step.arguments)
+        try:
+            if self.tool_executor is not None:
+                observation = await self.tool_executor(index, tool, step.arguments)
+            else:
+                observation = await call_tool(tool, self.service, step.arguments)
+            step.observation = observation
+        except Exception as exc:  # noqa: BLE001
+            from app.execution.jobs import JobLeaseError
+            from app.execution.checkpoints import CheckpointError
+            if isinstance(exc, (JobLeaseError, CheckpointError)):
+                raise
+            from app.execution.redaction import redact_execution_text
+            step.error = redact_execution_text(str(exc))
+            logger.warning("agent tool %s failed (%s)", step.tool, type(exc).__name__)
+
     async def run_events(
         self,
         goal: str,
@@ -242,17 +309,8 @@ class AgentRuntime:
         """
         messages: list[dict[str, str]] = self._seed_messages(goal, context)
         steps: list[AgentStep] = list(resume_steps)
-        for saved in resume_steps:
-            if saved.tool:
-                messages.append({"role": "assistant", "content": json.dumps({
-                    "thought": "", "action": {"tool": saved.tool, "arguments": saved.arguments},
-                    "final": False,
-                }, ensure_ascii=False)})
-            messages.append({"role": "user", "content": (
-                f"已记录步骤 {saved.index} 的结果：\n{self._observation_text(saved)}"
-            )})
+        start_index = self._resume_transcript(messages, resume_steps)
 
-        start_index = max((saved.index for saved in resume_steps), default=-1) + 1
         for index in range(start_index, self.max_steps):
             raw = await self.provider.chat_completion(
                 messages, temperature=0.2, max_tokens=1024
@@ -270,16 +328,7 @@ class AgentRuntime:
 
             # No tool chosen but not final -> nudge the model to conclude.
             if not step.tool:
-                messages.append({"role": "assistant", "content": raw})
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "你既没有调用工具也没有给出 final 答案。"
-                            "请基于已有信息直接给出 final=true 的最终答案。"
-                        ),
-                    }
-                )
+                messages.extend(self._no_action_hint(raw))
                 await self._record_step(steps, on_step, step)
                 yield {"type": "step", "step": step}
                 continue
@@ -289,14 +338,7 @@ class AgentRuntime:
                 step.error = f"未知工具: {step.tool}"
                 await self._record_step(steps, on_step, step)
                 yield {"type": "step", "step": step, "error": step.error}
-                messages.append({"role": "assistant", "content": raw})
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": f"工具 '{step.tool}' 不存在。"
-                        f"请从可用工具中选择：{[t.name for t in AGENT_TOOLS]}",
-                    }
-                )
+                messages.extend(self._unknown_tool_hint(raw, step.tool))
                 continue
 
             # Human-in-the-loop gate for mutating/approval tools.
@@ -317,36 +359,13 @@ class AgentRuntime:
 
             # Execute tool. Persist the normalized intent first (R10) so a
             # crash is resumable and never mistaken for an executed step.
-            if self.intent_recorder is not None:
-                await self.intent_recorder(index, tool.name, step.arguments)
-            try:
-                if self.tool_executor is not None:
-                    observation = await self.tool_executor(index, tool, step.arguments)
-                else:
-                    observation = await call_tool(tool, self.service, step.arguments)
-                step.observation = observation
-            except Exception as exc:  # noqa: BLE001
-                from app.execution.jobs import JobLeaseError
-                from app.execution.checkpoints import CheckpointError
-                if isinstance(exc, (JobLeaseError, CheckpointError)):
-                    raise
-                from app.execution.redaction import redact_execution_text
-                step.error = redact_execution_text(str(exc))
-                logger.warning("agent tool %s failed (%s)", step.tool, type(exc).__name__)
+            await self._execute_tool(index, tool, step)
 
             await self._record_step(steps, on_step, step)
             yield {"type": "step", "step": step}
 
             # Feed the observation back into the transcript.
-            messages.append({"role": "assistant", "content": raw})
-            messages.append(
-                {
-                    "role": "user",
-                    "content": (
-                        "工具调用结果 (observation):\n" + self._observation_text(step)
-                    ),
-                }
-            )
+            messages.extend(self._tool_feedback_messages(raw, step))
 
         # Exhausted step budget.
         yield {"type": "step_budget_exhausted"}

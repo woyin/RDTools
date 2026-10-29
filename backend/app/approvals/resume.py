@@ -17,6 +17,7 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -318,25 +319,10 @@ async def _approval_manifest_is_current(
         return False
     return approval_manifest_matches(manifest, current)
 
-
-async def resume_agent_run(
-    *,
-    run_id: uuid.UUID,
-    approval_id: uuid.UUID,
-    user_id: uuid.UUID,
-    session: AsyncSession | None = None,
-    lease: JobLease | None = None,
-) -> AgentRun | None:
-    """Re-run the paused approved step for an approved agent run."""
-    if session is None:
-        from app.core.database import async_session
-        async with async_session() as owned_session:
-            return await resume_agent_run(
-                run_id=run_id, approval_id=approval_id, user_id=user_id,
-                session=owned_session, lease=lease,
-            )
-    if lease is not None:
-        await lease.ensure_current(session)
+async def _lock_resume_records(
+    session: AsyncSession, run_id: uuid.UUID, approval_id: uuid.UUID
+) -> tuple[AgentRun, ApprovalRequest] | None:
+    """Lock the run and approval rows, or None when either record is gone."""
     # Serialize duplicate deliveries through the persisted run, including
     # direct callers. A second PostgreSQL session observes the first result
     # after the lock is released and cannot execute the business action again.
@@ -350,11 +336,13 @@ async def resume_agent_run(
     if approval is None:
         logger.warning("resume: approval %s not found", approval_id)
         return None
+    return run, approval
 
-    channel = str(run.id)
 
-    initiator = await _authorize_resume(session, run, approval, user_id)
-
+async def _resume_skip_state(
+    session: AsyncSession, run: AgentRun, run_id: uuid.UUID, approval_id: uuid.UUID
+) -> AgentRun | None:
+    """Return the run when a resumed step already ran and nothing is pending."""
     interrupted_operation = None
     if run.status == AgentRunStatus.running.value:
         interrupted_operation = await session.scalar(select(AgentRunStep.id).where(
@@ -369,7 +357,18 @@ async def resume_agent_run(
         # Idempotency: a second resume attempt must not repeat the
         # business action already executed by the first one.
         return run
+    return None
 
+
+async def _validate_resume_action(
+    session: AsyncSession,
+    run: AgentRun,
+    approval: ApprovalRequest,
+    channel: str,
+    *,
+    lease: JobLease | None,
+) -> tuple[str, Any, dict] | AgentRun:
+    """Validate the approved action, or return the run marked failed."""
     tool_name, arguments = _extract_resume_action(approval)
     if tool_name is None or arguments is None:
         await _mark_failed(
@@ -378,7 +377,6 @@ async def resume_agent_run(
             answer="恢复执行失败：审批记录缺少可恢复的工具参数。",
         )
         return run
-
     if not await _approval_manifest_is_current(session, run, approval):
         await _mark_failed(
             session, run, channel, lease=lease,
@@ -386,7 +384,6 @@ async def resume_agent_run(
             answer="恢复执行失败：批准清单与当前动作、输入或文件树不一致，请重新审批。",
         )
         return run
-
     tool = get_tool(tool_name)
     if tool is None or tool_name not in RESUMABLE_TOOLS:
         await _mark_failed(
@@ -395,7 +392,6 @@ async def resume_agent_run(
             answer=f"恢复执行失败：工具 {tool_name} 未登记为可恢复动作。",
         )
         return run
-
     missing = _missing_required_arguments(tool, arguments)
     if missing:
         await _mark_failed(
@@ -404,8 +400,22 @@ async def resume_agent_run(
             answer=f"恢复执行失败：{tool_name} 缺少参数 {missing}。",
         )
         return run
+    return tool_name, tool, arguments
 
-    # Inject the persisted workspace so resume bypasses the in-memory cache.
+
+async def _build_resume_service(
+    session: AsyncSession,
+    run: AgentRun,
+    initiator: User,
+    approval: ApprovalRequest,
+    tool_name: str,
+    lease: JobLease | None,
+) -> AIService:
+    """Build the tool-calling service for the resumed step.
+
+    The persisted workspace is injected so resume bypasses the in-memory
+    cache.
+    """
     from app.ai.service import AIService, _get_provider
     from app.ai.providers.base import AIUsageContext
 
@@ -447,100 +457,141 @@ async def resume_agent_run(
             # The tool repeats this check immediately before creating its local
             # branch, closing the filesystem gap after authorization re-check.
             setattr(service, "_approval_tree_digest", approved_tree)
+    return service
 
-    expected_scope = (run.project_id, run.user_id, run.workspace_path, approval.decided_at)
-    expected_action = json.dumps([tool_name, arguments], sort_keys=True, ensure_ascii=False)
-    effect_context_tokens = []
-    original_service_user = service.current_user
 
-    async def authorize_effect() -> None:
-        # Hold these locks through the effect/receipt transaction. Approval
-        # may have changed after the intent transaction released its locks.
-        current_run = await session.scalar(select(AgentRun).where(AgentRun.id == run_id)
-                                           .with_for_update().execution_options(populate_existing=True))
-        current_approval = await session.scalar(select(ApprovalRequest).where(ApprovalRequest.id == approval_id)
-                                                .with_for_update().execution_options(populate_existing=True))
-        if current_run is None or current_approval is None:
-            raise AgentError("approval_invalid", "运行或审批记录已不存在。")
-        if (
-            current_run.status != AgentRunStatus.running.value
-            or (current_run.project_id, current_run.user_id, current_run.workspace_path, current_approval.decided_at) != expected_scope
-            or json.dumps(_extract_resume_action(current_approval), sort_keys=True, ensure_ascii=False) != expected_action
-            or not await _approval_manifest_is_current(session, current_run, current_approval)
-        ):
-            raise AgentError(
-                "approval_binding_mismatch",
-                "批准的动作、输入或文件树已变化，请重新审批。",
-            )
-        from app.core.execution_context import (
-            reset_execution_context, set_execution_context,
-        )
-        from app.execution.authorization import (
-            authorize_agent_tool, authorize_run_context_read,
-            reload_run_initiator, resolve_run_execution_context,
-        )
-
-        service.current_user = await _authorize_resume(
-            session, current_run, current_approval, user_id,
-        )
-        initiator_now = await reload_run_initiator(session, current_run.user_id)
-        current_context = await resolve_run_execution_context(
-            session, initiator_now, project_id=current_run.project_id,
-            authorization_snapshot=current_run.authorization_snapshot,
-        )
-        effect_token = set_execution_context(current_context)
-        effect_context_tokens.append(effect_token)
-        try:
-            bundle_value = None
-            if current_run.context_bundle_id is not None:
-                from app.models.agent_run import ContextBundle
-
-                await authorize_run_context_read(
-                    session, initiator_now, project_id=current_run.project_id,
-                )
-                saved_bundle = await session.get(ContextBundle, current_run.context_bundle_id)
-                if (
-                    saved_bundle is None or saved_bundle.project_id != current_run.project_id
-                    or saved_bundle.work_item_id != current_run.work_item_id
-                    or saved_bundle.created_by != current_run.user_id
-                ):
-                    raise AgentError(
-                        "input_mismatch", "运行固定事项快照不存在或关联不一致。"
-                    )
-                bundle_value = saved_bundle.bundle
-            await authorize_agent_tool(
-                session, initiator_now, project_id=current_run.project_id,
-                bundle=bundle_value, tool=tool, arguments=arguments,
-            )
-            service.current_user = initiator_now
-        except Exception:
-            reset_execution_context(effect_token)
-            effect_context_tokens.remove(effect_token)
-            raise
-
-    if run.workspace_path:
-        await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
-
-    run.status = AgentRunStatus.running.value
+async def _resume_attempt(
+    session: AsyncSession, run: AgentRun, lease: JobLease | None
+) -> int:
+    """Attempt number used for the persisted step and the run events."""
     attempt = max(1, run.attempt)
-    if lease is not None:
-        from app.models.execution_job import ExecutionJob
+    if lease is None:
+        return attempt
+    from app.models.execution_job import ExecutionJob
 
-        attempt = max(1, await session.scalar(
-            select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
-        ) or attempt)
-    try:
-        await _execute_resumed_tool(
-            session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
-            before_effect=authorize_effect,
+    return max(1, await session.scalar(
+        select(ExecutionJob.attempt_count).where(ExecutionJob.id == lease.job_id)
+    ) or attempt)
+
+
+def _resume_binding_is_current(
+    current_run: AgentRun,
+    current_approval: ApprovalRequest,
+    expected_scope: tuple,
+    expected_action: str,
+) -> bool:
+    """Fast, non-IO binding comparison for the pre-effect re-check."""
+    return (
+        current_run.status == AgentRunStatus.running.value
+        and (current_run.project_id, current_run.user_id, current_run.workspace_path,
+             current_approval.decided_at) == expected_scope
+        and json.dumps(
+            _extract_resume_action(current_approval), sort_keys=True, ensure_ascii=False,
+        ) == expected_action
+    )
+
+
+def _bundle_is_current(saved_bundle: Any, current_run: AgentRun) -> bool:
+    """Whether the fixed context bundle still belongs to the run and initiator."""
+    if saved_bundle is None:
+        return False
+    return (
+        saved_bundle.project_id == current_run.project_id
+        and saved_bundle.work_item_id == current_run.work_item_id
+        and saved_bundle.created_by == current_run.user_id
+    )
+
+
+async def _authorize_resume_effect(
+    session: AsyncSession,
+    *,
+    run: AgentRun,
+    approval: ApprovalRequest,
+    tool: Any,
+    tool_name: str,
+    arguments: dict,
+    user_id: uuid.UUID,
+    service: AIService,
+    effect_context_tokens: list,
+    expected_scope: tuple,
+    expected_action: str,
+) -> None:
+    """Re-authorize the approved action immediately before its effect.
+
+    Runs inside the guarded tool call, so the approval state is re-checked
+    after the intent transaction released its locks. Approval never lends
+    the approver wider permissions: the initiator is re-loaded instead.
+    """
+    from app.core.execution_context import reset_execution_context, set_execution_context
+    from app.execution.authorization import (
+        authorize_agent_tool, authorize_run_context_read,
+        reload_run_initiator, resolve_run_execution_context,
+    )
+
+    # Hold these locks through the effect/receipt transaction. Approval
+    # may have changed after the intent transaction released its locks.
+    current_run = await session.scalar(select(AgentRun).where(AgentRun.id == run.id)
+                                       .with_for_update().execution_options(populate_existing=True))
+    current_approval = await session.scalar(select(ApprovalRequest).where(ApprovalRequest.id == approval.id)
+                                            .with_for_update().execution_options(populate_existing=True))
+    if current_run is None or current_approval is None:
+        raise AgentError("approval_invalid", "运行或审批记录已不存在。")
+    if (
+        not _resume_binding_is_current(current_run, current_approval, expected_scope, expected_action)
+        or not await _approval_manifest_is_current(session, current_run, current_approval)
+    ):
+        raise AgentError(
+            "approval_binding_mismatch",
+            "批准的动作、输入或文件树已变化，请重新审批。",
         )
-    finally:
-        from app.core.execution_context import reset_execution_context
 
-        for token in reversed(effect_context_tokens):
-            reset_execution_context(token)
-        service.current_user = original_service_user
+    service.current_user = await _authorize_resume(
+        session, current_run, current_approval, user_id,
+    )
+    initiator_now = await reload_run_initiator(session, current_run.user_id)
+    current_context = await resolve_run_execution_context(
+        session, initiator_now, project_id=current_run.project_id,
+        authorization_snapshot=current_run.authorization_snapshot,
+    )
+    effect_token = set_execution_context(current_context)
+    effect_context_tokens.append(effect_token)
+    try:
+        bundle_value = None
+        if current_run.context_bundle_id is not None:
+            from app.models.agent_run import ContextBundle
 
+            await authorize_run_context_read(
+                session, initiator_now, project_id=current_run.project_id,
+            )
+            saved_bundle = await session.get(ContextBundle, current_run.context_bundle_id)
+            if saved_bundle is None or not _bundle_is_current(saved_bundle, current_run):
+                raise AgentError(
+                    "input_mismatch", "运行固定事项快照不存在或关联不一致。"
+                )
+            bundle_value = saved_bundle.bundle
+        await authorize_agent_tool(
+            session, initiator_now, project_id=current_run.project_id,
+            bundle=bundle_value, tool=tool, arguments=arguments,
+        )
+        service.current_user = initiator_now
+    except Exception:
+        reset_execution_context(effect_token)
+        effect_context_tokens.remove(effect_token)
+        raise
+
+
+async def _record_resume_outcome(
+    session: AsyncSession,
+    run: AgentRun,
+    *,
+    approval_id: uuid.UUID,
+    user_id: uuid.UUID,
+    tool_name: str,
+    arguments: dict,
+    attempt: int,
+    lease: JobLease | None,
+) -> None:
+    """Audit the resumed step and stream its terminal run events."""
     if lease is not None:
         await lease.ensure_current(session, lock=True)
     await AuditService.log_action(
@@ -588,4 +639,97 @@ async def resume_agent_run(
         payload=terminal_payload, attempt=attempt,
     )
     await commit_and_publish_run_events(session)
+
+
+async def resume_agent_run(
+    *,
+    run_id: uuid.UUID,
+    approval_id: uuid.UUID,
+    user_id: uuid.UUID,
+    session: AsyncSession | None = None,
+    lease: JobLease | None = None,
+) -> AgentRun | None:
+    """Re-run the paused approved step for an approved agent run."""
+    if session is None:
+        from app.core.database import async_session
+        async with async_session() as owned_session:
+            return await resume_agent_run(
+                run_id=run_id, approval_id=approval_id, user_id=user_id,
+                session=owned_session, lease=lease,
+            )
+    if lease is not None:
+        await lease.ensure_current(session)
+    locked = await _lock_resume_records(session, run_id, approval_id)
+    if locked is None:
+        return None
+    run, approval = locked
+
+    channel = str(run.id)
+
+    initiator = await _authorize_resume(session, run, approval, user_id)
+
+    skipped = await _resume_skip_state(session, run, run_id, approval_id)
+    if skipped is not None:
+        return skipped
+
+    validated = await _validate_resume_action(
+        session, run, approval, channel, lease=lease
+    )
+    if isinstance(validated, AgentRun):
+        return validated
+    tool_name, tool, arguments = validated
+
+    service = await _build_resume_service(
+        session, run, initiator, approval, tool_name, lease
+    )
+
+    effect_context_tokens: list = []
+    original_service_user = service.current_user
+    # Snapshot the approved scope once: the pre-effect re-check must compare
+    # against what was authorized here, not against refreshed ORM state.
+    expected_scope = (run.project_id, run.user_id, run.workspace_path, approval.decided_at)
+    expected_action = json.dumps([tool_name, arguments], sort_keys=True, ensure_ascii=False)
+
+    async def authorize_effect() -> None:
+        await _authorize_resume_effect(
+            session,
+            run=run,
+            approval=approval,
+            tool=tool,
+            tool_name=tool_name,
+            arguments=arguments,
+            user_id=user_id,
+            service=service,
+            effect_context_tokens=effect_context_tokens,
+            expected_scope=expected_scope,
+            expected_action=expected_action,
+        )
+
+    if run.workspace_path:
+        await _seed_workspace_cache(service, run.workspace_path, str(arguments.get("project_id", "")))
+
+    run.status = AgentRunStatus.running.value
+    attempt = await _resume_attempt(session, run, lease)
+    try:
+        await _execute_resumed_tool(
+            session, run, channel, tool_name, tool, service, arguments, approval_id, lease=lease,
+            before_effect=authorize_effect,
+        )
+    finally:
+        from app.core.execution_context import reset_execution_context
+
+        for token in reversed(effect_context_tokens):
+            reset_execution_context(token)
+        service.current_user = original_service_user
+
+    await _record_resume_outcome(
+        session,
+        run,
+        approval_id=approval_id,
+        user_id=user_id,
+        tool_name=tool_name,
+        arguments=arguments,
+        attempt=attempt,
+        lease=lease,
+    )
     return run

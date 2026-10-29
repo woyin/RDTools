@@ -592,20 +592,9 @@ async def record_provider_pull_request_head(
     pull_request = payload.get("pull_request")
     if action not in {"opened", "reopened", "synchronize"} or not isinstance(pull_request, dict):
         return False
-    head = pull_request.get("head")
-    if not isinstance(head, dict):
-        return False
-    sha = head.get("sha")
-    number = pull_request.get("number")
-    if not isinstance(sha, str) or not sha.strip() or len(sha) > 64:
-        return False
-    if isinstance(number, bool) or not isinstance(number, (str, int)):
-        return False
-    try:
-        pull_request_number = int(number)
-    except TypeError, ValueError:
-        return False
-    if pull_request_number < 1:
+    sha = _pull_request_head_sha(pull_request)
+    pull_request_number = _pull_request_number(pull_request)
+    if sha is None or pull_request_number is None:
         return False
     repository_data = payload.get("repository")
     if not isinstance(repository_data, dict):
@@ -627,7 +616,39 @@ async def record_provider_pull_request_head(
     )
     if publication is None:
         return False
-    observed_at = _provider_time(event.provider_updated_at)
+    return _record_observed_head(publication, event.provider_updated_at, sha)
+
+
+def _pull_request_head_sha(pull_request: dict[str, Any]) -> str | None:
+    """Return a plausible head commit SHA from a pull request payload."""
+    head = pull_request.get("head")
+    if not isinstance(head, dict):
+        return None
+    sha = head.get("sha")
+    if not isinstance(sha, str) or not sha.strip() or len(sha) > 64:
+        return None
+    return sha
+
+
+def _pull_request_number(pull_request: dict[str, Any]) -> int | None:
+    """Return a valid pull request number from a payload."""
+    number = pull_request.get("number")
+    if isinstance(number, bool) or not isinstance(number, (str, int)):
+        return None
+    try:
+        pull_request_number = int(number)
+    except TypeError, ValueError:
+        return None
+    return pull_request_number if pull_request_number >= 1 else None
+
+
+def _record_observed_head(
+    publication: DeliveryPublicationIntent,
+    provider_updated_at: datetime | None,
+    sha: str,
+) -> bool:
+    """Store a newer observed head and refuse to rewind an existing one."""
+    observed_at = _provider_time(provider_updated_at)
     if observed_at is None:
         observed_at = datetime.now(UTC).replace(tzinfo=None)
     if (
@@ -684,102 +705,25 @@ async def summarize_publication_checks(
     if repository is None:
         raise HTTPException(status_code=409, detail="发布意图仓库不存在")
     integration = await _find_ci_integration(db, publication, repository)
-    try:
-        required = required_check_names(integration) if integration else []
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail="CI required_checks 配置无效") from exc
+    required = _required_checks(integration)
     pull_request_number = _publication_pr_number(publication)
     expected_sha = (publication.head_revision or "").lower() or None
     current_time = _provider_time(now or datetime.now(UTC)) or datetime.now(UTC).replace(
         tzinfo=None
     )
-    attempts: list[DeliveryCheckAttempt] = []
-    observed_head_sha = None
-    if pull_request_number is not None and integration is not None:
-        attempts = list(
-            await db.scalars(
-                select(DeliveryCheckAttempt).where(
-                    DeliveryCheckAttempt.integration_id == integration.id,
-                    DeliveryCheckAttempt.repository_id == repository.id,
-                    DeliveryCheckAttempt.pull_request_number == pull_request_number,
-                )
-            )
-        )
-        latest_observation = max(
-            attempts,
-            key=lambda row: (
-                row.provider_updated_at
-                or row.provider_created_at
-                or row.created_at
-                or datetime.min,
-                row.created_at or datetime.min,
-            ),
-            default=None,
-        )
-        if latest_observation is not None:
-            observed_head_sha = latest_observation.head_sha
-    if publication.provider_head_sha is not None:
-        observed_head_sha = publication.provider_head_sha
-
-    summaries: list[RequiredCheckResult] = []
-    missing: list[str] = []
-    pending: list[str] = []
-    failed: list[str] = []
-    unknown: list[str] = []
-    latest_updates: list[datetime] = []
-    for name in required:
-        candidates = [
-            row for row in attempts if row.check_name == name and row.head_sha == expected_sha
-        ]
-        latest = max(candidates, key=_latest_attempt_key, default=None)
-        if latest is None:
-            missing.append(name)
-            required_state = RequiredCheckState.missing
-        elif latest.check_status != DeliveryCheckStatus.completed.value:
-            pending.append(name)
-            required_state = RequiredCheckState.pending
-        elif latest.conclusion == "success":
-            required_state = RequiredCheckState.passed
-        elif latest.conclusion in {"failure", "failed", "timed_out", "action_required"}:
-            failed.append(name)
-            required_state = RequiredCheckState.failed
-        else:
-            unknown.append(name)
-            required_state = RequiredCheckState.unknown
-        if latest is not None and latest.provider_updated_at is not None:
-            latest_updates.append(latest.provider_updated_at)
-        summaries.append(
-            RequiredCheckResult(
-                name=name,
-                state=required_state,
-                attempt_number=latest.attempt_number if latest else None,
-                head_sha=latest.head_sha if latest else None,
-                conclusion=latest.conclusion if latest else None,
-                details_url=latest.details_url if latest else None,
-                completed_at=latest.completed_at if latest else None,
-            )
-        )
-
-    if not required or expected_sha is None or pull_request_number is None:
-        result_state = PublicationCheckState.unknown
-    elif observed_head_sha is not None and observed_head_sha != expected_sha:
-        result_state = PublicationCheckState.stale
-    elif failed:
-        result_state = PublicationCheckState.failed
-    elif unknown:
-        result_state = PublicationCheckState.unknown
-    elif pending:
-        result_state = PublicationCheckState.pending
-    elif missing:
-        last_activity = max(latest_updates, default=publication.created_at)
-        result_state = (
-            PublicationCheckState.unknown
-            if last_activity is not None and current_time - last_activity > missing_after
-            else PublicationCheckState.pending
-        )
-    else:
-        result_state = PublicationCheckState.verified
-
+    attempts = await _publication_attempts(db, repository, integration, pull_request_number)
+    observed_head_sha = _observed_head_sha(attempts, publication)
+    buckets = _classify_required_checks(attempts, required, expected_sha)
+    result_state = _publication_check_state(
+        publication=publication,
+        buckets=buckets,
+        required=required,
+        expected_sha=expected_sha,
+        pull_request_number=pull_request_number,
+        observed_head_sha=observed_head_sha,
+        current_time=current_time,
+        missing_after=missing_after,
+    )
     return PublicationCheckSummary(
         publication_id=publication.id,
         repository_id=publication.repository_id,
@@ -788,15 +732,183 @@ async def summarize_publication_checks(
         observed_head_sha=observed_head_sha,
         state=result_state,
         required_checks=required,
-        checks=summaries,
-        missing_checks=missing,
-        pending_checks=pending,
-        failed_checks=failed,
-        unknown_checks=unknown,
-        updated_at=max(
-            [*latest_updates, publication.provider_head_observed_at]
-            if publication.provider_head_observed_at is not None
-            else latest_updates,
-            default=None,
-        ),
+        checks=buckets.summaries,
+        missing_checks=buckets.missing,
+        pending_checks=buckets.pending,
+        failed_checks=buckets.failed,
+        unknown_checks=buckets.unknown,
+        updated_at=_summary_updated_at(buckets.latest_updates, publication),
     )
+
+
+@dataclass
+class _CheckBuckets:
+    """Per-state names of the required checks plus their per-check summaries."""
+
+    summaries: list[RequiredCheckResult]
+    missing: list[str]
+    pending: list[str]
+    failed: list[str]
+    unknown: list[str]
+    latest_updates: list[datetime]
+
+
+def _required_checks(integration: Integration | None) -> list[str]:
+    """Read the integration's required check names, mapping bad config to 409."""
+    try:
+        return required_check_names(integration) if integration else []
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="CI required_checks 配置无效") from exc
+
+
+async def _publication_attempts(
+    db: AsyncSession,
+    repository: Repository,
+    integration: Integration | None,
+    pull_request_number: int | None,
+) -> list[DeliveryCheckAttempt]:
+    """Load the stored check attempts for the publication's pull request."""
+    if pull_request_number is None or integration is None:
+        return []
+    return list(
+        await db.scalars(
+            select(DeliveryCheckAttempt).where(
+                DeliveryCheckAttempt.integration_id == integration.id,
+                DeliveryCheckAttempt.repository_id == repository.id,
+                DeliveryCheckAttempt.pull_request_number == pull_request_number,
+            )
+        )
+    )
+
+
+def _latest_observation_key(attempt: DeliveryCheckAttempt) -> tuple[datetime, datetime]:
+    """Order attempts by provider time, then by creation time."""
+    return (
+        attempt.provider_updated_at
+        or attempt.provider_created_at
+        or attempt.created_at
+        or datetime.min,
+        attempt.created_at or datetime.min,
+    )
+
+
+def _observed_head_sha(
+    attempts: list[DeliveryCheckAttempt], publication: DeliveryPublicationIntent,
+) -> str | None:
+    """Return the recorded provider head, else the newest attempt head."""
+    latest_observation = max(attempts, key=_latest_observation_key, default=None)
+    if publication.provider_head_sha is not None:
+        return publication.provider_head_sha
+    return latest_observation.head_sha if latest_observation is not None else None
+
+
+def _latest_attempt(
+    attempts: list[DeliveryCheckAttempt], name: str, expected_sha: str | None,
+) -> DeliveryCheckAttempt | None:
+    """Return the newest attempt for one required check at the expected head."""
+    candidates = [
+        row for row in attempts if row.check_name == name and row.head_sha == expected_sha
+    ]
+    return max(candidates, key=_latest_attempt_key, default=None)
+
+
+def _classify_required_check(
+    latest: DeliveryCheckAttempt | None,
+) -> tuple[RequiredCheckState, str | None]:
+    """Return the required-check state and the bucket name that collects it."""
+    if latest is None:
+        return RequiredCheckState.missing, "missing"
+    if latest.check_status != DeliveryCheckStatus.completed.value:
+        return RequiredCheckState.pending, "pending"
+    if latest.conclusion == "success":
+        return RequiredCheckState.passed, None
+    if latest.conclusion in {"failure", "failed", "timed_out", "action_required"}:
+        return RequiredCheckState.failed, "failed"
+    return RequiredCheckState.unknown, "unknown"
+
+
+def _required_check_result(
+    name: str, latest: DeliveryCheckAttempt | None, state: RequiredCheckState,
+) -> RequiredCheckResult:
+    """Build one required-check summary, or a placeholder when no attempt exists."""
+    if latest is None:
+        return RequiredCheckResult(name=name, state=state)
+    return RequiredCheckResult(
+        name=name,
+        state=state,
+        attempt_number=latest.attempt_number,
+        head_sha=latest.head_sha,
+        conclusion=latest.conclusion,
+        details_url=latest.details_url,
+        completed_at=latest.completed_at,
+    )
+
+
+def _classify_required_checks(
+    attempts: list[DeliveryCheckAttempt], required: list[str], expected_sha: str | None,
+) -> _CheckBuckets:
+    """Classify every required check and collect its state bucket and summary."""
+    buckets = _CheckBuckets(
+        summaries=[], missing=[], pending=[], failed=[], unknown=[], latest_updates=[],
+    )
+    names = {
+        "missing": buckets.missing,
+        "pending": buckets.pending,
+        "failed": buckets.failed,
+        "unknown": buckets.unknown,
+    }
+    for name in required:
+        latest = _latest_attempt(attempts, name, expected_sha)
+        state, bucket_name = _classify_required_check(latest)
+        if bucket_name is not None:
+            names[bucket_name].append(name)
+        if latest is not None and latest.provider_updated_at is not None:
+            buckets.latest_updates.append(latest.provider_updated_at)
+        buckets.summaries.append(_required_check_result(name, latest, state))
+    return buckets
+
+
+def _checks_are_aggregatable(
+    required: list[str], expected_sha: str | None, pull_request_number: int | None,
+) -> bool:
+    """Return True when the required checks can decide the aggregate state."""
+    return bool(required) and expected_sha is not None and pull_request_number is not None
+
+
+def _publication_check_state(
+    *,
+    publication: DeliveryPublicationIntent,
+    buckets: _CheckBuckets,
+    required: list[str],
+    expected_sha: str | None,
+    pull_request_number: int | None,
+    observed_head_sha: str | None,
+    current_time: datetime,
+    missing_after: timedelta,
+) -> PublicationCheckState:
+    """Derive the aggregate state from the exact-head required check results."""
+    if not _checks_are_aggregatable(required, expected_sha, pull_request_number):
+        return PublicationCheckState.unknown
+    if observed_head_sha is not None and observed_head_sha != expected_sha:
+        return PublicationCheckState.stale
+    if buckets.failed:
+        return PublicationCheckState.failed
+    if buckets.unknown:
+        return PublicationCheckState.unknown
+    if buckets.pending:
+        return PublicationCheckState.pending
+    if not buckets.missing:
+        return PublicationCheckState.verified
+    last_activity = max(buckets.latest_updates, default=publication.created_at)
+    if last_activity is not None and current_time - last_activity > missing_after:
+        return PublicationCheckState.unknown
+    return PublicationCheckState.pending
+
+
+def _summary_updated_at(
+    latest_updates: list[datetime], publication: DeliveryPublicationIntent,
+) -> datetime | None:
+    """Return the newest check observation or provider-head observation time."""
+    if publication.provider_head_observed_at is None:
+        return max(latest_updates, default=None)
+    return max([*latest_updates, publication.provider_head_observed_at], default=None)

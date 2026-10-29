@@ -289,6 +289,124 @@ def _has_dependency_cycle(items: list[dict]) -> bool:
     return any(visit(node) for node in graph)
 
 
+def _raw_decomposition_candidates(generated: dict) -> list:
+    """The model's item list, bounded to the accepted size."""
+    candidates = generated.get("items")
+    if not isinstance(candidates, list) or not candidates or len(candidates) > 50:
+        raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
+    return candidates
+
+
+def _dependencies_invalid(items: list[dict]) -> bool:
+    """Reject duplicate ids, self/unknown dependencies, and dependency cycles."""
+    ids = [row["id"] for row in items]
+    id_set = set(ids)
+    if len(id_set) != len(ids):
+        return True
+    if any(
+        dependency == row["id"] or dependency not in id_set
+        for row in items
+        for dependency in row.get("depends_on", [])
+    ):
+        return True
+    return _has_dependency_cycle(items)
+
+
+async def _decomposition_payload(
+    db: AsyncSession,
+    generated: dict,
+    mode: str,
+    item: WorkItem,
+    project_id: uuid.UUID,
+) -> tuple[list[dict], AIDraftKind, str]:
+    """Validate the model output and build the payload items for the mode."""
+    candidates = _raw_decomposition_candidates(generated)
+    if mode == "children":
+        return (
+            await _validated_child_items(db, candidates, item, project_id),
+            AIDraftKind.work_item_decomposition,
+            REQUIREMENT_DECOMPOSE_VERSION,
+        )
+    if mode == "acceptance":
+        return (
+            _acceptance_payload_items(candidates),
+            AIDraftKind.work_item_decomposition,
+            "requirement.acceptance-items.v1",
+        )
+    raise HTTPException(status_code=422, detail="未知草稿类型")
+
+
+async def _validated_child_items(
+    db: AsyncSession,
+    candidates: list,
+    item: WorkItem,
+    project_id: uuid.UUID,
+) -> list[dict]:
+    """Normalize, dependency-check, review-parse and hierarchy-check children."""
+    normalized: list[dict] = []
+    for index, candidate in enumerate(candidates):
+        if not isinstance(candidate, dict):
+            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
+        normalized.append({**candidate, "id": str(candidate.get("id") or f"item-{index + 1}")})
+    if _dependencies_invalid(normalized):
+        raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_dependencies"})
+    provenance_by_id = {row["id"]: row.get("provenance") for row in normalized}
+    try:
+        reviewed = [
+            DecompositionReviewUpdate.model_validate({
+                "expected_revision": 1,
+                "items": normalized,
+            }).items
+        ][0]
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"}) from exc
+    from app.work_items.hierarchy import validate_type_hierarchy
+
+    for row in reviewed:
+        try:
+            await validate_type_hierarchy(
+                db,
+                item_type=row.type.value,
+                parent_id=item.id,
+                project_id=project_id,
+            )
+        except HTTPException as exc:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "ai_invalid_draft_hierarchy"},
+            ) from exc
+    return [
+        {
+            **row.model_dump(mode="json"),
+            **(
+                {"provenance": provenance_by_id[row.id]}
+                if provenance_by_id.get(row.id)
+                else {}
+            ),
+        }
+        for row in reviewed
+    ]
+
+
+def _acceptance_payload_items(candidates: list) -> list[dict]:
+    """Normalize the model's acceptance criteria into review payload items."""
+    payload_items: list[dict] = []
+    for index, candidate in enumerate(candidates):
+        if (
+            not isinstance(candidate, dict)
+            or not isinstance(candidate.get("text"), str)
+            or not candidate["text"].strip()
+        ):
+            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
+        payload_items.append({
+            "id": str(candidate.get("id") or f"criterion-{index + 1}"),
+            "text": candidate["text"].strip(),
+        })
+    if len({row["id"] for row in payload_items}) != len(payload_items):
+        raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
+    return payload_items
+
+
 async def create_decomposition_draft(
     db: AsyncSession,
     principal: WorkItemPrincipal,
@@ -312,62 +430,9 @@ async def create_decomposition_draft(
     async def before_repair():
         await ensure_generation_source_current(db, principal, item_id, project_id, source, "requirement.decompose")
     generated = await ai_service.decompose_work_item(source, mode=mode, before_repair=before_repair)
-    candidates = generated.get("items")
-    if not isinstance(candidates, list) or not candidates or len(candidates) > 50:
-        raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
-    if mode == "children":
-        normalized = []
-        for index, candidate in enumerate(candidates):
-            if not isinstance(candidate, dict):
-                raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
-            normalized.append({**candidate, "id": str(candidate.get("id") or f"item-{index + 1}")})
-        ids = [row["id"] for row in normalized]
-        id_set = set(ids)
-        if len(id_set) != len(ids) or any(
-            dependency == row["id"] or dependency not in id_set
-            for row in normalized for dependency in row.get("depends_on", [])
-        ) or _has_dependency_cycle(normalized):
-            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_dependencies"})
-        provenance_by_id = {row["id"]: row.get("provenance") for row in normalized}
-        try:
-            normalized = [
-                DecompositionReviewUpdate.model_validate({
-                    "expected_revision": 1,
-                    "items": normalized,
-                }).items
-            ][0]
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"}) from exc
-        from app.work_items.hierarchy import validate_type_hierarchy
-
-        for row in normalized:
-            try:
-                await validate_type_hierarchy(
-                    db,
-                    item_type=row.type.value,
-                    parent_id=item.id,
-                    project_id=project_id,
-                )
-            except HTTPException as exc:
-                raise HTTPException(
-                    status_code=502,
-                    detail={"code": "ai_invalid_draft_hierarchy"},
-                ) from exc
-        payload_items = [{**row.model_dump(mode="json"), **({"provenance": provenance_by_id[row.id]} if provenance_by_id.get(row.id) else {})} for row in normalized]
-        kind = AIDraftKind.work_item_decomposition
-        prompt_version = REQUIREMENT_DECOMPOSE_VERSION
-    elif mode == "acceptance":
-        payload_items = []
-        for index, candidate in enumerate(candidates):
-            if not isinstance(candidate, dict) or not isinstance(candidate.get("text"), str) or not candidate["text"].strip():
-                raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
-            payload_items.append({"id": str(candidate.get("id") or f"criterion-{index + 1}"), "text": candidate["text"].strip()})
-        if len({item["id"] for item in payload_items}) != len(payload_items):
-            raise HTTPException(status_code=502, detail={"code": "ai_invalid_draft_response"})
-        kind = AIDraftKind.work_item_decomposition
-        prompt_version = "requirement.acceptance-items.v1"
-    else:
-        raise HTTPException(status_code=422, detail="未知草稿类型")
+    payload_items, kind, prompt_version = await _decomposition_payload(
+        db, generated, mode, item, project_id
+    )
     create = AIDraftCreate(
         kind=kind,
         project_id=project_id,
@@ -417,40 +482,11 @@ async def update_decomposition_draft(
     if draft.status != AIDraftStatus.pending.value or draft.payload.get("mode") != "children":
         raise HTTPException(status_code=409, detail="此草稿不能按子项清单编辑")
     items = [item.model_dump(mode="json") for item in request.items]
-    ids = {item["id"] for item in items}
-    if len(ids) != len(items) or any(
-        dep == item["id"] or dep not in ids
-        for item in items for dep in item["depends_on"]
-    ) or _has_dependency_cycle(items):
-        raise HTTPException(status_code=422, detail="子项依赖必须有效且无环")
-    prefix, _, raw_parent_id = (draft.source_ref or "").partition(":")
-    try:
-        parent_id = uuid.UUID(raw_parent_id) if prefix == "work_item" else None
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail="草稿来源事项无效") from exc
-    parent = await db.get(WorkItem, parent_id) if parent_id is not None else None
-    if parent is None or parent.project_id != draft.project_id:
-        raise HTTPException(status_code=409, detail="草稿来源事项无效")
-    from app.work_items.hierarchy import validate_type_hierarchy
-
-    for item in request.items:
-        try:
-            await validate_type_hierarchy(
-                db,
-                item_type=item.type.value,
-                parent_id=parent.id,
-                project_id=draft.project_id,
-            )
-        except HTTPException as exc:
-            raise HTTPException(status_code=422, detail="子项类型与父事项层级不兼容") from exc
+    _ensure_reviewed_dependencies(items)
+    parent = await _reviewed_draft_parent(db, draft)
+    await _ensure_reviewed_hierarchy(db, request.items, parent, draft.project_id)
     payload = dict(draft.payload)
-    for reviewed in items:
-        prior = next((row for row in payload["items"] if row["id"] == reviewed["id"]), {})
-        if prior.get("provenance"):
-            reviewed["provenance"] = prior["provenance"]
-            if any(reviewed.get(field) != prior.get(field) for field in ("title", "description", "acceptance_criteria")):
-                from app.ai.requirement_generation import invalidate_provenance
-                reviewed.update(invalidate_provenance(reviewed))
+    _carry_over_provenance(payload, items)
     payload["items"] = items
     result = await db.execute(
         update(AIDraft)
@@ -467,6 +503,66 @@ async def update_decomposition_draft(
     await db.flush()
     await db.refresh(draft)
     return draft
+
+
+def _ensure_reviewed_dependencies(items: list[dict]) -> None:
+    """Reviewed child dependencies must reference known siblings without cycles."""
+    ids = {item["id"] for item in items}
+    if len(ids) != len(items) or any(
+        dep == item["id"] or dep not in ids
+        for item in items for dep in item["depends_on"]
+    ) or _has_dependency_cycle(items):
+        raise HTTPException(status_code=422, detail="子项依赖必须有效且无环")
+
+
+async def _reviewed_draft_parent(db: AsyncSession, draft: AIDraft) -> WorkItem:
+    """Load the decomposition draft's source item as the reviewed parent."""
+    prefix, _, raw_parent_id = (draft.source_ref or "").partition(":")
+    try:
+        parent_id = uuid.UUID(raw_parent_id) if prefix == "work_item" else None
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="草稿来源事项无效") from exc
+    parent = await db.get(WorkItem, parent_id) if parent_id is not None else None
+    if parent is None or parent.project_id != draft.project_id:
+        raise HTTPException(status_code=409, detail="草稿来源事项无效")
+    return parent
+
+
+async def _ensure_reviewed_hierarchy(
+    db: AsyncSession,
+    reviewed_items: list,
+    parent: WorkItem,
+    project_id: uuid.UUID,
+) -> None:
+    """Every reviewed child type must be a legal direct child of the parent."""
+    from app.work_items.hierarchy import validate_type_hierarchy
+
+    for item in reviewed_items:
+        try:
+            await validate_type_hierarchy(
+                db,
+                item_type=item.type.value,
+                parent_id=parent.id,
+                project_id=project_id,
+            )
+        except HTTPException as exc:
+            raise HTTPException(status_code=422, detail="子项类型与父事项层级不兼容") from exc
+
+
+def _carry_over_provenance(payload: dict, items: list[dict]) -> None:
+    """Keep prior provenance, invalidating it when the reviewed text changed."""
+    for reviewed in items:
+        prior = next((row for row in payload["items"] if row["id"] == reviewed["id"]), {})
+        if not prior.get("provenance"):
+            continue
+        reviewed["provenance"] = prior["provenance"]
+        if any(
+            reviewed.get(field) != prior.get(field)
+            for field in ("title", "description", "acceptance_criteria")
+        ):
+            from app.ai.requirement_generation import invalidate_provenance
+
+            reviewed.update(invalidate_provenance(reviewed))
 
 
 async def update_acceptance_draft(
@@ -508,60 +604,96 @@ async def adopt_decomposition_draft(
     if draft is None or draft.kind != AIDraftKind.work_item_decomposition.value:
         raise HTTPException(status_code=404, detail="草稿不存在")
     await _ensure_draft_edit_access(db, principal, draft)
+    return await decide_draft(
+        db, principal, draft_id, request, formal_writer=_decomposition_formal_writer
+    )
 
-    async def writer(db, principal, draft, decision):
-        parent = await _locked_source(db, principal, draft)
-        if parent.project_id is None:
-            raise HTTPException(status_code=409, detail="父事项已不属于项目")
-        items = draft.payload.get("items", [])
-        selected = decision.selected_fields
-        item_map = {item["id"]: item for item in items}
-        if not selected or len(selected) != len(set(selected)) or set(selected) - item_map.keys():
-            raise HTTPException(status_code=422, detail="请选择草稿中的子项或验收条件")
-        if draft.payload.get("mode") == "acceptance":
-            checklist = [item for item in items if item["id"] in set(selected)]
-            await update_work_item_command(
-                db, principal, parent.id,
-                WorkItemUpdate(
-                    acceptance_items=checklist,
-                    expected_revision=draft.source_revision,
-                ),
-                entrypoint="ai_acceptance_draft",
-            )
-            return [{"id": str(parent.id), "kind": "work_item"}]
-        selected_items = [item_map[item_id] for item_id in selected]
-        for item in selected_items:
-            if any(dependency not in set(selected) for dependency in item.get("depends_on", [])):
-                raise HTTPException(status_code=422, detail="所选子项缺少其依赖子项")
-        created: dict[str, WorkItem] = {}
-        for item in selected_items:
-            criteria = item.get("acceptance_criteria", [])
-            child = await create_work_item_command(
+
+async def _decomposition_formal_writer(
+    db: AsyncSession, principal: WorkItemPrincipal, draft: AIDraft, decision
+) -> list[dict]:
+    """Adopt either the reviewed acceptance checklist or the reviewed children."""
+    parent = await _locked_source(db, principal, draft)
+    if parent.project_id is None:
+        raise HTTPException(status_code=409, detail="父事项已不属于项目")
+    items = draft.payload.get("items", [])
+    selected = decision.selected_fields
+    item_map = {item["id"]: item for item in items}
+    if not selected or len(selected) != len(set(selected)) or set(selected) - item_map.keys():
+        raise HTTPException(status_code=422, detail="请选择草稿中的子项或验收条件")
+    if draft.payload.get("mode") == "acceptance":
+        return await _adopt_acceptance_checklist(db, principal, draft, parent, items, selected)
+    return await _adopt_selected_children(db, principal, parent, item_map, selected)
+
+
+async def _adopt_acceptance_checklist(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+    parent: WorkItem,
+    items: list,
+    selected: list[str],
+) -> list[dict]:
+    """Write the reviewed acceptance checklist onto the parent item."""
+    checklist = [item for item in items if item["id"] in set(selected)]
+    await update_work_item_command(
+        db, principal, parent.id,
+        WorkItemUpdate(
+            acceptance_items=checklist,
+            expected_revision=draft.source_revision,
+        ),
+        entrypoint="ai_acceptance_draft",
+    )
+    return [{"id": str(parent.id), "kind": "work_item"}]
+
+
+async def _adopt_selected_children(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    parent: WorkItem,
+    item_map: dict[str, dict],
+    selected: list[str],
+) -> list[dict]:
+    """Create the reviewed children, then link their reviewed dependencies."""
+    selected_items = [item_map[item_id] for item_id in selected]
+    for item in selected_items:
+        if any(dependency not in set(selected) for dependency in item.get("depends_on", [])):
+            raise HTTPException(status_code=422, detail="所选子项缺少其依赖子项")
+    created: dict[str, WorkItem] = {}
+    for item in selected_items:
+        created[item["id"]] = await _create_reviewed_child(db, principal, parent, item)
+    for item in selected_items:
+        for dependency in item.get("depends_on", []):
+            await create_work_item_link(
                 db,
-                principal,
-                WorkItemCreate(
-                    project_id=parent.project_id,
-                    parent_id=parent.id,
-                    title=item["title"],
-                    description=item.get("description"),
-                    type=item["type"],
-                    story_points=item.get("story_points"),
-                    source_summary=item.get("estimate_basis"),
-                    acceptance_criteria="\n".join(criteria) if criteria else None,
-                    acceptance_items=[AcceptanceItem(text=text) for text in criteria] if criteria else None,
-                ),
-                entrypoint="ai_decomposition_draft",
+                created[dependency],
+                created[item["id"]],
+                "blocks",
             )
-            created[item["id"]] = child
-        for item in selected_items:
-            for dependency in item.get("depends_on", []):
-                dependency_item = created[dependency]
-                await create_work_item_link(
-                    db,
-                    dependency_item,
-                    created[item["id"]],
-                    "blocks",
-                )
-        return [{"id": str(child.id), "kind": "work_item"} for child in created.values()]
+    return [{"id": str(child.id), "kind": "work_item"} for child in created.values()]
 
-    return await decide_draft(db, principal, draft_id, request, formal_writer=writer)
+
+async def _create_reviewed_child(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    parent: WorkItem,
+    item: dict,
+) -> WorkItem:
+    """Create one reviewed child item under the locked parent."""
+    criteria = item.get("acceptance_criteria", [])
+    return await create_work_item_command(
+        db,
+        principal,
+        WorkItemCreate(
+            project_id=parent.project_id,
+            parent_id=parent.id,
+            title=item["title"],
+            description=item.get("description"),
+            type=item["type"],
+            story_points=item.get("story_points"),
+            source_summary=item.get("estimate_basis"),
+            acceptance_criteria="\n".join(criteria) if criteria else None,
+            acceptance_items=[AcceptanceItem(text=text) for text in criteria] if criteria else None,
+        ),
+        entrypoint="ai_decomposition_draft",
+    )

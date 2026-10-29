@@ -63,17 +63,9 @@ async def complete_sprint(
     if sprint.status != SprintStatus.active:
         raise SprintLifecycleError(409, "只有进行中的迭代可以完成")
 
-    next_sprint: Sprint | None = None
-    if move_unfinished == "next_sprint":
-        if not next_sprint_id:
-            raise SprintLifecycleError(422, "请选择承接未完成事项的下一个迭代")
-        next_sprint = await db.get(Sprint, next_sprint_id)
-        if next_sprint is None or next_sprint.project_id != sprint.project_id:
-            raise SprintLifecycleError(422, "下一个迭代必须属于同一项目")
-        if next_sprint.status not in (SprintStatus.planning, SprintStatus.active):
-            raise SprintLifecycleError(422, "下一个迭代必须是规划中或进行中的迭代")
-    elif move_unfinished != "backlog":
-        raise SprintLifecycleError(422, "未完成事项只能移到 backlog 或下一个迭代")
+    next_sprint = await _resolve_next_sprint(
+        db, sprint, move_unfinished, next_sprint_id
+    )
 
     result = await db.execute(
         select(SprintItem).where(SprintItem.sprint_id == sprint.id)
@@ -83,31 +75,7 @@ async def complete_sprint(
     done_items = [i for i in items if i.work_item.status in done_statuses]
     unfinished = [i for i in items if i.work_item.status not in done_statuses]
 
-    moved = 0
-    if move_unfinished == "backlog":
-        if unfinished:
-            await db.execute(
-                delete(SprintItem).where(
-                    SprintItem.id.in_([i.id for i in unfinished])
-                )
-            )
-    else:
-        assert next_sprint is not None
-        existing = set(
-            await db.scalars(
-                select(SprintItem.work_item_id).where(
-                    SprintItem.sprint_id == next_sprint.id
-                )
-            )
-        )
-        for item in unfinished:
-            if item.work_item_id in existing:
-                # Already a member of the target sprint: drop the stale row.
-                await db.delete(item)
-            else:
-                item.sprint_id = next_sprint.id
-                existing.add(item.work_item_id)
-                moved += 1
+    moved = await _move_unfinished_items(db, unfinished, next_sprint)
 
     snapshot_date = datetime.now(UTC).date()
     snapshot = await _upsert_snapshot(
@@ -125,6 +93,58 @@ async def complete_sprint(
         "snapshot_date": snapshot.snapshot_date,
         "snapshot": snapshot,
     }
+
+
+async def _resolve_next_sprint(
+    db: AsyncSession,
+    sprint: Sprint,
+    move_unfinished: str,
+    next_sprint_id: uuid.UUID | None,
+) -> Sprint | None:
+    """Validate the unfinished-item destination; return the next sprint if any."""
+    if move_unfinished == "next_sprint":
+        if not next_sprint_id:
+            raise SprintLifecycleError(422, "请选择承接未完成事项的下一个迭代")
+        next_sprint = await db.get(Sprint, next_sprint_id)
+        if next_sprint is None or next_sprint.project_id != sprint.project_id:
+            raise SprintLifecycleError(422, "下一个迭代必须属于同一项目")
+        if next_sprint.status not in (SprintStatus.planning, SprintStatus.active):
+            raise SprintLifecycleError(422, "下一个迭代必须是规划中或进行中的迭代")
+        return next_sprint
+    if move_unfinished != "backlog":
+        raise SprintLifecycleError(422, "未完成事项只能移到 backlog 或下一个迭代")
+    return None
+
+
+async def _move_unfinished_items(
+    db: AsyncSession, unfinished: list[SprintItem], next_sprint: Sprint | None
+) -> int:
+    """Settle unfinished memberships; return how many moved to the next sprint."""
+    if next_sprint is None:
+        if unfinished:
+            await db.execute(
+                delete(SprintItem).where(
+                    SprintItem.id.in_([i.id for i in unfinished])
+                )
+            )
+        return 0
+    existing = set(
+        await db.scalars(
+            select(SprintItem.work_item_id).where(
+                SprintItem.sprint_id == next_sprint.id
+            )
+        )
+    )
+    moved = 0
+    for item in unfinished:
+        if item.work_item_id in existing:
+            # Already a member of the target sprint: drop the stale row.
+            await db.delete(item)
+        else:
+            item.sprint_id = next_sprint.id
+            existing.add(item.work_item_id)
+            moved += 1
+    return moved
 
 
 async def _upsert_snapshot(

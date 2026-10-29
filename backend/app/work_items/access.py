@@ -166,6 +166,86 @@ async def ensure_work_item_owner(
             )
 
 
+async def _ensure_parent_in_project(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID | None,
+    parent_id: uuid.UUID | None,
+    work_item_id: uuid.UUID | None,
+) -> None:
+    """A parent must exist, must not be the item itself, and must share its project."""
+    if parent_id is None:
+        return
+    if work_item_id is not None and parent_id == work_item_id:
+        raise HTTPException(status_code=422, detail="父事项不能是事项自身")
+    parent = await db.get(WorkItem, parent_id)
+    if parent is None:
+        raise HTTPException(status_code=422, detail="父事项不存在")
+    if parent.project_id != project_id:
+        raise HTTPException(status_code=422, detail="父事项与事项不属于同一项目")
+
+
+async def _ensure_milestone_in_project(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID | None,
+    milestone_id: uuid.UUID | None,
+) -> None:
+    """A linked milestone must exist and belong to the item's project."""
+    if milestone_id is None:
+        return
+    milestone = await db.get(Milestone, milestone_id)
+    if milestone is None:
+        raise HTTPException(status_code=422, detail="关联里程碑不存在")
+    if milestone.project_id != project_id:
+        raise HTTPException(status_code=422, detail="里程碑与事项不属于同一项目")
+
+
+async def _ensure_team_links_project(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID | None,
+    team_id: uuid.UUID | None,
+) -> None:
+    """A team must exist and, for project items, be linked to that project."""
+    if team_id is None:
+        return
+    team = await db.get(Team, team_id)
+    if team is None:
+        raise HTTPException(status_code=422, detail="所属团队不存在")
+    if project_id is not None:
+        link = await db.execute(
+            select(ProjectTeam).where(
+                ProjectTeam.project_id == project_id,
+                ProjectTeam.team_id == team_id,
+            )
+        )
+        if link.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=422, detail="所属团队未关联该项目"
+            )
+
+
+async def _ensure_portfolio_contains_project(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID | None,
+    portfolio_id: uuid.UUID | None,
+) -> None:
+    """A portfolio must exist and, for project items, contain that project."""
+    if portfolio_id is None:
+        return
+    portfolio = await db.get(Portfolio, portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=422, detail="所属项目集不存在")
+    if project_id is not None:
+        project = await db.get(Project, project_id)
+        if project is None or project.portfolio_id != portfolio_id:
+            raise HTTPException(
+                status_code=422, detail="所属项目集与事项项目不一致"
+            )
+
+
 async def ensure_work_item_associations(
     db: AsyncSession,
     *,
@@ -183,45 +263,16 @@ async def ensure_work_item_associations(
     the project. With no project, the referenced objects must not belong to
     one either.
     """
-    if parent_id is not None:
-        if work_item_id is not None and parent_id == work_item_id:
-            raise HTTPException(status_code=422, detail="父事项不能是事项自身")
-        parent = await db.get(WorkItem, parent_id)
-        if parent is None:
-            raise HTTPException(status_code=422, detail="父事项不存在")
-        if parent.project_id != project_id:
-            raise HTTPException(status_code=422, detail="父事项与事项不属于同一项目")
-
-    if milestone_id is not None:
-        milestone = await db.get(Milestone, milestone_id)
-        if milestone is None:
-            raise HTTPException(status_code=422, detail="关联里程碑不存在")
-        if milestone.project_id != project_id:
-            raise HTTPException(status_code=422, detail="里程碑与事项不属于同一项目")
-
-    if team_id is not None:
-        team = await db.get(Team, team_id)
-        if team is None:
-            raise HTTPException(status_code=422, detail="所属团队不存在")
-        if project_id is not None:
-            link = await db.execute(
-                select(ProjectTeam).where(
-                    ProjectTeam.project_id == project_id,
-                    ProjectTeam.team_id == team_id,
-                )
-            )
-            if link.scalar_one_or_none() is None:
-                raise HTTPException(
-                    status_code=422, detail="所属团队未关联该项目"
-                )
-
-    if portfolio_id is not None:
-        portfolio = await db.get(Portfolio, portfolio_id)
-        if portfolio is None:
-            raise HTTPException(status_code=422, detail="所属项目集不存在")
-        if project_id is not None:
-            project = await db.get(Project, project_id)
-            if project is None or project.portfolio_id != portfolio_id:
-                raise HTTPException(
-                    status_code=422, detail="所属项目集与事项项目不一致"
-                )
+    await _ensure_parent_in_project(
+        db,
+        project_id=project_id,
+        parent_id=parent_id,
+        work_item_id=work_item_id,
+    )
+    await _ensure_milestone_in_project(
+        db, project_id=project_id, milestone_id=milestone_id
+    )
+    await _ensure_team_links_project(db, project_id=project_id, team_id=team_id)
+    await _ensure_portfolio_contains_project(
+        db, project_id=project_id, portfolio_id=portfolio_id
+    )

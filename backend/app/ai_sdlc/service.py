@@ -263,18 +263,14 @@ async def apply_sdlc_plan(db: AsyncSession, current_user: User, request: AISDLCR
 # ---------------------------------------------------------------------------
 
 
-def validate_sdlc_draft_graph(
-    requirements: list[dict], test_cases: list[dict]
-) -> None:
-    """Validate hierarchy, reference integrity, and types in an SDLC draft."""
+def _collect_requirement_parents(
+    requirements: list[dict],
+) -> tuple[set[str], dict[str, str | None]]:
+    """Validate requirement entries and return their ids and parent links."""
     from fastapi import HTTPException
-
-    if not requirements:
-        raise HTTPException(status_code=422, detail="SDLC 草稿至少需要一个需求条目")
 
     req_ids: set[str] = set()
     parent_map: dict[str, str | None] = {}
-
     for req in requirements:
         item_id = req.get("item_id")
         if not item_id or not isinstance(item_id, str):
@@ -288,22 +284,36 @@ def validate_sdlc_draft_graph(
             raise HTTPException(status_code=422, detail=f"无效的需求类型: {req_type}")
 
         parent_map[item_id] = req.get("parent_item_id")
+    return req_ids, parent_map
 
-    # Check dangling parent_item_id
+
+def _check_requirement_parents(
+    req_ids: set[str], parent_map: dict[str, str | None]
+) -> None:
+    """Reject dangling and self-referential parent_item_id references."""
+    from fastapi import HTTPException
+
     for item_id, parent_id in parent_map.items():
-        if parent_id is not None:
-            if parent_id not in req_ids:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"需求 '{item_id}' 引用了不存在的父需求: {parent_id}",
-                )
-            if parent_id == item_id:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"需求 '{item_id}' 不能将自身作为父需求",
-                )
+        if parent_id is None:
+            continue
+        if parent_id not in req_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=f"需求 '{item_id}' 引用了不存在的父需求: {parent_id}",
+            )
+        if parent_id == item_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"需求 '{item_id}' 不能将自身作为父需求",
+            )
 
-    # Check for cycles
+
+def _check_requirement_cycles(
+    req_ids: set[str], parent_map: dict[str, str | None]
+) -> None:
+    """Reject cycles in the requirement parent chain."""
+    from fastapi import HTTPException
+
     for item_id in req_ids:
         visited: set[str] = set()
         curr: str | None = item_id
@@ -316,7 +326,11 @@ def validate_sdlc_draft_graph(
             visited.add(curr)
             curr = parent_map.get(curr)
 
-    # Check test cases
+
+def _validate_draft_test_cases(test_cases: list[dict], req_ids: set[str]) -> None:
+    """Validate test case entries and their requirement references."""
+    from fastapi import HTTPException
+
     tc_ids: set[str] = set()
     for tc in test_cases:
         tc_id = tc.get("item_id")
@@ -336,6 +350,27 @@ def validate_sdlc_draft_graph(
                 status_code=422,
                 detail=f"测试用例 '{tc.get('title')}' 关联了不存在的需求: {req_ref}",
             )
+
+
+def validate_sdlc_draft_graph(
+    requirements: list[dict], test_cases: list[dict]
+) -> None:
+    """Validate hierarchy, reference integrity, and types in an SDLC draft."""
+    from fastapi import HTTPException
+
+    if not requirements:
+        raise HTTPException(status_code=422, detail="SDLC 草稿至少需要一个需求条目")
+
+    req_ids, parent_map = _collect_requirement_parents(requirements)
+
+    # Check dangling parent_item_id
+    _check_requirement_parents(req_ids, parent_map)
+
+    # Check for cycles
+    _check_requirement_cycles(req_ids, parent_map)
+
+    # Check test cases
+    _validate_draft_test_cases(test_cases, req_ids)
 
 
 def format_sdlc_draft_response(draft: AIDraft) -> SDLCPersistentDraftResponse:
@@ -561,42 +596,80 @@ def _tags_for_dict(req: dict) -> str:
     ])
 
 
-async def _write_formal_sdlc_records(
+def _sdlc_tree_depth(parent_of: dict[str, Any], item_id: str) -> int:
+    """Depth of a draft requirement entry inside the draft tree."""
+    depth = 0
+    cursor = parent_of.get(item_id)
+    while cursor is not None:
+        depth += 1
+        cursor = parent_of.get(cursor)
+    return depth
+
+
+def _sdlc_tree_type(parent_of: dict[str, Any], item_id: str) -> WorkItemType:
+    """Work item type implied by the draft tree depth (JR-M02)."""
+    depth = _sdlc_tree_depth(parent_of, item_id)
+    if depth == 0:
+        return WorkItemType.epic
+    if depth == 1:
+        return WorkItemType.story
+    return WorkItemType.subtask
+
+
+async def _create_sdlc_work_item(
     db: AsyncSession,
     principal: WorkItemPrincipal,
     draft: AIDraft,
-) -> list[dict[str, Any]]:
-    payload = draft.payload or {}
-    requirements: list[dict] = payload.get("requirements", [])
-    test_cases: list[dict] = payload.get("test_cases", [])
+    req: dict,
+    parent_of: dict[str, Any],
+    item_to_entities: dict[str, WorkItem],
+) -> WorkItem:
+    """Create the work item that carries one draft requirement entry."""
+    parent_item_id = req.get("parent_item_id")
+    parent_wi_id = item_to_entities[parent_item_id].id if parent_item_id else None
 
-    validate_sdlc_draft_graph(requirements, test_cases)
+    prio = req.get("priority", "medium")
+    try:
+        wi_prio = WorkItemPriority(prio)
+    except ValueError:
+        wi_prio = WorkItemPriority.medium
 
-    # JR-M02: the hierarchy rules constrain (type, parent) pairs, so the
-    # draft tree maps to work item types by depth: epic roots, story at
-    # depth 1, subtask below. Deeper chains than epic→story→subtask are
-    # rejected by the same rules on write.
-    parent_of = {req["item_id"]: req.get("parent_item_id") for req in requirements}
+    wi_create = WorkItemCreate(
+        title=req["title"],
+        description=req.get("description"),
+        type=_sdlc_tree_type(parent_of, req["item_id"]),
+        status=WorkItemStatus.needs_triage,
+        priority=wi_prio,
+        project_id=draft.project_id,
+        parent_id=parent_wi_id,
+        acceptance_criteria=req.get("acceptance_criteria"),
+        tags=_tags_for_dict(req),
+        requirement_kind=req["type"],
+        business_value=req.get("business_value"),
+        value_outcome=req.get("value_outcome"),
+        value_metric=req.get("value_metric"),
+        stakeholder=req.get("stakeholder"),
+        source_summary="ai_sdlc_draft",
+    )
+    return await create_work_item_command(
+        db, principal, wi_create, entrypoint="ai_sdlc_adoption"
+    )
 
-    def _tree_depth(item_id: str) -> int:
-        depth = 0
-        cursor = parent_of.get(item_id)
-        while cursor is not None:
-            depth += 1
-            cursor = parent_of.get(cursor)
-        return depth
 
-    def _tree_type(item_id: str) -> WorkItemType:
-        depth = _tree_depth(item_id)
-        if depth == 0:
-            return WorkItemType.epic
-        if depth == 1:
-            return WorkItemType.story
-        return WorkItemType.subtask
+async def _create_sdlc_work_items(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+    requirements: list[dict],
+    parent_of: dict[str, Any],
+) -> tuple[dict[str, WorkItem], list[WorkItem]]:
+    """Create one work item per requirement entry, parents before children.
 
-    # Topological creation: parents before children.
-    # JR-M08: requirements merged into work items — one WorkItem per draft
-    # entry, carrying requirement_kind and the value fields.
+    JR-M08: requirements merged into work items — one WorkItem per draft
+    entry, carrying requirement_kind and the value fields.
+    """
+    from fastapi import HTTPException
+
     remaining = list(requirements)
     item_to_entities: dict[str, WorkItem] = {}
     created_work_items: list[WorkItem] = []
@@ -610,44 +683,26 @@ async def _write_formal_sdlc_records(
                 next_remaining.append(req)
                 continue
 
-            parent_wi_id = item_to_entities[parent_item_id].id if parent_item_id else None
-
-            prio = req.get("priority", "medium")
-            try:
-                wi_prio = WorkItemPriority(prio)
-            except ValueError:
-                wi_prio = WorkItemPriority.medium
-
-            wi_create = WorkItemCreate(
-                title=req["title"],
-                description=req.get("description"),
-                type=_tree_type(req["item_id"]),
-                status=WorkItemStatus.needs_triage,
-                priority=wi_prio,
-                project_id=draft.project_id,
-                parent_id=parent_wi_id,
-                acceptance_criteria=req.get("acceptance_criteria"),
-                tags=_tags_for_dict(req),
-                requirement_kind=req["type"],
-                business_value=req.get("business_value"),
-                value_outcome=req.get("value_outcome"),
-                value_metric=req.get("value_metric"),
-                stakeholder=req.get("stakeholder"),
-                source_summary="ai_sdlc_draft",
+            work_item = await _create_sdlc_work_item(
+                db, principal, draft, req, parent_of, item_to_entities
             )
-            work_item = await create_work_item_command(
-                db, principal, wi_create, entrypoint="ai_sdlc_adoption"
-            )
-
             item_to_entities[req["item_id"]] = work_item
             created_work_items.append(work_item)
             progress = True
 
         if not progress and next_remaining:
-            from fastapi import HTTPException
             raise HTTPException(status_code=422, detail="需求层级无法按拓扑序构建")
         remaining = next_remaining
+    return item_to_entities, created_work_items
 
+
+async def _create_sdlc_test_cases(
+    db: AsyncSession,
+    draft: AIDraft,
+    test_cases: list[dict],
+    item_to_entities: dict[str, WorkItem],
+) -> list[TestCase]:
+    """Create one formal test case per draft entry, linked to its work item."""
     created_test_cases: list[TestCase] = []
     for tc in test_cases:
         req_ref = tc["requirement_item_id"]
@@ -667,6 +722,34 @@ async def _write_formal_sdlc_records(
         await db.flush()
         await db.refresh(test_case)
         created_test_cases.append(test_case)
+    return created_test_cases
+
+
+async def _write_formal_sdlc_records(
+    db: AsyncSession,
+    principal: WorkItemPrincipal,
+    draft: AIDraft,
+) -> list[dict[str, Any]]:
+    """Persist a validated draft graph as formal work items and test cases."""
+    payload = draft.payload or {}
+    requirements: list[dict] = payload.get("requirements", [])
+    test_cases: list[dict] = payload.get("test_cases", [])
+
+    validate_sdlc_draft_graph(requirements, test_cases)
+
+    # JR-M02: the hierarchy rules constrain (type, parent) pairs, so the
+    # draft tree maps to work item types by depth: epic roots, story at
+    # depth 1, subtask below. Deeper chains than epic→story→subtask are
+    # rejected by the same rules on write.
+    parent_of = {req["item_id"]: req.get("parent_item_id") for req in requirements}
+
+    # Topological creation: parents before children.
+    item_to_entities, created_work_items = await _create_sdlc_work_items(
+        db, principal, draft, requirements, parent_of
+    )
+    created_test_cases = await _create_sdlc_test_cases(
+        db, draft, test_cases, item_to_entities
+    )
 
     records: list[dict[str, Any]] = []
     for wi in created_work_items:

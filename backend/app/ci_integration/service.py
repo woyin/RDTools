@@ -333,16 +333,32 @@ async def reconcile_publication_checks(
     provider: CheckRunProvider | None = None,
 ) -> PublicationCheckSummary:
     """Refresh missing/outdated webhook evidence from GitHub's latest checks."""
+    from app.delivery.verification import summarize_publication_checks
+
+    publication, integration, repository = await _publication_checks_context(
+        db, publication_id
+    )
+    pull_request_number, provider = _publication_check_provider(
+        publication, integration, provider
+    )
+    checks = await _fetch_latest_checks(
+        publication, repository, provider, pull_request_number
+    )
+    if checks is None:
+        return await summarize_publication_checks(db, publication.id)
+    await _record_latest_checks(
+        db, publication, integration, pull_request_number, checks
+    )
+    return await summarize_publication_checks(db, publication.id)
+
+
+async def _publication_checks_context(
+    db: AsyncSession, publication_id: uuid.UUID
+) -> tuple[Any, Any, Any]:
+    """Load the publication intent, its repository, and its CI integration."""
     from fastapi import HTTPException
 
-    from app.delivery.verification import (
-        _find_ci_integration,
-        _publication_pr_number,
-        _provider_time,
-        record_provider_check_event,
-        required_check_names,
-        summarize_publication_checks,
-    )
+    from app.delivery.verification import _find_ci_integration
     from app.models.delivery_publication import DeliveryPublicationIntent
     from app.models.repository import Repository
 
@@ -355,6 +371,17 @@ async def reconcile_publication_checks(
     integration = await _find_ci_integration(db, publication, repository)
     if integration is None:
         raise HTTPException(status_code=409, detail="未配置对应仓库的 GitHub CI 集成")
+    return publication, integration, repository
+
+
+def _publication_check_provider(
+    publication: Any, integration: Any, provider: CheckRunProvider | None
+) -> tuple[int, CheckRunProvider]:
+    """Validate the CI configuration and return the PR number plus a provider."""
+    from fastapi import HTTPException
+
+    from app.delivery.verification import _publication_pr_number, required_check_names
+
     try:
         names = required_check_names(integration)
         config = json.loads(integration.config or "{}")
@@ -365,11 +392,24 @@ async def reconcile_publication_checks(
     pull_request_number = _publication_pr_number(publication)
     if not pull_request_number or not publication.head_revision:
         raise HTTPException(status_code=409, detail="发布回执缺少 PR 编号或 head SHA")
+    if provider is not None:
+        return pull_request_number, provider
     token = config.get("token") or config.get("access_token")
-    if provider is None:
-        if not isinstance(token, str) or not token.strip():
-            raise HTTPException(status_code=409, detail="GitHub CI 集成缺少只读查询令牌")
-        provider = GitHubCheckRunsProvider(token)
+    if not isinstance(token, str) or not token.strip():
+        raise HTTPException(status_code=409, detail="GitHub CI 集成缺少只读查询令牌")
+    return pull_request_number, GitHubCheckRunsProvider(token)
+
+
+async def _fetch_latest_checks(
+    publication: Any,
+    repository: Any,
+    provider: CheckRunProvider,
+    pull_request_number: int,
+) -> list[BuildStatusEvent] | None:
+    """Read the current head and its checks; None when the head moved on."""
+    from fastapi import HTTPException
+
+    from app.delivery.verification import _provider_time
 
     try:
         current_head_sha, provider_updated_at = await provider.get_pull_request_head(
@@ -377,12 +417,12 @@ async def reconcile_publication_checks(
             pull_request_number=pull_request_number,
         )
         publication.provider_head_sha = current_head_sha.lower()
-        publication.provider_head_observed_at = _provider_time(provider_updated_at) or datetime.now(
-            UTC
-        ).replace(tzinfo=None)
+        publication.provider_head_observed_at = _provider_time(
+            provider_updated_at
+        ) or datetime.now(UTC).replace(tzinfo=None)
         if publication.provider_head_sha != publication.head_revision.lower():
-            return await summarize_publication_checks(db, publication.id)
-        checks = await provider.list_latest_checks(
+            return None
+        return await provider.list_latest_checks(
             repository_url=repository.url,
             head_sha=publication.head_revision,
             pull_request_number=pull_request_number,
@@ -390,6 +430,17 @@ async def reconcile_publication_checks(
     except (ValueError, RuntimeError, httpx.HTTPError) as exc:
         logger.warning("GitHub check reconciliation failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="GitHub required check 查询失败") from None
+
+
+async def _record_latest_checks(
+    db: AsyncSession,
+    publication: Any,
+    integration: Any,
+    pull_request_number: int,
+    checks: list[BuildStatusEvent],
+) -> None:
+    """Persist provider checks whose commit matches the published revision."""
+    from app.delivery.verification import record_provider_check_event
 
     for check in checks:
         if check.commit.lower() != publication.head_revision.lower():
@@ -405,4 +456,3 @@ async def reconcile_publication_checks(
             event=check,
             delivery_id=f"reconcile:{attempt_key}",
         )
-    return await summarize_publication_checks(db, publication.id)

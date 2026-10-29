@@ -104,6 +104,94 @@ class ChangeSnapshot:
         }
 
 
+_CHANGE_CODES = {"A": "added", "M": "modified", "D": "deleted"}
+
+
+def _parse_name_status(out: str) -> list[tuple[str, str, str | None]]:
+    """Parse ``git diff --name-status -z`` into (path, change, old_path) rows."""
+    entries: list[tuple[str, str, str | None]] = []
+    tokens = [token for token in out.split("\0") if token]
+    index = 0
+    while index < len(tokens):
+        code = tokens[index][0]
+        if code in ("R", "C"):
+            entries.append((tokens[index + 2], "renamed", tokens[index + 1]))
+            index += 3
+        else:
+            change = _CHANGE_CODES.get(code, "modified")
+            entries.append((tokens[index + 1], change, None))
+            index += 2
+    return entries
+
+
+async def _root_commit(workspace: str) -> str | None:
+    """Return the clone's root commit, or ``None`` when history is missing."""
+    rc, root = await _git(["rev-list", "--max-parents=0", "HEAD"], workspace)
+    if rc != 0 or not root.strip():
+        return None
+    return root.strip().splitlines()[0]
+
+
+async def _changed_entries(
+    workspace: str, base_revision: str
+) -> list[tuple[str, str, str | None]]:
+    """Tracked changes against ``base_revision`` plus untracked new files."""
+    rc, out = await _git(
+        ["diff", "--name-status", "-z", base_revision], workspace
+    )
+    entries = _parse_name_status(out) if rc == 0 else []
+    # Untracked files are new files as far as the base is concerned.
+    rc, untracked = await _git(
+        ["ls-files", "--others", "--exclude-standard", "-z"], workspace
+    )
+    if rc == 0:
+        entries.extend(
+            (path, "added", None) for path in untracked.split("\0") if path
+        )
+    return entries
+
+
+def _apply_payload(entry: SnapshotFile, data: bytes, max_file_bytes: int) -> None:
+    """Record size, digest and preview text on ``entry``."""
+    entry.size = len(data)
+    entry.binary = _is_binary(data)
+    # The digest always covers the FULL content; only the display text
+    # is truncated for review ergonomics.
+    entry.sha256 = hashlib.sha256(data).hexdigest()
+    if entry.binary:
+        entry.display_text = None
+        entry.truncated = len(data) > max_file_bytes
+    elif len(data) > max_file_bytes:
+        entry.truncated = True
+        entry.display_text = data[:max_file_bytes].decode(errors="replace")
+    else:
+        entry.display_text = data.decode(errors="replace")
+
+
+def _build_entry(
+    workspace: str,
+    *,
+    path: str,
+    change: str,
+    old_path: str | None,
+    max_file_bytes: int,
+) -> SnapshotFile | dict[str, Any]:
+    """Build one snapshot entry, or an ``omitted`` record when unreadable."""
+    entry = SnapshotFile(path=path, change=change, old_path=old_path)
+    if change == "deleted":
+        return entry
+    try:
+        full_path = _safe_join(workspace, path)
+    except PathEscapeError as exc:
+        return {"path": path, "reason": str(exc)}
+    if not os.path.isfile(full_path) or os.path.islink(full_path):
+        return {"path": path, "reason": "not_a_regular_file"}
+    with open(full_path, "rb") as handle:
+        data = handle.read()
+    _apply_payload(entry, data, max_file_bytes)
+    return entry
+
+
 async def capture_change_snapshot(
     workspace: str,
     base_revision: str | None = None,
@@ -124,47 +212,13 @@ async def capture_change_snapshot(
     rc, head = await _git(["rev-parse", "HEAD"], workspace)
     snapshot.head_revision = head.strip() if rc == 0 else None
     if base_revision is None:
-        rc, root = await _git(
-            ["rev-list", "--max-parents=0", "HEAD"], workspace
-        )
-        if rc != 0 or not root.strip():
+        root = await _root_commit(workspace)
+        if root is None:
             return snapshot
-        base_revision = root.strip().splitlines()[0]
+        base_revision = root
         snapshot.base_revision = base_revision
 
-    # Working tree vs base: committed + staged + unstaged (not untracked).
-    rc, out = await _git(
-        ["diff", "--name-status", "-z", base_revision], workspace
-    )
-    entries: list[tuple[str, str, str | None]] = []
-    if rc == 0:
-        tokens = [t for t in out.split("\0") if t]
-        i = 0
-        while i < len(tokens):
-            meta = tokens[i]
-            code = meta[0]
-            if code == "R" or code == "C":
-                old_path, new_path = tokens[i + 1], tokens[i + 2]
-                entries.append((new_path, "renamed", old_path))
-                i += 3
-            else:
-                path = tokens[i + 1]
-                change = {
-                    "A": "added",
-                    "M": "modified",
-                    "D": "deleted",
-                }.get(code, "modified")
-                entries.append((path, change, None))
-                i += 2
-
-    # Untracked files are new files as far as the base is concerned.
-    rc, untracked = await _git(
-        ["ls-files", "--others", "--exclude-standard", "-z"], workspace
-    )
-    if rc == 0:
-        for path in [p for p in untracked.split("\0") if p]:
-            entries.append((path, "added", None))
-
+    entries = await _changed_entries(workspace, base_revision)
     seen: set[str] = set()
     for path, change, old_path in entries:
         if path in seen:
@@ -174,38 +228,16 @@ async def capture_change_snapshot(
             snapshot.omitted.append({"path": path, "reason": "file_limit"})
             continue
 
-        entry = SnapshotFile(path=path, change=change, old_path=old_path)
-
-        if change == "deleted":
-            snapshot.files.append(entry)
-            continue
-
-        try:
-            full_path = _safe_join(workspace, path)
-        except PathEscapeError as exc:
-            snapshot.omitted.append({"path": path, "reason": str(exc)})
-            continue
-
-        if not os.path.isfile(full_path) or os.path.islink(full_path):
-            snapshot.omitted.append({"path": path, "reason": "not_a_regular_file"})
-            continue
-
-        with open(full_path, "rb") as handle:
-            data = handle.read()
-
-        entry.size = len(data)
-        entry.binary = _is_binary(data)
-        # The digest always covers the FULL content; only the display text
-        # is truncated for review ergonomics.
-        entry.sha256 = hashlib.sha256(data).hexdigest()
-        if entry.binary:
-            entry.display_text = None
-            entry.truncated = len(data) > max_file_bytes
-        elif len(data) > max_file_bytes:
-            entry.truncated = True
-            entry.display_text = data[:max_file_bytes].decode(errors="replace")
+        result = _build_entry(
+            workspace,
+            path=path,
+            change=change,
+            old_path=old_path,
+            max_file_bytes=max_file_bytes,
+        )
+        if isinstance(result, SnapshotFile):
+            snapshot.files.append(result)
         else:
-            entry.display_text = data.decode(errors="replace")
-        snapshot.files.append(entry)
+            snapshot.omitted.append(result)
 
     return snapshot

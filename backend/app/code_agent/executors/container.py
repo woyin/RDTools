@@ -431,23 +431,46 @@ class ContainerExecutor(BaseExecutor):
                 await self._proc.wait()
 
     async def cleanup(self) -> None:
-        for container_id in (self.container_id, self.proxy_container_id):
-            if container_id:
-                try:
-                    await self._docker("rm", "-f", container_id, check=False)
-                except Exception as docker_error:  # noqa: BLE001
-                    logger.warning(
-                        "container cleanup failed (%s)", type(docker_error).__name__,
-                    )
-        if self._proc is not None and self._proc.returncode is None:
-            try:
-                self._proc.kill()
-                await self._proc.wait()
-            except ProcessLookupError:
-                pass
+        """Remove attempt-scoped containers, credentials and the private network."""
+        await self._remove_containers()
+        await self._stop_local_process()
         self._proc = None
         self.container_id = None
         self.proxy_container_id = None
+        secret_cleanup_error = self._remove_credentials()
+        await self._remove_network()
+        self.network_name = None
+        self._attempt_token = None
+        self._expires_at = None
+        self._secret_file = None
+        self._secret_directory = None
+        if secret_cleanup_error:
+            raise RuntimeError("could not remove temporary model credential") from secret_cleanup_error
+
+    async def _remove_containers(self) -> None:
+        """Force-remove the run and proxy containers, logging failures."""
+        for container_id in (self.container_id, self.proxy_container_id):
+            if not container_id:
+                continue
+            try:
+                await self._docker("rm", "-f", container_id, check=False)
+            except Exception as docker_error:  # noqa: BLE001
+                logger.warning(
+                    "container cleanup failed (%s)", type(docker_error).__name__,
+                )
+
+    async def _stop_local_process(self) -> None:
+        """Kill the local docker CLI process while it is still running."""
+        if self._proc is None or self._proc.returncode is not None:
+            return
+        try:
+            self._proc.kill()
+            await self._proc.wait()
+        except ProcessLookupError:
+            pass
+
+    def _remove_credentials(self) -> OSError | None:
+        """Delete the temporary credential file and directory; return a file error."""
         secret_cleanup_error: OSError | None = None
         if self._secret_file:
             try:
@@ -466,17 +489,15 @@ class ContainerExecutor(BaseExecutor):
                     "could not remove temporary model credential directory (%s)",
                     type(directory_error).__name__,
                 )
-        if self.network_name:
-            try:
-                await self._docker("network", "rm", self.network_name, check=False)
-            except Exception as docker_error:  # noqa: BLE001
-                logger.warning(
-                    "attempt network cleanup failed (%s)", type(docker_error).__name__,
-                )
-        self.network_name = None
-        self._attempt_token = None
-        self._expires_at = None
-        self._secret_file = None
-        self._secret_directory = None
-        if secret_cleanup_error:
-            raise RuntimeError("could not remove temporary model credential") from secret_cleanup_error
+        return secret_cleanup_error
+
+    async def _remove_network(self) -> None:
+        """Remove the attempt-scoped private network, logging failures."""
+        if not self.network_name:
+            return
+        try:
+            await self._docker("network", "rm", self.network_name, check=False)
+        except Exception as docker_error:  # noqa: BLE001
+            logger.warning(
+                "attempt network cleanup failed (%s)", type(docker_error).__name__,
+            )

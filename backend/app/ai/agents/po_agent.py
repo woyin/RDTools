@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.ai.providers.base import (
     AIEmptyResponseError,
@@ -109,6 +110,102 @@ _LLM_PROMPT = """你是资深产品负责人。分析以下需求文本，输出
 """
 
 
+def _normalized_item_type(value: object) -> str:
+    """Map an unknown work-item type to the safe ``task`` default."""
+    item_type = str(value or "task")
+    return item_type if item_type in _WORK_ITEM_TYPES else "task"
+
+
+def _normalized_priority(value: object) -> str:
+    """Map an unknown priority to the safe ``medium`` default."""
+    priority = str(value or "medium")
+    return priority if priority in _PRIORITIES else "medium"
+
+
+def _load_payload(raw: str) -> dict[str, Any]:
+    """Decode the model's JSON object, or raise the explicit contract error."""
+    try:
+        data = json.loads(_extract_json(raw))
+    except (ValueError, TypeError) as exc:
+        raise AIInvalidResponseError(
+            INVALID_PO_RESPONSE_CODE,
+            "上游 AI 返回的内容不是合法 JSON，未生成草稿；原始输入已保留，请重试。",
+        ) from exc
+    if not isinstance(data, dict):
+        raise AIInvalidResponseError(
+            INVALID_PO_RESPONSE_CODE,
+            "上游 AI 返回的 JSON 不是对象，未生成草稿；原始输入已保留，请重试。",
+        )
+    return data
+
+
+def _build_draft(data: dict[str, Any], requirement_text: str) -> PODraft:
+    """Turn a validated payload into the PO draft without inventing text."""
+    acceptance = data.get("acceptance_criteria")
+    return PODraft(
+        title=_string_value(data.get("title"), requirement_text.strip()[:200]),
+        description=_string_value(data.get("description"), requirement_text),
+        work_item_type=_normalized_item_type(data.get("type")),
+        priority=_normalized_priority(data.get("priority")),
+        acceptance_criteria=(
+            _string_value(acceptance, "") if isinstance(acceptance, str) else None
+        ),
+        intent_summary=_string_value(
+            data.get("intent_summary"), requirement_text.strip() or "待澄清需求"
+        ),
+        clarification_questions=_string_list(data.get("clarification_questions")),
+        scope=_string_list(data.get("scope")),
+        non_goals=_string_list(data.get("non_goals")),
+        edge_cases=_string_list(data.get("edge_cases")),
+        mode="llm",
+    )
+
+
+def _spec_entry(spec: object) -> dict[str, Any] | None:
+    """Convert one raw executable spec, or ``None`` when it is unusable."""
+    if not isinstance(spec, dict):
+        return None
+    clauses = parse_gwt_text(str(spec.get("text", "")))
+    given = spec.get("given_clause") or clauses["given_clause"]
+    when = spec.get("when_clause") or clauses["when_clause"]
+    then = spec.get("then_clause") or clauses["then_clause"]
+    if not all(isinstance(part, str) and part.strip() for part in (given, when, then)):
+        return None
+    assertion_type = spec.get("assertion_type", "manual_observation")
+    return {
+        "given_clause": given,
+        "when_clause": when,
+        "then_clause": then,
+        "assertion_type": (
+            assertion_type if assertion_type in _ASSERTION_TYPES else "manual_observation"
+        ),
+        # PO proposals remain human-reviewed until a trusted
+        # version-bound execution receipt verifies them.
+        "auto_verifiable": False,
+        "verification_method": "manual",
+        "origin": "llm",
+    }
+
+
+def _require_complete_draft(draft: PODraft) -> None:
+    """R6-F01: refuse a short answer instead of padding it from a template."""
+    if len(draft.executable_specs) < 3:
+        raise AIInvalidResponseError(
+            INVALID_PO_RESPONSE_CODE,
+            "上游 AI 返回的验收规格少于 3 条，未生成草稿；原始输入已保留，请重试。",
+        )
+    if not draft.clarification_questions:
+        raise AIInvalidResponseError(
+            INVALID_PO_RESPONSE_CODE,
+            "上游 AI 未返回澄清问题，未生成草稿；原始输入已保留，请重试。",
+        )
+    if not draft.edge_cases:
+        raise AIInvalidResponseError(
+            INVALID_PO_RESPONSE_CODE,
+            "上游 AI 未返回边界情况，未生成草稿；原始输入已保留，请重试。",
+        )
+
+
 async def analyze_requirement(
     requirement_text: str,
     *,
@@ -137,86 +234,14 @@ async def analyze_requirement(
     )
     if not isinstance(raw, str) or not raw.strip():
         raise AIEmptyResponseError("AI provider returned an empty response")
-    try:
-        data = json.loads(_extract_json(raw))
-    except (ValueError, TypeError) as exc:
-        raise AIInvalidResponseError(
-            INVALID_PO_RESPONSE_CODE,
-            "上游 AI 返回的内容不是合法 JSON，未生成草稿；原始输入已保留，请重试。",
-        ) from exc
-    if not isinstance(data, dict):
-        raise AIInvalidResponseError(
-            INVALID_PO_RESPONSE_CODE,
-            "上游 AI 返回的 JSON 不是对象，未生成草稿；原始输入已保留，请重试。",
-        )
-    item_type = str(data.get("type") or "task")
-    if item_type not in _WORK_ITEM_TYPES:
-        item_type = "task"
-    priority = str(data.get("priority") or "medium")
-    if priority not in _PRIORITIES:
-        priority = "medium"
-    draft = PODraft(
-        title=_string_value(data.get("title"), requirement_text.strip()[:200]),
-        description=_string_value(data.get("description"), requirement_text),
-        work_item_type=item_type,
-        priority=priority,
-        acceptance_criteria=(
-            _string_value(data.get("acceptance_criteria"), "")
-            if isinstance(data.get("acceptance_criteria"), str)
-            else None
-        ),
-        intent_summary=_string_value(
-            data.get("intent_summary"), requirement_text.strip() or "待澄清需求"
-        ),
-        clarification_questions=_string_list(data.get("clarification_questions")),
-        scope=_string_list(data.get("scope")),
-        non_goals=_string_list(data.get("non_goals")),
-        edge_cases=_string_list(data.get("edge_cases")),
-        mode="llm",
-    )
+    data = _load_payload(raw)
+    draft = _build_draft(data, requirement_text)
     raw_specs = data.get("executable_specs")
     for spec in raw_specs if isinstance(raw_specs, list) else []:
-        if not isinstance(spec, dict):
-            continue
-        clauses = parse_gwt_text(str(spec.get("text", "")))
-        given = spec.get("given_clause") or clauses["given_clause"]
-        when = spec.get("when_clause") or clauses["when_clause"]
-        then = spec.get("then_clause") or clauses["then_clause"]
-        if not all(isinstance(part, str) and part.strip() for part in (given, when, then)):
-            continue
-        assertion_type = spec.get("assertion_type", "manual_observation")
-        draft.executable_specs.append(
-            {
-                "given_clause": given,
-                "when_clause": when,
-                "then_clause": then,
-                "assertion_type": (
-                    assertion_type if assertion_type in _ASSERTION_TYPES else "manual_observation"
-                ),
-                # PO proposals remain human-reviewed until a trusted
-                # version-bound execution receipt verifies them.
-                "auto_verifiable": False,
-                "verification_method": "manual",
-                "origin": "llm",
-            }
-        )
-    if len(draft.executable_specs) < 3:
-        # R6-F01: never top up from a template. A short answer is a model
-        # quality failure the user must see, not silently padded output.
-        raise AIInvalidResponseError(
-            INVALID_PO_RESPONSE_CODE,
-            "上游 AI 返回的验收规格少于 3 条，未生成草稿；原始输入已保留，请重试。",
-        )
-    if not draft.clarification_questions:
-        raise AIInvalidResponseError(
-            INVALID_PO_RESPONSE_CODE,
-            "上游 AI 未返回澄清问题，未生成草稿；原始输入已保留，请重试。",
-        )
-    if not draft.edge_cases:
-        raise AIInvalidResponseError(
-            INVALID_PO_RESPONSE_CODE,
-            "上游 AI 未返回边界情况，未生成草稿；原始输入已保留，请重试。",
-        )
+        entry = _spec_entry(spec)
+        if entry is not None:
+            draft.executable_specs.append(entry)
+    _require_complete_draft(draft)
     return draft
 
 

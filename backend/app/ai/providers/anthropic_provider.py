@@ -112,6 +112,36 @@ def _split_messages(
     return system_content, chat_messages
 
 
+def _fold_stream_event(
+    event: dict,
+    *,
+    model: str,
+    request_id: str | None,
+    usage_snapshot: dict,
+    failed: bool,
+) -> tuple[str, str | None, dict, bool]:
+    """Fold one SSE event into the streaming call's bookkeeping."""
+    event_type = event.get("type")
+    event_usage = None
+    if event_type == "message_start":
+        message = event.get("message")
+        if isinstance(message, dict):
+            event_id = message.get("id")
+            if isinstance(event_id, str):
+                request_id = event_id
+            served_model = message.get("model")
+            if isinstance(served_model, str):
+                model = served_model
+            event_usage = message.get("usage")
+    else:
+        event_usage = event.get("usage")
+    if isinstance(event_usage, dict):
+        usage_snapshot.update(event_usage)
+    if event_type == "error":
+        failed = True
+    return model, request_id, usage_snapshot, failed
+
+
 class AnthropicProvider(AIProvider):
     """Anthropic Claude provider via REST API.
 
@@ -281,25 +311,13 @@ class AnthropicProvider(AIProvider):
                     async for line in resp.aiter_lines():
                         event = _decode_event(line)
                         if event is not None:
-                            event_type = event.get("type")
-                            if event_type == "message_start":
-                                message = event.get("message")
-                                if isinstance(message, dict):
-                                    event_id = message.get("id")
-                                    if isinstance(event_id, str):
-                                        request_id = event_id
-                                    served_model = message.get("model")
-                                    if isinstance(served_model, str):
-                                        model = served_model
-                                    event_usage = message.get("usage")
-                                else:
-                                    event_usage = None
-                            else:
-                                event_usage = event.get("usage")
-                            if isinstance(event_usage, dict):
-                                usage_snapshot.update(event_usage)
-                            if event_type == "error":
-                                failed = True
+                            model, request_id, usage_snapshot, failed = _fold_stream_event(
+                                event,
+                                model=model,
+                                request_id=request_id,
+                                usage_snapshot=usage_snapshot,
+                                failed=failed,
+                            )
                         text = _chunk_text(line)
                         if text:
                             yield text

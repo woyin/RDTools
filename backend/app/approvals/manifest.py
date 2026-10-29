@@ -152,6 +152,62 @@ async def _delivery_artifact(
     }
 
 
+def _target_project_id(run: Any, arguments: Mapping[str, Any]) -> str | None:
+    """Project id named by the action, else the run's own project."""
+    project_id = arguments.get("project_id")
+    if project_id is not None:
+        return str(project_id)
+    return str(run.project_id) if run.project_id is not None else None
+
+
+def _target_branch(arguments: Mapping[str, Any]) -> str | None:
+    """First explicit branch named by the action, if any."""
+    return next((
+        str(arguments[key]) for key in ("target_branch", "base_branch", "branch")
+        if arguments.get(key) is not None
+    ), None)
+
+
+async def _target_repository(
+    db: AsyncSession,
+    run: Any,
+    payload: Mapping[str, Any],
+    arguments: Mapping[str, Any],
+) -> tuple[uuid.UUID | None, str | None]:
+    """Resolve the target repository of the action and its default branch."""
+    target_repository_id = arguments.get("repository_id")
+    if target_repository_id is None:
+        target_repository_id = payload.get("target_repository_id")
+    if target_repository_id is None:
+        target_repository_id = run.repository_id
+    if target_repository_id is None:
+        return None, None
+    from app.models.repository import Repository
+
+    try:
+        repository_id = uuid.UUID(str(target_repository_id))
+    except (TypeError, ValueError) as exc:
+        raise ApprovalManifestError("目标仓库引用无效。") from exc
+    repository = await db.get(Repository, repository_id)
+    if repository is None or repository.project_id != run.project_id:
+        raise ApprovalManifestError("目标仓库不属于当前项目。")
+    return repository.id, repository.default_branch
+
+
+async def _review_record_id(
+    db: AsyncSession, run: Any, review_snapshot_id: Any
+) -> uuid.UUID | None:
+    """Resolve the review record bound to the action's snapshot reference."""
+    if not review_snapshot_id or run.project_id is None:
+        return None
+    from app.models.agent_run import ReviewRecord
+
+    return await db.scalar(select(ReviewRecord.id).where(
+        ReviewRecord.project_id == run.project_id,
+        ReviewRecord.snapshot_ref == str(review_snapshot_id),
+    ).order_by(ReviewRecord.created_at.desc()).limit(1))
+
+
 async def build_approval_manifest(
     db: AsyncSession,
     run: Any,
@@ -167,44 +223,16 @@ async def build_approval_manifest(
     if not isinstance(tool_name, str) or not tool_name or not isinstance(arguments, Mapping):
         raise ApprovalManifestError("受管审批动作不完整。")
 
-    project_id = arguments.get("project_id")
-    target_project_id = str(project_id) if project_id is not None else (
-        str(run.project_id) if run.project_id is not None else None
+    target_project_id = _target_project_id(run, arguments)
+    branch = _target_branch(arguments)
+    target_repository_id, repository_default_branch = await _target_repository(
+        db, run, payload, arguments
     )
-    branch = next((
-        str(arguments[key]) for key in ("target_branch", "base_branch", "branch")
-        if arguments.get(key) is not None
-    ), None)
-    target_repository_id = arguments.get("repository_id")
-    if target_repository_id is None:
-        target_repository_id = payload.get("target_repository_id")
-    if target_repository_id is None:
-        target_repository_id = run.repository_id
-    repository_default_branch = None
-    if target_repository_id is not None:
-        from app.models.repository import Repository
-
-        try:
-            repository_id = uuid.UUID(str(target_repository_id))
-        except (TypeError, ValueError) as exc:
-            raise ApprovalManifestError("目标仓库引用无效。") from exc
-        repository = await db.get(Repository, repository_id)
-        if repository is None or repository.project_id != run.project_id:
-            raise ApprovalManifestError("目标仓库不属于当前项目。")
-        target_repository_id = repository.id
-        repository_default_branch = repository.default_branch
     if branch is None:
         branch = repository_default_branch
 
     review_snapshot_id = payload.get("snapshot_id")
-    review_id = None
-    if review_snapshot_id and run.project_id is not None:
-        from app.models.agent_run import ReviewRecord
-
-        review_id = await db.scalar(select(ReviewRecord.id).where(
-            ReviewRecord.project_id == run.project_id,
-            ReviewRecord.snapshot_ref == str(review_snapshot_id),
-        ).order_by(ReviewRecord.created_at.desc()).limit(1))
+    review_id = await _review_record_id(db, run, review_snapshot_id)
 
     manifest = {
         "version": 1,
