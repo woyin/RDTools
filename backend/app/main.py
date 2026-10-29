@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
@@ -84,6 +84,7 @@ from app.reports.router import router as reports_router
 from app.sprint_reports.router import router as sprint_reports_router
 from app.workflows.router import router as workflows_router
 from app.workspace.router import router as workspace_router
+from app.web import SecurityHeadersMiddleware, mount_spa
 from app.risks.router import router as risks_router
 from app.pm_assessment.router import router as pm_assessment_router
 from app.gantt_chart.router import router as gantt_chart_router
@@ -228,6 +229,8 @@ app.add_middleware(
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(RateLimitMiddleware)
+# Outermost layer: security and caching headers the reverse proxy used to add.
+app.add_middleware(SecurityHeadersMiddleware)
 
 API_PREFIX = "/api/v1"
 
@@ -310,6 +313,12 @@ async def health_check():
     health_data["version"] = settings.app.version
 
     return health_data
+
+
+@app.get("/healthz")
+async def container_health():
+    """Plain-text liveness probe for container and proxy health checks."""
+    return PlainTextResponse("ok\n")
 
 
 @app.get("/health/version")
@@ -405,3 +414,7 @@ async def metrics_endpoint():
         content=metrics_text,
         media_type="text/plain; version=0.0.4; charset=utf-8",
     )
+
+
+# The SPA mount must stay last: it catches every path the API did not.
+mount_spa(app)

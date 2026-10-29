@@ -17,10 +17,9 @@ x-rdtools-environment: &rdtools-environment
   WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
   FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
 
-# Images published by the "Container images" workflow (GHCR). Compose still
-# builds locally when the image is absent, so --build keeps working.
-x-rdtools-backend-image: &rdtools-backend-image ghcr.io/woyin/rdtools-backend:${RDTOOLS_IMAGE_TAG:-latest}
-x-rdtools-frontend-image: &rdtools-frontend-image ghcr.io/woyin/rdtools-frontend:${RDTOOLS_IMAGE_TAG:-latest}
+# Single image published by the "Container images" workflow (GHCR). Compose
+# still builds locally when the image is absent, so --build keeps working.
+x-rdtools-image: &rdtools-image ghcr.io/woyin/rdtools:${RDTOOLS_IMAGE_TAG:-latest}
 
 services:
   postgres:
@@ -51,9 +50,11 @@ services:
     networks: [internal]
 
   backend:
-    build: ./backend
-    image: *rdtools-backend-image
+    build: .
+    image: *rdtools-image
     restart: unless-stopped
+    ports:
+      - "${RDTOOLS_PORT:-8080}:8000"
     environment: *rdtools-environment
     volumes:
       - uploads:/app/uploads
@@ -71,8 +72,8 @@ services:
     networks: [internal]
 
   worker:
-    build: ./backend
-    image: *rdtools-backend-image
+    build: .
+    image: *rdtools-image
     entrypoint: ["python", "-m", "app.execution.worker"]
     command: ["--drain-timeout", "30"]
     restart: unless-stopped
@@ -86,8 +87,8 @@ services:
 
   # 定时调度进程：只写 intent，由 worker 执行；不启动 uvicorn（单 Web worker 约束不变）。
   scheduler:
-    build: ./backend
-    image: *rdtools-backend-image
+    build: .
+    image: *rdtools-image
     entrypoint: ["python", "-m", "app.execution.scheduler"]
     command: ["--poll-seconds", "60", "--catch-up-days", "3"]
     restart: unless-stopped
@@ -100,18 +101,6 @@ services:
       backend:
         condition: service_healthy
     networks: [internal]
-
-  frontend:
-    build: ./frontend
-    image: *rdtools-frontend-image
-    restart: unless-stopped
-    ports:
-      - "${RDTOOLS_PORT:-8080}:8080"
-    depends_on:
-      backend:
-        condition: service_healthy
-    networks:
-      - internal
 
 volumes:
   postgres-data:

@@ -8,16 +8,15 @@
 
 ### 1.1 Docker Compose 部署（推荐）
 
-仓库根目录提供 `compose.yaml`，包含六个服务：
+仓库根目录提供 `compose.yaml`，包含五个服务。前后端打包在同一个镜像里：FastAPI 同时提供 API 和前端静态资源，不再有独立 nginx 容器。
 
 | 服务 | 说明 |
 |------|------|
 | `postgres` | PostgreSQL 17，数据存于 `postgres-data` 卷 |
 | `redis` | Redis 7，仅作事件提示，持久事件仍在 PostgreSQL |
-| `worker` | 持久任务执行 worker，复用 backend 镜像与 uploads 卷 |
-| `backend` | FastAPI + uvicorn，启动时自动执行 `alembic upgrade head` |
+| `backend` | FastAPI + uvicorn，同时托管前端构建产物；启动时自动执行 `alembic upgrade head`；对外暴露 `${RDTOOLS_PORT:-8080}` |
+| `worker` | 持久任务执行 worker，复用同一个镜像与 uploads 卷 |
 | `scheduler` | 常驻调度进程，只写定时 intent，由 worker 执行；不运行 uvicorn |
-| `frontend` | nginx 托管构建产物并反代 `/api`，对外暴露 `${RDTOOLS_PORT:-8080}` |
 
 #### 步骤 1：准备 `.env`
 
@@ -45,26 +44,22 @@ openssl rand -hex 32   # 分别生成 POSTGRES_PASSWORD、RDTOOLS_APP_SECRET_KEY
 
 ```bash
 docker compose up -d --build
-docker compose ps        # postgres/redis/backend 有健康检查；worker/scheduler/frontend 应运行
+docker compose ps        # postgres/redis/backend 有健康检查；worker/scheduler 应运行
 ```
 
-健康检查端点：
+健康检查端点（都由同一个应用进程提供）：
 
 ```bash
-curl http://127.0.0.1:8080/healthz               # 前端 nginx
-docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/readiness').read().decode())"
+curl http://127.0.0.1:8080/healthz               # 纯文本 ok
+curl http://127.0.0.1:8080/health/readiness      # 含数据库连通性
+curl http://127.0.0.1:8080/health/version        # 镜像内嵌的提交号
 ```
 
 #### 使用 CI 构建的镜像（可选）
 
-推送 `master`、`main` 或 `v*` 标签时，`Container images` 工作流构建并推送两个镜像：
+推送 `master`、`main` 或 `v*` 标签时，`Container image` 工作流构建并推送一个镜像 `ghcr.io/woyin/rdtools`，backend、worker、scheduler 共用它（镜像内已含前端构建产物）。
 
-| 镜像 | 内容 |
-|---|---|
-| `ghcr.io/woyin/rdtools-backend` | 后端，worker 与 scheduler 共用 |
-| `ghcr.io/woyin/rdtools-frontend` | nginx 与前端构建产物 |
-
-标签包括分支名、`sha-<短提交>` 和 `v*` 的语义化版本；默认分支另有 `latest`。默认只构建 `linux/amd64`。Apple Silicon 或 arm64 服务器在 Actions 页面手动触发 `Container images`，把 `platforms` 填为 `linux/amd64,linux/arm64`。
+标签包括分支名、`sha-<短提交>` 和 `v*` 的语义化版本；默认分支另有 `latest`。默认只构建 `linux/amd64`。Apple Silicon 或 arm64 服务器在 Actions 页面手动触发 `Container image`，把 `platforms` 填为 `linux/amd64,linux/arm64`。
 
 改用预构建镜像：
 
@@ -75,7 +70,7 @@ docker compose pull
 docker compose up -d --no-build
 ```
 
-三个后端服务共用同一个 `RDTOOLS_IMAGE_TAG`，避免版本错配；不设置时使用 `latest`。镜像沿用仓库可见性，私有仓库需先在部署主机登录 GHCR。仍可 `docker compose up -d --build` 从源码构建。
+三个应用服务共用同一个 `RDTOOLS_IMAGE_TAG`，避免版本错配；不设置时使用 `latest`。镜像沿用仓库可见性，私有仓库需先在部署主机登录 GHCR。仍可 `docker compose up -d --build` 从源码构建。
 
 #### 步骤 3：创建首个用户
 
@@ -140,15 +135,15 @@ RDTOOLS_PUBLIC_ORIGIN=http://<宿主机内网 IP>:18090
 ```bash
 docker compose up -d
 docker compose ps
-docker compose port frontend 8080                 # 查看实际绑定地址
+docker compose port backend 8000                  # 查看实际绑定地址
 curl -fsS http://<宿主机内网 IP>:18090/healthz    # 期望输出 ok；请在成员机器上执行
 ```
 
-`curl` 失败时，检查宿主机防火墙、内网路由，并确认 `docker compose port frontend 8080` 显示 `0.0.0.0` 或内网 IP。
+`curl` 失败时，检查宿主机防火墙、内网路由，并确认 `docker compose port backend 8000` 显示 `0.0.0.0` 或内网 IP。
 
 #### scheduler 服务（定时调度）
 
-`scheduler` 常驻进程执行 `python -m app.execution.scheduler`。它复用 backend 镜像，只向数据库写 intent，由 worker 执行；自身不启动 uvicorn，不影响“单 Web worker”约束，也不连接 Redis。
+`scheduler` 常驻进程执行 `python -m app.execution.scheduler`。它复用同一个应用镜像，只向数据库写 intent，由 worker 执行；自身不启动 uvicorn，不影响“单 Web worker”约束，也不连接 Redis。
 
 触发规则（UTC）：
 

@@ -1,0 +1,33 @@
+# Keep the build context small; the image copies only backend/ and the
+# frontend sources it needs.
+.git
+.github
+.vscode
+.idea
+**/__pycache__
+**/*.pyc
+**/*.pyo
+backend/.venv
+backend/.pytest_cache
+backend/.ruff_cache
+backend/.migration-cache
+backend/.coverage
+backend/tests
+backend/evals
+backend/e2e-state
+backend/uploads
+backend/code_agent_workspaces
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+frontend/blob-report
+docs
+eval-artifacts
+deploy
+node_modules
+*.log
+*.md

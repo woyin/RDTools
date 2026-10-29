@@ -1,4 +1,4 @@
-name: Container images
+name: Container image
 
 on:
   push:
@@ -15,7 +15,7 @@ on:
         default: "linux/amd64"
 
 concurrency:
-  group: images-${{ github.ref }}
+  group: image-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -28,16 +28,8 @@ env:
 
 jobs:
   build:
-    name: ${{ matrix.image }}
+    name: rdtools
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: rdtools-backend
-            context: ./backend
-          - image: rdtools-frontend
-            context: ./frontend
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,7 +55,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/${{ matrix.image }}
+          images: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/rdtools
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
@@ -74,20 +66,20 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
+          context: .
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          cache-from: type=gha,scope=rdtools
+          cache-to: type=gha,mode=max,scope=rdtools
 
       - name: Publish summary
         run: |
           {
-            echo "### ${{ matrix.image }}"
+            echo "### rdtools"
             echo ""
             echo "Platforms: `${{ env.PLATFORMS }}`"
             echo ""

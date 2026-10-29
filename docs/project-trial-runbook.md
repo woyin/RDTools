@@ -25,7 +25,7 @@
 
 本轮使用 Compose 项目 `rdtools-trial` 启动 PostgreSQL、Redis、backend、worker、frontend。数据库 readiness 与前端 `/healthz` 均返回 200；登录、创建项目 `TRIAL`、事项 `TRIAL-1`、生成 AI intake 草稿均成功，草稿记录的模型为 `cline-pass/glm-5.3-flash`。未灌入演示数据。
 
-要求的 `127.0.0.1:8080` 当时被另一项目 CloudWisePod 的容器占用（其 Docker 发布地址是 `0.0.0.0:8080`）。为避免停止或更改其他项目，本次安全地将本机试运行实例绑定到 `127.0.0.1:18080`。清理冲突后，将 `deploy/local-trial.env` 中 `RDTOOLS_PORT` 改为 `127.0.0.1:8080`，再重建 frontend，即可使用目标地址；不要通过停止不属于 RDTools 的服务来释放端口。
+要求的 `127.0.0.1:8080` 当时被另一项目 CloudWisePod 的容器占用（其 Docker 发布地址是 `0.0.0.0:8080`）。为避免停止或更改其他项目，本次安全地将本机试运行实例绑定到 `127.0.0.1:18080`。清理冲突后，将 `deploy/local-trial.env` 中 `RDTOOLS_PORT` 改为 `127.0.0.1:8080`，再重建 backend，即可使用目标地址；不要通过停止不属于 RDTools 的服务来释放端口。
 
 账号和随机密钥仅在被 Git 忽略、权限为 0600 的 `deploy/local-trial-credentials.txt`、`deploy/local-trial.env` 中。不要打印、复制到日志或提交这些文件。根 `.env` 提供模型配置，本手册不要求修改它。
 
@@ -50,7 +50,7 @@ docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.en
 curl --fail http://127.0.0.1:8080/healthz
 curl --fail http://127.0.0.1:8080/health/readiness
 
-docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs -f --tail=200 backend worker frontend postgres redis
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs -f --tail=200 backend worker postgres redis
 
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env stop
 # 需要启动回来时
@@ -109,9 +109,9 @@ cd backend && uv run python scripts/verify_backup_restore.py --application-schem
 ```sh
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env pull
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env build --pull
-docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps backend worker frontend
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps backend worker
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
-docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs --tail=200 backend worker frontend
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs --tail=200 backend worker
 ```
 
 若升级验证失败，停止写入并按“恢复”流程在隔离项目/卷恢复；禁止未经明确恢复点批准覆盖生产卷。
@@ -134,8 +134,8 @@ docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.en
 ```bash
 cd /Users/woyin/Development/RDTools
 SHA=$(git rev-parse HEAD)
-docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env build --build-arg GIT_COMMIT="$SHA" backend worker frontend
-docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps --force-recreate backend worker frontend
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env build --build-arg GIT_COMMIT="$SHA" backend worker
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps --force-recreate backend worker
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
 curl --fail http://127.0.0.1:18080/health/version
 curl --fail http://127.0.0.1:18080/version.json
@@ -172,8 +172,8 @@ docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env star
 
 ```sh
 SHA=$(git rev-parse HEAD)
-docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env build --build-arg GIT_COMMIT="$SHA" backend worker frontend
-docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env up -d --no-deps --force-recreate backend worker frontend
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env build --build-arg GIT_COMMIT="$SHA" backend worker
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env up -d --no-deps --force-recreate backend worker
 ```
 
 彻底移除（不可逆删除 pilot 数据卷；确认只针对 `rdtools-pilot`，不要省略项目名）：
