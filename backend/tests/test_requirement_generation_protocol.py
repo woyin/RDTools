@@ -63,8 +63,11 @@ async def test_invalid_provenance_is_rejected(fault):
 
 @pytest.mark.asyncio
 async def test_saved_smoke_refinement_canonical_list_is_adapted_without_changing_claims():
-    from evals.artifacts import EVAL_ARTIFACTS_DIR
-    report = json.loads((EVAL_ARTIFACTS_DIR / 'docs/verification/2026-10-02-qi05-smoke-low.json').read_text())
+    from evals.artifacts import existing_artifact
+    saved = existing_artifact('docs/verification/2026-10-02-qi05-smoke-low.json')
+    if saved is None:
+        pytest.skip('未提交的评测工件缺失：2026-10-02-qi05-smoke-low.json')
+    report = json.loads(saved.read_text())
     for case_id in ('refine-01', 'refine-15'):
         row = next(row for row in report['cases'] if row['case_id'] == case_id)
         original = json.loads(row['provider_calls'][0]['raw_response'])
@@ -79,10 +82,13 @@ async def test_saved_smoke_refinement_canonical_list_is_adapted_without_changing
 @pytest.mark.asyncio
 @pytest.mark.parametrize('case_id', ['create-01', 'holdout-create-02', 'holdout-create-09', 'holdout-create-10', 'refine-02'])
 async def test_saved_v2_structural_variants_remain_compatible(case_id):
-    from evals.artifacts import EVAL_ARTIFACTS_DIR
+    from evals.artifacts import existing_artifact
     from evals.features.runner import _snapshot
     from app.ai.requirement_generation import project_protocol
-    report = json.loads((EVAL_ARTIFACTS_DIR / 'docs/verification/2026-10-02-qi05-final-first.json').read_text())
+    saved = existing_artifact('docs/verification/2026-10-02-qi05-final-first.json')
+    if saved is None:
+        pytest.skip('未提交的评测工件缺失：2026-10-02-qi05-final-first.json')
+    report = json.loads(saved.read_text())
     dataset = json.loads(Path('evals/datasets/ai_requirement_quality_suite.json').read_text())
     row = next(r for r in report['cases'] if r['case_id'] == case_id)
     case = next(c for c in dataset['cases'] if c['id'] == case_id)

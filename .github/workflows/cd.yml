@@ -47,22 +47,24 @@ jobs:
         working-directory: backend
         run: uv run alembic current
 
-      - name: Install fnm
-        uses: Schniz/setup-fnm@v1
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
           node-version: "24.14.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: fnm exec --using=v24.14.1 npm ci
+        run: npm ci
 
       - name: Lint frontend
         working-directory: frontend
-        run: fnm exec --using=v24.14.1 npm run lint
+        run: npm run lint
 
       - name: Build frontend
         working-directory: frontend
-        run: fnm exec --using=v24.14.1 npm run build
+        run: npm run build
 
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v4

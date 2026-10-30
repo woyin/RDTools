@@ -315,7 +315,7 @@ async def health_check():
     return health_data
 
 
-@app.get("/healthz")
+@app.get("/healthz", include_in_schema=False)
 async def container_health():
     """Plain-text liveness probe for container and proxy health checks."""
     return PlainTextResponse("ok\n")

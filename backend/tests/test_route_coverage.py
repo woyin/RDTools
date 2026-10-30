@@ -4,7 +4,9 @@ from app.main import app
 
 
 def test_full_process_modules_are_registered() -> None:
-    route_paths = {route.path for route in app.routes}
+    # Nested routers can appear as wrapper objects without a path; only real
+    # routes matter for this coverage check.
+    route_paths = {getattr(route, "path", "") for route in app.routes}
     expected_prefixes = {
         "/api/v1/requirements",
         "/api/v1/processes",

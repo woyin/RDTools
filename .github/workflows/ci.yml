@@ -30,7 +30,7 @@ jobs:
         run: uv run --extra dev pytest
 
       - name: Evaluate core AI features with deterministic stub
-        run: uv run --frozen python -m evals.features.runner --mode stub
+        run: uv run python -m evals.features.runner --mode stub
 
       - name: Compile application
         run: uv run python -m compileall app
@@ -87,7 +87,7 @@ jobs:
       - name: Run PostgreSQL behavior tests
         env:
           RDTOOLS_TEST_POSTGRES_URL: postgresql+asyncpg://rdtools:rdtools-test@127.0.0.1:54329/rdtools_test
-        run: uv run --frozen --extra dev python -m pytest -q tests/postgres
+        run: uv run --extra dev python -m pytest -q tests/postgres
 
   e2e:
     name: Browser E2E
@@ -99,10 +99,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install fnm
-        uses: Schniz/setup-fnm@v1
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
           node-version: "24.14.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -114,13 +116,13 @@ jobs:
         working-directory: backend
 
       - name: Install dependencies
-        run: fnm exec --using=v24.14.1 npm ci
+        run: npm ci
 
       - name: Install Playwright browser
-        run: fnm exec --using=v24.14.1 npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Run browser E2E
-        run: fnm exec --using=v24.14.1 npm run test:e2e
+        run: npm run test:e2e
         env:
           E2E_STATE_DIR: ./e2e-state
 
@@ -144,25 +146,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install fnm
-        uses: Schniz/setup-fnm@v1
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
           node-version: "24.14.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: fnm exec --using=v24.14.1 npm ci
+        run: npm ci
 
       - name: Lint
-        run: fnm exec --using=v24.14.1 npm run lint
+        run: npm run lint
 
       - name: Test
-        run: fnm exec --using=v24.14.1 npm test
+        run: npm test
 
       - name: Typecheck
-        run: fnm exec --using=v24.14.1 npm run typecheck
+        run: npm run typecheck
 
       - name: Build
-        run: fnm exec --using=v24.14.1 npm run build
+        run: npm run build
 
   api-contract:
     name: API contract

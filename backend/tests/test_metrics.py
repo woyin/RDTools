@@ -170,7 +170,7 @@ class TestMetricsRouter:
     def test_metrics_routes_registered(self):
         from app.main import app
 
-        routes = [r.path for r in app.routes]
+        routes = [getattr(r, "path", "") for r in app.routes]
         
         # Phase 1 endpoints
         assert any("/metrics/projects/{project_id}/cycle-time" in r for r in routes)
@@ -198,7 +198,7 @@ class TestMetricsRouter:
     def test_events_routes_registered(self):
         from app.main import app
 
-        routes = [r.path for r in app.routes]
+        routes = [getattr(r, "path", "") for r in app.routes]
         assert any("/events/projects/{project_id}/stream" in r for r in routes)
         assert any("/events/projects/{project_id}/recent" in r for r in routes)
 

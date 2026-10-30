@@ -535,10 +535,22 @@ def test_personal_domains_registered():
 
 
 @pytest.mark.asyncio
-async def test_notifications_are_private_to_the_caller(db_session, seed_user, seed_project):
+async def test_notifications_are_private_to_the_caller(
+    db_session, seed_user, seed_project, monkeypatch
+):
+    from contextlib import asynccontextmanager
+
+    import mcp_server.tools.notifications as notifications_tool
     from mcp_server.session import set_current_user
     from mcp_server.tools.notifications import list_notifications
 
+    # The tool opens its own session; bind it to this test's database instead
+    # of relying on a migrated local file that a fresh clone does not have.
+    @asynccontextmanager
+    async def _session():
+        yield db_session
+
+    monkeypatch.setattr(notifications_tool, "get_db_session", _session)
     set_current_user(seed_user)
     result = await list_notifications(user_id=str(uuid.uuid4()))
     assert "错误" in result

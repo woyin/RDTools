@@ -17,6 +17,17 @@ def require_artifact_path(path: Path) -> Path:
     return resolved
 
 
+def existing_artifact(relative: str) -> Path | None:
+    """Return a saved artifact path, or None when this checkout has no copy.
+
+    Artifacts under eval-artifacts/ are intentionally not version-controlled,
+    so a fresh clone and CI cannot replay them. Callers skip instead of failing.
+    """
+
+    path = EVAL_ARTIFACTS_DIR / relative
+    return path if path.is_file() else None
+
+
 def timestamped_prefix(name: str) -> Path:
     """Return a unique timestamped report prefix under eval-artifacts/."""
     from datetime import UTC, datetime
