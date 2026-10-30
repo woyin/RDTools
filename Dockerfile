@@ -22,12 +22,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN groupadd --system rdtools && useradd --system --gid rdtools --create-home rdtools
 WORKDIR /app
 
-COPY backend/pyproject.toml backend/alembic.ini ./
+COPY backend/pyproject.toml backend/uv.lock backend/alembic.ini ./
 COPY backend/alembic ./alembic
 COPY backend/app ./app
 COPY backend/mcp_server ./mcp_server
 COPY backend/scripts ./scripts
-RUN pip install --upgrade pip && pip install .
+# Install the exact versions CI tested: the committed lockfile pins every
+# dependency, so a new upstream release cannot change the image between builds.
+RUN pip install --upgrade pip uv \
+    && uv export --frozen --no-dev --no-emit-project --output-file /tmp/requirements.txt \
+    && pip install -r /tmp/requirements.txt \
+    && pip install --no-deps . \
+    && pip uninstall -y uv \
+    && rm -f /tmp/requirements.txt
 
 COPY --from=frontend /frontend/dist ./static
 COPY backend/docker-entrypoint.sh /usr/local/bin/rdtools-entrypoint

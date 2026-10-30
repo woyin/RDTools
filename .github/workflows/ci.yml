@@ -30,7 +30,7 @@ jobs:
         run: uv run --extra dev pytest
 
       - name: Evaluate core AI features with deterministic stub
-        run: uv run python -m evals.features.runner --mode stub
+        run: uv run --frozen python -m evals.features.runner --mode stub
 
       - name: Compile application
         run: uv run python -m compileall app
@@ -87,7 +87,7 @@ jobs:
       - name: Run PostgreSQL behavior tests
         env:
           RDTOOLS_TEST_POSTGRES_URL: postgresql+asyncpg://rdtools:rdtools-test@127.0.0.1:54329/rdtools_test
-        run: uv run --extra dev python -m pytest -q tests/postgres
+        run: uv run --frozen --extra dev python -m pytest -q tests/postgres
 
   e2e:
     name: Browser E2E

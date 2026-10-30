@@ -25,7 +25,8 @@ Thumbs.db
 *.local
 
 # uv
-uv.lock
+# backend/uv.lock is committed on purpose: CI installs from it so a new
+# upstream release cannot change the test environment between runs.
 
 # Database
 *.db
