@@ -66,13 +66,9 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: Upload frontend artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: rdtools-frontend
-          path: frontend/dist
-          if-no-files-found: error
-
+      # The deployable unit is the container image published by the
+      # "Container image" workflow; a separate frontend zip would duplicate it
+      # and consume the artifact storage quota.
       - name: Trigger deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL != '' }}
         run: |
