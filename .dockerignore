@@ -25,6 +25,8 @@ frontend/dist
 frontend/test-results
 frontend/playwright-report
 frontend/blob-report
+backend-go
+backend/scripts/parity
 docs
 eval-artifacts
 deploy

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Rebuild the parity environment from scratch and diff the Go candidate against
+# the Python reference. CI-only: the shipped service never runs this.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+BACKEND="$ROOT/backend"
+GO="$ROOT/backend-go"
+PG_CONTAINER=rdtools-parity-pg
+PG_PORT=55433
+DB_URL="postgresql+asyncpg://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity"
+JWT_SECRET=parity-secret
+PY_PORT=18081
+GO_PORT=18082
+
+cleanup() {
+  [[ -n "${PY_PID:-}" ]] && kill "${PY_PID}" 2>/dev/null || true
+  [[ -n "${GO_PID:-}" ]] && kill "${GO_PID}" 2>/dev/null || true
+  docker rm -f "${PG_CONTAINER}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+docker rm -f "${PG_CONTAINER}" >/dev/null 2>&1 || true
+docker run -d --name "${PG_CONTAINER}" \
+  -e POSTGRES_DB=rdtools_parity -e POSTGRES_USER=rdtools -e POSTGRES_PASSWORD=parity \
+  -p "${PG_PORT}:5432" postgres:17-alpine >/dev/null
+for _ in $(seq 1 30); do
+  docker exec "${PG_CONTAINER}" pg_isready -U rdtools -d rdtools_parity >/dev/null 2>&1 && break
+  sleep 1
+done
+
+(
+  cd "${BACKEND}"
+  RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_DOTENV_DISABLED=1 RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
+    .venv/bin/python -m alembic upgrade head >/dev/null
+  RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_DOTENV_DISABLED=1 RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
+    .venv/bin/python scripts/parity/seed.py
+)
+
+BUILD_COMMIT="$(git -C "${ROOT}" rev-parse HEAD)"
+(
+  cd "${BACKEND}"
+  RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_DOTENV_DISABLED=1 RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
+  RDTOOLS_APP__SECRET_KEY=parity-app RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" \
+    .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "${PY_PORT}" >/tmp/parity-python.log 2>&1
+) &
+PY_PID=$!
+
+(
+  cd "${GO}"
+  RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
+  RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" RDTOOLS_LISTEN_ADDR="127.0.0.1:${GO_PORT}" \
+    go run ./cmd/server >/tmp/parity-go.log 2>&1
+) &
+GO_PID=$!
+
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:${PY_PORT}/healthz" >/dev/null 2>&1 \
+     && curl -fsS "http://127.0.0.1:${GO_PORT}/healthz" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+cd "${BACKEND}"
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --corpus scripts/parity/corpus/auth.json
