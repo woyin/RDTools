@@ -12,13 +12,26 @@ DB_URL="postgresql+asyncpg://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity"
 JWT_SECRET=parity-secret
 PY_PORT=18081
 GO_PORT=18082
+GO_BIN="${TMPDIR:-/tmp}/rdtools-parity-server"
 
 cleanup() {
-  [[ -n "${PY_PID:-}" ]] && kill "${PY_PID}" 2>/dev/null || true
-  [[ -n "${GO_PID:-}" ]] && kill "${GO_PID}" 2>/dev/null || true
+  for pid in "${PY_PID:-}" "${GO_PID:-}"; do
+    [[ -n "${pid}" ]] && kill "${pid}" 2>/dev/null || true
+  done
+  for pid in "${PY_PID:-}" "${GO_PID:-}"; do
+    [[ -n "${pid}" ]] && wait "${pid}" 2>/dev/null || true
+  done
   docker rm -f "${PG_CONTAINER}" >/dev/null 2>&1 || true
+  rm -f "${GO_BIN}"
 }
 trap cleanup EXIT
+
+for port in "${PY_PORT}" "${GO_PORT}"; do
+  if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "port ${port} is already in use; stop the stale process first" >&2
+    exit 1
+  fi
+done
 
 docker rm -f "${PG_CONTAINER}" >/dev/null 2>&1 || true
 docker run -d --name "${PG_CONTAINER}" \
@@ -38,20 +51,22 @@ done
 )
 
 BUILD_COMMIT="$(git -C "${ROOT}" rev-parse HEAD)"
+
 (
   cd "${BACKEND}"
-  RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_DOTENV_DISABLED=1 RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
-  RDTOOLS_APP__SECRET_KEY=parity-app RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" \
-    .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "${PY_PORT}" >/tmp/parity-python.log 2>&1
-) &
+  exec env RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_DOTENV_DISABLED=1 \
+    RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" RDTOOLS_APP__SECRET_KEY=parity-app \
+    RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" \
+    .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "${PY_PORT}"
+) >/tmp/parity-python.log 2>&1 &
 PY_PID=$!
 
 (
   cd "${GO}"
-  RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
-  RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" RDTOOLS_LISTEN_ADDR="127.0.0.1:${GO_PORT}" \
-    go run ./cmd/server >/tmp/parity-go.log 2>&1
-) &
+  go build -o "${GO_BIN}" ./cmd/server
+  exec env RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" \
+    RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" RDTOOLS_LISTEN_ADDR="127.0.0.1:${GO_PORT}" "${GO_BIN}"
+) >/tmp/parity-go.log 2>&1 &
 GO_PID=$!
 
 for _ in $(seq 1 60); do
@@ -61,6 +76,13 @@ for _ in $(seq 1 60); do
   fi
   sleep 1
 done
+
+if ! curl -fsS "http://127.0.0.1:${PY_PORT}/healthz" >/dev/null 2>&1 \
+   || ! curl -fsS "http://127.0.0.1:${GO_PORT}/healthz" >/dev/null 2>&1; then
+  echo "a server failed to start" >&2
+  tail -20 /tmp/parity-python.log /tmp/parity-go.log >&2 || true
+  exit 1
+fi
 
 cd "${BACKEND}"
 .venv/bin/python scripts/parity/run_parity.py \
