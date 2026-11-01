@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectWorkload from '../../../features/projects/ProjectWorkload';
 import { projectsApi, sprintsApi, teamsApi } from '../../../api/client';
 
@@ -47,6 +47,12 @@ const WORKLOAD = {
 };
 
 beforeEach(() => {
+  // The page derives its default window from "today"; freeze only Date so the
+  // fixtures stay stable across month boundaries, while waitFor keeps real
+  // timers. 2026-10-30 is later than the fixture window and earlier than the
+  // date the refresh test selects.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T12:00:00Z'));
   vi.clearAllMocks();
   mockedProjects.get.mockResolvedValue(response({ working_days: [0, 1, 2, 3, 4], block_on_dependencies: false }));
   mockedProjects.workload.mockResolvedValue(response(WORKLOAD));
@@ -68,6 +74,10 @@ beforeEach(() => {
     revision: 3,
   }]));
   mockedSprints.upsertCapacity.mockResolvedValue(response({ revision: 4 }));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('ProjectWorkload', () => {
