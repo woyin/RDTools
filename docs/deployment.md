@@ -43,9 +43,11 @@ openssl rand -hex 32   # 分别生成 POSTGRES_PASSWORD、RDTOOLS_APP_SECRET_KEY
 #### 步骤 2：构建并启动
 
 ```bash
-docker compose up -d --build
+RDTOOLS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 docker compose ps        # postgres/redis/backend 有健康检查；worker/scheduler 应运行
 ```
+
+`RDTOOLS_BUILD_COMMIT` 会写入镜像并显示在 `/health/version` 与 `/version.json`，便于核对部署版本；不设置时为 `unknown`。
 
 健康检查端点（都由同一个应用进程提供）：
 
