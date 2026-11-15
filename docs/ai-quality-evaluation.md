@@ -39,6 +39,8 @@ uv run python -m evals.features.runner --mode stub
 uv run python -m evals.features.runner --mode live --include-heldout --repair once --max-calls 184 --max-output-tokens 4096 --output ../eval-artifacts/新报告名称
 ```
 
+第一条命令是 stub 契约回归：按期望值构造输出，只检查契约与程序逻辑，不衡量真实模型质量；第二条才调用真实模型。
+
 固定 64 个样本：创建 20、完善 20、拆分 24（含模糊需求、缺陷、显式依赖和非法层级）。使用生产需求服务和提示词，记录字段级检查、逐例输出、模型、提示内容哈希、用量、延迟及脱敏错误分类。报告拒绝覆盖历史文件。连续 3 次 auth_unavailable 后停止外部调用，保留所有样本行并明确未执行原因；不将未执行样本算成模型质量通过。
 
 原始形状的评分与字段约束分别检查。当前runner的structural_validity_rate统计实际返回投影的结构有效率；被产品守卫拒绝的候选不计有效输出，不据此断言原始模型JSON形状无效。原始候选和具体拒绝原因另存。词汇规则只能辅助检查验收标准和事实保留；同义改写、编造、信息忠实度仍需逐例审阅。开发 Agent 的复核不能替代验收人的判断。

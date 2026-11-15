@@ -214,3 +214,67 @@ def test_source_fact_coverage_accepts_adoptable_assumptions_but_not_questions(ce
     assert checks['fact_atom_unsubmitted'] is covered
     assert checks['fact_atom_object'] is covered
     assert checks['fact_atom_cancel'] is covered
+
+
+@pytest.mark.asyncio
+async def test_default_trials_run_each_case_once_and_keep_graded_results():
+    data = load_dataset()
+    provider = StubFeatureProvider()
+    report = await run_suite(data, provider)
+    baseline = await run_suite(data, StubFeatureProvider(), trials=1)
+    assert len(report['cases']) == len(data['cases'])
+    assert all(row['status'] == 'passed' for row in report['cases'])
+    assert {row['trials'] for row in report['cases']} == {1}
+    assert {row['passed_trials'] for row in report['cases']} == {1}
+    assert [row['status'] for row in report['cases']] == [row['status'] for row in baseline['cases']]
+    assert report['summary']['by_feature'] == baseline['summary']['by_feature']
+    assert [stats['samples'] for stats in report['summary']['by_feature'].values()] == [20, 20, 24]
+    assert report['summary']['by_feature']['create']['passed'] == 20
+
+
+@pytest.mark.asyncio
+async def test_trials_repeat_every_case_and_report_trial_counts():
+    data = load_dataset()
+    baseline_provider = StubFeatureProvider()
+    await run_suite(data, baseline_provider)
+    provider = StubFeatureProvider()
+    report = await run_suite(data, provider, trials=2)
+    assert len(provider.calls) == 2 * len(baseline_provider.calls)
+    assert len(report['cases']) == len(data['cases'])
+    assert all(row['trials'] == 2 and row['passed_trials'] == 2 for row in report['cases'])
+    assert all(row['status'] == 'passed' for row in report['cases'])
+    assert report['summary']['trials_per_case'] == 2
+    assert report['summary']['success_rate_all_trials'] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_case_passes_only_when_every_trial_passes():
+    from evals.features.runner import select_cases
+    data = select_cases(load_dataset(), ['create-15'])
+
+    class SecondTrialFails(StubFeatureProvider):
+        def __init__(self):
+            super().__init__()
+            self.seen: dict[str, int] = {}
+
+        async def chat_completion(self, messages, **kwargs):
+            case_id = str(self.case['id']) if self.case else ''
+            self.seen[case_id] = self.seen.get(case_id, 0) + 1
+            if self.seen[case_id] > 1:
+                self.calls.append({'status': 'provider_error', 'sent': True, 'usage': None})
+                raise RuntimeError('transient upstream failure')
+            return await super().chat_completion(messages, **kwargs)
+
+    report = await run_suite(data, SecondTrialFails(), trials=2)
+    assert len(report['cases']) == 1
+    row = report['cases'][0]
+    assert row['trials'] == 2 and row['passed_trials'] == 1
+    assert row['status'] != 'passed'
+    assert report['summary']['success_rate_all_trials'] == 0.5
+
+
+@pytest.mark.asyncio
+async def test_trials_must_be_positive():
+    with pytest.raises(ValueError, match='trials 必须大于零'):
+        await run_suite(load_dataset(), StubFeatureProvider(), trials=0)
+

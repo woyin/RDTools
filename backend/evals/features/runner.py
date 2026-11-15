@@ -464,7 +464,32 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_effort: str = "low", repair: bool = False) -> dict[str, Any]:
+def _aggregate_trials(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse repeated trials into one row per case; a case passes only if every trial passed."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    order: list[str] = []
+    for record in records:
+        if record["case_id"] not in grouped:
+            grouped[record["case_id"]] = []
+            order.append(record["case_id"])
+        grouped[record["case_id"]].append(record)
+    aggregated = []
+    for case_id in order:
+        rows = grouped[case_id]
+        passed_trials = sum(row["status"] == "passed" for row in rows)
+        # Keep the failing trial's diagnostics; fall back to the first trial when all passed.
+        record = next((row for row in rows if row["status"] != "passed"), rows[0])
+        record["trials"] = len(rows)
+        record["passed_trials"] = passed_trials
+        if passed_trials != len(rows) and record["status"] == "passed":
+            record["status"] = "quality_failed"
+        aggregated.append(record)
+    return aggregated
+
+
+async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_effort: str = "low", repair: bool = False, trials: int = 1) -> dict[str, Any]:
+    if trials < 1:
+        raise ValueError("trials 必须大于零")
     frozen = _freeze_metadata()
     suite_started = datetime.now(UTC)
     safe_provider = SafeEvaluationProvider(provider)
@@ -476,110 +501,117 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
     live_calls = getattr(provider, "calls", [])
     consecutive_auth_failures = 0
     auth_blocked = False
-    for case in dataset["cases"]:
-        if isinstance(provider, StubFeatureProvider):
-            provider.case = case
-        if isinstance(provider, SavedFirstProvider):
-            provider.select_case(case)
-        before = len(live_calls)
-        started = datetime.now(UTC)
-        output: dict[str, Any] = {}
-        error = None
-        try:
-            if auth_blocked:
-                raise RuntimeError("provider_auth_unavailable")
-            output = await execute_case(case, service)
-        except Exception as exc:  # Never retain provider bodies or credentials.
-            error = type(exc).__name__
-        verdict = grade_case(case, output) if error is None else {
-            "passed": False,
-            "checks": {"execution_succeeded": False},
-            "failed_checks": ["execution_succeeded"],
-            "human_review": "not_applicable",
-        }
-        usage_calls = live_calls[before:] if isinstance(live_calls, list) else []
-        generation = output.get("_generation", getattr(service, "last_generation", None))
-        attempts = generation.get("attempts", []) if isinstance(generation, dict) else []
-        first_attempt = attempts[0] if attempts else None
-        first_errors = first_attempt.get("errors", []) if isinstance(first_attempt, dict) else []
-        first_candidate = first_attempt.get("candidate") if isinstance(first_attempt, dict) else output
-        first_candidate = first_candidate if isinstance(first_candidate, dict) else {}
-        first_contract_output = {}
-        first_contract_error = None
-        if first_attempt is not None:
+    for trial in range(1, trials + 1):
+        for case in dataset["cases"]:
+            if isinstance(provider, StubFeatureProvider):
+                provider.case = case
+            if isinstance(provider, SavedFirstProvider):
+                provider.select_case(case)
+            before = len(live_calls)
+            started = datetime.now(UTC)
+            output: dict[str, Any] = {}
+            error = None
             try:
-                first_contract_output = _project_saved_candidate(case, first_candidate)
-            except Exception as exc:
-                first_contract_error = type(exc).__name__
-        elif error is None and isinstance(output, dict):
-            # Non-v2 service paths retain their actual first returned result.
-            first_contract_output = output
-        else:
-            first_contract_output = output
-            first_contract_error = error
-        first_contract_verdict = grade_case(case, first_contract_output) if first_contract_error is None else {"passed": False}
-        first_contract_passed = bool(
-            first_contract_verdict.get("product_contract_passed", first_contract_verdict["passed"])
-        )
-        first_automatic_contract_passed = not first_errors and first_attempt is not None
-        first_semantic = _semantic_assessment(case, first_contract_output, first_contract_error)
-        auth_failed = any(call.get("upstream_reason") == "auth_unavailable" for call in usage_calls)
-        consecutive_auth_failures = consecutive_auth_failures + 1 if auth_failed else 0
-        auth_blocked = auth_blocked or consecutive_auth_failures >= 3
-        case_error = error
-        if auth_blocked and not usage_calls:
-            case_error = "provider_auth_unavailable_not_attempted"
-        usage = [call.get("usage") for call in usage_calls if call.get("sent")]
-        semantic = _semantic_assessment(case, output, case_error)
-        first_contract_passed = bool(first_contract_passed)
-        records.append({
-            "case_id": case["id"],
-            "kind": case["kind"],
-            "prompt_version": PROMPT_VERSIONS[case["kind"]],
-            "provenance": case["provenance"],
-            "cohort": case.get("cohort", dataset.get("cohort", "development")),
-            "input_hash": digest(case["input"]),
-            "status": "passed" if verdict["passed"] and case_error is None else ("generation_failed" if case_error == "RequirementGenerationError" else ("provider_failed" if case_error else "quality_failed")),
-            "error": case_error,
-            "model": getattr(provider, "model", "unknown"),
-            "reported_models": sorted({
-                call.get("served_model") for call in usage_calls if call.get("served_model")
-            }),
-            "checks": verdict["checks"],
-            "failed_checks": verdict["failed_checks"],
-            "human_review": verdict["human_review"],
-            "lexical_diagnostics": verdict.get("lexical_diagnostics", {}),
-            "lexical_failed_checks": verdict.get("lexical_failed_checks", []),
-            "legacy_all_checks_passed": verdict.get("legacy_all_checks_passed"),
-            "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
-            "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
-            "evidence_origin": "saved_first_then_optional_repair" if isinstance(provider, SavedFirstProvider) else "first_attempt",
-            "first_contract_passed": first_contract_passed,
-            "first_automatic_contract_passed": first_automatic_contract_passed,
-            "first_projection_error": first_contract_error,
-            "post_repair_contract_passed": bool(verdict.get("product_contract_passed", verdict["passed"])),
-            "automatic_repair_attempted": len(attempts) > 1,
-            "automatic_repair_errors": attempts[1].get("errors", []) if len(attempts) > 1 else [],
-            "first_attempt_candidate": getattr(provider, "redact", lambda value: value)(first_candidate),
-            "first_attempt_errors": first_errors,
-            "first_semantic_review": first_semantic,
-            "post_repair_semantic_review": semantic,
-            "latency_ms": max(0, int((datetime.now(UTC) - started).total_seconds() * 1000)),
-            "usage": usage[-1] if usage else None,
-            "usage_by_call": usage,
-            "total_usage": {key: sum(u[key] for u in usage) if usage and all(isinstance(u, dict) and type(u.get(key)) is int for u in usage) else None for key in ("prompt_tokens", "completion_tokens", "total_tokens")},
-            "generation": generation,
-            "provider_calls": [{key: call.get(key) for key in ("status", "sent", "error", "http_status", "upstream_reason", "finish_reason", "served_model", "latency_seconds", "usage", "max_tokens", "raw_response", "reasoning_effort", "response_format_type")} for call in usage_calls],
-            "output_hash": digest(output),
-            "output": getattr(provider, "redact", lambda value: value)(output),
-        })
-        if not isinstance(provider, StubFeatureProvider):
-            print(f"{case['id']}: {records[-1]['status']}", flush=True)
+                if auth_blocked:
+                    raise RuntimeError("provider_auth_unavailable")
+                output = await execute_case(case, service)
+            except Exception as exc:  # Never retain provider bodies or credentials.
+                error = type(exc).__name__
+            verdict = grade_case(case, output) if error is None else {
+                "passed": False,
+                "checks": {"execution_succeeded": False},
+                "failed_checks": ["execution_succeeded"],
+                "human_review": "not_applicable",
+            }
+            usage_calls = live_calls[before:] if isinstance(live_calls, list) else []
+            generation = output.get("_generation", getattr(service, "last_generation", None))
+            attempts = generation.get("attempts", []) if isinstance(generation, dict) else []
+            first_attempt = attempts[0] if attempts else None
+            first_errors = first_attempt.get("errors", []) if isinstance(first_attempt, dict) else []
+            first_candidate = first_attempt.get("candidate") if isinstance(first_attempt, dict) else output
+            first_candidate = first_candidate if isinstance(first_candidate, dict) else {}
+            first_contract_output = {}
+            first_contract_error = None
+            if first_attempt is not None:
+                try:
+                    first_contract_output = _project_saved_candidate(case, first_candidate)
+                except Exception as exc:
+                    first_contract_error = type(exc).__name__
+            elif error is None and isinstance(output, dict):
+                # Non-v2 service paths retain their actual first returned result.
+                first_contract_output = output
+            else:
+                first_contract_output = output
+                first_contract_error = error
+            first_contract_verdict = grade_case(case, first_contract_output) if first_contract_error is None else {"passed": False}
+            first_contract_passed = bool(
+                first_contract_verdict.get("product_contract_passed", first_contract_verdict["passed"])
+            )
+            first_automatic_contract_passed = not first_errors and first_attempt is not None
+            first_semantic = _semantic_assessment(case, first_contract_output, first_contract_error)
+            auth_failed = any(call.get("upstream_reason") == "auth_unavailable" for call in usage_calls)
+            consecutive_auth_failures = consecutive_auth_failures + 1 if auth_failed else 0
+            auth_blocked = auth_blocked or consecutive_auth_failures >= 3
+            case_error = error
+            if auth_blocked and not usage_calls:
+                case_error = "provider_auth_unavailable_not_attempted"
+            usage = [call.get("usage") for call in usage_calls if call.get("sent")]
+            semantic = _semantic_assessment(case, output, case_error)
+            first_contract_passed = bool(first_contract_passed)
+            records.append({
+                "case_id": case["id"],
+                "kind": case["kind"],
+                "prompt_version": PROMPT_VERSIONS[case["kind"]],
+                "provenance": case["provenance"],
+                "cohort": case.get("cohort", dataset.get("cohort", "development")),
+                "input_hash": digest(case["input"]),
+                "status": "passed" if verdict["passed"] and case_error is None else ("generation_failed" if case_error == "RequirementGenerationError" else ("provider_failed" if case_error else "quality_failed")),
+                "error": case_error,
+                "model": getattr(provider, "model", "unknown"),
+                "reported_models": sorted({
+                    call.get("served_model") for call in usage_calls if call.get("served_model")
+                }),
+                "checks": verdict["checks"],
+                "failed_checks": verdict["failed_checks"],
+                "human_review": verdict["human_review"],
+                "lexical_diagnostics": verdict.get("lexical_diagnostics", {}),
+                "lexical_failed_checks": verdict.get("lexical_failed_checks", []),
+                "legacy_all_checks_passed": verdict.get("legacy_all_checks_passed"),
+                "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
+                "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
+                "evidence_origin": "saved_first_then_optional_repair" if isinstance(provider, SavedFirstProvider) else "first_attempt",
+                "first_contract_passed": first_contract_passed,
+                "first_automatic_contract_passed": first_automatic_contract_passed,
+                "first_projection_error": first_contract_error,
+                "post_repair_contract_passed": bool(verdict.get("product_contract_passed", verdict["passed"])),
+                "automatic_repair_attempted": len(attempts) > 1,
+                "automatic_repair_errors": attempts[1].get("errors", []) if len(attempts) > 1 else [],
+                "first_attempt_candidate": getattr(provider, "redact", lambda value: value)(first_candidate),
+                "first_attempt_errors": first_errors,
+                "first_semantic_review": first_semantic,
+                "post_repair_semantic_review": semantic,
+                "latency_ms": max(0, int((datetime.now(UTC) - started).total_seconds() * 1000)),
+                "usage": usage[-1] if usage else None,
+                "usage_by_call": usage,
+                "total_usage": {key: sum(u[key] for u in usage) if usage and all(isinstance(u, dict) and type(u.get(key)) is int for u in usage) else None for key in ("prompt_tokens", "completion_tokens", "total_tokens")},
+                "generation": generation,
+                "provider_calls": [{key: call.get(key) for key in ("status", "sent", "error", "http_status", "upstream_reason", "finish_reason", "served_model", "latency_seconds", "usage", "max_tokens", "raw_response", "reasoning_effort", "response_format_type")} for call in usage_calls],
+                "output_hash": digest(output),
+                "output": getattr(provider, "redact", lambda value: value)(output),
+            })
+            if not isinstance(provider, StubFeatureProvider):
+                print(f"{case['id']}: {records[-1]['status']}", flush=True)
+    records = _aggregate_trials(records)
     by_kind = {}
     for kind in PROMPT_VERSIONS:
         subset = [row for row in records if row["kind"] == kind]
         by_kind[kind] = {
             "samples": len(subset),
+            "trials": sum(row["trials"] for row in subset),
+            "passed_trials": sum(row["passed_trials"] for row in subset),
+            "success_rate_all_trials": (
+                sum(row["passed_trials"] for row in subset) / sum(row["trials"] for row in subset) if subset else None
+            ),
             "passed": sum(row["status"] == "passed" for row in subset),
             "failed": sum(row["status"] != "passed" for row in subset),
             "structural_validity_rate": (
@@ -615,6 +647,10 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
         "samples_per_feature": min(by_kind[kind]["samples"] for kind in PROMPT_VERSIONS),
         "summary": {
             "cases": len(records),
+            "trials_per_case": trials,
+            "success_rate_all_trials": (
+                sum(row["passed_trials"] for row in records) / sum(row["trials"] for row in records) if records else None
+            ),
             "by_feature": by_kind,
             "human_review_pending": sum(row["human_review"] == "pending" for row in records),
             "usage_reported_calls": len(known_usage),
@@ -745,6 +781,7 @@ def write_report(report: dict[str, Any], output: Path) -> None:
         f"冻结文件未变化：{report.get('freeze_unchanged', '历史未记录')}；本轮调用：{report['summary'].get('model_calls_attempted_this_run', report['summary'].get('model_calls_attempted'))}；复用：{report['summary'].get('reused_cases', 0)}。",
         "",
         f"样本：{report['summary']['cases']}；人工复核待办：{report['summary']['human_review_pending']}。",
+        f"每例试次：{report['summary'].get('trials_per_case', 1)}；试次通过率：{report['summary'].get('success_rate_all_trials')}。",
         f"延迟 P50/P95：{report['summary'].get('latency_p50_ms')} / {report['summary'].get('latency_p95_ms')} ms；已知 token：{report['summary'].get('known_tokens')}；未知 usage 调用：{report['summary'].get('usage_unknown_calls')}。",
         f"首次生成后程序契约（含领域映射校验）通过：{report['summary']['first_product_contract_passed']}/{report['summary']['cases']}；拒绝样例：{', '.join(report['summary']['first_product_rejected_case_ids']) or '无'}。",
         f"首次候选硬校验通过：{report['summary']['first_automatic_contract_passed']}/{report['summary']['cases']}（单列原始模型候选可验证性，不等同领域映射校验）。",
@@ -859,11 +896,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reasoning-effort", choices=("low", "high", "max"), default="low")
     parser.add_argument("--repair", choices=("off", "once"), default="off")
     parser.add_argument("--mode", choices=("stub", "live"), default="stub")
+    parser.add_argument("--trials", type=int, default=1, help="Repeat every case N times; a case passes only when all trials pass")
     parser.add_argument("--max-calls", type=int, default=64)
     parser.add_argument("--max-output-tokens", type=int, default=3072)
     parser.add_argument("--timeout-seconds", type=float, default=60)
     parser.add_argument("--output", type=Path, help="报告文件前缀（必须位于 eval-artifacts/）")
     args = parser.parse_args(argv)
+    if args.trials < 1:
+        parser.error("--trials 必须大于零")
+    if args.trials > 1 and (args.replay_from or args.resume_from or args.repair_from):
+        parser.error("--trials 只用于全新运行，不能与 replay/resume/repair 混用")
     dataset = frozen_full_dataset() if args.include_heldout and args.dataset == DEFAULT_DATASET else load_dataset(args.dataset)
     if args.case_ids:
         dataset = select_cases(dataset, args.case_ids.split(","))
@@ -892,7 +934,7 @@ def main(argv: list[str] | None = None) -> int:
         assert report is not None
         report["replay_from"] = str(args.replay_from)
     elif args.mode == "stub":
-        report = asyncio.run(run_suite(dataset, StubFeatureProvider()))
+        report = asyncio.run(run_suite(dataset, StubFeatureProvider(), trials=args.trials))
     else:
         try:
             config = load_model_config()
@@ -918,7 +960,7 @@ def main(argv: list[str] | None = None) -> int:
             limits = Limits(max_calls=min(args.max_calls, len(selected["cases"])), max_output_tokens=args.max_output_tokens, timeout_seconds=args.timeout_seconds)
         async def run_live():
             async with EvaluationProvider(config, limits) as provider:
-                return await run_suite(selected, SavedFirstProvider(provider, repair_source) if repair_source else provider, reasoning_effort=args.reasoning_effort, repair=args.repair == "once")
+                return await run_suite(selected, SavedFirstProvider(provider, repair_source) if repair_source else provider, reasoning_effort=args.reasoning_effort, repair=args.repair == "once", trials=args.trials)
 
         report = asyncio.run(run_live())
         report["configured_model"] = config.model
