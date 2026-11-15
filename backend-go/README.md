@@ -11,8 +11,8 @@
 |---|---|---|
 | S1 认证 | `POST /api/v1/auth/login`、`GET /api/v1/auth/me`、`/healthz`、`/health/readiness`、`/health/version` | 与 Python 参考实现 9/9 一致 |
 | S2 事项（读） | `GET /api/v1/work-items/`：项目/状态/类型/负责人/标签过滤、limit、管理员与成员可见性 | 6/6 一致（累计 15/15） |
-| S2 事项（写） | 创建、详情、revision、审计行、编号计数器 | 未开始 |
-| S3 搜索 | RQL 词法/语法/编译、分页排序 | 未开始 |
+| S3 事项读写与状态流转 | 创建、详情、更新、revision、审计行、编号计数器、状态流转与状态分类 | 未开始 |
+| S4 搜索与 RQL | RQL 词法/语法/编译、分页排序、保存过滤器 | 未开始 |
 
 ## 等效性怎么验
 
