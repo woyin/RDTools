@@ -179,18 +179,6 @@ class TestSprintPlanning:
         assert len(result["selected_items"]) == 2
         assert result["total_estimated_hours"] == 24
 
-    async def test_plan_sprint_endpoint(self, client):
-        """Test the plan-sprint API endpoint."""
-        with patch.object(AIService, 'plan_sprint', new_callable=AsyncMock) as mock:
-            mock.return_value = {"sprint_goal": "Test", "selected_items": []}
-            res = await client.post("/api/v1/ai/plan-sprint", json={
-                "project_context": '{"work_items": []}',
-                "sprint_goal": "Test sprint",
-                "capacity_hours": 80,
-            })
-            assert res.status_code == 200
-            assert "sprint_goal" in res.json()["data"]
-
 
 # ==================================================================
 # AI-driven Automation Suggestions
@@ -223,15 +211,6 @@ class TestAutomationSuggestions:
         )
         assert len(result["suggestions"]) == 1
         assert result["suggestions"][0]["name"] == "自动分配 Bug"
-
-    async def test_suggest_automations_endpoint(self, client):
-        """Test the suggest-automations API endpoint."""
-        with patch.object(AIService, 'suggest_automation_rules', new_callable=AsyncMock) as mock:
-            mock.return_value = {"suggestions": [], "summary": "No suggestions"}
-            res = await client.post("/api/v1/ai/suggest-automations", json={
-                "project_context": '{}',
-            })
-            assert res.status_code == 200
 
 
 # ==================================================================
@@ -272,16 +251,6 @@ class TestCodeTraceability:
         assert result["linked_requirements"][0]["confidence"] == 0.92
         assert result["impact_analysis"]["risk_level"] == "medium"
 
-    async def test_link_code_endpoint(self, client):
-        """Test the link-code-to-requirements API endpoint."""
-        with patch.object(AIService, 'link_code_to_requirements', new_callable=AsyncMock) as mock:
-            mock.return_value = {"linked_requirements": [], "summary": "No links"}
-            res = await client.post("/api/v1/ai/link-code-to-requirements", json={
-                "diff": "+ new code",
-                "commit_message": "test commit",
-            })
-            assert res.status_code == 200
-
 
 # ==================================================================
 # Semantic Search
@@ -319,17 +288,6 @@ class TestSemanticSearch:
         result = await service.semantic_search("test query", [])
         assert result["results"] == []
         assert result["total"] == 0
-
-    async def test_semantic_search_endpoint(self, client):
-        """Test the semantic-search API endpoint."""
-        with patch.object(AIService, 'semantic_search', new_callable=AsyncMock) as mock:
-            mock.return_value = {"results": [], "total": 0}
-            res = await client.post("/api/v1/ai/semantic-search", json={
-                "query": "login feature",
-                "candidates": [{"title": "Login", "description": "Login page"}],
-            })
-            assert res.status_code == 200
-            assert "results" in res.json()["data"]
 
 
 # ==================================================================

@@ -392,10 +392,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Analyze Test Failure
-         * @description AI root cause analysis for test failures.
-         */
+        /** Analyze Test Failure */
         post: operations["analyze_test_failure_api_v1_ai_analyze_test_failure_post"];
         delete?: never;
         options?: never;
@@ -412,10 +409,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Assess Release Readiness
-         * @description AI assessment of release readiness based on project context.
-         */
+        /** Assess Release Readiness */
         post: operations["assess_release_readiness_api_v1_ai_assess_release_readiness_post"];
         delete?: never;
         options?: never;
@@ -659,10 +653,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Link Code To Requirements
-         * @description AI-powered code traceability: analyze diffs and link to requirements.
-         */
+        /** Link Code To Requirements */
         post: operations["link_code_to_requirements_api_v1_ai_link_code_to_requirements_post"];
         delete?: never;
         options?: never;
@@ -717,10 +708,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Plan Sprint
-         * @description AI-driven sprint planning: select items, estimate hours, suggest assignments.
-         */
+        /** Plan Sprint */
         post: operations["plan_sprint_api_v1_ai_plan_sprint_post"];
         delete?: never;
         options?: never;
@@ -881,10 +869,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Review Code
-         * @description AI code review for a diff.
-         */
+        /** Review Code */
         post: operations["review_code_api_v1_ai_review_code_post"];
         delete?: never;
         options?: never;
@@ -901,11 +886,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Semantic Search
-         * @description AI-powered semantic search over candidate entities.
-         *     Uses LLM to rank by relevance (lightweight, no vector DB required).
-         */
+        /** Semantic Search */
         post: operations["semantic_search_api_v1_ai_semantic_search_post"];
         delete?: never;
         options?: never;
@@ -996,10 +977,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Suggest Automations
-         * @description AI analysis of project patterns to suggest new automation rules.
-         */
+        /** Suggest Automations */
         post: operations["suggest_automations_api_v1_ai_suggest_automations_post"];
         delete?: never;
         options?: never;
@@ -8167,16 +8145,6 @@ export interface components {
          * @enum {string}
          */
         AutomationRunStatus: "pending" | "running" | "success" | "failed" | "skipped" | "cancelled";
-        /** AutomationSuggestionRequest */
-        AutomationSuggestionRequest: {
-            /**
-             * Existing Rules
-             * @default []
-             */
-            existing_rules: string;
-            /** Project Context */
-            project_context: string;
-        };
         /**
          * AutomationTrigger
          * @enum {string}
@@ -8296,16 +8264,6 @@ export interface components {
             entity_type: string;
             /** File */
             file: string;
-        };
-        /** BrainstormRequest */
-        BrainstormRequest: {
-            /**
-             * Context
-             * @default
-             */
-            context: string;
-            /** Requirement Text */
-            requirement_text: string;
         };
         /** BulkCreateItem */
         BulkCreateItem: {
@@ -8559,36 +8517,6 @@ export interface components {
              * @default true
              */
             required: boolean;
-        };
-        /** ClarifyRequest */
-        ClarifyRequest: {
-            /** Requirement Text */
-            requirement_text: string;
-        };
-        /** CodeReviewRequest */
-        CodeReviewRequest: {
-            /**
-             * Context
-             * @default
-             */
-            context: string;
-            /** Diff */
-            diff: string;
-        };
-        /** CodeTraceabilityRequest */
-        CodeTraceabilityRequest: {
-            /**
-             * Commit Message
-             * @default
-             */
-            commit_message: string;
-            /** Diff */
-            diff: string;
-            /**
-             * Requirements
-             * @default []
-             */
-            requirements: string;
         };
         /** CodingAgentRunEventOut */
         CodingAgentRunEventOut: {
@@ -9974,16 +9902,6 @@ export interface components {
         GenerateStoriesRequest: {
             /** Requirement Id */
             requirement_id?: string | null;
-        };
-        /** GenerateTestCaseRequest */
-        GenerateTestCaseRequest: {
-            /** Requirement Text */
-            requirement_text: string;
-            /**
-             * Test Type
-             * @default functional
-             */
-            test_type: string;
         };
         /** GenerateTestPlanRequest */
         GenerateTestPlanRequest: {
@@ -12101,11 +12019,6 @@ export interface components {
              */
             release_id: string;
         };
-        /** ReleaseReadinessRequest */
-        ReleaseReadinessRequest: {
-            /** Project Context */
-            project_context: string;
-        };
         /** ReleaseResponse */
         ReleaseResponse: {
             /**
@@ -12893,28 +12806,6 @@ export interface components {
             /** Name */
             name?: string | null;
         };
-        /** SemanticSearchRequest */
-        SemanticSearchRequest: {
-            /**
-             * Candidates
-             * @default []
-             */
-            candidates: {
-                [key: string]: unknown;
-            }[];
-            /** Query */
-            query: string;
-        };
-        /** SplitRequest */
-        SplitRequest: {
-            /** Requirement Text */
-            requirement_text: string;
-            /**
-             * Requirement Type
-             * @default functional
-             */
-            requirement_type: string;
-        };
         /**
          * SprintCompleteRequest
          * @description JR-U04: finish an active sprint and settle unfinished items.
@@ -13037,21 +12928,6 @@ export interface components {
             /** Reviewer Id */
             reviewer_id?: string | null;
         };
-        /** SprintPlanningRequest */
-        SprintPlanningRequest: {
-            /**
-             * Capacity Hours
-             * @default 0
-             */
-            capacity_hours: number;
-            /** Project Context */
-            project_context: string;
-            /**
-             * Sprint Goal
-             * @default
-             */
-            sprint_goal: string;
-        };
         /** SprintProgressItem */
         SprintProgressItem: {
             /**
@@ -13122,15 +12998,6 @@ export interface components {
             /** Start Date */
             start_date?: string | null;
             status?: components["schemas"]["SprintStatus"] | null;
-        };
-        /** StreamRequest */
-        StreamRequest: {
-            /** Messages */
-            messages: {
-                [key: string]: string;
-            }[];
-            /** Model */
-            model?: string | null;
         };
         /** SuggestFiltersRequest */
         SuggestFiltersRequest: {
@@ -13643,16 +13510,6 @@ export interface components {
             type?: components["schemas"]["TestCaseType"] | null;
             /** Work Item Id */
             work_item_id?: string | null;
-        };
-        /** TestFailureAnalysisRequest */
-        TestFailureAnalysisRequest: {
-            /**
-             * Test Name
-             * @default
-             */
-            test_name: string;
-            /** Test Output */
-            test_output: string;
         };
         /** TestRunCreate */
         TestRunCreate: {
@@ -16378,28 +16235,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TestFailureAnalysisRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16411,28 +16255,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReleaseReadinessRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16444,28 +16275,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BrainstormRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16510,28 +16328,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClarifyRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16792,28 +16597,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateTestCaseRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16858,28 +16650,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CodeTraceabilityRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16957,28 +16736,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SprintPlanningRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17274,28 +17040,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CodeReviewRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17307,28 +17060,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SemanticSearchRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17340,28 +17080,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SplitRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17393,28 +17120,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StreamRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17446,28 +17160,15 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutomationSuggestionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

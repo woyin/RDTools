@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,32 +23,20 @@ from app.ai.schemas import (
     AnalyzeDependenciesRequest,
     AnalyzeRequirementRequest,
     AnalyzeTestCoverageRequest,
-    BrainstormRequest,
-    ClarifyRequest,
     DecomposeRequest,
     DetectRisksRequest,
     EstimateEffortRequest,
     DuplicateDetectionRequest,
-    ReleaseReadinessRequest,
-    TestFailureAnalysisRequest,
-    CodeReviewRequest,
     MeetingIntelligenceRequest,
-    SprintPlanningRequest,
-    AutomationSuggestionRequest,
-    CodeTraceabilityRequest,
-    SemanticSearchRequest,
     GenerateStoriesRequest,
     GenerateTestPlanRequest,
-    GenerateTestCaseRequest,
     ParseRequirementsRequest,
     PredictCompletionRequest,
     ProjectReportDraftRequest,
     ProjectReportDraftUpdate,
     ReportDraftTaskResponse,
-    SplitRequest,
     SummarizeRequest,
     SummarizeResponse,
-    StreamRequest,
     SuggestScheduleRequest,
     VerifyAcceptanceRequest,
 )
@@ -95,53 +82,36 @@ async def get_ai_status() -> AIStatusResponse:
 # ---------------------------------------------------------------------------
 
 
-@router.post("/clarify")
-async def clarify(
-    request: ClarifyRequest,
-    current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
-):
-    result = await ai_service.clarify_requirement(request.requirement_text)
-    return result
-
-
-@router.post("/split")
-async def split(
-    request: SplitRequest,
-    current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
-):
-    result = await ai_service.split_requirement(
-        request.requirement_text, request.requirement_type
+@router.post("/clarify", status_code=410)
+async def clarify():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "请使用事项详情中的需求完善草稿：POST /work-items/{id}/ai/refinement-drafts。"},
     )
-    return result
 
 
-@router.post("/brainstorm")
-async def brainstorm(
-    request: BrainstormRequest,
-    current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
-):
-    topic = request.requirement_text
-    if request.context:
-        topic = f"{topic}\n\n上下文：{request.context}"
-    result = await ai_service.brainstorm_requirement(
-        topic
+@router.post("/split", status_code=410)
+async def split():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "请使用事项详情中的拆分草稿：POST /work-items/{id}/ai/decomposition-drafts。"},
     )
-    return result
 
 
-@router.post("/generate-test-cases")
-async def generate_test_cases(
-    request: GenerateTestCaseRequest,
-    current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
-):
-    result = await ai_service.generate_test_cases(
-        request.requirement_text, request.test_type
+@router.post("/brainstorm", status_code=410)
+async def brainstorm():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "请使用事项详情中的需求完善草稿：POST /work-items/{id}/ai/refinement-drafts。"},
     )
-    return result
+
+
+@router.post("/generate-test-cases", status_code=410)
+async def generate_test_cases():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
+    )
 
 
 _ASSISTANT_READ_TOOLS = frozenset({"search_work_items", "read_work_item", "sprint_summary"})
@@ -1219,15 +1189,12 @@ async def detect_duplicates(
     return {"status": "success", "data": result}
 
 
-@router.post("/assess-release-readiness")
-async def assess_release_readiness(
-    data: ReleaseReadinessRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI assessment of release readiness based on project context."""
-    service = AIService()
-    result = await service.assess_release_readiness(data.project_context)
-    return {"status": "success", "data": result}
+@router.post("/assess-release-readiness", status_code=410)
+async def assess_release_readiness():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
+    )
 
 
 @router.post("/suggest-assignment")
@@ -1244,26 +1211,20 @@ async def suggest_assignment(
     )
 
 
-@router.post("/analyze-test-failure")
-async def analyze_test_failure(
-    data: TestFailureAnalysisRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI root cause analysis for test failures."""
-    service = AIService()
-    result = await service.analyze_test_failure(data.test_output, data.test_name)
-    return {"status": "success", "data": result}
+@router.post("/analyze-test-failure", status_code=410)
+async def analyze_test_failure():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
+    )
 
 
-@router.post("/review-code")
-async def review_code(
-    data: CodeReviewRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI code review for a diff."""
-    service = AIService()
-    result = await service.review_code_change(data.diff, data.context)
-    return {"status": "success", "data": result}
+@router.post("/review-code", status_code=410)
+async def review_code():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
+    )
 
 
 
@@ -1286,92 +1247,41 @@ async def meeting_intelligence(
     return {"status": "success", "data": result}
 
 
-@router.post("/plan-sprint")
-async def plan_sprint(
-    data: SprintPlanningRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI-driven sprint planning: select items, estimate hours, suggest assignments."""
-    service = AIService()
-    result = await service.plan_sprint(
-        data.project_context,
-        sprint_goal=data.sprint_goal,
-        capacity_hours=data.capacity_hours,
+@router.post("/plan-sprint", status_code=410)
+async def plan_sprint():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
     )
-    return {"status": "success", "data": result}
 
 
-@router.post("/suggest-automations")
-async def suggest_automations(
-    data: AutomationSuggestionRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI analysis of project patterns to suggest new automation rules."""
-    service = AIService()
-    result = await service.suggest_automation_rules(
-        data.project_context,
-        existing_json=data.existing_rules,
+@router.post("/suggest-automations", status_code=410)
+async def suggest_automations():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
     )
-    return {"status": "success", "data": result}
 
 
-@router.post("/link-code-to-requirements")
-async def link_code_to_requirements(
-    data: CodeTraceabilityRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI-powered code traceability: analyze diffs and link to requirements."""
-    service = AIService()
-    result = await service.link_code_to_requirements(
-        data.diff,
-        commit_message=data.commit_message,
-        requirements_json=data.requirements,
+@router.post("/link-code-to-requirements", status_code=410)
+async def link_code_to_requirements():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "该接口不绑定项目且不计用量，已下线。"},
     )
-    return {"status": "success", "data": result}
 
 
-@router.post("/semantic-search")
-async def semantic_search(
-    data: SemanticSearchRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """AI-powered semantic search over candidate entities.
-    Uses LLM to rank by relevance (lightweight, no vector DB required)."""
-    service = AIService()
-    result = await service.semantic_search(
-        data.query,
-        data.candidates,
+@router.post("/semantic-search", status_code=410)
+async def semantic_search():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "请使用项目内自然语言查询：POST /search/nl-query。"},
     )
-    return {"status": "success", "data": result}
 
 
-@router.post("/stream")
-async def stream(
-    request: StreamRequest,
-    current_user: User = Depends(get_current_user),
-    ai_service: AIService = Depends(get_ai_service),
-):
-    system_message = {
-        "role": "system",
-        "content": (
-            "你是RDTools研发管理工具的AI助手。你可以帮助用户进行需求分析、"
-            "测试用例设计、项目规划等研发相关的工作。请用中文回答。"
-        ),
-    }
-    full_messages = [system_message] + request.messages
-    kwargs = {}
-    if request.model:
-        kwargs["model"] = request.model
-
-    async def event_generator():
-        async for chunk in ai_service.provider.stream_completion(
-            full_messages, **kwargs
-        ):
-            data = json.dumps({"content": chunk}, ensure_ascii=False)
-            yield f"data: {data}\n\n"
-        yield "data: [DONE]\n\n"
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
+@router.post("/stream", status_code=410)
+async def stream():
+    raise HTTPException(
+        status_code=410,
+        detail={"code": "endpoint_retired", "message": "请使用项目内助手：POST /ai/chat。"},
     )

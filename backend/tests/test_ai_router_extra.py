@@ -1,13 +1,12 @@
 """Extra AI router tests.
 
 Covers endpoint branches missing from test_ai_router.py:
-- /split, /brainstorm, /generate-test-cases, /chat
+- /chat
 - requirement/work-item ID fetch helpers (_fetch_requirement_text,
   _fetch_work_item_text)
 - project-context branches of /suggest-schedule, /detect-risks,
   /analyze-dependencies
 - sprint-context branch of /retrospective
-- /stream with an explicit model override
 
 All AIService methods are replaced by a fake through the get_ai_service
 dependency override, so no provider/network calls happen.
@@ -30,9 +29,6 @@ from app.models.work_item import WorkItem
 BASE = "/api/v1/ai"
 
 SERVICE_METHODS = [
-    "split_requirement",
-    "brainstorm_requirement",
-    "generate_test_cases",
     "analyze_requirement",
     "decompose_requirement",
     "generate_stories",
@@ -50,21 +46,13 @@ SERVICE_METHODS = [
 
 
 class FakeStreamProvider:
-    """Provider double that records stream_completion arguments."""
+    """Provider double that records chat_completion arguments."""
 
     def __init__(self) -> None:
         self.last_messages: list[dict] | None = None
-        self.last_kwargs: dict | None = None
-
-    async def stream_completion(self, messages, **kwargs):
-        self.last_messages = messages
-        self.last_kwargs = kwargs
-        yield "你好"
-        yield "世界"
 
     async def chat_completion(self, messages, **kwargs):
         self.last_messages = messages
-        self.last_kwargs = kwargs
         return json.dumps({"assignments": [], "risks": []}, ensure_ascii=False)
 
 
@@ -169,46 +157,6 @@ async def _post(app_client, path: str, payload: dict):
 # ---------------------------------------------------------------------------
 # Simple endpoints without IDs
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_split_passes_text_and_type(app_client, fake_service):
-    resp = await _post(
-        app_client,
-        f"{BASE}/split",
-        {"requirement_text": "一个大需求", "requirement_type": "bug"},
-    )
-    assert resp.status_code == 200
-    assert resp.json() == {"ok": "split_requirement"}
-    fake_service.split_requirement.assert_awaited_once_with("一个大需求", "bug")
-
-
-@pytest.mark.asyncio
-async def test_brainstorm_appends_context(app_client, fake_service):
-    resp = await _post(
-        app_client,
-        f"{BASE}/brainstorm",
-        {"requirement_text": "主题A", "context": "背景B"},
-    )
-    assert resp.status_code == 200
-    assert resp.json() == {"ok": "brainstorm_requirement"}
-    topic = fake_service.brainstorm_requirement.await_args.args[0]
-    assert "主题A" in topic
-    assert "背景B" in topic
-
-
-@pytest.mark.asyncio
-async def test_generate_test_cases_passes_test_type(app_client, fake_service):
-    resp = await _post(
-        app_client,
-        f"{BASE}/generate-test-cases",
-        {"requirement_text": "登录功能", "test_type": "boundary"},
-    )
-    assert resp.status_code == 200
-    assert resp.json() == {"ok": "generate_test_cases"}
-    fake_service.generate_test_cases.assert_awaited_once_with(
-        "登录功能", "boundary"
-    )
 
 
 @pytest.mark.asyncio
@@ -480,38 +428,3 @@ async def test_retrospective_with_sprint_context(
     assert resp.status_code == 410
     fake_service.retrospective.assert_not_awaited()
 
-
-# ---------------------------------------------------------------------------
-# Streaming with explicit model
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_stream_with_model_override(app_client, fake_service):
-    resp = await _post(
-        app_client,
-        f"{BASE}/stream",
-        {
-            "messages": [{"role": "user", "content": "hello"}],
-            "model": "custom-model",
-        },
-    )
-    assert resp.status_code == 200
-    body = resp.text
-    assert '"content": "你好"' in body
-    assert '"content": "世界"' in body
-    assert "data: [DONE]" in body
-    # The system prompt is prepended and the model kwarg forwarded.
-    assert fake_service.provider.last_messages[0]["role"] == "system"
-    assert fake_service.provider.last_kwargs == {"model": "custom-model"}
-
-
-@pytest.mark.asyncio
-async def test_stream_without_model_passes_no_kwargs(app_client, fake_service):
-    resp = await _post(
-        app_client,
-        f"{BASE}/stream",
-        {"messages": [{"role": "user", "content": "hello"}]},
-    )
-    assert resp.status_code == 200
-    assert fake_service.provider.last_kwargs == {}

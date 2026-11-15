@@ -204,10 +204,6 @@ export const releasesApi = {
 
 export const aiApi = {
   status: () => api.get('/ai/status'),
-  clarify: (data: Data) => api.post('/ai/clarify', data),
-  split: (data: Data) => api.post('/ai/split', data),
-  brainstorm: (data: Data) => api.post('/ai/brainstorm', data),
-  generateTestCases: (data: Data) => api.post('/ai/generate-test-cases', data),
   chat: (data: Data) => api.post('/ai/chat', data),
   createProjectReportDraft: (data: Data) => api.post('/ai/project-reports/drafts', data),
   getReportDraftTask: (taskId: Id, projectId: Id) => api.get(`/ai/project-reports/drafts/tasks/${taskId}`, { params: { project_id: projectId } }),
@@ -645,19 +641,12 @@ export const projectTemplatesApi = {
 // New AI Enhancement APIs
 export const aiEnhancementApi = {
   detectDuplicates: (data: Data) => api.post('/ai/detect-duplicates', data),
-  assessReleaseReadiness: (data: Data) => api.post('/ai/assess-release-readiness', data),
   suggestAssignment: (data: Data) => api.post('/ai/suggest-assignment', data),
-  analyzeTestFailure: (data: Data) => api.post('/ai/analyze-test-failure', data),
-  reviewCode: (data: Data) => api.post('/ai/review-code', data),
 };
 
 // Phase 2 AI Enhancement APIs
 export const aiPhase2Api = {
   meetingIntelligence: (data: Data) => api.post('/ai/meeting-intelligence', data),
-  planSprint: (data: Data) => api.post('/ai/plan-sprint', data),
-  suggestAutomations: (data: Data) => api.post('/ai/suggest-automations', data),
-  linkCodeToRequirements: (data: Data) => api.post('/ai/link-code-to-requirements', data),
-  semanticSearch: (data: Data) => api.post('/ai/semantic-search', data),
 };
 
 // PM Assessment APIs

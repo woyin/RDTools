@@ -1,12 +1,11 @@
 """JR-A04: live smoke baseline for the configured model.
 
 以进程内 ASGI 方式启动真实应用，连接一次性 SQLite 数据库，用 .env 中
-配置的真实模型依次走四条路径：
+配置的真实模型依次走三条路径：
 
 1. POST /api/v1/ai/chat                    —— 普通补全；
-2. POST /api/v1/ai/stream                  —— SSE 流式补全；
-3. POST /api/v1/work-items/intake/drafts   —— 需求解析草稿（结构化 JSON）；
-4. POST /api/v1/ai/project-reports/drafts  —— 项目报告草稿（不采纳、不写正式报告）。
+2. POST /api/v1/work-items/intake/drafts   —— 需求解析草稿（结构化 JSON）；
+3. POST /api/v1/ai/project-reports/drafts  —— 项目报告草稿（不采纳、不写正式报告）。
 
 断言每条路径输出非空且结构合法，并断言用量账本（ai_usage_records）记录的
 model 等于 Settings 从 .env 读取的运行时配置。无凭据时打印 SKIP 并以 0 退出，
@@ -19,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import os
 import shutil
 import sys
@@ -94,25 +92,6 @@ def resolve_model_config() -> SmokeModelConfig | None:
         )
         raise SystemExit(1)
     return SmokeModelConfig(api_base=base.rstrip("/"), model=model, api_key=key)
-
-
-def _sse_contents(body: str) -> list[str]:
-    """Parse `data: {"content": ...}` lines; returns collected text chunks."""
-    chunks: list[str] = []
-    for line in body.splitlines():
-        if not line.startswith("data: "):
-            continue
-        payload = line[len("data: "):].strip()
-        if payload == "[DONE]":
-            break
-        try:
-            event = json.loads(payload)
-        except json.JSONDecodeError:
-            continue
-        content = event.get("content")
-        if isinstance(content, str):
-            chunks.append(content)
-    return chunks
 
 
 async def _seed(db_path: Path) -> tuple["User", "Project"]:
@@ -209,31 +188,7 @@ async def _call_paths(
                     detail=f"异常: {type(exc).__name__}",
                 ))
 
-            # 2. /ai/stream (SSE)
-            started = time.perf_counter()
-            try:
-                resp = await post(
-                    f"{API}/ai/stream",
-                    json={"project_id": str(project.id), "messages": [{"role": "user", "content": CHAT_PROMPT}]},
-                )
-                elapsed = int((time.perf_counter() - started) * 1000)
-                chunks = _sse_contents(resp.text) if resp.status_code == 200 else []
-                results.append(PathResult(
-                    name="POST /ai/stream",
-                    ok=resp.status_code == 200
-                    and bool("".join(chunks).strip()),
-                    http_status=resp.status_code,
-                    latency_ms=elapsed,
-                    detail=f"SSE 分片 {len(chunks)} 个" if chunks else "无有效分片",
-                ))
-            except Exception as exc:  # pragma: no cover
-                results.append(PathResult(
-                    name="POST /ai/stream", ok=False,
-                    latency_ms=int((time.perf_counter() - started) * 1000),
-                    detail=f"异常: {type(exc).__name__}",
-                ))
-
-            # 3. 需求解析草稿（结构化 JSON，持久化 AIDraft）
+            # 2. 需求解析草稿（结构化 JSON，持久化 AIDraft）
             started = time.perf_counter()
             try:
                 resp = await post(
@@ -259,7 +214,7 @@ async def _call_paths(
                     detail=f"异常: {type(exc).__name__}",
                 ))
 
-            # 4. 项目报告草稿：后台任务（202 入队 → worker 生成 → 轮询任务状态）。
+            # 3. 项目报告草稿：后台任务（202 入队 → worker 生成 → 轮询任务状态）。
             # 事务提交会使 ORM 对象过期；提前取出标量，避免提交后触发同步加载。
             project_id_str = str(project.id)
             started = time.perf_counter()
@@ -451,7 +406,7 @@ async def run(cfg: SmokeModelConfig, report_path: Path) -> int:
         user, project = await _seed(db_path)
         results, rows = await _call_paths(user, project)
         _write_report(cfg, results, rows, report_path)
-        paths_ok = all(r.ok for r in results) and len(results) == 4
+        paths_ok = all(r.ok for r in results) and len(results) == 3
         ledger_models = {row.model for row in rows}
         ledger_ok = bool(rows) and ledger_models == {cfg.model}
         if not paths_ok or not ledger_ok:

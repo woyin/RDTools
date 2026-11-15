@@ -261,25 +261,26 @@ async def test_estimate_effort_endpoint(app_client):
 
 
 @pytest.mark.asyncio
-async def test_stream_endpoint(app_client):
+@pytest.mark.parametrize(
+    "path",
+    [
+        "clarify", "split", "brainstorm", "generate-test-cases",
+        "assess-release-readiness", "analyze-test-failure", "review-code",
+        "plan-sprint", "suggest-automations", "link-code-to-requirements",
+        "semantic-search", "stream",
+    ],
+)
+async def test_ungoverned_ai_endpoints_are_retired(app_client, monkeypatch, path):
+    def _forbidden():
+        raise AssertionError("retired endpoint must not reach a provider")
+
+    monkeypatch.setattr("app.ai.service.get_provider", _forbidden)
     async with AsyncClient(
         transport=ASGITransport(app=app_client), base_url="http://test"
     ) as client:
         resp = await client.post(
-            "/api/v1/ai/stream",
-            json={"messages": [{"role": "user", "content": "hello"}]},
+            f"/api/v1/ai/{path}",
+            json={"requirement_text": "x", "messages": [{"role": "user", "content": "hi"}]},
         )
-    assert resp.status_code == 200
-    assert "text/event-stream" in resp.headers.get("content-type", "")
-
-
-@pytest.mark.asyncio
-async def test_original_clarify_endpoint_still_works(app_client):
-    async with AsyncClient(
-        transport=ASGITransport(app=app_client), base_url="http://test"
-    ) as client:
-        resp = await client.post(
-            "/api/v1/ai/clarify",
-            json={"requirement_text": "some text"},
-        )
-    assert resp.status_code == 200
+    assert resp.status_code == 410
+    assert resp.json()["detail"]["code"] == "endpoint_retired"

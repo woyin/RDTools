@@ -9,9 +9,6 @@ import { aiApi, projectsApi, sprintsApi, teamsApi } from '../../api/client';
 
 vi.mock('../../api/client', () => ({
   aiApi: {
-    clarify: vi.fn(),
-    split: vi.fn(),
-    generateTestCases: vi.fn(),
     chat: vi.fn(),
     suggestSchedule: vi.fn(),
   },

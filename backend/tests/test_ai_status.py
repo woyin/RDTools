@@ -109,7 +109,7 @@ async def test_unconfigured_ai_endpoint_returns_503_without_upstream_call(
     monkeypatch.setattr("app.ai.service.get_provider", _forbidden)
 
     res = await client.post(
-        "/api/v1/ai/clarify", json={"requirement_text": "需要一个登录功能"}
+        "/api/v1/ai/estimate-effort", json={"work_item": {"title": "登录功能"}}
     )
     assert res.status_code == 503
     assert res.json()["code"] == "ai_not_configured"
@@ -124,7 +124,7 @@ async def test_empty_upstream_response_returns_502(client, monkeypatch):
     monkeypatch.setattr("app.ai.service.get_provider", lambda: provider)
 
     res = await client.post(
-        "/api/v1/ai/clarify", json={"requirement_text": "需要一个登录功能"}
+        "/api/v1/ai/estimate-effort", json={"work_item": {"title": "登录功能"}}
     )
     assert res.status_code == 502
     assert res.json()["code"] == "ai_empty_response"

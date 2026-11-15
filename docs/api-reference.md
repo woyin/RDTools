@@ -232,10 +232,10 @@ TimeLog stores actual hours; WorkItem original/remaining estimates and story poi
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/ai/clarify` | Yes | Clarify a requirement (identify ambiguities) |
-| POST | `/ai/split` | Yes | Split a requirement into sub-requirements |
-| POST | `/ai/brainstorm` | Yes | Brainstorm ideas for a requirement |
-| POST | `/ai/generate-test-cases` | Yes | Generate test cases from a requirement |
+| POST | `/ai/clarify` | — | Retired: `410 endpoint_retired`; use `POST /work-items/{id}/ai/refinement-drafts` |
+| POST | `/ai/split` | — | Retired: `410 endpoint_retired`; use `POST /work-items/{id}/ai/decomposition-drafts` |
+| POST | `/ai/brainstorm` | — | Retired: `410 endpoint_retired`; use `POST /work-items/{id}/ai/refinement-drafts` |
+| POST | `/ai/generate-test-cases` | — | Retired: `410 endpoint_retired` |
 | POST | `/ai/chat` | Yes | General AI chat completion |
 
 #### SP2 Endpoints
@@ -259,7 +259,7 @@ TimeLog stores actual hours; WorkItem original/remaining estimates and story poi
 | POST | `/ai/weekly-report` | Yes | Generate weekly report |
 | POST | `/ai/analyze-dependencies` | Yes | Analyze work item dependencies in a project |
 | POST | `/ai/estimate-effort` | Yes | Estimate effort for a work item |
-| POST | `/ai/stream` | Yes | SSE streaming chat with the AI assistant |
+| POST | `/ai/stream` | — | Retired: `410 endpoint_retired`; use `POST /ai/chat` |
 
 #### Project-scoped AI controls and review drafts
 
@@ -427,4 +427,3 @@ per-event channel preferences from `/notification-preferences`.
 
 - All endpoints that return lists support pagination via `limit` and offset where applicable.
 - UUID parameters in paths use standard UUID v4 format.
-- The AI `/ai/stream` endpoint returns a `text/event-stream` response using Server-Sent Events (SSE).

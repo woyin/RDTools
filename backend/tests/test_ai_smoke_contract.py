@@ -64,6 +64,6 @@ async def test_smoke_paths_follow_current_project_contract(app_client, seed_user
 
     monkeypatch.setattr(app.core.database, 'async_session', SharedSession)
     results, _ = await _call_paths(seed_user, seed_project)
-    assert len(results) == 4
+    assert len(results) == 3
     assert all(result.ok for result in results), [(result.name, result.http_status, result.detail) for result in results]
     assert results[-1].name == 'POST /ai/project-reports/drafts'

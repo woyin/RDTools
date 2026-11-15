@@ -247,20 +247,6 @@ class TestAIEnhancementEndpoints:
             assert res.status_code == 200
             assert mock.await_args.kwargs.get("current_work_item_id") == current_id
 
-    async def test_assess_release_readiness_endpoint(self, client):
-        """Test the assess-release-readiness endpoint."""
-        with patch.object(AIService, 'assess_release_readiness', new_callable=AsyncMock) as mock:
-            mock.return_value = {
-                "ready": True,
-                "score": 85,
-                "recommendation": "Ready to release",
-            }
-            res = await client.post("/api/v1/ai/assess-release-readiness", json={
-                "project_context": '{"work_items": []}',
-            })
-            assert res.status_code == 200
-            assert res.json()["status"] == "success"
-
     async def test_suggest_assignment_endpoint(self, client):
         """Unscoped member-list assignment was replaced by governed drafts."""
         res = await client.post("/api/v1/ai/suggest-assignment", json={
@@ -268,36 +254,6 @@ class TestAIEnhancementEndpoints:
             "team_members": [{"id": "u1", "name": "Alice", "skills": ["python"]}],
         })
         assert res.status_code == 410
-
-    async def test_analyze_test_failure_endpoint(self, client):
-        """Test the analyze-test-failure endpoint."""
-        with patch.object(AIService, 'analyze_test_failure', new_callable=AsyncMock) as mock:
-            mock.return_value = {
-                "root_cause": "Null pointer in auth module",
-                "category": "code_bug",
-                "confidence": 0.9,
-            }
-            res = await client.post("/api/v1/ai/analyze-test-failure", json={
-                "test_output": "AssertionError: expected 200 got 500",
-                "test_name": "test_login",
-            })
-            assert res.status_code == 200
-
-    async def test_review_code_endpoint(self, client):
-        """Test the review-code endpoint."""
-        with patch.object(AIService, 'review_code_change', new_callable=AsyncMock) as mock:
-            mock.return_value = {
-                "summary": "Good changes overall",
-                "issues": [],
-                "overall_score": 8,
-                "approved": True,
-            }
-            res = await client.post("/api/v1/ai/review-code", json={
-                "diff": "+ def hello():\n+     print('hello')\n",
-                "context": "Adding a hello function",
-            })
-            assert res.status_code == 200
-            assert res.json()["data"]["approved"] is True
 
 
 # ==================================================================

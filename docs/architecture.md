@@ -175,7 +175,7 @@ Services may receive a provider through constructor injection. The project-level
 
 ### Streaming
 
-The `/ai/stream` endpoint returns a `StreamingResponse` with `media_type="text/event-stream"`, yielding SSE chunks from the provider's `stream_completion` method.
+The former `/ai/stream` endpoint is retired (`410 endpoint_retired`) because it was not bound to a project, budget or usage ledger; the project-scoped assistant uses `POST /ai/chat`. Providers still implement `stream_completion`.
 
 ### Graceful Degradation
 
