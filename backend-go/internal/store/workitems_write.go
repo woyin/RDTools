@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -149,6 +150,7 @@ type WorkItemCreate struct {
 	ValueOutcome         *string
 	ValueMetric          *string
 	Stakeholder          *string
+	Labels               []string
 }
 
 // Create field names in the order Python's sorted(model_dump().keys()) yields.
@@ -166,6 +168,9 @@ type WorkItemUpdate struct {
 	Fields           map[string]any
 	Status           *string
 	ExpectedRevision *int
+	// Labels is set only when the body carried the key: nil means "leave the
+	// labels untouched", an empty slice clears them (replace-all semantics).
+	Labels *[]string
 }
 
 const auditInsert = `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, changes, actor_type)
@@ -508,6 +513,16 @@ func (s *Store) CreateWorkItem(ctx context.Context, userID string, isAdmin bool,
 			return WorkItem{}, err
 		}
 	}
+	if err := s.ensureWorkItemOwner(ctx, tx, input.OwnerID, input.ProjectID); err != nil {
+		return WorkItem{}, err
+	}
+	if err := s.ensureWorkItemAssociations(ctx, tx, input.ProjectID, input.PortfolioID, input.TeamID,
+		input.ParentID, input.MilestoneID, nil); err != nil {
+		return WorkItem{}, err
+	}
+	if err := s.validateTypeHierarchy(ctx, tx, input.Type, input.ParentID, input.ProjectID, nil); err != nil {
+		return WorkItem{}, err
+	}
 	if err := s.ensureStatusActive(ctx, tx, input.ProjectID, input.Status); err != nil {
 		return WorkItem{}, err
 	}
@@ -577,6 +592,12 @@ RETURNING id::text`,
 		input.BusinessValue, input.ValueOutcome, input.ValueMetric, input.Stakeholder).Scan(&createdID)
 	if err != nil {
 		return WorkItem{}, err
+	}
+
+	if len(input.Labels) > 0 && input.ProjectID != nil {
+		if err := s.applyLabels(ctx, tx, createdID, *input.ProjectID, input.Labels); err != nil {
+			return WorkItem{}, err
+		}
 	}
 
 	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, createdID))
@@ -698,9 +719,67 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	if err := EnsureWorkItemAccess(ctx, tx, userID, isAdmin, item, "edit"); err != nil {
 		return WorkItem{}, err
 	}
-	if input.Status == nil && len(input.Fields) == 0 {
+	if input.Status == nil && len(input.Fields) == 0 && input.Labels == nil {
 		return item, nil
 	}
+	if err := ensureEffectiveDateRange(item, input.Fields); err != nil {
+		return WorkItem{}, err
+	}
+
+	targetProjectID := item.ProjectID
+	projectRaw, projectSet := input.Fields["project_id"]
+	if projectSet {
+		targetProjectID = fieldPtr(projectRaw)
+	}
+
+	movedNumber, moved, err := s.applyProjectMove(ctx, tx, userID, isAdmin, item, targetProjectID)
+	if err != nil {
+		return WorkItem{}, err
+	}
+
+	if repository, ok := input.Fields["target_repository_id"]; ok && repository != nil {
+		if repositoryID, ok := repository.(string); ok {
+			if err := s.ensureRepositoryInProject(ctx, tx, repositoryID, targetProjectID); err != nil {
+				return WorkItem{}, err
+			}
+		}
+	}
+	if _, ok := input.Fields["owner_id"]; ok {
+		if err := s.ensureWorkItemOwner(ctx, tx, fieldPtr(input.Fields["owner_id"]), targetProjectID); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	associationsTouched := projectSet
+	for _, name := range []string{"parent_id", "team_id", "portfolio_id", "milestone_id"} {
+		if _, ok := input.Fields[name]; ok {
+			associationsTouched = true
+		}
+	}
+	if associationsTouched {
+		if err := s.ensureWorkItemAssociations(ctx, tx, targetProjectID,
+			effectiveField(input.Fields, "portfolio_id", item.PortfolioID),
+			effectiveField(input.Fields, "team_id", item.TeamID),
+			effectiveField(input.Fields, "parent_id", item.ParentID),
+			effectiveField(input.Fields, "milestone_id", item.MilestoneID),
+			&item.ID); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	_, typeSet := input.Fields["type"]
+	_, parentSet := input.Fields["parent_id"]
+	if typeSet || parentSet {
+		effectiveType := item.Type
+		if typeSet {
+			if value, ok := input.Fields["type"].(string); ok {
+				effectiveType = value
+			}
+		}
+		if err := s.validateTypeHierarchy(ctx, tx, effectiveType,
+			effectiveField(input.Fields, "parent_id", item.ParentID), targetProjectID, &item.ID); err != nil {
+			return WorkItem{}, err
+		}
+	}
+
 	beforeStatus := item.Status
 	beforeRevision := item.Revision
 	statusChanged := input.Status != nil && *input.Status != item.Status
@@ -740,44 +819,64 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 		}
 	}
 
+	changed := map[string]any{}
 	if len(input.Fields) > 0 {
 		previous, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 		if err != nil {
 			return WorkItem{}, err
 		}
-		changed := map[string]any{}
 		for column, value := range input.Fields {
 			if !fieldDiffers(previous, column, value) {
 				continue
 			}
 			changed[column] = value
 		}
-		if len(changed) > 0 {
-			if statusChanged {
-				if err := applyFields(ctx, tx, workItemID, changed); err != nil {
-					return WorkItem{}, err
-				}
-			} else {
-				guard := item.Revision
-				if input.ExpectedRevision != nil {
-					guard = *input.ExpectedRevision
-				}
-				if err := applyFieldsCAS(ctx, tx, workItemID, changed, guard); err != nil {
-					return WorkItem{}, err
-				}
-				input.Fields = changed
+	}
+	if !statusChanged && len(changed) == 0 && !moved && input.Labels == nil {
+		fresh, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+		if err != nil {
+			return WorkItem{}, err
+		}
+		return fresh, nil
+	}
+	if moved {
+		changed["number"] = movedNumber
+	}
+	if len(changed) > 0 {
+		if statusChanged {
+			if err := applyFields(ctx, tx, workItemID, changed); err != nil {
+				return WorkItem{}, err
+			}
+		} else {
+			guard := item.Revision
+			if input.ExpectedRevision != nil {
+				guard = *input.ExpectedRevision
+			}
+			if err := applyFieldsCAS(ctx, tx, workItemID, changed, guard); err != nil {
+				return WorkItem{}, err
 			}
 		}
-		input.Fields = changed
+	}
+	input.Fields = changed
+	if input.Labels != nil && targetProjectID != nil {
+		if err := s.applyLabels(ctx, tx, workItemID, *targetProjectID, *input.Labels); err != nil {
+			return WorkItem{}, err
+		}
 	}
 
 	updated, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	if err != nil {
 		return WorkItem{}, err
 	}
-	changedFields := make([]string, 0, len(input.Fields))
+	changedFields := make([]string, 0, len(input.Fields)+1)
 	for column := range input.Fields {
+		if column == "number" {
+			continue
+		}
 		changedFields = append(changedFields, pythonFieldName(column))
+	}
+	if input.Labels != nil {
+		changedFields = append(changedFields, "labels")
 	}
 	sort.Strings(changedFields)
 	toStatus := updated.Status
@@ -986,9 +1085,32 @@ func fieldDiffers(item WorkItem, column string, value any) bool {
 		return !equalStrings(item.MilestoneID, value)
 	case "parent_id":
 		return !equalStrings(item.ParentID, value)
+	case "portfolio_id":
+		return !equalStrings(item.PortfolioID, value)
+	case "team_id":
+		return !equalStrings(item.TeamID, value)
+	case "project_id":
+		return !equalStrings(item.ProjectID, value)
+	case "clarification_questions":
+		return !sameJSON(item.Clarifications, value)
+	case "acceptance_items":
+		return !sameJSON(item.AcceptanceItems, value)
 	default:
 		return true
 	}
+}
+
+// sameJSON compares a JSONB column with the raw JSON text the body carried.
+func sameJSON(current []byte, value any) bool {
+	text, ok := value.(string)
+	if !ok {
+		return false
+	}
+	var left, right any
+	if json.Unmarshal(current, &left) != nil || json.Unmarshal([]byte(text), &right) != nil {
+		return false
+	}
+	return reflect.DeepEqual(left, right)
 }
 
 func equalStrings(current *string, value any) bool {

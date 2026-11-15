@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import text
 
@@ -29,64 +29,198 @@ MEMBER_USERNAME = "parity-viewer"
 OUTSIDER_ID = "77777777-7777-4777-8777-777777777777"
 OUTSIDER_USERNAME = "parity-outsider"
 PASSWORD = "ParityPass123!"
+
+# S3 fixtures: a second project, portfolio/team/milestone wiring and the
+# type-hierarchy parents the write corpus exercises.
+PROJECT_TWO = "88888888-8888-4888-8888-888888888888"
+PROJECT_TWO_KEY = "P2K"
+PORTFOLIO_ID = "99999999-9999-4999-8999-999999999991"
+PORTFOLIO_OTHER = "99999999-9999-4999-8999-999999999992"
+TEAM_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+TEAM_UNLINKED = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+MILESTONE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+MILESTONE_OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2"
+INACTIVE_ID = "cccccccc-cccc-4ccc-8ccc-ccccccccccc1"
+AGENT_ID = "cccccccc-cccc-4ccc-8ccc-ccccccccccc2"
+MISSING_ID = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1"
+PARENT_EPIC = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1"
+PARENT_STORY = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2"
+PARENT_SUBTASK = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3"
+CHILD_ONE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee4"
+EPIC_OTHER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee5"
+COMPONENT_ONE = "ffffffff-ffff-4fff-8fff-fffffffffff1"
+COMPONENT_TWO = "ffffffff-ffff-4fff-8fff-fffffffffff2"
+COMPONENT_OTHER = "ffffffff-ffff-4fff-8fff-fffffffffff3"
+COMPONENT_DELETED = "ffffffff-ffff-4fff-8fff-fffffffffff4"
+
 TS0 = datetime(2026, 1, 1, 0, 0, 0)
 TS1 = datetime(2026, 1, 1, 0, 0, 1)
 TS2 = datetime(2026, 1, 1, 0, 0, 2)
 TS3 = datetime(2026, 1, 1, 0, 0, 3)
+TS_EARLY = datetime(2025, 12, 1, 0, 0, 0)
+
+USER_INSERT = (
+    "INSERT INTO users (id, username, email, full_name, hashed_password, role, "
+    "is_active, must_change_password, user_kind, auth_epoch, created_at, updated_at) "
+    "VALUES (:id, :username, :email, :full_name, :password, :role, :is_active, false, "
+    ":user_kind, 0, :ts, :ts)"
+)
+
+
+async def insert_user(
+    session, *, user_id: str, username: str, email: str, full_name: str,
+    role: str = "user", is_active: bool = True, user_kind: str = "human",
+) -> None:
+    await session.execute(
+        text(USER_INSERT),
+        {
+            "id": user_id,
+            "username": username,
+            "email": email,
+            "full_name": full_name,
+            "password": pwd_context.hash(PASSWORD),
+            "role": role,
+            "is_active": is_active,
+            "user_kind": user_kind,
+            "ts": TS0,
+        },
+    )
+
+
+async def insert_work_item(
+    session, *, item_id: str, number: int, title: str, created: datetime,
+    status: str, item_type: str = "requirement", project: str = PROJECT_ID,
+    parent: str | None = None,
+) -> None:
+    await session.execute(
+        text(
+            "INSERT INTO work_items (id, title, description, type, status, revision, "
+            "priority, project_id, number, rank, parent_id, reporter_id, completion_percentage, "
+            "clarification_questions, created_at, updated_at) VALUES (:id, :title, NULL, "
+            ":type, :status, 1, 'medium', :project, :number, :rank, :parent, :reporter, "
+            "0, '[]'::json, :created, :created)"
+        ),
+        {
+            "id": item_id,
+            "title": title,
+            "type": item_type,
+            "project": project,
+            "number": number,
+            "rank": str(number - 1),
+            "parent": parent,
+            "reporter": USER_ID,
+            "created": created,
+            "status": status,
+        },
+    )
 
 
 async def main() -> int:
     async with async_session() as session:
-        await session.execute(text("DELETE FROM audit_logs WHERE entity_id IN (:a, :b, :c)"), {"a": ITEM_ONE, "b": ITEM_TWO, "c": ITEM_THREE})
-        await session.execute(text("DELETE FROM work_item_labels WHERE work_item_id IN (:a, :b, :c)"), {"a": ITEM_ONE, "b": ITEM_TWO, "c": ITEM_THREE})
-        await session.execute(text("DELETE FROM work_item_links WHERE source_id IN (:a, :b, :c) OR target_id IN (:a, :b, :c)"), {"a": ITEM_ONE, "b": ITEM_TWO, "c": ITEM_THREE})
-        await session.execute(text("DELETE FROM work_items WHERE id IN (:a, :b, :c)"), {"a": ITEM_ONE, "b": ITEM_TWO, "c": ITEM_THREE})
-        await session.execute(text("DELETE FROM project_members WHERE project_id = :id"), {"id": PROJECT_ID})
-        await session.execute(text("DELETE FROM projects WHERE id = :id"), {"id": PROJECT_ID})
-        await session.execute(text("DELETE FROM users WHERE username = ANY(:names)"), {"names": [USERNAME, MEMBER_USERNAME, OUTSIDER_USERNAME]})
+        await session.execute(text("DELETE FROM audit_logs WHERE entity_type = 'work_item'"))
+        await session.execute(
+            text("DELETE FROM work_item_components WHERE component_id IN (SELECT id FROM components)")
+        )
+        await session.execute(text("DELETE FROM components"))
+        await session.execute(text("DELETE FROM work_item_labels"))
+        await session.execute(text("DELETE FROM labels"))
+        await session.execute(text("DELETE FROM work_item_key_aliases"))
+        await session.execute(
+            text("DELETE FROM work_item_links WHERE source_id IN (SELECT id FROM work_items) OR target_id IN (SELECT id FROM work_items)")
+        )
+        await session.execute(text("DELETE FROM work_items WHERE project_id IN (:a, :b)"), {"a": PROJECT_ID, "b": PROJECT_TWO})
+        await session.execute(text("DELETE FROM project_teams"))
+        await session.execute(text("DELETE FROM milestones"))
+        await session.execute(text("DELETE FROM project_members WHERE project_id IN (:a, :b)"), {"a": PROJECT_ID, "b": PROJECT_TWO})
+        await session.execute(text("DELETE FROM projects WHERE id IN (:a, :b)"), {"a": PROJECT_ID, "b": PROJECT_TWO})
+        await session.execute(text("DELETE FROM teams"))
+        await session.execute(text("DELETE FROM portfolios"))
+        await session.execute(
+            text("DELETE FROM users WHERE username = ANY(:names)"),
+            {
+                "names": [
+                    USERNAME,
+                    MEMBER_USERNAME,
+                    OUTSIDER_USERNAME,
+                    "parity-inactive",
+                    "parity-agent",
+                ]
+            },
+        )
+
+        await insert_user(
+            session,
+            user_id=USER_ID,
+            username=USERNAME,
+            email="parity-admin@example.test",
+            full_name="Parity Admin",
+            role="admin",
+        )
+        await insert_user(
+            session,
+            user_id=MEMBER_ID,
+            username=MEMBER_USERNAME,
+            email="parity-viewer@example.test",
+            full_name="Parity Viewer",
+        )
+        await insert_user(
+            session,
+            user_id=OUTSIDER_ID,
+            username=OUTSIDER_USERNAME,
+            email="parity-outsider@example.test",
+            full_name="Parity Outsider",
+        )
+        await insert_user(
+            session,
+            user_id=INACTIVE_ID,
+            username="parity-inactive",
+            email="parity-inactive@example.test",
+            full_name="Parity Inactive",
+            is_active=False,
+        )
+        await insert_user(
+            session,
+            user_id=AGENT_ID,
+            username="parity-agent",
+            email="parity-agent@example.test",
+            full_name="Parity Agent",
+            user_kind="agent",
+        )
 
         await session.execute(
             text(
-                "INSERT INTO users (id, username, email, full_name, hashed_password, role, "
-                "is_active, must_change_password, user_kind, auth_epoch, created_at, updated_at) "
-                "VALUES (:id, :username, :email, :full_name, :password, 'admin', true, false, "
-                "'human', 0, :ts, :ts)"
+                "INSERT INTO portfolios (id, name, key, description, status, created_at, updated_at) "
+                "VALUES (:one, 'Parity Portfolio', 'PFP', NULL, 'active', :ts, :ts), "
+                "(:two, 'Parity Other Portfolio', 'PFQ', NULL, 'active', :ts, :ts)"
             ),
-            {
-                "id": USER_ID,
-                "username": USERNAME,
-                "email": "parity-admin@example.test",
-                "full_name": "Parity Admin",
-                "password": pwd_context.hash(PASSWORD),
-                "ts": TS0,
-            },
+            {"one": PORTFOLIO_ID, "two": PORTFOLIO_OTHER, "ts": TS0},
         )
         await session.execute(
             text(
-                "INSERT INTO projects (id, name, key, description, status, owner_id, "
-                "next_work_item_number, event_sequence, working_days, block_on_dependencies, "
-                "created_at, updated_at) VALUES (:id, 'Parity Project', 'PAR', NULL, 'active', "
-                ":owner, 4, 0, '[0,1,2,3,4]'::json, false, :ts, :ts)"
+                "INSERT INTO teams (id, portfolio_id, name, key, description, status, created_at, updated_at) "
+                "VALUES (:one, :portfolio, 'Parity Team', 'PTM', NULL, 'active', :ts, :ts), "
+                "(:two, NULL, 'Parity Loose Team', 'PTL', NULL, 'active', :ts, :ts)"
             ),
-            {"id": PROJECT_ID, "owner": USER_ID, "ts": TS0},
+            {"one": TEAM_ID, "two": TEAM_UNLINKED, "portfolio": PORTFOLIO_ID, "ts": TS0},
         )
-        for user_id, username, email, full_name in (
-            (MEMBER_ID, MEMBER_USERNAME, "parity-viewer@example.test", "Parity Viewer"),
-            (OUTSIDER_ID, OUTSIDER_USERNAME, "parity-outsider@example.test", "Parity Outsider"),
+        for project_id, name, key, owner, counter, portfolio in (
+            (PROJECT_ID, "Parity Project", "PAR", USER_ID, 4, PORTFOLIO_ID),
+            (PROJECT_TWO, "Parity Second Project", PROJECT_TWO_KEY, USER_ID, 1, None),
         ):
             await session.execute(
                 text(
-                    "INSERT INTO users (id, username, email, full_name, hashed_password, role, "
-                    "is_active, must_change_password, user_kind, auth_epoch, created_at, updated_at) "
-                    "VALUES (:id, :username, :email, :full_name, :password, 'user', true, false, "
-                    "'human', 0, :ts, :ts)"
+                    "INSERT INTO projects (id, name, key, description, status, owner_id, portfolio_id, "
+                    "next_work_item_number, event_sequence, working_days, block_on_dependencies, "
+                    "created_at, updated_at) VALUES (:id, :name, :key, NULL, 'active', :owner, :portfolio, "
+                    ":counter, 0, '[0,1,2,3,4]'::json, false, :ts, :ts)"
                 ),
                 {
-                    "id": user_id,
-                    "username": username,
-                    "email": email,
-                    "full_name": full_name,
-                    "password": pwd_context.hash(PASSWORD),
+                    "id": project_id,
+                    "name": name,
+                    "key": key,
+                    "owner": owner,
+                    "portfolio": portfolio,
+                    "counter": counter,
                     "ts": TS0,
                 },
             )
@@ -97,32 +231,80 @@ async def main() -> int:
             ),
             {"project": PROJECT_ID, "user": MEMBER_ID, "ts": TS0},
         )
+        await session.execute(
+            text(
+                "INSERT INTO project_teams (id, project_id, team_id, role, created_at, updated_at) "
+                "VALUES (gen_random_uuid(), :project, :team, 'member', :ts, :ts)"
+            ),
+            {"project": PROJECT_ID, "team": TEAM_ID, "ts": TS0},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO milestones (id, project_id, name, description, status, due_date, completed_at, "
+                "created_at, updated_at) VALUES (:one, :project, 'Parity Milestone', NULL, 'open', NULL, NULL, :ts, :ts), "
+                "(:two, :other, 'Parity Other Milestone', NULL, 'open', NULL, NULL, :ts, :ts)"
+            ),
+            {"one": MILESTONE_ID, "two": MILESTONE_OTHER, "project": PROJECT_ID, "other": PROJECT_TWO, "ts": TS0},
+        )
+
         for item_id, number, title, created, status in (
             (ITEM_ONE, 1, TITLE_ONE, TS1, "needs_triage"),
             (ITEM_TWO, 2, TITLE_TWO, TS2, "needs_triage"),
             (ITEM_THREE, 3, TITLE_THREE, TS3, "needs_validation"),
         ):
+            await insert_work_item(
+                session,
+                item_id=item_id,
+                number=number,
+                title=title,
+                created=created,
+                status=status,
+            )
+        for offset, (item_id, number, title, item_type, parent) in enumerate((
+            (PARENT_EPIC, 100, "Parity epic", "epic", None),
+            (PARENT_STORY, 101, "Parity story", "story", PARENT_EPIC),
+            (PARENT_SUBTASK, 102, "Parity subtask", "subtask", PARENT_STORY),
+            (CHILD_ONE, 103, "Parity child", "subtask", ITEM_ONE),
+        )):
+            await insert_work_item(
+                session,
+                item_id=item_id,
+                number=number,
+                title=title,
+                created=TS_EARLY + timedelta(minutes=offset),
+                status="needs_triage",
+                item_type=item_type,
+                parent=parent,
+            )
+        await insert_work_item(
+            session,
+            item_id=EPIC_OTHER,
+            number=200,
+            title="Parity other epic",
+            created=TS_EARLY + timedelta(minutes=10),
+            status="needs_triage",
+            item_type="epic",
+            project=PROJECT_TWO,
+        )
+
+        for component_id, project_id, name, lead in (
+            (COMPONENT_ONE, PROJECT_ID, "Parity Component", MEMBER_ID),
+            (COMPONENT_TWO, PROJECT_ID, "Parity Component Two", None),
+            (COMPONENT_OTHER, PROJECT_TWO, "Parity Foreign Component", None),
+            (COMPONENT_DELETED, PROJECT_ID, "Parity Deletable Component", None),
+        ):
             await session.execute(
                 text(
-                    "INSERT INTO work_items (id, title, description, type, status, revision, "
-                    "priority, project_id, number, rank, reporter_id, completion_percentage, "
-                    "clarification_questions, created_at, updated_at) VALUES (:id, :title, NULL, "
-                    "'requirement', :status, 1, 'medium', :project, :number, :rank, :reporter, "
-                    "0, '[]'::json, :created, :created)"
+                    "INSERT INTO components (id, project_id, name, description, lead_id, created_at, updated_at) "
+                    "VALUES (:id, :project, :name, NULL, :lead, :ts, :ts)"
                 ),
-                {
-                    "id": item_id,
-                    "title": title,
-                    "project": PROJECT_ID,
-                    "number": number,
-                    "rank": str(number - 1),
-                    "reporter": USER_ID,
-                    "created": created,
-                    "status": status,
-                },
+                {"id": component_id, "project": project_id, "name": name, "lead": lead, "ts": TS0},
             )
         await session.commit()
-    print(f"seeded {USERNAME}, {MEMBER_USERNAME}, {OUTSIDER_USERNAME}, 1 project, 3 work items")
+    print(
+        f"seeded {USERNAME}, {MEMBER_USERNAME}, {OUTSIDER_USERNAME}, 2 projects, "
+        f"7 work items, 4 components"
+    )
     return 0
 
 

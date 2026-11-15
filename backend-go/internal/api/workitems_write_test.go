@@ -34,7 +34,6 @@ func TestCreateInputRejectsInvalidEnums(t *testing.T) {
 		{"title": json.RawMessage(`"x"`), "resolution": json.RawMessage(`"nope"`)},
 		{"title": json.RawMessage(`"x"`), "due_date": json.RawMessage(`"2026-13-01"`)},
 		{"title": json.RawMessage(`"x"`), "story_points": json.RawMessage(`-1`)},
-		{"title": json.RawMessage(`"x"`), "labels": json.RawMessage(`["a"]`)},
 	}
 	for _, raw := range cases {
 		if _, err := buildCreateInput(raw); err == nil {
@@ -71,16 +70,64 @@ func TestUpdateInputSeparatesFieldsStatusAndRevision(t *testing.T) {
 	}
 }
 
-func TestUpdateInputRejectsStaleRevisionAndUnsupportedMoves(t *testing.T) {
+func TestUpdateInputRejectsStaleRevision(t *testing.T) {
 	if _, err := buildUpdateInput(map[string]json.RawMessage{
 		"expected_revision": json.RawMessage(`0`),
 	}); err == nil {
 		t.Fatal("expected expected_revision < 1 to be rejected")
 	}
-	if _, err := buildUpdateInput(map[string]json.RawMessage{
-		"project_id": json.RawMessage(`"22222222-2222-4222-8222-222222222222"`),
+}
+
+func TestUpdateInputCarriesProjectMoves(t *testing.T) {
+	input, err := buildUpdateInput(map[string]json.RawMessage{
+		"project_id": json.RawMessage(`"88888888-8888-4888-8888-888888888888"`),
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if value, ok := input.Fields["project_id"]; !ok || value != "88888888-8888-4888-8888-888888888888" {
+		t.Fatalf("project_id field missing: %+v", input.Fields)
+	}
+}
+
+func TestUpdateInputDistinguishesLabelsAbsentEmptyAndNull(t *testing.T) {
+	absent, err := buildUpdateInput(map[string]json.RawMessage{"title": json.RawMessage(`"x"`)})
+	if err != nil || absent.Labels != nil {
+		t.Fatalf("absent labels must stay nil: %+v (%v)", absent.Labels, err)
+	}
+	nullLabels, err := buildUpdateInput(map[string]json.RawMessage{"labels": json.RawMessage(`null`)})
+	if err != nil || nullLabels.Labels != nil {
+		t.Fatalf("null labels must stay nil: %+v (%v)", nullLabels.Labels, err)
+	}
+	empty, err := buildUpdateInput(map[string]json.RawMessage{"labels": json.RawMessage(`[]`)})
+	if err != nil || empty.Labels == nil || len(*empty.Labels) != 0 {
+		t.Fatalf("empty labels must clear the set: %+v (%v)", empty.Labels, err)
+	}
+	names, err := buildUpdateInput(map[string]json.RawMessage{"labels": json.RawMessage(`["Beta"," alpha ","beta"]`)})
+	if err != nil || names.Labels == nil || len(*names.Labels) != 3 {
+		t.Fatalf("labels not parsed: %+v (%v)", names.Labels, err)
+	}
+	if _, err := buildUpdateInput(map[string]json.RawMessage{"labels": json.RawMessage(`"nope"`)}); err == nil {
+		t.Fatal("expected a non-list labels value to be rejected")
+	}
+}
+
+func TestCreateInputParsesLabels(t *testing.T) {
+	input, err := buildCreateInput(map[string]json.RawMessage{
+		"title":  json.RawMessage(`"Parity created"`),
+		"labels": json.RawMessage(`["Beta","alpha"]`),
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(input.Labels) != 2 || input.Labels[0] != "Beta" {
+		t.Fatalf("labels not parsed: %+v", input.Labels)
+	}
+	if _, err := buildCreateInput(map[string]json.RawMessage{
+		"title":  json.RawMessage(`"x"`),
+		"labels": json.RawMessage(`{"a":1}`),
 	}); err == nil {
-		t.Fatal("expected project moves to be rejected in S3")
+		t.Fatal("expected a non-list labels value to be rejected")
 	}
 }
 

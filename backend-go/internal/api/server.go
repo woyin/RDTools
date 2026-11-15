@@ -32,5 +32,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/work-items/{id}", s.updateWorkItem)
 	mux.HandleFunc("PATCH /api/v1/work-items/{id}/status", s.updateWorkItemStatus)
 	mux.HandleFunc("GET /api/v1/work-items/{id}/transitions", s.workItemTransitions)
+	mux.HandleFunc("GET /api/v1/components/projects/{projectID}", s.listComponents)
+	mux.HandleFunc("POST /api/v1/components/projects/{projectID}", s.createComponent)
+	mux.HandleFunc("GET /api/v1/components/work-items/{workItemID}", s.listWorkItemComponents)
+	mux.HandleFunc("POST /api/v1/components/work-items/{workItemID}", s.addWorkItemComponent)
+	mux.HandleFunc("DELETE /api/v1/components/work-items/{workItemID}/{componentID}", s.removeWorkItemComponent)
+	mux.HandleFunc("GET /api/v1/components/{componentID}", s.getComponent)
+	mux.HandleFunc("PUT /api/v1/components/{componentID}", s.updateComponent)
+	mux.HandleFunc("DELETE /api/v1/components/{componentID}", s.deleteComponent)
 	return mux
 }

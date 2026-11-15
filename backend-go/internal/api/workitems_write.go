@@ -297,8 +297,12 @@ func buildCreateInput(raw map[string]json.RawMessage) (store.WorkItemCreate, err
 		}
 		*target = encoded
 	}
-	if labels, ok := raw["labels"]; ok && !isNull(labels) && string(labels) != "[]" {
-		return input, validationError{detail: "labels are not supported in S3"}
+	if labels, ok := raw["labels"]; ok && !isNull(labels) {
+		parsed, err := stringList(labels)
+		if err != nil {
+			return input, err
+		}
+		input.Labels = parsed
 	}
 	if input.StartDate != nil && input.DueDate != nil && input.StartDate.After(*input.DueDate) {
 		return input, validationError{detail: "开始日期不能晚于截止日期"}
@@ -423,11 +427,24 @@ func buildUpdateInput(raw map[string]json.RawMessage) (store.WorkItemUpdate, err
 			}
 			input.ExpectedRevision = parsed
 		case "project_id":
-			return input, validationError{detail: "项目迁移未在 S3 实现"}
-		case "labels":
-			if !isNull(value) && string(value) != "[]" {
-				return input, validationError{detail: "labels are not supported in S3"}
+			parsed, err := optionalUUID(value)
+			if err != nil {
+				return input, err
 			}
+			if parsed == nil {
+				input.Fields[name] = nil
+			} else {
+				input.Fields[name] = *parsed
+			}
+		case "labels":
+			if isNull(value) {
+				continue
+			}
+			parsed, err := stringList(value)
+			if err != nil {
+				return input, err
+			}
+			input.Labels = &parsed
 		}
 	}
 	return input, nil
@@ -437,9 +454,12 @@ func (s *Server) writeWorkItemError(w http.ResponseWriter, err error) {
 	var transition store.TransitionError
 	var statusErr store.StatusError
 	var invalid validationError
+	var rule store.RuleError
 	switch {
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Detail: []any{}})
+	case errors.As(err, &rule):
+		writeDetail(w, rule.Status, rule.Detail, nil)
 	case errors.As(err, &transition):
 		writeDetail(w, http.StatusUnprocessableEntity, transition.Detail, nil)
 	case errors.As(err, &statusErr):
@@ -530,10 +550,6 @@ func (s *Server) updateWorkItem(w http.ResponseWriter, r *http.Request) {
 		writeValidationError(w)
 		return
 	}
-	if err := checkDateRange(r, s, raw); err != nil {
-		writeDetail(w, http.StatusUnprocessableEntity, "开始日期不能晚于截止日期", nil)
-		return
-	}
 	item, err := s.store.UpdateWorkItem(r.Context(), user.ID, user.Role == "admin", r.PathValue("id"), input)
 	if err != nil {
 		s.writeWorkItemError(w, err)
@@ -542,31 +558,13 @@ func (s *Server) updateWorkItem(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toWorkItemResponse(item))
 }
 
-func checkDateRange(r *http.Request, s *Server, raw map[string]json.RawMessage) error {
-	_, hasStart := raw["start_date"]
-	_, hasDue := raw["due_date"]
-	if !hasStart && !hasDue {
-		return nil
+// stringList parses a required JSON array of strings (labels).
+func stringList(raw json.RawMessage) ([]string, error) {
+	var values []string
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return nil, validationError{detail: "expected a list of strings"}
 	}
-	item, err := s.store.WorkItemByID(r.Context(), r.PathValue("id"))
-	if err != nil {
-		return nil
-	}
-	start, due := item.StartDate, item.DueDate
-	if hasStart {
-		if parsed, err := optionalDate(raw["start_date"]); err == nil {
-			start = parsed
-		}
-	}
-	if hasDue {
-		if parsed, err := optionalDate(raw["due_date"]); err == nil {
-			due = parsed
-		}
-	}
-	if start != nil && due != nil && start.After(*due) {
-		return validationError{detail: "开始日期不能晚于截止日期"}
-	}
-	return nil
+	return values, nil
 }
 
 func (s *Server) updateWorkItemStatus(w http.ResponseWriter, r *http.Request) {
