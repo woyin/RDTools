@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.permissions import ensure_project_permission
 from app.models.permission import PermissionAction, PermissionResource
+from app.models.sprint import Sprint
 from app.models.user import User
 
 from app.metrics.cycle_time import CycleTimeCalculator
@@ -239,6 +240,13 @@ async def get_sprint_prediction(
     _user: User = Depends(get_current_user),
 ) -> dict:
     """AI prediction for sprint completion probability."""
+    sprint = await db.get(Sprint, sprint_id)
+    if sprint is None:
+        raise HTTPException(status_code=404, detail="迭代不存在")
+    await ensure_project_permission(
+        db, _user, sprint.project_id,
+        PermissionResource.sprints, PermissionAction.view,
+    )
     try:
         ai_service = get_ai_service()
     except Exception:

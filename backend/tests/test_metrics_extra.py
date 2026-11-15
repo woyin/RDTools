@@ -18,13 +18,23 @@ import pytest
 from app.metrics import router as metrics_router
 from app.metrics.cicd_metrics import CICDMetricsCalculator
 from app.models.integration import Integration, IntegrationEvent
+from app.models.project import Project
 from app.models.release import Release
+from app.models.sprint import Sprint
+from app.models.user import User
 
 
 def _client(app):
     transport = httpx.ASGITransport(app=app)
     # Routers are mounted under API_PREFIX ("/api/v1") in app.main.
     return httpx.AsyncClient(transport=transport, base_url="http://testserver/api/v1")
+
+
+async def _add_sprint(db_session, project_id):
+    sprint = Sprint(project_id=project_id, name="S1", status="active")
+    db_session.add(sprint)
+    await db_session.flush()
+    return sprint
 
 
 def _stub_class(method_values: dict):
@@ -224,21 +234,23 @@ class TestMetricsRouterEndpoints:
 
     @pytest.mark.asyncio
     async def test_sprint_prediction_with_ai(
-        self, app_client, seed_project, monkeypatch
+        self, app_client, db_session, seed_project, monkeypatch
     ):
+        sprint = await _add_sprint(db_session, seed_project.id)
         payload = {"probability": 0.87}
         stub = _stub_class({"predict_sprint_completion": payload})
         monkeypatch.setattr(metrics_router, "PredictionEngine", stub)
         monkeypatch.setattr(metrics_router, "get_ai_service", lambda: object())
         async with _client(app_client) as client:
-            resp = await client.get(f"/metrics/sprints/{uuid.uuid4()}/prediction")
+            resp = await client.get(f"/metrics/sprints/{sprint.id}/prediction")
         assert resp.status_code == 200
         assert resp.json() == payload
 
     @pytest.mark.asyncio
     async def test_sprint_prediction_ai_unavailable(
-        self, app_client, seed_project, monkeypatch
+        self, app_client, db_session, seed_project, monkeypatch
     ):
+        sprint = await _add_sprint(db_session, seed_project.id)
         payload = {"probability": 0.5}
         stub = _stub_class({"predict_sprint_completion": payload})
 
@@ -248,9 +260,38 @@ class TestMetricsRouterEndpoints:
         monkeypatch.setattr(metrics_router, "PredictionEngine", stub)
         monkeypatch.setattr(metrics_router, "get_ai_service", _raise)
         async with _client(app_client) as client:
-            resp = await client.get(f"/metrics/sprints/{uuid.uuid4()}/prediction")
+            resp = await client.get(f"/metrics/sprints/{sprint.id}/prediction")
         assert resp.status_code == 200
         assert resp.json() == payload
+
+    @pytest.mark.asyncio
+    async def test_sprint_prediction_requires_project_view(
+        self, app_client, db_session, monkeypatch
+    ):
+        outsider = User(
+            username=f"outsider-{uuid.uuid4().hex[:8]}",
+            email=f"{uuid.uuid4().hex[:8]}@example.test",
+        )
+        db_session.add(outsider)
+        await db_session.flush()
+        hidden = Project(
+            name="Hidden", key=f"H{uuid.uuid4().hex[:6].upper()}", owner_id=outsider.id
+        )
+        db_session.add(hidden)
+        await db_session.flush()
+        sprint = await _add_sprint(db_session, hidden.id)
+        stub = _stub_class({"predict_sprint_completion": {"probability": 0.9}})
+        monkeypatch.setattr(metrics_router, "PredictionEngine", stub)
+        monkeypatch.setattr(metrics_router, "get_ai_service", lambda: object())
+        async with _client(app_client) as client:
+            resp = await client.get(f"/metrics/sprints/{sprint.id}/prediction")
+        assert resp.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_sprint_prediction_unknown_sprint(self, app_client, seed_project):
+        async with _client(app_client) as client:
+            resp = await client.get(f"/metrics/sprints/{uuid.uuid4()}/prediction")
+        assert resp.status_code == 404
 
     @pytest.mark.asyncio
     async def test_delivery_prediction_with_ai(
