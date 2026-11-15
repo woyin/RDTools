@@ -214,11 +214,6 @@ export const aiApi = {
   listProjectReports: (projectId: Id) => api.get('/ai/project-reports', { params: { project_id: projectId } }),
   assist: (data: Data) => api.post('/ai/assist', data),
   summarize: (data: Data) => api.post('/ai/summarize', data),
-  // Cross-domain insight
-  crossDomainInsight: (data: Data) => api.post('/ai/insight/cross-domain', data),
-  riskScan: (data: Data) => api.post('/ai/insight/risk-scan', data),
-  healthScore: (data: Data) => api.post('/ai/insight/health-score', data),
-  trendAnalysis: (data: Data) => api.post('/ai/insight/trends', data),
   // Sprint intelligence
   predictSprintCompletion: (data: Data) => api.post('/ai/sprint/predict-completion', data),
   recommendSprintItems: (data: Data) => api.post('/ai/sprint/recommend-items', data),
