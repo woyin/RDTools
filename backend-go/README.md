@@ -2,6 +2,8 @@
 
 目标：用 Go 1:1 重写当前 Python 后端，最终不再依赖 Python 运行。
 
+顺序与停止条件见 [ADR-0016](../docs/adr/0016-go-backend-rewrite-before-pilot.md)：Go 优先，团队试点等核心切片完成后再开始。
+
 ## 当前状态
 
 | 切片 | 内容 | 状态 |
