@@ -169,7 +169,7 @@ jobs:
         run: npm run build
 
   parity:
-    name: Go parity (auth slice)
+    name: Go parity
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

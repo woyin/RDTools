@@ -8,7 +8,9 @@ tool: the shipped service runs the Go binary alone.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -17,6 +19,45 @@ from typing import Any
 
 # Values that legitimately differ between two servers on every run.
 VOLATILE_KEYS = {"access_token", "pending_token"}
+PLACEHOLDER = re.compile(r"\{([a-z_]+(?:\.[A-Za-z0-9_.\-]+)*)\}")
+
+
+def _resolve_path(source: Any, dotted: str) -> Any:
+    current = source
+    for part in dotted.split("."):
+        if isinstance(current, dict):
+            current = current.get(part)
+        elif isinstance(current, list) and part.isdigit():
+            index = int(part)
+            current = current[index] if index < len(current) else None
+        else:
+            return None
+    return current
+
+
+def _substitute(value: Any, context: dict[str, Any]) -> Any:
+    """Replace {json.<path>} and {cases.<name>.<path>} with recorded values."""
+    if isinstance(value, str):
+        def replace(match: re.Match[str]) -> str:
+            token = match.group(1)
+            if token == "name":
+                return str(context.get("name", ""))
+            head, _, rest = token.partition(".")
+            if head == "json":
+                resolved = _resolve_path(context.get("json"), rest)
+            elif head == "cases":
+                case_name, _, path = rest.partition(".")
+                resolved = _resolve_path(context.get("cases", {}).get(case_name), path)
+            else:
+                resolved = None
+            return "" if resolved is None else str(resolved)
+
+        return PLACEHOLDER.sub(replace, value)
+    if isinstance(value, list):
+        return [_substitute(item, context) for item in value]
+    if isinstance(value, dict):
+        return {key: _substitute(item, context) for key, item in value.items()}
+    return value
 
 
 def _request(base_url: str, case: dict[str, Any], token: str | None) -> tuple[int, str, Any]:
@@ -101,7 +142,46 @@ def _compare(case: dict[str, Any], python: tuple[int, str, Any], go: tuple[int, 
     if python[1] != go[1]:
         problems.append(f"content-type: {python[1]!r} != {go[1]!r}")
     problems.extend(_diff(_normalize(python[2], drop), _normalize(go[2], drop)))
+    if case.get("db_readback"):
+        problems.extend(_diff(python[3], go[3], "readback"))
     return problems
+
+
+def _statement_list(case: dict[str, Any], key: str, context: dict[str, Any]) -> list[str]:
+    raw = case.get(key) or []
+    if isinstance(raw, str):
+        raw = [raw]
+    return [_substitute(statement, context) for statement in raw]
+
+
+def _serialize_row(row: Any) -> dict[str, Any]:
+    serialized: dict[str, Any] = {}
+    for name, value in dict(row).items():
+        if value is None or isinstance(value, (str, int, float, bool)):
+            serialized[name] = value
+        else:
+            serialized[name] = str(value)
+    return serialized
+
+
+async def _run_statements(database_url: str, statements: list[str]) -> list[Any]:
+    import asyncpg
+
+    connection = await asyncpg.connect(database_url)
+    try:
+        results: list[Any] = []
+        for statement in statements:
+            text = statement.strip()
+            if not text:
+                continue
+            if text.lstrip().upper().startswith(("SELECT", "WITH")):
+                rows = await connection.fetch(text)
+                results.append([_serialize_row(row) for row in rows])
+            else:
+                await connection.execute(text)
+        return results
+    finally:
+        await connection.close()
 
 
 def main() -> int:
@@ -109,17 +189,49 @@ def main() -> int:
     parser.add_argument("--python-url", required=True)
     parser.add_argument("--go-url", required=True)
     parser.add_argument("--corpus", required=True)
+    parser.add_argument("--database-url", help="Enables reset_sql and db_readback cases")
     args = parser.parse_args()
 
     cases = json.loads(Path(args.corpus).read_text())["cases"]
     tokens: dict[str, dict[str, str]] = {"python": {}, "go": {}}
+    bodies: dict[str, dict[str, Any]] = {"python": {}, "go": {}}
     failures = 0
     for case in cases:
         results = {}
         for label, base_url in (("python", args.python_url), ("go", args.go_url)):
             source = case.get("token_from")
             token = tokens[label].get(source, None) if source else None
-            results[label] = _request(base_url, case, token)
+            prepared = {
+                **case,
+                "path": _substitute(case["path"], {
+                    "name": case["name"], "cases": bodies[label], "json": bodies[label].get(case["name"]),
+                }),
+                "json": _substitute(case.get("json"), {
+                    "name": case["name"], "cases": bodies[label],
+                }) if "json" in case else case.get("json"),
+            }
+            prepared.pop("json", None) if prepared.get("json") is None else None
+            needs_db = bool(case.get("reset_sql") or case.get("db_readback"))
+            if needs_db and not args.database_url:
+                raise SystemExit(f"case {case['name']} needs --database-url")
+            readback: list[Any] = []
+            if needs_db:
+                context = {
+                    "name": case["name"],
+                    "cases": bodies[label],
+                    "json": bodies[label].get(case["name"]),
+                }
+                asyncio.run(_run_statements(args.database_url, _statement_list(case, "reset_sql", context)))
+            response = _request(base_url, prepared, token)
+            bodies[label][case["name"]] = response[2]
+            if case.get("db_readback"):
+                context = {
+                    "name": case["name"],
+                    "cases": bodies[label],
+                    "json": response[2],
+                }
+                readback = asyncio.run(_run_statements(args.database_url, _statement_list(case, "db_readback", context)))
+            results[label] = (*response, readback)
         problems = _compare(case, results["python"], results["go"])
         capture = case.get("capture_token")
         if capture:

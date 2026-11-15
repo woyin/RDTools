@@ -1,0 +1,1003 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Write-path errors. The API layer maps each one to the Python reference's
+// HTTP status and message.
+var (
+	ErrRevisionConflict  = errors.New("revision conflict")
+	ErrNotProjectMember  = errors.New("not a project member")
+	ErrPermissionDenied  = errors.New("permission denied")
+	ErrInvalidTransition = errors.New("invalid transition")
+	ErrStatusInactive    = errors.New("status inactive")
+	ErrStatusUnknown     = errors.New("status unknown")
+	ErrBlockedByOpenItem = errors.New("blocked by an open work item")
+	ErrNoItemAccess      = errors.New("no access to this work item")
+)
+
+// TransitionError carries the Python message that must reach the client.
+type TransitionError struct{ Detail string }
+
+func (e TransitionError) Error() string { return e.Detail }
+func (e TransitionError) Unwrap() error { return ErrInvalidTransition }
+
+// StatusError carries a status-validation message.
+type StatusError struct{ Detail string }
+
+func (e StatusError) Error() string { return e.Detail }
+func (e StatusError) Unwrap() error { return ErrStatusUnknown }
+
+// Querier is the shared query surface of the pool and a transaction.
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// builtInStatusCategories mirrors app/work_items/categories.py.
+var builtInStatusCategories = map[string]string{
+	"needs_triage":       "todo",
+	"needs_review":       "todo",
+	"ready_for_planning": "todo",
+	"in_progress":        "in_progress",
+	"needs_validation":   "in_progress",
+	"done":               "done",
+	"closed":             "done",
+}
+
+// fixedTransitions mirrors ALLOWED_TRANSITIONS in app/work_items/service.py.
+var fixedTransitions = map[string][]string{
+	"needs_triage":       {"needs_review", "ready_for_planning", "in_progress", "closed"},
+	"needs_review":       {"needs_triage", "ready_for_planning", "closed"},
+	"ready_for_planning": {"in_progress", "closed"},
+	"in_progress":        {"needs_validation", "closed"},
+	"needs_validation":   {"in_progress", "done", "closed"},
+	"done":               {"closed"},
+	"closed":             {},
+}
+
+// FixedTransitionAllowed reports whether the built-in workflow permits the hop.
+func FixedTransitionAllowed(current, next string) bool {
+	if current == next {
+		return true
+	}
+	for _, candidate := range fixedTransitions[current] {
+		if candidate == next {
+			return true
+		}
+	}
+	return false
+}
+
+// ResolutionFor ports the JR-M03 rule: entering the done class without an
+// explicit resolution defaults to done; leaving it clears the resolution.
+func ResolutionFor(nextCategory string, current *string) (string, bool) {
+	if nextCategory == "done" {
+		if current == nil || *current == "" {
+			return "done", true
+		}
+		return "", false
+	}
+	if current != nil {
+		return "", true
+	}
+	return "", false
+}
+
+const rankAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// IncrementRank ports app/work_items/ranking.py's tail-insert helper.
+func IncrementRank(rank string) (string, error) {
+	for _, r := range rank {
+		if !strings.ContainsRune(rankAlphabet, r) {
+			return "", fmt.Errorf("rank must only contain base62 ASCII characters")
+		}
+	}
+	if rank == "" {
+		return "0", nil
+	}
+	stripped := strings.TrimRight(rank, "z")
+	if stripped == "" {
+		return rank + "0", nil
+	}
+	last := stripped[len(stripped)-1]
+	next := strings.IndexByte(rankAlphabet, last) + 1
+	return stripped[:len(stripped)-1] + string(rankAlphabet[next]), nil
+}
+
+// WorkItemCreate carries the writable create columns.
+type WorkItemCreate struct {
+	Title                string
+	Description          *string
+	Type                 string
+	Status               string
+	Priority             string
+	ProjectID            *string
+	PortfolioID          *string
+	TeamID               *string
+	MilestoneID          *string
+	ParentID             *string
+	OwnerID              *string
+	AcceptanceCriteria   *string
+	Risk                 *string
+	Tags                 *string
+	DueDate              *time.Time
+	SourceSummary        *string
+	StartDate            *time.Time
+	OriginalEstimate     *float64
+	RemainingEstimate    *float64
+	CompletionPercentage float64
+	StoryPoints          *float64
+	Resolution           *string
+	ExecutionConstraints *string
+	Clarifications       json.RawMessage
+	TargetRepositoryID   *string
+	AcceptanceItems      json.RawMessage
+	RequirementKind      *string
+	BusinessValue        *string
+	ValueOutcome         *string
+	ValueMetric          *string
+	Stakeholder          *string
+}
+
+// Create field names in the order Python's sorted(model_dump().keys()) yields.
+var workItemCreateChangedFields = []string{
+	"acceptance_criteria", "acceptance_items", "business_value", "clarification_questions",
+	"completion_percentage", "description", "due_date", "execution_constraints", "labels",
+	"milestone_id", "original_estimate", "owner_id", "parent_id", "portfolio_id", "priority",
+	"project_id", "remaining_estimate", "requirement_kind", "resolution", "risk",
+	"source_summary", "stakeholder", "start_date", "status", "story_points", "tags",
+	"target_repository_id", "team_id", "title", "type", "value_metric", "value_outcome",
+}
+
+// WorkItemUpdate carries an already-validated partial update.
+type WorkItemUpdate struct {
+	Fields           map[string]any
+	Status           *string
+	ExpectedRevision *int
+}
+
+const auditInsert = `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, changes, actor_type)
+VALUES (gen_random_uuid(), $1::uuid, $2, 'work_item', $3, $4, $5)`
+
+// auditPayload mirrors AuditService.log_work_item_mutation's JSON shape.
+type auditPayload struct {
+	Entrypoint     string   `json:"entrypoint"`
+	FromStatus     *string  `json:"from_status"`
+	ToStatus       *string  `json:"to_status"`
+	BeforeRevision *int     `json:"before_revision"`
+	AfterRevision  *int     `json:"after_revision"`
+	ChangedFields  []string `json:"changed_fields"`
+	CorrelationID  *string  `json:"correlation_id"`
+	Extra          map[string]any
+}
+
+func (p auditPayload) encode() (string, error) {
+	payload := map[string]any{
+		"entrypoint":      p.Entrypoint,
+		"from_status":     p.FromStatus,
+		"to_status":       p.ToStatus,
+		"before_revision": p.BeforeRevision,
+		"after_revision":  p.AfterRevision,
+		"changed_fields":  p.ChangedFields,
+		"correlation_id":  p.CorrelationID,
+	}
+	for key, value := range p.Extra {
+		payload[key] = value
+	}
+	encoded, err := json.Marshal(payload)
+	return string(encoded), err
+}
+
+func scanWorkItemRow(row pgx.Row) (WorkItem, error) {
+	var item WorkItem
+	err := row.Scan(&item.ID, &item.Title, &item.Description, &item.Type, &item.Status,
+		&item.Revision, &item.Priority, &item.PortfolioID, &item.TeamID, &item.ProjectID,
+		&item.MilestoneID, &item.ParentID, &item.OwnerID, &item.ReporterID, &item.ProjectKey,
+		&item.Number, &item.Rank, &item.AcceptanceCriteria, &item.AcceptanceItems,
+		&item.ExecutionConstraints, &item.Clarifications, &item.Risk, &item.Tags,
+		&item.DueDate, &item.SourceSummary, &item.StartDate, &item.OriginalEstimate,
+		&item.RemainingEstimate, &item.CompletionPercentage, &item.StoryPoints,
+		&item.Resolution, &item.RequirementKind, &item.BusinessValue, &item.ValueOutcome,
+		&item.ValueMetric, &item.Stakeholder, &item.CreatedAt, &item.UpdatedAt,
+		&item.Labels)
+	return item, err
+}
+
+// WorkItemByID loads one item without applying visibility rules.
+func (s *Store) WorkItemByID(ctx context.Context, id string) (WorkItem, error) {
+	item, err := scanWorkItemRow(s.pool.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return WorkItem{}, ErrNotFound
+	}
+	return item, err
+}
+
+func projectRoleFor(ctx context.Context, q Querier, userID string, isAdmin bool, projectID string) (string, error) {
+	if isAdmin {
+		return "owner", nil
+	}
+	var ownerID string
+	err := q.QueryRow(ctx, `SELECT owner_id::text FROM projects WHERE id = $1::uuid`, projectID).Scan(&ownerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if ownerID == userID {
+		return "owner", nil
+	}
+	var role *string
+	err = q.QueryRow(ctx,
+		`SELECT role FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`,
+		projectID, userID).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if role == nil {
+		return "", nil
+	}
+	return *role, nil
+}
+
+// defaultAllowed mirrors app/core/permissions.py::_default_allowed.
+func defaultAllowed(role, resource, action string) bool {
+	switch role {
+	case "owner":
+		return true
+	case "admin":
+		return action != "administer" || resource != "settings"
+	case "member":
+		return (action == "view" || action == "create" || action == "edit") &&
+			resource != "settings" && resource != "approvals"
+	default:
+		return action == "view" && resource != "settings"
+	}
+}
+
+// EnsureProjectPermission ports ensure_project_permission for the roles S3 uses.
+func EnsureProjectPermission(ctx context.Context, q Querier, userID string, isAdmin bool, projectID *string, resource, action string) error {
+	if projectID == nil {
+		if isAdmin {
+			return nil
+		}
+		return ErrNotProjectMember
+	}
+	var role string
+	var err error
+	if q == nil {
+		return errors.New("missing query handle")
+	}
+	role, err = projectRoleFor(ctx, q, userID, isAdmin, *projectID)
+	if err != nil {
+		return err
+	}
+	if role == "owner" {
+		return nil
+	}
+	if role == "" {
+		return ErrNotProjectMember
+	}
+	var allowed *bool
+	err = q.QueryRow(ctx,
+		`SELECT allowed FROM role_permissions WHERE project_id = $1::uuid AND role = $2 AND resource = $3 AND action = $4`,
+		*projectID, role, resource, action).Scan(&allowed)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	verdict := defaultAllowed(role, resource, action)
+	if allowed != nil {
+		verdict = *allowed
+	}
+	if !verdict {
+		return ErrPermissionDenied
+	}
+	return nil
+}
+
+// EnsureWorkItemAccess ports access.py::ensure_work_item_access: project
+// membership governs project items, admin or reporter governs projectless ones.
+func EnsureWorkItemAccess(ctx context.Context, q Querier, userID string, isAdmin bool, item WorkItem, action string) error {
+	if item.ProjectID != nil {
+		return EnsureProjectPermission(ctx, q, userID, isAdmin, item.ProjectID, "work_items", action)
+	}
+	if isAdmin || (item.ReporterID != nil && *item.ReporterID == userID) {
+		return nil
+	}
+	return ErrNoItemAccess
+}
+
+// StatusCategory resolves one item's current status category.
+func (s *Store) StatusCategory(ctx context.Context, item WorkItem) (string, error) {
+	return s.statusCategoryFor(ctx, s.pool, item.ProjectID, item.Status)
+}
+
+// QueryRow/Query/Exec make *Store usable where a Querier is expected.
+func (s *Store) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return s.pool.QueryRow(ctx, sql, args...)
+}
+
+func (s *Store) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return s.pool.Query(ctx, sql, args...)
+}
+
+func (s *Store) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return s.pool.Exec(ctx, sql, args...)
+}
+
+func (s *Store) statusCategoryFor(ctx context.Context, q Querier, projectID *string, key string) (string, error) {
+	if projectID != nil {
+		var category *string
+		err := q.QueryRow(ctx,
+			`SELECT category FROM workflow_statuses WHERE project_id = $1::uuid AND key = $2`,
+			*projectID, key).Scan(&category)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return "", err
+		}
+		if category != nil {
+			return *category, nil
+		}
+	}
+	if category, ok := builtInStatusCategories[key]; ok {
+		return category, nil
+	}
+	return "todo", nil
+}
+
+func (s *Store) ensureStatusActive(ctx context.Context, q Querier, projectID *string, key string) error {
+	_, builtIn := builtInStatusCategories[key]
+	if projectID == nil {
+		if !builtIn {
+			return StatusError{Detail: fmt.Sprintf("无项目事项不支持状态 %s", key)}
+		}
+		return nil
+	}
+	var active *bool
+	err := q.QueryRow(ctx,
+		`SELECT is_active FROM workflow_statuses WHERE project_id = $1::uuid AND key = $2`,
+		*projectID, key).Scan(&active)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if active != nil {
+		if !*active {
+			return StatusError{Detail: fmt.Sprintf("状态 %s 已停用", key)}
+		}
+		return nil
+	}
+	if !builtIn {
+		return StatusError{Detail: fmt.Sprintf("项目中不存在有效状态 %s", key)}
+	}
+	return nil
+}
+
+// hasOpenBlocker ports status.py::_items_with_open_blockers for one item.
+func (s *Store) hasOpenBlocker(ctx context.Context, q Querier, item WorkItem) (bool, error) {
+	if item.ProjectID == nil {
+		return false, nil
+	}
+	var enforced bool
+	err := q.QueryRow(ctx, `SELECT block_on_dependencies FROM projects WHERE id = $1::uuid`, *item.ProjectID).Scan(&enforced)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	if !enforced {
+		return false, nil
+	}
+	var blocked bool
+	err = q.QueryRow(ctx, `
+SELECT EXISTS (
+  SELECT 1
+  FROM work_item_links l
+  JOIN work_items b ON b.id = CASE WHEN l.link_type = 'blocks' THEN l.source_id ELSE l.target_id END
+  WHERE l.link_type IN ('blocks', 'blocked_by')
+    AND CASE WHEN l.link_type = 'blocks' THEN l.target_id ELSE l.source_id END = $1::uuid
+    AND b.project_id = $2::uuid
+    AND COALESCE(
+      (SELECT ws.category FROM workflow_statuses ws WHERE ws.project_id = b.project_id AND ws.key = b.status),
+      CASE b.status WHEN 'done' THEN 'done' WHEN 'closed' THEN 'done' ELSE 'todo' END
+    ) <> 'done'
+)`, item.ID, *item.ProjectID).Scan(&blocked)
+	return blocked, err
+}
+
+// ensureTransitionAllowed ports status.py::_ensure_transition_allowed.
+func (s *Store) ensureTransitionAllowed(ctx context.Context, q Querier, item WorkItem, nextStatus string) (string, error) {
+	if err := s.ensureStatusActive(ctx, q, item.ProjectID, nextStatus); err != nil {
+		return "", err
+	}
+	nextCategory, err := s.statusCategoryFor(ctx, q, item.ProjectID, nextStatus)
+	if err != nil {
+		return "", err
+	}
+	if nextCategory == "in_progress" || nextCategory == "done" {
+		blocked, err := s.hasOpenBlocker(ctx, q, item)
+		if err != nil {
+			return "", err
+		}
+		if blocked {
+			return "", TransitionError{Detail: "存在未完成的前置事项"}
+		}
+	}
+	if item.Status == nextStatus {
+		return nextCategory, nil
+	}
+	if item.ProjectID == nil && item.TeamID == nil {
+		if !FixedTransitionAllowed(item.Status, nextStatus) {
+			return "", TransitionError{Detail: fmt.Sprintf("不允许从 %s 流转到 %s", item.Status, nextStatus)}
+		}
+		return nextCategory, nil
+	}
+	var teamID *string
+	var nextTeamID *string
+	rows, err := q.Query(ctx, `
+SELECT team_id::text, to_status FROM workflow_transitions
+WHERE entity_type = 'work_item' AND from_status = $1 AND to_status = $2 AND is_active
+  AND project_id = $3::uuid AND (team_id IS NULL OR team_id = $4::uuid)`,
+		item.Status, nextStatus, *item.ProjectID, item.TeamID)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	matched := false
+	teamMatched := false
+	for rows.Next() {
+		if err := rows.Scan(&teamID, &nextTeamID); err != nil {
+			return "", err
+		}
+		matched = true
+		if teamID != nil {
+			teamMatched = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if item.TeamID != nil && teamMatched {
+		return nextCategory, nil
+	}
+	if matched {
+		return nextCategory, nil
+	}
+	_, currentBuiltIn := builtInStatusCategories[item.Status]
+	_, nextBuiltIn := builtInStatusCategories[nextStatus]
+	if !currentBuiltIn || !nextBuiltIn {
+		return "", TransitionError{Detail: fmt.Sprintf("自定义状态必须配置流转规则：%s → %s", item.Status, nextStatus)}
+	}
+	if !FixedTransitionAllowed(item.Status, nextStatus) {
+		return "", TransitionError{Detail: fmt.Sprintf("不允许从 %s 流转到 %s", item.Status, nextStatus)}
+	}
+	return nextCategory, nil
+}
+
+func (s *Store) insertAudit(ctx context.Context, q Querier, userID, action, entityID string, payload auditPayload) error {
+	encoded, err := payload.encode()
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, auditInsert, userID, action, entityID, encoded, "human")
+	return err
+}
+
+// CreateWorkItem ports commands.create_work_item for the S3 slice: permission,
+// status activation, project number, backlog tail rank and the audit row.
+func (s *Store) CreateWorkItem(ctx context.Context, userID string, isAdmin bool, input WorkItemCreate) (WorkItem, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if input.ProjectID != nil {
+		if err := EnsureProjectPermission(ctx, tx, userID, isAdmin, input.ProjectID, "work_items", "create"); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	if err := s.ensureStatusActive(ctx, tx, input.ProjectID, input.Status); err != nil {
+		return WorkItem{}, err
+	}
+	category, err := s.statusCategoryFor(ctx, tx, input.ProjectID, input.Status)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	resolution := input.Resolution
+	if value, set := ResolutionFor(category, resolution); set {
+		resolution = &value
+	}
+
+	var number *int
+	var rank *string
+	if input.ProjectID != nil {
+		var allocated int
+		if err := tx.QueryRow(ctx,
+			`UPDATE projects SET next_work_item_number = next_work_item_number + 1 WHERE id = $1::uuid RETURNING next_work_item_number`,
+			*input.ProjectID).Scan(&allocated); err != nil {
+			return WorkItem{}, err
+		}
+		allocated--
+		number = &allocated
+		var maxRank *string
+		if err := tx.QueryRow(ctx,
+			`SELECT max(rank) FROM work_items WHERE project_id = $1::uuid`, *input.ProjectID).Scan(&maxRank); err != nil {
+			return WorkItem{}, err
+		}
+		base := ""
+		if maxRank != nil {
+			base = *maxRank
+		}
+		next, err := IncrementRank(base)
+		if err != nil {
+			return WorkItem{}, err
+		}
+		rank = &next
+	}
+
+	var acceptanceItems any
+	if len(input.AcceptanceItems) > 0 {
+		acceptanceItems = string(input.AcceptanceItems)
+	}
+	var clarifications any = "[]"
+	if len(input.Clarifications) > 0 {
+		clarifications = string(input.Clarifications)
+	}
+	var createdID string
+	err = tx.QueryRow(ctx, `
+INSERT INTO work_items (id, title, description, type, status, revision, priority, portfolio_id,
+    team_id, project_id, milestone_id, number, rank, parent_id, owner_id, reporter_id,
+    acceptance_criteria, risk, tags, due_date, source_summary, start_date,
+    original_estimate, remaining_estimate, completion_percentage, story_points, resolution,
+    execution_constraints, target_repository_id, acceptance_items, clarification_questions,
+    requirement_kind, business_value, value_outcome, value_metric, stakeholder)
+VALUES (gen_random_uuid(), $1, $2, $3, $4, 1, $5, $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10, $11, $12::uuid,
+    $13::uuid, $14::uuid, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+    $27::uuid, $28::json, $29::json, $30, $31, $32, $33, $34)
+RETURNING id::text`,
+		input.Title, input.Description, input.Type, input.Status, input.Priority,
+		input.PortfolioID, input.TeamID, input.ProjectID, input.MilestoneID, number, rank,
+		input.ParentID, input.OwnerID, userID, input.AcceptanceCriteria, input.Risk,
+		input.Tags, input.DueDate, input.SourceSummary, input.StartDate,
+		input.OriginalEstimate, input.RemainingEstimate, input.CompletionPercentage,
+		input.StoryPoints, resolution, input.ExecutionConstraints, input.TargetRepositoryID,
+		acceptanceItems, clarifications, input.RequirementKind,
+		input.BusinessValue, input.ValueOutcome, input.ValueMetric, input.Stakeholder).Scan(&createdID)
+	if err != nil {
+		return WorkItem{}, err
+	}
+
+	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, createdID))
+	if err != nil {
+		return WorkItem{}, err
+	}
+
+	toStatus := item.Status
+	afterRevision := item.Revision
+	payload := auditPayload{
+		Entrypoint:    "http",
+		ToStatus:      &toStatus,
+		AfterRevision: &afterRevision,
+		ChangedFields: workItemCreateChangedFields,
+		Extra: map[string]any{
+			"title":      item.Title,
+			"project_id": item.ProjectID,
+			"owner_id":   item.OwnerID,
+		},
+	}
+	if err := s.insertAudit(ctx, tx, userID, "work_item.create", item.ID, payload); err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return WorkItem{}, err
+	}
+	return item, nil
+}
+
+// TransitionWorkItem ports change_work_item_status for one item.
+func (s *Store) TransitionWorkItem(ctx context.Context, userID string, isAdmin bool, workItemID, nextStatus string, expected *int) (WorkItem, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return WorkItem{}, ErrNotFound
+	}
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if err := EnsureWorkItemAccess(ctx, tx, userID, isAdmin, item, "edit"); err != nil {
+		return WorkItem{}, err
+	}
+	nextCategory, err := s.ensureTransitionAllowed(ctx, tx, item, nextStatus)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	beforeStatus := item.Status
+	beforeRevision := item.Revision
+	guard := item.Revision
+	if expected != nil {
+		guard = *expected
+	}
+	resolutionValue, setResolution := ResolutionFor(nextCategory, item.Resolution)
+	query := `UPDATE work_items SET status = $1, revision = revision + 1`
+	args := []any{nextStatus}
+	if setResolution {
+		query += `, resolution = $2`
+		if resolutionValue == "" {
+			args = append(args, nil)
+		} else {
+			args = append(args, resolutionValue)
+		}
+	}
+	args = append(args, workItemID, guard)
+	query += fmt.Sprintf(` WHERE id = $%d::uuid AND revision = $%d RETURNING id::text`, len(args)-1, len(args))
+	var updatedID string
+	err = tx.QueryRow(ctx, query, args...).Scan(&updatedID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return WorkItem{}, ErrRevisionConflict
+	}
+	if err != nil {
+		return WorkItem{}, err
+	}
+	updated, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, updatedID))
+	if err != nil {
+		return WorkItem{}, err
+	}
+	toStatus := updated.Status
+	before := beforeStatus
+	afterRevision := updated.Revision
+	payload := auditPayload{
+		Entrypoint:     "http",
+		FromStatus:     &before,
+		ToStatus:       &toStatus,
+		BeforeRevision: &beforeRevision,
+		AfterRevision:  &afterRevision,
+		ChangedFields:  []string{},
+	}
+	if err := s.insertAudit(ctx, tx, userID, "work_item.status_change", updated.ID, payload); err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return WorkItem{}, err
+	}
+	return updated, nil
+}
+
+// UpdateWorkItem ports commands.update_work_item for field edits and status
+// changes, keeping the single audit row and the single revision bump.
+func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool, workItemID string, input WorkItemUpdate) (WorkItem, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return WorkItem{}, ErrNotFound
+	}
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if err := EnsureWorkItemAccess(ctx, tx, userID, isAdmin, item, "edit"); err != nil {
+		return WorkItem{}, err
+	}
+	if input.Status == nil && len(input.Fields) == 0 {
+		return item, nil
+	}
+	beforeStatus := item.Status
+	beforeRevision := item.Revision
+	statusChanged := input.Status != nil && *input.Status != item.Status
+
+	if statusChanged {
+		nextCategory, err := s.ensureTransitionAllowed(ctx, tx, item, *input.Status)
+		if err != nil {
+			return WorkItem{}, err
+		}
+		if nextCategory != "done" {
+			delete(input.Fields, "resolution")
+		}
+		guard := item.Revision
+		if input.ExpectedRevision != nil {
+			guard = *input.ExpectedRevision
+		}
+		resolutionValue, setResolution := ResolutionFor(nextCategory, item.Resolution)
+		query := `UPDATE work_items SET status = $1, revision = revision + 1`
+		args := []any{*input.Status}
+		if setResolution {
+			query += `, resolution = $2`
+			if resolutionValue == "" {
+				args = append(args, nil)
+			} else {
+				args = append(args, resolutionValue)
+			}
+		}
+		args = append(args, workItemID, guard)
+		query += fmt.Sprintf(` WHERE id = $%d::uuid AND revision = $%d RETURNING id::text`, len(args)-1, len(args))
+		var updatedID string
+		err = tx.QueryRow(ctx, query, args...).Scan(&updatedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return WorkItem{}, ErrRevisionConflict
+		}
+		if err != nil {
+			return WorkItem{}, err
+		}
+	}
+
+	if len(input.Fields) > 0 {
+		previous, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+		if err != nil {
+			return WorkItem{}, err
+		}
+		changed := map[string]any{}
+		for column, value := range input.Fields {
+			if !fieldDiffers(previous, column, value) {
+				continue
+			}
+			changed[column] = value
+		}
+		if len(changed) > 0 {
+			if statusChanged {
+				if err := applyFields(ctx, tx, workItemID, changed); err != nil {
+					return WorkItem{}, err
+				}
+			} else {
+				guard := item.Revision
+				if input.ExpectedRevision != nil {
+					guard = *input.ExpectedRevision
+				}
+				if err := applyFieldsCAS(ctx, tx, workItemID, changed, guard); err != nil {
+					return WorkItem{}, err
+				}
+				input.Fields = changed
+			}
+		}
+		input.Fields = changed
+	}
+
+	updated, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+	if err != nil {
+		return WorkItem{}, err
+	}
+	changedFields := make([]string, 0, len(input.Fields))
+	for column := range input.Fields {
+		changedFields = append(changedFields, pythonFieldName(column))
+	}
+	sort.Strings(changedFields)
+	toStatus := updated.Status
+	from := beforeStatus
+	before := beforeRevision
+	afterRevision := updated.Revision
+	action := "work_item.update"
+	if statusChanged {
+		action = "work_item.status_change"
+	}
+	payload := auditPayload{
+		Entrypoint:     "http",
+		FromStatus:     &from,
+		ToStatus:       &toStatus,
+		BeforeRevision: &before,
+		AfterRevision:  &afterRevision,
+		ChangedFields:  changedFields,
+	}
+	if err := s.insertAudit(ctx, tx, userID, action, updated.ID, payload); err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return WorkItem{}, err
+	}
+	return updated, nil
+}
+
+func applyFields(ctx context.Context, q Querier, workItemID string, fields map[string]any) error {
+	columns := pythonColumns(fields)
+	assignments := make([]string, 0, len(columns))
+	args := []any{}
+	for position, column := range columns {
+		assignments = append(assignments, fmt.Sprintf("%s = $%d", column, position+1))
+		args = append(args, fields[column])
+	}
+	args = append(args, workItemID)
+	query := fmt.Sprintf("UPDATE work_items SET %s WHERE id = $%d::uuid", strings.Join(assignments, ", "), len(args))
+	_, err := q.Exec(ctx, query, args...)
+	return err
+}
+
+func applyFieldsCAS(ctx context.Context, q Querier, workItemID string, fields map[string]any, guard int) error {
+	columns := pythonColumns(fields)
+	assignments := make([]string, 0, len(columns)+1)
+	args := []any{}
+	for position, column := range columns {
+		assignments = append(assignments, fmt.Sprintf("%s = $%d", column, position+1))
+		args = append(args, fields[column])
+	}
+	assignments = append(assignments, "revision = revision + 1")
+	args = append(args, workItemID, guard)
+	query := fmt.Sprintf("UPDATE work_items SET %s WHERE id = $%d::uuid AND revision = $%d RETURNING id::text",
+		strings.Join(assignments, ", "), len(args)-1, len(args))
+	var updatedID string
+	err := q.QueryRow(ctx, query, args...).Scan(&updatedID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrRevisionConflict
+	}
+	return err
+}
+
+func pythonColumns(fields map[string]any) []string {
+	columns := make([]string, 0, len(fields))
+	for column := range fields {
+		columns = append(columns, column)
+	}
+	sort.Strings(columns)
+	return columns
+}
+
+// pythonFieldName maps a column to the audit payload's field name.
+func pythonFieldName(column string) string {
+	return column
+}
+
+// TransitionTarget mirrors WorkItemTransitionTarget.
+type TransitionTarget struct {
+	ToStatus   string
+	ToCategory string
+	Source     string
+}
+
+// AllowedTransitions ports transitions.py::allowed_transitions.
+func (s *Store) AllowedTransitions(ctx context.Context, userID string, isAdmin bool, item WorkItem) ([]TransitionTarget, error) {
+	role := ""
+	if item.ProjectID != nil {
+		resolved, err := projectRoleFor(ctx, s.pool, userID, isAdmin, *item.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		role = resolved
+	} else if isAdmin {
+		role = "owner"
+	}
+	targets := map[string]string{}
+	for _, next := range fixedTransitions[item.Status] {
+		targets[next] = "default"
+	}
+	if item.ProjectID != nil {
+		rows, err := s.pool.Query(ctx, `
+SELECT team_id::text, to_status, role_required FROM workflow_transitions
+WHERE entity_type = 'work_item' AND from_status = $1 AND is_active
+  AND project_id = $2::uuid AND (team_id IS NULL OR team_id = $3::uuid)
+ORDER BY to_status`, item.Status, *item.ProjectID, item.TeamID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		type rule struct {
+			teamID       *string
+			toStatus     string
+			roleRequired *string
+		}
+		rules := []rule{}
+		for rows.Next() {
+			var entry rule
+			if err := rows.Scan(&entry.teamID, &entry.toStatus, &entry.roleRequired); err != nil {
+				return nil, err
+			}
+			rules = append(rules, entry)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		teamTargets := map[string]bool{}
+		if item.TeamID != nil {
+			for _, entry := range rules {
+				if entry.teamID != nil && *entry.teamID == *item.TeamID {
+					teamTargets[entry.toStatus] = true
+				}
+			}
+		}
+		for _, entry := range rules {
+			if item.TeamID != nil && entry.teamID != nil && *entry.teamID == *item.TeamID {
+				// team rules win
+			} else if item.TeamID != nil && entry.teamID == nil && teamTargets[entry.toStatus] {
+				continue
+			}
+			allowedRole := entry.roleRequired == nil || *entry.roleRequired == "" ||
+				*entry.roleRequired == "any" || *entry.roleRequired == role
+			if !allowedRole {
+				continue
+			}
+			targets[entry.toStatus] = "workflow_rule"
+		}
+	}
+	names := make([]string, 0, len(targets))
+	for name := range targets {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	result := make([]TransitionTarget, 0, len(names))
+	for _, name := range names {
+		category, err := s.statusCategoryFor(ctx, s.pool, item.ProjectID, name)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, TransitionTarget{ToStatus: name, ToCategory: category, Source: targets[name]})
+	}
+	return result, nil
+}
+
+// fieldDiffers compares one column with the loaded item, matching Python's
+// "converted value != current attribute" filter.
+func fieldDiffers(item WorkItem, column string, value any) bool {
+	switch column {
+	case "title":
+		return value != item.Title
+	case "description":
+		return !equalStrings(item.Description, value)
+	case "type":
+		return value != item.Type
+	case "priority":
+		return value != item.Priority
+	case "status":
+		return value != item.Status
+	case "due_date":
+		return true
+	case "start_date":
+		return true
+	case "acceptance_criteria":
+		return !equalStrings(item.AcceptanceCriteria, value)
+	case "risk":
+		return !equalStrings(item.Risk, value)
+	case "tags":
+		return !equalStrings(item.Tags, value)
+	case "source_summary":
+		return !equalStrings(item.SourceSummary, value)
+	case "execution_constraints":
+		return !equalStrings(item.ExecutionConstraints, value)
+	case "requirement_kind":
+		return !equalStrings(item.RequirementKind, value)
+	case "business_value":
+		return !equalStrings(item.BusinessValue, value)
+	case "value_outcome":
+		return !equalStrings(item.ValueOutcome, value)
+	case "value_metric":
+		return !equalStrings(item.ValueMetric, value)
+	case "stakeholder":
+		return !equalStrings(item.Stakeholder, value)
+	case "resolution":
+		return !equalStrings(item.Resolution, value)
+	case "owner_id":
+		return !equalStrings(item.OwnerID, value)
+	case "milestone_id":
+		return !equalStrings(item.MilestoneID, value)
+	case "parent_id":
+		return !equalStrings(item.ParentID, value)
+	default:
+		return true
+	}
+}
+
+func equalStrings(current *string, value any) bool {
+	if value == nil {
+		return current == nil
+	}
+	text, ok := value.(string)
+	if !ok {
+		return false
+	}
+	return current != nil && *current == text
+}

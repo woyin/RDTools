@@ -27,5 +27,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/me", s.me)
 	mux.HandleFunc("GET /api/v1/work-items/", s.listWorkItems)
+	mux.HandleFunc("POST /api/v1/work-items/", s.createWorkItem)
+	mux.HandleFunc("GET /api/v1/work-items/{id}", s.getWorkItem)
+	mux.HandleFunc("PUT /api/v1/work-items/{id}", s.updateWorkItem)
+	mux.HandleFunc("PATCH /api/v1/work-items/{id}/status", s.updateWorkItemStatus)
+	mux.HandleFunc("GET /api/v1/work-items/{id}/transitions", s.workItemTransitions)
 	return mux
 }
