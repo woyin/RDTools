@@ -107,6 +107,8 @@ uv run python -m evals.management.runner --output ../eval-artifacts/新专项报
 
 固定事实标注在模型调用前确定，按主体、行为、对象和限制条件分别检查，不根据模型输出扩充词表。`assumption` 验收建议可参与已有事实覆盖，但 `question` 不作为可采纳验收条件。评分仍存在同义表达误报，报告同时保留首次检查和开发语义复核。
 
+投影后的输出仍保留 `provenance.criteria[].fact_ids → source_facts[].quote` 引用。评分器按原子记录满足通道：`literal`（验收文本逐字命中）、`fact_ref`（被采纳验收标准通过 `fact_ids` 引用的原文命中）、`none`。引用通道仍是词汇必要条件，不等于语义蕴含；未被任何验收标准引用的 quote 不计入。原 `fact_atom_*` 与语义通过指标定义保持不变，通道结果单列（`atom_channel_counts`、`fact_ref_only_case_ids`），以便与历史报告对比。
+
 首次冻结批次发现明确类别被忽略、未知权限扩张、循环标记被弱化等真实质量问题；保留 [首次报告](verification/raw-evidence-manifest.json#raw-079) 与 [零调用重评分](verification/raw-evidence-manifest.json#raw-078)。修订 parse.v5 / refine.v4 / decompose.v7 后重新执行固定 64 例，最终报告另存，不能用历史混合提示结果冒充本轮结果。
 
 管理类 [当前服务重放](verification/raw-evidence-manifest.json#raw-080) 的 60 个查重/分诊原始响应全部通过，新增模型调用为 0；40 个查询旧报告未保存原始响应，明确作为继承证据，当前查询权限和执行边界另有回归，不宣称重新调用或重放。

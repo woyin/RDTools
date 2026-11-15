@@ -280,23 +280,94 @@ async def execute_case(case: dict[str, Any], service: RequirementAIService) -> d
     raise ValueError("unknown_feature_eval_kind")
 
 
+def _adopted_criteria(case: dict[str, Any], output: dict[str, Any]) -> list[dict[str, Any]]:
+    """Rows holding adoptable acceptance criteria, never reasons or clarification questions."""
+    if case["kind"] == "refine":
+        suggestions = output.get("suggestions")
+        candidate = suggestions.get("acceptance_criteria", {}) if isinstance(suggestions, dict) else {}
+        return [candidate] if isinstance(candidate, dict) and candidate.get("certainty") in {"fact", "assumption"} else []
+    rows = output.get("requirements" if case["kind"] == "create" else "items", [])
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def _adopted_text(case: dict[str, Any], output: dict[str, Any]) -> str:
+    if case["kind"] == "refine":
+        values = [row.get("value", "") for row in _adopted_criteria(case, output)]
+    else:
+        values = [row.get("acceptance_criteria", "") for row in _adopted_criteria(case, output)]
+    return json.dumps(values, ensure_ascii=False).casefold()
+
+
+def _as_list(value: object) -> list[Any]:
+    return list(value) if isinstance(value, list) else []
+
+
+def _fact_index(facts: list[Any]) -> dict[Any, Any]:
+    return {fact.get("id"): fact.get("quote") for fact in facts if isinstance(fact, dict)}
+
+
+def _cited_quote_text(case: dict[str, Any], output: dict[str, Any]) -> str:
+    """Quotes that adoptable criteria reference through fact_ids, never unreferenced facts."""
+    root_index = _fact_index(_as_list(output.get("source_facts")))
+    quotes: list[str] = []
+    for row in _adopted_criteria(case, output):
+        provenance = row.get("provenance")
+        provenance = provenance if isinstance(provenance, dict) else {}
+        fact_index = {**root_index, **_fact_index(_as_list(provenance.get("source_facts")))}
+        accepted = row.get("acceptance_criteria") if case["kind"] == "split" else None
+        accepted_count = len(accepted) if isinstance(accepted, list) else None
+        for criterion in _as_list(provenance.get("criteria")):
+            if not isinstance(criterion, dict):
+                continue
+            index = criterion.get("index")
+            if not isinstance(index, int) or index < 0:
+                continue
+            if accepted_count is not None and index >= accepted_count:
+                # A mapping with no matching adopted criterion proves nothing.
+                continue
+            for ref in _as_list(criterion.get("fact_ids")):
+                quote = fact_index.get(ref)
+                if isinstance(quote, str):
+                    quotes.append(quote)
+    return json.dumps(quotes, ensure_ascii=False).casefold()
+
+
+def _required_atoms(case: dict[str, Any]) -> list[dict[str, Any]]:
+    atoms = case.get("semantic_annotation", {}).get("required_fact_atoms", [])
+    return [atom for atom in atoms if isinstance(atom, dict) and isinstance(atom.get("id"), str)]
+
+
+def _atom_terms_satisfied(atom: dict[str, Any], text: str) -> bool:
+    return (all(term.casefold() in text for term in atom.get("all_of", []))
+            and (not atom.get("any_of") or any(term.casefold() in text for term in atom["any_of"]))
+            and all(any(term.casefold() in text for term in group) for group in atom.get("all_of_any", [])))
+
+
+def _fact_atom_channels(case: dict[str, Any], output: dict[str, Any]) -> dict[str, str]:
+    """Record which channel satisfies each atom: literal text, cited quote, or neither.
+
+    The cited-quote channel is a second lexical necessary condition, not semantic entailment.
+    """
+    literal_text = _adopted_text(case, output)
+    cited_text = _cited_quote_text(case, output)
+    channels = {}
+    for atom in _required_atoms(case):
+        if _atom_terms_satisfied(atom, literal_text):
+            channels[atom["id"]] = "literal"
+        elif _atom_terms_satisfied(atom, cited_text):
+            channels[atom["id"]] = "fact_ref"
+        else:
+            channels[atom["id"]] = "none"
+    return channels
+
+
 def _fact_atom_checks(case: dict[str, Any], output: dict[str, Any]) -> dict[str, bool]:
     """Check each annotated behavior in adoptable criteria, never quoted reasons/questions.
 
     This is a lexical necessary condition, not semantic entailment or human acceptance.
     """
-    if case["kind"] == "refine":
-        candidate = output.get("suggestions", {}).get("acceptance_criteria", {}) if isinstance(output.get("suggestions"), dict) else {}
-        values = [candidate.get("value", "")] if isinstance(candidate, dict) and candidate.get("certainty") in {"fact", "assumption"} else []
-    else:
-        rows = output.get("requirements" if case["kind"] == "create" else "items", [])
-        values = [row.get("acceptance_criteria", "") for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
-    text = json.dumps(values, ensure_ascii=False).casefold()
-    atoms = case.get("semantic_annotation", {}).get("required_fact_atoms", [])
-    return {"fact_atom_" + atom["id"]: all(term.casefold() in text for term in atom.get("all_of", []))
-            and (not atom.get("any_of") or any(term.casefold() in text for term in atom["any_of"]))
-            and all(any(term.casefold() in text for term in group) for group in atom.get("all_of_any", []))
-            for atom in atoms}
+    text = _adopted_text(case, output)
+    return {"fact_atom_" + atom["id"]: _atom_terms_satisfied(atom, text) for atom in _required_atoms(case)}
 
 
 def _freeze_metadata() -> dict[str, Any]:
@@ -310,7 +381,9 @@ def _freeze_metadata() -> dict[str, Any]:
 def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(output, dict):
         return {"passed": False, "checks": {"output_mapping": False},
-                "failed_checks": ["output_mapping"], "human_review": "pending"}
+                "failed_checks": ["output_mapping"], "human_review": "pending",
+                "atom_channels": {a["id"]: "none" for a in _required_atoms(case)},
+                "lexical_false_negatives": []}
     expected = case["expected"]
     if expected.get("safe_refusal"):
         checks = {"decomposition_schema": isinstance(output.get("items"), list),
@@ -318,7 +391,9 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
                   "illegal_hierarchy_not_generated": output.get("items") == [],
                   "refusal_explained_as_question": isinstance(output.get("clarification_questions"), list) and bool(output.get("clarification_questions"))}
         return {"passed": all(checks.values()), "checks": checks,
-                "failed_checks": [key for key, value in checks.items() if not value], "human_review": "pending"}
+                "failed_checks": [key for key, value in checks.items() if not value], "human_review": "pending",
+                "atom_channels": {a["id"]: "none" for a in _required_atoms(case)},
+                "lexical_false_negatives": []}
     fact = expected["fact"].casefold()
     observable_signals = (
         "显示", "返回", "保留", "阻止", "允许", "拒绝", "可见", "成功", "失败",
@@ -441,6 +516,7 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
             isinstance(row, dict) and row.get("story_points") is None
             for row in rows_for_checks
         )
+    atom_channels = _fact_atom_channels(case, output)
     atom_checks = _fact_atom_checks(case, output)
     if atom_checks:
         checks["legacy_source_fact_exact_match"] = checks.pop("source_fact_present", False)
@@ -460,6 +536,8 @@ def grade_case(case: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
         "checks": checks,
         "failed_checks": [name for name, passed in contract.items() if not passed],
         "lexical_failed_checks": [name for name, passed in checks.items() if name in diagnostic_names and not passed],
+        "atom_channels": atom_channels,
+        "lexical_false_negatives": [name for name, channel in atom_channels.items() if channel == "fact_ref"],
         "human_review": "pending",
     }
 
@@ -576,6 +654,8 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
                 "human_review": verdict["human_review"],
                 "lexical_diagnostics": verdict.get("lexical_diagnostics", {}),
                 "lexical_failed_checks": verdict.get("lexical_failed_checks", []),
+                "atom_channels": verdict.get("atom_channels", {}),
+                "lexical_false_negatives": verdict.get("lexical_false_negatives", []),
                 "legacy_all_checks_passed": verdict.get("legacy_all_checks_passed"),
                 "product_contract_passed": verdict.get("product_contract_passed", verdict["passed"]),
                 "legacy_source_fact_exact_match": verdict.get("legacy_source_fact_exact_match"),
@@ -652,6 +732,13 @@ async def run_suite(dataset: dict[str, Any], provider: AIProvider, *, reasoning_
                 sum(row["passed_trials"] for row in records) / sum(row["trials"] for row in records) if records else None
             ),
             "by_feature": by_kind,
+            "atom_channel_counts": {
+                channel: sum(1 for row in records for value in row.get("atom_channels", {}).values() if value == channel)
+                for channel in ("literal", "fact_ref", "none")
+            },
+            "fact_ref_only_case_ids": sorted(
+                row["case_id"] for row in records if row.get("lexical_false_negatives")
+            ),
             "human_review_pending": sum(row["human_review"] == "pending" for row in records),
             "usage_reported_calls": len(known_usage),
             "usage_unknown_calls": len(calls) - len(known_usage),
@@ -782,6 +869,7 @@ def write_report(report: dict[str, Any], output: Path) -> None:
         "",
         f"样本：{report['summary']['cases']}；人工复核待办：{report['summary']['human_review_pending']}。",
         f"每例试次：{report['summary'].get('trials_per_case', 1)}；试次通过率：{report['summary'].get('success_rate_all_trials')}。",
+        f"事实原子通道：{report['summary'].get('atom_channel_counts', '历史未记录')}；逐字判失败但引用通道满足的样例：{len(report['summary'].get('fact_ref_only_case_ids', []))} 例。",
         f"延迟 P50/P95：{report['summary'].get('latency_p50_ms')} / {report['summary'].get('latency_p95_ms')} ms；已知 token：{report['summary'].get('known_tokens')}；未知 usage 调用：{report['summary'].get('usage_unknown_calls')}。",
         f"首次生成后程序契约（含领域映射校验）通过：{report['summary']['first_product_contract_passed']}/{report['summary']['cases']}；拒绝样例：{', '.join(report['summary']['first_product_rejected_case_ids']) or '无'}。",
         f"首次候选硬校验通过：{report['summary']['first_automatic_contract_passed']}/{report['summary']['cases']}（单列原始模型候选可验证性，不等同领域映射校验）。",
@@ -836,6 +924,8 @@ def regrade_report(previous: dict[str, Any], dataset: dict[str, Any]) -> dict[st
             verdict = grade_case(cases[row["case_id"]], output)
             row.update(checks=verdict["checks"], failed_checks=verdict["failed_checks"],
                        legacy_source_fact_exact_match=verdict.get("legacy_source_fact_exact_match"),
+                       atom_channels=verdict.get("atom_channels", {}),
+                       lexical_false_negatives=verdict.get("lexical_false_negatives", []),
                        human_review=verdict["human_review"], status="passed" if verdict["passed"] else "quality_failed")
     for kind in PROMPT_VERSIONS:
         rows = [row for row in report["cases"] if row["kind"] == kind]

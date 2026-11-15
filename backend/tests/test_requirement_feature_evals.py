@@ -278,3 +278,78 @@ async def test_trials_must_be_positive():
     with pytest.raises(ValueError, match='trials 必须大于零'):
         await run_suite(load_dataset(), StubFeatureProvider(), trials=0)
 
+
+
+def _atom_case(kind: str = 'create') -> dict:
+    return {
+        'id': 'channel-fixture',
+        'kind': kind,
+        'input': '管理员可以筛选成员',
+        'provenance': 'synthetic',
+        'expected': {'fact': '管理员可以筛选成员', 'title': '筛选成员', 'work_item_type': 'requirement',
+                     'priority': 'high', 'parent_type': 'epic', 'child_count': 1},
+        'semantic_annotation': {'required_fact_atoms': [
+            {'id': 'atom-1', 'all_of': ['管理员'], 'any_of': ['筛选', '过滤']},
+        ]},
+    }
+
+
+def _create_output(criteria, facts, text: str = '结果可见。') -> dict:
+    return {
+        'requirements': [{
+            'title': '筛选成员', 'type': 'requirement', 'priority': 'high',
+            'acceptance_criteria': text, 'reason': '原文', 'clarification_questions': [],
+            'provenance': {'version': 2, 'source_facts': facts, 'criteria': criteria},
+        }],
+        'source_facts': facts,
+    }
+
+
+def test_fact_atom_reference_channel_uses_quotes_cited_by_adopted_criteria():
+    facts = [{'id': 'f1', 'quote': '管理员可以筛选成员'}, {'id': 'f2', 'quote': '结果需要保留'}]
+    output = _create_output([{'index': 0, 'fact_ids': ['f1']}], facts)
+    verdict = grade_case(_atom_case(), output)
+    assert not verdict['checks']['fact_atom_atom-1']
+    assert verdict['atom_channels']['atom-1'] == 'fact_ref'
+    assert 'atom-1' in verdict['lexical_false_negatives']
+
+
+def test_unreferenced_quote_does_not_satisfy_the_atom():
+    facts = [{'id': 'f1', 'quote': '管理员可以筛选成员'}, {'id': 'f2', 'quote': '结果需要保留'}]
+    output = _create_output([{'index': 0, 'fact_ids': ['f2']}], facts)
+    verdict = grade_case(_atom_case(), output)
+    assert not verdict['checks']['fact_atom_atom-1']
+    assert verdict['atom_channels']['atom-1'] == 'none'
+
+
+def test_literal_channel_is_unchanged_when_the_text_has_the_atom_terms():
+    facts = [{'id': 'f1', 'quote': '管理员可以筛选成员'}]
+    output = _create_output([{'index': 0, 'fact_ids': ['f1']}], facts, text='管理员可以筛选成员。')
+    verdict = grade_case(_atom_case(), output)
+    assert verdict['checks']['fact_atom_atom-1']
+    assert verdict['atom_channels']['atom-1'] == 'literal'
+
+
+def test_output_without_fact_references_behaves_as_before():
+    output = _create_output([], [])
+    verdict = grade_case(_atom_case(), output)
+    assert not verdict['checks']['fact_atom_atom-1']
+    assert verdict['atom_channels']['atom-1'] == 'none'
+
+
+def test_split_items_expose_the_reference_channel_per_row():
+    case = _atom_case('split')
+    case['expected'] = {'fact': '管理员可以筛选成员', 'title': '筛选成员', 'child_count': 1, 'parent_type': 'epic'}
+    output = {
+        'items': [{
+            'id': 'a', 'type': 'story', 'depends_on': [], 'story_points': None,
+            'acceptance_criteria': ['结果可见。'],
+            'provenance': {'version': 2, 'criteria': [{'index': 0, 'fact_ids': ['f1']}],
+                           'source_facts': [{'id': 'f1', 'quote': '管理员可以筛选成员'}]},
+        }],
+        'clarification_questions': [], 'assumptions': [],
+        'source_facts': [{'id': 'f1', 'quote': '管理员可以筛选成员'}],
+    }
+    verdict = grade_case(case, output)
+    assert verdict['atom_channels']['atom-1'] == 'fact_ref'
+
