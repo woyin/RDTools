@@ -64,7 +64,7 @@ describe('filterNavigation (JR-B01)', () => {
   it('keeps core modules when optional modules are off', () => {
     const filtered = filterNavigation(navigationGroups, ALL_OFF);
     const names = filtered.flatMap((g) => g.items.map((i) => i.name));
-    for (const core of ['工作台', '仪表盘', '事项池', '计划', '时间线', '验证', '测试执行', '发布', '知识', '项目', '审批中心', 'AI助手']) {
+    for (const core of ['工作台', '仪表盘', '事项池', '计划', '时间线', '验证', '测试执行', '发布', '项目', '审批中心', 'AI助手']) {
       expect(names).toContain(core);
     }
   });

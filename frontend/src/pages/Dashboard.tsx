@@ -34,7 +34,6 @@ const entityLabels: Record<string, string> = {
   requirement: '需求',
   sprint: '迭代',
   test_case: '测试用例',
-  wiki_page: '文档',
   project: '项目',
   sprint_item: '任务',
 };
@@ -118,7 +117,6 @@ export default function Dashboard() {
 
   const quickActions: { label: string; icon: LucideIcon; onClick: () => void; color: string }[] = [
     { label: '新建需求', icon: FileText, onClick: () => navigate('/requirements'), color: 'text-purple-600 bg-purple-50 hover:bg-purple-100' },
-    { label: '写文档', icon: BookOpen, onClick: () => navigate('/wiki'), color: 'text-blue-600 bg-blue-50 hover:bg-blue-100' },
     { label: '管理迭代', icon: Zap, onClick: () => navigate('/sprints'), color: 'text-green-600 bg-green-50 hover:bg-green-100' },
     { label: '代码仓库', icon: GitBranch, onClick: () => navigate('/repos'), color: 'text-orange-600 bg-orange-50 hover:bg-orange-100' },
   ];

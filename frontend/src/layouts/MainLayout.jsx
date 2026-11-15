@@ -106,7 +106,6 @@ const pageTitles = {
   '/sprints': '迭代管理',
   '/releases': '发布',
   '/insights': '洞察',
-  '/wiki': '知识库',
   '/repos': '代码仓库',
   '/team': '团队管理',
   '/ai': 'AI助手',
@@ -164,7 +163,6 @@ function ProjectNavigation({ project, location, onNavigate }) {
     { label: '迭代报表', to: `/sprint-reports?project_id=${encodeURIComponent(id)}` },
     { label: '版本与发布', to: `/releases?project_id=${encodeURIComponent(id)}` },
     { label: '测试用例', to: `/test-cases?project_id=${encodeURIComponent(id)}` },
-    { label: 'Wiki', to: `/wiki?project_id=${encodeURIComponent(id)}` },
     { label: '项目设置', to: `/projects/${id}?tab=overview` },
   ];
   const activeTab = new URLSearchParams(location.search).get('tab');

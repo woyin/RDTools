@@ -20,7 +20,6 @@ const GOTO_ROUTES: Record<string, string> = {
   a: '/ai',
   s: '/sprints',
   r: '/requirements',
-  k: '/wiki',
   m: '/my-work',
   n: '/notifications',
 };

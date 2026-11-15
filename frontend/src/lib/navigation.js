@@ -2,7 +2,7 @@
  * JR-B01: navigation definition + module feature filtering.
  *
  * The default navigation focuses on core modules (项目、事项、迭代、时间线、报表、
- * 版本/发布、测试用例/执行、Wiki、审批与 AI 草稿、通知、设置). Optional
+ * 版本/发布、测试用例/执行、审批与 AI 草稿、通知、设置). Optional
  * modules stay hidden until enabled via RDTOOLS_FEATURES__* on the backend
  * (GET /api/v1/features). Items without a `module` key are always shown;
  * items with one disappear only when that feature flag is exactly false.
@@ -27,7 +27,6 @@ export const navigationGroups = [
       { name: '测试执行', href: '/test-runs', icon: 'check', adminOnly: false },
       { name: '发布', href: '/releases', icon: 'rocket', adminOnly: false },
       { name: '洞察', href: '/insights', icon: 'chart', adminOnly: false, module: 'insights' },
-      { name: '知识', href: '/wiki', icon: 'book', adminOnly: false },
       { name: '项目', href: '/projects', icon: 'folder', adminOnly: false },
       { name: '代码', href: '/repos', icon: 'git', adminOnly: false, module: 'repos' },
       { name: '审批中心', href: '/approvals', icon: 'shield', adminOnly: false },

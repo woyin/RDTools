@@ -28,7 +28,6 @@ import api, {
   authApi,
   workItemsApi,
   intakeDraftsApi,
-  wikiApi,
 } from '../../api/client';
 
 // The client registers its interceptors at module load; capture the handlers
@@ -124,14 +123,6 @@ describe('api client', () => {
     expect(mockInstance.put).toHaveBeenCalledWith(
       '/work-items/intake/drafts/draft-1',
       { expected_revision: 3, title: 'Reviewed title' },
-    );
-  });
-
-  it('builds wiki search URLs with query params', () => {
-    wikiApi.search('needle', 'p-1');
-    expect(mockInstance.get).toHaveBeenCalledWith(
-      '/wiki/search',
-      { params: { q: 'needle', project_id: 'p-1' } },
     );
   });
 

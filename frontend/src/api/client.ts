@@ -355,26 +355,6 @@ export const insightsApi = {
   delivery: (params: Params = {}) => api.get('/insights/delivery', { params }),
 };
 
-export const wikiApi = {
-  listSpaces: (projectId: Id) => api.get('/wiki/spaces', { params: { project_id: projectId } }),
-  createSpace: (data: Data) => api.post('/wiki/spaces', data),
-  getSpace: (id: Id) => api.get(`/wiki/spaces/${id}`),
-  updateSpace: (id: Id, data: Data) => api.put(`/wiki/spaces/${id}`, data),
-  deleteSpace: (id: Id) => api.delete(`/wiki/spaces/${id}`),
-  listPages: (spaceId: Id) => api.get('/wiki/pages', { params: { space_id: spaceId } }),
-  getPageTree: (spaceId: Id) => api.get('/wiki/pages/tree', { params: { space_id: spaceId } }),
-  createPage: (data: Data) => api.post('/wiki/pages', data),
-  getPage: (id: Id) => api.get(`/wiki/pages/${id}`),
-  updatePage: (id: Id, data: Data) => api.put(`/wiki/pages/${id}`, data),
-  deletePage: (id: Id) => api.delete(`/wiki/pages/${id}`),
-  getVersions: (pageId: Id) => api.get(`/wiki/pages/${pageId}/versions`),
-  getVersion: (pageId: Id, versionId: Id) => api.get(`/wiki/pages/${pageId}/versions/${versionId}`),
-  getComments: (pageId: Id) => api.get(`/wiki/pages/${pageId}/comments`),
-  addComment: (pageId: Id, data: Data) => api.post(`/wiki/pages/${pageId}/comments`, data),
-  deleteComment: (commentId: Id) => api.delete(`/wiki/comments/${commentId}`),
-  search: (q: string, projectId: Id) => api.get('/wiki/search', { params: { q, project_id: projectId } }),
-};
-
 export const commentsApi = {
   list: (entityType: string, entityId: Id) => api.get('/comments', { params: { entity_type: entityType, entity_id: entityId } }),
   create: (entityType: string, entityId: Id, data: Data) => api.post('/comments', data, { params: { entity_type: entityType, entity_id: entityId } }),

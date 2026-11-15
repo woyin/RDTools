@@ -35,7 +35,6 @@ const AIAgent = lazy(() => import('./pages/AIAgent'));
 const AISDLC = lazy(() => import('./pages/AISDLC'));
 const MetricsDashboard = lazy(() => import('./pages/MetricsDashboard'));
 const AIEfficiencyDashboard = lazy(() => import('./pages/Metrics/AIEfficiencyDashboard'));
-const Wiki = lazy(() => import('./pages/Wiki'));
 const Repositories = lazy(() => import('./pages/Repositories'));
 const TeamManagement = lazy(() => import('./pages/TeamManagement'));
 const SprintReports = lazy(() => import('./pages/SprintReports'));
@@ -134,7 +133,6 @@ export default function App() {
           <Route path="test-runs" element={<TestRuns />} />
           <Route path="sprints" element={<Sprints />} />
           <Route path="releases" element={<Releases />} />
-          <Route path="wiki" element={<Wiki />} />
           <Route path="repos" element={<FeatureGate module="repos"><Repositories /></FeatureGate>} />
           <Route path="team" element={<TeamManagement />} />
           <Route path="ai" element={<AIAssistant />} />

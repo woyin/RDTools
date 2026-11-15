@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  BookOpen, Bug, ClipboardList, FileText, LayoutDashboard, Map, Plus, Search as SearchIcon,
+  Bug, ClipboardList, FileText, LayoutDashboard, Map, Plus, Search as SearchIcon,
   Settings, Zap, type LucideIcon,
 } from 'lucide-react';
 import { searchApi, workItemsApi } from '../api/client';
@@ -33,7 +33,6 @@ type Props = {
 const entityIcons: Record<string, LucideIcon> = {
   work_item: ClipboardList,
   requirement: FileText,
-  wiki_page: BookOpen,
   issue: Bug,
   comment: FileText,
 };
@@ -41,7 +40,6 @@ const entityIcons: Record<string, LucideIcon> = {
 const entityLabels: Record<string, string> = {
   work_item: '事项',
   requirement: '需求事项',
-  wiki_page: 'Wiki',
   issue: '缺陷事项',
   comment: '评论',
 };
@@ -51,7 +49,6 @@ const quickActions: CommandItem[] = [
   { id: 'go-dashboard', label: '前往仪表盘', icon: LayoutDashboard, action: '/dashboard' },
   { id: 'go-value-map', label: '价值地图', icon: Map, action: '/value-map' },
   { id: 'go-ai', label: 'AI 助手', icon: Zap, action: '/ai' },
-  { id: 'go-wiki', label: '知识库', icon: BookOpen, action: '/wiki' },
   { id: 'go-integrations', label: '集成管理', icon: Settings, action: '/integrations' },
 ];
 
@@ -160,11 +157,6 @@ export default function CommandPalette({ projectId, userId, onQuickCreate }: Pro
     if (item.action) {
       close();
       navigate(item.action);
-      return;
-    }
-    if (item.entity_type === 'wiki_page') {
-      close();
-      navigate(`/wiki?page=${item.entity_id}`);
       return;
     }
     if (item.entity_type === 'work_item' || item.entity_type === 'requirement' || item.entity_type === 'issue') {
