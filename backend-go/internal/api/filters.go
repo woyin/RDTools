@@ -332,9 +332,14 @@ func (s *Server) updateSavedFilter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fields["rql"] = resolvedRQL
-		if resolvedConditions != nil {
-			fields["conditions"] = encodeConditionsResponse(resolvedConditions)
+		// A partial update that only sends rql has no legacy conditions to
+		// store: the reference keeps the same shape a create produces (an
+		// empty list) instead of leaving the previous array behind.
+		stored := resolvedConditions
+		if stored == nil {
+			stored = []store.FilterCondition{}
 		}
+		fields["conditions"] = encodeConditionsResponse(stored)
 	}
 	if body.Sort != nil {
 		encoded, err := json.Marshal(*body.Sort)

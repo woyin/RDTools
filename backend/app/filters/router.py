@@ -193,15 +193,17 @@ async def update_saved_filter(
             sort=update_data.get("sort"),
         )
         update_data["rql"] = new_rql
-        update_data["conditions"] = new_conditions
-        if new_conditions is not None:
-            update_data["conditions"] = json.dumps(
-                [
-                    c.model_dump() if hasattr(c, "model_dump") else c
-                    for c in new_conditions
-                ],
-                ensure_ascii=False,
-            )
+        # ``conditions`` is NOT NULL and is the legacy mirror of the RQL. A
+        # partial update that sends only ``rql`` leaves no legacy conditions
+        # to store, so keep the same shape a create produces (an empty list)
+        # instead of writing None.
+        update_data["conditions"] = json.dumps(
+            [
+                c.model_dump() if hasattr(c, "model_dump") else c
+                for c in (new_conditions or [])
+            ],
+            ensure_ascii=False,
+        )
     if "sort" in update_data and update_data["sort"] is not None:
         update_data["sort"] = json.dumps(update_data["sort"], ensure_ascii=False)
     for attr, value in update_data.items():

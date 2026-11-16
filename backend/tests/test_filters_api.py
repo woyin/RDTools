@@ -97,6 +97,35 @@ async def test_saved_filter_crud(db_session, app_client, seed_project):
 
 
 @pytest.mark.asyncio
+async def test_update_saved_filter_with_only_rql_does_not_write_null_conditions(
+    db_session, app_client, seed_project
+):
+    """A partial update that sends only ``rql`` must not null ``conditions``.
+
+    ``conditions`` is NOT NULL; the legacy column used to be overwritten with
+    ``None`` and the request answered 500. The saved filter keeps the same
+    shape a create with only ``rql`` produces: an empty legacy list.
+    """
+    async with await _client(app_client) as c:
+        created = await c.post("/api/v1/filters/", json={
+            "name": "只给 RQL",
+            "project_id": str(seed_project.id),
+            "conditions": [{"field": "type", "operator": "eq", "value": "bug"}],
+        })
+        assert created.status_code == 201, created.text
+        body = created.json()
+        assert body["conditions"] != []
+
+        updated = await c.put(f"/api/v1/filters/{body['id']}", json={
+            "rql": "type = 'task'",
+        })
+        assert updated.status_code == 200, updated.text
+        payload = updated.json()
+        assert payload["rql"] == "type = 'task'"
+        assert payload["conditions"] == []
+
+
+@pytest.mark.asyncio
 async def test_saved_filter_404(db_session, app_client, seed_project):
     async with await _client(app_client) as c:
         fake_id = str(uuid.uuid4())
