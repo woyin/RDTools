@@ -22,7 +22,12 @@ type PermissionMatrix = {
   permissions?: PermissionItem[];
 };
 
-const mockProjects: Project[] = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
+function requestError(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  if (typeof response?.data?.detail === 'string') return response.data.detail;
+  if (response?.status) return `请求失败（HTTP ${response.status}）`;
+  return error instanceof Error ? error.message : '网络请求失败';
+}
 
 const roleLabels: Record<string, string> = {
   owner: '负责人',
@@ -51,85 +56,75 @@ const actionLabels: Record<string, string> = {
   administer: '管理',
 };
 
-const mockMatrix: PermissionMatrix = {
-  project_id: 'demo-project',
-  roles: Object.keys(roleLabels),
-  resources: Object.keys(resourceLabels),
-  actions: Object.keys(actionLabels),
-  permissions: Object.keys(roleLabels).flatMap((role) => (
-    Object.keys(resourceLabels).flatMap((resource) => (
-      Object.keys(actionLabels).map((action) => ({
-        id: `${role}-${resource}-${action}`,
-        project_id: 'demo-project',
-        role,
-        resource,
-        action,
-        allowed: role === 'owner' || (role === 'admin' && action !== 'administer') || (role === 'member' && ['view', 'create', 'edit'].includes(action)) || (role === 'viewer' && action === 'view'),
-      }))
-    ))
-  )),
-};
-
 export default function Permissions() {
-  const [projects, setProjects] = useState<Project[]>(mockProjects);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(mockProjects[0].id);
-  const [matrix, setMatrix] = useState<PermissionMatrix>(mockMatrix);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [matrix, setMatrix] = useState<PermissionMatrix | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState('');
 
   useEffect(() => {
+    let active = true;
     const loadProjects = async () => {
       try {
         const res = await projectsApi.list();
-        if (res.data?.length) {
-          setProjects(res.data);
-          setSelectedProjectId((current) => current || res.data[0].id);
-        }
-      } catch {
-        setProjects(mockProjects);
+        if (!active) return;
+        setProjects(res.data || []);
+        setSelectedProjectId((current) => current || res.data?.[0]?.id || null);
+      } catch (reason) {
+        if (active) setError(`项目列表加载失败：${requestError(reason)}`);
       }
     };
     loadProjects();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
     if (!selectedProjectId) return;
 
+    let active = true;
     const loadMatrix = async () => {
       try {
         const res = await permissionsApi.matrix(selectedProjectId);
-        setMatrix(res.data || mockMatrix);
-      } catch {
-        setMatrix({ ...mockMatrix, project_id: selectedProjectId });
+        if (!active) return;
+        setMatrix(res.data || null);
+      } catch (reason) {
+        if (active) {
+          setMatrix(null);
+          setError(`权限矩阵加载失败：${requestError(reason)}`);
+        }
       }
     };
     loadMatrix();
+    return () => { active = false; };
   }, [selectedProjectId]);
 
   const permissionMap = useMemo(() => {
     const entries: Record<string, PermissionItem> = {};
-    (matrix.permissions || []).forEach((permission) => {
+    (matrix?.permissions || []).forEach((permission) => {
       entries[permissionKey(permission.role, permission.resource, permission.action)] = permission;
     });
     return entries;
-  }, [matrix.permissions]);
+  }, [matrix]);
 
   const totals = useMemo(() => {
-    const permissions = matrix.permissions || [];
+    const permissions = matrix?.permissions || [];
     const allowed = permissions.filter((permission) => permission.allowed).length;
     return { allowed, total: permissions.length };
-  }, [matrix.permissions]);
+  }, [matrix]);
 
   const togglePermission = async (permission: PermissionItem) => {
+    if (!matrix) return;
     const nextAllowed = !permission.allowed;
     const key = permissionKey(permission.role, permission.resource, permission.action);
     setSavingKey(key);
 
-    setMatrix((current) => ({
+    setMatrix((current) => (current ? {
       ...current,
       permissions: (current.permissions || []).map((item) => (
         item.id === permission.id ? { ...item, allowed: nextAllowed } : item
       )),
-    }));
+    } : current));
 
     try {
       if (String(permission.id).includes(':') || String(permission.id).includes('-')) {
@@ -144,12 +139,12 @@ export default function Permissions() {
         await permissionsApi.update(permission.id, { allowed: nextAllowed });
       }
     } catch {
-      setMatrix((current) => ({
+      setMatrix((current) => (current ? {
         ...current,
         permissions: (current.permissions || []).map((item) => (
           item.id === permission.id ? { ...item, allowed: permission.allowed } : item
         )),
-      }));
+      } : current));
     } finally {
       setSavingKey('');
     }
@@ -165,6 +160,7 @@ export default function Permissions() {
         <select
           value={selectedProjectId || ''}
           onChange={(e) => setSelectedProjectId(e.target.value)}
+          disabled={!projects.length}
           className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
         >
           {projects.map((project) => (
@@ -173,6 +169,16 @@ export default function Permissions() {
         </select>
       </div>
 
+      {error ? (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      ) : null}
+
+      {!error && !matrix ? (
+        <p className="text-sm text-gray-500">加载中…</p>
+      ) : null}
+
+      {matrix ? (
+      <>
       <div className="grid grid-cols-3 gap-4">
         <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-gray-500"><KeyRound className="w-4 h-4 text-indigo-500" />权限项</div>
@@ -237,6 +243,8 @@ export default function Permissions() {
           </table>
         </div>
       </div>
+      </>
+      ) : null}
     </div>
   );
 }
