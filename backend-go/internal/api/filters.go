@@ -156,18 +156,22 @@ func (s *Server) filterSearch(w http.ResponseWriter, r *http.Request) {
 		Sort       *map[string]any        `json:"sort"`
 		Limit      *int                   `json:"limit"`
 	}
-	if err := json.Unmarshal(readBody(r), &body); err != nil || body.Conditions == nil {
-		writeValidationError(w)
+	if err := json.Unmarshal(readBody(r), &body); err != nil {
+		writeFieldErrors(w, malformedJSON(err))
+		return
+	}
+	if body.Conditions == nil {
+		writeFieldErrors(w, missingField("body", "conditions"))
 		return
 	}
 	conditions, err := filterConditions(*body.Conditions)
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	if body.ProjectID != nil {
 		if !uuidPattern.MatchString(*body.ProjectID) {
-			writeValidationError(w)
+			writeFieldErrors(w, uuidField(bodyLoc("project_id"), *body.ProjectID))
 			return
 		}
 		if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
@@ -203,13 +207,17 @@ func (s *Server) createSavedFilter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, err := decodeFilterBody(readBody(r))
-	if err != nil || body.Name == nil {
-		writeValidationError(w)
+	if err != nil {
+		writeFieldErrors(w, malformedJSON(err))
+		return
+	}
+	if body.Name == nil {
+		writeFieldErrors(w, missingField("body", "name"))
 		return
 	}
 	if body.ProjectID != nil {
 		if !uuidPattern.MatchString(*body.ProjectID) {
-			writeValidationError(w)
+			writeFieldErrors(w, uuidField(bodyLoc("project_id"), *body.ProjectID))
 			return
 		}
 		if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
@@ -222,7 +230,7 @@ func (s *Server) createSavedFilter(w http.ResponseWriter, r *http.Request) {
 	if body.Conditions != nil {
 		conditions, err = filterConditions(*body.Conditions)
 		if err != nil {
-			writeValidationError(w)
+			writeFieldErrors(w, invalidValue(bodyLoc("conditions"), nil, ""))
 			return
 		}
 	}
@@ -262,7 +270,7 @@ func (s *Server) listSavedFilters(w http.ResponseWriter, r *http.Request) {
 	var projectID *string
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
 		if !uuidPattern.MatchString(raw) {
-			writeValidationError(w)
+			writeFieldErrors(w, uuidField(queryLoc("project_id"), raw))
 			return
 		}
 		projectID = &raw
@@ -287,12 +295,12 @@ func (s *Server) updateSavedFilter(w http.ResponseWriter, r *http.Request) {
 	}
 	filterID := r.PathValue("filterID")
 	if !uuidPattern.MatchString(filterID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("filter_id"), filterID))
 		return
 	}
 	body, err := decodeFilterBody(readBody(r))
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	saved, err := s.store.SavedFilterByID(r.Context(), filterID)
@@ -319,7 +327,7 @@ func (s *Server) updateSavedFilter(w http.ResponseWriter, r *http.Request) {
 		if body.Conditions != nil {
 			conditions, err = filterConditions(*body.Conditions)
 			if err != nil {
-				writeValidationError(w)
+				writeFieldErrors(w, invalidValue(bodyLoc("conditions"), nil, ""))
 				return
 			}
 		}
@@ -345,7 +353,7 @@ func (s *Server) updateSavedFilter(w http.ResponseWriter, r *http.Request) {
 	if body.Sort != nil {
 		encoded, err := json.Marshal(*body.Sort)
 		if err != nil {
-			writeValidationError(w)
+			writeFieldErrors(w, invalidValue(bodyLoc("sort"), nil, ""))
 			return
 		}
 		fields["sort"] = string(encoded)
@@ -374,7 +382,7 @@ func (s *Server) deleteSavedFilter(w http.ResponseWriter, r *http.Request) {
 	}
 	filterID := r.PathValue("filterID")
 	if !uuidPattern.MatchString(filterID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("filter_id"), filterID))
 		return
 	}
 	saved, err := s.store.SavedFilterByID(r.Context(), filterID)

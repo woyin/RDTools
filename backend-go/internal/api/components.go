@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/store"
@@ -90,7 +91,7 @@ func (s *Server) listComponents(w http.ResponseWriter, r *http.Request) {
 	}
 	projectID := r.PathValue("projectID")
 	if !uuidPattern.MatchString(projectID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("project_id"), projectID))
 		return
 	}
 	components, err := s.store.ListComponents(r.Context(), user.ID, user.Role == "admin", projectID)
@@ -157,16 +158,16 @@ func (s *Server) createComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	projectID := r.PathValue("projectID")
 	if !uuidPattern.MatchString(projectID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("project_id"), projectID))
 		return
 	}
 	body, err := decodeComponentBody(readBody(r))
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	if body.Name == nil {
-		writeValidationError(w)
+		writeFieldErrors(w, missingField("body", "name"))
 		return
 	}
 	if !s.requireComponentAdmin(w, r, user, projectID) {
@@ -188,7 +189,7 @@ func (s *Server) getComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	componentID := r.PathValue("componentID")
 	if !uuidPattern.MatchString(componentID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("component_id"), componentID))
 		return
 	}
 	component, err := s.store.ComponentByID(r.Context(), componentID)
@@ -212,12 +213,12 @@ func (s *Server) updateComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	componentID := r.PathValue("componentID")
 	if !uuidPattern.MatchString(componentID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("component_id"), componentID))
 		return
 	}
 	body, err := decodeComponentBody(readBody(r))
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	component, err := s.store.ComponentByID(r.Context(), componentID)
@@ -244,7 +245,7 @@ func (s *Server) deleteComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	componentID := r.PathValue("componentID")
 	if !uuidPattern.MatchString(componentID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("component_id"), componentID))
 		return
 	}
 	component, err := s.store.ComponentByID(r.Context(), componentID)
@@ -286,17 +287,17 @@ func (s *Server) addWorkItemComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(readBody(r), &raw); err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	value, hasComponent := raw["component_id"]
 	if !hasComponent {
-		writeValidationError(w)
+		writeFieldErrors(w, missingField("body", "component_id"))
 		return
 	}
 	componentID, err := optionalUUID(value)
 	if err != nil || componentID == nil {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(bodyLoc("component_id"), strings.Trim(string(value), "\"")))
 		return
 	}
 	link, err := s.store.LinkComponent(r.Context(), item.ID, *componentID)
@@ -314,7 +315,7 @@ func (s *Server) removeWorkItemComponent(w http.ResponseWriter, r *http.Request)
 	}
 	componentID := r.PathValue("componentID")
 	if !uuidPattern.MatchString(componentID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("component_id"), componentID))
 		return
 	}
 	if err := s.store.UnlinkComponent(r.Context(), item.ID, componentID); err != nil {

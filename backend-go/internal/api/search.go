@@ -77,7 +77,7 @@ func (s *Server) rqlSearchWorkItems(w http.ResponseWriter, r *http.Request) {
 	}
 	var body rqlSearchRequest
 	if err := json.Unmarshal(readBody(r), &body); err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	if body.Page == 0 {
@@ -139,7 +139,7 @@ func (s *Server) rqlSearchExport(w http.ResponseWriter, r *http.Request) {
 		RQL string `json:"rql"`
 	}
 	if err := json.Unmarshal(readBody(r), &body); err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	query, err := rql.Parse(body.RQL)
@@ -210,15 +210,27 @@ func (s *Server) globalSearch(w http.ResponseWriter, r *http.Request) {
 	params := r.URL.Query()
 	query := params.Get("q")
 	projectID := params.Get("project_id")
-	if len([]rune(query)) < 1 || !uuidPattern.MatchString(projectID) {
-		writeValidationError(w)
+	if len([]rune(query)) < 1 {
+		writeFieldErrors(w, missingField("query", "q"))
+		return
+	}
+	if !uuidPattern.MatchString(projectID) {
+		writeFieldErrors(w, uuidField(queryLoc("project_id"), projectID))
 		return
 	}
 	limit := 50
 	if raw := params.Get("limit"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 1 || parsed > 200 {
-			writeValidationError(w)
+		if err != nil {
+			writeFieldErrors(w, intField(queryLoc("limit"), raw))
+			return
+		}
+		if parsed < 1 {
+			writeFieldErrors(w, greaterEqual(queryLoc("limit"), parsed, 1))
+			return
+		}
+		if parsed > 200 {
+			writeFieldErrors(w, lessEqual(queryLoc("limit"), parsed, 200))
 			return
 		}
 		limit = parsed
@@ -226,8 +238,12 @@ func (s *Server) globalSearch(w http.ResponseWriter, r *http.Request) {
 	offset := 0
 	if raw := params.Get("offset"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 0 {
-			writeValidationError(w)
+		if err != nil {
+			writeFieldErrors(w, intField(queryLoc("offset"), raw))
+			return
+		}
+		if parsed < 0 {
+			writeFieldErrors(w, greaterEqual(queryLoc("offset"), parsed, 0))
 			return
 		}
 		offset = parsed
@@ -277,15 +293,27 @@ func (s *Server) quickSearch(w http.ResponseWriter, r *http.Request) {
 	params := r.URL.Query()
 	query := params.Get("q")
 	projectID := params.Get("project_id")
-	if len([]rune(query)) < 1 || !uuidPattern.MatchString(projectID) {
-		writeValidationError(w)
+	if len([]rune(query)) < 1 {
+		writeFieldErrors(w, missingField("query", "q"))
+		return
+	}
+	if !uuidPattern.MatchString(projectID) {
+		writeFieldErrors(w, uuidField(queryLoc("project_id"), projectID))
 		return
 	}
 	limit := 10
 	if raw := params.Get("limit"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 1 || parsed > 50 {
-			writeValidationError(w)
+		if err != nil {
+			writeFieldErrors(w, intField(queryLoc("limit"), raw))
+			return
+		}
+		if parsed < 1 {
+			writeFieldErrors(w, greaterEqual(queryLoc("limit"), parsed, 1))
+			return
+		}
+		if parsed > 50 {
+			writeFieldErrors(w, lessEqual(queryLoc("limit"), parsed, 50))
 			return
 		}
 		limit = parsed

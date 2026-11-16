@@ -13,7 +13,7 @@
 | S2 事项（读） | `GET /api/v1/work-items/`：项目/状态/类型/负责人/标签过滤、limit、管理员与成员可见性 | 6/6 一致（累计 15/15） |
 | S3 事项读写与状态流转 | `POST /work-items/`、`GET /work-items/{id}`、`PUT /work-items/{id}`、`PATCH /work-items/{id}/status`、`GET /work-items/{id}/transitions`：校验（负责人资格、关联一致性、类型层级）、revision 乐观锁、项目编号计数与跨项目迁移改键、labels 替换写、审计行、状态分类与流转规则；以及 `/components` 7 个端点与事项-组件关联 | 写路径 76/76、组件 38/38 一致（累计 129/129） |
 | S4 搜索与 RQL | `POST /search/work-items`（RQL）、`POST /search/work-items/export`、`GET /search/rql/suggest`、`GET /search/`（全局）与 `GET /search/quick`；`filters` 保存过滤器的 CRUD、条件搜索与旧条件转 RQL | RQL 与搜索 78/78、过滤器 36/36 一致（累计 244/244） |
-| S5 权限矩阵 | `internal/authz` 收敛全部角色判断（S2–S4 调用点已改用它，行为不变）；`GET /permissions/matrix`、`POST /permissions/`、`PUT /permissions/{id}`；六类身份 × 读/写守卫逐格比对 | 权限 41/41 一致（累计 285/285） |
+| S5 权限矩阵 | `internal/authz` 收敛全部角色判断（S2–S4 调用点已改用它，行为不变）；`GET /permissions/matrix`（项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不落库）、`POST /permissions/`、`PUT /permissions/{id}`；六类身份 × 读/写守卫逐格比对；422 明细统一由 `internal/api/validation.go` 生成 | 权限 56/56 一致（累计 300/300） |
 
 ## 等效性怎么验
 
@@ -25,7 +25,7 @@
 4. `run_parity.py` 回放六组语料，比较状态码、content-type 与 JSON 结构；需要确定性的语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联、resolution 与权限行。
 
 ```bash
-bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 41，六组都 diffs: 0
+bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 56，六组都 diffs: 0
 ```
 
 ## 约定
@@ -47,7 +47,8 @@ bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + �
 - 权限判断只有一处：`internal/authz`。账号级管理员与项目所有者都折算成 `owner`，其余按 `project_members.role` 取 `admin`/`member`/`viewer`；非成员返回"不是项目成员"，成员但该格被拒返回"角色没有该权限"，两条 403 文案分开。
 - 矩阵单元格：`role_permissions` 有该 `(project, role, resource, action)` 行就用它的 `allowed`，否则用内置默认表（owner 全允许；admin 除 `settings.administer` 外全允许；member 只能 view/create/edit 且不含 settings、approvals；viewer 只能 view 且不含 settings）。
 - 行级可见性也来自 `authz.VisibilityClause`（自己报告 / 自己拥有的项目 / 自己加入的项目），列表与 RQL 共用同一段 SQL，避免两处漂移。
-- `GET /permissions/matrix` 与参考实现一致：只要求登录，不校验项目权限，并在读取时补齐缺失的默认行；`POST/PUT` 需要 `settings.administer`。
+- `GET /permissions/matrix` 的守卫：项目作用域要该项目 `settings.administer`，全局作用域（不带 `project_id`）要全局管理员。读请求不写库：没有 `role_permissions` 行的单元格在内存中按默认表合成，id 是 `uuid5(NAMESPACE_URL, "rdtools-permission:<scope>:<role>:<resource>:<action>")`（两端逐字节一致），时间戳固定为 1970-01-01，客户端据此可以走 upsert 落库。
+- 校验失败的 422 由 `internal/api/validation.go` 统一输出 FastAPI 的 `{"detail":[{"type","loc","msg","input"}]}`；语料比较 `type` 与 `loc`，`msg`（Pydantic 原文）与 `input` 不在比较范围。
 
 ## 已知差距（尚未移植，语料未覆盖）
 
@@ -59,7 +60,8 @@ S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校�
 - RQL 结果里的迭代摘要 `sprint` 字段恒为 null（`attach_sprint_info` 属 S7）。
 - 请求限流：Python 有令牌桶中间件，Go 尚未实现。
 - 使用权限守卫但尚未移植的端点：`metrics` 的 `projects/{id}/anomalies`、`projects/{id}/delivery-prediction`、`sprints/{id}/prediction`（`authz.CanViewProject` 已就绪并有单测，端点属指标/AI 切片）。
-- 权限端点与参考实现的已知差异：`PUT /permissions/{id}` 遇到不存在的 id 时 Python 抛 `NoResultFound` 变 500，Go 返回 404；非法枚举值 Python 返回带明细的 422，Go 返回空 detail 的 422。两条都不在语料内。
+- 参考实现的权限缺口已在本轮两端修正：矩阵读曾经只校验登录并顺手写 432 行默认值；现在项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不再落库。
+- 权限端点与参考实现的已知差异：无（`PUT /permissions/{id}` 的 404 与 422 明细已由 T13 在两端对齐，语料覆盖）。少量端点级规则（跨字段一致性、日期先后）在 Go 里是 `value_error` 且 loc 只到 `["body"]`，与 Pydantic 的自定义校验器同类。
 - 其他未移植模块：通知与 watch、outbox、MCP 工具、worker/scheduler、AI 与交付模块。
 
 ## 已记录的 Python 参考实现缺陷（Go 未跟随）

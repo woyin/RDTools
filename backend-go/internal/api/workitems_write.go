@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"regexp"
@@ -32,10 +33,6 @@ type validationError struct{ detail string }
 
 func (e validationError) Error() string { return e.detail }
 
-func writeValidationError(w http.ResponseWriter) {
-	writeJSON(w, http.StatusUnprocessableEntity, errorBody{Detail: []any{}})
-}
-
 type transitionTargetResponse struct {
 	ToStatus   string `json:"to_status"`
 	ToCategory string `json:"to_category"`
@@ -55,7 +52,8 @@ func decodeRawObject(body []byte) (map[string]json.RawMessage, error) {
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, validationError{detail: "body must be an object"}
+		// Keep the decoder error attached: the 422 body reports its offset.
+		return nil, fmt.Errorf("body must be an object: %w", err)
 	}
 	return raw, nil
 }
@@ -488,7 +486,7 @@ func (s *Server) loadWorkItem(w http.ResponseWriter, r *http.Request, id, action
 		return store.WorkItem{}, store.User{}, false
 	}
 	if !uuidPattern.MatchString(id) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("work_item_id"), id))
 		return store.WorkItem{}, store.User{}, false
 	}
 	item, err := s.store.WorkItemByID(r.Context(), id)
@@ -511,12 +509,12 @@ func (s *Server) createWorkItem(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	input, err := buildCreateInput(raw)
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, invalidValue(bodyLoc("body"), nil, ""))
 		return
 	}
 	item, err := s.store.CreateWorkItem(r.Context(), user.ID, user.Role == "admin", input)
@@ -543,12 +541,12 @@ func (s *Server) updateWorkItem(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	input, err := buildUpdateInput(raw)
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, invalidValue(bodyLoc("body"), nil, ""))
 		return
 	}
 	item, err := s.store.UpdateWorkItem(r.Context(), user.ID, user.Role == "admin", r.PathValue("id"), input)
@@ -576,24 +574,24 @@ func (s *Server) updateWorkItemStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
 	statusRaw, ok := raw["status"]
 	if !ok || isNull(statusRaw) {
-		writeValidationError(w)
+		writeFieldErrors(w, missingField("body", "status"))
 		return
 	}
 	status, err := stringValue(statusRaw)
 	if err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, invalidValue(bodyLoc("status"), nil, ""))
 		return
 	}
 	var expected *int
 	if value, ok := raw["expected_revision"]; ok {
 		parsed, err := optionalInt(value, 1)
 		if err != nil {
-			writeValidationError(w)
+			writeFieldErrors(w, intField(bodyLoc("expected_revision"), string(value)))
 			return
 		}
 		expected = parsed

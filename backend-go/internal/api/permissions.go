@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
+	"time"
 
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/store"
@@ -51,24 +53,52 @@ func (s *Server) writePermissionError(w http.ResponseWriter, err error) {
 	s.writeWorkItemError(w, err)
 }
 
-// getPermissionMatrix ports permissions.router.get_permission_matrix. The
-// reference materialises defaults on read, so the guard is authentication
-// only; the matrix itself is not project-scoped data.
+// matrixEpoch stamps synthesised cells so a read is byte-stable. A cell that
+// was never stored is a snapshot, not a record.
+var matrixEpoch = time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// syntheticCell builds one matrix cell without writing a role_permissions row.
+func syntheticCell(
+	projectID *string, role, resource, action string,
+) rolePermissionResponse {
+	stamp := pythonDateTime(matrixEpoch)
+	return rolePermissionResponse{
+		ID:        authz.CellID(projectID, role, resource, action),
+		ProjectID: projectID,
+		Role:      role,
+		Resource:  resource,
+		Action:    action,
+		Allowed:   authz.DefaultAllowed(role, resource, action),
+		CreatedAt: stamp,
+		UpdatedAt: stamp,
+	}
+}
+
+// getPermissionMatrix ports permissions.router.get_permission_matrix: a
+// project matrix needs settings.administer on that project, the global matrix
+// needs a global admin, and a read never writes default rows.
 func (s *Server) getPermissionMatrix(w http.ResponseWriter, r *http.Request) {
-	if _, failure := s.currentUser(r); failure != nil {
+	user, failure := s.currentUser(r)
+	if failure != nil {
 		writeDetail(w, failure.status, failure.detail, map[string]string{"WWW-Authenticate": "Bearer"})
 		return
 	}
 	var projectID *string
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
 		if !uuidPattern.MatchString(raw) {
-			writeValidationError(w)
+			writeFieldErrors(w, uuidField(queryLoc("project_id"), raw))
 			return
 		}
 		projectID = &raw
 	}
 	ctx := r.Context()
-	if err := s.store.EnsurePermissionDefaults(ctx, s.poolQuerier(), projectID); err != nil {
+	if projectID == nil {
+		if user.Role != "admin" {
+			writeDetail(w, http.StatusForbidden, "仅管理员可查看全局权限矩阵", nil)
+			return
+		}
+	} else if err := authz.EnsureProjectPermission(ctx, s.poolQuerier(), principal(user), projectID,
+		authz.ResourceSettings, authz.ActionAdminister); err != nil {
 		s.writePermissionError(w, err)
 		return
 	}
@@ -77,9 +107,27 @@ func (s *Server) getPermissionMatrix(w http.ResponseWriter, r *http.Request) {
 		s.writePermissionError(w, err)
 		return
 	}
-	rows := make([]rolePermissionResponse, 0, len(items))
+	stored := map[string]rolePermissionResponse{}
 	for _, item := range items {
-		rows = append(rows, toRolePermissionResponse(item))
+		stored[item.Role+"\x00"+item.Resource+"\x00"+item.Action] = toRolePermissionResponse(item)
+	}
+	roles := append([]string{}, authz.Roles...)
+	resources := append([]string{}, authz.Resources...)
+	actions := append([]string{}, authz.Actions...)
+	sort.Strings(roles)
+	sort.Strings(resources)
+	sort.Strings(actions)
+	rows := make([]rolePermissionResponse, 0, len(roles)*len(resources)*len(actions))
+	for _, role := range roles {
+		for _, resource := range resources {
+			for _, action := range actions {
+				if cell, ok := stored[role+"\x00"+resource+"\x00"+action]; ok {
+					rows = append(rows, cell)
+					continue
+				}
+				rows = append(rows, syntheticCell(projectID, role, resource, action))
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, permissionMatrixResponse{
 		ProjectID:   projectID,
@@ -105,16 +153,31 @@ func (s *Server) upsertPermission(w http.ResponseWriter, r *http.Request) {
 		Allowed   *bool   `json:"allowed"`
 	}
 	if err := json.Unmarshal(readBody(r), &body); err != nil {
-		writeValidationError(w)
+		writeFieldErrors(w, malformedJSON(err))
 		return
 	}
-	if body.Role == nil || body.Resource == nil || body.Action == nil ||
-		!authz.ValidResource(*body.Resource) || !authz.ValidAction(*body.Action) {
-		writeValidationError(w)
+	if body.Role == nil {
+		writeFieldErrors(w, missingField("body", "role"))
+		return
+	}
+	if body.Resource == nil {
+		writeFieldErrors(w, missingField("body", "resource"))
+		return
+	}
+	if body.Action == nil {
+		writeFieldErrors(w, missingField("body", "action"))
+		return
+	}
+	if !authz.ValidResource(*body.Resource) {
+		writeFieldErrors(w, enumField(bodyLoc("resource"), *body.Resource, authz.Resources))
+		return
+	}
+	if !authz.ValidAction(*body.Action) {
+		writeFieldErrors(w, enumField(bodyLoc("action"), *body.Action, authz.Actions))
 		return
 	}
 	if body.ProjectID != nil && !uuidPattern.MatchString(*body.ProjectID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(bodyLoc("project_id"), *body.ProjectID))
 		return
 	}
 	allowed := false
@@ -145,14 +208,18 @@ func (s *Server) updatePermission(w http.ResponseWriter, r *http.Request) {
 	}
 	permissionID := r.PathValue("permissionID")
 	if !uuidPattern.MatchString(permissionID) {
-		writeValidationError(w)
+		writeFieldErrors(w, uuidField(pathLoc("permission_id"), permissionID))
 		return
 	}
 	var body struct {
 		Allowed *bool `json:"allowed"`
 	}
-	if err := json.Unmarshal(readBody(r), &body); err != nil || body.Allowed == nil {
-		writeValidationError(w)
+	if err := json.Unmarshal(readBody(r), &body); err != nil {
+		writeFieldErrors(w, malformedJSON(err))
+		return
+	}
+	if body.Allowed == nil {
+		writeFieldErrors(w, missingField("body", "allowed"))
 		return
 	}
 	ctx := r.Context()

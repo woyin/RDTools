@@ -67,6 +67,10 @@ def _request(base_url: str, case: dict[str, Any], token: str | None) -> tuple[in
     if "json" in case:
         body = json.dumps(case["json"]).encode()
         headers["Content-Type"] = "application/json"
+    elif "raw" in case:
+        # Malformed bodies have to be sent verbatim to exercise the decoder.
+        body = case["raw"].encode()
+        headers["Content-Type"] = "application/json"
     headers.update(case.get("headers") or {})
     if token:
         headers["Authorization"] = f"Bearer {token}"

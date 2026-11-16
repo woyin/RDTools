@@ -8,7 +8,9 @@ package authz
 
 import (
 	"context"
+	"crypto/sha1"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -220,6 +222,31 @@ func EnsureProjectPermission(
 // they only need the projects.view cell.
 func CanViewProject(ctx context.Context, q Querier, p Principal, projectID *string) error {
 	return EnsureProjectPermission(ctx, q, p, projectID, ResourceProjects, ActionView)
+}
+
+// urlNamespace is RFC 4122's NAMESPACE_URL, the namespace Python's
+// uuid.uuid5(uuid.NAMESPACE_URL, ...) uses for matrix cell ids.
+var urlNamespace = [16]byte{
+	0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1,
+	0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
+}
+
+// CellID is the stable identity of a matrix cell that has no stored row. It
+// matches uuid.uuid5(NAMESPACE_URL, "rdtools-permission:<scope>:<role>:<resource>:<action>")
+// byte for byte, so a client sees the same id from either implementation and
+// can address the cell when it finally writes one.
+func CellID(projectID *string, role, resource, action string) string {
+	scope := "global"
+	if projectID != nil {
+		scope = *projectID
+	}
+	digest := sha1.New()
+	digest.Write(urlNamespace[:])
+	fmt.Fprintf(digest, "rdtools-permission:%s:%s:%s:%s", scope, role, resource, action)
+	sum := digest.Sum(nil)[:16]
+	sum[6] = (sum[6] & 0x0f) | 0x50
+	sum[8] = (sum[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
 }
 
 // VisibilityClause renders the row filter that limits a non-admin to items

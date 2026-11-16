@@ -244,6 +244,26 @@ func TestCanViewProjectGuardUsedByPredictionEndpoints(t *testing.T) {
 	}
 }
 
+func TestCellIDMatchesThePythonUUID5(t *testing.T) {
+	project := "12121212-1212-4121-8121-121212121211"
+	// Values produced by uuid.uuid5(uuid.NAMESPACE_URL, name) in the reference:
+	// the same cell must keep the same id in both implementations.
+	got := CellID(&project, "viewer", "settings", "view")
+	if got != "3ea48cd1-0ae5-5616-970b-0ebb81b9f227" {
+		t.Fatalf("project cell id drifted: %s", got)
+	}
+	global := CellID(nil, "owner", "work_items", "create")
+	if global != "0a1ddba0-ef41-5d8b-91c5-0f54b7372d9c" {
+		t.Fatalf("global cell id drifted: %s", global)
+	}
+	if global == got {
+		t.Fatal("the scope must take part in the cell identity")
+	}
+	if CellID(&project, "viewer", "settings", "view") != got {
+		t.Fatal("cell ids must be deterministic")
+	}
+}
+
 func TestVisibilityClauseIsSharedAndQuoted(t *testing.T) {
 	clause := VisibilityClause("$2")
 	for _, fragment := range []string{

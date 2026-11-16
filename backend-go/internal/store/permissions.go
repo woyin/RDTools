@@ -3,13 +3,9 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 // ErrRolePermissionNotFound reports a missing role_permissions row.
@@ -37,53 +33,6 @@ func scanRolePermission(row pgx.Row) (RolePermission, error) {
 		return RolePermission{}, ErrRolePermissionNotFound
 	}
 	return item, err
-}
-
-// EnsurePermissionDefaults ports permissions.router._ensure_defaults: every
-// missing cell of the matrix is materialised with its built-in verdict.
-func (s *Store) EnsurePermissionDefaults(ctx context.Context, q Querier, projectID *string) error {
-	rows, err := q.Query(ctx,
-		`SELECT role, resource, action FROM role_permissions WHERE project_id IS NOT DISTINCT FROM $1::uuid`,
-		projectID)
-	if err != nil {
-		return err
-	}
-	existing := map[string]bool{}
-	for rows.Next() {
-		var role, resource, action string
-		if err := rows.Scan(&role, &resource, &action); err != nil {
-			rows.Close()
-			return err
-		}
-		existing[role+"\x00"+resource+"\x00"+action] = true
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	values := []string{}
-	args := []any{projectID}
-	for _, role := range authz.Roles {
-		for _, resource := range authz.Resources {
-			for _, action := range authz.Actions {
-				if existing[role+"\x00"+resource+"\x00"+action] {
-					continue
-				}
-				args = append(args, role, resource, action, authz.DefaultAllowed(role, resource, action))
-				base := len(args) - 3
-				values = append(values, fmt.Sprintf(
-					"(gen_random_uuid(), $1::uuid, $%d, $%d, $%d, $%d)", base, base+1, base+2, base+3))
-			}
-		}
-	}
-	if len(values) == 0 {
-		return nil
-	}
-	statement := `INSERT INTO role_permissions (id, project_id, role, resource, action, allowed) VALUES ` +
-		strings.Join(values, ", ")
-	_, err = q.Exec(ctx, statement, args...)
-	return err
 }
 
 // ListRolePermissions returns one scope's matrix in the reference order.

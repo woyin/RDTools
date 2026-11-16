@@ -73,6 +73,9 @@
         "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "ignore": [
+        "updated_at"
       ]
     },
     {
@@ -89,15 +92,15 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm created",
-        "project_id": "12121212-1212-4121-8121-121212121211"
-      },
       "ignore": [
         "id",
         "created_at",
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm created",
+        "project_id": "12121212-1212-4121-8121-121212121211"
+      }
     },
     {
       "name": "perm-edit-admin",
@@ -113,12 +116,12 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm item edited"
-      },
       "ignore": [
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm item edited"
+      }
     },
     {
       "name": "perm-settings-admin",
@@ -134,18 +137,18 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
       "json": {
         "project_id": "12121212-1212-4121-8121-121212121211",
         "role": "viewer",
         "resource": "work_items",
         "action": "create",
         "allowed": true
-      },
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
-      ]
+      }
     },
     {
       "name": "perm-components-owner",
@@ -160,6 +163,9 @@
         "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "ignore": [
+        "updated_at"
       ]
     },
     {
@@ -176,15 +182,15 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm created",
-        "project_id": "12121212-1212-4121-8121-121212121211"
-      },
       "ignore": [
         "id",
         "created_at",
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm created",
+        "project_id": "12121212-1212-4121-8121-121212121211"
+      }
     },
     {
       "name": "perm-edit-owner",
@@ -200,12 +206,12 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm item edited"
-      },
       "ignore": [
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm item edited"
+      }
     },
     {
       "name": "perm-settings-owner",
@@ -221,18 +227,18 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
       "json": {
         "project_id": "12121212-1212-4121-8121-121212121211",
         "role": "viewer",
         "resource": "work_items",
         "action": "create",
         "allowed": true
-      },
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
-      ]
+      }
     },
     {
       "name": "perm-components-padmin",
@@ -247,6 +253,9 @@
         "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "ignore": [
+        "updated_at"
       ]
     },
     {
@@ -263,15 +272,15 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm created",
-        "project_id": "12121212-1212-4121-8121-121212121211"
-      },
       "ignore": [
         "id",
         "created_at",
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm created",
+        "project_id": "12121212-1212-4121-8121-121212121211"
+      }
     },
     {
       "name": "perm-edit-padmin",
@@ -287,12 +296,12 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm item edited"
-      },
       "ignore": [
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm item edited"
+      }
     },
     {
       "name": "perm-settings-padmin",
@@ -308,18 +317,18 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
       "json": {
         "project_id": "12121212-1212-4121-8121-121212121211",
         "role": "viewer",
         "resource": "work_items",
         "action": "create",
         "allowed": true
-      },
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
-      ]
+      }
     },
     {
       "name": "perm-components-pmember",
@@ -334,6 +343,9 @@
         "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "ignore": [
+        "updated_at"
       ]
     },
     {
@@ -350,15 +362,15 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm created",
-        "project_id": "12121212-1212-4121-8121-121212121211"
-      },
       "ignore": [
         "id",
         "created_at",
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm created",
+        "project_id": "12121212-1212-4121-8121-121212121211"
+      }
     },
     {
       "name": "perm-edit-pmember",
@@ -374,12 +386,12 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm item edited"
-      },
       "ignore": [
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm item edited"
+      }
     },
     {
       "name": "perm-settings-pmember",
@@ -395,18 +407,18 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
       "json": {
         "project_id": "12121212-1212-4121-8121-121212121211",
         "role": "viewer",
         "resource": "work_items",
         "action": "create",
         "allowed": true
-      },
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
-      ]
+      }
     },
     {
       "name": "perm-components-viewer",
@@ -421,6 +433,9 @@
         "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "ignore": [
+        "updated_at"
       ]
     },
     {
@@ -437,15 +452,15 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm created",
-        "project_id": "12121212-1212-4121-8121-121212121211"
-      },
       "ignore": [
         "id",
         "created_at",
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm created",
+        "project_id": "12121212-1212-4121-8121-121212121211"
+      }
     },
     {
       "name": "perm-edit-viewer",
@@ -461,12 +476,12 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm item edited"
-      },
       "ignore": [
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm item edited"
+      }
     },
     {
       "name": "perm-settings-viewer",
@@ -482,18 +497,18 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
       "json": {
         "project_id": "12121212-1212-4121-8121-121212121211",
         "role": "viewer",
         "resource": "work_items",
         "action": "create",
         "allowed": true
-      },
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
-      ]
+      }
     },
     {
       "name": "perm-components-outsider",
@@ -508,6 +523,9 @@
         "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "ignore": [
+        "updated_at"
       ]
     },
     {
@@ -524,15 +542,15 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm created",
-        "project_id": "12121212-1212-4121-8121-121212121211"
-      },
       "ignore": [
         "id",
         "created_at",
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm created",
+        "project_id": "12121212-1212-4121-8121-121212121211"
+      }
     },
     {
       "name": "perm-edit-outsider",
@@ -548,12 +566,12 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
-      "json": {
-        "title": "Parity perm item edited"
-      },
       "ignore": [
         "updated_at"
-      ]
+      ],
+      "json": {
+        "title": "Parity perm item edited"
+      }
     },
     {
       "name": "perm-settings-outsider",
@@ -569,18 +587,18 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
       "json": {
         "project_id": "12121212-1212-4121-8121-121212121211",
         "role": "viewer",
         "resource": "work_items",
         "action": "create",
         "allowed": true
-      },
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
-      ]
+      }
     },
     {
       "name": "perm-override-grants-viewer-create",
@@ -705,15 +723,28 @@
       ]
     },
     {
-      "name": "perm-matrix-project-materials-defaults",
+      "name": "perm-matrix-project",
       "method": "GET",
       "path": "/api/v1/permissions/matrix?project_id=12121212-1212-4121-8121-121212121211",
-      "token_from": "pmember",
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "db_readback": [
+        "SELECT count(*) AS rows FROM role_permissions"
+      ]
+    },
+    {
+      "name": "perm-matrix-project-as-owner",
+      "method": "GET",
+      "path": "/api/v1/permissions/matrix?project_id=12121212-1212-4121-8121-121212121211",
+      "token_from": "owner",
       "reset_sql": [
         "DELETE FROM role_permissions",
         "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
@@ -728,12 +759,70 @@
       "name": "perm-matrix-global-scope",
       "method": "GET",
       "path": "/api/v1/permissions/matrix",
-      "token_from": "outsider",
-      "ignore": [
-        "id",
-        "created_at",
-        "updated_at"
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ],
+      "db_readback": [
+        "SELECT count(*) AS rows FROM role_permissions"
+      ]
+    },
+    {
+      "name": "perm-matrix-denied-project-admin",
+      "method": "GET",
+      "path": "/api/v1/permissions/matrix?project_id=12121212-1212-4121-8121-121212121211",
+      "token_from": "pmember",
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "perm-matrix-denied-viewer",
+      "method": "GET",
+      "path": "/api/v1/permissions/matrix?project_id=12121212-1212-4121-8121-121212121211",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "perm-matrix-denied-outsider",
+      "method": "GET",
+      "path": "/api/v1/permissions/matrix?project_id=12121212-1212-4121-8121-121212121211",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "perm-matrix-global-denied-for-non-admin",
+      "method": "GET",
+      "path": "/api/v1/permissions/matrix",
+      "token_from": "pmember",
       "reset_sql": [
         "DELETE FROM role_permissions",
         "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
@@ -820,6 +909,225 @@
         "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
         "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'",
         "INSERT INTO role_permissions (id, project_id, role, resource, action, allowed, created_at, updated_at) VALUES ('14141414-1414-4141-8141-141414141411', '12121212-1212-4121-8121-121212121211', 'viewer', 'work_items', 'create', false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+      ]
+    },
+    {
+      "name": "perm-row-update-missing-id",
+      "method": "PUT",
+      "path": "/api/v1/permissions/14141414-1414-4141-8141-141414141499",
+      "token_from": "admin",
+      "json": {
+        "allowed": true
+      },
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "perm-422-missing-role",
+      "method": "POST",
+      "path": "/api/v1/permissions/",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "json": {
+        "project_id": "12121212-1212-4121-8121-121212121211",
+        "resource": "work_items",
+        "action": "view"
+      }
+    },
+    {
+      "name": "perm-422-bad-resource",
+      "method": "POST",
+      "path": "/api/v1/permissions/",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "json": {
+        "project_id": "12121212-1212-4121-8121-121212121211",
+        "role": "viewer",
+        "resource": "workflows",
+        "action": "view"
+      }
+    },
+    {
+      "name": "perm-422-bad-action",
+      "method": "POST",
+      "path": "/api/v1/permissions/",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "json": {
+        "project_id": "12121212-1212-4121-8121-121212121211",
+        "role": "viewer",
+        "resource": "work_items",
+        "action": "approve_all"
+      }
+    },
+    {
+      "name": "perm-422-path-uuid",
+      "method": "PUT",
+      "path": "/api/v1/permissions/not-a-uuid",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ],
+      "json": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "perm-422-query-uuid",
+      "method": "GET",
+      "path": "/api/v1/permissions/matrix?project_id=not-a-uuid",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "comp-422-path-uuid",
+      "method": "GET",
+      "path": "/api/v1/components/projects/not-a-uuid",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "workitems-422-path-uuid",
+      "method": "GET",
+      "path": "/api/v1/work-items/not-a-uuid",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "search-422-query-int",
+      "method": "GET",
+      "path": "/api/v1/search/quick?q=Parity&project_id=12121212-1212-4121-8121-121212121211&limit=abc",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
+      ]
+    },
+    {
+      "name": "workitems-422-bad-json",
+      "method": "POST",
+      "path": "/api/v1/work-items/",
+      "token_from": "admin",
+      "raw": "{\n",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM role_permissions",
+        "DELETE FROM audit_logs WHERE entity_id = '13131313-1313-4131-8131-131313131311'",
+        "UPDATE work_items SET title = 'Parity perm item', revision = 1 WHERE id = '13131313-1313-4131-8131-131313131311'",
+        "DELETE FROM work_item_labels WHERE work_item_id IN (SELECT id FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM audit_logs WHERE entity_id IN (SELECT id::text FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311')",
+        "DELETE FROM work_items WHERE project_id = '12121212-1212-4121-8121-121212121211' AND id <> '13131313-1313-4131-8131-131313131311'",
+        "UPDATE projects SET next_work_item_number = 2 WHERE id = '12121212-1212-4121-8121-121212121211'"
       ]
     }
   ]
