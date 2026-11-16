@@ -53,11 +53,20 @@ COMPONENT_TWO = "ffffffff-ffff-4fff-8fff-fffffffffff2"
 COMPONENT_OTHER = "ffffffff-ffff-4fff-8fff-fffffffffff3"
 COMPONENT_DELETED = "ffffffff-ffff-4fff-8fff-fffffffffff4"
 
+# S4 fixtures: searchable items with labels/components, a project workflow
+# status and deterministic saved filters.
+ITEM_BUG = "5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b51"
+ITEM_REQ2 = "5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b52"
+FILTER_PRIVATE = "6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61"
+FILTER_SHARED = "6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62"
+FILTER_OTHER = "6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63"
+
 TS0 = datetime(2026, 1, 1, 0, 0, 0)
 TS1 = datetime(2026, 1, 1, 0, 0, 1)
 TS2 = datetime(2026, 1, 1, 0, 0, 2)
 TS3 = datetime(2026, 1, 1, 0, 0, 3)
 TS_EARLY = datetime(2025, 12, 1, 0, 0, 0)
+TS_SEARCH = datetime(2026, 1, 2, 0, 0, 0)
 
 USER_INSERT = (
     "INSERT INTO users (id, username, email, full_name, hashed_password, role, "
@@ -118,6 +127,8 @@ async def insert_work_item(
 async def main() -> int:
     async with async_session() as session:
         await session.execute(text("DELETE FROM audit_logs WHERE entity_type = 'work_item'"))
+        await session.execute(text("DELETE FROM saved_filters"))
+        await session.execute(text("DELETE FROM workflow_statuses"))
         await session.execute(
             text("DELETE FROM work_item_components WHERE component_id IN (SELECT id FROM components)")
         )
@@ -299,6 +310,100 @@ async def main() -> int:
                     "VALUES (:id, :project, :name, NULL, :lead, :ts, :ts)"
                 ),
                 {"id": component_id, "project": project_id, "name": name, "lead": lead, "ts": TS0},
+            )
+        await session.execute(
+            text(
+                "INSERT INTO workflow_statuses (id, project_id, key, name, category, position, "
+                "is_system, is_active, created_at, updated_at) VALUES "
+                "(gen_random_uuid(), :project, 'code_review', 'Code Review', 'in_progress', 3, "
+                "false, true, :ts, :ts)"
+            ),
+            {"project": PROJECT_ID, "ts": TS0},
+        )
+
+        for offset, (item_id, number, title, item_type, status, kind, owner, points, due, labels) in enumerate((
+            (ITEM_BUG, 300, "Parity login crash", "bug", "needs_triage", None, MEMBER_ID, 3.0,
+             datetime(2026, 3, 1), ["backend", "Ops"]),
+            (ITEM_REQ2, 301, "Parity 登录需求", "requirement", "code_review", "functional",
+             None, 5.0, None, ["frontend"]),
+        )):
+            await session.execute(
+                text(
+                    "INSERT INTO work_items (id, title, description, type, status, revision, "
+                    "priority, project_id, number, rank, parent_id, reporter_id, owner_id, "
+                    "requirement_kind, story_points, due_date, completion_percentage, "
+                    "clarification_questions, created_at, updated_at) VALUES (:id, :title, "
+                    ":description, :type, :status, 1, 'medium', :project, :number, :rank, NULL, "
+                    ":reporter, :owner, :kind, :points, :due, 0, '[]'::json, :created, :created)"
+                ),
+                {
+                    "id": item_id,
+                    "title": title,
+                    "description": f"{title} 的说明文本",
+                    "type": item_type,
+                    "status": status,
+                    "project": PROJECT_ID,
+                    "number": number,
+                    "rank": str(number - 1),
+                    "reporter": USER_ID,
+                    "owner": owner,
+                    "kind": kind,
+                    "points": points,
+                    "due": due,
+                    "created": TS_SEARCH + timedelta(minutes=offset),
+                },
+            )
+            for name in labels:
+                await session.execute(
+                    text(
+                        "INSERT INTO labels (id, project_id, name, name_lower, created_at, updated_at) "
+                        "VALUES (gen_random_uuid(), :project, :name, :lower, :ts, :ts) "
+                        "ON CONFLICT (project_id, name_lower) DO NOTHING"
+                    ),
+                    {"project": PROJECT_ID, "name": name, "lower": name.lower(), "ts": TS0},
+                )
+                await session.execute(
+                    text(
+                        "INSERT INTO work_item_labels (work_item_id, label_id) "
+                        "SELECT CAST(:item AS uuid), id FROM labels WHERE project_id = :project "
+                        "AND name_lower = :lower ON CONFLICT DO NOTHING"
+                    ),
+                    {"item": item_id, "project": PROJECT_ID, "lower": name.lower()},
+                )
+        await session.execute(
+            text(
+                "INSERT INTO work_item_components (id, work_item_id, component_id, created_at, updated_at) "
+                "VALUES (gen_random_uuid(), :item, :component, :ts, :ts)"
+            ),
+            {"item": ITEM_BUG, "component": COMPONENT_ONE, "ts": TS0},
+        )
+        for filter_id, owner, name, project, shared, favorite, rql, conditions, sort, created in (
+            (FILTER_PRIVATE, USER_ID, "Parity private filter", PROJECT_ID, False, True,
+             "status = needs_triage", "[]", None, TS0),
+            (FILTER_SHARED, USER_ID, "Parity shared filter", PROJECT_ID, True, False, None,
+             '[{"field": "status", "operator": "eq", "value": "done"}]',
+             '{"field": "created_at", "direction": "asc"}', TS1),
+            (FILTER_OTHER, MEMBER_ID, "Parity other filter", None, False, False,
+             "status = done", "[]", None, TS2),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, "
+                    "rql, conditions, sort, created_at, updated_at) VALUES (:id, :name, :owner, "
+                    ":project, :shared, :favorite, :rql, :conditions, :sort, :created, :created)"
+                ),
+                {
+                    "id": filter_id,
+                    "name": name,
+                    "owner": owner,
+                    "project": project,
+                    "shared": shared,
+                    "favorite": favorite,
+                    "rql": rql,
+                    "conditions": conditions,
+                    "sort": sort,
+                    "created": created,
+                },
             )
         await session.commit()
     print(

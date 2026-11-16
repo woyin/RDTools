@@ -12,7 +12,7 @@
 | S1 认证 | `POST /api/v1/auth/login`、`GET /api/v1/auth/me`、`/healthz`、`/health/readiness`、`/health/version` | 与 Python 参考实现 9/9 一致 |
 | S2 事项（读） | `GET /api/v1/work-items/`：项目/状态/类型/负责人/标签过滤、limit、管理员与成员可见性 | 6/6 一致（累计 15/15） |
 | S3 事项读写与状态流转 | `POST /work-items/`、`GET /work-items/{id}`、`PUT /work-items/{id}`、`PATCH /work-items/{id}/status`、`GET /work-items/{id}/transitions`：校验（负责人资格、关联一致性、类型层级）、revision 乐观锁、项目编号计数与跨项目迁移改键、labels 替换写、审计行、状态分类与流转规则；以及 `/components` 7 个端点与事项-组件关联 | 写路径 76/76、组件 38/38 一致（累计 129/129） |
-| S4 搜索与 RQL | RQL 词法/语法/编译、分页排序、保存过滤器 | 未开始 |
+| S4 搜索与 RQL | `POST /search/work-items`（RQL）、`POST /search/work-items/export`、`GET /search/rql/suggest`、`GET /search/`（全局）与 `GET /search/quick`；`filters` 保存过滤器的 CRUD、条件搜索与旧条件转 RQL | RQL 与搜索 78/78、过滤器 35/35 一致（累计 243/243） |
 
 ## 等效性怎么验
 
@@ -24,7 +24,7 @@
 4. `run_parity.py` 回放三组语料，比较状态码、content-type 与 JSON 结构；写路径与组件语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联与 resolution。
 
 ```bash
-bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + workitems_write 76 + components 38，三组都 diffs: 0
+bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 35，五组都 diffs: 0
 ```
 
 ## 约定
@@ -39,19 +39,28 @@ bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + workitems_write 
 - 编号并发唯一由数据库保证：`UPDATE projects … RETURNING` 串行化 + `(project_id, number)` 唯一约束；语料只覆盖顺序分配，不覆盖真实并发。
 - labels 用替换写语义：请求带该键就整组替换（`[]` 清空），不带或为 `null` 不动；名称去空格、大小写不敏感去重，保留首次出现的写法。
 - 跨项目迁移在写 `project_id` 的同一事务内改编号，并把旧 key 记入 `work_item_key_aliases`；审计的 `changed_fields` 只列 `project_id`，不列 `number`。
+- RQL 值一律是绑定参数，SQL 只拼固定片段；用户可见范围在用户表达式之后强制附加，`OR`/`NOT` 无法逃逸。语法错误返回 400，detail 为 `{message, position}`（0 起始字符偏移）。
+- 裸词里不能出现 `-`（`key = PAR-1` 是词法错误），比较 key 类字段要写成 `key = "PAR-1"`；关键词作值也要加引号。
+- 搜索只覆盖已移植实体（事项、需求、缺陷），`wiki_page` 与 `comment` 不在 Go 结果集中，这是与 Python 有意的差异。
+- 保存过滤器的 `conditions` 是旧格式：保存时可以只给 `rql`、只给条件，或两者都给；只给条件时按 Python 的映射规则转成 RQL（无法映射的条件进报告，不写入 `rql`）。
 
 ## 已知差距（尚未移植，语料未覆盖）
 
-S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校验、标签、跨项目迁移、审计行与组件模块。以下仍未移植：
+S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校验、标签、跨项目迁移、审计行与组件模块。S4 已实现 RQL 解析与编译、全局/快速搜索、CSV 导出、保存过滤器。以下仍未移植：
 
 - 写路径附带副作用：watch 订阅、站内通知、提及、项目流事件（SSE）、自动化入队、sprint 附加信息；`target_repository_id` 只在非空时校验，未参与"值未变即不更新"的比较。
 - 其余 `work-items` 端点：`ai-drafts`、`bulk`、`board`、`by-key`、`import`、`intake`、`links`、`rank`、`specs`、`tree`、code-agent 运行。
+- 搜索的 `wiki_page` 与 `comment` 实体（wiki 与评论按清单不移植）；AI 搜索端点 `/search/nl-query`、`/search/suggest-filters`、`/search/explain-results`（属 AI 切片）；语义/混合检索（依赖 embedding 服务）。
+- RQL 结果里的迭代摘要 `sprint` 字段恒为 null（`attach_sprint_info` 属 S7）。
+- 请求限流：Python 有令牌桶中间件，Go 尚未实现。
 - 其他未移植模块：权限矩阵细则、通知与 watch、outbox、MCP 工具、worker/scheduler、AI 与交付模块。
 
 ## 已记录的 Python 参考实现缺陷（Go 未跟随）
 
 - `PUT /work-items/{id}` 设置 `owner_id` 时，通知插入把 tz-aware 的 `sent_at` 写进 naive 列，返回 500。Go 正常写入，语料因此不覆盖"设置负责人成功"这条路径。
-- `PUT /work-items/{id}` 跨项目迁移时，SQLAlchemy 先 flush `number` 再 flush `project_id`，新编号若与旧项目的现有编号相同就撞 `uq_work_item_project_number`，返回 500。Go 在一条 UPDATE 内同时改两列，语料用不冲突的目标编号覆盖成功路径。
+- `PUT /work-items/{id}` 跨项目迁移时，SQLAlchemy 先 flush `number` 再 flush `project_id`，新编号若与旧项目的现有编号相同就撞 `uq_work_item_project_number`，返回 500。Go 在一条 UPDATE 内同时改两列，语料用不冲突的目标编号覆盖成功路径。（T9 已修，现由回归测试覆盖冲突编号。）
+- `PUT /filters/{id}` 只带 `rql`、不带 `conditions` 时，参考实现把 `None` 写进 NOT NULL 的 `conditions` 列，返回 500；Go 只更新给出的列。语料因此只覆盖"同时给 rql 与 conditions"。
+- 限流中间件在 `BaseHTTPMiddleware` 里抛 `HTTPException(429)`，实际返回 500 纯文本而不是 429；差分脚本给参考实现加 `RDTOOLS_DISABLE_RATE_LIMITING=1` 才能跑完整语料。
 
 ## 目录
 

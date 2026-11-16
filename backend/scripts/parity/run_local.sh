@@ -55,6 +55,7 @@ BUILD_COMMIT="$(git -C "${ROOT}" rev-parse HEAD)"
 (
   cd "${BACKEND}"
   exec env RDTOOLS_DATABASE__URL="${DB_URL}" RDTOOLS_DOTENV_DISABLED=1 \
+    RDTOOLS_DISABLE_RATE_LIMITING=1 \
     RDTOOLS_AUTH__JWT_SECRET="${JWT_SECRET}" RDTOOLS_APP__SECRET_KEY=parity-app \
     RDTOOLS_BUILD_COMMIT="${BUILD_COMMIT}" \
     .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "${PY_PORT}"
@@ -99,3 +100,13 @@ cd "${BACKEND}"
   --go-url "http://127.0.0.1:${GO_PORT}" \
   --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
   --corpus scripts/parity/corpus/components.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/search.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/filters.json

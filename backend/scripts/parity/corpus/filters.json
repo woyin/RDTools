@@ -1,0 +1,562 @@
+{
+  "cases": [
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-admin",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "admin"
+    },
+    {
+      "name": "login-viewer",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-viewer",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "viewer"
+    },
+    {
+      "name": "login-outsider",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-outsider",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "outsider"
+    },
+    {
+      "name": "filters-list-admin",
+      "method": "GET",
+      "path": "/api/v1/filters/",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-list-viewer",
+      "method": "GET",
+      "path": "/api/v1/filters/",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-list-outsider",
+      "method": "GET",
+      "path": "/api/v1/filters/",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-list-project",
+      "method": "GET",
+      "path": "/api/v1/filters/?project_id=22222222-2222-4222-8222-222222222222",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-list-unauthorized",
+      "method": "GET",
+      "path": "/api/v1/filters/",
+      "token_from": null,
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-list-bad-project",
+      "method": "GET",
+      "path": "/api/v1/filters/?project_id=nope",
+      "ignore": [
+        "detail"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-rql",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "json": {
+        "name": "Parity created filter",
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "rql": "status = done",
+        "is_shared": true,
+        "favorite": true
+      },
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-conditions",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "json": {
+        "name": "Parity conditions filter",
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "conditions": [
+          {
+            "field": "status",
+            "operator": "eq",
+            "value": "done"
+          },
+          {
+            "field": "project_id",
+            "operator": "eq",
+            "value": "22222222-2222-4222-8222-222222222222"
+          },
+          {
+            "field": "tags",
+            "operator": "eq",
+            "value": "x"
+          }
+        ],
+        "sort": {
+          "field": "created_at",
+          "direction": "asc"
+        }
+      },
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-in-list",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "json": {
+        "name": "Parity in filter",
+        "conditions": [
+          {
+            "field": "status",
+            "operator": "in",
+            "value": [
+              "done",
+              "closed"
+            ]
+          },
+          {
+            "field": "title",
+            "operator": "contains",
+            "value": "Parity"
+          }
+        ]
+      },
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-invalid-rql",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "json": {
+        "name": "Parity broken filter",
+        "rql": "status ="
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-unauthorized",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "token_from": null,
+      "json": {
+        "name": "Parity anon filter"
+      },
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-outsider-project",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "token_from": "outsider",
+      "json": {
+        "name": "Parity outsider filter",
+        "project_id": "22222222-2222-4222-8222-222222222222"
+      },
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-create-missing-name",
+      "method": "POST",
+      "path": "/api/v1/filters/",
+      "json": {
+        "rql": "status = done"
+      },
+      "ignore": [
+        "detail"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-name",
+      "method": "PUT",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61",
+      "json": {
+        "name": "Parity renamed filter"
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-rql",
+      "method": "PUT",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61",
+      "json": {
+        "rql": "status = done AND project = PAR",
+        "conditions": [
+          {
+            "field": "status",
+            "operator": "eq",
+            "value": "done"
+          }
+        ]
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-conditions",
+      "method": "PUT",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61",
+      "json": {
+        "conditions": [
+          {
+            "field": "priority",
+            "operator": "eq",
+            "value": "high"
+          }
+        ]
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-sharing",
+      "method": "PUT",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61",
+      "json": {
+        "is_shared": true,
+        "favorite": false
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-not-owner",
+      "method": "PUT",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63",
+      "json": {
+        "name": "Parity stolen"
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-missing",
+      "method": "PUT",
+      "path": "/api/v1/filters/00000000-0000-4000-8000-000000000000",
+      "json": {
+        "name": "x"
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-update-invalid-rql",
+      "method": "PUT",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61",
+      "json": {
+        "rql": "nope ="
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-delete-own",
+      "method": "DELETE",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61",
+      "db_readback": [
+        "SELECT count(*)::int AS remaining FROM saved_filters"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-delete-not-owner",
+      "method": "DELETE",
+      "path": "/api/v1/filters/6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-delete-missing",
+      "method": "DELETE",
+      "path": "/api/v1/filters/00000000-0000-4000-8000-000000000000",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-eq",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "conditions": [
+          {
+            "field": "status",
+            "operator": "eq",
+            "value": "needs_triage"
+          }
+        ]
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-contains",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "conditions": [
+          {
+            "field": "title",
+            "operator": "contains",
+            "value": "登录"
+          }
+        ]
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-sort",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "conditions": [],
+        "sort": {
+          "field": "created_at",
+          "direction": "asc"
+        },
+        "limit": 3
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-in",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "conditions": [
+          {
+            "field": "type",
+            "operator": "in",
+            "value": [
+              "bug",
+              "epic"
+            ]
+          }
+        ]
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-empty",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "conditions": [
+          {
+            "field": "due_date",
+            "operator": "is_empty"
+          }
+        ]
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-unknown-field",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "conditions": [
+          {
+            "field": "nope",
+            "operator": "eq",
+            "value": "Parity"
+          }
+        ]
+      },
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-outsider",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "token_from": "outsider",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "conditions": []
+      },
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-unauthorized",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "token_from": null,
+      "json": {
+        "conditions": []
+      },
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    },
+    {
+      "name": "filters-search-missing-conditions",
+      "method": "POST",
+      "path": "/api/v1/filters/search",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222"
+      },
+      "ignore": [
+        "detail"
+      ],
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM saved_filters",
+        "INSERT INTO saved_filters (id, name, owner_id, project_id, is_shared, favorite, rql, conditions, sort, created_at, updated_at) VALUES ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61', 'Parity private filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', false, true, 'status = needs_triage', '[]', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62', 'Parity shared filter', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', true, false, NULL, '[{\"field\": \"status\", \"operator\": \"eq\", \"value\": \"done\"}]', '{\"field\": \"created_at\", \"direction\": \"asc\"}', '2026-01-01 00:00:01', '2026-01-01 00:00:01'), ('6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f63', 'Parity other filter', '66666666-6666-4666-8666-666666666666', NULL, false, false, 'status = done', '[]', NULL, '2026-01-01 00:00:02', '2026-01-01 00:00:02')"
+      ]
+    }
+  ]
+}
