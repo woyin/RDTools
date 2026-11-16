@@ -1,0 +1,1220 @@
+{
+  "cases": [
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-admin",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "admin"
+    },
+    {
+      "name": "login-viewer",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-viewer",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "viewer"
+    },
+    {
+      "name": "login-outsider",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-outsider",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "outsider"
+    },
+    {
+      "name": "kanban-list-boards-admin",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards?project_id=22222222-2222-4222-8222-222222222222",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-list-boards-viewer",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards?project_id=22222222-2222-4222-8222-222222222222",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-list-boards-outsider",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards?project_id=22222222-2222-4222-8222-222222222222",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-list-boards-all",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-get-board-admin",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-get-board-viewer",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-get-board-outsider",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-get-board-missing",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/19191919-1919-4191-8191-191919191999",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-get-board-bad-uuid",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/not-a-uuid",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-create-board-admin",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards",
+      "token_from": "admin",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "name": "Parity created board",
+        "description": "created by the corpus",
+        "columns": [
+          {
+            "name": "Todo",
+            "status_key": "needs_triage",
+            "statuses": [
+              "needs_triage"
+            ]
+          },
+          {
+            "name": "Doing",
+            "status_key": "in_progress",
+            "wip_limit": 2,
+            "sort_order": 4
+          }
+        ],
+        "swimlanes": [
+          {
+            "name": "Lane A",
+            "sort_order": 0
+          }
+        ]
+      },
+      "ignore": [
+        "id"
+      ],
+      "db_readback": [
+        "SELECT name, status_key, sort_order, wip_limit FROM kanban_columns WHERE board_id = '{json.id}' ORDER BY sort_order",
+        "SELECT count(*) AS lanes FROM kanban_swimlanes WHERE board_id = '{json.id}'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-create-board-default-columns",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards",
+      "token_from": "admin",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "name": "Parity default board"
+      },
+      "ignore": [
+        "id"
+      ],
+      "db_readback": [
+        "SELECT name, status_key, statuses, wip_limit, sort_order, is_done_column FROM kanban_columns WHERE board_id = '{json.id}' ORDER BY sort_order"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-create-board-viewer",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards",
+      "token_from": "viewer",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222",
+        "name": "Nope"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-create-board-missing-name",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards",
+      "token_from": "admin",
+      "json": {
+        "project_id": "22222222-2222-4222-8222-222222222222"
+      },
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-update-board-admin",
+      "method": "PUT",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "admin",
+      "json": {
+        "name": "Parity Board v2",
+        "show_cfd": false
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-update-board-viewer",
+      "method": "PUT",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "viewer",
+      "json": {
+        "name": "Nope"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-delete-board-admin",
+      "method": "DELETE",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "admin",
+      "db_readback": [
+        "SELECT count(*) AS boards FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "SELECT count(*) AS columns FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-delete-board-viewer",
+      "method": "DELETE",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-add-column-admin",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/columns",
+      "token_from": "admin",
+      "json": {
+        "name": "Parity extra",
+        "status_key": "needs_review",
+        "wip_limit": 4,
+        "sort_order": 9
+      },
+      "ignore": [
+        "id"
+      ],
+      "db_readback": [
+        "SELECT name, status_key, wip_limit, sort_order FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511' AND sort_order = 9"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-add-column-bad-status",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/columns",
+      "token_from": "admin",
+      "json": {
+        "name": "Nope",
+        "status_key": "nope"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-update-column-admin",
+      "method": "PUT",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/columns/16161616-1616-4161-8161-161616161613",
+      "token_from": "admin",
+      "json": {
+        "name": "待验证 v2",
+        "wip_limit": 7
+      },
+      "db_readback": [
+        "SELECT name, wip_limit FROM kanban_columns WHERE id = '16161616-1616-4161-8161-161616161613'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-update-column-missing",
+      "method": "PUT",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/columns/19191919-1919-4191-8191-191919191999",
+      "token_from": "admin",
+      "json": {
+        "name": "x"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-delete-column-admin",
+      "method": "DELETE",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/columns/16161616-1616-4161-8161-161616161613",
+      "token_from": "admin",
+      "db_readback": [
+        "SELECT count(*) AS columns FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-by-column-id",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "33333333-3333-4333-8333-333333333333",
+        "to_column": "16161616-1616-4161-8161-161616161612"
+      },
+      "db_readback": [
+        "SELECT status, revision FROM work_items WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "SELECT (changes::jsonb->>'entrypoint') AS entrypoint, (changes::jsonb->>'from_status') AS from_status, (changes::jsonb->>'to_status') AS to_status, action FROM audit_logs WHERE entity_id = '33333333-3333-4333-8333-333333333333'",
+        "SELECT from_column, to_column, actor_type FROM kanban_card_moves WHERE work_item_id = '33333333-3333-4333-8333-333333333333' ORDER BY created_at DESC LIMIT 1"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-by-status-key",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "33333333-3333-4333-8333-333333333333",
+        "to_column": "in_progress"
+      },
+      "db_readback": [
+        "SELECT status, revision FROM work_items WHERE id = '33333333-3333-4333-8333-333333333333'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-viewer",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "viewer",
+      "json": {
+        "work_item_id": "33333333-3333-4333-8333-333333333333",
+        "to_column": "16161616-1616-4161-8161-161616161612"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-invalid",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "33333333-3333-4333-8333-333333333333",
+        "to_column": "needs_validation"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-multi-status",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "55555555-5555-4555-8555-555555555555",
+        "to_column": "16161616-1616-4161-8161-161616161614"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-wrong-project",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee5",
+        "to_column": "16161616-1616-4161-8161-161616161612"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-missing-item",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "19191919-1919-4191-8191-191919191999",
+        "to_column": "16161616-1616-4161-8161-161616161612"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-move-card-bad-item-uuid",
+      "method": "POST",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/move",
+      "token_from": "admin",
+      "json": {
+        "work_item_id": "not-a-uuid",
+        "to_column": "16161616-1616-4161-8161-161616161612"
+      },
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-metrics-admin",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/metrics",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "kanban-metrics-bad-days",
+      "method": "GET",
+      "path": "/api/v1/kanban/boards/15151515-1515-4151-8151-151515151511/metrics?days=0",
+      "token_from": "admin",
+      "ignore": [
+        "msg",
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-before-admin",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {
+        "before_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "db_readback": [
+        "SELECT rank, revision FROM work_items WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "SELECT action, (changes::jsonb->'changed_fields') ? 'rank' AS has_rank, (changes::jsonb->>'entrypoint') AS entrypoint FROM audit_logs WHERE entity_id = '55555555-5555-4555-8555-555555555555'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-after-admin",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {
+        "after_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "db_readback": [
+        "SELECT rank, revision FROM work_items WHERE id = '55555555-5555-4555-8555-555555555555'"
+      ],
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-both-ids",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {
+        "before_id": "33333333-3333-4333-8333-333333333333",
+        "after_id": "44444444-4444-4444-8444-444444444444"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-neither-id",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {},
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-other-project-anchor",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {
+        "after_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee5"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-missing-anchor",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {
+        "after_id": "19191919-1919-4191-8191-191919191999"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-stale-revision",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "admin",
+      "json": {
+        "after_id": "33333333-3333-4333-8333-333333333333",
+        "expected_revision": 99
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    },
+    {
+      "name": "rank-viewer",
+      "method": "POST",
+      "path": "/api/v1/work-items/55555555-5555-4555-8555-555555555555/rank",
+      "token_from": "viewer",
+      "json": {
+        "after_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "reset_sql": [
+        "DELETE FROM kanban_card_moves WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id = '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_card_moves WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_swimlanes WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_columns WHERE board_id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM kanban_boards WHERE id <> '15151515-1515-4151-8151-151515151511'",
+        "DELETE FROM audit_logs WHERE entity_type = 'work_item' AND entity_id IN ('33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:01' WHERE id = '33333333-3333-4333-8333-333333333333'",
+        "UPDATE work_items SET status = 'needs_triage', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:02' WHERE id = '44444444-4444-4444-8444-444444444444'",
+        "UPDATE work_items SET status = 'needs_validation', resolution = NULL, revision = 1, rank = (number - 1)::text, updated_at = '2026-01-01 00:00:03' WHERE id = '55555555-5555-4555-8555-555555555555'",
+        "UPDATE work_items SET rank = (number - 1)::text WHERE project_id = '22222222-2222-4222-8222-222222222222'",
+        "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) VALUES ('15151515-1515-4151-8151-151515151511', '22222222-2222-4222-8222-222222222222', 'Parity Board', 'Parity board fixture', 'project', true, true, true, true, true, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) VALUES ('16161616-1616-4161-8161-161616161611', '15151515-1515-4151-8151-151515151511', '待处理', 'needs_triage', '[\"needs_review\", \"needs_triage\", \"ready_for_planning\"]'::json, 1, NULL, 0, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161612', '15151515-1515-4151-8151-151515151511', '进行中', 'in_progress', '[\"in_progress\"]'::json, 5, NULL, 1, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161613', '15151515-1515-4151-8151-151515151511', '待验证', 'needs_validation', '[\"needs_validation\"]'::json, 3, NULL, 2, false, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00'), ('16161616-1616-4161-8161-161616161614', '15151515-1515-4151-8151-151515151511', '完成', 'done', '[\"closed\", \"done\"]'::json, NULL, NULL, 3, true, false, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, filter_type, filter_assignee_id, created_at, updated_at) VALUES ('17171717-1717-4171-8171-171717171711', '15151515-1515-4151-8151-151515151511', 'Parity lane', NULL, 0, NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, moved_by_id, actor_type, created_at, updated_at) VALUES ('18181818-1818-4181-8181-181818181811', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-02 00:00:00', '2026-01-02 00:00:00'), ('18181818-1818-4181-8181-181818181812', '15151515-1515-4151-8151-151515151511', '33333333-3333-4333-8333-333333333333', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00'), ('18181818-1818-4181-8181-181818181813', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'needs_triage', 'in_progress', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-03 00:00:00', '2026-01-03 00:00:00'), ('18181818-1818-4181-8181-181818181814', '15151515-1515-4151-8151-151515151511', '44444444-4444-4444-8444-444444444444', 'in_progress', 'done', '11111111-1111-4111-8111-111111111111', 'human', '2026-01-04 00:00:00', '2026-01-04 00:00:00')"
+      ]
+    }
+  ]
+}

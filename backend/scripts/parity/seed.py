@@ -53,6 +53,19 @@ COMPONENT_TWO = "ffffffff-ffff-4fff-8fff-fffffffffff2"
 COMPONENT_OTHER = "ffffffff-ffff-4fff-8fff-fffffffffff3"
 COMPONENT_DELETED = "ffffffff-ffff-4fff-8fff-fffffffffff4"
 
+# S6 fixtures: a lean board with four columns, one swimlane and a fixed card
+# move history so the metrics are byte-stable.
+BOARD_ID = "15151515-1515-4151-8151-151515151511"
+COL_TODO = "16161616-1616-4161-8161-161616161611"
+COL_DOING = "16161616-1616-4161-8161-161616161612"
+COL_VALIDATE = "16161616-1616-4161-8161-161616161613"
+COL_DONE = "16161616-1616-4161-8161-161616161614"
+LANE_ID = "17171717-1717-4171-8171-171717171711"
+MOVE_ONE = "18181818-1818-4181-8181-181818181811"
+MOVE_TWO = "18181818-1818-4181-8181-181818181812"
+MOVE_THREE = "18181818-1818-4181-8181-181818181813"
+MOVE_FOUR = "18181818-1818-4181-8181-181818181814"
+
 # S5 fixtures: one project that carries every identity the permission matrix
 # exercises (owner, project admin, member, viewer) plus an outsider.
 PROJECT_PERM = "12121212-1212-4121-8121-121212121211"
@@ -138,6 +151,10 @@ async def insert_work_item(
 
 async def main() -> int:
     async with async_session() as session:
+        await session.execute(
+            text("DELETE FROM kanban_card_moves WHERE board_id = :board"), {"board": BOARD_ID}
+        )
+        await session.execute(text("DELETE FROM kanban_boards WHERE id = :board"), {"board": BOARD_ID})
         await session.execute(text("DELETE FROM role_permissions"))
         await session.execute(text("DELETE FROM audit_logs WHERE entity_type = 'work_item'"))
         await session.execute(text("DELETE FROM saved_filters"))
@@ -317,6 +334,59 @@ async def main() -> int:
             {"one": MILESTONE_ID, "two": MILESTONE_OTHER, "project": PROJECT_ID, "other": PROJECT_TWO, "ts": TS0},
         )
 
+        await session.execute(
+            text(
+                "INSERT INTO kanban_boards (id, project_id, name, description, board_type, is_active, "
+                "show_cycle_time, show_lead_time, show_throughput, show_cfd, created_at, updated_at) "
+                "VALUES (:id, :project, 'Parity Board', 'Parity board fixture', 'project', true, "
+                "true, true, true, true, :ts, :ts)"
+            ),
+            {"id": BOARD_ID, "project": PROJECT_ID, "ts": TS0},
+        )
+        for column_id, name, status_key, statuses, wip, order, done in (
+            (COL_TODO, "待处理", "needs_triage",
+             '["needs_review","needs_triage","ready_for_planning"]', 1, 0, False),
+            (COL_DOING, "进行中", "in_progress", '["in_progress"]', 5, 1, False),
+            (COL_VALIDATE, "待验证", "needs_validation", '["needs_validation"]', 3, 2, False),
+            (COL_DONE, "完成", "done", '["closed","done"]', None, 3, True),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO kanban_columns (id, board_id, name, status_key, statuses, wip_limit, "
+                    "color, sort_order, is_done_column, is_blocked_column, created_at, updated_at) "
+                    "VALUES (:id, :board, :name, :status_key, CAST(:statuses AS json), :wip, NULL, :order, "
+                    ":done, false, :ts, :ts)"
+                ),
+                {
+                    "id": column_id, "board": BOARD_ID, "name": name, "status_key": status_key,
+                    "statuses": statuses, "wip": wip, "order": order, "done": done, "ts": TS0,
+                },
+            )
+        await session.execute(
+            text(
+                "INSERT INTO kanban_swimlanes (id, board_id, name, color, sort_order, filter_priority, "
+                "filter_type, filter_assignee_id, created_at, updated_at) "
+                "VALUES (:id, :board, 'Parity lane', NULL, 0, NULL, NULL, NULL, :ts, :ts)"
+            ),
+            {"id": LANE_ID, "board": BOARD_ID, "ts": TS0},
+        )
+        for move_id, item, from_column, to_column, moved in (
+            (MOVE_ONE, ITEM_ONE, "needs_triage", "in_progress", TS_SEARCH),
+            (MOVE_TWO, ITEM_ONE, "in_progress", "done", datetime(2026, 1, 4, 0, 0, 0)),
+            (MOVE_THREE, ITEM_TWO, "needs_triage", "in_progress", datetime(2026, 1, 3, 0, 0, 0)),
+            (MOVE_FOUR, ITEM_TWO, "in_progress", "done", datetime(2026, 1, 4, 0, 0, 0)),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO kanban_card_moves (id, board_id, work_item_id, from_column, to_column, "
+                    "moved_by_id, actor_type, created_at, updated_at) "
+                    "VALUES (:id, :board, :item, :from_column, :to_column, :mover, 'human', :ts, :ts)"
+                ),
+                {
+                    "id": move_id, "board": BOARD_ID, "item": item, "from_column": from_column,
+                    "to_column": to_column, "mover": USER_ID, "ts": moved,
+                },
+            )
         await insert_work_item(
             session,
             item_id=PERM_ITEM,

@@ -115,3 +115,12 @@ cd "${BACKEND}"
   --go-url "http://127.0.0.1:${GO_PORT}" \
   --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
   --corpus scripts/parity/corpus/permissions.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/kanban.json
+# The store test needs live fixtures, so it runs against the same database
+# after the last corpus restored the seed state.
+(cd "${GO}" && RDTOOLS_TEST_DATABASE_URL="postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  go test ./internal/store -run TestMoveCardRollsBack -count=1)

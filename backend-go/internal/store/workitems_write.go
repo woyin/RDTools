@@ -550,12 +550,30 @@ RETURNING id::text`,
 
 // TransitionWorkItem ports change_work_item_status for one item.
 func (s *Store) TransitionWorkItem(ctx context.Context, userID string, isAdmin bool, workItemID, nextStatus string, expected *int) (WorkItem, error) {
+	return s.TransitionWorkItemFrom(ctx, userID, isAdmin, workItemID, nextStatus, expected, "http")
+}
+
+// TransitionWorkItemFrom is TransitionWorkItem with an explicit audit
+// entrypoint, so the kanban move records "kanban" like the reference does.
+func (s *Store) TransitionWorkItemFrom(ctx context.Context, userID string, isAdmin bool, workItemID, nextStatus string, expected *int, entrypoint string) (WorkItem, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return WorkItem{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	item, err := s.transitionWorkItemTx(ctx, tx, userID, isAdmin, workItemID, nextStatus, expected, entrypoint)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return WorkItem{}, err
+	}
+	return item, nil
+}
 
+// transitionWorkItemTx is the body of one status change, running inside the
+// caller's transaction so a kanban move commits its card record with it.
+func (s *Store) transitionWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID, nextStatus string, expected *int, entrypoint string) (WorkItem, error) {
 	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return WorkItem{}, ErrNotFound
@@ -605,7 +623,7 @@ func (s *Store) TransitionWorkItem(ctx context.Context, userID string, isAdmin b
 	before := beforeStatus
 	afterRevision := updated.Revision
 	payload := auditPayload{
-		Entrypoint:     "http",
+		Entrypoint:     entrypoint,
 		FromStatus:     &before,
 		ToStatus:       &toStatus,
 		BeforeRevision: &beforeRevision,
@@ -613,9 +631,6 @@ func (s *Store) TransitionWorkItem(ctx context.Context, userID string, isAdmin b
 		ChangedFields:  []string{},
 	}
 	if err := s.insertAudit(ctx, tx, userID, "work_item.status_change", updated.ID, payload); err != nil {
-		return WorkItem{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return WorkItem{}, err
 	}
 	return updated, nil

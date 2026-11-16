@@ -13,6 +13,7 @@
 | S2 事项（读） | `GET /api/v1/work-items/`：项目/状态/类型/负责人/标签过滤、limit、管理员与成员可见性 | 6/6 一致（累计 15/15） |
 | S3 事项读写与状态流转 | `POST /work-items/`、`GET /work-items/{id}`、`PUT /work-items/{id}`、`PATCH /work-items/{id}/status`、`GET /work-items/{id}/transitions`：校验（负责人资格、关联一致性、类型层级）、revision 乐观锁、项目编号计数与跨项目迁移改键、labels 替换写、审计行、状态分类与流转规则；以及 `/components` 7 个端点与事项-组件关联 | 写路径 76/76、组件 38/38 一致（累计 129/129） |
 | S4 搜索与 RQL | `POST /search/work-items`（RQL）、`POST /search/work-items/export`、`GET /search/rql/suggest`、`GET /search/`（全局）与 `GET /search/quick`；`filters` 保存过滤器的 CRUD、条件搜索与旧条件转 RQL | RQL 与搜索 78/78、过滤器 36/36 一致（累计 244/244） |
+| S6 看板 | `/kanban` 全部 10 个端点（看板与列 CRUD、泳道、移动、精益指标）；`POST /work-items/{id}/rank` 分数排序（midpoint/head/tail/回填 + 重平衡 + CAS） | 看板与排序 43/43 一致（累计 343/343） |
 | S5 权限矩阵 | `internal/authz` 收敛全部角色判断（S2–S4 调用点已改用它，行为不变）；`GET /permissions/matrix`（项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不落库）、`POST /permissions/`、`PUT /permissions/{id}`；六类身份 × 读/写守卫逐格比对；422 明细统一由 `internal/api/validation.go` 生成 | 权限 56/56 一致（累计 300/300） |
 
 ## 等效性怎么验
@@ -25,7 +26,7 @@
 4. `run_parity.py` 回放六组语料，比较状态码、content-type 与 JSON 结构；需要确定性的语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联、resolution 与权限行。
 
 ```bash
-bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 56，六组都 diffs: 0
+bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 56 + 看板 43，七组都 diffs: 0；末尾再跑一次 `go test ./internal/store -run TestMoveCardRollsBack`
 ```
 
 ## 约定
@@ -47,6 +48,12 @@ bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + �
 - 权限判断只有一处：`internal/authz`。账号级管理员与项目所有者都折算成 `owner`，其余按 `project_members.role` 取 `admin`/`member`/`viewer`；非成员返回"不是项目成员"，成员但该格被拒返回"角色没有该权限"，两条 403 文案分开。
 - 矩阵单元格：`role_permissions` 有该 `(project, role, resource, action)` 行就用它的 `allowed`，否则用内置默认表（owner 全允许；admin 除 `settings.administer` 外全允许；member 只能 view/create/edit 且不含 settings、approvals；viewer 只能 view 且不含 settings）。
 - 行级可见性也来自 `authz.VisibilityClause`（自己报告 / 自己拥有的项目 / 自己加入的项目），列表与 RQL 共用同一段 SQL，避免两处漂移。
+- 看板移动复用 S3 的流转规则：目标列（id / status_key / statuses 任一命中）把 `allowed_transitions` 收敛到唯一状态才写；0 个目标 422「当前状态不能流转到目标看板列」，多个 422「目标看板列包含多个可选状态，请直接传入状态 key」。审计的 `entrypoint` 记为 `kanban`。状态变更与 `kanban_card_moves` 记录在同一个事务里提交，card 记录写失败时整体回滚（`TestMoveCardRollsBackTheStatusWhenTheCardRecordFails` 用 `actor_type` 超长触发插入失败来验证）。
+- WIP 只观测不拒绝：`current_wip` 按列的 `statuses`（缺省用 `status_key`）计数，超过 `wip_limit` 置 `wip_exceeded`，但移动不会因超限失败——与参考实现一致。
+- 排序是 base62 字节序字符串：`midpoint` 走位取中点，头插/尾插退化到 `decrement`/`increment`；长度超过 64 或没有空档时整项目两趟重排（临时 `~` 前缀避免唯一约束冲突）后重算一次。`expected_revision` 是 CAS 守卫，冲突返回 409。
+- 列的 `statuses` 以 Python `json.dumps` 的写法落库（逗号后带空格），两端读回逐字一致。
+- 列与泳道按 `sort_order` 排序；`sort_order` 并列时参考实现没有次级键（`lazy="selectin"` 关系没有 `order_by`），Go 也不加次级键，两端都退回到物理顺序。
+- 看板指标分 `days` 参数只做范围校验（1..365），参考实现并不按窗口过滤，Go 保持一致。
 - `GET /permissions/matrix` 的守卫：项目作用域要该项目 `settings.administer`，全局作用域（不带 `project_id`）要全局管理员。读请求不写库：没有 `role_permissions` 行的单元格在内存中按默认表合成，id 是 `uuid5(NAMESPACE_URL, "rdtools-permission:<scope>:<role>:<resource>:<action>")`（两端逐字节一致），时间戳固定为 1970-01-01，客户端据此可以走 upsert 落库。
 - 校验失败的 422 由 `internal/api/validation.go` 统一输出 FastAPI 的 `{"detail":[{"type","loc","msg","input"}]}`；语料比较 `type` 与 `loc`，`msg`（Pydantic 原文）与 `input` 不在比较范围。
 
@@ -59,6 +66,9 @@ S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校�
 - 搜索的 `wiki_page` 与 `comment` 实体（wiki 与评论按清单不移植）；AI 搜索端点 `/search/nl-query`、`/search/suggest-filters`、`/search/explain-results`（属 AI 切片）；语义/混合检索（依赖 embedding 服务）。
 - RQL 结果里的迭代摘要 `sprint` 字段恒为 null（`attach_sprint_info` 属 S7）。
 - 请求限流：Python 有令牌桶中间件，Go 尚未实现。
+- `GET /work-items/board`（前端 ProjectBoardPage 使用的看板数据）依赖 Sprint/SprintItem 与迭代状态，归入 S7 迭代切片，本轮只移植了 lean_kanban 看板与 `rank`。
+- 看板移动与排序未移植的副作用：项目流 SSE 事件、自动化入队、`ensure_default_board`（项目创建时自动建默认看板）。
+- 参考实现缺陷（Go 保持相同行为）：`DELETE /kanban/boards/{id}` 不级联移动历史，看板有 `kanban_card_moves` 时触发外键错误返回 500；语料用无移动历史的看板覆盖删除成功路径。
 - 使用权限守卫但尚未移植的端点：`metrics` 的 `projects/{id}/anomalies`、`projects/{id}/delivery-prediction`、`sprints/{id}/prediction`（`authz.CanViewProject` 已就绪并有单测，端点属指标/AI 切片）。
 - 参考实现的权限缺口已在本轮两端修正：矩阵读曾经只校验登录并顺手写 432 行默认值；现在项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不再落库。
 - 权限端点与参考实现的已知差异：无（`PUT /permissions/{id}` 的 404 与 422 明细已由 T13 在两端对齐，语料覆盖）。少量端点级规则（跨字段一致性、日期先后）在 Go 里是 `value_error` 且 loc 只到 `["body"]`，与 Pydantic 的自定义校验器同类。
