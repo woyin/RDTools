@@ -41,19 +41,20 @@ type User struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	HashedPassword     *string
+	PasswordHistory    *string
 	UserKind           string
 	AuthEpoch          int
 }
 
 const userColumns = `id, username, email, full_name, is_active, role, external_id,
 	mfa_enabled, must_change_password, created_at, updated_at,
-	hashed_password, user_kind, auth_epoch`
+	hashed_password, password_history, user_kind, auth_epoch`
 
 func scanUser(row pgx.Row) (User, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.FullName, &u.IsActive, &u.Role,
 		&u.ExternalID, &u.MFAEnabled, &u.MustChangePassword, &u.CreatedAt, &u.UpdatedAt,
-		&u.HashedPassword, &u.UserKind, &u.AuthEpoch)
+		&u.HashedPassword, &u.PasswordHistory, &u.UserKind, &u.AuthEpoch)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}

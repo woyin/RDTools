@@ -16,8 +16,9 @@
 | S6 看板 | `/kanban` 全部 10 个端点（看板与列 CRUD、泳道、移动、精益指标）；`POST /work-items/{id}/rank` 分数排序（midpoint/head/tail/回填 + 重平衡 + CAS） | 看板与排序 43/43 一致（累计 343/343） |
 | S7 迭代 | `/sprints` CRUD、开始/完成（唯一进行中、结转未完成项、当日快照）、成员增删改（执行者/评审人资格、重复参加 409）、迭代看板；`/sprints/{id}/burndown|burnup|cumulative-flow`、`/sprints/projects/{id}/velocity` 只消费已落库快照；`GET /work-items/board`（进行中迭代或待办池）；事项响应与 RQL 结果附加 `sprint` 摘要 | 迭代与快照 76/76 一致（累计 419/419） |
 | S5 权限矩阵 | `internal/authz` 收敛全部角色判断（S2–S4 调用点已改用它，行为不变）；`GET /permissions/matrix`（项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不落库）、`POST /permissions/`、`PUT /permissions/{id}`；六类身份 × 读/写守卫逐格比对；422 明细统一由 `internal/api/validation.go` 生成 | 权限 56/56 一致（累计 300/300） |
+| S8 账号、成员与通知 | `PUT /auth/password`（查询参数、策略与历史校验、epoch 失效旧 token）；`/admin/users/` 列表/建号/改字段/重置密码（建号可选不强制改密）；`/teams/users`、`/teams/users/available`（分页搜索、`projects.administer` 边界）、项目成员增删改（重复成员 409）；`/notifications` 列表、未读计数、已读、全部已读、渠道 CRUD、站内投递 | 账号、成员与通知 87/87 一致（累计 507/507） |
 
-核心切片 S1–S7 已全部完成，八组语料 419 例零差异。按各任务总结的耗时估计：S1 3、S2 2、S3 约 6–6.5、S4 约 4、S5 约 2.5、S6 约 3、S7 约 5，加两次写路径修复约 1 人日，核心切片合计约 **26–27 人日**，低于 module-inventory 的 28 人日预算（S7 单项约 5 人日，比该切片的 4 人日预估多 1 人日）。
+核心切片 S1–S7 已全部完成，S8 也已在两侧实现（方案 A，见 ADR-0016 决策 6），九组语料 507 例零差异。按各任务总结的耗时估计：S1 3、S2 2、S3 约 6–6.5、S4 约 4、S5 约 2.5、S6 约 3、S7 约 5，加两次写路径修复约 1 人日，核心切片合计约 **26–27 人日**，低于 module-inventory 的 28 人日预算（S7 单项约 5 人日，比该切片的 4 人日预估多 1 人日）。
 
 ## 等效性怎么验
 
@@ -26,10 +27,10 @@
 1. 起一次性 PostgreSQL，用现有 Alembic 迁移建库（Go 暂时复用 Python 迁移产生的 schema）；
 2. `seed.py` 写入固定身份（全局管理员、项目所有者、项目管理员、项目成员、只读成员、非成员）、项目与事项（固定 UUID 与时间戳）；
 3. 分别启动 Python 参考实现（18081）与 Go 候选（18082），端口占用时直接报错退出；
-4. `run_parity.py` 回放六组语料，比较状态码、content-type 与 JSON 结构；需要确定性的语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联、resolution 与权限行。
+4. `run_parity.py` 回放九组语料，比较状态码、content-type 与 JSON 结构；需要确定性的语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联、resolution 与权限行。
 
 ```bash
-bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 56 + 看板 43 + 迭代 76，八组都 diffs: 0（累计 419 例）；末尾再跑 `go test ./internal/store -run 'TestMoveCardRollsBack|TestSprintFixtures'`
+bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 56 + 看板 43 + 迭代 77 + 账号 87，九组都 diffs: 0（累计 507 例）；末尾再跑 `go test ./internal/store -run 'TestMoveCardRollsBack|TestSprintFixtures'`
 ```
 
 ## 约定
@@ -63,7 +64,15 @@ bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + �
 - 报表权限用 `projects.view`（参考实现的 `sprint_reports` 路由如此），不是 `sprints.view`。
 - `GET /work-items/board`：`view=auto` 取最新的进行中迭代，否则用待办池；待办池排除 `done`/`closed` 以及已排入 planning/active 迭代的事项；列优先用项目启用的看板列，没有配置时回落到 todo/in_progress/in_review/done 四桶，未映射的启用状态单列在 `unmapped_statuses`。
 - `GET /permissions/matrix` 的守卫：项目作用域要该项目 `settings.administer`，全局作用域（不带 `project_id`）要全局管理员。读请求不写库：没有 `role_permissions` 行的单元格在内存中按默认表合成，id 是 `uuid5(NAMESPACE_URL, "rdtools-permission:<scope>:<role>:<resource>:<action>")`（两端逐字节一致），时间戳固定为 1970-01-01，客户端据此可以走 upsert 落库。
-- 校验失败的 422 由 `internal/api/validation.go` 统一输出 FastAPI 的 `{"detail":[{"type","loc","msg","input"}]}`；语料比较 `type` 与 `loc`，`msg`（Pydantic 原文）与 `input` 不在比较范围。
+- 校验失败的 422 由 `internal/api/validation.go` 统一输出 FastAPI 的 `{"detail":[{"type","loc","msg","input"}]}`；用例用 `ignore: ["msg","input","ctx"]` 只比较 `type` 与 `loc`。
+- 密码策略只有一份：`internal/security/policy.go` 的 `ValidatePassword`。大写/小写按 ASCII `[A-Z]`/`[a-z]`（非 ASCII 字母不放行），数字按 Unicode Nd，与参考实现的 `[A-Z]`、`[a-z]`、`\d` 一致；违规按参考顺序返回，422 的 `detail` 是这些消息用「；」连接的字符串。
+- 强制改密：`must_change_password` 的用户只放行 `/api/v1/auth/me` 与 `/api/v1/auth/password`，其余 403「必须先修改临时密码」。改密成功把 `must_change_password` 置 false 并 `auth_epoch+1`，因此旧 token 立刻失效，响应返回新 token。
+- 建号的 `must_change_password` 缺省 true；显式 false 的账号登录后立即可用。建号与重置密码各写一条 `audit_logs`（`create_user`/`update_user`/`reset_user_password`，`entity_type='user'`），`changes` 与 `json.dumps` 的键序、分隔符逐字一致。
+- 候选用户：`q` 同时匹配 username/email/full_name，按 `username` 升序分页（username 唯一，分页稳定）；排除现有成员与项目所有者；要 `projects.administer`，非成员与「角色没有该权限」两条 403 分开。
+- 重复成员 409「该用户已是项目成员」，读回不产生第二行；`DELETE` 不存在的成员 404「成员不存在」。
+- 通知可见性：列表返回 `recipient_id` 为自己或为 NULL（广播）的行，未读计数与「全部已读」只统计自己，标记他人的通知 404。广播行既不计未读也无法被 `read-all` 标记——这是参考实现的行为，Go 跟随，不在移植里改。
+- 204 响应带 `Content-Type: application/json`，与参考实现一致（Starlette 对 JSONResponse 默认加该头）。
+- 邮箱校验集中在 `internal/api/email.go`，用 `golang.org/x/net/idna` 复刻 Pydantic `EmailStr`（email-validator 2.3）的主路径：去掉首尾空白、本地部分逐字保留、域名经 UTS-46 规范化（小写、`xn--` 反解为 Unicode）、必须有“.”、顶层必须**以字母结尾**、拒绝 `arpa/invalid/local/localhost/onion/test` 及其子域。该函数有表驱动单测，语料另覆盖规范化、双点、无点、尾点、首连字符、保留域、数字 TLD、IP 域名、单字符 TLD 与 51 字符用户名。未对齐的剩余边界：引号本地部分与 display-name 形式；本地部分与总长度上限（实测该版本不限制，两边一致地不限制）；DNS 可投递性检查（两边都不做）。
 
 ## 已知差距（尚未移植，语料未覆盖）
 
@@ -80,7 +89,9 @@ S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校�
 - 使用权限守卫但尚未移植的端点：`metrics` 的 `projects/{id}/anomalies`、`projects/{id}/delivery-prediction`、`sprints/{id}/prediction`（`authz.CanViewProject` 已就绪并有单测，端点属指标/AI 切片）。
 - 参考实现的权限缺口已在本轮两端修正：矩阵读曾经只校验登录并顺手写 432 行默认值；现在项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不再落库。
 - 权限端点与参考实现的已知差异：无（`PUT /permissions/{id}` 的 404 与 422 明细已由 T13 在两端对齐，语料覆盖）。少量端点级规则（跨字段一致性、日期先后）在 Go 里是 `value_error` 且 loc 只到 `["body"]`，与 Pydantic 的自定义校验器同类。
-- 其他未移植模块：通知与 watch、outbox、MCP 工具、worker/scheduler、AI 与交付模块。
+- 其他未移植模块：watch、outbox、MCP 工具、worker/scheduler、AI 与交付模块。
+- S8 未移植的部分：`admin/users/agents`（受管 Agent 身份与 API Key 签发，前端零调用）、团队（`/teams`、`/teams/{id}` 及其成员，前端零调用；成员管理走 `/teams/projects/{id}/members`）、`GET /notifications/email-status`、`notification_preferences`（S9）。
+- S8 尚未移植的出站行为：`POST /notifications/` 对 webhook/slack 渠道返回 501「该渠道类型的出站投递尚未移植（S9）」，不写通知行；参考实现会做受限 HTTP 投递。站内（in_app）与 email 分支行为一致（email 记 failed）。试点只做站内通知。这一偏离**未获长期差异批准**，属待 S9 补齐的未移植范围，不是已授权的设计差异。
 
 ## 已记录的 Python 参考实现缺陷（Go 未跟随）
 
@@ -88,6 +99,7 @@ S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校�
 - `PUT /work-items/{id}` 跨项目迁移时，SQLAlchemy 先 flush `number` 再 flush `project_id`，新编号若与旧项目的现有编号相同就撞 `uq_work_item_project_number`，返回 500。Go 在一条 UPDATE 内同时改两列，语料用不冲突的目标编号覆盖成功路径。（T9 已修，现由回归测试覆盖冲突编号。）
 - `PUT /filters/{id}` 只带 `rql`、不带 `conditions` 时曾把 `None` 写进 NOT NULL 列返回 500（T11 已修，语料用 `filters-update-rql-only` 覆盖）。
 - 限流中间件曾把 `HTTPException(429)` 抛在 `BaseHTTPMiddleware` 里，实际返回 500（T11 已修）。差分仍给参考实现加 `RDTOOLS_DISABLE_RATE_LIMITING=1`：Go 没有限流，搜索语料会触发参考实现的 30 次/分上限。
+- `GET /admin/users/` 对 `role` 不在 `UserRole` 枚举内的用户行返回 500（响应模型校验失败）：`users.role` 只是字符串列，用直接 SQL 写入任意的 `role`（例如 `user`）就会击中。Go 不受影响（不做枚举校验），S8 语料把种子用户的 `role` 改成 `developer` 以覆盖该端点。此缺陷已记录、未修复。
 
 ## 目录
 

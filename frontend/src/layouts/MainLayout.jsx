@@ -94,6 +94,7 @@ const pageTitles = {
   '/automations': '自动化规则',
   '/notifications': '通知中心',
   '/account': '账号设置',
+  '/admin/users': '用户管理',
   '/requirements': '需求管理',
   '/processes': '流程管理',
   '/issues': 'Issue管理',
@@ -363,6 +364,7 @@ export default function MainLayout() {
   const [projectError, setProjectError] = useState('');
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadRefreshKey, setUnreadRefreshKey] = useState(0);
   const [createdNotice, setCreatedNotice] = useState(null);
   const noticeTimer = useRef(null);
   const [darkMode, setDarkMode] = useState(() => {
@@ -443,6 +445,14 @@ export default function MainLayout() {
   // header badge polls the existing unread-count endpoint (60s, visible tab
   // only). It covers the selected project; a cross-project aggregate would
   // need a new backend endpoint.
+  // The notification page dispatches this event after marking rows read, so the
+  // badge reflects the new state without waiting for the 60s poll.
+  useEffect(() => {
+    const handler = () => setUnreadRefreshKey((key) => key + 1);
+    document.addEventListener('rdtools:notifications-changed', handler);
+    return () => document.removeEventListener('rdtools:notifications-changed', handler);
+  }, []);
+
   useEffect(() => {
     if (!selectedProjectId) {
       setUnreadCount(0);
@@ -464,7 +474,7 @@ export default function MainLayout() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [selectedProjectId]);
+  }, [selectedProjectId, unreadRefreshKey]);
 
   const { displayName, displayRole, userInitial, isAdmin } = resolveUser(user, roleLabel);
   const { status: aiStatus } = useAIStatus();

@@ -46,6 +46,7 @@ export const navigationGroups = [
   {
     label: '管理',
     items: [
+      { name: '用户管理', href: '/admin/users', icon: 'users', adminOnly: true },
       { name: '组织', href: '/team', icon: 'users', adminOnly: true },
       { name: '权限矩阵', href: '/permissions', icon: 'key', adminOnly: true },
       { name: '价值地图', href: '/value-map', icon: 'map', adminOnly: true, module: 'value_map' },

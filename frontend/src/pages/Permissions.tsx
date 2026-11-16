@@ -58,6 +58,7 @@ const actionLabels: Record<string, string> = {
 
 export default function Permissions() {
   const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<PermissionMatrix | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +74,8 @@ export default function Permissions() {
         setSelectedProjectId((current) => current || res.data?.[0]?.id || null);
       } catch (reason) {
         if (active) setError(`项目列表加载失败：${requestError(reason)}`);
+      } finally {
+        if (active) setProjectsLoading(false);
       }
     };
     loadProjects();
@@ -173,7 +176,18 @@ export default function Permissions() {
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
       ) : null}
 
-      {!error && !matrix ? (
+      {!error && projectsLoading ? (
+        <p className="text-sm text-gray-500">加载中…</p>
+      ) : null}
+
+      {!error && !projectsLoading && projects.length === 0 ? (
+        <div role="status" className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-sm text-gray-600">
+          <p className="font-medium text-gray-800">没有可管理的项目</p>
+          <p className="mt-1 text-gray-500">权限矩阵按项目配置。请联系管理员为你分配项目管理员角色，或先创建项目。</p>
+        </div>
+      ) : null}
+
+      {!error && !projectsLoading && projects.length > 0 && !matrix ? (
         <p className="text-sm text-gray-500">加载中…</p>
       ) : null}
 

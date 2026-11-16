@@ -23,6 +23,7 @@ const Workflows = lazy(() => import('./pages/Workflows'));
 const Automations = lazy(() => import('./pages/Automations'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const AccountSettings = lazy(() => import('./pages/AccountSettings'));
+const AdminUsers = lazy(() => import('./pages/AdminUsers'));
 const Requirements = lazy(() => import('./pages/Requirements'));
 const Processes = lazy(() => import('./pages/Processes'));
 const Issues = lazy(() => import('./pages/Issues'));
@@ -126,6 +127,7 @@ export default function App() {
           <Route path="automations" element={<Automations />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="account" element={<AccountSettings />} />
+          <Route path="admin/users" element={<AdminUsers />} />
           <Route path="requirements" element={<Requirements />} />
           <Route path="processes" element={<FeatureGate module="processes"><Processes /></FeatureGate>} />
           <Route path="issues" element={<Issues />} />

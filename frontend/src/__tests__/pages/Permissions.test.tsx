@@ -36,6 +36,17 @@ describe('Permissions matrix', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('shows an explicit empty state when the user manages no project', async () => {
+    vi.clearAllMocks();
+    projectsApi.list.mockResolvedValue({ data: [] });
+
+    render(<Permissions />);
+
+    expect(await screen.findByText('没有可管理的项目')).toBeInTheDocument();
+    expect(screen.queryByText('加载中…')).toBeNull();
+    expect(permissionsApi.matrix).not.toHaveBeenCalled();
+  });
+
   it('reports a 403 instead of showing a placeholder matrix', async () => {
     projectsApi.list.mockResolvedValue({ data: [{ id: 'proj-1', name: 'Parity Project', key: 'PAR' }] });
     permissionsApi.matrix.mockRejectedValue({ response: { status: 403 } });

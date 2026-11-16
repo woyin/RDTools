@@ -39,6 +39,14 @@ interface ChannelForm {
   target: string;
 }
 
+// The header badge lives in MainLayout; tell it an in-app read state changed so
+// the unread count refreshes immediately instead of on the next poll.
+export const NOTIFICATIONS_CHANGED_EVENT = 'rdtools:notifications-changed';
+
+function notifyReadStateChanged() {
+  document.dispatchEvent(new CustomEvent(NOTIFICATIONS_CHANGED_EVENT));
+}
+
 const channelLabels: Record<ChannelType, string> = {
   in_app: '站内通知',
   webhook: 'Webhook',
@@ -147,6 +155,7 @@ export default function Notifications() {
         // 标记已读失败不阻断跳转。
       }
       setUnreadCount((count) => Math.max(0, count - 1));
+      notifyReadStateChanged();
       setNotifications((list) =>
         list.map((item) =>
           item.id === notification.id
@@ -176,6 +185,7 @@ export default function Notifications() {
     } catch {
       // 忽略错误，仍按已读刷新本地状态。
     }
+    notifyReadStateChanged();
     await reloadNotifications(selectedProjectId);
   };
 

@@ -181,3 +181,67 @@ docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env up -
 ```sh
 docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env down --volumes --remove-orphans
 ```
+
+## 团队可访问部署（内网地址、TLS、转发头信任、备份恢复演练）
+
+本节只说明如何让团队成员从内网访问试运行实例，不修改仓库里的部署配置。`deploy/` 与 `compose.yaml` 保持原样；以下环境变量写在各自的 env 文件（`deploy/pilot.env`、`deploy/local-trial.env`）中，或由反向代理配置承担。
+
+### 1. 内网地址与域名
+
+- 当前两个实例只绑定回环地址（`RDTOOLS_PORT=127.0.0.1:18090` / `127.0.0.1:18080`）。只把回环地址告诉同事，他们无法访问；这是当前意图（仅本机验收）。
+- 团队可访问的前提是有一个团队成员能解析并路由到的内网地址。两种做法：
+  1. **内网域名 + 反向代理**（推荐）：在反向代理上为一个内网域名（例如 `rdtools.<内网域>`）配置上游 `127.0.0.1:18090`，并在内网 DNS 里登记该域名。实例仍只监听回环地址。
+  2. **内网 IP 直连**：把 `RDTOOLS_PORT` 改成 `<内网IP>:18090`，此时实例直接暴露在局域网。端口映射变化必须用 `up -d` 重建容器，`restart` 不会重读端口映射。
+- 改地址后必须同步 `RDTOOLS_PUBLIC_ORIGIN`（compose 用它设置后端的 CORS 允许来源，缺省 `http://127.0.0.1:8080`）。地址与来源不一致时，浏览器请求会被 CORS 拒绝——这也是“能登录但页面空白”的常见原因。示例（写进 env 文件，不要写在命令行里）：`RDTOOLS_PUBLIC_ORIGIN=https://rdtools.<内网域>`。
+- 只给团队访问时，不要同时开放 18080 验收实例；两个实例相互隔离，混用会让验收数据与试用数据互相污染。
+
+### 2. TLS
+
+- 内网也建议全程 HTTPS：`RDTOOLS_PUBLIC_ORIGIN` 用 `https://`，由反向代理终止 TLS（证书可由内网 CA 签发），上游继续用 HTTP 连回环地址。
+- 如果由内网 CA 签发证书，需要把根证书下发到成员设备，否则浏览器会报证书错误。不要用“点击继续访问”绕过：此时连接仍有 TLS 加密，但客户端无法验证服务器身份，可能连到冒充的主机并遭遇中间人攻击，凭据的安全性不再成立。
+- 明文 HTTP 只允许在单机回环地址（`127.0.0.1`）上临时使用。
+- 反向代理要转发 `Host`、`X-Forwarded-For`、`X-Forwarded-Proto`，否则后端生成的重定向与同源判断会与实际访问地址不符。
+
+### 3. `FORWARDED_ALLOW_IPS` 信任边界
+
+- 后端只信任来自 `FORWARDED_ALLOW_IPS` 列表内的代理转发头。compose 的缺省值是 `172.16.0.0/12`：它是 Docker 常用的私有网段，但列入信任集合的判据是“对端地址落在这个网段里”，与“是不是同一个 Docker 网络”无关。任何能以该网段地址连到本服务的对端都会被当成代理。
+- 信任边界的含义（按 Uvicorn 的实际实现）：只有直接对端地址在列表内时才读取 `X-Forwarded-For`；读取后从**最右**一跳开始（最后追加的是最近一跳）跳过仍在信任集合内的地址，把第一个**不在**信任集合内的地址当作客户端 IP；整条链都在信任集合内时退回最左一跳。列表是 `*` 表示无条件信任，永远取最左一跳。直接对端不在列表内时，转发头被忽略，客户端 IP 取 TCP 对端地址。审计、日志、限流都依赖这个判断。
+- 三条规则：
+  1. 按**实际代理来源**收紧：把 `FORWARDED_ALLOW_IPS` 写成代理自身的 IP 或它真正所在的网段，不要沿用 `172.16.0.0/12` 这类宽网段，也不要用 `*`。
+  2. 不要为了“让日志里的 IP 好看”而放宽到全网段：任意客户端都能伪造 `X-Forwarded-For`，从而污染审计与限流。
+  3. 变更后在代理后面请求一次 `/healthz`，再看 backend 日志里的客户端 IP 是否为真实访问者地址；不是就说明信任边界配错了。
+- 直连部署（不经反向代理）时把 `FORWARDED_ALLOW_IPS` 设为空或 `127.0.0.1`，不要保留 Docker 网段，避免内网客户端伪造转发头。
+
+### 4. 备份与恢复演练（团队访问前必做一次）
+
+顺序固定：备份 → 恢复到隔离的新库 → 比对行数 → 才允许团队开始写入。
+
+```sh
+# 1) 备份（凭据留在容器环境里，不进命令行参数与 shell 输出）
+mkdir -p eval-artifacts/pilot
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' \
+  > eval-artifacts/pilot/postgres.dump
+
+# 2) 恢复到隔离的新库（不要覆盖仍在写入的源库）
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T postgres \
+  sh -c 'createdb -U "$POSTGRES_USER" rdtools_restore_check'
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T postgres \
+  sh -c 'pg_restore -U "$POSTGRES_USER" -d rdtools_restore_check --no-owner --no-acl' \
+  < eval-artifacts/pilot/postgres.dump
+
+# 3) 比对关键表行数（源库与恢复库必须一致）
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T postgres \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select (select count(*) from users), (select count(*) from projects), (select count(*) from work_items)"'
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T postgres \
+  sh -c 'psql -U "$POSTGRES_USER" -d rdtools_restore_check -Atc "select (select count(*) from users), (select count(*) from projects), (select count(*) from work_items)"'
+
+# 4) 演练通过后删除临时库
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T postgres \
+  sh -c 'dropdb -U "$POSTGRES_USER" rdtools_restore_check'
+```
+
+- 演练也要覆盖 uploads 卷：`docker run --rm -v rdtools-pilot_uploads:/data -v "$PWD/eval-artifacts/pilot:/backup" alpine tar czf /backup/uploads.tgz -C /data .`，恢复时反向解包到新卷。
+- 备份文件放在被 Git 忽略的路径（`eval-artifacts/`），权限 0600，不放进共享目录。
+- 至少记录一次“备份时间、备份文件大小、恢复库行数比对结果、演练人”；没有演练记录的备份不算可恢复。
+- 团队开始写入后，按固定节奏（例如每日）重复备份，并在每次升级前再备份一次（见上文升级流程）。

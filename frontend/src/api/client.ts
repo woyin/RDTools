@@ -293,6 +293,15 @@ export const authApi = {
   me: () => api.get('/auth/me'),
 };
 
+// Global-administrator user lifecycle. Response fields never include password
+// material; the backend returns UserResponse only.
+export const adminUsersApi = {
+  list: (params: Params = {}) => api.get('/admin/users/', { params }),
+  create: (data: Data) => api.post('/admin/users/', data),
+  update: (id: Id, data: Data) => api.patch(`/admin/users/${id}`, data),
+  resetPassword: (id: Id, data: Data) => api.post(`/admin/users/${id}/reset-password`, data),
+};
+
 export const portfoliosApi = {
   list: () => api.get('/portfolios'),
   create: (data: Data) => api.post('/portfolios', data),

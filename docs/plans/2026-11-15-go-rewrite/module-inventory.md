@@ -127,7 +127,7 @@
 | S5 权限矩阵 | `permissions`、六类身份读写守卫 | S3 | 六身份 × 读/写矩阵逐格比对；`prediction` 类端点同样走项目 view 校验（覆盖 P0-3②） | 3 | — |
 | S6 看板 | `lean_kanban` 看板、列、WIP、移动排序 | S3、S5 | 移动后 rank、WIP 超限拒绝、列权限 | 3 | — |
 | S7 迭代 | `sprints` 规划/开始/完成/结转，`sprint_reports` 快照消费 | S3、S5 | 唯一进行中迭代、结转未完成项、快照缺失时的“尚无每日快照” | 4 | — |
-| S8 账号、成员与通知入口 | `admin_users`、`teams` 候选用户、`auth` 自助改密、`notifications` 列表与未读、`projects` 成员 | S1、S3 | 建号不强制改密、候选用户分页搜索、重复成员 409 而非假成功、通知可见性、未读计数 | 5 | P0-1 |
+| S8 账号、成员与通知入口（方案 A：Python 与 Go 同步实现，见 ADR-0016 决策 6） | `admin_users`、`teams` 候选用户、`auth` 自助改密、`notifications` 列表与未读、`projects` 成员 | S1、S3 | 建号不强制改密、候选用户分页搜索、重复成员 409 而非假成功、通知可见性、未读计数 | 5（+1 为方案 A 的 Python 侧） | P0-1 |
 | S9 协作副作用 | `comments`、`watches`、`activity`、提及、`events` SSE、`notification_preferences`、`attachments` 上传与下载 | S3、S8 | SSE 游标重放与断线重连、事件幂等、偏好生效范围、附件权限与大小限制 | 5 | — |
 | S10 后台进程 | `execution` worker/scheduler、邮件 outbox、每日快照与 AI 健康任务 | S7、S9 | 作业认领与租约、失败重试、定时任务去重、outbox 投递与重试 | 4 | P0-2 |
 | S11 AI 治理与需求 AI | `ai` 核心（创建/完善/拆分/对话）、价目配置、预算与熔断、功能开关 | S3、S5、S10 | 契约回归语料（stub 与 live 分开）、预算拦截、无价目拒绝 USD 预算、410 端点不上线 | 6 | P0-3③④ |
@@ -154,6 +154,7 @@ P0 项的 Go 行为：
 4. **14 个待确认模块**：`attachments`、`workspace`、`components` 改为移植（S9、S12、S3）；`dashboards`、`pm_assessment`、`processes`、`risks`、`traceability`、`outbound_webhooks`、`delivery`、`audit_logs`、`integrations`、`automations`、`approvals` 改为暂不移植，试点后按数据决定。
 5. **职责重叠**：自定义工作流由 `workflows` 承接（`processes` 暂不移植）；版本与发布由 `releases` 承接（`delivery` 暂不移植）。
 6. **长期仅保留 Python 且前端零调用的模块**：Go 端不提供路由（404），不做代理。
+7. **S8 采用方案 A（2026-11-16 批准）**：Python 与 Go 同步实现 S8 的新行为（建号不强制改密、候选用户分页、通知可见性与未读、自助改密入口），差分语料继续覆盖。例外范围只限 S8，其余未决项仍未批准。
 
 ## 仍需确认
 

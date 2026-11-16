@@ -125,6 +125,13 @@ cd "${BACKEND}"
   --go-url "http://127.0.0.1:${GO_PORT}" \
   --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
   --corpus scripts/parity/corpus/sprints.json
+# S8 runs last: it creates users and bumps auth epochs, which no earlier corpus
+# should see.
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/accounts.json
 # The store test needs live fixtures, so it runs against the same database
 # after the last corpus restored the seed state.
 (cd "${GO}" && RDTOOLS_TEST_DATABASE_URL="postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \

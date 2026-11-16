@@ -151,7 +151,7 @@ type authFailure struct {
 // passwordChangeAllowed lists the only paths a forced-password user may reach.
 func passwordChangeAllowed(path string) bool {
 	switch path {
-	case "/api/v1/auth/me", "/api/v1/auth/change-password":
+	case "/api/v1/auth/me", "/api/v1/auth/password":
 		return true
 	default:
 		return false

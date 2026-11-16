@@ -79,6 +79,21 @@ PERM_MEMBER_ID = "12121212-1212-4121-8121-121212121203"
 PERM_MEMBER_USERNAME = "parity-project-member"
 PERM_ITEM = "13131313-1313-4131-8131-131313131311"
 
+# S8 fixtures: in-app notifications (own / other recipient / broadcast) and the
+# channels the notification page reads. read_at stays naive, like the model.
+NOTIF_MINE_UNREAD = "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c01"
+NOTIF_MINE_READ = "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c02"
+NOTIF_OTHER = "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c03"
+NOTIF_BROADCAST = "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c04"
+CHANNEL_IN_APP = "1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d01"
+CHANNEL_WEBHOOK = "1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d02"
+# A user holding a temporary password with a known literal value: the
+# forced-change corpus restores a fixed hash for it, so both sides can drive the
+# same old/new password pairs without reading the seed secret.
+FORCED_ID = "1e1e1e1e-1e1e-4e1e-8e1e-1e1e1e1e1e01"
+FORCED_USERNAME = "parity-s8-forced"
+FORCED_PASSWORD = "Parity-S8-Start!42"
+
 # S4 fixtures: searchable items with labels/components, a project workflow
 # status and deterministic saved filters.
 ITEM_BUG = "5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b51"
@@ -108,14 +123,15 @@ TS_SEARCH = datetime(2026, 1, 2, 0, 0, 0)
 USER_INSERT = (
     "INSERT INTO users (id, username, email, full_name, hashed_password, role, "
     "is_active, must_change_password, user_kind, auth_epoch, created_at, updated_at) "
-    "VALUES (:id, :username, :email, :full_name, :password, :role, :is_active, false, "
-    ":user_kind, 0, :ts, :ts)"
+    "VALUES (:id, :username, :email, :full_name, :password, :role, :is_active, "
+    ":must_change, :user_kind, 0, :ts, :ts)"
 )
 
 
 async def insert_user(
     session, *, user_id: str, username: str, email: str, full_name: str,
-    role: str = "user", is_active: bool = True, user_kind: str = "human",
+    role: str = "developer", is_active: bool = True, user_kind: str = "human",
+    must_change_password: bool = False, password: str | None = None,
 ) -> None:
     await session.execute(
         text(USER_INSERT),
@@ -124,10 +140,11 @@ async def insert_user(
             "username": username,
             "email": email,
             "full_name": full_name,
-            "password": pwd_context.hash(PASSWORD),
+            "password": pwd_context.hash(password or PASSWORD),
             "role": role,
             "is_active": is_active,
             "user_kind": user_kind,
+            "must_change": must_change_password,
             "ts": TS0,
         },
     )
@@ -166,6 +183,14 @@ async def insert_work_item(
 
 async def main() -> int:
     async with async_session() as session:
+        await session.execute(
+            text("DELETE FROM notifications WHERE project_id IN (:a, :b, :c)"),
+            {"a": PROJECT_ID, "b": PROJECT_TWO, "c": PROJECT_PERM},
+        )
+        await session.execute(
+            text("DELETE FROM notification_channels WHERE project_id IN (:a, :b, :c)"),
+            {"a": PROJECT_ID, "b": PROJECT_TWO, "c": PROJECT_PERM},
+        )
         await session.execute(text("DELETE FROM sprint_snapshots"))
         await session.execute(text("DELETE FROM sprint_items"))
         await session.execute(text("DELETE FROM sprints"))
@@ -215,6 +240,7 @@ async def main() -> int:
                     PERM_MEMBER_USERNAME,
                     "parity-inactive",
                     "parity-agent",
+                    FORCED_USERNAME,
                 ]
             },
         )
@@ -256,6 +282,16 @@ async def main() -> int:
             email="parity-agent@example.test",
             full_name="Parity Agent",
             user_kind="agent",
+        )
+        await insert_user(
+            session,
+            user_id=FORCED_ID,
+            username=FORCED_USERNAME,
+            email="parity-s8-forced@example.test",
+            full_name="Parity S8 Forced",
+            role="developer",
+            must_change_password=True,
+            password=FORCED_PASSWORD,
         )
         await insert_user(
             session,
@@ -728,6 +764,42 @@ async def main() -> int:
                     ":remaining, NULL, :ts, :ts)"
                 ),
                 {**row, "ts": TS0},
+            )
+
+        # --- S8 notification fixtures -----------------------------------------
+        await session.execute(
+            text(
+                "INSERT INTO notification_channels (id, project_id, name, channel_type, target, "
+                "is_active, created_at, updated_at) VALUES "
+                "(:in_app, :project, 'Parity In-App', 'in_app', NULL, true, :ts0, :ts0), "
+                "(:webhook, :project, 'Parity Webhook', 'webhook', 'https://example.test/hook', "
+                "true, :ts1, :ts1)"
+            ),
+            {
+                "in_app": CHANNEL_IN_APP, "webhook": CHANNEL_WEBHOOK,
+                "project": PROJECT_ID, "ts0": TS0, "ts1": TS1,
+            },
+        )
+        for notification_id, recipient, title, created, read_at, related in (
+            (NOTIF_MINE_UNREAD, MEMBER_ID, "Parity own unread", TS2, None, None),
+            (NOTIF_MINE_READ, MEMBER_ID, "Parity own read", TS1, TS1, None),
+            (NOTIF_OTHER, OUTSIDER_ID, "Parity other recipient", TS3, None, None),
+            (NOTIF_BROADCAST, None, "Parity broadcast", TS0, None, ITEM_ONE),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO notifications (id, project_id, channel_id, recipient_id, title, "
+                    "message, status, provider_response, sent_at, mention_context, "
+                    "related_entity_type, related_entity_id, read_at, created_at, updated_at) "
+                    "VALUES (:id, :project, NULL, :recipient, :title, :message, 'sent', "
+                    "'seeded fixture', :ts, NULL, :related_type, :related, :read_at, :ts, :ts)"
+                ),
+                {
+                    "id": notification_id, "project": PROJECT_ID, "recipient": recipient,
+                    "title": title, "message": f"{title} 的通知正文", "ts": created,
+                    "related_type": "work_item" if related else None, "related": related,
+                    "read_at": read_at,
+                },
             )
 
         await session.commit()
