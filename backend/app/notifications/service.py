@@ -141,7 +141,9 @@ def _build_http_payload(
 
 def _mark_sent(notification: Notification, provider_response: str) -> None:
     notification.status = NotificationStatus.sent.value
-    notification.sent_at = datetime.now(UTC)
+    # sent_at is a naive column (models/notification.py): store naive UTC,
+    # the same way other naive DateTime writers in this repo do.
+    notification.sent_at = datetime.now(UTC).replace(tzinfo=None)
     notification.provider_response = provider_response
     logger.info(
         "Notification %s sent: %s",

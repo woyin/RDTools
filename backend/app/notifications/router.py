@@ -1,7 +1,7 @@
 """Notification router."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -131,7 +131,8 @@ async def mark_notification_read(
     if notification is None or notification.recipient_id != current_user.id:
         raise HTTPException(status_code=404, detail="通知不存在")
     if notification.read_at is None:
-        notification.read_at = datetime.now(timezone.utc)
+        # read_at is a naive column; store naive UTC like other writers do.
+        notification.read_at = datetime.now(UTC).replace(tzinfo=None)
         await db.flush()
 
 
@@ -154,7 +155,7 @@ async def mark_all_read(
             Notification.recipient_id == current_user.id,
             Notification.read_at.is_(None),
         )
-        .values(read_at=datetime.now(timezone.utc))
+        .values(read_at=datetime.now(UTC).replace(tzinfo=None))
     )
     await db.flush()
     marked = cast("CursorResult[Any]", result).rowcount

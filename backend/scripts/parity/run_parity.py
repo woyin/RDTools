@@ -134,7 +134,11 @@ def _diff(expected: Any, actual: Any, path: str = "") -> list[str]:
     return []
 
 
-def _compare(case: dict[str, Any], python: tuple[int, str, Any], go: tuple[int, str, Any]) -> list[str]:
+def _compare(
+    case: dict[str, Any],
+    python: tuple[int, str, Any, list[Any]],
+    go: tuple[int, str, Any, list[Any]],
+) -> list[str]:
     drop = set(case.get("ignore") or [])
     problems: list[str] = []
     if python[0] != go[0]:

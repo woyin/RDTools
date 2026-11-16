@@ -211,9 +211,22 @@ async def _rekey_for_project_move(
     if work_item.project_id is not None and work_item.number is not None:
         if old_key is not None:
             await record_key_alias(db, work_item.id, old_key)
-        work_item.number = None
-    if target_project_id is not None:
-        work_item.number = await allocate_work_item_number(db, target_project_id)
+    new_number = (
+        await allocate_work_item_number(db, target_project_id)
+        if target_project_id is not None
+        else None
+    )
+    # project_id and number must land in ONE statement: the fresh number can
+    # equal a number the old project already uses, so writing them separately
+    # (the ORM used to flush number first) trips uq_work_item_project_number.
+    # synchronize_session=False keeps the in-session row untouched, so the
+    # caller's field diff still sees project_id as a change and audits it.
+    await db.execute(
+        update(WorkItem)
+        .where(WorkItem.id == work_item.id)
+        .values(project_id=target_project_id, number=new_number)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def _neighbor_rank(
