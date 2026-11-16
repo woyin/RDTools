@@ -69,12 +69,12 @@ async def _sweep_stale_pending(
                 approval.decision_notes = (
                     approval.decision_notes or ""
                 ) + "\n[自动] 审批窗口超时，系统自动驳回。"
-                approval.decided_at = datetime.now(UTC)
+                approval.decided_at = datetime.now(UTC).replace(tzinfo=None)
                 stats["auto_rejected"] += 1
         run.status = AgentRunStatus.failed.value
         run.error_code = "unknown"
         run.answer = (run.answer or "") + "\n[自动] 审批窗口超时。"
-        run.finished_at = run.finished_at or datetime.now(UTC)
+        run.finished_at = run.finished_at or datetime.now(UTC).replace(tzinfo=None)
         stats["terminal_swept"] += 1
         _accumulate_stats(stats, _delete_workspace(run, workspace_root))
 
@@ -124,8 +124,10 @@ async def sweep_workspaces(
     """Reclaim stale workspaces, optionally within one durable job transaction."""
     settings = get_settings().code_agent
     current = (now or datetime.now(UTC)).astimezone(UTC)
-    approval_cutoff = current - timedelta(hours=settings.approval_window_hours)
-    terminal_cutoff = current - timedelta(hours=settings.terminal_observation_window_hours)
+    # The columns these cutoffs compare against are naive `timestamp`; a
+    # tz-aware bind value makes PostgreSQL reject the query outright.
+    approval_cutoff = (current - timedelta(hours=settings.approval_window_hours)).replace(tzinfo=None)
+    terminal_cutoff = (current - timedelta(hours=settings.terminal_observation_window_hours)).replace(tzinfo=None)
     workspace_root = Path(settings.workspace_root)
 
     stats = {"auto_rejected": 0, "terminal_swept": 0, "deleted_dirs": 0, "missing_dirs": 0}

@@ -849,7 +849,7 @@ class CodeAgentService:
                     session, run, prompt,
                 )
                 run.status = CodingAgentRunStatus.running.value
-                run.started_at = datetime.now(UTC)
+                run.started_at = datetime.now(UTC).replace(tzinfo=None)
                 from app.execution.events_stream import (
                     append_run_event, commit_and_publish_run_events,
                 )
@@ -879,7 +879,7 @@ class CodeAgentService:
                 run.error = str(exc)[:4000]
                 logger.exception("coding agent run %s failed", run_id)
             finally:
-                run.finished_at = datetime.now(UTC)
+                run.finished_at = datetime.now(UTC).replace(tzinfo=None)
                 _LIVE_RUNS.pop(run_id, None)
                 try:
                     if run.status != CodingAgentRunStatus.completed.value:

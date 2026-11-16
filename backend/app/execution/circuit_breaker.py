@@ -124,7 +124,7 @@ async def freeze_job_for_budget(db: AsyncSession, job: ExecutionJob) -> None:
     job.lease_owner = None
     job.lease_token = None
     job.lease_expires_at = None
-    job.updated_at = datetime.now(timezone.utc)
+    job.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.flush()
     logger.warning(
         "circuit breaker tripped for job %s: frozen for human intervention",

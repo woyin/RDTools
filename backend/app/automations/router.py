@@ -218,7 +218,7 @@ async def cancel_automation_run(
         run.status = AutomationRunStatus.cancelled.value
         run.result = "已取消，未生成草稿"
         run.error_code = "cancelled"
-        run.executed_at = datetime.now(UTC)
+        run.executed_at = datetime.now(UTC).replace(tzinfo=None)
     await db.flush()
     await db.refresh(run)
     return run
@@ -286,7 +286,7 @@ async def simulate_automation_rule(
         status=AutomationRunStatus.skipped.value,
         event_payload=None,
         result=f"模拟预览：当 {rule.trigger} 时执行 {rule.action}；未执行动作，也未修改数据。",
-        executed_at=datetime.now(UTC),
+        executed_at=datetime.now(UTC).replace(tzinfo=None),
     )
     db.add(run)
     await db.flush()

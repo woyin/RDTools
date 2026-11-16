@@ -285,7 +285,7 @@ async def update_milestone(
     new_status = update_data.get("status")
     if new_status and getattr(new_status, "value", new_status) == MilestoneStatus.completed.value:
         if "completed_at" not in update_data or update_data.get("completed_at") is None:
-            update_data["completed_at"] = datetime.now(UTC)
+            update_data["completed_at"] = datetime.now(UTC).replace(tzinfo=None)
     for field, value in update_data.items():
         setattr(milestone, field, getattr(value, "value", value))
     await db.flush()

@@ -241,7 +241,7 @@ async def _mark_automation_run_failed(db, payload, exc: Exception) -> str:
     run.result = "执行失败，查看错误代码"
     error_code = _automation_error_code(exc)
     run.error_code = error_code
-    run.executed_at = datetime.now(UTC)
+    run.executed_at = datetime.now(UTC).replace(tzinfo=None)
     return error_code
 
 

@@ -166,7 +166,7 @@ async def mark_ai_automation_cancelled(db: AsyncSession, payload: dict) -> None:
     }:
         run.status = AutomationRunStatus.cancelled.value
         run.result = "已取消，未生成草稿"
-        run.executed_at = datetime.now(UTC)
+        run.executed_at = datetime.now(UTC).replace(tzinfo=None)
 
 
 async def mark_ai_automation_running(db: AsyncSession, payload: dict) -> None:
@@ -193,7 +193,7 @@ def _finish_run(run: AutomationRun, outcome: _RunOutcome) -> AutomationRun:
     run.status = outcome.status
     run.result = outcome.result
     run.error_code = outcome.error_code
-    run.executed_at = datetime.now(UTC)
+    run.executed_at = datetime.now(UTC).replace(tzinfo=None)
     return run
 
 
@@ -476,5 +476,5 @@ async def execute_ai_automation(db: AsyncSession, job: ExecutionJob) -> Automati
     run.model_name = model
     run.result = "已生成待审阅草稿"
     run.error_code = None
-    run.executed_at = datetime.now(UTC)
+    run.executed_at = datetime.now(UTC).replace(tzinfo=None)
     return run

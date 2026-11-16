@@ -190,7 +190,7 @@ async def sync_integration(
     integration = result.scalar_one_or_none()
     if not integration:
         raise HTTPException(status_code=404, detail="集成不存在")
-    integration.last_sync_at = datetime.now(UTC)
+    integration.last_sync_at = datetime.now(UTC).replace(tzinfo=None)
     await db.flush()
     await db.refresh(integration)
     return integration
