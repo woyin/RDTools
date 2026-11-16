@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/rql"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
@@ -169,8 +170,8 @@ func (s *Server) filterSearch(w http.ResponseWriter, r *http.Request) {
 			writeValidationError(w)
 			return
 		}
-		if err := store.EnsureProjectPermission(r.Context(), s.poolQuerier(), user.ID, user.Role == "admin",
-			body.ProjectID, "projects", "view"); err != nil {
+		if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
+			body.ProjectID, authz.ResourceProjects, authz.ActionView); err != nil {
 			s.writeWorkItemError(w, err)
 			return
 		}
@@ -211,8 +212,8 @@ func (s *Server) createSavedFilter(w http.ResponseWriter, r *http.Request) {
 			writeValidationError(w)
 			return
 		}
-		if err := store.EnsureProjectPermission(r.Context(), s.poolQuerier(), user.ID, user.Role == "admin",
-			body.ProjectID, "projects", "view"); err != nil {
+		if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
+			body.ProjectID, authz.ResourceProjects, authz.ActionView); err != nil {
 			s.writeWorkItemError(w, err)
 			return
 		}

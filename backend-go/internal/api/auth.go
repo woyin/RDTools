@@ -7,9 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/security"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
+
+// principal builds the authz principal for an authenticated user.
+func principal(user store.User) authz.Principal {
+	return authz.Principal{UserID: user.ID, IsAdmin: user.Role == "admin"}
+}
 
 type loginRequest struct {
 	Username string `json:"username"`

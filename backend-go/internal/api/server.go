@@ -50,5 +50,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/components/{componentID}", s.getComponent)
 	mux.HandleFunc("PUT /api/v1/components/{componentID}", s.updateComponent)
 	mux.HandleFunc("DELETE /api/v1/components/{componentID}", s.deleteComponent)
+	mux.HandleFunc("GET /api/v1/permissions/matrix", s.getPermissionMatrix)
+	mux.HandleFunc("POST /api/v1/permissions/", s.upsertPermission)
+	mux.HandleFunc("PUT /api/v1/permissions/{permissionID}", s.updatePermission)
 	return mux
 }

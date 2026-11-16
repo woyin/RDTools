@@ -12,14 +12,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 // Write-path errors. The API layer maps each one to the Python reference's
 // HTTP status and message.
 var (
 	ErrRevisionConflict  = errors.New("revision conflict")
-	ErrNotProjectMember  = errors.New("not a project member")
-	ErrPermissionDenied  = errors.New("permission denied")
 	ErrInvalidTransition = errors.New("invalid transition")
 	ErrStatusInactive    = errors.New("status inactive")
 	ErrStatusUnknown     = errors.New("status unknown")
@@ -229,97 +229,17 @@ func (s *Store) WorkItemByID(ctx context.Context, id string) (WorkItem, error) {
 	return item, err
 }
 
-func projectRoleFor(ctx context.Context, q Querier, userID string, isAdmin bool, projectID string) (string, error) {
-	if isAdmin {
-		return "owner", nil
-	}
-	var ownerID string
-	err := q.QueryRow(ctx, `SELECT owner_id::text FROM projects WHERE id = $1::uuid`, projectID).Scan(&ownerID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if err != nil {
-		return "", err
-	}
-	if ownerID == userID {
-		return "owner", nil
-	}
-	var role *string
-	err = q.QueryRow(ctx,
-		`SELECT role FROM project_members WHERE project_id = $1::uuid AND user_id = $2::uuid`,
-		projectID, userID).Scan(&role)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if role == nil {
-		return "", nil
-	}
-	return *role, nil
-}
-
-// defaultAllowed mirrors app/core/permissions.py::_default_allowed.
-func defaultAllowed(role, resource, action string) bool {
-	switch role {
-	case "owner":
-		return true
-	case "admin":
-		return action != "administer" || resource != "settings"
-	case "member":
-		return (action == "view" || action == "create" || action == "edit") &&
-			resource != "settings" && resource != "approvals"
-	default:
-		return action == "view" && resource != "settings"
-	}
-}
-
-// EnsureProjectPermission ports ensure_project_permission for the roles S3 uses.
-func EnsureProjectPermission(ctx context.Context, q Querier, userID string, isAdmin bool, projectID *string, resource, action string) error {
-	if projectID == nil {
-		if isAdmin {
-			return nil
-		}
-		return ErrNotProjectMember
-	}
-	var role string
-	var err error
-	if q == nil {
-		return errors.New("missing query handle")
-	}
-	role, err = projectRoleFor(ctx, q, userID, isAdmin, *projectID)
-	if err != nil {
-		return err
-	}
-	if role == "owner" {
-		return nil
-	}
-	if role == "" {
-		return ErrNotProjectMember
-	}
-	var allowed *bool
-	err = q.QueryRow(ctx,
-		`SELECT allowed FROM role_permissions WHERE project_id = $1::uuid AND role = $2 AND resource = $3 AND action = $4`,
-		*projectID, role, resource, action).Scan(&allowed)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	verdict := defaultAllowed(role, resource, action)
-	if allowed != nil {
-		verdict = *allowed
-	}
-	if !verdict {
-		return ErrPermissionDenied
-	}
-	return nil
+// Principal builds the authz principal for a user id and admin flag.
+func Principal(userID string, isAdmin bool) authz.Principal {
+	return authz.Principal{UserID: userID, IsAdmin: isAdmin}
 }
 
 // EnsureWorkItemAccess ports access.py::ensure_work_item_access: project
 // membership governs project items, admin or reporter governs projectless ones.
 func EnsureWorkItemAccess(ctx context.Context, q Querier, userID string, isAdmin bool, item WorkItem, action string) error {
 	if item.ProjectID != nil {
-		return EnsureProjectPermission(ctx, q, userID, isAdmin, item.ProjectID, "work_items", action)
+		return authz.EnsureProjectPermission(ctx, q, Principal(userID, isAdmin), item.ProjectID,
+			authz.ResourceWorkItems, action)
 	}
 	if isAdmin || (item.ReporterID != nil && *item.ReporterID == userID) {
 		return nil
@@ -509,7 +429,8 @@ func (s *Store) CreateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if input.ProjectID != nil {
-		if err := EnsureProjectPermission(ctx, tx, userID, isAdmin, input.ProjectID, "work_items", "create"); err != nil {
+		if err := authz.EnsureProjectPermission(ctx, tx, Principal(userID, isAdmin), input.ProjectID,
+			authz.ResourceWorkItems, authz.ActionCreate); err != nil {
 			return WorkItem{}, err
 		}
 	}
@@ -963,7 +884,7 @@ type TransitionTarget struct {
 func (s *Store) AllowedTransitions(ctx context.Context, userID string, isAdmin bool, item WorkItem) ([]TransitionTarget, error) {
 	role := ""
 	if item.ProjectID != nil {
-		resolved, err := projectRoleFor(ctx, s.pool, userID, isAdmin, *item.ProjectID)
+		resolved, err := authz.ProjectRole(ctx, s.pool, Principal(userID, isAdmin), item.ProjectID)
 		if err != nil {
 			return nil, err
 		}

@@ -12,19 +12,20 @@
 | S1 认证 | `POST /api/v1/auth/login`、`GET /api/v1/auth/me`、`/healthz`、`/health/readiness`、`/health/version` | 与 Python 参考实现 9/9 一致 |
 | S2 事项（读） | `GET /api/v1/work-items/`：项目/状态/类型/负责人/标签过滤、limit、管理员与成员可见性 | 6/6 一致（累计 15/15） |
 | S3 事项读写与状态流转 | `POST /work-items/`、`GET /work-items/{id}`、`PUT /work-items/{id}`、`PATCH /work-items/{id}/status`、`GET /work-items/{id}/transitions`：校验（负责人资格、关联一致性、类型层级）、revision 乐观锁、项目编号计数与跨项目迁移改键、labels 替换写、审计行、状态分类与流转规则；以及 `/components` 7 个端点与事项-组件关联 | 写路径 76/76、组件 38/38 一致（累计 129/129） |
-| S4 搜索与 RQL | `POST /search/work-items`（RQL）、`POST /search/work-items/export`、`GET /search/rql/suggest`、`GET /search/`（全局）与 `GET /search/quick`；`filters` 保存过滤器的 CRUD、条件搜索与旧条件转 RQL | RQL 与搜索 78/78、过滤器 35/35 一致（累计 243/243） |
+| S4 搜索与 RQL | `POST /search/work-items`（RQL）、`POST /search/work-items/export`、`GET /search/rql/suggest`、`GET /search/`（全局）与 `GET /search/quick`；`filters` 保存过滤器的 CRUD、条件搜索与旧条件转 RQL | RQL 与搜索 78/78、过滤器 36/36 一致（累计 244/244） |
+| S5 权限矩阵 | `internal/authz` 收敛全部角色判断（S2–S4 调用点已改用它，行为不变）；`GET /permissions/matrix`、`POST /permissions/`、`PUT /permissions/{id}`；六类身份 × 读/写守卫逐格比对 | 权限 41/41 一致（累计 285/285） |
 
 ## 等效性怎么验
 
 `backend/scripts/parity/run_local.sh` 会：
 
 1. 起一次性 PostgreSQL，用现有 Alembic 迁移建库（Go 暂时复用 Python 迁移产生的 schema）；
-2. `seed.py` 写入固定用户（管理员、项目只读成员、非成员）、项目与三个事项（固定 UUID 与时间戳）；
+2. `seed.py` 写入固定身份（全局管理员、项目所有者、项目管理员、项目成员、只读成员、非成员）、项目与事项（固定 UUID 与时间戳）；
 3. 分别启动 Python 参考实现（18081）与 Go 候选（18082），端口占用时直接报错退出；
-4. `run_parity.py` 回放三组语料，比较状态码、content-type 与 JSON 结构；写路径与组件语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联与 resolution。
+4. `run_parity.py` 回放六组语料，比较状态码、content-type 与 JSON 结构；需要确定性的语料另用 `reset_sql` 在每一侧运行前重置状态，并用 `db_readback` 读回数据库核对审计行、编号计数器、key 别名、标签关联、resolution 与权限行。
 
 ```bash
-bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 35，五组都 diffs: 0
+bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + 组件 38 + 搜索 78 + 过滤器 36 + 权限 41，六组都 diffs: 0
 ```
 
 ## 约定
@@ -43,24 +44,30 @@ bash backend/scripts/parity/run_local.sh   # 期望：auth 15 + 写路径 77 + �
 - 裸词里不能出现 `-`（`key = PAR-1` 是词法错误），比较 key 类字段要写成 `key = "PAR-1"`；关键词作值也要加引号。
 - 搜索只覆盖已移植实体（事项、需求、缺陷），`wiki_page` 与 `comment` 不在 Go 结果集中，这是与 Python 有意的差异。
 - 保存过滤器的 `conditions` 是旧格式：保存时可以只给 `rql`、只给条件，或两者都给；只给条件时按 Python 的映射规则转成 RQL（无法映射的条件进报告，不写入 `rql`）。
+- 权限判断只有一处：`internal/authz`。账号级管理员与项目所有者都折算成 `owner`，其余按 `project_members.role` 取 `admin`/`member`/`viewer`；非成员返回"不是项目成员"，成员但该格被拒返回"角色没有该权限"，两条 403 文案分开。
+- 矩阵单元格：`role_permissions` 有该 `(project, role, resource, action)` 行就用它的 `allowed`，否则用内置默认表（owner 全允许；admin 除 `settings.administer` 外全允许；member 只能 view/create/edit 且不含 settings、approvals；viewer 只能 view 且不含 settings）。
+- 行级可见性也来自 `authz.VisibilityClause`（自己报告 / 自己拥有的项目 / 自己加入的项目），列表与 RQL 共用同一段 SQL，避免两处漂移。
+- `GET /permissions/matrix` 与参考实现一致：只要求登录，不校验项目权限，并在读取时补齐缺失的默认行；`POST/PUT` 需要 `settings.administer`。
 
 ## 已知差距（尚未移植，语料未覆盖）
 
-S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校验、标签、跨项目迁移、审计行与组件模块。S4 已实现 RQL 解析与编译、全局/快速搜索、CSV 导出、保存过滤器。以下仍未移植：
+S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校验、标签、跨项目迁移、审计行与组件模块。S4 已实现 RQL 解析与编译、全局/快速搜索、CSV 导出、保存过滤器。S5 已实现权限矩阵读写与统一守卫。以下仍未移植：
 
 - 写路径附带副作用：watch 订阅、站内通知、提及、项目流事件（SSE）、自动化入队、sprint 附加信息；`target_repository_id` 只在非空时校验，未参与"值未变即不更新"的比较。
 - 其余 `work-items` 端点：`ai-drafts`、`bulk`、`board`、`by-key`、`import`、`intake`、`links`、`rank`、`specs`、`tree`、code-agent 运行。
 - 搜索的 `wiki_page` 与 `comment` 实体（wiki 与评论按清单不移植）；AI 搜索端点 `/search/nl-query`、`/search/suggest-filters`、`/search/explain-results`（属 AI 切片）；语义/混合检索（依赖 embedding 服务）。
 - RQL 结果里的迭代摘要 `sprint` 字段恒为 null（`attach_sprint_info` 属 S7）。
 - 请求限流：Python 有令牌桶中间件，Go 尚未实现。
-- 其他未移植模块：权限矩阵细则、通知与 watch、outbox、MCP 工具、worker/scheduler、AI 与交付模块。
+- 使用权限守卫但尚未移植的端点：`metrics` 的 `projects/{id}/anomalies`、`projects/{id}/delivery-prediction`、`sprints/{id}/prediction`（`authz.CanViewProject` 已就绪并有单测，端点属指标/AI 切片）。
+- 权限端点与参考实现的已知差异：`PUT /permissions/{id}` 遇到不存在的 id 时 Python 抛 `NoResultFound` 变 500，Go 返回 404；非法枚举值 Python 返回带明细的 422，Go 返回空 detail 的 422。两条都不在语料内。
+- 其他未移植模块：通知与 watch、outbox、MCP 工具、worker/scheduler、AI 与交付模块。
 
 ## 已记录的 Python 参考实现缺陷（Go 未跟随）
 
 - `PUT /work-items/{id}` 设置 `owner_id` 时，通知插入把 tz-aware 的 `sent_at` 写进 naive 列，返回 500。Go 正常写入，语料因此不覆盖"设置负责人成功"这条路径。
 - `PUT /work-items/{id}` 跨项目迁移时，SQLAlchemy 先 flush `number` 再 flush `project_id`，新编号若与旧项目的现有编号相同就撞 `uq_work_item_project_number`，返回 500。Go 在一条 UPDATE 内同时改两列，语料用不冲突的目标编号覆盖成功路径。（T9 已修，现由回归测试覆盖冲突编号。）
-- `PUT /filters/{id}` 只带 `rql`、不带 `conditions` 时，参考实现把 `None` 写进 NOT NULL 的 `conditions` 列，返回 500；Go 只更新给出的列。语料因此只覆盖"同时给 rql 与 conditions"。
-- 限流中间件在 `BaseHTTPMiddleware` 里抛 `HTTPException(429)`，实际返回 500 纯文本而不是 429；差分脚本给参考实现加 `RDTOOLS_DISABLE_RATE_LIMITING=1` 才能跑完整语料。
+- `PUT /filters/{id}` 只带 `rql`、不带 `conditions` 时曾把 `None` 写进 NOT NULL 列返回 500（T11 已修，语料用 `filters-update-rql-only` 覆盖）。
+- 限流中间件曾把 `HTTPException(429)` 抛在 `BaseHTTPMiddleware` 里，实际返回 500（T11 已修）。差分仍给参考实现加 `RDTOOLS_DISABLE_RATE_LIMITING=1`：Go 没有限流，搜索语料会触发参考实现的 30 次/分上限。
 
 ## 目录
 
@@ -68,6 +75,7 @@ S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校�
 cmd/server        入口与优雅退出
 internal/config   RDTOOLS_* 环境变量解析（含 __ 嵌套命名）
 internal/security 密码哈希与 JWT
+internal/authz    角色与权限矩阵（唯一真相来源）
 internal/store    PostgreSQL 查询
 internal/api      HTTP 路由与响应序列化
 ```

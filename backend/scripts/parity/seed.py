@@ -53,6 +53,18 @@ COMPONENT_TWO = "ffffffff-ffff-4fff-8fff-fffffffffff2"
 COMPONENT_OTHER = "ffffffff-ffff-4fff-8fff-fffffffffff3"
 COMPONENT_DELETED = "ffffffff-ffff-4fff-8fff-fffffffffff4"
 
+# S5 fixtures: one project that carries every identity the permission matrix
+# exercises (owner, project admin, member, viewer) plus an outsider.
+PROJECT_PERM = "12121212-1212-4121-8121-121212121211"
+PROJECT_PERM_KEY = "PRM"
+PERM_OWNER_ID = "12121212-1212-4121-8121-121212121201"
+PERM_OWNER_USERNAME = "parity-owner"
+PERM_ADMIN_ID = "12121212-1212-4121-8121-121212121202"
+PERM_ADMIN_USERNAME = "parity-project-admin"
+PERM_MEMBER_ID = "12121212-1212-4121-8121-121212121203"
+PERM_MEMBER_USERNAME = "parity-project-member"
+PERM_ITEM = "13131313-1313-4131-8131-131313131311"
+
 # S4 fixtures: searchable items with labels/components, a project workflow
 # status and deterministic saved filters.
 ITEM_BUG = "5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b51"
@@ -126,6 +138,7 @@ async def insert_work_item(
 
 async def main() -> int:
     async with async_session() as session:
+        await session.execute(text("DELETE FROM role_permissions"))
         await session.execute(text("DELETE FROM audit_logs WHERE entity_type = 'work_item'"))
         await session.execute(text("DELETE FROM saved_filters"))
         await session.execute(text("DELETE FROM workflow_statuses"))
@@ -139,11 +152,20 @@ async def main() -> int:
         await session.execute(
             text("DELETE FROM work_item_links WHERE source_id IN (SELECT id FROM work_items) OR target_id IN (SELECT id FROM work_items)")
         )
-        await session.execute(text("DELETE FROM work_items WHERE project_id IN (:a, :b)"), {"a": PROJECT_ID, "b": PROJECT_TWO})
+        await session.execute(
+            text("DELETE FROM work_items WHERE project_id IN (:a, :b, :c)"),
+            {"a": PROJECT_ID, "b": PROJECT_TWO, "c": PROJECT_PERM},
+        )
         await session.execute(text("DELETE FROM project_teams"))
         await session.execute(text("DELETE FROM milestones"))
-        await session.execute(text("DELETE FROM project_members WHERE project_id IN (:a, :b)"), {"a": PROJECT_ID, "b": PROJECT_TWO})
-        await session.execute(text("DELETE FROM projects WHERE id IN (:a, :b)"), {"a": PROJECT_ID, "b": PROJECT_TWO})
+        await session.execute(
+            text("DELETE FROM project_members WHERE project_id IN (:a, :b, :c)"),
+            {"a": PROJECT_ID, "b": PROJECT_TWO, "c": PROJECT_PERM},
+        )
+        await session.execute(
+            text("DELETE FROM projects WHERE id IN (:a, :b, :c)"),
+            {"a": PROJECT_ID, "b": PROJECT_TWO, "c": PROJECT_PERM},
+        )
         await session.execute(text("DELETE FROM teams"))
         await session.execute(text("DELETE FROM portfolios"))
         await session.execute(
@@ -153,6 +175,9 @@ async def main() -> int:
                     USERNAME,
                     MEMBER_USERNAME,
                     OUTSIDER_USERNAME,
+                    PERM_OWNER_USERNAME,
+                    PERM_ADMIN_USERNAME,
+                    PERM_MEMBER_USERNAME,
                     "parity-inactive",
                     "parity-agent",
                 ]
@@ -197,6 +222,27 @@ async def main() -> int:
             full_name="Parity Agent",
             user_kind="agent",
         )
+        await insert_user(
+            session,
+            user_id=PERM_OWNER_ID,
+            username=PERM_OWNER_USERNAME,
+            email="parity-owner@example.test",
+            full_name="Parity Owner",
+        )
+        await insert_user(
+            session,
+            user_id=PERM_ADMIN_ID,
+            username=PERM_ADMIN_USERNAME,
+            email="parity-project-admin@example.test",
+            full_name="Parity Project Admin",
+        )
+        await insert_user(
+            session,
+            user_id=PERM_MEMBER_ID,
+            username=PERM_MEMBER_USERNAME,
+            email="parity-project-member@example.test",
+            full_name="Parity Project Member",
+        )
 
         await session.execute(
             text(
@@ -217,6 +263,7 @@ async def main() -> int:
         for project_id, name, key, owner, counter, portfolio in (
             (PROJECT_ID, "Parity Project", "PAR", USER_ID, 4, PORTFOLIO_ID),
             (PROJECT_TWO, "Parity Second Project", PROJECT_TWO_KEY, USER_ID, 1, None),
+            (PROJECT_PERM, "Parity Perm Project", PROJECT_PERM_KEY, PERM_OWNER_ID, 2, None),
         ):
             await session.execute(
                 text(
@@ -242,6 +289,18 @@ async def main() -> int:
             ),
             {"project": PROJECT_ID, "user": MEMBER_ID, "ts": TS0},
         )
+        for user_id, role in (
+            (PERM_ADMIN_ID, "admin"),
+            (PERM_MEMBER_ID, "member"),
+            (MEMBER_ID, "viewer"),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO project_members (id, project_id, user_id, role, created_at, updated_at) "
+                    "VALUES (gen_random_uuid(), :project, :user, :role, :ts, :ts)"
+                ),
+                {"project": PROJECT_PERM, "user": user_id, "role": role, "ts": TS0},
+            )
         await session.execute(
             text(
                 "INSERT INTO project_teams (id, project_id, team_id, role, created_at, updated_at) "
@@ -258,6 +317,15 @@ async def main() -> int:
             {"one": MILESTONE_ID, "two": MILESTONE_OTHER, "project": PROJECT_ID, "other": PROJECT_TWO, "ts": TS0},
         )
 
+        await insert_work_item(
+            session,
+            item_id=PERM_ITEM,
+            number=1,
+            title="Parity perm item",
+            created=TS_EARLY + timedelta(minutes=30),
+            status="needs_triage",
+            project=PROJECT_PERM,
+        )
         for item_id, number, title, created, status in (
             (ITEM_ONE, 1, TITLE_ONE, TS1, "needs_triage"),
             (ITEM_TWO, 2, TITLE_TWO, TS2, "needs_triage"),
@@ -407,8 +475,9 @@ async def main() -> int:
             )
         await session.commit()
     print(
-        f"seeded {USERNAME}, {MEMBER_USERNAME}, {OUTSIDER_USERNAME}, 2 projects, "
-        f"7 work items, 4 components"
+        f"seeded {USERNAME}, {MEMBER_USERNAME}, {OUTSIDER_USERNAME}, "
+        f"{PERM_OWNER_USERNAME}, {PERM_ADMIN_USERNAME}, {PERM_MEMBER_USERNAME}, "
+        f"3 projects, 8 work items, 4 components"
     )
     return 0
 

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 // Component errors the API layer maps to Python's responses.
@@ -53,14 +55,10 @@ func scanComponent(row pgx.Row) (Component, error) {
 	return component, err
 }
 
-// Role reports the calling user's role in a project ("" when not a member).
-func (s *Store) Role(ctx context.Context, userID string, isAdmin bool, projectID string) (string, error) {
-	return projectRoleFor(ctx, s, userID, isAdmin, projectID)
-}
-
 // ListComponents ports components.list_components.
 func (s *Store) ListComponents(ctx context.Context, userID string, isAdmin bool, projectID string) ([]Component, error) {
-	if err := EnsureProjectPermission(ctx, s, userID, isAdmin, &projectID, "projects", "view"); err != nil {
+	if err := authz.EnsureProjectPermission(ctx, s, Principal(userID, isAdmin), &projectID,
+		authz.ResourceProjects, authz.ActionView); err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, componentSelect+` WHERE c.project_id = $1::uuid ORDER BY c.name`, projectID)

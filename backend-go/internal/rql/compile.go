@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 // Scope carries the caller identity: it drives the forced visibility clause
@@ -61,10 +63,7 @@ func Compile(query *Query, scope Scope) (*Compiled, error) {
 		clauses = append(clauses, condition)
 	}
 	if !scope.IsAdmin {
-		id := c.bind(scope.UserID)
-		clauses = append(clauses, fmt.Sprintf(
-			"(w.reporter_id = %[1]s::uuid OR w.project_id IN (SELECT pr.id FROM projects pr WHERE pr.owner_id = %[1]s::uuid) OR w.project_id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = %[1]s::uuid))",
-			id))
+		clauses = append(clauses, authz.VisibilityClause(c.bind(scope.UserID)))
 	}
 	where := "TRUE"
 	if len(clauses) > 0 {

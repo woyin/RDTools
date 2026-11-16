@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
@@ -466,9 +467,9 @@ func (s *Server) writeWorkItemError(w http.ResponseWriter, err error) {
 		writeDetail(w, http.StatusUnprocessableEntity, statusErr.Detail, nil)
 	case errors.Is(err, store.ErrNotFound):
 		writeDetail(w, http.StatusNotFound, "事项不存在", nil)
-	case errors.Is(err, store.ErrNotProjectMember):
+	case errors.Is(err, authz.ErrNotProjectMember), errors.Is(err, authz.ErrProjectNotFound):
 		writeDetail(w, http.StatusForbidden, "当前用户不是项目成员", nil)
-	case errors.Is(err, store.ErrPermissionDenied):
+	case errors.Is(err, authz.ErrPermissionDenied):
 		writeDetail(w, http.StatusForbidden, "当前角色没有执行该操作的权限", nil)
 	case errors.Is(err, store.ErrNoItemAccess):
 		writeDetail(w, http.StatusForbidden, "无权访问该事项", nil)

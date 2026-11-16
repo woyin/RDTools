@@ -6,61 +6,63 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 // WorkItem carries the columns WorkItemResponse exposes.
 type WorkItem struct {
-	ID                    string
-	Title                 string
-	Description           *string
-	Type                  string
-	Status                string
-	Revision              int
-	Priority              string
-	PortfolioID           *string
-	TeamID                *string
-	ProjectID             *string
-	MilestoneID           *string
-	ParentID              *string
-	OwnerID               *string
-	ReporterID            *string
-	ProjectKey            *string
-	Number                *int
-	Rank                  *string
-	AcceptanceCriteria    *string
-	AcceptanceItems       json.RawMessage
-	ExecutionConstraints  *string
-	Clarifications        json.RawMessage
-	Risk                  *string
-	Tags                  *string
-	DueDate               *time.Time
-	SourceSummary         *string
-	StartDate             *time.Time
-	OriginalEstimate      *float64
-	RemainingEstimate     *float64
-	CompletionPercentage  float64
-	StoryPoints           *float64
-	Resolution            *string
-	RequirementKind       *string
-	BusinessValue         *string
-	ValueOutcome          *string
-	ValueMetric           *string
-	Stakeholder           *string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	Labels                json.RawMessage
+	ID                   string
+	Title                string
+	Description          *string
+	Type                 string
+	Status               string
+	Revision             int
+	Priority             string
+	PortfolioID          *string
+	TeamID               *string
+	ProjectID            *string
+	MilestoneID          *string
+	ParentID             *string
+	OwnerID              *string
+	ReporterID           *string
+	ProjectKey           *string
+	Number               *int
+	Rank                 *string
+	AcceptanceCriteria   *string
+	AcceptanceItems      json.RawMessage
+	ExecutionConstraints *string
+	Clarifications       json.RawMessage
+	Risk                 *string
+	Tags                 *string
+	DueDate              *time.Time
+	SourceSummary        *string
+	StartDate            *time.Time
+	OriginalEstimate     *float64
+	RemainingEstimate    *float64
+	CompletionPercentage float64
+	StoryPoints          *float64
+	Resolution           *string
+	RequirementKind      *string
+	BusinessValue        *string
+	ValueOutcome         *string
+	ValueMetric          *string
+	Stakeholder          *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Labels               json.RawMessage
 }
 
 // WorkItemFilter mirrors the query parameters of GET /work-items/.
 type WorkItemFilter struct {
-	ProjectID  *string
+	ProjectID   *string
 	PortfolioID *string
-	TeamID     *string
-	Status     *string
-	Type       *string
-	OwnerID    *string
-	Labels     []string
-	Limit      int
+	TeamID      *string
+	Status      *string
+	Type        *string
+	OwnerID     *string
+	Labels      []string
+	Limit       int
 	// Viewer narrows visibility for non-admins.
 	ViewerID string
 	IsAdmin  bool
@@ -90,7 +92,8 @@ func (s *Store) ListWorkItems(ctx context.Context, filter WorkItemFilter) ([]Wor
 		conditions = append(conditions, fmt.Sprintf(clause, len(args)))
 	}
 	if !filter.IsAdmin {
-		add("(w.reporter_id = $%[1]d::uuid OR w.project_id IN (SELECT pr.id FROM projects pr WHERE pr.owner_id = $%[1]d::uuid) OR w.project_id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = $%[1]d::uuid))", filter.ViewerID)
+		args = append(args, filter.ViewerID)
+		conditions = append(conditions, authz.VisibilityClause(fmt.Sprintf("$%d", len(args))))
 	}
 	if filter.PortfolioID != nil {
 		add("w.portfolio_id = $%d::uuid", *filter.PortfolioID)

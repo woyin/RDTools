@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/rql"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
@@ -231,8 +232,8 @@ func (s *Server) globalSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		offset = parsed
 	}
-	if err := store.EnsureProjectPermission(r.Context(), s.poolQuerier(), user.ID, user.Role == "admin",
-		&projectID, "analytics", "view"); err != nil {
+	if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
+		&projectID, authz.ResourceAnalytics, authz.ActionView); err != nil {
 		s.writeWorkItemError(w, err)
 		return
 	}
@@ -289,8 +290,8 @@ func (s *Server) quickSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = parsed
 	}
-	if err := store.EnsureProjectPermission(r.Context(), s.poolQuerier(), user.ID, user.Role == "admin",
-		&projectID, "analytics", "view"); err != nil {
+	if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
+		&projectID, authz.ResourceAnalytics, authz.ActionView); err != nil {
 		s.writeWorkItemError(w, err)
 		return
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
@@ -69,12 +70,12 @@ func (s *Server) writeComponentError(w http.ResponseWriter, err error) {
 
 // requireComponentAdmin ports the owner/admin gate Python applies to writes.
 func (s *Server) requireComponentAdmin(w http.ResponseWriter, r *http.Request, user store.User, projectID string) bool {
-	role, err := s.store.Role(r.Context(), user.ID, user.Role == "admin", projectID)
+	role, err := authz.ProjectRole(r.Context(), s.poolQuerier(), principal(user), &projectID)
 	if err != nil {
 		s.writeComponentError(w, err)
 		return false
 	}
-	if role != "owner" && role != "admin" {
+	if role != authz.RoleOwner && role != authz.RoleAdmin {
 		writeDetail(w, http.StatusForbidden, "需要管理员权限", nil)
 		return false
 	}
@@ -195,8 +196,8 @@ func (s *Server) getComponent(w http.ResponseWriter, r *http.Request) {
 		s.writeComponentError(w, err)
 		return
 	}
-	if err := store.EnsureProjectPermission(r.Context(), s.poolQuerier(), user.ID, user.Role == "admin",
-		&component.ProjectID, "projects", "view"); err != nil {
+	if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user),
+		&component.ProjectID, authz.ResourceProjects, authz.ActionView); err != nil {
 		s.writeComponentError(w, err)
 		return
 	}

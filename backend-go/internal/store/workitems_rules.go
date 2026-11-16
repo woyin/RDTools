@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
 // RuleError carries the HTTP status Python raises for a governed rule.
@@ -71,7 +73,7 @@ func (s *Store) ensureWorkItemOwner(ctx context.Context, q Querier, ownerID, pro
 	if projectID == nil {
 		return nil
 	}
-	role, err = projectRoleFor(ctx, q, *ownerID, role == "admin", *projectID)
+	role, err = authz.ProjectRole(ctx, q, Principal(*ownerID, role == "admin"), projectID)
 	if err != nil {
 		return err
 	}
@@ -307,7 +309,8 @@ func (s *Store) applyProjectMove(
 	if sameOptionalUUID(targetProjectID, item.ProjectID) {
 		return nil, false, nil
 	}
-	if err := EnsureProjectPermission(ctx, q, userID, isAdmin, targetProjectID, "work_items", "edit"); err != nil {
+	if err := authz.EnsureProjectPermission(ctx, q, Principal(userID, isAdmin), targetProjectID,
+		authz.ResourceWorkItems, authz.ActionEdit); err != nil {
 		return nil, false, err
 	}
 	if item.ProjectID != nil && item.Number != nil && item.ProjectKey != nil {
