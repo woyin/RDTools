@@ -168,5 +168,9 @@ func (s *Server) listWorkItems(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		response = append(response, toWorkItemResponse(item))
 	}
+	if err := s.attachSprints(r.Context(), response); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, response)
 }

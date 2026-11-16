@@ -522,7 +522,7 @@ func (s *Server) createWorkItem(w http.ResponseWriter, r *http.Request) {
 		s.writeWorkItemError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toWorkItemResponse(item))
+	s.writeWorkItemWithSprint(w, r, http.StatusCreated, item)
 }
 
 func (s *Server) getWorkItem(w http.ResponseWriter, r *http.Request) {
@@ -530,7 +530,7 @@ func (s *Server) getWorkItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, toWorkItemResponse(item))
+	s.writeWorkItemWithSprint(w, r, http.StatusOK, item)
 }
 
 func (s *Server) updateWorkItem(w http.ResponseWriter, r *http.Request) {
@@ -554,7 +554,7 @@ func (s *Server) updateWorkItem(w http.ResponseWriter, r *http.Request) {
 		s.writeWorkItemError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toWorkItemResponse(item))
+	s.writeWorkItemWithSprint(w, r, http.StatusOK, item)
 }
 
 // stringList parses a required JSON array of strings (labels).
@@ -601,7 +601,7 @@ func (s *Server) updateWorkItemStatus(w http.ResponseWriter, r *http.Request) {
 		s.writeWorkItemError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toWorkItemResponse(item))
+	s.writeWorkItemWithSprint(w, r, http.StatusOK, item)
 }
 
 func (s *Server) workItemTransitions(w http.ResponseWriter, r *http.Request) {

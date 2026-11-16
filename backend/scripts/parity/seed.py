@@ -7,6 +7,7 @@ payloads for read-only cases.
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from datetime import datetime, timedelta
 
@@ -81,6 +82,17 @@ PERM_ITEM = "13131313-1313-4131-8131-131313131311"
 # S4 fixtures: searchable items with labels/components, a project workflow
 # status and deterministic saved filters.
 ITEM_BUG = "5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b51"
+SPRINT_ACTIVE = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a01"
+SPRINT_PLANNED = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a02"
+SPRINT_COMPLETED = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a03"
+SPRINT_LEGACY = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a04"
+SPRINT_EMPTY = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a05"
+SPRINT_OTHER = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a06"
+SPRINT_DONE_ITEM = "6b6b6b6b-6b6b-4b6b-8b6b-6b6b6b6b6b61"
+SPRINT_ITEM_ONE = "1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b61"
+SPRINT_ITEM_TWO = "1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b62"
+SPRINT_ITEM_THREE = "1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b63"
+SPRINT_ITEM_DONE = "1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b64"
 ITEM_REQ2 = "5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b52"
 FILTER_PRIVATE = "6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f61"
 FILTER_SHARED = "6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f62"
@@ -124,15 +136,16 @@ async def insert_user(
 async def insert_work_item(
     session, *, item_id: str, number: int, title: str, created: datetime,
     status: str, item_type: str = "requirement", project: str = PROJECT_ID,
-    parent: str | None = None,
+    parent: str | None = None, story_points: float | None = None,
+    remaining_estimate: float | None = None,
 ) -> None:
     await session.execute(
         text(
             "INSERT INTO work_items (id, title, description, type, status, revision, "
             "priority, project_id, number, rank, parent_id, reporter_id, completion_percentage, "
-            "clarification_questions, created_at, updated_at) VALUES (:id, :title, NULL, "
-            ":type, :status, 1, 'medium', :project, :number, :rank, :parent, :reporter, "
-            "0, '[]'::json, :created, :created)"
+            "clarification_questions, story_points, remaining_estimate, created_at, updated_at) "
+            "VALUES (:id, :title, NULL, :type, :status, 1, 'medium', :project, :number, "
+            ":rank, :parent, :reporter, 0, '[]'::json, :points, :remaining, :created, :created)"
         ),
         {
             "id": item_id,
@@ -145,12 +158,17 @@ async def insert_work_item(
             "reporter": USER_ID,
             "created": created,
             "status": status,
+            "points": story_points,
+            "remaining": remaining_estimate,
         },
     )
 
 
 async def main() -> int:
     async with async_session() as session:
+        await session.execute(text("DELETE FROM sprint_snapshots"))
+        await session.execute(text("DELETE FROM sprint_items"))
+        await session.execute(text("DELETE FROM sprints"))
         await session.execute(
             text("DELETE FROM kanban_card_moves WHERE board_id = :board"), {"board": BOARD_ID}
         )
@@ -543,6 +561,175 @@ async def main() -> int:
                     "created": created,
                 },
             )
+        # --- S7 sprint fixtures -------------------------------------------------
+        await session.execute(
+            text(
+                "UPDATE work_items SET story_points = :points, remaining_estimate = :remaining "
+                "WHERE id = :id"
+            ),
+            {"points": 6.0, "remaining": 4.0, "id": ITEM_ONE},
+        )
+        await session.execute(
+            text(
+                "UPDATE work_items SET story_points = :points, remaining_estimate = :remaining "
+                "WHERE id = :id"
+            ),
+            {"points": 7.0, "remaining": 6.0, "id": ITEM_TWO},
+        )
+        await insert_work_item(
+            session,
+            item_id=SPRINT_DONE_ITEM,
+            number=400,
+            title="Parity sprint done item",
+            created=TS3 + timedelta(minutes=5),
+            status="done",
+            story_points=2.0,
+        )
+        for sprint_id, name, status, start, end, project, created in (
+            (SPRINT_ACTIVE, "Parity Sprint Active", "active",
+             datetime(2026, 1, 1), datetime(2026, 1, 14), PROJECT_ID, TS0),
+            (SPRINT_PLANNED, "Parity Sprint Planned", "planning",
+             datetime(2026, 1, 15), datetime(2026, 1, 28), PROJECT_ID, TS1),
+            (SPRINT_COMPLETED, "Parity Sprint Completed", "completed",
+             datetime(2025, 12, 1), datetime(2025, 12, 14), PROJECT_ID, TS_EARLY),
+            (SPRINT_LEGACY, "Parity Sprint Legacy", "completed",
+             datetime(2025, 11, 1), datetime(2025, 11, 14), PROJECT_ID, TS_EARLY),
+            (SPRINT_EMPTY, "Parity Sprint No Snapshot", "completed",
+             datetime(2025, 10, 1), datetime(2025, 10, 14), PROJECT_ID, TS_EARLY),
+            (SPRINT_OTHER, "Parity Other Sprint", "planning",
+             datetime(2026, 1, 1), datetime(2026, 1, 14), PROJECT_TWO, TS0),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO sprints (id, project_id, name, goal, status, start_date, "
+                    "end_date, created_at, updated_at) VALUES (:id, :project, :name, NULL, "
+                    ":status, :start, :end, :created, :created)"
+                ),
+                {
+                    "id": sprint_id, "project": project, "name": name, "status": status,
+                    "start": start.date(), "end": end.date(), "created": created,
+                },
+            )
+        for membership_id, item_id, sprint_id, assignee in (
+            (SPRINT_ITEM_ONE, ITEM_ONE, SPRINT_ACTIVE, MEMBER_ID),
+            (SPRINT_ITEM_TWO, ITEM_TWO, SPRINT_ACTIVE, None),
+            (SPRINT_ITEM_THREE, ITEM_THREE, SPRINT_ACTIVE, None),
+            (SPRINT_ITEM_DONE, SPRINT_DONE_ITEM, SPRINT_ACTIVE, None),
+        ):
+            await session.execute(
+                text(
+                    "INSERT INTO sprint_items (id, sprint_id, work_item_id, assignee_id, "
+                    "reviewer_id, created_at, updated_at) VALUES (:id, :sprint, "
+                    ":item, :assignee, NULL, :ts, :ts)"
+                ),
+                {
+                    "id": membership_id, "sprint": sprint_id, "item": item_id,
+                    "assignee": assignee, "ts": TS0,
+                },
+            )
+
+        points_by_item = {
+            ITEM_ONE: 6.0,
+            ITEM_TWO: 7.0,
+            ITEM_THREE: None,
+            SPRINT_DONE_ITEM: 2.0,
+            ITEM_BUG: 3.0,
+            ITEM_REQ2: 5.0,
+        }
+        remaining_by_item = {
+            ITEM_ONE: 4.0,
+            ITEM_TWO: 6.0,
+            ITEM_THREE: 0.0,
+            SPRINT_DONE_ITEM: 0.0,
+            ITEM_BUG: 0.0,
+            ITEM_REQ2: 0.0,
+        }
+
+        def snapshot_row(sprint_id, day, facts):
+            detailed = facts is not None
+            if detailed:
+                completed = [fact for fact in facts if fact[1] == "done"]
+                total_points = sum(
+                    points_by_item[item] for item, _, in facts if points_by_item[item] is not None
+                )
+                completed_points = sum(
+                    points_by_item[item] for item, _ in completed if points_by_item[item] is not None
+                )
+                remaining = sum(
+                    remaining_by_item[item] for item, category in facts if category != "done"
+                )
+                snapshot_items = json.dumps(
+                    [
+                        {
+                            "work_item_id": item,
+                            "story_points": points_by_item[item],
+                            "category": category,
+                        }
+                        for item, category in facts
+                    ]
+                )
+                return {
+                    "sprint": sprint_id, "day": day, "total": len(facts),
+                    "completed": len(completed), "total_points": total_points,
+                    "completed_points": completed_points, "remaining": remaining,
+                    "items": snapshot_items,
+                }
+            return facts
+
+        legacy_rows = {
+            (SPRINT_COMPLETED, datetime(2025, 12, 2)): {
+                "sprint": SPRINT_COMPLETED, "day": datetime(2025, 12, 2).date(), "total": 1,
+                "completed": 1, "total_points": 5.0, "completed_points": 5.0,
+                "remaining": 0.0, "items": None,
+            },
+            (SPRINT_LEGACY, datetime(2025, 11, 1)): {
+                "sprint": SPRINT_LEGACY, "day": datetime(2025, 11, 1).date(), "total": 2,
+                "completed": 1, "total_points": 8.0, "completed_points": 5.0,
+                "remaining": 3.0, "items": None,
+            },
+        }
+        snapshots = [
+            snapshot_row(SPRINT_ACTIVE, datetime(2026, 1, 1), [
+                (ITEM_ONE, "todo"), (ITEM_TWO, "todo"), (ITEM_THREE, "todo"),
+            ]),
+            snapshot_row(SPRINT_ACTIVE, datetime(2026, 1, 2), [
+                (ITEM_ONE, "in_progress"), (ITEM_TWO, "todo"), (ITEM_THREE, "todo"),
+            ]),
+            snapshot_row(SPRINT_ACTIVE, datetime(2026, 1, 3), [
+                (ITEM_ONE, "in_progress"), (ITEM_TWO, "todo"), (ITEM_BUG, "todo"),
+            ]),
+            snapshot_row(SPRINT_ACTIVE, datetime(2026, 1, 5), [
+                (ITEM_ONE, "in_progress"), (ITEM_TWO, "done"), (ITEM_BUG, "todo"),
+            ]),
+            snapshot_row(SPRINT_COMPLETED, datetime(2025, 12, 1), [
+                (ITEM_REQ2, "todo"),
+            ]),
+        ]
+        for row in snapshots:
+            row = dict(row)
+            row["day"] = row["day"].date()
+            await session.execute(
+                text(
+                    "INSERT INTO sprint_snapshots (id, sprint_id, snapshot_date, total_items, "
+                    "completed_items, total_points, completed_points, remaining_hours, "
+                    "snapshot_items, created_at, updated_at) VALUES (gen_random_uuid(), "
+                    ":sprint, :day, :total, :completed, :total_points, :completed_points, "
+                    ":remaining, CAST(:items AS json), :ts, :ts)"
+                ),
+                {**row, "ts": TS0},
+            )
+        for row in legacy_rows.values():
+            await session.execute(
+                text(
+                    "INSERT INTO sprint_snapshots (id, sprint_id, snapshot_date, total_items, "
+                    "completed_items, total_points, completed_points, remaining_hours, "
+                    "snapshot_items, created_at, updated_at) VALUES (gen_random_uuid(), "
+                    ":sprint, :day, :total, :completed, :total_points, :completed_points, "
+                    ":remaining, NULL, :ts, :ts)"
+                ),
+                {**row, "ts": TS0},
+            )
+
         await session.commit()
     print(
         f"seeded {USERNAME}, {MEMBER_USERNAME}, {OUTSIDER_USERNAME}, "

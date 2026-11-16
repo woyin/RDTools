@@ -49,5 +49,5 @@ func (s *Server) rankWorkItem(w http.ResponseWriter, r *http.Request) {
 		s.writeWorkItemError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toWorkItemResponse(item))
+	s.writeWorkItemWithSprint(w, r, http.StatusOK, item)
 }

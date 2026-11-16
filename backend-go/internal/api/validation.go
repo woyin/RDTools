@@ -97,6 +97,36 @@ func enumField(loc []any, input string, allowed []string) fieldError {
 	}
 }
 
+// dateField reports a value that is not a YYYY-MM-DD date.
+func dateField(loc []any, input string) fieldError {
+	return fieldError{
+		Type:  "date_from_datetime_parsing",
+		Loc:   loc,
+		Msg:   "Input should be a valid date or datetime, invalid date separator or digits",
+		Input: input,
+	}
+}
+
+// patternField reports a string that does not match a regex constraint.
+func patternField(loc []any, input, pattern string) fieldError {
+	return fieldError{
+		Type:  "string_pattern_mismatch",
+		Loc:   loc,
+		Msg:   "String should match pattern '" + pattern + "'",
+		Input: input,
+	}
+}
+
+// literalField reports a value outside a Literal union.
+func literalField(loc []any, input string, allowed []string) fieldError {
+	quoted := make([]string, 0, len(allowed))
+	for _, value := range allowed {
+		quoted = append(quoted, "'"+value+"'")
+	}
+	message := "Input should be " + strings.Join(quoted, " or ")
+	return fieldError{Type: "literal_error", Loc: loc, Msg: message, Input: input}
+}
+
 // invalidValue reports a value a route-level rule rejected. Pydantic reports
 // custom validator failures with this type as well.
 func invalidValue(loc []any, input any, message string) fieldError {

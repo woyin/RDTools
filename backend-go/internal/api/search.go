@@ -109,6 +109,10 @@ func (s *Server) rqlSearchWorkItems(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		response.Items = append(response.Items, toWorkItemResponse(item))
 	}
+	if err := s.attachSprints(r.Context(), response.Items); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, response)
 }
 
