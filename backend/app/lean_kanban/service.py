@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -269,6 +269,12 @@ async def update_board(db: AsyncSession, board_id: uuid.UUID, update_data: dict)
 
 async def delete_board(db: AsyncSession, board_id: uuid.UUID) -> None:
     board = await load_board(db, board_id)
+    # Card-move history belongs to the board (like its columns and swimlanes),
+    # so it is removed with it instead of blocking the delete on the foreign
+    # key (T16).
+    await db.execute(
+        delete(KanbanCardMove).where(KanbanCardMove.board_id == board.id)
+    )
     await db.delete(board)
     await db.flush()
 

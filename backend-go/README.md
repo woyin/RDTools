@@ -76,7 +76,7 @@ S3 已实现创建/详情/字段更新/状态流转/可流转查询、写入校�
 - 请求限流：Python 有令牌桶中间件，Go 尚未实现。
 - 迭代未移植的部分：容量端点 `/sprints/projects/{id}/capacities`（S13 工时与容量）、AI 排期建议的读取与应用（`/sprints/{id}/schedule-suggestions`，属 AI 切片）、开始/完成时的站内通知与邮件；`metrics/sprints/{id}/prediction` 属 S12。
 - 看板移动与排序未移植的副作用：项目流 SSE 事件、自动化入队、`ensure_default_board`（项目创建时自动建默认看板）。
-- 参考实现缺陷（Go 保持相同行为）：`DELETE /sprints/{id}` 不级联 `sprint_snapshots`，有快照的迭代删除时触发外键错误返回 500（语料用无快照的迭代覆盖 204）；`DELETE /kanban/boards/{id}` 不级联移动历史，看板有 `kanban_card_moves` 时触发外键错误返回 500；语料用无移动历史的看板覆盖删除成功路径。
+- 原记录的两条删除缺陷已由 T16 在两端修复：删除看板时同事务删除 `kanban_card_moves`，删除迭代时同事务删除 `sprint_snapshots`；语料改回用带历史的种子覆盖 204 并读回历史行数为 0。
 - 使用权限守卫但尚未移植的端点：`metrics` 的 `projects/{id}/anomalies`、`projects/{id}/delivery-prediction`、`sprints/{id}/prediction`（`authz.CanViewProject` 已就绪并有单测，端点属指标/AI 切片）。
 - 参考实现的权限缺口已在本轮两端修正：矩阵读曾经只校验登录并顺手写 432 行默认值；现在项目矩阵要 `settings.administer`，全局矩阵要全局管理员，读请求不再落库。
 - 权限端点与参考实现的已知差异：无（`PUT /permissions/{id}` 的 404 与 422 明细已由 T13 在两端对齐，语料覆盖）。少量端点级规则（跨字段一致性、日期先后）在 Go 里是 `value_error` 且 loc 只到 `["body"]`，与 Pydantic 的自定义校验器同类。

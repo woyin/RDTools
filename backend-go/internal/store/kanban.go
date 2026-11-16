@@ -355,15 +355,17 @@ func (s *Store) UpdateBoard(ctx context.Context, boardID string, fields map[stri
 	return board, err
 }
 
-// DeleteBoard removes a board with its columns and swimlanes, matching the
-// reference's ORM cascade. Card moves are NOT cascaded: a board with move
-// history fails on the foreign key in both implementations.
+// DeleteBoard removes a board with its columns, swimlanes and card-move
+// history, matching the reference's cascade after T16.
 func (s *Store) DeleteBoard(ctx context.Context, boardID string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM kanban_card_moves WHERE board_id = $1::uuid`, boardID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM kanban_columns WHERE board_id = $1::uuid`, boardID); err != nil {
 		return err
 	}

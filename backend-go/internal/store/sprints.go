@@ -215,6 +215,11 @@ func (s *Store) DeleteSprint(ctx context.Context, p authz.Principal, sprintID st
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Snapshots and memberships are the sprint's own history; the reference
+	// removes both with it (T16).
+	if _, err := tx.Exec(ctx, `DELETE FROM sprint_snapshots WHERE sprint_id = $1::uuid`, sprintID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM sprint_items WHERE sprint_id = $1::uuid`, sprintID); err != nil {
 		return err
 	}

@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -16,6 +16,7 @@ from app.models.sprint import (
     SprintItem,
     SprintStatus,
 )
+from app.models.sprint_snapshot import SprintSnapshot
 from app.workflows.statuses import status_category_for
 from app.models.user import User
 from app.models.work_item import WorkItem
@@ -144,6 +145,11 @@ async def delete_sprint(
         PermissionResource.sprints, PermissionAction.delete,
     )
 
+    # Snapshots are the sprint's own history, so they go with it instead of
+    # blocking the delete on the foreign key (T16).
+    await db.execute(
+        delete(SprintSnapshot).where(SprintSnapshot.sprint_id == sprint.id)
+    )
     await db.delete(sprint)
     await db.flush()
 
