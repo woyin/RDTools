@@ -2,6 +2,7 @@ package security
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"time"
 
@@ -47,9 +48,18 @@ func ParseToken(secret, token string) (Claims, error) {
 	epoch := 0
 	switch value := raw["ver"].(type) {
 	case float64:
+		if math.Trunc(value) != value || value < 0 || value >= float64(int(^uint(0)>>1)) {
+			return Claims{}, ErrInvalidToken
+		}
 		epoch = int(value)
 	case string:
-		epoch, _ = strconv.Atoi(value)
+		var err error
+		epoch, err = strconv.Atoi(value)
+		if err != nil || epoch < 0 {
+			return Claims{}, ErrInvalidToken
+		}
+	default:
+		return Claims{}, ErrInvalidToken
 	}
 	return Claims{Sub: subject, Ver: epoch}, nil
 }

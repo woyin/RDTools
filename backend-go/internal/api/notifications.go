@@ -416,9 +416,6 @@ func (s *Server) sendNotification(w http.ResponseWriter, r *http.Request) {
 		Message:     *body.Message,
 	})
 	switch {
-	case errors.Is(err, store.ErrOutboundDeliveryUnsupported):
-		writeDetail(w, http.StatusNotImplemented, "该渠道类型的出站投递尚未移植（S9）", nil)
-		return
 	case errors.Is(err, store.ErrChannelNotFound):
 		writeDetail(w, http.StatusBadRequest, "通知渠道不属于当前项目", nil)
 		return

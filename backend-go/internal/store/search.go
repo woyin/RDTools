@@ -146,9 +146,7 @@ func csvRow(fields []string) string {
 	return strings.Join(cells, ",") + "\r\n"
 }
 
-// GlobalSearch ports search.service.global_search for the entities this port
-// keeps (work items, requirements, defects). Wiki pages and comments are not
-// ported, so they never appear in the result set.
+// GlobalSearch ports search.service.global_search across project entities.
 func (s *Store) GlobalSearch(
 	ctx context.Context, query string, entityTypes []string, projectID string, limit int,
 ) ([]SearchHit, int, error) {
@@ -177,6 +175,20 @@ func (s *Store) GlobalSearch(
 	}
 	if types["issue"] {
 		found, err := s.searchDefects(ctx, query, projectID, limit, titleScore, bodyScore)
+		if err != nil {
+			return nil, 0, err
+		}
+		hits = append(hits, found...)
+	}
+	if types["wiki_page"] {
+		found, err := s.searchWikiPages(ctx, query, projectID, limit, titleScore, bodyScore)
+		if err != nil {
+			return nil, 0, err
+		}
+		hits = append(hits, found...)
+	}
+	if types["comment"] {
+		found, err := s.searchComments(ctx, query, projectID, limit)
 		if err != nil {
 			return nil, 0, err
 		}

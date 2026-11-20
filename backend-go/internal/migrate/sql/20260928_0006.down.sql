@@ -1,0 +1,16 @@
+-- Historical revision 20260928_0006; source: 20260928_0006_delivery_publication_intents.py
+DROP INDEX ix_publication_status_lease;
+
+DROP INDEX ix_publication_project_created;
+
+DROP INDEX ix_delivery_publication_intents_status;
+
+DROP INDEX ix_delivery_publication_intents_approval_id;
+
+DROP INDEX ix_delivery_publication_intents_artifact_id;
+
+DROP INDEX ix_delivery_publication_intents_repository_id;
+
+DROP INDEX ix_delivery_publication_intents_project_id;
+
+DROP TABLE delivery_publication_intents;

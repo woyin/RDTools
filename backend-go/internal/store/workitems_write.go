@@ -119,6 +119,7 @@ func IncrementRank(rank string) (string, error) {
 
 // WorkItemCreate carries the writable create columns.
 type WorkItemCreate struct {
+	Entrypoint           string
 	Title                string
 	Description          *string
 	Type                 string
@@ -165,6 +166,8 @@ var workItemCreateChangedFields = []string{
 
 // WorkItemUpdate carries an already-validated partial update.
 type WorkItemUpdate struct {
+	Email            CommentEmailConfig
+	Entrypoint       string
 	Fields           map[string]any
 	Status           *string
 	ExpectedRevision *int
@@ -427,7 +430,22 @@ func (s *Store) CreateWorkItem(ctx context.Context, userID string, isAdmin bool,
 		return WorkItem{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	item, err := s.CreateWorkItemTx(ctx, tx, userID, isAdmin, input)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return WorkItem{}, err
+	}
+	return item, nil
+}
 
+// CreateWorkItemTx preserves governed creation in a caller-owned transaction.
+// The caller commits or rolls back all side effects with its own operation.
+func (s *Store) CreateWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, input WorkItemCreate) (WorkItem, error) {
+	if input.Entrypoint == "" {
+		input.Entrypoint = "http"
+	}
 	if input.ProjectID != nil {
 		if err := authz.EnsureProjectPermission(ctx, tx, Principal(userID, isAdmin), input.ProjectID,
 			authz.ResourceWorkItems, authz.ActionCreate); err != nil {
@@ -529,7 +547,7 @@ RETURNING id::text`,
 	toStatus := item.Status
 	afterRevision := item.Revision
 	payload := auditPayload{
-		Entrypoint:    "http",
+		Entrypoint:    input.Entrypoint,
 		ToStatus:      &toStatus,
 		AfterRevision: &afterRevision,
 		ChangedFields: workItemCreateChangedFields,
@@ -542,7 +560,7 @@ RETURNING id::text`,
 	if err := s.insertAudit(ctx, tx, userID, "work_item.create", item.ID, payload); err != nil {
 		return WorkItem{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := recordWorkItemCreation(ctx, tx, userID, input.Entrypoint, item); err != nil {
 		return WorkItem{}, err
 	}
 	return item, nil
@@ -574,6 +592,9 @@ func (s *Store) TransitionWorkItemFrom(ctx context.Context, userID string, isAdm
 // transitionWorkItemTx is the body of one status change, running inside the
 // caller's transaction so a kanban move commits its card record with it.
 func (s *Store) transitionWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID, nextStatus string, expected *int, entrypoint string) (WorkItem, error) {
+	return s.transitionWorkItemMutationTx(ctx, tx, userID, isAdmin, workItemID, nextStatus, expected, entrypoint, true)
+}
+func (s *Store) transitionWorkItemMutationTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID, nextStatus string, expected *int, entrypoint string, audit bool) (WorkItem, error) {
 	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return WorkItem{}, ErrNotFound
@@ -582,6 +603,9 @@ func (s *Store) transitionWorkItemTx(ctx context.Context, tx pgx.Tx, userID stri
 		return WorkItem{}, err
 	}
 	if err := EnsureWorkItemAccess(ctx, tx, userID, isAdmin, item, "edit"); err != nil {
+		return WorkItem{}, err
+	}
+	if err := EnsureWorkflowTransitionTx(ctx, tx, Principal(userID, isAdmin), item.ProjectID, "work_item", &item.Status, nextStatus); err != nil {
 		return WorkItem{}, err
 	}
 	nextCategory, err := s.ensureTransitionAllowed(ctx, tx, item, nextStatus)
@@ -630,7 +654,12 @@ func (s *Store) transitionWorkItemTx(ctx context.Context, tx pgx.Tx, userID stri
 		AfterRevision:  &afterRevision,
 		ChangedFields:  []string{},
 	}
-	if err := s.insertAudit(ctx, tx, userID, "work_item.status_change", updated.ID, payload); err != nil {
+	if audit {
+		if err := s.insertAudit(ctx, tx, userID, "work_item.status_change", updated.ID, payload); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	if err := recordWorkItemUpdate(ctx, tx, userID, CommentEmailConfig{}, item, updated); err != nil {
 		return WorkItem{}, err
 	}
 	return updated, nil
@@ -643,7 +672,22 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	if err != nil {
 		return WorkItem{}, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer tx.Rollback(ctx)
+	item, err := s.UpdateWorkItemTx(ctx, tx, userID, isAdmin, workItemID, input)
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return WorkItem{}, err
+	}
+	return item, nil
+}
+
+// UpdateWorkItemTx leaves commit and rollback to the caller.
+func (s *Store) UpdateWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID string, input WorkItemUpdate) (WorkItem, error) {
+	if input.Entrypoint == "" {
+		input.Entrypoint = "http"
+	}
 
 	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -721,6 +765,9 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	statusChanged := input.Status != nil && *input.Status != item.Status
 
 	if statusChanged {
+		if err := EnsureWorkflowTransitionTx(ctx, tx, Principal(userID, isAdmin), item.ProjectID, "work_item", &item.Status, *input.Status); err != nil {
+			return WorkItem{}, err
+		}
 		nextCategory, err := s.ensureTransitionAllowed(ctx, tx, item, *input.Status)
 		if err != nil {
 			return WorkItem{}, err
@@ -824,7 +871,7 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 		action = "work_item.status_change"
 	}
 	payload := auditPayload{
-		Entrypoint:     "http",
+		Entrypoint:     input.Entrypoint,
 		FromStatus:     &from,
 		ToStatus:       &toStatus,
 		BeforeRevision: &before,
@@ -834,7 +881,7 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	if err := s.insertAudit(ctx, tx, userID, action, updated.ID, payload); err != nil {
 		return WorkItem{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := recordWorkItemUpdate(ctx, tx, userID, input.Email, item, updated); err != nil {
 		return WorkItem{}, err
 	}
 	return updated, nil

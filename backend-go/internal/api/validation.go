@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // fieldError mirrors one entry of FastAPI's 422 detail list. The Go service
@@ -19,6 +20,10 @@ type fieldError struct {
 }
 
 func writeFieldErrors(w http.ResponseWriter, errs ...fieldError) {
+	// main.py strips submitted input from validation responses.
+	for i := range errs {
+		errs[i].Input = nil
+	}
 	writeJSON(w, http.StatusUnprocessableEntity, errorBody{Detail: errs})
 }
 
@@ -45,6 +50,9 @@ func malformedJSON(err error) fieldError {
 
 // uuidField reports a value that is not a UUID.
 func uuidField(loc []any, input string) fieldError {
+	if !strings.Contains(input, "-") && len(input) != 32 {
+		return fieldError{Type: "uuid_parsing", Loc: loc, Msg: fmt.Sprintf("Input should be a valid UUID, invalid length: expected length 32 for simple format, found %d", len(input)), Input: input}
+	}
 	return fieldError{
 		Type:  "uuid_parsing",
 		Loc:   loc,
@@ -63,8 +71,8 @@ func intField(loc []any, input string) fieldError {
 	}
 }
 
-// greaterEqual reports an integer below its lower bound.
-func greaterEqual(loc []any, input, bound int) fieldError {
+// greaterEqual reports a number below its lower bound.
+func greaterEqual(loc []any, input any, bound int) fieldError {
 	return fieldError{
 		Type:  "greater_than_equal",
 		Loc:   loc,
@@ -73,8 +81,8 @@ func greaterEqual(loc []any, input, bound int) fieldError {
 	}
 }
 
-// lessEqual reports an integer above its upper bound.
-func lessEqual(loc []any, input, bound int) fieldError {
+// lessEqual reports a number above its upper bound.
+func lessEqual(loc []any, input any, bound int) fieldError {
 	return fieldError{
 		Type:  "less_than_equal",
 		Loc:   loc,
@@ -89,20 +97,33 @@ func enumField(loc []any, input string, allowed []string) fieldError {
 	for _, value := range allowed {
 		quoted = append(quoted, "'"+value+"'")
 	}
+	expected := strings.Join(quoted, "")
+	if len(quoted) > 1 {
+		expected = strings.Join(quoted[:len(quoted)-1], ", ") + " or " + quoted[len(quoted)-1]
+	}
 	return fieldError{
 		Type:  "enum",
 		Loc:   loc,
-		Msg:   "Input should be " + strings.Join(quoted, ", "),
+		Msg:   "Input should be " + expected,
 		Input: input,
 	}
 }
 
 // dateField reports a value that is not a YYYY-MM-DD date.
 func dateField(loc []any, input string) fieldError {
+	message := "Input should be a valid date or datetime, invalid date separator or digits"
+	if _, err := time.Parse(time.DateOnly, input); err != nil {
+		if strings.Contains(err.Error(), "day out of range") {
+			message = "Input should be a valid date or datetime, day value is outside expected range"
+		}
+		if strings.Contains(err.Error(), "month out of range") {
+			message = "Input should be a valid date or datetime, month value is outside expected range of 1-12"
+		}
+	}
 	return fieldError{
 		Type:  "date_from_datetime_parsing",
 		Loc:   loc,
-		Msg:   "Input should be a valid date or datetime, invalid date separator or digits",
+		Msg:   message,
 		Input: input,
 	}
 }

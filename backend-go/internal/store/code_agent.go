@@ -1,0 +1,161 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/woyin/RDTools/backend-go/internal/authz"
+)
+
+func NormalizeAgentRun(run map[string]any, coding bool) {
+	if coding {
+		run["changed_files"] = agentJSON(run["changed_files"])
+		if events, ok := run["events"].([]any); ok {
+			for _, value := range events {
+				event := value.(map[string]any)
+				payload, _ := agentJSON(event["payload"]).(map[string]any)
+				event["payload"] = sanitizeCodingEvent(payload)
+			}
+		}
+		return
+	}
+	if steps, ok := run["steps"].([]any); ok {
+		for _, value := range steps {
+			step := value.(map[string]any)
+			step["arguments"] = agentJSON(step["arguments"])
+		}
+	}
+}
+
+func agentJSON(raw any) any {
+	var parsed any
+	if text, ok := raw.(string); ok && json.Unmarshal([]byte(text), &parsed) == nil {
+		return parsed
+	}
+	return nil
+}
+
+func sanitizeCodingEvent(value any) any {
+	switch node := value.(type) {
+	case map[string]any:
+		for key, item := range node {
+			switch strings.ToLower(key) {
+			case "token", "secret", "password", "api_key", "authorization", "private_key":
+				if item != nil {
+					node[key] = "***"
+				}
+			default:
+				node[key] = sanitizeCodingEvent(item)
+			}
+		}
+	case []any:
+		node = node[:min(len(node), 200)]
+		for i, item := range node {
+			node[i] = sanitizeCodingEvent(item)
+		}
+		return node
+	case string:
+		if len(node) > 20000 {
+			chars := []rune(node)
+			if len(chars) > 20000 {
+				return string(chars[:20000]) + "...[truncated]"
+			}
+		}
+	}
+	return value
+}
+
+func (s *Store) ChangeAgentRun(ctx context.Context, p authz.Principal, id string, coding, retry bool) (map[string]any, error) {
+	if _, err := s.AgentRun(ctx, p, id, coding, authz.ActionEdit); err != nil {
+		return nil, err
+	}
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	t := agentTable(coding)
+	var job, status, code string
+	var approvalResume bool
+	var attempt int
+	var cancel bool
+	err = tx.QueryRow(ctx, `SELECT id::text,status,attempt_count,coalesce(error_code,''),cancel_requested,coalesce(payload->>'kind'='approval_resume',false) FROM execution_jobs WHERE `+t.lineage+`=$1::uuid ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE`, id).Scan(&job, &status, &attempt, &code, &cancel, &approvalResume)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, agentRule(409, "此运行没有可操作的持久任务")
+	}
+	if err != nil {
+		return nil, err
+	}
+	var event string
+	if retry {
+		if approvalResume {
+			return nil, agentRule(409, "审批恢复任务需要重新审批")
+		}
+		var withinBudget bool
+		err = tx.QueryRow(ctx, `SELECT (SELECT coalesce(sum(extract(epoch FROM finished_at-started_at)),0)<1800 FROM execution_attempts WHERE job_id=$1::uuid)
+		 AND count(*) FILTER (WHERE total_tokens IS NULL)=0 AND coalesce(sum(cost_usd),0)<5
+		 FROM ai_usage_records WHERE job_id=$1::uuid OR run_id=$2::uuid`, job, id).Scan(&withinBudget)
+		if err != nil {
+			return nil, err
+		}
+		if status != "failed" || cancel || attempt >= 3 || !withinBudget || (code != "provider_timeout" && code != "provider_unavailable" && code != "lease_expired") {
+			return nil, agentRule(409, "运行当前不可重试")
+		}
+		_, err = tx.Exec(ctx, `UPDATE execution_jobs SET status='pending',available_at=now(),lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,error_code=NULL,error_detail=NULL,updated_at=now() WHERE id=$1::uuid`, job)
+		if err != nil {
+			return nil, err
+		}
+		_, err = tx.Exec(ctx, `UPDATE agent_runs SET status='pending',finished_at=NULL,updated_at=now() WHERE id=$1::uuid`, id)
+		event = "retry_scheduled"
+	} else {
+		switch status {
+		case "pending":
+			_, err = tx.Exec(ctx, `UPDATE execution_jobs SET status='cancelled',cancel_requested=true,finished_cancel=clock_timestamp(),updated_at=now() WHERE id=$1::uuid`, job)
+			if err != nil {
+				return nil, err
+			}
+			_, err = tx.Exec(ctx, `UPDATE `+t.table+` SET status='cancelled',finished_at=now(),updated_at=now() WHERE id=$1::uuid`, id)
+			event = "cancelled"
+		case "running", "leased":
+			if !cancel {
+				_, err = tx.Exec(ctx, `UPDATE execution_jobs SET cancel_requested=true,updated_at=now() WHERE id=$1::uuid`, job)
+				event = "cancel_requested"
+			}
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	var seq int64
+	if event != "" {
+		seq, err = AppendAgentRunEventTx(ctx, tx, id, max(attempt, 1), event, map[string]any{"job_id": job, "status": event})
+		if err != nil {
+			return nil, err
+		}
+	}
+	run, err := getAgentRun(ctx, tx, id, coding, true)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	if seq > 0 {
+		s.NotifyRunEvent(ctx, id, seq)
+	}
+	if retry {
+		return map[string]any{"run_id": id, "job_id": job, "status": "pending", "attempt": attempt + 1}, nil
+	}
+	if coding {
+		return run.Data, nil
+	}
+	state := run.Data["status"]
+	requested := run.Data["cancel_requested"] == true
+	if requested && state != "completed" && state != "failed" && state != "cancelled" {
+		state = "cancel_requested"
+	}
+	return map[string]any{"run_id": id, "status": state, "cancel_requested": requested}, nil
+}

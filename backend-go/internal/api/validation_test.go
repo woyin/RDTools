@@ -101,3 +101,15 @@ func TestWrappedDecodeErrorsKeepTheirKind(t *testing.T) {
 		t.Fatalf("wrong type: %v", detail[0]["type"])
 	}
 }
+
+// Python's global validation handler omits input and ctx from every 422.
+func TestValidationResponseOmitsSubmittedInput(t *testing.T) {
+	detail := decodeDetail(t, intField(queryLoc("limit"), "private-value"))
+	if _, present := detail[0]["input"]; present {
+		t.Fatalf("submitted input must not be reflected: %#v", detail[0])
+	}
+	detail = decodeDetail(t, uuidField(queryLoc("project_id"), "bad"))
+	if detail[0]["msg"] != "Input should be a valid UUID, invalid length: expected length 32 for simple format, found 3" {
+		t.Fatalf("UUID error: %#v", detail[0])
+	}
+}

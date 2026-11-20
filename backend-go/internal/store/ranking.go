@@ -340,6 +340,9 @@ func (s *Store) RankWorkItem(
 	if err := s.insertAudit(ctx, tx, p.UserID, "work_item.rank", updated.ID, payload); err != nil {
 		return WorkItem{}, err
 	}
+	if err := appendWorkItemActivity(ctx, tx, p.UserID, updated, "work_item.rank"); err != nil {
+		return WorkItem{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return WorkItem{}, err
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/woyin/RDTools/backend-go/internal/outboundhttp"
+	"net/http"
 	"strings"
 	"time"
 
@@ -17,27 +19,24 @@ var (
 	ErrNotificationNotFound = errors.New("notification not found")
 	// ErrChannelNotFound reports a missing notification channel.
 	ErrChannelNotFound = errors.New("notification channel not found")
-	// ErrOutboundDeliveryUnsupported reports a webhook/slack channel: the Go
-	// service does not perform outbound delivery yet.
-	ErrOutboundDeliveryUnsupported = errors.New("outbound notification delivery is not ported")
 )
 
 // Notification mirrors the columns NotificationResponse exposes.
 type Notification struct {
-	ID                 string
-	ProjectID          string
-	ChannelID          *string
-	RecipientID        *string
-	Title              string
-	Message            string
-	Status             string
-	ProviderResponse   *string
-	SentAt             *time.Time
-	ReadAt             *time.Time
-	RelatedEntityType  *string
-	RelatedEntityID    *string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	ID                string
+	ProjectID         string
+	ChannelID         *string
+	RecipientID       *string
+	Title             string
+	Message           string
+	Status            string
+	ProviderResponse  *string
+	SentAt            *time.Time
+	ReadAt            *time.Time
+	RelatedEntityType *string
+	RelatedEntityID   *string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 const notificationColumns = `id::text, project_id::text, channel_id::text, recipient_id::text,
@@ -235,6 +234,10 @@ type CreateNotificationParams struct {
 // service.create_notification: resolve the channel, decide the delivery result,
 // then insert the row in one transaction.
 func (s *Store) CreateNotification(ctx context.Context, in CreateNotificationParams) (Notification, error) {
+	return s.createNotification(ctx, in, outboundhttp.Client)
+}
+
+func (s *Store) createNotification(ctx context.Context, in CreateNotificationParams, factory func(context.Context, string) (*http.Client, error)) (Notification, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Notification{}, err
@@ -285,9 +288,9 @@ func (s *Store) CreateNotification(ctx context.Context, in CreateNotificationPar
 		channelID = &channel.ID
 		message = "email delivery requires an external mail provider"
 	case channel.ChannelType == "webhook" || channel.ChannelType == "slack":
-		// Outbound HTTP delivery is not part of this slice; fail loudly instead
-		// of recording a false success.
-		return Notification{}, ErrOutboundDeliveryUnsupported
+		channelID = &channel.ID
+		status = "pending"
+		sentAt = "NULL"
 	default:
 		status = "failed"
 		sentAt = "NULL"
@@ -304,6 +307,13 @@ func (s *Store) CreateNotification(ctx context.Context, in CreateNotificationPar
 		in.ProjectID, channelID, in.RecipientID, in.Title, in.Message, status, provider))
 	if err != nil {
 		return Notification{}, err
+	}
+	if status == "pending" {
+		status, message := deliverNotificationHTTP(ctx, item, *channel, factory)
+		item, err = scanNotification(tx.QueryRow(ctx, `UPDATE notifications SET status=$2::text,provider_response=$3,sent_at=CASE WHEN $2::text='sent' THEN now() ELSE NULL END,updated_at=now() WHERE id=$1::uuid RETURNING `+notificationColumns, item.ID, status, message))
+		if err != nil {
+			return Notification{}, err
+		}
 	}
 	return item, tx.Commit(ctx)
 }

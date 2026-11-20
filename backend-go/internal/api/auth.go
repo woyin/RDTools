@@ -96,9 +96,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, http.StatusForbidden, "用户已被禁用", nil)
 		return
 	}
-	if user.MFAEnabled {
-		// The MFA flow is a later slice; report it instead of issuing a token.
-		writeJSON(w, http.StatusOK, loginResponse{MFARequired: true, TokenType: "bearer"})
+	if user.MFAEnabled && user.MFASecret != nil && *user.MFASecret != "" {
+		pending, err := security.IssuePendingToken(s.cfg.JWTSecret, user.ID)
+		if err != nil {
+			writeDetail(w, 500, "无法创建访问令牌", nil)
+			return
+		}
+		writeJSON(w, http.StatusOK, loginResponse{MFARequired: true, TokenType: "bearer", PendingToken: &pending})
 		return
 	}
 	token, err := security.IssueToken(s.cfg.JWTSecret, user.ID, user.AuthEpoch, s.cfg.JWTExpireMin)
@@ -117,8 +121,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 // the Python dependency's status codes and messages.
 func (s *Server) currentUser(r *http.Request) (store.User, *authFailure) {
 	token := ""
-	if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
-		token = strings.TrimPrefix(header, "Bearer ")
+	if scheme, value, present := strings.Cut(r.Header.Get("Authorization"), " "); present && strings.EqualFold(scheme, "bearer") {
+		token = value
 	}
 	if token == "" {
 		token = r.URL.Query().Get("token")

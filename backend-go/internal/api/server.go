@@ -3,13 +3,16 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/woyin/RDTools/backend-go/internal/config"
+	"github.com/woyin/RDTools/backend-go/internal/mcp"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
 type Server struct {
+	metrics   prometheusMetrics
 	cfg       config.Config
 	store     *store.Store
 	startedAt time.Time
@@ -21,7 +24,12 @@ func New(cfg config.Config, db *store.Store) *Server {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.RegisterOpenAPIRoutes(mux)
+	mcp.New(s.store, mcp.Options{AI: s.cfg.AI, ArtifactRoot: s.cfg.DeliveryArtifactRoot, JWTSecret: s.cfg.JWTSecret, RequireAuth: true, AllowJWT: true, AllowAPIKey: true, Email: store.CommentEmailConfig{Enabled: strings.TrimSpace(s.cfg.Email.SMTPHost) != "" && strings.TrimSpace(s.cfg.Email.SMTPFrom) != "", AppBaseURL: s.cfg.Email.AppBaseURL}}).RegisterMCPRoutes(mux)
+	mux.HandleFunc("GET /metrics", s.prometheusEndpoint)
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /health", s.enhancedHealth)
+	mux.HandleFunc("GET /health/liveness", s.liveness)
 	mux.HandleFunc("GET /health/readiness", s.readiness)
 	mux.HandleFunc("GET /health/version", s.version)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
@@ -51,6 +59,74 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/work-items/{id}", s.updateWorkItem)
 	mux.HandleFunc("PATCH /api/v1/work-items/{id}/status", s.updateWorkItemStatus)
 	mux.HandleFunc("GET /api/v1/work-items/{id}/transitions", s.workItemTransitions)
+	mux.HandleFunc("GET /api/v1/work-items/{id}/task-book", s.workItemTaskBook)
+	mux.HandleFunc("GET /api/v1/work-items/{id}/acceptance-evidence", s.listAcceptanceEvidence)
+	mux.HandleFunc("POST /api/v1/work-items/{id}/acceptance-evidence", s.createAcceptanceEvidence)
+	mux.HandleFunc("DELETE /api/v1/work-items/{id}/acceptance-evidence/{evidence_id}", s.deleteAcceptanceEvidence)
+	s.RegisterAIDraftRoutes(mux)
+	s.RegisterScheduleRoutes(mux)
+	s.RegisterAIStatusRoutes(mux)
+	s.RegisterActivityRoutes(mux)
+	s.RegisterNotificationPreferenceRoutes(mux)
+	s.RegisterTimeLogRoutes(mux)
+	s.RegisterPortfolioRoutes(mux)
+	s.RegisterCommentRoutes(mux)
+	s.RegisterEventRoutes(mux)
+	s.RegisterTeamCRUDRoutes(mux)
+	s.RegisterRetiredRoutes(mux)
+	s.RegisterCustomFieldRoutes(mux)
+	s.RegisterInteractionRoutes(mux)
+	s.RegisterProjectCRUDRoutes(mux)
+	s.RegisterMFARoutes(mux)
+	s.RegisterOAuthRoutes(mux)
+	s.RegisterVersionRoutes(mux)
+	s.RegisterReleaseRoutes(mux)
+	s.RegisterTestCaseRoutes(mux)
+	s.RegisterTestRunRoutes(mux)
+	s.RegisterWorkspaceRoutes(mux)
+	s.RegisterInsightsRoutes(mux)
+	s.RegisterAnalyticsRoutes(mux)
+	s.RegisterDashboardRoutes(mux)
+	s.RegisterWikiRoutes(mux)
+	s.RegisterAttachmentRoutes(mux)
+	s.RegisterGanttRoutes(mux)
+	s.RegisterFiveWhysRoutes(mux)
+	s.RegisterMetricsRoutes(mux)
+	s.RegisterReportsRoutes(mux)
+	s.RegisterSecurityLevelsRoutes(mux)
+	s.RegisterProjectTemplatesRoutes(mux)
+	s.RegisterValueMapsRoutes(mux)
+	s.RegisterIMIntegrationRoutes(mux)
+	s.RegisterOutboundWebhooksRoutes(mux)
+	s.RegisterProcessesRoutes(mux)
+	riskMux := http.NewServeMux()
+	s.RegisterRisksRoutes(riskMux)
+	capacityMux := http.NewServeMux()
+	s.registerExecutorCapacityRoutes(capacityMux)
+	s.RegisterWorkflowsRoutes(mux)
+	s.RegisterAutomationsRoutes(mux)
+	s.RegisterApprovalsRoutes(mux)
+	s.RegisterIntegrationsRoutes(mux)
+	s.RegisterGitPortRoutes(mux)
+	s.RegisterDeliveryRoutes(mux)
+	s.RegisterPMAssessmentRoutes(mux)
+	s.RegisterWorkItemExtraRoutes(mux)
+	s.RegisterAIRemainingRoutes(mux)
+	s.RegisterAISDLCRoutes(mux)
+	s.RegisterAISearchRoutes(mux)
+	s.RegisterAIAgentsRoutes(mux)
+	s.RegisterCodeAgentRoutes(mux)
+	s.RegisterTraceabilityRoutes(mux)
+	s.RegisterImportExportRoutes(mux)
+	mux.HandleFunc("GET /api/v1/notifications/email-status", s.emailStatus)
+	mux.HandleFunc("POST /api/v1/admin/users/agents", s.createManagedAgent)
+	mux.HandleFunc("POST /api/v1/admin/users/agents/{agent_id}/deactivate", s.deactivateManagedAgent)
+	s.RegisterDefectAnalysisRoutes(mux)
+	mux.HandleFunc("POST /api/v1/auth/register", s.registerUser)
+	mux.HandleFunc("GET /api/v1/git-integration/work-items/{work_item_id}/links", s.listWorkItemGitLinks)
+	mux.HandleFunc("GET /api/v1/audit-logs/", s.listAuditLogs)
+	mux.HandleFunc("GET /api/v1/audit-logs/{audit_log_id}", s.getAuditLog)
+	mux.HandleFunc("GET /api/v1/features/", s.listFeatures)
 	mux.HandleFunc("GET /api/v1/components/projects/{projectID}", s.listComponents)
 	mux.HandleFunc("POST /api/v1/components/projects/{projectID}", s.createComponent)
 	mux.HandleFunc("GET /api/v1/components/work-items/{workItemID}", s.listWorkItemComponents)
@@ -100,5 +176,35 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/permissions/matrix", s.getPermissionMatrix)
 	mux.HandleFunc("POST /api/v1/permissions/", s.upsertPermission)
 	mux.HandleFunc("PUT /api/v1/permissions/{permissionID}", s.updatePermission)
-	return mux
+	return s.metrics.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Match main.py: normalize a bare resource path without an auth-losing redirect.
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			tail := strings.TrimPrefix(r.URL.Path, "/api/v1/")
+			if tail != "" && !strings.Contains(tail, "/") {
+				r.URL.Path += "/"
+				r.URL.RawPath = ""
+			}
+		}
+		// by-key overlaps literal per-item tails in Go ServeMux; route its fixed
+		// prefix first, matching FastAPI's declared by-key precedence.
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/work-items/by-key/") {
+			key := strings.TrimPrefix(r.URL.Path, "/api/v1/work-items/by-key/")
+			if key == "" || strings.Contains(key, "/") {
+				http.NotFound(w, r)
+				return
+			}
+			r.SetPathValue("key", key)
+			r.Pattern = "GET /api/v1/work-items/by-key/{key}"
+			s.getWorkItemByKey(w, r)
+			return
+		}
+		// Risk action paths overlap project milestone patterns in ServeMux.
+		for _, group := range []*http.ServeMux{riskMux, capacityMux} {
+			if _, pattern := group.Handler(r); pattern != "" {
+				group.ServeHTTP(w, r)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	}))
 }

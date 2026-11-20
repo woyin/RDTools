@@ -549,6 +549,7 @@ func (s *Server) updateWorkItem(w http.ResponseWriter, r *http.Request) {
 		writeFieldErrors(w, invalidValue(bodyLoc("body"), nil, ""))
 		return
 	}
+	input.Email = store.CommentEmailConfig{Enabled: strings.TrimSpace(s.cfg.Email.SMTPHost) != "" && strings.TrimSpace(s.cfg.Email.SMTPFrom) != "", AppBaseURL: s.cfg.Email.AppBaseURL}
 	item, err := s.store.UpdateWorkItem(r.Context(), user.ID, user.Role == "admin", r.PathValue("id"), input)
 	if err != nil {
 		s.writeWorkItemError(w, err)
