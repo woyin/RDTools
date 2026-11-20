@@ -1,0 +1,1343 @@
+{
+  "backend/app/__init__": {
+    "files": [
+      "backend/app/__init__.py"
+    ],
+    "imports": []
+  },
+  "backend/app/activity": {
+    "files": [
+      "backend/app/activity/__init__.py",
+      "backend/app/activity/router.py",
+      "backend/app/activity/schemas.py",
+      "backend/app/activity/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/admin_users": {
+    "files": [
+      "backend/app/admin_users/__init__.py",
+      "backend/app/admin_users/agents.py",
+      "backend/app/admin_users/router.py",
+      "backend/app/admin_users/schemas.py"
+    ],
+    "imports": [
+      "backend/app/audit_logs",
+      "backend/app/auth",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/mcp_server/auth"
+    ]
+  },
+  "backend/app/ai": {
+    "files": [
+      "backend/app/ai/__init__.py",
+      "backend/app/ai/adoption_feedback.py",
+      "backend/app/ai/agents/__init__.py",
+      "backend/app/ai/agents/adversarial_reviewer.py",
+      "backend/app/ai/agents/change_snapshot.py",
+      "backend/app/ai/agents/code_tools.py",
+      "backend/app/ai/agents/drive_coding_agent.py",
+      "backend/app/ai/agents/errors.py",
+      "backend/app/ai/agents/findings.py",
+      "backend/app/ai/agents/open_pr.py",
+      "backend/app/ai/agents/po_agent.py",
+      "backend/app/ai/agents/qa_agent.py",
+      "backend/app/ai/agents/review_diff.py",
+      "backend/app/ai/agents/router.py",
+      "backend/app/ai/agents/runtime.py",
+      "backend/app/ai/agents/schemas.py",
+      "backend/app/ai/agents/service.py",
+      "backend/app/ai/agents/tools.py",
+      "backend/app/ai/assistant/tools.py",
+      "backend/app/ai/budget.py",
+      "backend/app/ai/context.py",
+      "backend/app/ai/context_bundle.py",
+      "backend/app/ai/decisions.py",
+      "backend/app/ai/drafts/__init__.py",
+      "backend/app/ai/drafts/adoption.py",
+      "backend/app/ai/drafts/schemas.py",
+      "backend/app/ai/entity_text.py",
+      "backend/app/ai/features.py",
+      "backend/app/ai/jit_context.py",
+      "backend/app/ai/pricing.py",
+      "backend/app/ai/prompt_loader.py",
+      "backend/app/ai/prompt_versions.py",
+      "backend/app/ai/providers/__init__.py",
+      "backend/app/ai/providers/anthropic_provider.py",
+      "backend/app/ai/providers/base.py",
+      "backend/app/ai/providers/e2e_stub.py",
+      "backend/app/ai/providers/google_provider.py",
+      "backend/app/ai/providers/local_provider.py",
+      "backend/app/ai/providers/openai_provider.py",
+      "backend/app/ai/report_drafts.py",
+      "backend/app/ai/requirement_generation.py",
+      "backend/app/ai/requirement_source.py",
+      "backend/app/ai/router.py",
+      "backend/app/ai/schedule_drafts.py",
+      "backend/app/ai/schemas.py",
+      "backend/app/ai/service.py",
+      "backend/app/ai/services/__init__.py",
+      "backend/app/ai/services/analysis_service.py",
+      "backend/app/ai/services/base.py",
+      "backend/app/ai/services/insight_service.py",
+      "backend/app/ai/services/intelligence_service.py",
+      "backend/app/ai/services/mutating_service.py",
+      "backend/app/ai/services/nl_query_service.py",
+      "backend/app/ai/services/project_service.py",
+      "backend/app/ai/services/release_intelligence_service.py",
+      "backend/app/ai/services/requirement_service.py",
+      "backend/app/ai/services/sprint_intelligence_service.py",
+      "backend/app/ai/services/testing_service.py",
+      "backend/app/ai/status.py",
+      "backend/app/ai/usage.py"
+    ],
+    "imports": [
+      "backend/app/approvals",
+      "backend/app/audit_logs",
+      "backend/app/code_agent",
+      "backend/app/core",
+      "backend/app/events",
+      "backend/app/execution",
+      "backend/app/knowledge",
+      "backend/app/models",
+      "backend/app/reports",
+      "backend/app/search",
+      "backend/app/sprint_reports",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/ai_sdlc": {
+    "files": [
+      "backend/app/ai_sdlc/__init__.py",
+      "backend/app/ai_sdlc/router.py",
+      "backend/app/ai_sdlc/schemas.py",
+      "backend/app/ai_sdlc/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/analytics": {
+    "files": [
+      "backend/app/analytics/__init__.py",
+      "backend/app/analytics/router.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/approvals": {
+    "files": [
+      "backend/app/approvals/__init__.py",
+      "backend/app/approvals/manifest.py",
+      "backend/app/approvals/resume.py",
+      "backend/app/approvals/router.py",
+      "backend/app/approvals/schemas.py",
+      "backend/app/approvals/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/audit_logs",
+      "backend/app/automations",
+      "backend/app/core",
+      "backend/app/execution",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/attachments": {
+    "files": [
+      "backend/app/attachments/__init__.py",
+      "backend/app/attachments/permissions.py",
+      "backend/app/attachments/router.py",
+      "backend/app/attachments/schemas.py",
+      "backend/app/attachments/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/audit_logs": {
+    "files": [
+      "backend/app/audit_logs/__init__.py",
+      "backend/app/audit_logs/router.py",
+      "backend/app/audit_logs/schemas.py",
+      "backend/app/audit_logs/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/auth": {
+    "files": [
+      "backend/app/auth/__init__.py",
+      "backend/app/auth/oauth_helpers.py",
+      "backend/app/auth/router.py",
+      "backend/app/auth/schemas.py"
+    ],
+    "imports": [
+      "backend/app/audit_logs",
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/automations": {
+    "files": [
+      "backend/app/automations/__init__.py",
+      "backend/app/automations/ai_drafts.py",
+      "backend/app/automations/router.py",
+      "backend/app/automations/schemas.py",
+      "backend/app/automations/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/execution",
+      "backend/app/models",
+      "backend/app/notifications",
+      "backend/app/reports",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/ci_integration": {
+    "files": [
+      "backend/app/ci_integration/__init__.py",
+      "backend/app/ci_integration/router.py",
+      "backend/app/ci_integration/schemas.py",
+      "backend/app/ci_integration/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/delivery",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/cli": {
+    "files": [
+      "backend/app/cli.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/code_agent": {
+    "files": [
+      "backend/app/code_agent/__init__.py",
+      "backend/app/code_agent/_mock_agent.py",
+      "backend/app/code_agent/_selftest.py",
+      "backend/app/code_agent/acp_client.py",
+      "backend/app/code_agent/executors/__init__.py",
+      "backend/app/code_agent/executors/base.py",
+      "backend/app/code_agent/executors/container.py",
+      "backend/app/code_agent/model_proxy.py",
+      "backend/app/code_agent/router.py",
+      "backend/app/code_agent/schemas.py",
+      "backend/app/code_agent/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/delivery",
+      "backend/app/execution",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/comments": {
+    "files": [
+      "backend/app/comments/__init__.py",
+      "backend/app/comments/router.py",
+      "backend/app/comments/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/events",
+      "backend/app/mentions",
+      "backend/app/models",
+      "backend/app/notifications"
+    ]
+  },
+  "backend/app/components": {
+    "files": [
+      "backend/app/components/__init__.py",
+      "backend/app/components/router.py",
+      "backend/app/components/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/core": {
+    "files": [
+      "backend/app/core/__init__.py",
+      "backend/app/core/actor.py",
+      "backend/app/core/base_crud.py",
+      "backend/app/core/config.py",
+      "backend/app/core/database.py",
+      "backend/app/core/deps.py",
+      "backend/app/core/entity_scope.py",
+      "backend/app/core/execution_context.py",
+      "backend/app/core/mfa.py",
+      "backend/app/core/model_env.py",
+      "backend/app/core/observability/__init__.py",
+      "backend/app/core/observability/db_instrumentation.py",
+      "backend/app/core/observability/health.py",
+      "backend/app/core/observability/logging.py",
+      "backend/app/core/observability/metrics.py",
+      "backend/app/core/observability/middleware.py",
+      "backend/app/core/outbound_http.py",
+      "backend/app/core/pagination.py",
+      "backend/app/core/password_policy.py",
+      "backend/app/core/permissions.py",
+      "backend/app/core/rate_limit_middleware.py",
+      "backend/app/core/rate_limiter.py",
+      "backend/app/core/security.py",
+      "backend/app/core/types.py",
+      "backend/app/core/workflows.py"
+    ],
+    "imports": [
+      "backend/app/code_agent",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/custom_fields": {
+    "files": [
+      "backend/app/custom_fields/__init__.py",
+      "backend/app/custom_fields/router.py",
+      "backend/app/custom_fields/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/dashboards": {
+    "files": [
+      "backend/app/dashboards/__init__.py",
+      "backend/app/dashboards/router.py",
+      "backend/app/dashboards/schemas.py",
+      "backend/app/dashboards/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/defect_analysis": {
+    "files": [
+      "backend/app/defect_analysis/__init__.py",
+      "backend/app/defect_analysis/draft_schemas.py",
+      "backend/app/defect_analysis/root_cause_service.py",
+      "backend/app/defect_analysis/router.py",
+      "backend/app/defect_analysis/schemas.py",
+      "backend/app/defect_analysis/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/delivery": {
+    "files": [
+      "backend/app/delivery/__init__.py",
+      "backend/app/delivery/artifacts.py",
+      "backend/app/delivery/publication.py",
+      "backend/app/delivery/publication_schemas.py",
+      "backend/app/delivery/router.py",
+      "backend/app/delivery/verification.py",
+      "backend/app/delivery/webhooks.py"
+    ],
+    "imports": [
+      "backend/app/approvals",
+      "backend/app/audit_logs",
+      "backend/app/ci_integration",
+      "backend/app/core",
+      "backend/app/execution",
+      "backend/app/integrations",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/events": {
+    "files": [
+      "backend/app/events/__init__.py",
+      "backend/app/events/project_stream.py",
+      "backend/app/events/redis_notify.py",
+      "backend/app/events/router.py",
+      "backend/app/events/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/code_agent",
+      "backend/app/core",
+      "backend/app/execution",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/execution": {
+    "files": [
+      "backend/app/execution/__init__.py",
+      "backend/app/execution/authorization.py",
+      "backend/app/execution/checkpoints.py",
+      "backend/app/execution/circuit_breaker.py",
+      "backend/app/execution/events_stream.py",
+      "backend/app/execution/input_identity.py",
+      "backend/app/execution/jobs.py",
+      "backend/app/execution/recovery.py",
+      "backend/app/execution/redaction.py",
+      "backend/app/execution/retry.py",
+      "backend/app/execution/scheduler.py",
+      "backend/app/execution/worker.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/approvals",
+      "backend/app/automations",
+      "backend/app/code_agent",
+      "backend/app/core",
+      "backend/app/delivery",
+      "backend/app/events",
+      "backend/app/models",
+      "backend/app/reports",
+      "backend/app/scheduler",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/features": {
+    "files": [
+      "backend/app/features/__init__.py",
+      "backend/app/features/router.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/filters": {
+    "files": [
+      "backend/app/filters/__init__.py",
+      "backend/app/filters/router.py",
+      "backend/app/filters/rql_convert.py",
+      "backend/app/filters/schemas.py",
+      "backend/app/filters/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/search"
+    ]
+  },
+  "backend/app/five_whys": {
+    "files": [
+      "backend/app/five_whys/__init__.py",
+      "backend/app/five_whys/router.py",
+      "backend/app/five_whys/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/gantt_chart": {
+    "files": [
+      "backend/app/gantt_chart/__init__.py",
+      "backend/app/gantt_chart/router.py"
+    ],
+    "imports": [
+      "backend/app/audit_logs",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/git": {
+    "files": [
+      "backend/app/git/__init__.py",
+      "backend/app/git/router.py",
+      "backend/app/git/schemas.py",
+      "backend/app/git/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/git_integration": {
+    "files": [
+      "backend/app/git_integration/__init__.py",
+      "backend/app/git_integration/router.py",
+      "backend/app/git_integration/schemas.py",
+      "backend/app/git_integration/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/im_integration": {
+    "files": [
+      "backend/app/im_integration/__init__.py",
+      "backend/app/im_integration/router.py",
+      "backend/app/im_integration/schemas.py",
+      "backend/app/im_integration/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/import_export": {
+    "files": [
+      "backend/app/import_export/__init__.py",
+      "backend/app/import_export/router.py",
+      "backend/app/import_export/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/insights": {
+    "files": [
+      "backend/app/insights/__init__.py",
+      "backend/app/insights/router.py",
+      "backend/app/insights/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/integrations": {
+    "files": [
+      "backend/app/integrations/__init__.py",
+      "backend/app/integrations/router.py",
+      "backend/app/integrations/schemas.py",
+      "backend/app/integrations/service.py"
+    ],
+    "imports": [
+      "backend/app/ci_integration",
+      "backend/app/core",
+      "backend/app/delivery",
+      "backend/app/git_integration",
+      "backend/app/im_integration",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/issues": {
+    "files": [
+      "backend/app/issues/__init__.py",
+      "backend/app/issues/router.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/knowledge": {
+    "files": [
+      "backend/app/knowledge/__init__.py",
+      "backend/app/knowledge/drift_detector.py",
+      "backend/app/knowledge/learned_constraints.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/lean_kanban": {
+    "files": [
+      "backend/app/lean_kanban/__init__.py",
+      "backend/app/lean_kanban/router.py",
+      "backend/app/lean_kanban/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/main": {
+    "files": [
+      "backend/app/main.py"
+    ],
+    "imports": [
+      "backend/app/activity",
+      "backend/app/admin_users",
+      "backend/app/ai",
+      "backend/app/ai_sdlc",
+      "backend/app/analytics",
+      "backend/app/approvals",
+      "backend/app/attachments",
+      "backend/app/audit_logs",
+      "backend/app/auth",
+      "backend/app/automations",
+      "backend/app/ci_integration",
+      "backend/app/code_agent",
+      "backend/app/comments",
+      "backend/app/components",
+      "backend/app/core",
+      "backend/app/custom_fields",
+      "backend/app/dashboards",
+      "backend/app/defect_analysis",
+      "backend/app/delivery",
+      "backend/app/events",
+      "backend/app/features",
+      "backend/app/filters",
+      "backend/app/five_whys",
+      "backend/app/gantt_chart",
+      "backend/app/git",
+      "backend/app/git_integration",
+      "backend/app/im_integration",
+      "backend/app/import_export",
+      "backend/app/insights",
+      "backend/app/integrations",
+      "backend/app/issues",
+      "backend/app/lean_kanban",
+      "backend/app/metrics",
+      "backend/app/notification_preferences",
+      "backend/app/notifications",
+      "backend/app/outbound_webhooks",
+      "backend/app/permissions",
+      "backend/app/pm_assessment",
+      "backend/app/portfolios",
+      "backend/app/processes",
+      "backend/app/project_templates",
+      "backend/app/projects",
+      "backend/app/releases",
+      "backend/app/reports",
+      "backend/app/requirements",
+      "backend/app/risks",
+      "backend/app/search",
+      "backend/app/security_levels",
+      "backend/app/sprint_reports",
+      "backend/app/sprints",
+      "backend/app/teams",
+      "backend/app/test_runs",
+      "backend/app/testing",
+      "backend/app/time_logs",
+      "backend/app/traceability",
+      "backend/app/value_maps",
+      "backend/app/versions",
+      "backend/app/watches",
+      "backend/app/web",
+      "backend/app/wiki",
+      "backend/app/work_items",
+      "backend/app/workflows",
+      "backend/app/workspace"
+    ]
+  },
+  "backend/app/mentions": {
+    "files": [
+      "backend/app/mentions/__init__.py",
+      "backend/app/mentions/service.py"
+    ],
+    "imports": [
+      "backend/app/models",
+      "backend/app/notifications"
+    ]
+  },
+  "backend/app/metrics": {
+    "files": [
+      "backend/app/metrics/__init__.py",
+      "backend/app/metrics/ai_efficiency.py",
+      "backend/app/metrics/alerts.py",
+      "backend/app/metrics/anomaly_detection.py",
+      "backend/app/metrics/cache.py",
+      "backend/app/metrics/cicd_metrics.py",
+      "backend/app/metrics/cycle_time.py",
+      "backend/app/metrics/dora.py",
+      "backend/app/metrics/flow_stages.py",
+      "backend/app/metrics/git_metrics.py",
+      "backend/app/metrics/lead_time.py",
+      "backend/app/metrics/percentile.py",
+      "backend/app/metrics/prediction.py",
+      "backend/app/metrics/quality_trends.py",
+      "backend/app/metrics/router.py",
+      "backend/app/metrics/sprint_velocity.py",
+      "backend/app/metrics/team_health.py",
+      "backend/app/metrics/throughput.py",
+      "backend/app/metrics/wip.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/models": {
+    "files": [
+      "backend/app/models/__init__.py",
+      "backend/app/models/activity.py",
+      "backend/app/models/agent_run.py",
+      "backend/app/models/ai_budget_reservation.py",
+      "backend/app/models/ai_decision.py",
+      "backend/app/models/ai_draft.py",
+      "backend/app/models/ai_draft_adoption.py",
+      "backend/app/models/ai_schedule.py",
+      "backend/app/models/ai_schedule_adoption.py",
+      "backend/app/models/ai_usage.py",
+      "backend/app/models/ai_work_item_summary.py",
+      "backend/app/models/api_key.py",
+      "backend/app/models/approval.py",
+      "backend/app/models/attachment.py",
+      "backend/app/models/audit_log.py",
+      "backend/app/models/automation.py",
+      "backend/app/models/base.py",
+      "backend/app/models/coding_agent_run.py",
+      "backend/app/models/comment.py",
+      "backend/app/models/component.py",
+      "backend/app/models/custom_field.py",
+      "backend/app/models/dashboard.py",
+      "backend/app/models/delivery_artifact.py",
+      "backend/app/models/delivery_check.py",
+      "backend/app/models/delivery_publication.py",
+      "backend/app/models/delivery_webhook_event.py",
+      "backend/app/models/dev_metric.py",
+      "backend/app/models/draft_adoption.py",
+      "backend/app/models/email_outbox.py",
+      "backend/app/models/executable_spec.py",
+      "backend/app/models/execution_job.py",
+      "backend/app/models/executor_capacity.py",
+      "backend/app/models/five_whys.py",
+      "backend/app/models/gantt_chart.py",
+      "backend/app/models/gantt_mapping.py",
+      "backend/app/models/integration.py",
+      "backend/app/models/label.py",
+      "backend/app/models/lean_kanban.py",
+      "backend/app/models/learned_constraint.py",
+      "backend/app/models/legacy_id_map.py",
+      "backend/app/models/milestone.py",
+      "backend/app/models/notification.py",
+      "backend/app/models/notification_preference.py",
+      "backend/app/models/outbound_webhook.py",
+      "backend/app/models/permission.py",
+      "backend/app/models/pm_assessment.py",
+      "backend/app/models/portfolio.py",
+      "backend/app/models/process.py",
+      "backend/app/models/project.py",
+      "backend/app/models/project_report.py",
+      "backend/app/models/project_template.py",
+      "backend/app/models/release.py",
+      "backend/app/models/repository.py",
+      "backend/app/models/risk_alert.py",
+      "backend/app/models/run_event.py",
+      "backend/app/models/saved_filter.py",
+      "backend/app/models/security_level.py",
+      "backend/app/models/sprint.py",
+      "backend/app/models/sprint_snapshot.py",
+      "backend/app/models/team.py",
+      "backend/app/models/test_case.py",
+      "backend/app/models/test_case_draft.py",
+      "backend/app/models/test_run.py",
+      "backend/app/models/time_log.py",
+      "backend/app/models/user.py",
+      "backend/app/models/version.py",
+      "backend/app/models/watch.py",
+      "backend/app/models/wiki.py",
+      "backend/app/models/work_item.py",
+      "backend/app/models/work_item_evidence.py",
+      "backend/app/models/work_item_spec_operation.py",
+      "backend/app/models/workflow.py",
+      "backend/app/models/workflow_status.py"
+    ],
+    "imports": [
+      "backend/app/core"
+    ]
+  },
+  "backend/app/notification_preferences": {
+    "files": [
+      "backend/app/notification_preferences/__init__.py",
+      "backend/app/notification_preferences/router.py",
+      "backend/app/notification_preferences/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/notifications": {
+    "files": [
+      "backend/app/notifications/__init__.py",
+      "backend/app/notifications/email/__init__.py",
+      "backend/app/notifications/email/outbox.py",
+      "backend/app/notifications/email/sender.py",
+      "backend/app/notifications/email/templates.py",
+      "backend/app/notifications/email/worker.py",
+      "backend/app/notifications/router.py",
+      "backend/app/notifications/schemas.py",
+      "backend/app/notifications/service.py",
+      "backend/app/notifications/work_item_events.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/outbound_webhooks": {
+    "files": [
+      "backend/app/outbound_webhooks/__init__.py",
+      "backend/app/outbound_webhooks/router.py",
+      "backend/app/outbound_webhooks/schemas.py",
+      "backend/app/outbound_webhooks/security.py",
+      "backend/app/outbound_webhooks/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/permissions": {
+    "files": [
+      "backend/app/permissions/__init__.py",
+      "backend/app/permissions/router.py",
+      "backend/app/permissions/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/pm_assessment": {
+    "files": [
+      "backend/app/pm_assessment/__init__.py",
+      "backend/app/pm_assessment/router.py",
+      "backend/app/pm_assessment/schemas.py",
+      "backend/app/pm_assessment/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/metrics",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/portfolios": {
+    "files": [
+      "backend/app/portfolios/__init__.py",
+      "backend/app/portfolios/router.py",
+      "backend/app/portfolios/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/processes": {
+    "files": [
+      "backend/app/processes/__init__.py",
+      "backend/app/processes/router.py",
+      "backend/app/processes/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/project_templates": {
+    "files": [
+      "backend/app/project_templates/__init__.py",
+      "backend/app/project_templates/router.py",
+      "backend/app/project_templates/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/projects": {
+    "files": [
+      "backend/app/projects/__init__.py",
+      "backend/app/projects/ai_settings_schemas.py",
+      "backend/app/projects/milestone_schemas.py",
+      "backend/app/projects/overview_schemas.py",
+      "backend/app/projects/router.py",
+      "backend/app/projects/schemas.py",
+      "backend/app/projects/service.py",
+      "backend/app/projects/timeline.py",
+      "backend/app/projects/timeline_schemas.py",
+      "backend/app/projects/workload.py",
+      "backend/app/projects/workload_schemas.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/code_agent",
+      "backend/app/core",
+      "backend/app/lean_kanban",
+      "backend/app/models",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/releases": {
+    "files": [
+      "backend/app/releases/__init__.py",
+      "backend/app/releases/router.py",
+      "backend/app/releases/schemas.py",
+      "backend/app/releases/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/automations",
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/reports": {
+    "files": [
+      "backend/app/reports/__init__.py",
+      "backend/app/reports/draft_jobs.py",
+      "backend/app/reports/management.py",
+      "backend/app/reports/management_schemas.py",
+      "backend/app/reports/router.py",
+      "backend/app/reports/schemas.py",
+      "backend/app/reports/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/projects",
+      "backend/app/sprint_reports",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/requirements": {
+    "files": [
+      "backend/app/requirements/__init__.py",
+      "backend/app/requirements/router.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/risks": {
+    "files": [
+      "backend/app/risks/__init__.py",
+      "backend/app/risks/router.py",
+      "backend/app/risks/schemas.py",
+      "backend/app/risks/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/scheduler": {
+    "files": [
+      "backend/app/scheduler/__init__.py",
+      "backend/app/scheduler/ai_health.py",
+      "backend/app/scheduler/snapshot.py",
+      "backend/app/scheduler/workspace_sweeper.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/search": {
+    "files": [
+      "backend/app/search/__init__.py",
+      "backend/app/search/embedding_service.py",
+      "backend/app/search/router.py",
+      "backend/app/search/rql/__init__.py",
+      "backend/app/search/rql/compiler.py",
+      "backend/app/search/rql/errors.py",
+      "backend/app/search/rql/fields.py",
+      "backend/app/search/rql/lexer.py",
+      "backend/app/search/rql/parser.py",
+      "backend/app/search/schemas.py",
+      "backend/app/search/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/security_levels": {
+    "files": [
+      "backend/app/security_levels/__init__.py",
+      "backend/app/security_levels/router.py",
+      "backend/app/security_levels/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/sprint_reports": {
+    "files": [
+      "backend/app/sprint_reports/__init__.py",
+      "backend/app/sprint_reports/router.py",
+      "backend/app/sprint_reports/schemas.py",
+      "backend/app/sprint_reports/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/sprints": {
+    "files": [
+      "backend/app/sprints/__init__.py",
+      "backend/app/sprints/assignments.py",
+      "backend/app/sprints/capacity.py",
+      "backend/app/sprints/capacity_schemas.py",
+      "backend/app/sprints/lifecycle.py",
+      "backend/app/sprints/router.py",
+      "backend/app/sprints/schemas.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/audit_logs",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/notifications",
+      "backend/app/scheduler",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/teams": {
+    "files": [
+      "backend/app/teams/__init__.py",
+      "backend/app/teams/router.py",
+      "backend/app/teams/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/test_runs": {
+    "files": [
+      "backend/app/test_runs/__init__.py",
+      "backend/app/test_runs/router.py",
+      "backend/app/test_runs/schemas.py",
+      "backend/app/test_runs/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/automations",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/testing": {
+    "files": [
+      "backend/app/testing/__init__.py",
+      "backend/app/testing/router.py",
+      "backend/app/testing/schemas.py",
+      "backend/app/testing/service.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/time_logs": {
+    "files": [
+      "backend/app/time_logs/__init__.py",
+      "backend/app/time_logs/router.py",
+      "backend/app/time_logs/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/traceability": {
+    "files": [
+      "backend/app/traceability/__init__.py",
+      "backend/app/traceability/router.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/value_maps": {
+    "files": [
+      "backend/app/value_maps/__init__.py",
+      "backend/app/value_maps/router.py",
+      "backend/app/value_maps/schemas.py",
+      "backend/app/value_maps/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/versions": {
+    "files": [
+      "backend/app/versions/__init__.py",
+      "backend/app/versions/router.py",
+      "backend/app/versions/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/watches": {
+    "files": [
+      "backend/app/watches/__init__.py",
+      "backend/app/watches/router.py",
+      "backend/app/watches/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/web": {
+    "files": [
+      "backend/app/web/__init__.py",
+      "backend/app/web/headers.py",
+      "backend/app/web/spa.py"
+    ],
+    "imports": []
+  },
+  "backend/app/wiki": {
+    "files": [
+      "backend/app/wiki/__init__.py",
+      "backend/app/wiki/router.py",
+      "backend/app/wiki/schemas.py",
+      "backend/app/wiki/service.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/app/work_items": {
+    "files": [
+      "backend/app/work_items/__init__.py",
+      "backend/app/work_items/acceptance_evidence.py",
+      "backend/app/work_items/acceptance_evidence_router.py",
+      "backend/app/work_items/access.py",
+      "backend/app/work_items/ai_requirement_drafts.py",
+      "backend/app/work_items/ai_triage_drafts.py",
+      "backend/app/work_items/categories.py",
+      "backend/app/work_items/commands.py",
+      "backend/app/work_items/dependencies.py",
+      "backend/app/work_items/execution_readiness.py",
+      "backend/app/work_items/hierarchy.py",
+      "backend/app/work_items/intake.py",
+      "backend/app/work_items/intake_draft.py",
+      "backend/app/work_items/keys.py",
+      "backend/app/work_items/labels.py",
+      "backend/app/work_items/lifecycle_engine.py",
+      "backend/app/work_items/operations.py",
+      "backend/app/work_items/queries.py",
+      "backend/app/work_items/ranking.py",
+      "backend/app/work_items/router.py",
+      "backend/app/work_items/schemas.py",
+      "backend/app/work_items/service.py",
+      "backend/app/work_items/spec_commands.py",
+      "backend/app/work_items/specs.py",
+      "backend/app/work_items/status.py",
+      "backend/app/work_items/task_book.py",
+      "backend/app/work_items/task_book_router.py",
+      "backend/app/work_items/transitions.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/audit_logs",
+      "backend/app/automations",
+      "backend/app/core",
+      "backend/app/events",
+      "backend/app/mentions",
+      "backend/app/metrics",
+      "backend/app/models",
+      "backend/app/notifications",
+      "backend/app/workflows"
+    ]
+  },
+  "backend/app/workflows": {
+    "files": [
+      "backend/app/workflows/__init__.py",
+      "backend/app/workflows/router.py",
+      "backend/app/workflows/schemas.py",
+      "backend/app/workflows/statuses.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/app/workspace": {
+    "files": [
+      "backend/app/workspace/__init__.py",
+      "backend/app/workspace/queries.py",
+      "backend/app/workspace/router.py",
+      "backend/app/workspace/schemas.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/mcp_server/__init__": {
+    "files": [
+      "backend/mcp_server/__init__.py"
+    ],
+    "imports": []
+  },
+  "backend/mcp_server/auth": {
+    "files": [
+      "backend/mcp_server/auth.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/mcp_server/config": {
+    "files": [
+      "backend/mcp_server/config.py"
+    ],
+    "imports": [
+      "backend/app/core"
+    ]
+  },
+  "backend/mcp_server/server": {
+    "files": [
+      "backend/mcp_server/server.py"
+    ],
+    "imports": [
+      "backend/mcp_server/session",
+      "backend/mcp_server/tool_policy"
+    ]
+  },
+  "backend/mcp_server/session": {
+    "files": [
+      "backend/mcp_server/session.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models"
+    ]
+  },
+  "backend/mcp_server/tool_policy": {
+    "files": [
+      "backend/mcp_server/tool_policy.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/app/models",
+      "backend/app/work_items"
+    ]
+  },
+  "backend/mcp_server/tools": {
+    "files": [
+      "backend/mcp_server/tools/__init__.py",
+      "backend/mcp_server/tools/_helpers.py",
+      "backend/mcp_server/tools/ai.py",
+      "backend/mcp_server/tools/attachments.py",
+      "backend/mcp_server/tools/audit_logs.py",
+      "backend/mcp_server/tools/comments.py",
+      "backend/mcp_server/tools/custom_fields.py",
+      "backend/mcp_server/tools/dashboards.py",
+      "backend/mcp_server/tools/delivery_tools.py",
+      "backend/mcp_server/tools/filters.py",
+      "backend/mcp_server/tools/integrations.py",
+      "backend/mcp_server/tools/issues.py",
+      "backend/mcp_server/tools/notifications.py",
+      "backend/mcp_server/tools/portfolios.py",
+      "backend/mcp_server/tools/projects.py",
+      "backend/mcp_server/tools/releases.py",
+      "backend/mcp_server/tools/reports.py",
+      "backend/mcp_server/tools/requirements.py",
+      "backend/mcp_server/tools/risks.py",
+      "backend/mcp_server/tools/sprints.py",
+      "backend/mcp_server/tools/teams.py",
+      "backend/mcp_server/tools/test_cases.py",
+      "backend/mcp_server/tools/test_runs.py",
+      "backend/mcp_server/tools/time_logs.py",
+      "backend/mcp_server/tools/webhooks.py",
+      "backend/mcp_server/tools/wiki.py",
+      "backend/mcp_server/tools/work_items.py"
+    ],
+    "imports": [
+      "backend/app/ai",
+      "backend/app/attachments",
+      "backend/app/audit_logs",
+      "backend/app/comments",
+      "backend/app/core",
+      "backend/app/custom_fields",
+      "backend/app/dashboards",
+      "backend/app/delivery",
+      "backend/app/filters",
+      "backend/app/integrations",
+      "backend/app/models",
+      "backend/app/notifications",
+      "backend/app/outbound_webhooks",
+      "backend/app/portfolios",
+      "backend/app/projects",
+      "backend/app/releases",
+      "backend/app/risks",
+      "backend/app/sprints",
+      "backend/app/teams",
+      "backend/app/test_runs",
+      "backend/app/testing",
+      "backend/app/time_logs",
+      "backend/app/wiki",
+      "backend/app/work_items",
+      "backend/mcp_server/server",
+      "backend/mcp_server/session",
+      "backend/mcp_server/tool_policy"
+    ]
+  },
+  "backend/mcp_server/transports": {
+    "files": [
+      "backend/mcp_server/transports.py"
+    ],
+    "imports": [
+      "backend/app/core",
+      "backend/mcp_server/auth",
+      "backend/mcp_server/config",
+      "backend/mcp_server/server",
+      "backend/mcp_server/session"
+    ]
+  }
+}

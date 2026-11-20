@@ -1,234 +1,130 @@
 name: CI
-
 on:
   pull_request:
   push:
-    branches:
-      - main
-      - master
-
+    branches: [main, master]
+  workflow_dispatch:
 jobs:
-  backend:
-    name: Backend
+  verify:
+    name: Go, PostgreSQL, Redis, frontend and container
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          version: "0.9.27"
-
-      - name: Set up Python
-        run: uv python install 3.14
-
-      - name: Run tests
-        run: uv run --extra dev pytest
-
-      - name: AI feature contract regression (stub; not a model-quality check)
-        run: uv run --frozen python -m evals.features.runner --mode stub
-
-      - name: Compile application
-        run: uv run python -m compileall app
-
-      - name: Typecheck backend application and scripts
-        run: uv run pyright app scripts evals
-
-      - name: Lint backend application and scripts
-        run: uv run ruff check app scripts evals
-
-      - name: Validate Alembic env
-        run: uv run alembic current
-
-      - name: Verify clean database migration
-        run: |
-          db_dir="$(mktemp -d)"
-          trap 'rm -rf "$db_dir"' EXIT
-          export RDTOOLS_DATABASE__URL="sqlite+aiosqlite:///$db_dir/rdtools.db"
-          uv run alembic upgrade head
-          uv run alembic check
-
-  backend-postgres:
-    name: Backend (PostgreSQL)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     services:
       postgres:
         image: postgres:17-alpine
         env:
           POSTGRES_DB: rdtools_test
           POSTGRES_USER: rdtools
-          POSTGRES_PASSWORD: rdtools-test
-        ports:
-          - 54329:5432
+          POSTGRES_PASSWORD: ci-ephemeral-only
+        ports: ['54329:5432']
         options: >-
-          --health-cmd "pg_isready -U rdtools -d rdtools_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-cmd 'pg_isready -U rdtools -d rdtools_test'
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd 'redis-cli ping'
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable
+      RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          version: "0.9.27"
-
-      - name: Set up Python
-        run: uv python install 3.14
-
-      - name: Run PostgreSQL behavior tests
-        env:
-          RDTOOLS_TEST_POSTGRES_URL: postgresql+asyncpg://rdtools:rdtools-test@127.0.0.1:54329/rdtools_test
-        run: uv run --frozen --extra dev python -m pytest -q tests/postgres
-
-  e2e:
-    name: Browser E2E
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - uses: actions/setup-node@v4
         with:
-          node-version: "24.14.1"
+          node-version: '24.14.1'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          version: "0.9.27"
-
-      - name: Set up Python
-        run: uv python install 3.14
-        working-directory: backend
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
-
-      - name: Run browser E2E
-        run: npm run test:e2e
+      - name: Go migration, build and static checks
+        working-directory: backend-go
         env:
-          E2E_STATE_DIR: ./e2e-state
-
-      - name: Upload failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
+          RDTOOLS_DATABASE__URL: ${{ env.RDTOOLS_TEST_DATABASE_URL }}
+        run: |
+          go run ./cmd/migrate up --schema public --target head
+          go build ./...
+          go vet ./...
+      - name: Complete Go tests with real PostgreSQL and Redis
+        working-directory: backend-go
+        run: go test -race -count=1 -json ./... > go-tests.json
+      - name: HTTP route contract against the committed reference inventory
+        working-directory: backend-go
+        env:
+          RDTOOLS_ROUTE_INVENTORY_OUTPUT: /tmp/rdtools-routes.json
+        run: |
+          go test ./internal/api -run '^TestRouteDispatchInventory$' -count=1
+          node -e 'const routes=require("/tmp/rdtools-routes.json"); const missing=routes.filter(r=>r.state==="missing"); if(!routes.length||missing.length){console.error(missing);process.exit(1)}'
+      - name: Frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Frontend gates
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+      - name: Build real delivery image
+        run: docker build --build-arg GIT_COMMIT=${{ github.sha }} -t rdtools-go:ci .
+      - name: Verify runtime has no Python and includes all Go entrypoints
+        run: >-
+          docker run --rm --entrypoint /bin/sh rdtools-go:ci -ec
+          'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done;
+          for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
+          test -f /app/static/index.html'
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: e2e-artifacts
+          name: verification-results
+          path: |
+            backend-go/go-tests.json
+            frontend/e2e-artifacts/
+            frontend/e2e-report/
+          if-no-files-found: ignore
+  e2e:
+    name: Browser E2E with Go bootstrap
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: rdtools_e2e
+          POSTGRES_USER: rdtools
+          POSTGRES_PASSWORD: ci-ephemeral-only
+        ports: ['54329:5432']
+        options: >-
+          --health-cmd 'pg_isready -U rdtools -d rdtools_e2e'
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run complete browser suite
+        working-directory: frontend
+        env:
+          E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable
+          E2E_STATE_DIR: ${{ runner.temp }}/rdtools-e2e
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-diagnostics
           path: |
             frontend/e2e-artifacts/
             frontend/e2e-report/
           if-no-files-found: ignore
-
-  frontend:
-    name: Frontend
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.14.1"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Build
-        run: npm run build
-
-  parity:
-    name: Go parity
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          version: "0.9.27"
-
-      - name: Set up Python
-        run: uv python install 3.14
-
-      - name: Install backend dependencies
-        working-directory: backend
-        run: uv sync --frozen --extra dev
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: backend-go/go.mod
-          cache-dependency-path: backend-go/go.sum
-
-      - name: Build Go service
-        working-directory: backend-go
-        run: go build ./...
-
-      - name: Diff Go against the Python reference
-        run: bash backend/scripts/parity/run_local.sh
-
-  api-contract:
-    name: API contract
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          version: "0.9.27"
-
-      - name: Set up Python
-        run: uv python install 3.14
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24.14.1
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: Regenerate OpenAPI types
-        run: npm run generate:api-types
-        working-directory: frontend
-
-      - name: Verify generated types are committed
-        run: git diff --exit-code -- frontend/src/api/generated/schema.d.ts

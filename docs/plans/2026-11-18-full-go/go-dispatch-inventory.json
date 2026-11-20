@@ -1,0 +1,4298 @@
+[
+  {
+    "method": "GET",
+    "path": "/openapi.json",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "HEAD",
+    "path": "/openapi.json",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/docs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "HEAD",
+    "path": "/docs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/docs/oauth2-redirect",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "HEAD",
+    "path": "/docs/oauth2-redirect",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/redoc",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "HEAD",
+    "path": "/redoc",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login",
+    "go_pattern": "POST /api/v1/auth/login",
+    "probe_status": 422,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/verify",
+    "go_pattern": "POST /api/v1/auth/mfa/verify",
+    "probe_status": 422,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/register",
+    "go_pattern": "POST /api/v1/auth/register",
+    "probe_status": 422,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/me",
+    "go_pattern": "GET /api/v1/auth/me",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/mfa/status",
+    "go_pattern": "GET /api/v1/auth/mfa/status",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/setup",
+    "go_pattern": "POST /api/v1/auth/mfa/setup",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/enable",
+    "go_pattern": "POST /api/v1/auth/mfa/enable",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/disable",
+    "go_pattern": "POST /api/v1/auth/mfa/disable",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/auth/password",
+    "go_pattern": "PUT /api/v1/auth/password",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/microsoft/login",
+    "go_pattern": "GET /api/v1/auth/microsoft/login",
+    "probe_status": 200,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/microsoft/callback",
+    "go_pattern": "GET /api/v1/auth/microsoft/callback",
+    "probe_status": 422,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/oauth/github/callback",
+    "go_pattern": "GET /api/v1/auth/oauth/github/callback",
+    "probe_status": 422,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/oauth/oidc/callback",
+    "go_pattern": "POST /api/v1/auth/oauth/oidc/callback",
+    "probe_status": 422,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/users/",
+    "go_pattern": "GET /api/v1/admin/users/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/",
+    "go_pattern": "POST /api/v1/admin/users/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/users/{user_id}",
+    "go_pattern": "PATCH /api/v1/admin/users/{userID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/{user_id}/reset-password",
+    "go_pattern": "POST /api/v1/admin/users/{userID}/reset-password",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/agents",
+    "go_pattern": "POST /api/v1/admin/users/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/agents/{agent_id}/deactivate",
+    "go_pattern": "POST /api/v1/admin/users/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/analytics/projects/{project_id}/overview",
+    "go_pattern": "GET /api/v1/analytics/projects/{project_id}/overview",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/analytics/projects/{project_id}/ai-insights",
+    "go_pattern": "POST /api/v1/analytics/projects/{project_id}/ai-insights",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/approvals/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/approvals/{approval_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approvals/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/approvals/{approval_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approvals/{approval_id}/decision",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/approvals/{approval_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approvals/{approval_id}/ai-review",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/automations/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/automations/{rule_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/automations/{rule_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/automations/{rule_id}/runs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/{rule_id}/runs/{run_id}/cancel",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/{rule_id}/runs/{run_id}/retry",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/{rule_id}/simulate",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/permissions/matrix",
+    "go_pattern": "GET /api/v1/permissions/matrix",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/permissions/",
+    "go_pattern": "POST /api/v1/permissions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/permissions/{permission_id}",
+    "go_pattern": "PUT /api/v1/permissions/{permissionID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolios/",
+    "go_pattern": "GET /api/v1/portfolios/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portfolios/",
+    "go_pattern": "POST /api/v1/portfolios/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolios/{portfolio_id}",
+    "go_pattern": "GET /api/v1/portfolios/{portfolio_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/portfolios/{portfolio_id}",
+    "go_pattern": "PUT /api/v1/portfolios/{portfolio_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/",
+    "go_pattern": "GET /api/v1/projects/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}",
+    "go_pattern": "GET /api/v1/projects/{project_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/ai-settings",
+    "go_pattern": "GET /api/v1/projects/{project_id}/ai-settings",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/{project_id}/ai-settings",
+    "go_pattern": "PUT /api/v1/projects/{project_id}/ai-settings",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/ai-features",
+    "go_pattern": "GET /api/v1/projects/{projectID}/ai-features",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/workload",
+    "go_pattern": "GET /api/v1/projects/{project_id}/workload",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/timeline",
+    "go_pattern": "GET /api/v1/projects/{project_id}/timeline",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/",
+    "go_pattern": "POST /api/v1/projects/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/{project_id}",
+    "go_pattern": "PUT /api/v1/projects/{project_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/projects/{project_id}",
+    "go_pattern": "DELETE /api/v1/projects/{project_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/milestones",
+    "go_pattern": "GET /api/v1/projects/{project_id}/milestones",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/milestones",
+    "go_pattern": "POST /api/v1/projects/{project_id}/milestones",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/{project_id}/milestones/{milestone_id}",
+    "go_pattern": "PUT /api/v1/projects/{project_id}/milestones/{milestone_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/projects/{project_id}/milestones/{milestone_id}",
+    "go_pattern": "DELETE /api/v1/projects/{project_id}/milestones/{milestone_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/teams",
+    "go_pattern": "GET /api/v1/projects/{project_id}/teams",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/teams",
+    "go_pattern": "POST /api/v1/projects/{project_id}/teams",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/projects/{project_id}/teams/{team_id}",
+    "go_pattern": "DELETE /api/v1/projects/{project_id}/teams/{team_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/overview",
+    "go_pattern": "GET /api/v1/projects/{project_id}/overview",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/repositories",
+    "go_pattern": "GET /api/v1/projects/{project_id}/repositories",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/coding-agent-runs",
+    "go_pattern": "GET /api/v1/projects/{project_id}/coding-agent-runs",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/approvals",
+    "go_pattern": "GET /api/v1/projects/{project_id}/approvals",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/coding-agent-runs",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/processes/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/processes/{process_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/processes/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/processes/from-template",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/processes/{process_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/processes/{process_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/processes/{process_id}/stages",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/processes/{process_id}/stages/{stage_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/processes/{process_id}/stages/{stage_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/requirements/",
+    "go_pattern": "GET /api/v1/requirements/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/requirements/{requirement_id}",
+    "go_pattern": "GET /api/v1/requirements/{requirement_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/requirements/",
+    "go_pattern": "POST /api/v1/requirements/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/requirements/{requirement_id}",
+    "go_pattern": "PUT /api/v1/requirements/{requirement_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/requirements/{requirement_id}",
+    "go_pattern": "DELETE /api/v1/requirements/{requirement_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/requirements/{requirement_id}/status",
+    "go_pattern": "PATCH /api/v1/requirements/{requirement_id}/status",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/requirements/{requirement_id}/children",
+    "go_pattern": "GET /api/v1/requirements/{requirement_id}/children",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/requirements/{requirement_id}/split",
+    "go_pattern": "POST /api/v1/requirements/{requirement_id}/split",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/requirements/{requirement_id}/clarify",
+    "go_pattern": "POST /api/v1/requirements/{requirement_id}/clarify",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/issues/",
+    "go_pattern": "GET /api/v1/issues/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/issues/{issue_id}",
+    "go_pattern": "GET /api/v1/issues/{issue_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/issues/",
+    "go_pattern": "POST /api/v1/issues/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/issues/{issue_id}",
+    "go_pattern": "PUT /api/v1/issues/{issue_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/issues/{issue_id}/status",
+    "go_pattern": "PATCH /api/v1/issues/{issue_id}/status",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/issues/{issue_id}",
+    "go_pattern": "DELETE /api/v1/issues/{issue_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/issues/{issue_id}/triage",
+    "go_pattern": "POST /api/v1/issues/{issue_id}/triage",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/channels",
+    "go_pattern": "GET /api/v1/notifications/channels",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/channels",
+    "go_pattern": "POST /api/v1/notifications/channels",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/notifications/channels/{channel_id}",
+    "go_pattern": "PUT /api/v1/notifications/channels/{channelID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/unread-count",
+    "go_pattern": "GET /api/v1/notifications/unread-count",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/email-status",
+    "go_pattern": "GET /api/v1/notifications/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/{notification_id}/read",
+    "go_pattern": "POST /api/v1/notifications/{notificationID}/read",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/read-all",
+    "go_pattern": "POST /api/v1/notifications/read-all",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/",
+    "go_pattern": "GET /api/v1/notifications/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/",
+    "go_pattern": "POST /api/v1/notifications/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/by-requirement/{requirement_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/by-work-item/{work_item_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/drafts/generate",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/drafts",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/drafts/{draft_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-cases/drafts/{draft_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/drafts/{draft_id}/adopt",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/drafts/{draft_id}/reject",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/{test_case_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-cases/{test_case_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/test-cases/{test_case_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/{run_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-runs/{run_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/test-runs/{run_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/by-defect/{bug_work_item_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/{run_id}/results",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/{run_id}/results",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-runs/{run_id}/results/{result_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/{run_id}/summary",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/{run_id}/summary/adopt",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/traceability/projects/{project_id}/requirements",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/traceability/projects/{project_id}/ai-gap-analysis",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/value-map/projects/{project_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/",
+    "go_pattern": "GET /api/v1/sprints/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/",
+    "go_pattern": "POST /api/v1/sprints/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sprints/{sprint_id}",
+    "go_pattern": "PUT /api/v1/sprints/{sprintID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sprints/{sprint_id}",
+    "go_pattern": "DELETE /api/v1/sprints/{sprintID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/start",
+    "go_pattern": "POST /api/v1/sprints/{sprintID}/start",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/complete",
+    "go_pattern": "POST /api/v1/sprints/{sprintID}/complete",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/items",
+    "go_pattern": "POST /api/v1/sprints/{sprintID}/items",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/{tail...}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/apply",
+    "go_pattern": "POST /api/v1/sprints/{sprintID}/schedule-suggestions/{suggestionID}/apply",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/projects/{project_id}/capacities",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/{tail...}",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sprints/projects/{project_id}/capacities",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/items",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/items",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sprints/{sprint_id}/items/{item_id}",
+    "go_pattern": "PUT /api/v1/sprints/{sprintID}/items/{itemID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sprints/{sprint_id}/items/{item_id}",
+    "go_pattern": "DELETE /api/v1/sprints/{sprintID}/items/{itemID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/board",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/board",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/releases/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/releases/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/releases/{release_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/releases/{release_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/releases/{release_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/releases/{release_id}/items",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/releases/{release_id}/items",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/releases/{release_id}/items/{item_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/releases/{release_id}/items/{item_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/releases/{release_id}/notes/draft",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/clarify",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/split",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/brainstorm",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-test-cases",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/chat",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/decision-metrics",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/summarize",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/parse-requirements",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-requirement",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/decompose-requirement",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-stories",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-test-plan",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-test-coverage",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-acceptance-checklist",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/verify-acceptance",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/acceptance-report",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/suggest-schedule",
+    "go_pattern": "POST /api/v1/ai/suggest-schedule",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/detect-risks",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/predict-completion",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/project-reports/drafts",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/project-reports/drafts/tasks/{task_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/project-reports/drafts/tasks/{task_id}/cancel",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/project-reports/drafts",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/ai/project-reports/drafts/{draft_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/project-reports/drafts/{draft_id}/decision",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/project-reports",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/retrospective",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/daily-report",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/weekly-report",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-dependencies",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/estimate-effort",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/detect-duplicates",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/assess-release-readiness",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/suggest-assignment",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-test-failure",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/review-code",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/meeting-intelligence",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/plan-sprint",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/suggest-automations",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/link-code-to-requirements",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/semantic-search",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/stream",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/status",
+    "go_pattern": "GET /api/v1/ai/status",
+    "probe_status": 200,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/preview",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/drafts",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai-sdlc/drafts/{draft_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/ai-sdlc/drafts/{draft_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai-sdlc/drafts",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/apply",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/agents/run",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/agents/runs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/agents/runs/{run_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/agents/runs/{run_id}/stream",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/agents/runs/{run_id}/cancel",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/agents/runs/{run_id}/retry",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/code-agent/agents",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/code-agent/runs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/code-agent/runs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/code-agent/runs/{run_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/code-agent/runs/{run_id}/cancel",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/delivery/publications/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/delivery/publications/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/delivery/publications/{intent_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/delivery/publications/{intent_id}/checks",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/delivery/publications/{intent_id}/checks/reconcile",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/comments/",
+    "go_pattern": "GET /api/v1/comments/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/comments/",
+    "go_pattern": "POST /api/v1/comments/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/comments/{comment_id}",
+    "go_pattern": "PATCH /api/v1/comments/{comment_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/comments/{comment_id}",
+    "go_pattern": "DELETE /api/v1/comments/{comment_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/activities/",
+    "go_pattern": "GET /api/v1/activities/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/",
+    "go_pattern": "GET /api/v1/teams/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/teams/",
+    "go_pattern": "POST /api/v1/teams/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/projects/{project_id}/members",
+    "go_pattern": "GET /api/v1/teams/projects/{projectID}/members",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/teams/projects/{project_id}/members",
+    "go_pattern": "POST /api/v1/teams/projects/{projectID}/members",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/projects/{project_id}/members/{user_id}",
+    "go_pattern": "PUT /api/v1/teams/projects/{projectID}/members/{userID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/teams/projects/{project_id}/members/{user_id}",
+    "go_pattern": "DELETE /api/v1/teams/projects/{projectID}/members/{userID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/users",
+    "go_pattern": "GET /api/v1/teams/users",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/users/available",
+    "go_pattern": "GET /api/v1/teams/users/available",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/{team_id}",
+    "go_pattern": "GET /api/v1/teams/{team_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/{team_id}",
+    "go_pattern": "PUT /api/v1/teams/{team_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/{team_id}/members",
+    "go_pattern": "GET /api/v1/teams/{team_id}/members",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/teams/{team_id}/members",
+    "go_pattern": "POST /api/v1/teams/{team_id}/members",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/{team_id}/members/{user_id}",
+    "go_pattern": "PUT /api/v1/teams/{team_id}/members/{user_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/teams/{team_id}/members/{user_id}",
+    "go_pattern": "DELETE /api/v1/teams/{team_id}/members/{user_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/repos/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/repos/{repo_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/repos/{repo_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}/commits",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}/tree",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}/blob",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/insights/delivery",
+    "go_pattern": "GET /api/v1/insights/delivery",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/work-items/{work_item_id}/cycle-time",
+    "go_pattern": "GET /api/v1/metrics/work-items/{work_item_id}/cycle-time",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/cycle-time",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/cycle-time",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/lead-time",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/lead-time",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/throughput",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/throughput",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/wip",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/wip",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/bottlenecks",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/bottlenecks",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/dora",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/dora",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/sprints/{sprint_id}/velocity",
+    "go_pattern": "GET /api/v1/metrics/sprints/{sprint_id}/velocity",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/velocity-trend",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/velocity-trend",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/sprints/{sprint_id}/burndown",
+    "go_pattern": "GET /api/v1/metrics/sprints/{sprint_id}/burndown",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/teams/{team_id}/health",
+    "go_pattern": "GET /api/v1/metrics/teams/{team_id}/health",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/quality-trends",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/quality-trends",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/anomalies",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/anomalies",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/sprints/{sprint_id}/prediction",
+    "go_pattern": "GET /api/v1/metrics/sprints/{sprint_id}/prediction",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/delivery-prediction",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/delivery-prediction",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/metrics/projects/{project_id}/check-alerts",
+    "go_pattern": "POST /api/v1/metrics/projects/{project_id}/check-alerts",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/dashboard",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/dashboard",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/work-items/{work_item_id}/flow-stages",
+    "go_pattern": "GET /api/v1/metrics/work-items/{work_item_id}/flow-stages",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/git-metrics",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/git-metrics",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/cicd-metrics",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/cicd-metrics",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/ai-efficiency",
+    "go_pattern": "GET /api/v1/metrics/projects/{project_id}/ai-efficiency",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/runs/{run_id}/replay",
+    "go_pattern": "GET /api/v1/events/runs/{run_id}/replay",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/projects/{project_id}/stream",
+    "go_pattern": "GET /api/v1/events/projects/{project_id}/stream",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/projects/{project_id}/recent",
+    "go_pattern": "GET /api/v1/events/projects/{project_id}/recent",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/spaces",
+    "go_pattern": "GET /api/v1/wiki/spaces",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/wiki/spaces",
+    "go_pattern": "POST /api/v1/wiki/spaces",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/spaces/{space_id}",
+    "go_pattern": "GET /api/v1/wiki/spaces/{space_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/wiki/spaces/{space_id}",
+    "go_pattern": "PUT /api/v1/wiki/spaces/{space_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/wiki/spaces/{space_id}",
+    "go_pattern": "DELETE /api/v1/wiki/spaces/{space_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages",
+    "go_pattern": "GET /api/v1/wiki/pages",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/tree",
+    "go_pattern": "GET /api/v1/wiki/pages/tree",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/wiki/pages",
+    "go_pattern": "POST /api/v1/wiki/pages",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}",
+    "go_pattern": "GET /api/v1/wiki/pages/{page_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/wiki/pages/{page_id}",
+    "go_pattern": "PUT /api/v1/wiki/pages/{page_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/wiki/pages/{page_id}",
+    "go_pattern": "DELETE /api/v1/wiki/pages/{page_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}/versions",
+    "go_pattern": "GET /api/v1/wiki/pages/{page_id}/versions",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}/versions/{version_id}",
+    "go_pattern": "GET /api/v1/wiki/pages/{page_id}/versions/{version_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}/comments",
+    "go_pattern": "GET /api/v1/wiki/pages/{page_id}/comments",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/wiki/pages/{page_id}/comments",
+    "go_pattern": "POST /api/v1/wiki/pages/{page_id}/comments",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/wiki/comments/{comment_id}",
+    "go_pattern": "DELETE /api/v1/wiki/comments/{comment_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/search",
+    "go_pattern": "GET /api/v1/wiki/search",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts/batch",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts/batch/adopt",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/ai/refinement-drafts",
+    "go_pattern": "POST /api/v1/work-items/{id}/ai/refinement-drafts",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/refinement",
+    "go_pattern": "PUT /api/v1/work-items/ai-drafts/{draftID}/refinement",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/refinement/decision",
+    "go_pattern": "POST /api/v1/work-items/ai-drafts/{draftID}/refinement/decision",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/ai/triage-drafts",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/triage",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/triage/decision",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/ai/decomposition-drafts",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/decomposition",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/acceptance",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/decomposition/decision",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/intake/drafts",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/intake/drafts/{draft_id}",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/intake/drafts/{draft_id}",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts/{draft_id}/adopt",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/preview",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/import",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/board",
+    "go_pattern": "GET /api/v1/work-items/board",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/by-key/{key}",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}",
+    "go_pattern": "GET /api/v1/work-items/{id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/specs",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/{work_item_id}/specs",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/specs/{rule_id}/verification",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/{work_item_id}",
+    "go_pattern": "PUT /api/v1/work-items/{id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/coding-agent-runs",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/rank",
+    "go_pattern": "POST /api/v1/work-items/{id}/rank",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/transitions",
+    "go_pattern": "GET /api/v1/work-items/{id}/transitions",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-items/{work_item_id}/status",
+    "go_pattern": "PATCH /api/v1/work-items/{id}/status",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/bulk",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/bulk/status",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/bulk/edit",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/children",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/tree",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/links",
+    "go_pattern": "GET /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/links",
+    "go_pattern": "POST /api/v1/work-items/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/work-items/{work_item_id}/links/{link_id}",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/task-book",
+    "go_pattern": "GET /api/v1/work-items/{id}/task-book",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/acceptance-evidence",
+    "go_pattern": "GET /api/v1/work-items/{id}/acceptance-evidence",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/acceptance-evidence",
+    "go_pattern": "POST /api/v1/work-items/{id}/acceptance-evidence",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/work-items/{work_item_id}/acceptance-evidence/{evidence_id}",
+    "go_pattern": "DELETE /api/v1/work-items/{id}/acceptance-evidence/{evidence_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/adoption-feedback",
+    "go_pattern": "POST /api/v1/work-items/ai-drafts/{draftID}/adoption-feedback",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/adoption-feedback",
+    "go_pattern": "GET /api/v1/work-items/ai-drafts/{draftID}/adoption-feedback",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback",
+    "go_pattern": "POST /api/v1/sprints/{sprintID}/schedule-suggestions/{suggestionID}/feedback",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/schedule-suggestions/{suggestionID}/feedback",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/statuses",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/statuses",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflows/statuses/{status_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/from-template",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflows/{transition_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/workflows/{transition_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/graph",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workspace/summary",
+    "go_pattern": "GET /api/v1/workspace/summary",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/custom-fields/",
+    "go_pattern": "GET /api/v1/custom-fields/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/custom-fields/",
+    "go_pattern": "POST /api/v1/custom-fields/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/custom-fields/{field_id}",
+    "go_pattern": "PUT /api/v1/custom-fields/{field_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/custom-fields/{field_id}",
+    "go_pattern": "DELETE /api/v1/custom-fields/{field_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/custom-fields/work-items/{work_item_id}/values",
+    "go_pattern": "POST /api/v1/custom-fields/work-items/{work_item_id}/values",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/custom-fields/work-items/{work_item_id}/values",
+    "go_pattern": "GET /api/v1/custom-fields/work-items/{work_item_id}/values",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/filters/search",
+    "go_pattern": "POST /api/v1/filters/search",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/filters/",
+    "go_pattern": "POST /api/v1/filters/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/filters/",
+    "go_pattern": "GET /api/v1/filters/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/filters/{filter_id}",
+    "go_pattern": "PUT /api/v1/filters/{filterID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/filters/{filter_id}",
+    "go_pattern": "DELETE /api/v1/filters/{filterID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/time-logs/",
+    "go_pattern": "POST /api/v1/time-logs/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/time-logs/",
+    "go_pattern": "GET /api/v1/time-logs/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/time-logs/summary",
+    "go_pattern": "GET /api/v1/time-logs/summary",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/time-logs/{log_id}",
+    "go_pattern": "PUT /api/v1/time-logs/{log_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/time-logs/{log_id}",
+    "go_pattern": "DELETE /api/v1/time-logs/{log_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/burndown",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/burndown",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/burnup",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/burnup",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/projects/{project_id}/velocity",
+    "go_pattern": "GET /api/v1/sprints/projects/{projectID}/velocity",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/cumulative-flow",
+    "go_pattern": "GET /api/v1/sprints/{sprintID}/cumulative-flow",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/defect-analysis/projects/{project_id}/defect-metrics",
+    "go_pattern": "GET /api/v1/defect-analysis/projects/{project_id}/defect-metrics",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/defect-analysis/projects/{project_id}/defect-trend",
+    "go_pattern": "GET /api/v1/defect-analysis/projects/{project_id}/defect-trend",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/defect-analysis/projects/{project_id}/defect-distribution",
+    "go_pattern": "GET /api/v1/defect-analysis/projects/{project_id}/defect-distribution",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/defect-analysis/root-cause-drafts",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/defect-analysis/root-cause-drafts/{draft_id}/adopt",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/dashboards/",
+    "go_pattern": "POST /api/v1/dashboards/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/",
+    "go_pattern": "GET /api/v1/dashboards/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/{dashboard_id}",
+    "go_pattern": "GET /api/v1/dashboards/{dashboard_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/dashboards/{dashboard_id}",
+    "go_pattern": "PUT /api/v1/dashboards/{dashboard_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/dashboards/{dashboard_id}",
+    "go_pattern": "DELETE /api/v1/dashboards/{dashboard_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets",
+    "go_pattern": "POST /api/v1/dashboards/{dashboard_id}/widgets",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets",
+    "go_pattern": "GET /api/v1/dashboards/{dashboard_id}/widgets",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}",
+    "go_pattern": "PUT /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}",
+    "go_pattern": "DELETE /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/data",
+    "go_pattern": "GET /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/data",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports/projects/{project_id}/management",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports/projects/{project_id}/management.csv",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reports/export/pdf",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reports/export/excel",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/risks",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/risk-dashboard",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/risks/{risk_id}/acknowledge",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/risks/{risk_id}/dismiss",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/templates",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/templates",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/templates/default",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/templates/{template_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/templates/{template_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/pm-assessment/templates/{template_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/templates/{template_id}/dimensions",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/templates/{template_id}/dimensions/{dimension_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/pm-assessment/templates/{template_id}/dimensions/{dimension_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/records",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/records",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/records/{record_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/records/{record_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/pm-assessment/records/{record_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/records/{record_id}/auto-score",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/records/{record_id}/dimensions/{dimension_id}/manual-score",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/ranking",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/dashboard",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/tasks",
+    "go_pattern": "GET /api/v1/gantt/projects/{project_id}/tasks",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/gantt/tasks",
+    "go_pattern": "POST /api/v1/gantt/tasks",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/tasks/{task_id}",
+    "go_pattern": "GET /api/v1/gantt/tasks/{task_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/gantt/tasks/{task_id}",
+    "go_pattern": "PUT /api/v1/gantt/tasks/{task_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/gantt/tasks/{task_id}",
+    "go_pattern": "DELETE /api/v1/gantt/tasks/{task_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/dependencies",
+    "go_pattern": "GET /api/v1/gantt/projects/{project_id}/dependencies",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/gantt/dependencies",
+    "go_pattern": "POST /api/v1/gantt/dependencies",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/gantt/dependencies/{dep_id}",
+    "go_pattern": "DELETE /api/v1/gantt/dependencies/{dep_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/gantt/projects/reorder-tasks",
+    "go_pattern": "PUT /api/v1/gantt/projects/reorder-tasks",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/timeline",
+    "go_pattern": "GET /api/v1/gantt/projects/{project_id}/timeline",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/migration-report",
+    "go_pattern": "GET /api/v1/gantt/projects/{project_id}/migration-report",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/kanban/boards",
+    "go_pattern": "GET /api/v1/kanban/boards",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/kanban/boards",
+    "go_pattern": "POST /api/v1/kanban/boards",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/kanban/boards/{board_id}",
+    "go_pattern": "GET /api/v1/kanban/boards/{boardID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/kanban/boards/{board_id}",
+    "go_pattern": "PUT /api/v1/kanban/boards/{boardID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/kanban/boards/{board_id}",
+    "go_pattern": "DELETE /api/v1/kanban/boards/{boardID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/kanban/boards/{board_id}/columns",
+    "go_pattern": "POST /api/v1/kanban/boards/{boardID}/columns",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/kanban/boards/{board_id}/columns/{column_id}",
+    "go_pattern": "PUT /api/v1/kanban/boards/{boardID}/columns/{columnID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/kanban/boards/{board_id}/columns/{column_id}",
+    "go_pattern": "DELETE /api/v1/kanban/boards/{boardID}/columns/{columnID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/kanban/boards/{board_id}/move",
+    "go_pattern": "POST /api/v1/kanban/boards/{boardID}/move",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/kanban/boards/{board_id}/metrics",
+    "go_pattern": "GET /api/v1/kanban/boards/{boardID}/metrics",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/five-whys/projects/{project_id}/analyses",
+    "go_pattern": "GET /api/v1/five-whys/projects/{project_id}/analyses",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses",
+    "go_pattern": "POST /api/v1/five-whys/analyses",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}",
+    "go_pattern": "GET /api/v1/five-whys/analyses/{analysis_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}",
+    "go_pattern": "PUT /api/v1/five-whys/analyses/{analysis_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}",
+    "go_pattern": "DELETE /api/v1/five-whys/analyses/{analysis_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/whys",
+    "go_pattern": "POST /api/v1/five-whys/analyses/{analysis_id}/whys",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/whys/{step_id}",
+    "go_pattern": "PUT /api/v1/five-whys/analyses/{analysis_id}/whys/{step_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/whys/{step_id}",
+    "go_pattern": "DELETE /api/v1/five-whys/analyses/{analysis_id}/whys/{step_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/actions",
+    "go_pattern": "POST /api/v1/five-whys/analyses/{analysis_id}/actions",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/actions/{action_id}",
+    "go_pattern": "PUT /api/v1/five-whys/analyses/{analysis_id}/actions/{action_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/actions/{action_id}",
+    "go_pattern": "DELETE /api/v1/five-whys/analyses/{analysis_id}/actions/{action_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/participants",
+    "go_pattern": "POST /api/v1/five-whys/analyses/{analysis_id}/participants",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/participants/{participant_id}",
+    "go_pattern": "DELETE /api/v1/five-whys/analyses/{analysis_id}/participants/{participant_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/ai-suggest",
+    "go_pattern": "POST /api/v1/five-whys/analyses/{analysis_id}/ai-suggest",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/five-whys/projects/{project_id}/summary",
+    "go_pattern": "GET /api/v1/five-whys/projects/{project_id}/summary",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/features/",
+    "go_pattern": "GET /api/v1/features/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integrations/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integrations/{integration_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/integrations/{integration_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/integrations/{integration_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/test-connection",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/{integration_id}/sync",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integrations/{integration_id}/events",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/webhooks/{integration_id}/{token}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/git-integration/work-items/{work_item_id}/links",
+    "go_pattern": "GET /api/v1/git-integration/work-items/{work_item_id}/links",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/im-integration/{integration_id}/send",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/outbound-webhooks/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/outbound-webhooks/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/outbound-webhooks/{webhook_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/outbound-webhooks/{webhook_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/outbound-webhooks/{webhook_id}/logs",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/outbound-webhooks/test",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/attachments/upload",
+    "go_pattern": "POST /api/v1/attachments/upload",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attachments/{attachment_id}/download",
+    "go_pattern": "GET /api/v1/attachments/{attachment_id}/download",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attachments/",
+    "go_pattern": "GET /api/v1/attachments/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/attachments/{attachment_id}",
+    "go_pattern": "DELETE /api/v1/attachments/{attachment_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notification-preferences/events",
+    "go_pattern": "GET /api/v1/notification-preferences/events",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notification-preferences/",
+    "go_pattern": "GET /api/v1/notification-preferences/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notification-preferences/",
+    "go_pattern": "POST /api/v1/notification-preferences/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/notification-preferences/{preference_id}",
+    "go_pattern": "PUT /api/v1/notification-preferences/{preference_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/notification-preferences/{preference_id}",
+    "go_pattern": "DELETE /api/v1/notification-preferences/{preference_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/audit-logs/",
+    "go_pattern": "GET /api/v1/audit-logs/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/audit-logs/{audit_log_id}",
+    "go_pattern": "GET /api/v1/audit-logs/{audit_log_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/components/projects/{project_id}",
+    "go_pattern": "GET /api/v1/components/projects/{projectID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/components/projects/{project_id}",
+    "go_pattern": "POST /api/v1/components/projects/{projectID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/components/{component_id}",
+    "go_pattern": "GET /api/v1/components/{componentID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/components/{component_id}",
+    "go_pattern": "PUT /api/v1/components/{componentID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/components/{component_id}",
+    "go_pattern": "DELETE /api/v1/components/{componentID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/components/work-items/{work_item_id}",
+    "go_pattern": "GET /api/v1/components/work-items/{workItemID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/components/work-items/{work_item_id}",
+    "go_pattern": "POST /api/v1/components/work-items/{workItemID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/components/work-items/{work_item_id}/{component_id}",
+    "go_pattern": "DELETE /api/v1/components/work-items/{workItemID}/{componentID}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/search/",
+    "go_pattern": "GET /api/v1/search/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/search/quick",
+    "go_pattern": "GET /api/v1/search/quick",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/work-items",
+    "go_pattern": "POST /api/v1/search/work-items",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/work-items/export",
+    "go_pattern": "POST /api/v1/search/work-items/export",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/search/rql/suggest",
+    "go_pattern": "GET /api/v1/search/rql/suggest",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/nl-query",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/suggest-filters",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/explain-results",
+    "go_pattern": "",
+    "probe_status": 405,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/my",
+    "go_pattern": "GET /api/v1/watches/my",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/check",
+    "go_pattern": "GET /api/v1/watches/check",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/count",
+    "go_pattern": "GET /api/v1/watches/count",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/{entity_type}/{entity_id}",
+    "go_pattern": "GET /api/v1/watches/{entity_type}/{entity_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/watches/",
+    "go_pattern": "POST /api/v1/watches/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/watches/{entity_type}/{entity_id}",
+    "go_pattern": "DELETE /api/v1/watches/{entity_type}/{entity_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/votes/summary",
+    "go_pattern": "GET /api/v1/votes/summary",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/votes/{entity_type}/{entity_id}",
+    "go_pattern": "GET /api/v1/votes/{entity_type}/{entity_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/votes/",
+    "go_pattern": "POST /api/v1/votes/{$}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/votes/{entity_type}/{entity_id}",
+    "go_pattern": "DELETE /api/v1/votes/{entity_type}/{entity_id}",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/import-export/csv/preview",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/import-export/csv/import",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/import-export/csv/export",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/import-export/csv/template",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/projects/{project_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/versions/projects/{project_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/{version_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/versions/{version_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/versions/{version_id}/release",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/versions/{version_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/work-items/{work_item_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/versions/work-items/{work_item_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/versions/work-items/{work_item_id}/{link_id}",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/projects/{project_id}/report",
+    "go_pattern": "/api/v1/versions/",
+    "probe_status": 401,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security-levels/projects/{project_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/security-levels/projects/{project_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/security-levels/{level_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/security-levels/{level_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security-levels/work-items/{work_item_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/security-levels/work-items/{work_item_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/project-templates/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/project-templates/",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/project-templates/{template_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/project-templates/{template_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/project-templates/{template_id}",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/health",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/healthz",
+    "go_pattern": "GET /healthz",
+    "probe_status": 200,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/health/version",
+    "go_pattern": "GET /health/version",
+    "probe_status": 200,
+    "no_database_probe_panic": false,
+    "state": "dispatch_found_behavior_pending"
+  },
+  {
+    "method": "GET",
+    "path": "/health/liveness",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  },
+  {
+    "method": "GET",
+    "path": "/health/readiness",
+    "go_pattern": "GET /health/readiness",
+    "probe_status": 200,
+    "no_database_probe_panic": true,
+    "state": "dispatch_found_requires_database_probe"
+  },
+  {
+    "method": "GET",
+    "path": "/metrics",
+    "go_pattern": "",
+    "probe_status": 404,
+    "no_database_probe_panic": false,
+    "state": "missing"
+  }
+]

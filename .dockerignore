@@ -1,5 +1,4 @@
-# Keep the build context small; the image copies only backend/ and the
-# frontend sources it needs.
+# Runtime builds copy backend-go and frontend sources only.
 .git
 .github
 .vscode
@@ -25,7 +24,10 @@ frontend/dist
 frontend/test-results
 frontend/playwright-report
 frontend/blob-report
-backend-go
+backend/
+backend-go/coverage*
+backend-go/*.test
+backend-go/scripts
 backend/scripts/parity
 docs
 eval-artifacts

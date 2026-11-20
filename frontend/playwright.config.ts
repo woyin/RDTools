@@ -1,10 +1,4 @@
-/** O01: real-browser E2E against an isolated backend stack.
- *
- * The stack is provisioned by backend/scripts/e2e_bootstrap.py: a throwaway
- * SQLite database, fixed AI responses (ai.stub_responses), and seeded
- * admin/project/work items. Production configuration cannot enable the stub
- * (the safety validator refuses it), and the state dir is discarded per run.
- */
+/** Browser E2E against the Go API and a disposable PostgreSQL schema. */
 import { defineConfig } from '@playwright/test';
 
 // The isolated backend and Vite proxy share this configurable port.
@@ -26,9 +20,15 @@ export default defineConfig({
   outputDir: 'e2e-artifacts',
   webServer: [
     {
-      command: `cd ../backend && RDTOOLS_DISABLE_RATE_LIMITING=1 uv run --extra dev python scripts/e2e_bootstrap.py --state-dir "${process.env.E2E_STATE_DIR ?? '../frontend/e2e-state'}" --port ${BACKEND_PORT}`,
+      command: 'mkdir -p "$E2E_STATE_DIR" && go build -o "$E2E_STATE_DIR/e2e-bootstrap" ./cmd/e2e-bootstrap && exec "$E2E_STATE_DIR/e2e-bootstrap" --state-dir "$E2E_STATE_DIR" --port "$E2E_BACKEND_PORT"',
+      cwd: '../backend-go',
+      env: {
+        E2E_STATE_DIR: process.env.E2E_STATE_DIR ?? '../frontend/e2e-state',
+        E2E_BACKEND_PORT: BACKEND_PORT,
+      },
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 },
       url: `http://127.0.0.1:${BACKEND_PORT}/health/readiness`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     {

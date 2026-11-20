@@ -1,0 +1,626 @@
+[
+  {
+    "id": "C0",
+    "layer": 0,
+    "modules": [
+      "backend/app/__init__"
+    ],
+    "depends_on": []
+  },
+  {
+    "id": "C1",
+    "layer": 0,
+    "modules": [
+      "backend/app/ai",
+      "backend/app/approvals",
+      "backend/app/audit_logs",
+      "backend/app/automations",
+      "backend/app/ci_integration",
+      "backend/app/code_agent",
+      "backend/app/core",
+      "backend/app/delivery",
+      "backend/app/events",
+      "backend/app/execution",
+      "backend/app/git_integration",
+      "backend/app/im_integration",
+      "backend/app/integrations",
+      "backend/app/knowledge",
+      "backend/app/lean_kanban",
+      "backend/app/mentions",
+      "backend/app/metrics",
+      "backend/app/models",
+      "backend/app/notifications",
+      "backend/app/projects",
+      "backend/app/reports",
+      "backend/app/scheduler",
+      "backend/app/search",
+      "backend/app/sprint_reports",
+      "backend/app/work_items",
+      "backend/app/workflows"
+    ],
+    "depends_on": []
+  },
+  {
+    "id": "C43",
+    "layer": 0,
+    "modules": [
+      "backend/app/web"
+    ],
+    "depends_on": []
+  },
+  {
+    "id": "C47",
+    "layer": 0,
+    "modules": [
+      "backend/mcp_server/__init__"
+    ],
+    "depends_on": []
+  },
+  {
+    "id": "C2",
+    "layer": 1,
+    "modules": [
+      "backend/app/activity"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C3",
+    "layer": 1,
+    "modules": [
+      "backend/app/auth"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C4",
+    "layer": 1,
+    "modules": [
+      "backend/mcp_server/auth"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C6",
+    "layer": 1,
+    "modules": [
+      "backend/app/ai_sdlc"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C7",
+    "layer": 1,
+    "modules": [
+      "backend/app/analytics"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C8",
+    "layer": 1,
+    "modules": [
+      "backend/app/attachments"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C9",
+    "layer": 1,
+    "modules": [
+      "backend/app/cli"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C10",
+    "layer": 1,
+    "modules": [
+      "backend/app/comments"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C11",
+    "layer": 1,
+    "modules": [
+      "backend/app/components"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C12",
+    "layer": 1,
+    "modules": [
+      "backend/app/custom_fields"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C13",
+    "layer": 1,
+    "modules": [
+      "backend/app/dashboards"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C14",
+    "layer": 1,
+    "modules": [
+      "backend/app/defect_analysis"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C15",
+    "layer": 1,
+    "modules": [
+      "backend/app/features"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C16",
+    "layer": 1,
+    "modules": [
+      "backend/app/filters"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C17",
+    "layer": 1,
+    "modules": [
+      "backend/app/five_whys"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C18",
+    "layer": 1,
+    "modules": [
+      "backend/app/gantt_chart"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C19",
+    "layer": 1,
+    "modules": [
+      "backend/app/git"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C20",
+    "layer": 1,
+    "modules": [
+      "backend/app/import_export"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C21",
+    "layer": 1,
+    "modules": [
+      "backend/app/insights"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C22",
+    "layer": 1,
+    "modules": [
+      "backend/app/issues"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C23",
+    "layer": 1,
+    "modules": [
+      "backend/app/notification_preferences"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C24",
+    "layer": 1,
+    "modules": [
+      "backend/app/outbound_webhooks"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C25",
+    "layer": 1,
+    "modules": [
+      "backend/app/permissions"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C26",
+    "layer": 1,
+    "modules": [
+      "backend/app/pm_assessment"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C27",
+    "layer": 1,
+    "modules": [
+      "backend/app/portfolios"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C28",
+    "layer": 1,
+    "modules": [
+      "backend/app/processes"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C29",
+    "layer": 1,
+    "modules": [
+      "backend/app/project_templates"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C30",
+    "layer": 1,
+    "modules": [
+      "backend/app/releases"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C31",
+    "layer": 1,
+    "modules": [
+      "backend/app/requirements"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C32",
+    "layer": 1,
+    "modules": [
+      "backend/app/risks"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C33",
+    "layer": 1,
+    "modules": [
+      "backend/app/security_levels"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C34",
+    "layer": 1,
+    "modules": [
+      "backend/app/sprints"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C35",
+    "layer": 1,
+    "modules": [
+      "backend/app/teams"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C36",
+    "layer": 1,
+    "modules": [
+      "backend/app/test_runs"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C37",
+    "layer": 1,
+    "modules": [
+      "backend/app/testing"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C38",
+    "layer": 1,
+    "modules": [
+      "backend/app/time_logs"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C39",
+    "layer": 1,
+    "modules": [
+      "backend/app/traceability"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C40",
+    "layer": 1,
+    "modules": [
+      "backend/app/value_maps"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C41",
+    "layer": 1,
+    "modules": [
+      "backend/app/versions"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C42",
+    "layer": 1,
+    "modules": [
+      "backend/app/watches"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C44",
+    "layer": 1,
+    "modules": [
+      "backend/app/wiki"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C45",
+    "layer": 1,
+    "modules": [
+      "backend/app/workspace"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C48",
+    "layer": 1,
+    "modules": [
+      "backend/mcp_server/config"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C49",
+    "layer": 1,
+    "modules": [
+      "backend/mcp_server/session"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C50",
+    "layer": 1,
+    "modules": [
+      "backend/mcp_server/tool_policy"
+    ],
+    "depends_on": [
+      "C1"
+    ]
+  },
+  {
+    "id": "C5",
+    "layer": 2,
+    "modules": [
+      "backend/app/admin_users"
+    ],
+    "depends_on": [
+      "C1",
+      "C3",
+      "C4"
+    ]
+  },
+  {
+    "id": "C51",
+    "layer": 2,
+    "modules": [
+      "backend/mcp_server/server"
+    ],
+    "depends_on": [
+      "C49",
+      "C50"
+    ]
+  },
+  {
+    "id": "C46",
+    "layer": 3,
+    "modules": [
+      "backend/app/main"
+    ],
+    "depends_on": [
+      "C1",
+      "C2",
+      "C3",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C10",
+      "C11",
+      "C12",
+      "C13",
+      "C14",
+      "C15",
+      "C16",
+      "C17",
+      "C18",
+      "C19",
+      "C20",
+      "C21",
+      "C22",
+      "C23",
+      "C24",
+      "C25",
+      "C26",
+      "C27",
+      "C28",
+      "C29",
+      "C30",
+      "C31",
+      "C32",
+      "C33",
+      "C34",
+      "C35",
+      "C36",
+      "C37",
+      "C38",
+      "C39",
+      "C40",
+      "C41",
+      "C42",
+      "C43",
+      "C44",
+      "C45"
+    ]
+  },
+  {
+    "id": "C52",
+    "layer": 3,
+    "modules": [
+      "backend/mcp_server/tools"
+    ],
+    "depends_on": [
+      "C1",
+      "C8",
+      "C10",
+      "C12",
+      "C13",
+      "C16",
+      "C24",
+      "C27",
+      "C30",
+      "C32",
+      "C34",
+      "C35",
+      "C36",
+      "C37",
+      "C38",
+      "C44",
+      "C49",
+      "C50",
+      "C51"
+    ]
+  },
+  {
+    "id": "C53",
+    "layer": 3,
+    "modules": [
+      "backend/mcp_server/transports"
+    ],
+    "depends_on": [
+      "C1",
+      "C4",
+      "C48",
+      "C49",
+      "C51"
+    ]
+  }
+]

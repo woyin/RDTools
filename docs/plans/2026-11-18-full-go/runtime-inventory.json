@@ -1,0 +1,2650 @@
+[
+  {
+    "path": "backend/alembic/env.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/01a4a4ac7091_reconcile_schema_snapshot.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 28
+      },
+      {
+        "name": "downgrade",
+        "line": 612
+      }
+    ],
+    "revision": "01a4a4ac7091",
+    "down_revision": "20260729_0020",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/07515559aad5_work_item_executable_brief.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 34
+      }
+    ],
+    "revision": "07515559aad5",
+    "down_revision": "4456bc8f455b",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/0834669afbeb_delivery_artifacts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 53
+      }
+    ],
+    "revision": "0834669afbeb",
+    "down_revision": "9506556d8ed5",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260501_0001_baseline_schema.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 37
+      },
+      {
+        "name": "downgrade",
+        "line": 242
+      }
+    ],
+    "revision": "20260501_0001",
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260502_0002_productization_spine.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 23
+      },
+      {
+        "name": "downgrade",
+        "line": 240
+      }
+    ],
+    "revision": "20260502_0002",
+    "down_revision": "20260501_0001",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260520_0003_sp1_work_item_upgrade.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 23
+      },
+      {
+        "name": "downgrade",
+        "line": 351
+      }
+    ],
+    "revision": "20260520_0003",
+    "down_revision": "20260502_0002",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260619_0008_watch_vote_component.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 140
+      }
+    ],
+    "revision": "20260619_0008",
+    "down_revision": "cd3b5f67890a",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260619_0009_performance_indexes.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 16
+      },
+      {
+        "name": "downgrade",
+        "line": 45
+      }
+    ],
+    "revision": "20260619_0009",
+    "down_revision": "20260619_0008",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260628_0010_business_analysis_fields.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 18
+      },
+      {
+        "name": "downgrade",
+        "line": 26
+      }
+    ],
+    "revision": "20260628_0010",
+    "down_revision": "20260619_0009",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260704_0011_code_agent.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 26
+      },
+      {
+        "name": "downgrade",
+        "line": 73
+      }
+    ],
+    "revision": "20260704_0011",
+    "down_revision": [
+      "20260628_0010",
+      "ef4a7b890123"
+    ],
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260707_0012_project_milestones.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 40
+      }
+    ],
+    "revision": "20260707_0012",
+    "down_revision": "20260704_0011",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260707_0013_workflow_team_viz.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 26
+      },
+      {
+        "name": "downgrade",
+        "line": 43
+      }
+    ],
+    "revision": "20260707_0013",
+    "down_revision": "20260707_0012",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260713_0014_feed_pagination_indexes.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 16
+      },
+      {
+        "name": "downgrade",
+        "line": 39
+      }
+    ],
+    "revision": "20260713_0014",
+    "down_revision": "20260707_0013",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260713_0015_user_lifecycle.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 23
+      }
+    ],
+    "revision": "20260713_0015",
+    "down_revision": "20260713_0014",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260713_0016_add_fk_indexes.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 28
+      },
+      {
+        "name": "downgrade",
+        "line": 37
+      }
+    ],
+    "revision": "20260713_0016",
+    "down_revision": "20260713_0015",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260713_0017_add_more_fk_indexes.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 40
+      },
+      {
+        "name": "downgrade",
+        "line": 52
+      }
+    ],
+    "revision": "20260713_0017",
+    "down_revision": "20260713_0016",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260728_0018_agent_run_resume_fields.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 22
+      },
+      {
+        "name": "downgrade",
+        "line": 33
+      }
+    ],
+    "revision": "20260728_0018",
+    "down_revision": "20260713_0017",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260729_0019_approval_payload_json.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 27
+      }
+    ],
+    "revision": "20260729_0019",
+    "down_revision": "20260728_0018",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260729_0020_work_item_revision.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 18
+      },
+      {
+        "name": "downgrade",
+        "line": 25
+      }
+    ],
+    "revision": "20260729_0020",
+    "down_revision": "20260729_0019",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260811_0021_json_schedule_suggestion.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 76
+      },
+      {
+        "name": "downgrade",
+        "line": 93
+      }
+    ],
+    "revision": "20260811_0021",
+    "down_revision": "01a4a4ac7091",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260812_0022_test_case_drafts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 22
+      },
+      {
+        "name": "downgrade",
+        "line": 47
+      }
+    ],
+    "revision": "20260812_0022",
+    "down_revision": "20260811_0021",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260902_0023_actor_foundation.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 25
+      },
+      {
+        "name": "downgrade",
+        "line": 73
+      }
+    ],
+    "revision": "20260902_0023",
+    "down_revision": "20260812_0022",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0001_ai_decision_metric_context.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 42
+      }
+    ],
+    "revision": "20260928_0001",
+    "down_revision": "fa17b30182ce",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0002_system_scheduled_jobs.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 26
+      },
+      {
+        "name": "downgrade",
+        "line": 32
+      }
+    ],
+    "revision": "20260928_0002",
+    "down_revision": "20260928_0001",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0003_delivery_webhook_inbox.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 63
+      }
+    ],
+    "revision": "20260928_0003",
+    "down_revision": "20260928_0002",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0004_delivery_artifact_receipts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 60
+      }
+    ],
+    "revision": "20260928_0004",
+    "down_revision": "20260928_0003",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0005_approval_action_manifest.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 12
+      },
+      {
+        "name": "downgrade",
+        "line": 23
+      }
+    ],
+    "revision": "20260928_0005",
+    "down_revision": "20260928_0004",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0006_delivery_publication_intents.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 14
+      },
+      {
+        "name": "downgrade",
+        "line": 119
+      }
+    ],
+    "revision": "20260928_0006",
+    "down_revision": "20260928_0005",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0007_delivery_check_attempts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 14
+      },
+      {
+        "name": "downgrade",
+        "line": 99
+      }
+    ],
+    "revision": "20260928_0007",
+    "down_revision": "20260928_0006",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0008_attributable_ai_usage.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 15
+      },
+      {
+        "name": "downgrade",
+        "line": 55
+      }
+    ],
+    "revision": "20260928_0008",
+    "down_revision": "20260928_0007",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0009_work_item_keys.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 24
+      },
+      {
+        "name": "downgrade",
+        "line": 97
+      }
+    ],
+    "revision": "20260928_0009",
+    "down_revision": "20260928_0008",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0010_work_item_hierarchy.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 46
+      },
+      {
+        "name": "downgrade",
+        "line": 106
+      }
+    ],
+    "revision": "20260928_0010",
+    "down_revision": "20260928_0009",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0011_story_points_resolution_labels.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 39
+      },
+      {
+        "name": "downgrade",
+        "line": 152
+      }
+    ],
+    "revision": "20260928_0011",
+    "down_revision": "20260928_0010",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0012_work_item_rank.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 26
+      },
+      {
+        "name": "downgrade",
+        "line": 60
+      }
+    ],
+    "revision": "20260928_0012",
+    "down_revision": "20260928_0011",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0013_kanban_status_categories.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 61
+      },
+      {
+        "name": "downgrade",
+        "line": 130
+      }
+    ],
+    "revision": "20260928_0013",
+    "down_revision": "20260928_0012",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0014_requirement_merge.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 65
+      },
+      {
+        "name": "downgrade",
+        "line": 351
+      }
+    ],
+    "revision": "20260928_0014",
+    "down_revision": "20260928_0013",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0015_drop_requirements.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 30
+      },
+      {
+        "name": "downgrade",
+        "line": 88
+      }
+    ],
+    "revision": "20260928_0015",
+    "down_revision": "20260928_0014",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0016_issue_merge.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 353
+      },
+      {
+        "name": "downgrade",
+        "line": 363
+      }
+    ],
+    "revision": "20260928_0016",
+    "down_revision": "20260928_0015",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0017_issue_table_drop.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 46
+      },
+      {
+        "name": "downgrade",
+        "line": 71
+      }
+    ],
+    "revision": "20260928_0017",
+    "down_revision": "20260928_0016",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0018_sprint_item_membership.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 216
+      },
+      {
+        "name": "downgrade",
+        "line": 240
+      }
+    ],
+    "revision": "20260928_0018",
+    "down_revision": "20260928_0017",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0019_saved_filter_rql.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 48
+      },
+      {
+        "name": "downgrade",
+        "line": 120
+      }
+    ],
+    "revision": "20260928_0019",
+    "down_revision": "20260928_0018",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0020_notification_read_state.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 24
+      }
+    ],
+    "revision": "20260928_0020",
+    "down_revision": "20260928_0019",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260928_0021_email_outbox.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 24
+      },
+      {
+        "name": "downgrade",
+        "line": 57
+      }
+    ],
+    "revision": "20260928_0021",
+    "down_revision": "20260928_0020",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20260930_0022_project_event_sequence.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 63
+      }
+    ],
+    "revision": "20260930_0022",
+    "down_revision": "20260928_0021",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0023_workflow_statuses.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 32
+      },
+      {
+        "name": "downgrade",
+        "line": 85
+      }
+    ],
+    "revision": "20261001_0023",
+    "down_revision": "20260930_0022",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0024_nullable_activity_actor.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 29
+      }
+    ],
+    "revision": "20261001_0024",
+    "down_revision": "20261001_0023",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0025_project_workload.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 42
+      }
+    ],
+    "revision": "20261001_0025",
+    "down_revision": "20261001_0024",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0026_dependency_policy.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 29
+      }
+    ],
+    "revision": "20261001_0026",
+    "down_revision": "20261001_0025",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0027_project_timeline.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 364
+      },
+      {
+        "name": "downgrade",
+        "line": 426
+      }
+    ],
+    "revision": "20261001_0027",
+    "down_revision": "20261001_0026",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0028_sprint_snapshot_item_history.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 40
+      }
+    ],
+    "revision": "20261001_0028",
+    "down_revision": "20261001_0027",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0029_project_ai_controls.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 62
+      }
+    ],
+    "revision": "20261001_0029",
+    "down_revision": "20261001_0028",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0030_ai_work_item_summaries.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 15
+      },
+      {
+        "name": "downgrade",
+        "line": 50
+      }
+    ],
+    "revision": "20261001_0030",
+    "down_revision": "20261001_0029",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0031_test_case_acceptance_coverage.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 13
+      },
+      {
+        "name": "downgrade",
+        "line": 25
+      }
+    ],
+    "revision": "20261001_0031",
+    "down_revision": "20261001_0030",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0032_project_reports.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 15
+      },
+      {
+        "name": "downgrade",
+        "line": 47
+      }
+    ],
+    "revision": "20261001_0032",
+    "down_revision": "20261001_0031",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0033_git_work_item_links.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 15
+      },
+      {
+        "name": "downgrade",
+        "line": 48
+      }
+    ],
+    "revision": "20261001_0033",
+    "down_revision": "20261001_0032",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0034_ai_automation_drafts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 15
+      },
+      {
+        "name": "downgrade",
+        "line": 76
+      }
+    ],
+    "revision": "20261001_0034",
+    "down_revision": "20261001_0033",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261001_0035_report_draft_jobs.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 26
+      },
+      {
+        "name": "downgrade",
+        "line": 32
+      }
+    ],
+    "revision": "20261001_0035",
+    "down_revision": "20261001_0034",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/20261117_0040_ai_workflow_evidence_and_schedule_receipt.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 29
+      },
+      {
+        "name": "downgrade",
+        "line": 137
+      }
+    ],
+    "revision": "20261117_0040",
+    "down_revision": "20261001_0035",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/2c842cd56f54_run_lineage_and_execution_identity.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 50
+      }
+    ],
+    "revision": "2c842cd56f54",
+    "down_revision": "d072d200fff8",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/4456bc8f455b_typed_ai_drafts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 54
+      }
+    ],
+    "revision": "4456bc8f455b",
+    "down_revision": "2c842cd56f54",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/7c88e99a1b2c_add_executor_capacities.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 45
+      }
+    ],
+    "revision": "7c88e99a1b2c",
+    "down_revision": "b59503809e3b",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/82912096c108_durable_work_item_spec_operation_.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 45
+      }
+    ],
+    "revision": "82912096c108",
+    "down_revision": "f2a3b4c5d6e7",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/856990c6b901_merge_heads.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 21
+      }
+    ],
+    "revision": "856990c6b901",
+    "down_revision": "20260520_0003",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/8d99f01b3a4d_add_delivery_webhook_events.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 40
+      }
+    ],
+    "revision": "8d99f01b3a4d",
+    "down_revision": "7c88e99a1b2c",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/9506556d8ed5_execution_jobs_and_attempts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 73
+      }
+    ],
+    "revision": "9506556d8ed5",
+    "down_revision": "956d968d2bf6",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/956d968d2bf6_context_bundles.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 48
+      }
+    ],
+    "revision": "956d968d2bf6",
+    "down_revision": "07515559aad5",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/95eb5776163b_agent_step_checkpoints.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 28
+      }
+    ],
+    "revision": "95eb5776163b",
+    "down_revision": "0834669afbeb",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/9e00a12c4b5e_add_ai_usage_records.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 56
+      }
+    ],
+    "revision": "9e00a12c4b5e",
+    "down_revision": "8d99f01b3a4d",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/a07d15bd8a78_run_events.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 41
+      }
+    ],
+    "revision": "a07d15bd8a78",
+    "down_revision": "ca7758022051",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/a7b3c9d1e5f2_add_executable_specs.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 42
+      }
+    ],
+    "revision": "a7b3c9d1e5f2",
+    "down_revision": "9e00a12c4b5e",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/a9fc4f038938_add_api_keys_table.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 42
+      }
+    ],
+    "revision": "a9fc4f038938",
+    "down_revision": "856990c6b901",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/ad6d0209c56b_ai_draft_decision_receipts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 78
+      }
+    ],
+    "revision": "ad6d0209c56b",
+    "down_revision": "82912096c108",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/b59503809e3b_execution_job_cancel_column.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 28
+      }
+    ],
+    "revision": "b59503809e3b",
+    "down_revision": "a07d15bd8a78",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/b8c4d0e2f6a3_add_learned_constraints.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 19
+      },
+      {
+        "name": "downgrade",
+        "line": 42
+      }
+    ],
+    "revision": "b8c4d0e2f6a3",
+    "down_revision": "a7b3c9d1e5f2",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/bc1a2e4f5678_add_agent_runs.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 23
+      },
+      {
+        "name": "downgrade",
+        "line": 70
+      }
+    ],
+    "revision": "bc1a2e4f5678",
+    "down_revision": "a9fc4f038938",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/c3187ad460e2_persist_run_dispatch_mode.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 16
+      },
+      {
+        "name": "downgrade",
+        "line": 21
+      }
+    ],
+    "revision": "c3187ad460e2",
+    "down_revision": "f21b84de906c",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/ca7758022051_review_records.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 45
+      }
+    ],
+    "revision": "ca7758022051",
+    "down_revision": "f795d67bd431",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/cd3b5f67890a_add_dev_metrics.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 22
+      },
+      {
+        "name": "downgrade",
+        "line": 86
+      }
+    ],
+    "revision": "cd3b5f67890a",
+    "down_revision": "bc1a2e4f5678",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/d072d200fff8_test_draft_versioning_and_adoption_.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 58
+      }
+    ],
+    "revision": "d072d200fff8",
+    "down_revision": "20260902_0023",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/d47a61be209f_tool_operation_receipts.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 31
+      }
+    ],
+    "revision": "d47a61be209f",
+    "down_revision": "c3187ad460e2",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/e19a42cf730b_version_executable_specs.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 16
+      },
+      {
+        "name": "downgrade",
+        "line": 27
+      }
+    ],
+    "revision": "e19a42cf730b",
+    "down_revision": "b8c4d0e2f6a3",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/e8d6179f2a43_tool_effect_attempt.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 26
+      }
+    ],
+    "revision": "e8d6179f2a43",
+    "down_revision": "d47a61be209f",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/ef4a7b890123_add_mfa_and_password_history.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 17
+      },
+      {
+        "name": "downgrade",
+        "line": 23
+      }
+    ],
+    "revision": "ef4a7b890123",
+    "down_revision": "cd3b5f67890a",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/f21b84de906c_explicit_job_lineage.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 88
+      }
+    ],
+    "revision": "f21b84de906c",
+    "down_revision": "e19a42cf730b",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/f2a3b4c5d6e7_attempt_workspace.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 16
+      },
+      {
+        "name": "downgrade",
+        "line": 23
+      }
+    ],
+    "revision": "f2a3b4c5d6e7",
+    "down_revision": "e8d6179f2a43",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/f795d67bd431_sprint_item_reviewer.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 21
+      },
+      {
+        "name": "downgrade",
+        "line": 31
+      }
+    ],
+    "revision": "f795d67bd431",
+    "down_revision": "95eb5776163b",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/alembic/versions/fa17b30182ce_frozen_run_authorization.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "upgrade",
+        "line": 20
+      },
+      {
+        "name": "downgrade",
+        "line": 59
+      }
+    ],
+    "revision": "fa17b30182ce",
+    "down_revision": "ad6d0209c56b",
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/cli.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 49
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/execution/scheduler.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "scheduler_loop",
+        "line": 302
+      },
+      {
+        "name": "main",
+        "line": 328
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/execution/worker.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "worker_loop",
+        "line": 894
+      },
+      {
+        "name": "main",
+        "line": 930
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/notifications/email/__init__.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/notifications/email/outbox.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/notifications/email/sender.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/notifications/email/templates.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/notifications/email/worker.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "email_outbox_loop",
+        "line": 69
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/scheduler/__init__.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/scheduler/ai_health.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/scheduler/snapshot.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/app/scheduler/workspace_sweeper.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_run.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 17
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/__init__.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/auth.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/config.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/server.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/session.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tool_policy.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/__init__.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/_helpers.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/ai.py",
+    "tools": [
+      {
+        "name": "ai_analyze_requirement",
+        "line": 14
+      },
+      {
+        "name": "ai_suggest_schedule",
+        "line": 26
+      },
+      {
+        "name": "ai_detect_risks",
+        "line": 45
+      },
+      {
+        "name": "ai_estimate_effort",
+        "line": 63
+      },
+      {
+        "name": "ai_generate_test_cases",
+        "line": 75
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/attachments.py",
+    "tools": [
+      {
+        "name": "list_attachments",
+        "line": 26
+      },
+      {
+        "name": "upload_attachment",
+        "line": 65
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/audit_logs.py",
+    "tools": [
+      {
+        "name": "list_audit_logs",
+        "line": 21
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/comments.py",
+    "tools": [
+      {
+        "name": "list_comments",
+        "line": 26
+      },
+      {
+        "name": "create_comment",
+        "line": 65
+      },
+      {
+        "name": "update_comment",
+        "line": 98
+      },
+      {
+        "name": "delete_comment",
+        "line": 115
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/custom_fields.py",
+    "tools": [
+      {
+        "name": "list_custom_fields",
+        "line": 25
+      },
+      {
+        "name": "get_custom_field",
+        "line": 47
+      },
+      {
+        "name": "create_custom_field",
+        "line": 63
+      },
+      {
+        "name": "update_custom_field",
+        "line": 109
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/dashboards.py",
+    "tools": [
+      {
+        "name": "list_dashboards",
+        "line": 25
+      },
+      {
+        "name": "get_dashboard",
+        "line": 47
+      },
+      {
+        "name": "create_dashboard",
+        "line": 62
+      },
+      {
+        "name": "update_dashboard",
+        "line": 96
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/delivery_tools.py",
+    "tools": [
+      {
+        "name": "get_executable_task_brief",
+        "line": 87
+      },
+      {
+        "name": "replace_executable_task_specs",
+        "line": 118
+      },
+      {
+        "name": "confirm_manual_executable_spec",
+        "line": 173
+      },
+      {
+        "name": "emit_delivery_evidence",
+        "line": 228
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/filters.py",
+    "tools": [
+      {
+        "name": "list_saved_filters",
+        "line": 29
+      },
+      {
+        "name": "get_saved_filter",
+        "line": 67
+      },
+      {
+        "name": "create_saved_filter",
+        "line": 88
+      },
+      {
+        "name": "delete_saved_filter",
+        "line": 125
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/integrations.py",
+    "tools": [
+      {
+        "name": "list_integrations",
+        "line": 26
+      },
+      {
+        "name": "get_integration",
+        "line": 48
+      },
+      {
+        "name": "create_integration",
+        "line": 63
+      },
+      {
+        "name": "delete_integration",
+        "line": 95
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/issues.py",
+    "tools": [
+      {
+        "name": "list_issues",
+        "line": 17
+      },
+      {
+        "name": "get_issue",
+        "line": 39
+      },
+      {
+        "name": "create_issue",
+        "line": 49
+      },
+      {
+        "name": "update_issue",
+        "line": 73
+      },
+      {
+        "name": "delete_issue",
+        "line": 95
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/notifications.py",
+    "tools": [
+      {
+        "name": "list_notifications",
+        "line": 26
+      },
+      {
+        "name": "update_notification_preferences",
+        "line": 65
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/portfolios.py",
+    "tools": [
+      {
+        "name": "list_portfolios",
+        "line": 26
+      },
+      {
+        "name": "get_portfolio",
+        "line": 48
+      },
+      {
+        "name": "create_portfolio",
+        "line": 63
+      },
+      {
+        "name": "update_portfolio",
+        "line": 93
+      },
+      {
+        "name": "delete_portfolio",
+        "line": 122
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/projects.py",
+    "tools": [
+      {
+        "name": "list_projects",
+        "line": 26
+      },
+      {
+        "name": "get_project",
+        "line": 51
+      },
+      {
+        "name": "create_project",
+        "line": 66
+      },
+      {
+        "name": "update_project",
+        "line": 100
+      },
+      {
+        "name": "delete_project",
+        "line": 129
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/releases.py",
+    "tools": [
+      {
+        "name": "list_releases",
+        "line": 29
+      },
+      {
+        "name": "get_release",
+        "line": 54
+      },
+      {
+        "name": "create_release",
+        "line": 69
+      },
+      {
+        "name": "update_release",
+        "line": 103
+      },
+      {
+        "name": "delete_release",
+        "line": 136
+      },
+      {
+        "name": "start_release",
+        "line": 147
+      },
+      {
+        "name": "generate_release_notes",
+        "line": 171
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/reports.py",
+    "tools": [
+      {
+        "name": "export_sprint_report",
+        "line": 20
+      },
+      {
+        "name": "export_defect_report",
+        "line": 67
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/requirements.py",
+    "tools": [
+      {
+        "name": "list_requirements",
+        "line": 16
+      },
+      {
+        "name": "get_requirement",
+        "line": 38
+      },
+      {
+        "name": "create_requirement",
+        "line": 48
+      },
+      {
+        "name": "update_requirement",
+        "line": 70
+      },
+      {
+        "name": "delete_requirement",
+        "line": 90
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/risks.py",
+    "tools": [
+      {
+        "name": "list_risks",
+        "line": 20
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/sprints.py",
+    "tools": [
+      {
+        "name": "list_sprints",
+        "line": 29
+      },
+      {
+        "name": "get_sprint",
+        "line": 54
+      },
+      {
+        "name": "create_sprint",
+        "line": 69
+      },
+      {
+        "name": "update_sprint",
+        "line": 105
+      },
+      {
+        "name": "delete_sprint",
+        "line": 144
+      },
+      {
+        "name": "start_sprint",
+        "line": 155
+      },
+      {
+        "name": "close_sprint",
+        "line": 179
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/teams.py",
+    "tools": [
+      {
+        "name": "list_teams",
+        "line": 34
+      },
+      {
+        "name": "get_team",
+        "line": 56
+      },
+      {
+        "name": "create_team",
+        "line": 71
+      },
+      {
+        "name": "update_team",
+        "line": 101
+      },
+      {
+        "name": "delete_team",
+        "line": 130
+      },
+      {
+        "name": "add_team_member",
+        "line": 141
+      },
+      {
+        "name": "remove_team_member",
+        "line": 175
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/test_cases.py",
+    "tools": [
+      {
+        "name": "list_test_cases",
+        "line": 26
+      },
+      {
+        "name": "get_test_case",
+        "line": 54
+      },
+      {
+        "name": "create_test_case",
+        "line": 69
+      },
+      {
+        "name": "update_test_case",
+        "line": 113
+      },
+      {
+        "name": "delete_test_case",
+        "line": 150
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/test_runs.py",
+    "tools": [
+      {
+        "name": "list_test_runs",
+        "line": 26
+      },
+      {
+        "name": "get_test_run",
+        "line": 51
+      },
+      {
+        "name": "create_test_run",
+        "line": 66
+      },
+      {
+        "name": "update_test_run",
+        "line": 96
+      },
+      {
+        "name": "delete_test_run",
+        "line": 129
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/time_logs.py",
+    "tools": [
+      {
+        "name": "list_time_logs",
+        "line": 23
+      },
+      {
+        "name": "create_time_log",
+        "line": 59
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/webhooks.py",
+    "tools": [
+      {
+        "name": "list_webhooks",
+        "line": 27
+      },
+      {
+        "name": "trigger_webhook",
+        "line": 49
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/wiki.py",
+    "tools": [
+      {
+        "name": "list_wiki_pages",
+        "line": 24
+      },
+      {
+        "name": "get_wiki_page",
+        "line": 60
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/tools/work_items.py",
+    "tools": [
+      {
+        "name": "list_work_items",
+        "line": 49
+      },
+      {
+        "name": "get_work_item",
+        "line": 108
+      },
+      {
+        "name": "create_work_item",
+        "line": 131
+      },
+      {
+        "name": "update_work_item",
+        "line": 189
+      },
+      {
+        "name": "delete_work_item",
+        "line": 259
+      },
+      {
+        "name": "transition_work_item",
+        "line": 284
+      },
+      {
+        "name": "assign_work_item",
+        "line": 321
+      },
+      {
+        "name": "bulk_update_work_items",
+        "line": 410
+      },
+      {
+        "name": "bulk_transition_work_items",
+        "line": 497
+      }
+    ],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/mcp_server/transports.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/backup_restore_application_seed.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 22
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/benchmark_bulk_update.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 126
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/benchmark_core.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 318
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/benchmark_work_item_status.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 103
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/create_admin_user.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 83
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/e2e_bootstrap.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 25
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/export_openapi.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 12
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/parity/run_parity.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 195
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/parity/seed.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 184
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/replay-evals.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 53
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/replay_management_evidence.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 75
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/seed_perf.py",
+    "tools": [],
+    "entrypoints": [],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  },
+  {
+    "path": "backend/scripts/verify_backup_restore.py",
+    "tools": [],
+    "entrypoints": [
+      {
+        "name": "main",
+        "line": 60
+      }
+    ],
+    "revision": null,
+    "down_revision": null,
+    "go_status": "pending",
+    "owner": "unassigned; RDT-4 inventory"
+  }
+]

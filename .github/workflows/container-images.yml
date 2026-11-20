@@ -63,6 +63,24 @@ jobs:
             type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable={{is_default_branch}}
 
+      - name: Build Go runtime for inspection
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: rdtools-go:inspect
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=rdtools
+
+      - name: Verify Python-free Go runtime
+        run: >-
+          docker run --rm --entrypoint /bin/sh rdtools-go:inspect -ec
+          'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done;
+          for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
+          test -f /app/static/index.html'
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:

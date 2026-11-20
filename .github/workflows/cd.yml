@@ -1,85 +1,82 @@
 name: CD
-
 on:
   workflow_dispatch:
   workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
-    branches:
-      - main
-      - master
-
+    workflows: [CI]
+    types: [completed]
+    branches: [main, master]
 jobs:
   deploy:
-    name: Build and Deploy
+    name: Build and Deploy Go image
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: rdtools_test
+          POSTGRES_USER: rdtools
+          POSTGRES_PASSWORD: ci-ephemeral-only
+        ports: ['54329:5432']
+        options: >-
+          --health-cmd 'pg_isready -U rdtools -d rdtools_test'
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
     environment:
       name: production
       url: ${{ vars.PRODUCTION_URL }}
     env:
+      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable
+      RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
       DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
       PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v4
         with:
-          version: "0.9.27"
-
-      - name: Set up Python
-        working-directory: backend
-        run: uv python install 3.14
-
-      - name: Validate backend
-        working-directory: backend
-        run: uv run --extra dev pytest
-
-      - name: Compile backend
-        working-directory: backend
-        run: uv run python -m compileall app
-
-      - name: Validate migrations
-        working-directory: backend
-        run: uv run alembic current
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-go@v5
         with:
-          node-version: "24.14.1"
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - name: Build and vet Go application
+        working-directory: backend-go
+        run: |
+          go build ./...
+          go vet ./...
+      - name: Go migration and complete tests
+        working-directory: backend-go
+        env:
+          RDTOOLS_DATABASE__URL: ${{ env.RDTOOLS_TEST_DATABASE_URL }}
+        run: |
+          go run ./cmd/migrate up --schema public --target head
+          go test -count=1 ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
+      - name: Verify frontend
         working-directory: frontend
-        run: npm ci
-
-      - name: Lint frontend
-        working-directory: frontend
-        run: npm run lint
-
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
-
-      # The deployable unit is the container image published by the
-      # "Container image" workflow; a separate frontend zip would duplicate it
-      # and consume the artifact storage quota.
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+      - name: Build and inspect Go runtime
+        run: |
+          docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t rdtools-go:deploy .
+          docker run --rm --entrypoint /bin/sh rdtools-go:deploy -ec 'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done; test -f /app/static/index.html'
       - name: Trigger deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL != '' }}
         run: |
-          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" \
-            -H "content-type: application/json" \
-            -d "{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${GITHUB_SHA}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
-
+          deploy_sha=$(git rev-parse HEAD)
+          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" -H 'content-type: application/json' -d "{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${deploy_sha}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
       - name: Skip deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL == '' }}
-        run: echo "DEPLOY_WEBHOOK_URL is not configured; artifacts were built and retained."
-
-      - name: Production smoke check
+        run: echo 'DEPLOY_WEBHOOK_URL is not configured; verified image was not deployed.'
+      - name: Production readiness
         if: ${{ env.PRODUCTION_URL != '' }}
-        run: curl -fsS "$PRODUCTION_URL/health"
+        run: curl -fsS "$PRODUCTION_URL/health/readiness"

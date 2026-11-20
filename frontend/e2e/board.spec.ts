@@ -78,7 +78,12 @@ test('board: cross-column flow with rejection rebound, in-column sort, swimlanes
 
   // -- In-column drag persists rank across reload (drag 2nd card onto 1st slot).
   let keys = await cardKeysIn(page, 'todo');
+  const rankResponse = page.waitForResponse((response) =>
+    response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `/api/v1/work-items/${b.id}/rank`,
+  );
   await dragCard(page, b.key, `board-card-${a.key}`);
+  expect((await rankResponse).status()).toBe(200);
   keys = await cardKeysIn(page, 'todo');
   expect(keys.indexOf(b.key)).toBeLessThan(keys.indexOf(a.key));
   await page.reload();

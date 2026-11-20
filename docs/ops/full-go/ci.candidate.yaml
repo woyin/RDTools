@@ -1,0 +1,63 @@
+# Candidate workflow; move into .github/workflows only after full acceptance.
+name: Go delivery candidate
+on:
+  workflow_dispatch:
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rdtools
+          POSTGRES_PASSWORD: ci-isolated-only
+          POSTGRES_DB: rdtools_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U rdtools -d rdtools_test'
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-isolated-only@127.0.0.1:5432/rdtools_test?sslmode=disable
+      RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - name: Migrate fixture database with Go
+        working-directory: backend-go
+        env:
+          RDTOOLS_DATABASE__URL: ${{ env.RDTOOLS_TEST_DATABASE_URL }}
+        run: go run ./cmd/migrate up --schema public --target head
+      - name: Build and verify
+        working-directory: backend-go
+        run: |
+          go build ./...
+          go vet ./...
+          go test -race -count=1 -json ./... > go-tests.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-test-results
+          path: backend-go/go-tests.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend gates
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+      - name: Candidate image
+        run: |
+          docker build -f docs/ops/full-go/Dockerfile -t rdtools-go:candidate .
+          docker run --rm --entrypoint /bin/sh rdtools-go:candidate -ec 'for command in python python3 uv alembic; do if command -v "$command"; then exit 1; fi; done; test -f /app/static/index.html'

@@ -1,0 +1,2687 @@
+[
+  {
+    "method": "GET",
+    "path": "/openapi.json",
+    "endpoint": "fastapi.applications.openapi"
+  },
+  {
+    "method": "HEAD",
+    "path": "/openapi.json",
+    "endpoint": "fastapi.applications.openapi"
+  },
+  {
+    "method": "GET",
+    "path": "/docs",
+    "endpoint": "fastapi.applications.swagger_ui_html"
+  },
+  {
+    "method": "HEAD",
+    "path": "/docs",
+    "endpoint": "fastapi.applications.swagger_ui_html"
+  },
+  {
+    "method": "GET",
+    "path": "/docs/oauth2-redirect",
+    "endpoint": "fastapi.applications.swagger_ui_redirect"
+  },
+  {
+    "method": "HEAD",
+    "path": "/docs/oauth2-redirect",
+    "endpoint": "fastapi.applications.swagger_ui_redirect"
+  },
+  {
+    "method": "GET",
+    "path": "/redoc",
+    "endpoint": "fastapi.applications.redoc_html"
+  },
+  {
+    "method": "HEAD",
+    "path": "/redoc",
+    "endpoint": "fastapi.applications.redoc_html"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login",
+    "endpoint": "app.auth.router.login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/verify",
+    "endpoint": "app.auth.router.mfa_verify"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/register",
+    "endpoint": "app.auth.router.register"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/me",
+    "endpoint": "app.auth.router.get_me"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/mfa/status",
+    "endpoint": "app.auth.router.mfa_status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/setup",
+    "endpoint": "app.auth.router.mfa_setup"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/enable",
+    "endpoint": "app.auth.router.mfa_enable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/disable",
+    "endpoint": "app.auth.router.mfa_disable"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/auth/password",
+    "endpoint": "app.auth.router.change_password"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/microsoft/login",
+    "endpoint": "app.auth.router.microsoft_login"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/microsoft/callback",
+    "endpoint": "app.auth.router.microsoft_callback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/oauth/github/callback",
+    "endpoint": "app.auth.router.github_callback"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/oauth/oidc/callback",
+    "endpoint": "app.auth.router.oidc_callback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/users/",
+    "endpoint": "app.admin_users.router.list_users"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/",
+    "endpoint": "app.admin_users.router.create_user"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/users/{user_id}",
+    "endpoint": "app.admin_users.router.update_user"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/{user_id}/reset-password",
+    "endpoint": "app.admin_users.router.reset_password"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/agents",
+    "endpoint": "app.admin_users.router.provision_agent_identity"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/agents/{agent_id}/deactivate",
+    "endpoint": "app.admin_users.router.retire_agent_identity"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/analytics/projects/{project_id}/overview",
+    "endpoint": "app.analytics.router.project_overview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/analytics/projects/{project_id}/ai-insights",
+    "endpoint": "app.analytics.router.project_ai_insights"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/approvals/",
+    "endpoint": "app.approvals.router.list_approvals"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/approvals/{approval_id}",
+    "endpoint": "app.approvals.router.get_approval"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approvals/",
+    "endpoint": "app.approvals.router.create_approval"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/approvals/{approval_id}",
+    "endpoint": "app.approvals.router.update_approval"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approvals/{approval_id}/decision",
+    "endpoint": "app.approvals.router.decide_approval"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/approvals/{approval_id}",
+    "endpoint": "app.approvals.router.delete_approval"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approvals/{approval_id}/ai-review",
+    "endpoint": "app.approvals.router.ai_review_approval"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/automations/",
+    "endpoint": "app.automations.router.list_automation_rules"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/",
+    "endpoint": "app.automations.router.create_automation_rule"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/automations/{rule_id}",
+    "endpoint": "app.automations.router.update_automation_rule"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/automations/{rule_id}",
+    "endpoint": "app.automations.router.delete_automation_rule"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/automations/{rule_id}/runs",
+    "endpoint": "app.automations.router.list_automation_runs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/{rule_id}/runs/{run_id}/cancel",
+    "endpoint": "app.automations.router.cancel_automation_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/{rule_id}/runs/{run_id}/retry",
+    "endpoint": "app.automations.router.retry_automation_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automations/{rule_id}/simulate",
+    "endpoint": "app.automations.router.simulate_automation_rule"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/permissions/matrix",
+    "endpoint": "app.permissions.router.get_permission_matrix"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/permissions/",
+    "endpoint": "app.permissions.router.upsert_permission"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/permissions/{permission_id}",
+    "endpoint": "app.permissions.router.update_permission"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolios/",
+    "endpoint": "app.portfolios.router.list_portfolios"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portfolios/",
+    "endpoint": "app.portfolios.router.create_portfolio"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolios/{portfolio_id}",
+    "endpoint": "app.portfolios.router.get_portfolio"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/portfolios/{portfolio_id}",
+    "endpoint": "app.portfolios.router.update_portfolio"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/",
+    "endpoint": "app.projects.router.list_projects"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}",
+    "endpoint": "app.projects.router.get_project"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/ai-settings",
+    "endpoint": "app.projects.router.get_project_ai_settings"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/{project_id}/ai-settings",
+    "endpoint": "app.projects.router.update_project_ai_settings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/ai-features",
+    "endpoint": "app.projects.router.get_project_ai_features"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/workload",
+    "endpoint": "app.projects.router.get_project_workload"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/timeline",
+    "endpoint": "app.projects.router.get_project_timeline"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/",
+    "endpoint": "app.projects.router.create_project"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/{project_id}",
+    "endpoint": "app.projects.router.update_project"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/projects/{project_id}",
+    "endpoint": "app.projects.router.delete_project"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/milestones",
+    "endpoint": "app.projects.router.list_milestones"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/milestones",
+    "endpoint": "app.projects.router.create_milestone"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/{project_id}/milestones/{milestone_id}",
+    "endpoint": "app.projects.router.update_milestone"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/projects/{project_id}/milestones/{milestone_id}",
+    "endpoint": "app.projects.router.delete_milestone"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/teams",
+    "endpoint": "app.projects.router.list_project_teams"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/teams",
+    "endpoint": "app.projects.router.attach_team"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/projects/{project_id}/teams/{team_id}",
+    "endpoint": "app.projects.router.detach_team"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/overview",
+    "endpoint": "app.projects.router.get_project_overview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/repositories",
+    "endpoint": "app.projects.router.list_project_repositories"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/coding-agent-runs",
+    "endpoint": "app.projects.router.list_project_code_agent_runs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/approvals",
+    "endpoint": "app.projects.router.list_project_approvals"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/coding-agent-runs",
+    "endpoint": "app.projects.router.start_project_code_agent_run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/processes/",
+    "endpoint": "app.processes.router.list_processes"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/processes/{process_id}",
+    "endpoint": "app.processes.router.get_process"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/processes/",
+    "endpoint": "app.processes.router.create_process"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/processes/from-template",
+    "endpoint": "app.processes.router.create_process_from_template"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/processes/{process_id}",
+    "endpoint": "app.processes.router.update_process"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/processes/{process_id}",
+    "endpoint": "app.processes.router.delete_process"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/processes/{process_id}/stages",
+    "endpoint": "app.processes.router.create_process_stage"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/processes/{process_id}/stages/{stage_id}",
+    "endpoint": "app.processes.router.update_process_stage"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/processes/{process_id}/stages/{stage_id}",
+    "endpoint": "app.processes.router.delete_process_stage"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/requirements/",
+    "endpoint": "app.requirements.router.list_requirements"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/requirements/{requirement_id}",
+    "endpoint": "app.requirements.router.get_requirement"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/requirements/",
+    "endpoint": "app.requirements.router.create_requirement"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/requirements/{requirement_id}",
+    "endpoint": "app.requirements.router.update_requirement"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/requirements/{requirement_id}",
+    "endpoint": "app.requirements.router.delete_requirement"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/requirements/{requirement_id}/status",
+    "endpoint": "app.requirements.router.update_requirement_status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/requirements/{requirement_id}/children",
+    "endpoint": "app.requirements.router.list_requirement_children"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/requirements/{requirement_id}/split",
+    "endpoint": "app.requirements.router.split_requirement"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/requirements/{requirement_id}/clarify",
+    "endpoint": "app.requirements.router.clarify_requirement"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/issues/",
+    "endpoint": "app.issues.router.list_issues"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/issues/{issue_id}",
+    "endpoint": "app.issues.router.get_issue"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/issues/",
+    "endpoint": "app.issues.router.create_issue"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/issues/{issue_id}",
+    "endpoint": "app.issues.router.update_issue"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/issues/{issue_id}/status",
+    "endpoint": "app.issues.router.update_issue_status"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/issues/{issue_id}",
+    "endpoint": "app.issues.router.delete_issue"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/issues/{issue_id}/triage",
+    "endpoint": "app.issues.router.triage_issue"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/channels",
+    "endpoint": "app.notifications.router.list_channels"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/channels",
+    "endpoint": "app.notifications.router.create_channel"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/notifications/channels/{channel_id}",
+    "endpoint": "app.notifications.router.update_channel"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/unread-count",
+    "endpoint": "app.notifications.router.unread_count"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/email-status",
+    "endpoint": "app.notifications.router.email_status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/{notification_id}/read",
+    "endpoint": "app.notifications.router.mark_notification_read"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/read-all",
+    "endpoint": "app.notifications.router.mark_all_read"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notifications/",
+    "endpoint": "app.notifications.router.list_notifications"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notifications/",
+    "endpoint": "app.notifications.router.send_notification"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/",
+    "endpoint": "app.testing.router.list_test_cases"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/by-requirement/{requirement_id}",
+    "endpoint": "app.testing.router.get_test_cases_by_requirement"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/by-work-item/{work_item_id}",
+    "endpoint": "app.testing.router.get_test_cases_by_work_item"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/drafts/generate",
+    "endpoint": "app.testing.router.generate_test_case_draft"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/drafts",
+    "endpoint": "app.testing.router.list_test_case_drafts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/drafts/{draft_id}",
+    "endpoint": "app.testing.router.get_test_case_draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-cases/drafts/{draft_id}",
+    "endpoint": "app.testing.router.edit_test_case_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/drafts/{draft_id}/adopt",
+    "endpoint": "app.testing.router.adopt_test_case_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/drafts/{draft_id}/reject",
+    "endpoint": "app.testing.router.reject_test_case_draft"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-cases/{test_case_id}",
+    "endpoint": "app.testing.router.get_test_case"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-cases/",
+    "endpoint": "app.testing.router.create_test_case"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-cases/{test_case_id}",
+    "endpoint": "app.testing.router.update_test_case"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/test-cases/{test_case_id}",
+    "endpoint": "app.testing.router.delete_test_case"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/",
+    "endpoint": "app.test_runs.router.list_test_runs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/",
+    "endpoint": "app.test_runs.router.create_test_run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/{run_id}",
+    "endpoint": "app.test_runs.router.get_test_run"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-runs/{run_id}",
+    "endpoint": "app.test_runs.router.update_test_run"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/test-runs/{run_id}",
+    "endpoint": "app.test_runs.router.delete_test_run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/by-defect/{bug_work_item_id}",
+    "endpoint": "app.test_runs.router.get_run_by_defect"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/test-runs/{run_id}/results",
+    "endpoint": "app.test_runs.router.list_test_run_results"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/{run_id}/results",
+    "endpoint": "app.test_runs.router.create_test_run_result"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/test-runs/{run_id}/results/{result_id}",
+    "endpoint": "app.test_runs.router.update_test_run_result"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/{run_id}/summary",
+    "endpoint": "app.test_runs.router.summarize_test_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/test-runs/{run_id}/summary/adopt",
+    "endpoint": "app.test_runs.router.adopt_test_run_summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/traceability/projects/{project_id}/requirements",
+    "endpoint": "app.traceability.router.requirement_traceability"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/traceability/projects/{project_id}/ai-gap-analysis",
+    "endpoint": "app.traceability.router.ai_gap_analysis"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/value-map/projects/{project_id}",
+    "endpoint": "app.value_maps.router.get_project_value_map"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/",
+    "endpoint": "app.sprints.router.list_sprints"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}",
+    "endpoint": "app.sprints.router.get_sprint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/",
+    "endpoint": "app.sprints.router.create_sprint"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sprints/{sprint_id}",
+    "endpoint": "app.sprints.router.update_sprint"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sprints/{sprint_id}",
+    "endpoint": "app.sprints.router.delete_sprint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/start",
+    "endpoint": "app.sprints.router.start_sprint_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/complete",
+    "endpoint": "app.sprints.router.complete_sprint_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/items",
+    "endpoint": "app.sprints.router.add_sprint_item"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}",
+    "endpoint": "app.sprints.router.get_schedule_suggestion_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/apply",
+    "endpoint": "app.sprints.router.apply_schedule_suggestion_endpoint"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/projects/{project_id}/capacities",
+    "endpoint": "app.sprints.router.list_capacities_endpoint"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sprints/projects/{project_id}/capacities",
+    "endpoint": "app.sprints.router.upsert_capacity_endpoint"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/items",
+    "endpoint": "app.sprints.router.list_sprint_items"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sprints/{sprint_id}/items/{item_id}",
+    "endpoint": "app.sprints.router.update_sprint_item"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sprints/{sprint_id}/items/{item_id}",
+    "endpoint": "app.sprints.router.remove_sprint_item"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/board",
+    "endpoint": "app.sprints.router.get_board"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/releases/",
+    "endpoint": "app.releases.router.list_releases"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/releases/",
+    "endpoint": "app.releases.router.create_release"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/releases/{release_id}",
+    "endpoint": "app.releases.router.get_release"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/releases/{release_id}",
+    "endpoint": "app.releases.router.update_release"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/releases/{release_id}",
+    "endpoint": "app.releases.router.delete_release"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/releases/{release_id}/items",
+    "endpoint": "app.releases.router.list_release_items"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/releases/{release_id}/items",
+    "endpoint": "app.releases.router.create_release_item"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/releases/{release_id}/items/{item_id}",
+    "endpoint": "app.releases.router.update_release_item"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/releases/{release_id}/items/{item_id}",
+    "endpoint": "app.releases.router.delete_release_item"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/releases/{release_id}/notes/draft",
+    "endpoint": "app.releases.router.draft_release_notes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/clarify",
+    "endpoint": "app.ai.router.clarify"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/split",
+    "endpoint": "app.ai.router.split"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/brainstorm",
+    "endpoint": "app.ai.router.brainstorm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-test-cases",
+    "endpoint": "app.ai.router.generate_test_cases"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/chat",
+    "endpoint": "app.ai.router.chat"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/decision-metrics",
+    "endpoint": "app.ai.router.get_decision_metrics"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/summarize",
+    "endpoint": "app.ai.router.summarize_work_item"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/parse-requirements",
+    "endpoint": "app.ai.router.parse_requirements"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-requirement",
+    "endpoint": "app.ai.router.analyze_requirement"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/decompose-requirement",
+    "endpoint": "app.ai.router.decompose_requirement"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-stories",
+    "endpoint": "app.ai.router.generate_stories"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-test-plan",
+    "endpoint": "app.ai.router.generate_test_plan"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-test-coverage",
+    "endpoint": "app.ai.router.analyze_test_coverage"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/generate-acceptance-checklist",
+    "endpoint": "app.ai.router.generate_acceptance_checklist"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/verify-acceptance",
+    "endpoint": "app.ai.router.verify_acceptance"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/acceptance-report",
+    "endpoint": "app.ai.router.acceptance_report"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/suggest-schedule",
+    "endpoint": "app.ai.router.suggest_schedule"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/detect-risks",
+    "endpoint": "app.ai.router.detect_risks"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/predict-completion",
+    "endpoint": "app.ai.router.predict_completion"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/project-reports/drafts",
+    "endpoint": "app.ai.router.create_project_report_draft"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/project-reports/drafts/tasks/{task_id}",
+    "endpoint": "app.ai.router.get_project_report_draft_task"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/project-reports/drafts/tasks/{task_id}/cancel",
+    "endpoint": "app.ai.router.cancel_project_report_draft_task"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/project-reports/drafts",
+    "endpoint": "app.ai.router.list_project_report_drafts"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/ai/project-reports/drafts/{draft_id}",
+    "endpoint": "app.ai.router.update_project_report_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/project-reports/drafts/{draft_id}/decision",
+    "endpoint": "app.ai.router.decide_project_report_draft"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/project-reports",
+    "endpoint": "app.ai.router.list_project_reports"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/retrospective",
+    "endpoint": "app.ai.router.retrospective"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/daily-report",
+    "endpoint": "app.ai.router.daily_report"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/weekly-report",
+    "endpoint": "app.ai.router.weekly_report"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-dependencies",
+    "endpoint": "app.ai.router.analyze_dependencies"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/estimate-effort",
+    "endpoint": "app.ai.router.estimate_effort"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/detect-duplicates",
+    "endpoint": "app.ai.router.detect_duplicates"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/assess-release-readiness",
+    "endpoint": "app.ai.router.assess_release_readiness"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/suggest-assignment",
+    "endpoint": "app.ai.router.suggest_assignment"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/analyze-test-failure",
+    "endpoint": "app.ai.router.analyze_test_failure"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/review-code",
+    "endpoint": "app.ai.router.review_code"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/meeting-intelligence",
+    "endpoint": "app.ai.router.meeting_intelligence"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/plan-sprint",
+    "endpoint": "app.ai.router.plan_sprint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/suggest-automations",
+    "endpoint": "app.ai.router.suggest_automations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/link-code-to-requirements",
+    "endpoint": "app.ai.router.link_code_to_requirements"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/semantic-search",
+    "endpoint": "app.ai.router.semantic_search"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/stream",
+    "endpoint": "app.ai.router.stream"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/status",
+    "endpoint": "app.ai.router.get_ai_status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/preview",
+    "endpoint": "app.ai_sdlc.router.preview_sdlc_plan"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/drafts",
+    "endpoint": "app.ai_sdlc.router.create_sdlc_draft_endpoint"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai-sdlc/drafts/{draft_id}",
+    "endpoint": "app.ai_sdlc.router.get_sdlc_draft_endpoint"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/ai-sdlc/drafts/{draft_id}",
+    "endpoint": "app.ai_sdlc.router.update_sdlc_draft_endpoint"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai-sdlc/drafts",
+    "endpoint": "app.ai_sdlc.router.list_sdlc_drafts_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/drafts/{draft_id}/adopt",
+    "endpoint": "app.ai_sdlc.router.adopt_sdlc_draft_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai-sdlc/apply",
+    "endpoint": "app.ai_sdlc.router.apply_sdlc_plan_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/agents/run",
+    "endpoint": "app.ai.agents.router.start_agent_run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/agents/runs",
+    "endpoint": "app.ai.agents.router.list_agent_runs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/agents/runs/{run_id}",
+    "endpoint": "app.ai.agents.router.get_agent_run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ai/agents/runs/{run_id}/stream",
+    "endpoint": "app.ai.agents.router.stream_agent_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/agents/runs/{run_id}/cancel",
+    "endpoint": "app.ai.agents.router.cancel_agent_run_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ai/agents/runs/{run_id}/retry",
+    "endpoint": "app.ai.agents.router.retry_agent_run_endpoint"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/code-agent/agents",
+    "endpoint": "app.code_agent.router.list_agents"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/code-agent/runs",
+    "endpoint": "app.code_agent.router.start_coding_run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/code-agent/runs",
+    "endpoint": "app.code_agent.router.list_coding_runs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/code-agent/runs/{run_id}",
+    "endpoint": "app.code_agent.router.get_coding_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/code-agent/runs/{run_id}/cancel",
+    "endpoint": "app.code_agent.router.cancel_coding_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/delivery/publications/",
+    "endpoint": "app.delivery.router.create_publication"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/delivery/publications/",
+    "endpoint": "app.delivery.router.list_publications"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/delivery/publications/{intent_id}",
+    "endpoint": "app.delivery.router.get_publication"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/delivery/publications/{intent_id}/checks",
+    "endpoint": "app.delivery.router.get_publication_checks"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/delivery/publications/{intent_id}/checks/reconcile",
+    "endpoint": "app.delivery.router.reconcile_publication_check_state"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/comments/",
+    "endpoint": "app.comments.router.list_comments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/comments/",
+    "endpoint": "app.comments.router.create_comment"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/comments/{comment_id}",
+    "endpoint": "app.comments.router.update_comment"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/comments/{comment_id}",
+    "endpoint": "app.comments.router.delete_comment"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/activities/",
+    "endpoint": "app.activity.router.list_activities"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/",
+    "endpoint": "app.teams.router.list_teams"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/teams/",
+    "endpoint": "app.teams.router.create_team"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/projects/{project_id}/members",
+    "endpoint": "app.teams.router.list_members"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/teams/projects/{project_id}/members",
+    "endpoint": "app.teams.router.add_member"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/projects/{project_id}/members/{user_id}",
+    "endpoint": "app.teams.router.update_member_role"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/teams/projects/{project_id}/members/{user_id}",
+    "endpoint": "app.teams.router.remove_member"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/users",
+    "endpoint": "app.teams.router.list_users"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/users/available",
+    "endpoint": "app.teams.router.list_available_users"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/{team_id}",
+    "endpoint": "app.teams.router.get_team"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/{team_id}",
+    "endpoint": "app.teams.router.update_team"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teams/{team_id}/members",
+    "endpoint": "app.teams.router.list_team_members"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/teams/{team_id}/members",
+    "endpoint": "app.teams.router.add_team_member"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/teams/{team_id}/members/{user_id}",
+    "endpoint": "app.teams.router.update_team_member"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/teams/{team_id}/members/{user_id}",
+    "endpoint": "app.teams.router.remove_team_member"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/",
+    "endpoint": "app.git.router.list_repositories"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/repos/",
+    "endpoint": "app.git.router.create_repository"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}",
+    "endpoint": "app.git.router.get_repository"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/repos/{repo_id}",
+    "endpoint": "app.git.router.update_repository"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/repos/{repo_id}",
+    "endpoint": "app.git.router.delete_repository"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}/commits",
+    "endpoint": "app.git.router.list_commits"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}/tree",
+    "endpoint": "app.git.router.list_tree"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/repos/{repo_id}/blob",
+    "endpoint": "app.git.router.get_blob"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/insights/delivery",
+    "endpoint": "app.insights.router.delivery_insights"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/work-items/{work_item_id}/cycle-time",
+    "endpoint": "app.metrics.router.get_cycle_time"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/cycle-time",
+    "endpoint": "app.metrics.router.get_cycle_time_stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/lead-time",
+    "endpoint": "app.metrics.router.get_lead_time_stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/throughput",
+    "endpoint": "app.metrics.router.get_throughput_stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/wip",
+    "endpoint": "app.metrics.router.get_wip_status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/bottlenecks",
+    "endpoint": "app.metrics.router.get_bottlenecks"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/dora",
+    "endpoint": "app.metrics.router.get_dora_metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/sprints/{sprint_id}/velocity",
+    "endpoint": "app.metrics.router.get_sprint_velocity"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/velocity-trend",
+    "endpoint": "app.metrics.router.get_velocity_trend"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/sprints/{sprint_id}/burndown",
+    "endpoint": "app.metrics.router.get_burndown"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/teams/{team_id}/health",
+    "endpoint": "app.metrics.router.get_team_health"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/quality-trends",
+    "endpoint": "app.metrics.router.get_quality_trends"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/anomalies",
+    "endpoint": "app.metrics.router.get_anomalies"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/sprints/{sprint_id}/prediction",
+    "endpoint": "app.metrics.router.get_sprint_prediction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/delivery-prediction",
+    "endpoint": "app.metrics.router.get_delivery_prediction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/metrics/projects/{project_id}/check-alerts",
+    "endpoint": "app.metrics.router.check_alerts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/dashboard",
+    "endpoint": "app.metrics.router.get_project_dashboard"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/work-items/{work_item_id}/flow-stages",
+    "endpoint": "app.metrics.router.get_work_item_flow_stages"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/git-metrics",
+    "endpoint": "app.metrics.router.get_git_metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/cicd-metrics",
+    "endpoint": "app.metrics.router.get_cicd_metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics/projects/{project_id}/ai-efficiency",
+    "endpoint": "app.metrics.router.get_ai_efficiency_metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/runs/{run_id}/replay",
+    "endpoint": "app.events.router.replay_run_events"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/projects/{project_id}/stream",
+    "endpoint": "app.events.router.stream_events"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/projects/{project_id}/recent",
+    "endpoint": "app.events.router.get_recent_events"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/spaces",
+    "endpoint": "app.wiki.router.list_spaces"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/wiki/spaces",
+    "endpoint": "app.wiki.router.create_space"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/spaces/{space_id}",
+    "endpoint": "app.wiki.router.get_space"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/wiki/spaces/{space_id}",
+    "endpoint": "app.wiki.router.update_space"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/wiki/spaces/{space_id}",
+    "endpoint": "app.wiki.router.delete_space"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages",
+    "endpoint": "app.wiki.router.list_pages"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/tree",
+    "endpoint": "app.wiki.router.get_page_tree"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/wiki/pages",
+    "endpoint": "app.wiki.router.create_page"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}",
+    "endpoint": "app.wiki.router.get_page"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/wiki/pages/{page_id}",
+    "endpoint": "app.wiki.router.update_page"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/wiki/pages/{page_id}",
+    "endpoint": "app.wiki.router.delete_page"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}/versions",
+    "endpoint": "app.wiki.router.list_page_versions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}/versions/{version_id}",
+    "endpoint": "app.wiki.router.get_page_version"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/pages/{page_id}/comments",
+    "endpoint": "app.wiki.router.list_comments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/wiki/pages/{page_id}/comments",
+    "endpoint": "app.wiki.router.create_comment"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/wiki/comments/{comment_id}",
+    "endpoint": "app.wiki.router.delete_comment"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/wiki/search",
+    "endpoint": "app.wiki.router.search_pages"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/",
+    "endpoint": "app.work_items.router.list_work_items"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/",
+    "endpoint": "app.work_items.router.create_work_item"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake",
+    "endpoint": "app.work_items.router.intake_work_item"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts",
+    "endpoint": "app.work_items.router.create_intake_preview_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts/batch",
+    "endpoint": "app.work_items.router.create_intake_preview_draft_batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts/batch/adopt",
+    "endpoint": "app.work_items.router.adopt_intake_preview_draft_batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/ai/refinement-drafts",
+    "endpoint": "app.work_items.router.create_requirement_refinement_draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/refinement",
+    "endpoint": "app.work_items.router.review_requirement_refinement_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/refinement/decision",
+    "endpoint": "app.work_items.router.decide_requirement_refinement_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/ai/triage-drafts",
+    "endpoint": "app.work_items.router.create_work_item_triage_draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/triage",
+    "endpoint": "app.work_items.router.review_work_item_triage_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/triage/decision",
+    "endpoint": "app.work_items.router.decide_work_item_triage_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/ai/decomposition-drafts",
+    "endpoint": "app.work_items.router.create_work_item_decomposition_draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/decomposition",
+    "endpoint": "app.work_items.router.review_work_item_decomposition_draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/acceptance",
+    "endpoint": "app.work_items.router.review_acceptance_checklist_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/decomposition/decision",
+    "endpoint": "app.work_items.router.decide_work_item_decomposition_draft"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/intake/drafts",
+    "endpoint": "app.work_items.router.list_intake_preview_drafts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/intake/drafts/{draft_id}",
+    "endpoint": "app.work_items.router.get_intake_preview_draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/intake/drafts/{draft_id}",
+    "endpoint": "app.work_items.router.review_intake_preview_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/drafts/{draft_id}/adopt",
+    "endpoint": "app.work_items.router.adopt_intake_preview_draft"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/intake/preview",
+    "endpoint": "app.work_items.router.preview_work_item_intake"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/import",
+    "endpoint": "app.work_items.router.import_work_items"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/board",
+    "endpoint": "app.work_items.router.get_project_board"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/by-key/{key}",
+    "endpoint": "app.work_items.router.get_work_item_by_key"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}",
+    "endpoint": "app.work_items.router.get_work_item"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/specs",
+    "endpoint": "app.work_items.router.get_work_item_specs"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/{work_item_id}/specs",
+    "endpoint": "app.work_items.router.replace_work_item_specs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/specs/{rule_id}/verification",
+    "endpoint": "app.work_items.router.confirm_work_item_spec"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/{work_item_id}",
+    "endpoint": "app.work_items.router.update_work_item"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/coding-agent-runs",
+    "endpoint": "app.work_items.router.list_work_item_code_agent_runs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/rank",
+    "endpoint": "app.work_items.router.rank_work_item"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/transitions",
+    "endpoint": "app.work_items.router.list_work_item_transitions"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-items/{work_item_id}/status",
+    "endpoint": "app.work_items.router.update_work_item_status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/bulk",
+    "endpoint": "app.work_items.router.bulk_operations"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-items/bulk/status",
+    "endpoint": "app.work_items.router.bulk_status_update"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/bulk/edit",
+    "endpoint": "app.work_items.router.bulk_edit"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/children",
+    "endpoint": "app.work_items.router.get_child_work_items"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/tree",
+    "endpoint": "app.work_items.router.get_work_item_tree"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/links",
+    "endpoint": "app.work_items.router.list_work_item_links"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/links",
+    "endpoint": "app.work_items.router.create_work_item_link"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/work-items/{work_item_id}/links/{link_id}",
+    "endpoint": "app.work_items.router.delete_work_item_link"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/task-book",
+    "endpoint": "app.work_items.task_book_router.export_task_book"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/{work_item_id}/acceptance-evidence",
+    "endpoint": "app.work_items.acceptance_evidence_router.read_acceptance_evidence"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/{work_item_id}/acceptance-evidence",
+    "endpoint": "app.work_items.acceptance_evidence_router.add_acceptance_evidence"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/work-items/{work_item_id}/acceptance-evidence/{evidence_id}",
+    "endpoint": "app.work_items.acceptance_evidence_router.remove_acceptance_evidence"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/adoption-feedback",
+    "endpoint": "app.ai.adoption_feedback.submit_draft_adoption_feedback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-items/ai-drafts/{draft_id}/adoption-feedback",
+    "endpoint": "app.ai.adoption_feedback.read_draft_adoption_feedback"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback",
+    "endpoint": "app.ai.adoption_feedback.submit_schedule_adoption_feedback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback",
+    "endpoint": "app.ai.adoption_feedback.read_schedule_adoption_feedback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/statuses",
+    "endpoint": "app.workflows.router.list_work_item_statuses"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/statuses",
+    "endpoint": "app.workflows.router.create_work_item_status"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflows/statuses/{status_id}",
+    "endpoint": "app.workflows.router.update_work_item_status_definition"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/",
+    "endpoint": "app.workflows.router.list_workflow_transitions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/",
+    "endpoint": "app.workflows.router.create_workflow_transition"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflows/from-template",
+    "endpoint": "app.workflows.router.create_workflow_template"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflows/{transition_id}",
+    "endpoint": "app.workflows.router.update_workflow_transition"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/workflows/{transition_id}",
+    "endpoint": "app.workflows.router.delete_workflow_transition"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflows/graph",
+    "endpoint": "app.workflows.router.get_workflow_graph"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workspace/summary",
+    "endpoint": "app.workspace.router.get_workspace_summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/custom-fields/",
+    "endpoint": "app.custom_fields.router.list_custom_fields"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/custom-fields/",
+    "endpoint": "app.custom_fields.router.create_custom_field"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/custom-fields/{field_id}",
+    "endpoint": "app.custom_fields.router.update_custom_field"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/custom-fields/{field_id}",
+    "endpoint": "app.custom_fields.router.delete_custom_field"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/custom-fields/work-items/{work_item_id}/values",
+    "endpoint": "app.custom_fields.router.set_custom_field_values"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/custom-fields/work-items/{work_item_id}/values",
+    "endpoint": "app.custom_fields.router.get_custom_field_values"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/filters/search",
+    "endpoint": "app.filters.router.search_work_items"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/filters/",
+    "endpoint": "app.filters.router.save_filter"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/filters/",
+    "endpoint": "app.filters.router.list_saved_filters"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/filters/{filter_id}",
+    "endpoint": "app.filters.router.update_saved_filter"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/filters/{filter_id}",
+    "endpoint": "app.filters.router.delete_saved_filter"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/time-logs/",
+    "endpoint": "app.time_logs.router.create_time_log"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/time-logs/",
+    "endpoint": "app.time_logs.router.list_time_logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/time-logs/summary",
+    "endpoint": "app.time_logs.router.get_time_summary"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/time-logs/{log_id}",
+    "endpoint": "app.time_logs.router.update_time_log"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/time-logs/{log_id}",
+    "endpoint": "app.time_logs.router.delete_time_log"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/burndown",
+    "endpoint": "app.sprint_reports.router.get_burndown"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/burnup",
+    "endpoint": "app.sprint_reports.router.get_burnup"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/projects/{project_id}/velocity",
+    "endpoint": "app.sprint_reports.router.get_velocity"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sprints/{sprint_id}/cumulative-flow",
+    "endpoint": "app.sprint_reports.router.get_cumulative_flow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/defect-analysis/projects/{project_id}/defect-metrics",
+    "endpoint": "app.defect_analysis.router.get_defect_metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/defect-analysis/projects/{project_id}/defect-trend",
+    "endpoint": "app.defect_analysis.router.get_defect_trend"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/defect-analysis/projects/{project_id}/defect-distribution",
+    "endpoint": "app.defect_analysis.router.get_defect_distribution"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/defect-analysis/root-cause-drafts",
+    "endpoint": "app.defect_analysis.router.create_root_cause_draft_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/defect-analysis/root-cause-drafts/{draft_id}/adopt",
+    "endpoint": "app.defect_analysis.router.adopt_root_cause_draft_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/dashboards/",
+    "endpoint": "app.dashboards.router.create_dashboard"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/",
+    "endpoint": "app.dashboards.router.list_dashboards"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/{dashboard_id}",
+    "endpoint": "app.dashboards.router.get_dashboard"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/dashboards/{dashboard_id}",
+    "endpoint": "app.dashboards.router.update_dashboard"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/dashboards/{dashboard_id}",
+    "endpoint": "app.dashboards.router.delete_dashboard"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets",
+    "endpoint": "app.dashboards.router.add_widget"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets",
+    "endpoint": "app.dashboards.router.list_widgets"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}",
+    "endpoint": "app.dashboards.router.update_widget"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}",
+    "endpoint": "app.dashboards.router.delete_widget"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/data",
+    "endpoint": "app.dashboards.router.get_widget_data"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports/projects/{project_id}/management",
+    "endpoint": "app.reports.router.get_project_management_report"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports/projects/{project_id}/management.csv",
+    "endpoint": "app.reports.router.export_project_management_report_csv"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reports/export/pdf",
+    "endpoint": "app.reports.router.export_pdf"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reports/export/excel",
+    "endpoint": "app.reports.router.export_excel"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/projects/{project_id}/risks",
+    "endpoint": "app.risks.router.list_risks"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects/{project_id}/risk-dashboard",
+    "endpoint": "app.risks.router.risk_dashboard"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/risks/{risk_id}/acknowledge",
+    "endpoint": "app.risks.router.acknowledge_risk"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/projects/risks/{risk_id}/dismiss",
+    "endpoint": "app.risks.router.dismiss_risk"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/templates",
+    "endpoint": "app.pm_assessment.router.list_templates"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/templates",
+    "endpoint": "app.pm_assessment.router.create_template"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/templates/default",
+    "endpoint": "app.pm_assessment.router.create_default_template"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/templates/{template_id}",
+    "endpoint": "app.pm_assessment.router.get_template"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/templates/{template_id}",
+    "endpoint": "app.pm_assessment.router.update_template"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/pm-assessment/templates/{template_id}",
+    "endpoint": "app.pm_assessment.router.delete_template"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/templates/{template_id}/dimensions",
+    "endpoint": "app.pm_assessment.router.add_dimension"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/templates/{template_id}/dimensions/{dimension_id}",
+    "endpoint": "app.pm_assessment.router.update_dimension"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/pm-assessment/templates/{template_id}/dimensions/{dimension_id}",
+    "endpoint": "app.pm_assessment.router.delete_dimension"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/records",
+    "endpoint": "app.pm_assessment.router.list_records"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/records",
+    "endpoint": "app.pm_assessment.router.create_record"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/records/{record_id}",
+    "endpoint": "app.pm_assessment.router.get_record"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/records/{record_id}",
+    "endpoint": "app.pm_assessment.router.update_record"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/pm-assessment/records/{record_id}",
+    "endpoint": "app.pm_assessment.router.delete_record"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/pm-assessment/records/{record_id}/auto-score",
+    "endpoint": "app.pm_assessment.router.auto_score_record"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/pm-assessment/records/{record_id}/dimensions/{dimension_id}/manual-score",
+    "endpoint": "app.pm_assessment.router.set_manual_score"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/ranking",
+    "endpoint": "app.pm_assessment.router.get_pm_ranking"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/pm-assessment/dashboard",
+    "endpoint": "app.pm_assessment.router.get_assessment_dashboard"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/tasks",
+    "endpoint": "app.gantt_chart.router.list_tasks"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/gantt/tasks",
+    "endpoint": "app.gantt_chart.router.create_task"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/tasks/{task_id}",
+    "endpoint": "app.gantt_chart.router.get_task"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/gantt/tasks/{task_id}",
+    "endpoint": "app.gantt_chart.router.update_task"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/gantt/tasks/{task_id}",
+    "endpoint": "app.gantt_chart.router.delete_task"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/dependencies",
+    "endpoint": "app.gantt_chart.router.list_dependencies"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/gantt/dependencies",
+    "endpoint": "app.gantt_chart.router.create_dependency"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/gantt/dependencies/{dep_id}",
+    "endpoint": "app.gantt_chart.router.delete_dependency"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/gantt/projects/reorder-tasks",
+    "endpoint": "app.gantt_chart.router.reorder_tasks"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/timeline",
+    "endpoint": "app.gantt_chart.router.get_timeline"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gantt/projects/{project_id}/migration-report",
+    "endpoint": "app.gantt_chart.router.gantt_migration_report"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/kanban/boards",
+    "endpoint": "app.lean_kanban.router.list_boards"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/kanban/boards",
+    "endpoint": "app.lean_kanban.router.create_board"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/kanban/boards/{board_id}",
+    "endpoint": "app.lean_kanban.router.get_board"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/kanban/boards/{board_id}",
+    "endpoint": "app.lean_kanban.router.update_board"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/kanban/boards/{board_id}",
+    "endpoint": "app.lean_kanban.router.delete_board"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/kanban/boards/{board_id}/columns",
+    "endpoint": "app.lean_kanban.router.add_column"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/kanban/boards/{board_id}/columns/{column_id}",
+    "endpoint": "app.lean_kanban.router.update_column"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/kanban/boards/{board_id}/columns/{column_id}",
+    "endpoint": "app.lean_kanban.router.delete_column"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/kanban/boards/{board_id}/move",
+    "endpoint": "app.lean_kanban.router.move_card"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/kanban/boards/{board_id}/metrics",
+    "endpoint": "app.lean_kanban.router.get_board_metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/five-whys/projects/{project_id}/analyses",
+    "endpoint": "app.five_whys.router.list_analyses"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses",
+    "endpoint": "app.five_whys.router.create_analysis"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}",
+    "endpoint": "app.five_whys.router.get_analysis"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}",
+    "endpoint": "app.five_whys.router.update_analysis"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}",
+    "endpoint": "app.five_whys.router.delete_analysis"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/whys",
+    "endpoint": "app.five_whys.router.add_why_step"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/whys/{step_id}",
+    "endpoint": "app.five_whys.router.update_why_step"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/whys/{step_id}",
+    "endpoint": "app.five_whys.router.delete_why_step"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/actions",
+    "endpoint": "app.five_whys.router.add_action"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/actions/{action_id}",
+    "endpoint": "app.five_whys.router.update_action"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/actions/{action_id}",
+    "endpoint": "app.five_whys.router.delete_action"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/participants",
+    "endpoint": "app.five_whys.router.add_participant"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/participants/{participant_id}",
+    "endpoint": "app.five_whys.router.remove_participant"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/five-whys/analyses/{analysis_id}/ai-suggest",
+    "endpoint": "app.five_whys.router.ai_suggest_next_why"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/five-whys/projects/{project_id}/summary",
+    "endpoint": "app.five_whys.router.get_project_summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/features/",
+    "endpoint": "app.features.router.list_features"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integrations/",
+    "endpoint": "app.integrations.router.list_integrations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/",
+    "endpoint": "app.integrations.router.create_integration"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integrations/{integration_id}",
+    "endpoint": "app.integrations.router.get_integration"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/integrations/{integration_id}",
+    "endpoint": "app.integrations.router.update_integration"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/integrations/{integration_id}",
+    "endpoint": "app.integrations.router.delete_integration"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/test-connection",
+    "endpoint": "app.integrations.router.test_connection"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/{integration_id}/sync",
+    "endpoint": "app.integrations.router.sync_integration"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integrations/{integration_id}/events",
+    "endpoint": "app.integrations.router.list_integration_events"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integrations/webhooks/{integration_id}/{token}",
+    "endpoint": "app.integrations.router.receive_webhook"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/git-integration/work-items/{work_item_id}/links",
+    "endpoint": "app.git_integration.router.list_work_item_git_links"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/im-integration/{integration_id}/send",
+    "endpoint": "app.im_integration.router.send_im_notification"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/outbound-webhooks/",
+    "endpoint": "app.outbound_webhooks.router.list_outbound_webhooks"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/outbound-webhooks/",
+    "endpoint": "app.outbound_webhooks.router.create_outbound_webhook"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/outbound-webhooks/{webhook_id}",
+    "endpoint": "app.outbound_webhooks.router.update_outbound_webhook"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/outbound-webhooks/{webhook_id}",
+    "endpoint": "app.outbound_webhooks.router.delete_outbound_webhook"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/outbound-webhooks/{webhook_id}/logs",
+    "endpoint": "app.outbound_webhooks.router.list_webhook_logs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/outbound-webhooks/test",
+    "endpoint": "app.outbound_webhooks.router.test_webhook_delivery"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/attachments/upload",
+    "endpoint": "app.attachments.router.upload_attachment"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attachments/{attachment_id}/download",
+    "endpoint": "app.attachments.router.download_attachment"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attachments/",
+    "endpoint": "app.attachments.router.list_attachments"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/attachments/{attachment_id}",
+    "endpoint": "app.attachments.router.delete_attachment"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notification-preferences/events",
+    "endpoint": "app.notification_preferences.router.list_event_types"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/notification-preferences/",
+    "endpoint": "app.notification_preferences.router.list_preferences"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/notification-preferences/",
+    "endpoint": "app.notification_preferences.router.create_preference"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/notification-preferences/{preference_id}",
+    "endpoint": "app.notification_preferences.router.update_preference"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/notification-preferences/{preference_id}",
+    "endpoint": "app.notification_preferences.router.delete_preference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/audit-logs/",
+    "endpoint": "app.audit_logs.router.list_audit_logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/audit-logs/{audit_log_id}",
+    "endpoint": "app.audit_logs.router.get_audit_log"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/components/projects/{project_id}",
+    "endpoint": "app.components.router.list_components"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/components/projects/{project_id}",
+    "endpoint": "app.components.router.create_component"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/components/{component_id}",
+    "endpoint": "app.components.router.get_component"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/components/{component_id}",
+    "endpoint": "app.components.router.update_component"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/components/{component_id}",
+    "endpoint": "app.components.router.delete_component"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/components/work-items/{work_item_id}",
+    "endpoint": "app.components.router.list_work_item_components"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/components/work-items/{work_item_id}",
+    "endpoint": "app.components.router.add_work_item_component"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/components/work-items/{work_item_id}/{component_id}",
+    "endpoint": "app.components.router.remove_work_item_component"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/search/",
+    "endpoint": "app.search.router.search_endpoint"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/search/quick",
+    "endpoint": "app.search.router.quick_search_endpoint"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/work-items",
+    "endpoint": "app.search.router.rql_search_work_items"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/work-items/export",
+    "endpoint": "app.search.router.rql_search_export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/search/rql/suggest",
+    "endpoint": "app.search.router.rql_suggest"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/nl-query",
+    "endpoint": "app.search.router.nl_query"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/suggest-filters",
+    "endpoint": "app.search.router.suggest_filters"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/search/explain-results",
+    "endpoint": "app.search.router.explain_results"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/my",
+    "endpoint": "app.watches.router.list_my_watches"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/check",
+    "endpoint": "app.watches.router.check_watch"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/count",
+    "endpoint": "app.watches.router.watch_count"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/watches/{entity_type}/{entity_id}",
+    "endpoint": "app.watches.router.list_watchers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/watches/",
+    "endpoint": "app.watches.router.add_watch"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/watches/{entity_type}/{entity_id}",
+    "endpoint": "app.watches.router.remove_watch"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/votes/summary",
+    "endpoint": "app.watches.router.vote_summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/votes/{entity_type}/{entity_id}",
+    "endpoint": "app.watches.router.list_voters"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/votes/",
+    "endpoint": "app.watches.router.add_vote"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/votes/{entity_type}/{entity_id}",
+    "endpoint": "app.watches.router.remove_vote"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/import-export/csv/preview",
+    "endpoint": "app.import_export.router.csv_import_preview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/import-export/csv/import",
+    "endpoint": "app.import_export.router.csv_import"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/import-export/csv/export",
+    "endpoint": "app.import_export.router.csv_export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/import-export/csv/template",
+    "endpoint": "app.import_export.router.csv_template"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/projects/{project_id}",
+    "endpoint": "app.versions.router.list_versions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/versions/projects/{project_id}",
+    "endpoint": "app.versions.router.create_version"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/{version_id}",
+    "endpoint": "app.versions.router.get_version"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/versions/{version_id}",
+    "endpoint": "app.versions.router.update_version"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/versions/{version_id}/release",
+    "endpoint": "app.versions.router.release_version"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/versions/{version_id}",
+    "endpoint": "app.versions.router.delete_version"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/work-items/{work_item_id}",
+    "endpoint": "app.versions.router.list_work_item_versions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/versions/work-items/{work_item_id}",
+    "endpoint": "app.versions.router.add_work_item_version"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/versions/work-items/{work_item_id}/{link_id}",
+    "endpoint": "app.versions.router.remove_work_item_version"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/versions/projects/{project_id}/report",
+    "endpoint": "app.versions.router.version_report"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security-levels/projects/{project_id}",
+    "endpoint": "app.security_levels.router.list_security_levels"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/security-levels/projects/{project_id}",
+    "endpoint": "app.security_levels.router.create_security_level"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/security-levels/{level_id}",
+    "endpoint": "app.security_levels.router.update_security_level"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/security-levels/{level_id}",
+    "endpoint": "app.security_levels.router.delete_security_level"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security-levels/work-items/{work_item_id}",
+    "endpoint": "app.security_levels.router.get_work_item_security"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/security-levels/work-items/{work_item_id}",
+    "endpoint": "app.security_levels.router.set_work_item_security"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/project-templates/",
+    "endpoint": "app.project_templates.router.list_templates"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/project-templates/",
+    "endpoint": "app.project_templates.router.create_template"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/project-templates/{template_id}",
+    "endpoint": "app.project_templates.router.get_template"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/project-templates/{template_id}",
+    "endpoint": "app.project_templates.router.update_template"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/project-templates/{template_id}",
+    "endpoint": "app.project_templates.router.delete_template"
+  },
+  {
+    "method": "GET",
+    "path": "/health",
+    "endpoint": "app.main.health_check"
+  },
+  {
+    "method": "GET",
+    "path": "/healthz",
+    "endpoint": "app.main.container_health"
+  },
+  {
+    "method": "GET",
+    "path": "/health/version",
+    "endpoint": "app.main.build_version"
+  },
+  {
+    "method": "GET",
+    "path": "/health/liveness",
+    "endpoint": "app.main.liveness_check"
+  },
+  {
+    "method": "GET",
+    "path": "/health/readiness",
+    "endpoint": "app.main.readiness_check"
+  },
+  {
+    "method": "GET",
+    "path": "/metrics",
+    "endpoint": "app.main.metrics_endpoint"
+  }
+]

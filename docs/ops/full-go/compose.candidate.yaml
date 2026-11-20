@@ -1,0 +1,78 @@
+# Candidate only; the default root compose.yaml is unchanged.
+x-go: &go
+  image: rdtools-go:candidate
+  build:
+    context: ../../..
+    dockerfile: docs/ops/full-go/Dockerfile
+  environment: &environment
+    RDTOOLS_DATABASE__URL: ${RDTOOLS_DATABASE__URL:?set a postgres URL for the postgres service}
+    RDTOOLS_AUTH__JWT_SECRET: ${RDTOOLS_AUTH__JWT_SECRET:?set the JWT secret}
+    RDTOOLS_APP__ENVIRONMENT: production
+    RDTOOLS_LISTEN_ADDR: :8082
+    RDTOOLS_EVENTS__REDIS_URL: redis://redis:6379/0
+    RDTOOLS_CODE_AGENT__WORKSPACE_ROOT: /app/code_agent_workspaces
+    RDTOOLS_DELIVERY__ARTIFACT_STORAGE_ROOT: /app/delivery_artifacts
+  volumes:
+    - uploads:/app/uploads
+    - workspaces:/app/code_agent_workspaces
+    - artifacts:/app/delivery_artifacts
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  init: true
+  stop_grace_period: 40s
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rdtools
+      POSTGRES_DB: rdtools
+      POSTGRES_PASSWORD: ${RDTOOLS_POSTGRES_PASSWORD:?set the database password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U rdtools -d rdtools']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+  migrate:
+    <<: *go
+    entrypoint: [/usr/local/bin/rdtools-migrate]
+    command: [up, --schema, public, --target, head]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    <<: *go
+    command: [api]
+    ports: [127.0.0.1:8082:8082]
+  worker:
+    <<: *go
+    command: [worker, --drain-timeout, '30']
+    healthcheck:
+      disable: true
+  scheduler:
+    <<: *go
+    command: [scheduler]
+    healthcheck:
+      disable: true
+  mcp:
+    <<: *go
+    entrypoint: [/usr/local/bin/rdtools-mcp]
+    command: [--transport, http]
+    healthcheck:
+      disable: true
+    environment:
+      <<: *environment
+      RDTOOLS_MCP__HOST: 0.0.0.0
+      RDTOOLS_MCP__PORT: '8081'
+    ports: [127.0.0.1:8081:8081]
+volumes:
+  postgres:
+  uploads:
+  workspaces:
+  artifacts:

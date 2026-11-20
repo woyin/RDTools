@@ -1,120 +1,100 @@
-name: rdtools
-
-x-rdtools-environment: &rdtools-environment
+name: ${COMPOSE_PROJECT_NAME:-rdtools}
+x-environment: &environment
   RDTOOLS_APP__ENVIRONMENT: production
-  RDTOOLS_APP__DEBUG: "false"
-  RDTOOLS_APP__SECRET_KEY: ${RDTOOLS_APP_SECRET_KEY:-${SECRET_KEY:?Set SECRET_KEY or RDTOOLS_APP_SECRET_KEY in env file}}
-  RDTOOLS_APP__CORS_ORIGINS: '["${RDTOOLS_PUBLIC_ORIGIN:-http://127.0.0.1:8080}"]'
-  RDTOOLS_AUTH__JWT_SECRET: ${RDTOOLS_JWT_SECRET:-${JWT_SECRET:?Set JWT_SECRET or RDTOOLS_JWT_SECRET in env file}}
-  RDTOOLS_AUTH__ALLOW_REGISTRATION: "false"
-  RDTOOLS_DATABASE__URL: postgresql+asyncpg://${POSTGRES_USER:-rdtools}:${POSTGRES_PASSWORD_URLENCODED:-${POSTGRES_PASSWORD}}@postgres:5432/${POSTGRES_DB:-rdtools}
+  RDTOOLS_BUILD_COMMIT: ${RDTOOLS_BUILD_COMMIT:-unknown}
+  RDTOOLS_AUTH__JWT_SECRET: ${RDTOOLS_JWT_SECRET:-${JWT_SECRET:?Set JWT_SECRET or RDTOOLS_JWT_SECRET}}
+  RDTOOLS_AUTH__ALLOW_REGISTRATION: 'false'
+  RDTOOLS_DATABASE__URL: postgres://${POSTGRES_USER:-rdtools}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-rdtools}
+  RDTOOLS_LISTEN_ADDR: :8000
   RDTOOLS_EVENTS__REDIS_URL: redis://redis:6379/0
+  RDTOOLS_CODE_AGENT__WORKSPACE_ROOT: /app/code_agent_workspaces
   RDTOOLS_DELIVERY__ARTIFACT_STORAGE_ROOT: /app/uploads/delivery_artifacts
-  RDTOOLS_OBSERVABILITY__JSON_LOGS: "true"
-  RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE: ${RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE:-${CPA_BASE_URL:-https://api.openai.com/v1}}
-  RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY: ${RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY:-${CPA_API_KEY:-}}
-  RDTOOLS_AI__PROVIDERS__OPENAI__MODEL: ${RDTOOLS_AI__PROVIDERS__OPENAI__MODEL:-${CPA_MODELS:-}}
-  WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
-  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
-
-# Single image published by the "Container images" workflow (GHCR). Compose
-# still builds locally when the image is absent, so --build keeps working.
-x-rdtools-image: &rdtools-image ghcr.io/woyin/rdtools:${RDTOOLS_IMAGE_TAG:-latest}
-
+  RDTOOLS_AI__DEFAULT_PROVIDER: ${RDTOOLS_AI__DEFAULT_PROVIDER:-openai}
+  RDTOOLS_AI__OPENAI__API_BASE: ${RDTOOLS_AI__OPENAI__API_BASE:-${RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE:-${CPA_BASE_URL:-https://api.openai.com/v1}}}
+  RDTOOLS_AI__OPENAI__API_KEY: ${RDTOOLS_AI__OPENAI__API_KEY:-${RDTOOLS_AI__PROVIDERS__OPENAI__API_KEY:-${CPA_API_KEY:-}}}
+  RDTOOLS_AI__OPENAI__MODEL: ${RDTOOLS_AI__OPENAI__MODEL:-${RDTOOLS_AI__PROVIDERS__OPENAI__MODEL:-${CPA_MODELS:-}}}
+  RDTOOLS_AI__ANTHROPIC__API_KEY: ${RDTOOLS_AI__ANTHROPIC__API_KEY:-}
+  RDTOOLS_AI__ANTHROPIC__API_BASE: ${RDTOOLS_AI__ANTHROPIC__API_BASE:-}
+  RDTOOLS_AI__ANTHROPIC__MODEL: ${RDTOOLS_AI__ANTHROPIC__MODEL:-}
+  RDTOOLS_AI__GOOGLE__API_KEY: ${RDTOOLS_AI__GOOGLE__API_KEY:-}
+  RDTOOLS_AI__GOOGLE__API_BASE: ${RDTOOLS_AI__GOOGLE__API_BASE:-}
+  RDTOOLS_AI__GOOGLE__MODEL: ${RDTOOLS_AI__GOOGLE__MODEL:-}
+x-go: &go
+  image: ${RDTOOLS_IMAGE:-ghcr.io/woyin/rdtools:${RDTOOLS_IMAGE_TAG:-latest}}
+  build:
+    context: .
+    args:
+      GIT_COMMIT: ${RDTOOLS_BUILD_COMMIT:-unknown}
+  environment: *environment
+  volumes:
+    - uploads:/app/uploads
+    - workspaces:/app/code_agent_workspaces
+  init: true
+  stop_grace_period: 40s
+  networks: [internal]
 services:
   postgres:
     image: postgres:17-alpine
-    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rdtools}
       POSTGRES_USER: ${POSTGRES_USER:-rdtools}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in env file}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rdtools} -d ${POSTGRES_DB:-rdtools}"]
-      interval: 10s
+      test: [CMD-SHELL, 'pg_isready -U ${POSTGRES_USER:-rdtools} -d ${POSTGRES_DB:-rdtools}']
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
     networks: [internal]
-
   redis:
     image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      test: [CMD, redis-cli, ping]
+      interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
     networks: [internal]
-
+  migrate:
+    <<: *go
+    entrypoint: [rdtools-migrate]
+    command: [up, --schema, public, --target, head]
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
   backend:
-    build:
-      context: .
-      args:
-        GIT_COMMIT: ${RDTOOLS_BUILD_COMMIT:-unknown}
-    image: *rdtools-image
-    restart: unless-stopped
-    ports:
-      - "${RDTOOLS_PORT:-8080}:8000"
-    environment: *rdtools-environment
-    volumes:
-      - uploads:/app/uploads
+    <<: *go
+    command: [api]
+    ports: ['${RDTOOLS_PORT:-8080}:8000']
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/readiness', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      start_period: 30s
-      retries: 5
-    networks: [internal]
-
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
   worker:
-    build:
-      context: .
-      args:
-        GIT_COMMIT: ${RDTOOLS_BUILD_COMMIT:-unknown}
-    image: *rdtools-image
-    entrypoint: ["python", "-m", "app.execution.worker"]
-    command: ["--drain-timeout", "30"]
-    restart: unless-stopped
-    environment: *rdtools-environment
-    volumes:
-      - uploads:/app/uploads
+    <<: *go
+    command: [worker, --drain-timeout, '30']
+    healthcheck: {disable: true}
     depends_on:
-      backend:
-        condition: service_healthy
-    networks: [internal]
-
-  # 定时调度进程：只写 intent，由 worker 执行；不启动 uvicorn（单 Web worker 约束不变）。
+      backend: {condition: service_healthy}
   scheduler:
-    build:
-      context: .
-      args:
-        GIT_COMMIT: ${RDTOOLS_BUILD_COMMIT:-unknown}
-    image: *rdtools-image
-    entrypoint: ["python", "-m", "app.execution.scheduler"]
-    command: ["--poll-seconds", "60", "--catch-up-days", "3"]
-    restart: unless-stopped
-    environment: *rdtools-environment
+    <<: *go
+    command: [scheduler, --poll-seconds, '60', --catch-up-days, '3']
+    healthcheck: {disable: true}
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      backend:
-        condition: service_healthy
-    networks: [internal]
-
+      backend: {condition: service_healthy}
+  mcp:
+    <<: *go
+    entrypoint: [rdtools-mcp]
+    command: [--transport, http]
+    environment:
+      <<: *environment
+      RDTOOLS_MCP__HOST: 0.0.0.0
+      RDTOOLS_MCP__PORT: '8081'
+    healthcheck: {disable: true}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
 volumes:
   postgres-data:
   uploads:
-
+  workspaces:
 networks:
   internal:
     driver: bridge

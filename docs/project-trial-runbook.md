@@ -6,7 +6,7 @@
 
 | 实例 | Compose 项目 | 端口 | 用途 | 环境文件 | 凭据文件 |
 |---|---|---|---|---|---|
-| 验收测试实例 | `rdtools-trial` | `127.0.0.1:18080` | 验收人按 runbook 做验收测试（`trial_post_deploy_check.py` 创建 TRIAL 项目与 TRIAL-1…TRIAL-7 等验收数据） | `deploy/local-trial.env` | `deploy/local-trial-credentials.txt` |
+| 验收测试实例 | `rdtools-trial` | `127.0.0.1:18080` | 验收人按 runbook 做验收测试（`trial_post_deploy_check.mjs` 创建 TRIAL 项目与 TRIAL-1…TRIAL-7 等验收数据） | `deploy/local-trial.env` | `deploy/local-trial-credentials.txt` |
 | 团队试运行实例 | `rdtools-pilot` | `127.0.0.1:18090` | 团队日常试用，干净数据（只有管理员账号，无任何预置/测试数据） | `deploy/pilot.env` | `deploy/pilot-credentials.txt` |
 
 两个实例的密钥各自独立生成；命令务必带各自的 `-p` 项目名与 `--env-file`，不要交叉。原定的 `127.0.0.1:8080` 被其他项目（CloudWisePod 的容器，发布地址 `0.0.0.0:8080`）占用，两个实例都避开它；不要停止或改配不属于 RDTools 的服务来释放端口。
@@ -139,14 +139,14 @@ docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.en
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
 curl --fail http://127.0.0.1:18080/health/version
 curl --fail http://127.0.0.1:18080/version.json
-python3 scripts/trial_post_deploy_check.py
+node scripts/trial_post_deploy_check.mjs
 ```
 
 两个 commit 必须完整等于 `$SHA`；脚本交互输入试用账号密码（也支持 TRIAL_USERNAME/TRIAL_PASSWORD，不打印凭据），核对 TRIAL-1 至 TRIAL-7、D01、D02、T01。全部 PASS 才验收。设置页底部显示同一短 SHA。构建参数只在构建时注入，不以运行时 HEAD 假冒镜像版本。
 
 ## 团队试运行实例（18090，项目 `rdtools-pilot`）
 
-用途：给团队日常试用，与 18080 验收实例完全隔离——独立项目名、独立数据卷（`rdtools-pilot_postgres-data`、`rdtools-pilot_uploads`）、独立密钥、只监听 `127.0.0.1:18090`，不导入任何演示或测试数据（数据库只有迁移结果与一个管理员账号）。不要对它运行 `scripts/trial_post_deploy_check.py`（会在库里创建验收测试数据）。
+用途：给团队日常试用，与 18080 验收实例完全隔离——独立项目名、独立数据卷（`rdtools-pilot_postgres-data`、`rdtools-pilot_uploads`）、独立密钥、只监听 `127.0.0.1:18090`，不导入任何演示或测试数据（数据库只有迁移结果与一个管理员账号）。不要对它运行 `scripts/trial_post_deploy_check.mjs`（会在库里创建验收测试数据）。
 
 凭据与密钥位置（均被 Git 忽略、权限 0600，不要打印、复制到日志或提交）：`deploy/pilot.env`（SECRET_KEY、JWT_SECRET、POSTGRES_PASSWORD、端口）、`deploy/pilot-credentials.txt`（管理员账号，`username=` / `password=` 格式）。管理员账号用 `backend/scripts/create_admin_user.py` 在 backend 容器内创建（密码从凭据文件读入 shell 变量，不进命令行历史）：
 

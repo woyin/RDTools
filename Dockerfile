@@ -1,8 +1,4 @@
-# syntax=docker/dockerfile:1
-
-# One deployable image: the Vite build is served by the API process, so the
-# compose stack no longer needs a separate nginx frontend container.
-FROM node:24-alpine AS frontend
+FROM node:22@sha256:363e1587494626837fa7f9a23bdb453d13b0ff3c67c705c2805cfc69c2d2fad7 AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -10,38 +6,26 @@ COPY frontend/ ./
 ARG GIT_COMMIT=unknown
 RUN printf '{"commit":"%s"}\n' "$GIT_COMMIT" > public/version.json && npm run build
 
-FROM python:3.14-slim AS runtime
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+COPY backend-go/go.mod backend-go/go.sum ./
+RUN go mod download
+COPY backend-go/ ./
+RUN CGO_ENABLED=0 go build -trimpath -o /out/rdtools-server ./cmd/server && \
+    CGO_ENABLED=0 go build -trimpath -o /out/rdtools-migrate ./cmd/migrate && \
+    CGO_ENABLED=0 go build -trimpath -o /out/rdtools-admin ./cmd/admin && \
+    CGO_ENABLED=0 go build -trimpath -o /out/rdtools-mcp ./cmd/mcp
 
+FROM alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
 ARG GIT_COMMIT=unknown
-ENV RDTOOLS_BUILD_COMMIT=$GIT_COMMIT
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
-
-RUN groupadd --system rdtools && useradd --system --gid rdtools --create-home rdtools
+ENV RDTOOLS_BUILD_COMMIT=$GIT_COMMIT RDTOOLS_LISTEN_ADDR=:8000
+RUN apk add --no-cache ca-certificates git tzdata && \
+    addgroup -S rdtools && adduser -S -G rdtools rdtools && \
+    mkdir -p /app/uploads /app/code_agent_workspaces && chown -R rdtools:rdtools /app
+COPY --from=build /out/ /usr/local/bin/
+COPY --from=frontend /frontend/dist /app/static
 WORKDIR /app
-
-COPY backend/pyproject.toml backend/uv.lock backend/alembic.ini ./
-COPY backend/alembic ./alembic
-COPY backend/app ./app
-COPY backend/mcp_server ./mcp_server
-COPY backend/scripts ./scripts
-# Install the exact versions CI tested: the committed lockfile pins every
-# dependency, so a new upstream release cannot change the image between builds.
-RUN pip install --upgrade pip uv \
-    && uv export --frozen --no-dev --no-emit-project --output-file /tmp/requirements.txt \
-    && pip install -r /tmp/requirements.txt \
-    && pip install --no-deps . \
-    && pip uninstall -y uv \
-    && rm -f /tmp/requirements.txt
-
-COPY --from=frontend /frontend/dist ./static
-COPY backend/docker-entrypoint.sh /usr/local/bin/rdtools-entrypoint
-RUN chmod 0555 /usr/local/bin/rdtools-entrypoint \
-    && mkdir -p /app/uploads /app/code_agent_workspaces \
-    && chown -R rdtools:rdtools /app
-
 USER rdtools
-EXPOSE 8000
-ENTRYPOINT ["rdtools-entrypoint"]
+EXPOSE 8000 8081
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 CMD ["rdtools-server", "readiness"]
+ENTRYPOINT ["rdtools-server"]

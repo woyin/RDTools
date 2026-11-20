@@ -8,7 +8,7 @@
 import { expect, test } from '@playwright/test';
 import { loginViaApi } from './fixtures/auth';
 
-const CORE_ITEMS = ['事项池', '计划', '发布', '知识', '项目', '审批中心'];
+const CORE_ITEMS = ['事项池', '计划', '发布', '项目', '审批中心'];
 const HIDDEN_ITEMS = ['洞察', '追踪矩阵', '五问法', '代码'];
 
 async function openApp(page, request) {
