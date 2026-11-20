@@ -1,1 +1,0 @@
-"""Watches and Votes module."""

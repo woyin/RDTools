@@ -1,1 +1,0 @@
-"""Value realization map feature."""
