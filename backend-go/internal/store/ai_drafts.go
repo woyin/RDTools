@@ -266,11 +266,22 @@ func snapshotHash(snapshot map[string]any) (string, error) {
 // refinementInstructions is the single built-in prompt this port ships
 // (design §5.2 note 1: no prompts.yaml, no prompt_versions registry).
 const refinementInstructions = `你是需求分析助手。根据用户给出的「事项快照」JSON，给出可逐字段采纳的需求完善建议。
-只输出一个 JSON 对象，不要输出任何解释文字。格式：
-{"suggestions": {"<字段名>": {"value": <字符串或 null>, "certainty": "fact"|"assumption"|"question", "reason": "<不超过 2000 字的理由>"}}}
-允许的字段名只有：title、description、acceptance_criteria、risk、execution_constraints、clarification_questions。
-clarification_questions 的 value 是字符串数组。仅当原文支持时才用 fact；推断用 assumption；需要人确认时用 question，并把问题写进 clarification_questions 数组。
-不要编造快照里没有的事实。`
+只输出一个合法 JSON 对象，不要输出任何解释文字或顶层多余字段。严格按以下嵌套格式：
+{
+  "suggestions": {
+    "title": {"value": "字符串或 null", "certainty": "fact|assumption|question", "reason": "不超过 2000 字的理由"},
+    "description": {"value": "字符串或 null", "certainty": "fact|assumption|question", "reason": "理由"},
+    "acceptance_criteria": {"value": "字符串或 null", "certainty": "fact|assumption|question", "reason": "理由"},
+    "risk": {"value": "字符串或 null", "certainty": "fact|assumption|question", "reason": "理由"},
+    "execution_constraints": {"value": "字符串或 null", "certainty": "fact|assumption|question", "reason": "理由"},
+    "clarification_questions": {"value": ["需要人确认的问题"], "certainty": "question", "reason": "理由"}
+  }
+}
+规则：
+1. suggestions 下只能出现上述 6 个字段名（可省略无需修改的字段），绝不能把 reason 或 certainty 放到 suggestions 顶层。
+2. 每个字段对应的值都必须是包含 value、certainty、reason 三个键的对象；certainty 只能是 "fact"、"assumption" 或 "question"。
+3. 除 clarification_questions 的 value 为字符串数组外，其余字段的 value 只能是字符串或 null。
+4. 仅当原文支持时才用 fact；推断用 assumption；需要人确认时用 question。不要编造快照里没有的事实。`
 
 // refinementMessages builds the two-message prompt for one snapshot.
 func refinementMessages(snapshot map[string]any) []ai.Message {

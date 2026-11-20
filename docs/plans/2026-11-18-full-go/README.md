@@ -1,16 +1,14 @@
 # RDTools 全量 Go 迁移
 
-状态：默认部署和 CI 已切换到 Go + Node；最终冻结Go、前端、43例Chromium E2E、真实根镜像和独立无Python容器旅程全部通过。功能等效边界仍保留。未提交、未推送。准确结果见 [final-acceptance.md](final-acceptance.md)。
-
-用户授权范围是全部现存后端能力迁移，最终运行不依赖 Python。前端 TypeScript + React 保留。遗留 backend/ 源码作为开发参照保留，不安装到运行镜像。
+状态：**全量迁移已完成并彻底脱离 Python**（遗留 `backend/` 与残余 `.py` 文件已全部移除，仓库 0 个 `.py` 文件；原有 `backend/uploads` 已备份至 `~/.local/share/rdtools-legacy-backup/backend-uploads-20261120`）。移除 `backend/` 后的 Go 全包真库回归、537/537 路由门禁、零 Python 类型生成与前端构建/328 测试、43/43 纯 Go Chromium E2E、真实根镜像（零 Python）、15 项根 compose 旅程与真实云端模型容器冒烟全部通过。准确结果与外部未测边界见 [final-acceptance.md](final-acceptance.md)。
 
 ## 当前实现与证据
 
 | 范围 | 当前状态 | 证据与限制 |
 |---|---|---|
-| HTTP 分派 | 537个参考方法路径中529项匹配；缺少8项均为自动OpenAPI/docs GET/HEAD | [最终分派快照](final-http-dispatch.json)；0遗漏业务路由，分派不等于行为等效 |
-| MCP | 103/103工具及权限策略；HTTP/SSE/stdio | 清单、真库、race和真实stdio测试；外部写效果另受授权和provider约束 |
-| 历史迁移 | 原生Go/SQL，87/87版本 | 识别alembic_version，保留数据拒降护栏，历史schema对照和往返测试 |
+| HTTP 分派 | **537/537** 全部匹配（含嵌入 OpenAPI/Swagger/ReDoc 8 条） | 0 缺失路由，`TestRouteDispatchInventory` 与 `TestOpenAPIWithFrontend` 通过 |
+| MCP | 103/103 工具及权限策略；HTTP/SSE/stdio | 清单迁入 Go `testdata/`，真库、race、stdio 与容器 HTTP 103 工具发现及实时 `ai_analyze_requirement` 通过 |
+| 历史迁移 | 原生 Go/SQL，**88/88** 版本（头版本 `20261120_0041`） | 识别 `alembic_version`，保留数据拒降护栏，含无项目 `execution_jobs.project_id` 可空修订 |
 | CLI | server、migrate、admin、mcp四个入口 | 非交互密码走stdin；API Go readiness不依赖Python |
 | 后台 | 维护/AI自动化、报告、Agent/coding处理器接线；integration消费与TTL；邮件outbox | 最终真PG与Redis测试记录；外部CLI由操作方提供 |
 | 默认部署 | 根Dockerfile、compose、CI/CD使用Go运行时与Node前端构建 | 最终根镜像及14项真实compose旅程通过，down -v后容器/卷/网络零残留 |
@@ -25,7 +23,7 @@
 5. 默认运行镜像、compose和CI不安装或调用Python；保留必要的Node构建和浏览器门禁。
 6. 在无Python镜像内完成空库迁移、管理员、前端、业务写读、验收证据、MCP和调度执行旅程。
 
-当前不能宣称全部硬条件达成：无项目受管Agent启动和远端open_pr仍有内部实现缺口；真实厂商模型、OAuth和GitHub live成功路径没有实跑；全部旧提示词和错误体等价性未穷举。最终验收必须把内部未完成与外部未测分开。
+原有 2 处内部行为缺口（无项目受管 Agent 启动与过期租约恢复、远端 `open_pr` 审批恢复）与 OpenAI 兼容网关真实模型容器冒烟均已闭环通过。仍保留的外部未测边界：真实 OAuth 厂商回调、真实 GitHub 外网 PR 发布、Anthropic/Google 外网 live 调用，详见 [final-acceptance.md](final-acceptance.md)。
 
 ## 运维与验证
 

@@ -1,8 +1,8 @@
 # RDTools Go 后端
 
-Go 后端提供 HTTP API、静态前端、MCP、持久任务执行器、调度器、邮件 outbox、历史迁移和管理员 CLI。默认 Dockerfile、compose 与 CI 使用 Go 和 Node 构建，不安装或调用 Python。遗留 `backend/` 保留为开发参照，不复制到运行镜像。
+Go 后端提供完整 HTTP API（含嵌入 OpenAPI/Swagger/ReDoc）、静态前端、103 工具 MCP、持久任务执行器、调度器、邮件 outbox、88 版本历史迁移和管理员 CLI。默认 Dockerfile、compose、CI/CD、前端类型生成与 E2E 全部脱离 Python，遗留 `backend/` 已移除。
 
-最终冻结验收已通过：Go build/vet及真PG+Redis全包测试、前端typecheck/lint/328测试、完整43例Chromium E2E、真实根镜像与14项无Python compose旅程均退出0。lint保留1条既有警告，验证栈已清理。当前证据、最新镜像digest与限制见 [最终验收](../docs/plans/2026-11-18-full-go/final-acceptance.md)。路由注册覆盖、测试通过和全功能等效是不同结论；不得把注册计数当作行为验收。
+最终验收全部通过：移除 `backend/` 后 Go build/vet 及 20 包真 PG+Redis 测试、537/537 路由门禁、前端零 Python 类型生成/typecheck/lint/328 测试/build、43/43 纯 Go Chromium E2E、真实根镜像（零 Python）、15 项根 compose 旅程与真实云端模型容器冒烟均退出 `0`。完整命令、镜像 digest 与外部未测边界见 [最终验收](../docs/plans/2026-11-18-full-go/final-acceptance.md)。
 
 ## 构建与测试
 
@@ -27,7 +27,7 @@ go run ./cmd/server scheduler --poll-seconds 60 --catch-up-days 3
 go run ./cmd/mcp --transport http
 ```
 
-管理员密码通过交互终端或标准输入输入，不在命令参数中传递。迁移识别原 alembic_version，支持87个历史版本及受保护的降级，不运行 .py。禁止绕过有数据拒降护栏。
+管理员密码通过交互终端或标准输入输入，不在命令参数中传递。迁移识别原 alembic_version，支持 88 个历史版本（头版本 `20261120_0041`）及受保护的降级，不运行 .py。禁止绕过有数据拒降护栏。
 
 worker 内建维护任务和 AI automation，并注册报告草稿、Agent 和 coding run 处理器。领域结果与 job/attempt 使用租约和事务保护。scheduler 写意图，并消费已验证签名的集成回执、清理过期原始载荷。API 负责 SMTP outbox 生命周期。外部编码 CLI 需要操作方提供可用的可执行文件，不能从接口注册推断它已安装。
 

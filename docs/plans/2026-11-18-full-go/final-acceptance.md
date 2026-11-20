@@ -1,6 +1,6 @@
 # 全量 Go 迁移：最终冻结验收
 
-日期：2026-11-20。**约定的冻结工程验收全部通过**：Go、前端、完整43例Chromium E2E、真实根镜像及独立无Python compose旅程均退出0。仍保留本文列明的功能缺口与外部未测边界；不宣称所有Python行为已完全等效。未提交、未推送。
+日期：2026-11-20。**移除遗留 `backend/` 目录且仓库 `0` 个 `.py` 文件后的最终验收全部通过**：Go 20 包真库回归、537/537 路由门禁、前端零 Python 类型生成/构建/328 测试、完整 43 例纯 Go Chromium E2E、真实根镜像（零 Python）、15 项根 compose 容器旅程，以及使用真实 OpenAI 兼容云端模型的端到端容器冒烟均退出 `0`。已分批提交并准备推送线上 CI 验证。
 
 本轮在两路Go修复交付及两处最小E2E修正后冻结源码，依次运行以下检查。冻结前证据不替代本轮结果。
 
@@ -119,14 +119,20 @@ docker compose --env-file /tmp/rdtools-nopy-verify.env down -v
 - 原生模型协议支持OpenAI/local、Anthropic、Google，本地HTTP适配器与race测试证据在 /tmp/full-go-shared-providers.log；不能替代厂商live。
 - workflow和compose YAML解析通过；真实GitHub Actions和正式生产切换未执行。本轮只启动和清理专用验证栈。
 
-## 6. 如实保留的功能缺口与未测项
+## 6. 收官补齐与零 `backend/` 最终验收（2026-11-20 追加）
 
-内部未完成，不能归类为单纯外部未测：
+在完成以下 4 项最终闭环后，将原有未跟踪上传目录 `backend/uploads`（12 MB）备份至持久路径 `~/.local/share/rdtools-legacy-backup/backend-uploads-20261120`，分批提交完整历史基线，随后移除遗留 `backend/` 与全部残余 `.py` 文件（仓库现为 **0 个 `.py` 文件**）：
 
-- 无项目受管Agent启动：execution_jobs.project_id非空和claim JOIN projects限制尚未闭环。
-- 远端open_pr审批恢复：remote_publish与产物/授权绑定的恢复链尚未闭环，不绕过审批调用GitHub。
-- 上述8条FastAPI自动文档方法路径没有Go等效；全部旧提示词、错误体及模型修复协议未逐项穷举。
+1. **无项目受管 Agent 与过期租约恢复已闭环**：新增 Go 迁移 `20261120_0041`（总计 **88/88** 历史修订，允许 `execution_jobs.project_id` 为空并保留有 NULL 行时拒降护栏），worker 领取与 `internal/execution/handlers.go` 过期租约恢复均已适配；`TestAgentProjectlessRunPG` 与 `TestAgentProjectlessExpiredLeaseRecoveryPG` 真库通过。
+2. **远端 `open_pr` 审批恢复已闭环**：默认仍拒绝 `remote_publish=false` 与任何审批输入篡改（0 外部调用）；显式获批 `remote_publish=true` 且通过发布与产物授权绑定后，经 `internal/outboundhttp.Client` 创建 PR 并落库发布记录与检查点；`TestAgentApprovedRemotePullRequestPG` 与 `TestAgentRoutesApprovalResumePG` 通过。
+3. **537/537 路由与零 Python 开发链路**：嵌入 `backend-go/internal/api/openapi.json` 并注册 `GET/HEAD` `/openapi.json`、`/docs`、`/docs/oauth2-redirect`、`/redoc`；`frontend/scripts/generate-api-types.mjs` 改读 Go 侧 `openapi.json`；`task_book` 与 MCP 103 工具测试夹具迁至 Go `testdata/`；`scripts/trial_post_deploy_check.py` 替换为纯 Node `scripts/trial_post_deploy_check.mjs`。
+4. **移除 `backend/` 后的无 Python 全量复验与真实模型冒烟**：
+   - `test ! -e backend` 且 `rg --files -g '*.py'` 为空：PASS。
+   - `bash docs/plans/2026-09-28-jira-replacement/verify-all.sh`（Go build/vet/20 包真库测试 + 537/537 零缺失路由门禁 + 零 Python `npm run generate:api-types` + typecheck/lint/328 tests/build + 43/43 纯 Go Chromium E2E）：退出 `0`（`/tmp/full-go-zero-py-verify-all.log`）。
+   - 修正实时模型暴露的 `refinementInstructions` 嵌套约束（避免真实模型将 `reason` 错置到 `suggestions` 顶层），重跑 Go `store`/`api` 定向测试并通过；基于最终源码重建根镜像 `rdtools-go:final`（`sha256:3e0b17c2fff47b94f9e05a2ad8c0ddb5cd0bc6537bc9364885a80fc8666c8ce6`），镜像内零 Python/uv/alembic，根 `compose.yaml` 15 项旅程（含 88 版本迁移与 `/openapi.json`）全 PASS 且清理零残留（`/tmp/full-go-zero-py-compose-journey.log`）。
+   - **真实云端模型端到端冒烟**：`RDTOOLS_IMAGE=rdtools-go:final RDTOOLS_AI__OPENAI__MODEL=group/deepseek-v4-1-flash node --env-file=.env docs/ops/full-go/verify-live-ai.mjs` 退出 `0`（`/tmp/full-go-zero-py-live-ai-r4.log`）：无 Python 根镜像内实测 `/api/v1/ai/status`（`configured=true, stub_responses=false`）、真实需求完善草稿与正数 `ai_usage_records` 落库、任务书与人工验收证据重放、真实排期建议与用量落库、MCP HTTP `ai_analyze_requirement` 结构化返回全部 PASS，并完成 `down -v` 零残留清理。（注：仓库根目录 `.env` 中原 `CPA_MODELS` 为旧名 `group/auto-deepseek-v4-1-flash`，网关返回真实 404，Go 正确返回 502；未修改用户 `.env`。）
 
-外部未测：真实云模型、OAuth厂商、GitHub reconcile/发布成功路径。真实CLI执行与PG产物落账分别有测试，真实CLI→数据库产物→远端发布全链路未单独完成。
+### 仍明确保留的外部未测边界
 
-历史14组536例diffs0仅适用于当时源码。本轮43例UI、20包Go及无Python容器旅程均已通过，但不据此抹去以上边界或宣称完整功能等效。
+- 真实第三方 OAuth 厂商回调、真实 GitHub 远端仓库/PR 外网发布与 Anthropic/Google 原生厂商外网 live 调用未实跑（本地 `httptest` 与 OpenAI 兼容网关 live 已实测）。
+- 全部历史提示词文案与错误体细节未逐条穷举对照。

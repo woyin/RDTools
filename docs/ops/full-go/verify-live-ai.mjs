@@ -73,7 +73,7 @@ try {
   const port = Number(process.env.RDTOOLS_LIVE_PORT ?? '18881');
   check(Number.isInteger(port) && port >= 1024 && port <= 65535, 'configuration: RDTOOLS_LIVE_PORT must be an unprivileged TCP port');
   base = `http://127.0.0.1:${port}`;
-  const password = randomBytes(24).toString('hex');
+  const password = `LivePass!${randomBytes(12).toString('hex')}`;
   const jwtSecret = randomBytes(32).toString('hex');
   childEnv = {
     ...process.env, COMPOSE_PROJECT_NAME: projectName,
