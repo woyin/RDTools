@@ -9,7 +9,7 @@ import uuid
 from typing import Literal
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.sprint import SprintStatus
 
@@ -67,6 +67,31 @@ class SprintItemCreate(BaseModel):
 class SprintItemUpdate(BaseModel):
     assignee_id: uuid.UUID | None = None
     reviewer_id: uuid.UUID | None = None
+
+
+class ScheduleSuggestionAssignmentApply(BaseModel):
+    """One reviewed assignment the human kept selected (§4.5).
+
+    Extra keys a client still sends (title, item_type) are ignored: sprint
+    items project those from the work item, so they cannot change anything.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    item_id: uuid.UUID
+    assignee_id: uuid.UUID | None = None
+    replace_existing: bool = False
+
+
+class ScheduleSuggestionApplyRequest(BaseModel):
+    """The atomic apply body: one required operation id, 1..100 entries."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    operation_id: str = Field(min_length=1, max_length=100)
+    assignments: list[ScheduleSuggestionAssignmentApply] = Field(
+        min_length=1, max_length=100
+    )
 
 
 class SprintItemResponse(BaseModel):

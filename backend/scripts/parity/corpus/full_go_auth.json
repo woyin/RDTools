@@ -1,0 +1,119 @@
+{
+  "cases": [
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-admin",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "admin"
+    },
+    {
+      "name": "mfa-1",
+      "method": "GET",
+      "path": "/api/v1/auth/mfa/status",
+      "token_from": "admin"
+    },
+    {
+      "name": "mfa-2",
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/enable",
+      "token_from": "admin",
+      "json": {
+        "code": "000000"
+      }
+    },
+    {
+      "name": "mfa-3",
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/disable",
+      "token_from": "admin",
+      "json": {
+        "code": "000000"
+      }
+    },
+    {
+      "name": "mfa-4",
+      "method": "GET",
+      "path": "/api/v1/auth/mfa/status",
+      "token_from": ""
+    },
+    {
+      "name": "mfa-5",
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/enable",
+      "token_from": "",
+      "json": {
+        "code": "000000"
+      }
+    },
+    {
+      "name": "mfa-6",
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/disable",
+      "token_from": "",
+      "json": {
+        "code": "000000"
+      }
+    },
+    {
+      "name": "mfa-verify-no-token",
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/verify",
+      "json": {
+        "code": "000000"
+      }
+    },
+    {
+      "name": "mfa-verify-invalid-token",
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/verify",
+      "json": {
+        "code": "000000",
+        "pending_token": "invalid"
+      }
+    },
+    {
+      "name": "oauth-health-9",
+      "method": "GET",
+      "path": "/api/v1/auth/microsoft/login",
+      "ignore": []
+    },
+    {
+      "name": "oauth-health-10",
+      "method": "GET",
+      "path": "/api/v1/auth/microsoft/callback",
+      "ignore": []
+    },
+    {
+      "name": "oauth-health-11",
+      "method": "GET",
+      "path": "/api/v1/auth/oauth/github/callback?code=x",
+      "ignore": []
+    },
+    {
+      "name": "oauth-health-12",
+      "method": "POST",
+      "path": "/api/v1/auth/oauth/oidc/callback?code=x",
+      "ignore": []
+    },
+    {
+      "name": "oauth-health-13",
+      "method": "GET",
+      "path": "/health/liveness",
+      "ignore": []
+    },
+    {
+      "name": "oauth-health-14",
+      "method": "GET",
+      "path": "/health",
+      "ignore": [
+        "uptime_seconds",
+        "timestamp",
+        "response_time_ms"
+      ]
+    }
+  ]
+}

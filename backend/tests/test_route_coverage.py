@@ -30,3 +30,19 @@ def test_full_process_modules_are_registered() -> None:
         if not any(path.startswith(prefix) for path in route_paths)
     }
     assert not missing
+
+
+def test_ai_workflow_routes_are_registered() -> None:
+    # Z4-T4: F2 task book export and F3 acceptance evidence live on the
+    # work-items router; assert the exact paths instead of a prefix.
+    route_paths = {getattr(route, "path", "") for route in app.routes}
+    assert {
+        "/api/v1/work-items/{work_item_id}/task-book",
+        "/api/v1/work-items/{work_item_id}/acceptance-evidence",
+        "/api/v1/work-items/{work_item_id}/acceptance-evidence/{evidence_id}",
+        "/api/v1/work-items/ai-drafts/{draft_id}/adoption-feedback",
+        "/api/v1/ai/suggest-schedule",
+        "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}",
+        "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/apply",
+        "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback",
+    } <= route_paths

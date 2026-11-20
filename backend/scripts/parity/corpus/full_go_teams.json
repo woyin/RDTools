@@ -1,0 +1,381 @@
+{
+  "cases": [
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-admin",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "admin"
+    },
+    {
+      "name": "login-viewer",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-viewer",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "viewer"
+    },
+    {
+      "name": "login-outsider",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-outsider",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "outsider"
+    },
+    {
+      "name": "team-list-admin",
+      "method": "GET",
+      "path": "/api/v1/teams/",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-detail-admin",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-members-admin",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-list-viewer",
+      "method": "GET",
+      "path": "/api/v1/teams/",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-detail-viewer",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-members-viewer",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-list-outsider",
+      "method": "GET",
+      "path": "/api/v1/teams/",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-detail-outsider",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-members-outsider",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "outsider",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-list-anon",
+      "method": "GET",
+      "path": "/api/v1/teams/",
+      "token_from": "",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-detail-anon",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "token_from": "",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-members-anon",
+      "method": "GET",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-create-admin",
+      "method": "POST",
+      "path": "/api/v1/teams/",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "name": "新团队",
+        "key": "WAVE1TEAM"
+      },
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "name": "team-update-admin",
+      "method": "PUT",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "status": "archived"
+      },
+      "ignore": [
+        "updated_at"
+      ]
+    },
+    {
+      "name": "team-member-create-admin",
+      "method": "POST",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "user_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "ignore": [
+        "id",
+        "created_at"
+      ]
+    },
+    {
+      "name": "team-member-update-admin",
+      "method": "PUT",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members/66666666-6666-4666-8666-666666666666",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "role": "owner"
+      }
+    },
+    {
+      "name": "team-member-delete-admin",
+      "method": "DELETE",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members/66666666-6666-4666-8666-666666666666",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-create-viewer",
+      "method": "POST",
+      "path": "/api/v1/teams/",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "name": "新团队",
+        "key": "WAVE1TEAM"
+      },
+      "ignore": [
+        "id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "name": "team-update-viewer",
+      "method": "PUT",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "status": "archived"
+      },
+      "ignore": [
+        "updated_at"
+      ]
+    },
+    {
+      "name": "team-member-create-viewer",
+      "method": "POST",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "user_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "ignore": [
+        "id",
+        "created_at"
+      ]
+    },
+    {
+      "name": "team-member-update-viewer",
+      "method": "PUT",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members/66666666-6666-4666-8666-666666666666",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "role": "owner"
+      }
+    },
+    {
+      "name": "team-member-delete-viewer",
+      "method": "DELETE",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members/66666666-6666-4666-8666-666666666666",
+      "token_from": "viewer",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ]
+    },
+    {
+      "name": "team-invalid-status",
+      "method": "POST",
+      "path": "/api/v1/teams/",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "name": "bad",
+        "key": "WAVE1TEAM",
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "team-member-null-role",
+      "method": "POST",
+      "path": "/api/v1/teams/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/members",
+      "token_from": "admin",
+      "reset_sql": [
+        "DELETE FROM team_members WHERE team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "DELETE FROM teams WHERE key='WAVE1TEAM'",
+        "UPDATE teams SET name='Parity Team',status='active',description=NULL,updated_at='2026-01-01' WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'",
+        "INSERT INTO team_members(id,team_id,user_id,role,created_at,updated_at) VALUES('74747474-7474-4474-8474-747474747474','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','66666666-6666-4666-8666-666666666666','member','2026-01-01','2026-01-01')"
+      ],
+      "json": {
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "role": null
+      }
+    }
+  ]
+}

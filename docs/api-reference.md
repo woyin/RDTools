@@ -421,6 +421,52 @@ per-event channel preferences from `/notification-preferences`.
 | GET | `/audit-logs` | **Admin** | List audit logs with optional filters |
 | GET | `/audit-logs/{audit_log_id}` | **Admin** | Get a single audit log entry |
 
+### AI Workflow (requirement refinement, task book, acceptance evidence, schedule)
+
+Five features added in the 2026-11-17 round. Python is the reference implementation; the Go
+candidate implements the same HTTP contract except where noted below.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/work-items/{work_item_id}/ai/refinement-drafts` | `work_items.create` + feature `requirement.refine` | Generate a refinement draft (real provider call; stub only outside production) |
+| GET | `/work-items/{work_item_id}/ai/drafts/{draft_id}` | `work_items.view` | Read one draft with its verified suggestions |
+| POST | `/work-items/{work_item_id}/ai/drafts/{draft_id}/review` | `work_items.view` | Review/update suggestions with revision CAS |
+| POST | `/work-items/{work_item_id}/ai/drafts/{draft_id}/decision` | `work_items.edit` | Accept or reject selected fields; writes receipt and audit |
+| POST | `/work-items/ai-drafts/{draft_id}/adoption-feedback` | receipt `decided_by` or project admin, plus `work_items.edit` | Submit or overwrite adoption quality feedback |
+| GET | `/work-items/ai-drafts/{draft_id}/adoption-feedback` | same | Read it back; viewers other than `decided_by` get all-null fields |
+| GET | `/projects/{project_id}/ai-features` | `work_items.create` | Per-project AI feature switches: `{features: [{id, enabled}]}`, 11 entries in reference order, missing entry means enabled |
+| GET | `/ai/status` | none (reachable while unconfigured) | Provider availability: `{configured, provider, model, api_host, embedding, stub_responses}`; never returns key material |
+| GET | `/work-items/{work_item_id}/task-book` | `work_items.view` | Markdown task book export (`?revision` mismatch returns 409) |
+| GET | `/work-items/{work_item_id}/acceptance-evidence` | `work_items.view` | List evidence plus `summary` (current-revision conclusion) |
+| POST | `/work-items/{work_item_id}/acceptance-evidence` | `work_items.edit` + human | Add evidence: **201 on first save, 200 on idempotent replay** |
+| DELETE | `/work-items/{work_item_id}/acceptance-evidence/{evidence_id}` | `work_items.edit` + human, author or admin | Remove evidence and write an audit entry |
+| POST | `/ai/suggest-schedule` | `work_items.view` + feature `project.plan` | Generate a schedule suggestion; response is `{suggestion_id, suggestion}` |
+| GET | `/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}` | `sprints.view` | Read a stored suggestion |
+| POST | `/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/apply` | `sprints.edit` | Atomic apply; `operation_id` required, same id with the same body replays, different body returns 409 |
+| POST | `/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback` | `sprints.edit` plus receipt `decided_by` | Submit adoption quality feedback |
+| GET | `/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback` | same | Read it back |
+
+Status codes in this group: 201/200 (evidence create and replay), 403 (`ai_feature_disabled`,
+automation identity on human-only writes, wrong reviewer), 404 (invisible work item or unknown
+suggestion), 409 (revision drift, duplicate operation id with a different body, feedback before a
+decision), 422 (field mismatch, blank text, unknown field, per-kind cap), 429 (`ai_budget_exceeded`
+and `ai_budget_requires_known_pricing`, both 429 on both sides), 502 (upstream failure,
+`ai_invalid_draft_response` / `ai_invalid_schedule_response` / `ai_truncated_response`), 503
+(`ai_not_configured`).
+
+Notes:
+
+- `fingerprint` includes `work_item_revision`: identical content confirmed in a newer revision is a
+  new row, not an idempotent hit.
+- Only evidence saved at the work item's current `revision` affects `summary.conclusion`; PR and
+  commit evidence never decide a conclusion.
+- Go availability endpoints now exist: `GET /ai/status` (public, no secrets) and
+  `GET /projects/{project_id}/ai-features` (`work_items.create`). Go always reports
+  `embedding = {available: false, mode: "keyword", model: ""}` because it has no semantic search.
+- Remaining Go candidate gaps (documented, not hidden): one built-in prompt instead of the
+  versioned `prompts.yaml` templates, no repair loop, minimal usage fields, no circuit breaker, and
+  OpenAI-compatible providers only. See `docs/plans/2026-11-17-ai-workflow/verification.md`.
+
 ---
 
 ## Additional Notes

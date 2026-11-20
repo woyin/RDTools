@@ -17,6 +17,8 @@ import TimeTrackingPanel from './TimeTrackingPanel';
 import RequirementAIPanel from './RequirementAIPanel';
 import DuplicateWarning from '../../components/DuplicateWarning';
 import PlanningAssociationsPanel from './PlanningAssociationsPanel';
+import TaskBookExportButton from './TaskBookExportButton';
+import AcceptanceEvidencePanel from './AcceptanceEvidencePanel';
 import { describeApiError } from '../../lib/apiError';
 
 type WorkItem = {
@@ -606,6 +608,8 @@ export function WorkItemDetail({ itemKey = '', itemId, onChanged }: { itemKey?: 
               <p className="text-sm text-gray-400">暂无关联提交、分支或 PR。请在 Git 提交信息、分支名或 PR 标题/描述中加入事项编号。</p>
             ) : null}
           </section>
+          <TaskBookExportButton item={{ id: item.id, key: item.key, revision: item.revision }} />
+          <AcceptanceEvidencePanel workItemId={item.id} revision={item.revision ?? 1} />
           <RequirementAIPanel
             workItemId={item.id}
             projectId={item.project_id}

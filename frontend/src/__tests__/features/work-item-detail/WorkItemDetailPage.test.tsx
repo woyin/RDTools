@@ -17,9 +17,18 @@ const { workItemsApi, teamsApi, attachmentsApi, commentsApi, activitiesApi, gitI
       createTriageDraft: vi.fn(),
       reviewTriageDraft: vi.fn(),
       decideTriageDraft: vi.fn(),
+      createRefinementDraft: vi.fn(),
+      reviewRefinementDraft: vi.fn(),
+      decideRefinementDraft: vi.fn(),
     },
+    draftAdoptionFeedback: vi.fn(),
+    getDraftAdoptionFeedback: vi.fn(),
     update: vi.fn(),
     create: vi.fn(),
+    taskBook: vi.fn(),
+    acceptanceEvidence: vi.fn(),
+    createAcceptanceEvidence: vi.fn(),
+    deleteAcceptanceEvidence: vi.fn(),
     links: { list: vi.fn(), create: vi.fn(), remove: vi.fn() },
   },
   teamsApi: { listUsers: vi.fn() },
@@ -97,6 +106,22 @@ function seedHappyPath(overrides: Record<string, unknown> = {}) {
   timeLogsApi.update.mockResolvedValue({ data: {} });
   timeLogsApi.delete.mockResolvedValue({ data: {} });
   authApi.me.mockResolvedValue({ data: { id: 'u-9', role: 'developer' } });
+  workItemsApi.taskBook.mockResolvedValue({ data: { text: async () => '# PROJ-7 登录页崩溃\n' } });
+  workItemsApi.acceptanceEvidence.mockResolvedValue({
+    data: {
+      work_item_revision: 5,
+      items: [],
+      summary: {
+        conclusion: 'unknown',
+        self_reported: true,
+        current_count: 0,
+        stale_count: 0,
+        kinds_present: [],
+        missing_kinds: ['pull_request', 'commit', 'test_result', 'human_conclusion'],
+        conflicts: [],
+      },
+    },
+  });
   projectsApi.aiFeatures.mockResolvedValue({ data: { features: [] } });
 }
 
@@ -138,6 +163,16 @@ describe('WorkItemDetailPage', () => {
     expect(versionsApi.addWorkItemVersion).toHaveBeenCalledWith('wi-1', { version_id: 'version-1', version_type: 'fix' });
     await userEvent.click(await screen.findByRole('button', { name: '移除修复版本 v1.0' }));
     expect(versionsApi.removeWorkItemVersion).toHaveBeenCalledWith('wi-1', 'link-1');
+  });
+
+  it('renders task book export button', async () => {
+    renderPage();
+    expect(await screen.findByTestId('task-book-export')).toHaveTextContent('导出任务书');
+  });
+
+  it('renders acceptance evidence panel', async () => {
+    renderPage();
+    expect(await screen.findByTestId('evidence-conclusion')).toHaveTextContent('未知');
   });
 
   it('loads by key and renders header, fields and history', async () => {

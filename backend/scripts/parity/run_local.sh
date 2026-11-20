@@ -125,6 +125,34 @@ cd "${BACKEND}"
   --go-url "http://127.0.0.1:${GO_PORT}" \
   --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
   --corpus scripts/parity/corpus/sprints.json
+# AI workflow corpora (S11 round): after sprints, before S8 accounts. The five
+# files below seed their own rows with reset_sql and read them back, so they do
+# not depend on seed.py changes.
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/ai_drafts.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/ai_feedback.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/work_item_export.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/acceptance_evidence.json
+.venv/bin/python scripts/parity/run_parity.py \
+  --python-url "http://127.0.0.1:${PY_PORT}" \
+  --go-url "http://127.0.0.1:${GO_PORT}" \
+  --database-url "postgresql://rdtools:parity@127.0.0.1:${PG_PORT}/rdtools_parity" \
+  --corpus scripts/parity/corpus/schedule_apply.json
 # S8 runs last: it creates users and bumps auth epochs, which no earlier corpus
 # should see.
 .venv/bin/python scripts/parity/run_parity.py \

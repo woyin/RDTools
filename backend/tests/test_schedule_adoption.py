@@ -10,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_schedule import AIScheduleSuggestion
+from app.models.ai_schedule_adoption import AIScheduleAdoption
 from app.models.ai_decision import AIDecisionEvent
-from app.models.draft_adoption import DraftAdoption
 from app.models.project import Project
 from app.models.sprint import Sprint, SprintItem
 from app.models.user import User, UserKind
@@ -93,10 +93,17 @@ async def test_apply_creates_items_and_receipt(db_session):
     assert str(items[0].work_item_id) == str(item.id)
     assert str(items[0].assignee_id) == str(owner.id)
 
+    assert outcome["replayed"] is False
+    assert outcome["updated"] == []
     receipt = (
-        await db_session.execute(select(DraftAdoption))
-    ).scalars().one()
+        await db_session.execute(
+            select(AIScheduleAdoption).where(
+                AIScheduleAdoption.suggestion_id == suggestion.id
+            )
+        )
+    ).scalar_one()
     assert receipt.operation_id == "apply-1"
+    assert receipt.created_ids == [str(items[0].id)]
     event = (
         await db_session.execute(
             select(AIDecisionEvent).where(
@@ -125,7 +132,7 @@ async def test_stale_candidate_version_aborts_whole_suggestion(db_session):
             suggestion.id,
             _request(sprint, [
                 {"item_id": str(item.id), "title": item.title},
-            ]),
+            ], operation_id="apply-stale"),
         )
     assert exc.value.status_code == 409
 
@@ -162,7 +169,7 @@ async def test_agent_executor_allowed_owner_not_replaced(db_session):
         _request(sprint, [
             {"item_id": str(item.id), "title": item.title,
              "assignee_id": str(agent.id)},
-        ]),
+        ], operation_id="apply-agent"),
     )
     await db_session.commit()
 
@@ -184,15 +191,25 @@ async def test_repeat_apply_does_not_duplicate_sprint_items(db_session):
         {"item_id": str(item.id), "title": item.title},
     ], operation_id="apply-once")
 
-    await apply_schedule_suggestion(
+    outcome = await apply_schedule_suggestion(
         db_session, principal, suggestion.id, request,
     )
     await db_session.commit()
 
-    # Second apply: the item is already in the sprint -> rejected, no duplicate.
+    # Same operation id and same content: answered from the receipt.
+    replay = await apply_schedule_suggestion(
+        db_session, principal, suggestion.id, request,
+    )
+    assert replay["replayed"] is True
+    assert replay["receipt_id"] == outcome["receipt_id"]
+    assert len(replay["created"]) == 1
+
+    # A new operation id cannot silently duplicate the placement.
     with pytest.raises(HTTPException) as exc:
         await apply_schedule_suggestion(
-            db_session, principal, suggestion.id, request,
+            db_session, principal, suggestion.id,
+            _request(sprint, [{"item_id": str(item.id), "title": item.title}],
+                     operation_id="apply-twice"),
         )
     assert "已在迭代中" in exc.value.detail
     rows = (
@@ -368,3 +385,136 @@ async def test_get_schedule_suggestion_endpoint(db_session, app_client, seed_use
         assert data["id"] == str(suggestion.id)
         assert data["project_id"] == str(seed_project.id)
         assert data["sprint_id"] == str(sprint.id)
+
+
+# --- F5: per-entry selection, reassignment and whole-suggestion rollback -------
+
+
+@pytest.mark.asyncio
+async def test_replace_existing_reassigns_assignee_and_keeps_reviewer(db_session):
+    """改派：replace_existing 更新执行者，评审人不变，并写一条改派审计。"""
+    import json
+
+    from app.models.audit_log import AuditLog
+    from app.models.team import ProjectMember
+
+    owner, project, sprint, item, suggestion = await _world(db_session)
+    principal = WorkItemPrincipal(owner)
+    await apply_schedule_suggestion(
+        db_session, principal, suggestion.id,
+        _request(sprint, [{"item_id": str(item.id), "assignee_id": str(owner.id)}],
+                 operation_id="apply-first"),
+    )
+    await db_session.commit()
+    existing = (
+        await db_session.execute(
+            select(SprintItem).where(SprintItem.sprint_id == sprint.id)
+        )
+    ).scalars().one()
+    existing.reviewer_id = owner.id
+    await db_session.commit()
+    reviewer_before = existing.reviewer_id
+
+    replacement = User(
+        username=f"rep-{uuid.uuid4().hex[:8]}",
+        email=f"{uuid.uuid4().hex[:8]}@example.test",
+    )
+    db_session.add(replacement)
+    await db_session.flush()
+    db_session.add(
+        ProjectMember(project_id=project.id, user_id=replacement.id, role="member")
+    )
+    await db_session.commit()
+
+    outcome = await apply_schedule_suggestion(
+        db_session, principal, suggestion.id,
+        _request(sprint, [{
+            "item_id": str(item.id),
+            "assignee_id": str(replacement.id),
+            "replace_existing": True,
+        }], operation_id="apply-replace"),
+    )
+    await db_session.commit()
+
+    assert outcome["created"] == []
+    assert len(outcome["updated"]) == 1
+    rows = (
+        await db_session.execute(
+            select(SprintItem).where(SprintItem.sprint_id == sprint.id)
+        )
+    ).scalars().all()
+    assert len(rows) == 1  # reassigned in place, never duplicated
+    assert str(rows[0].assignee_id) == str(replacement.id)
+    assert rows[0].reviewer_id == reviewer_before
+
+    receipt = (
+        await db_session.execute(
+            select(AIScheduleAdoption).where(
+                AIScheduleAdoption.suggestion_id == suggestion.id,
+                AIScheduleAdoption.operation_id == "apply-replace",
+            )
+        )
+    ).scalar_one()
+    assert receipt.updated_ids == [str(rows[0].id)]
+    assert receipt.created_ids == []
+
+    audit = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "sprint_item.assignee_change",
+                AuditLog.entity_id == str(rows[0].id),
+            )
+        )
+    ).scalar_one()
+    changes = json.loads(audit.changes)
+    assert changes["from"] == str(owner.id)
+    assert changes["to"] == str(replacement.id)
+
+
+@pytest.mark.asyncio
+async def test_apply_writes_nothing_when_one_entry_is_stale(db_session):
+    """整份回滚：任一条目失败时既不写 SprintItem，也不写回执。"""
+    owner, project, sprint, item, suggestion = await _world(db_session)
+    other = WorkItem(
+        title="另一个事项",
+        project_id=project.id,
+        reporter_id=owner.id,
+        status="ready_for_planning",
+    )
+    db_session.add(other)
+    await db_session.flush()
+    suggestion.suggestion = {
+        **(suggestion.suggestion or {}),
+        "candidate_versions": {
+            str(item.id): item.revision,
+            str(other.id): other.revision + 5,
+        },
+    }
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        await apply_schedule_suggestion(
+            db_session,
+            WorkItemPrincipal(owner),
+            suggestion.id,
+            _request(sprint, [
+                {"item_id": str(item.id)},
+                {"item_id": str(other.id)},
+            ], operation_id="apply-rollback"),
+        )
+    assert exc.value.status_code == 409
+
+    rows = (
+        await db_session.execute(
+            select(SprintItem).where(SprintItem.sprint_id == sprint.id)
+        )
+    ).scalars().all()
+    assert rows == []
+    receipts = (
+        await db_session.execute(
+            select(AIScheduleAdoption).where(
+                AIScheduleAdoption.suggestion_id == suggestion.id
+            )
+        )
+    ).scalars().all()
+    assert receipts == []

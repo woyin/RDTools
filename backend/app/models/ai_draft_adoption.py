@@ -31,3 +31,6 @@ class AIDraftAdoption(BaseModelMixin, Base):
     )
     created_case_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # F4 (§4.4): the one quality feedback value per receipt. ``feedback``
+    # above keeps its original meaning (a copy of the decision note).
+    quality_feedback: Mapped[dict | None] = mapped_column(JSON, nullable=True)

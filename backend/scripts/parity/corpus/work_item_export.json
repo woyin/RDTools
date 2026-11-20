@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-admin",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "admin"
+    },
+    {
+      "name": "login-outsider",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-outsider",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "outsider"
+    },
+    {
+      "name": "task-book-export",
+      "method": "GET",
+      "path": "/api/v1/work-items/33333333-3333-4333-8333-333333333333/task-book",
+      "token_from": "admin"
+    },
+    {
+      "name": "task-book-repeatable",
+      "method": "GET",
+      "path": "/api/v1/work-items/33333333-3333-4333-8333-333333333333/task-book",
+      "token_from": "admin"
+    },
+    {
+      "name": "task-book-revision-conflict",
+      "method": "GET",
+      "path": "/api/v1/work-items/33333333-3333-4333-8333-333333333333/task-book?revision=99",
+      "token_from": "admin"
+    },
+    {
+      "name": "task-book-outsider-404",
+      "method": "GET",
+      "path": "/api/v1/work-items/33333333-3333-4333-8333-333333333333/task-book",
+      "token_from": "outsider"
+    }
+  ]
+}

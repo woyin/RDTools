@@ -5198,6 +5198,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sprints/{sprint_id}/schedule-suggestions/{suggestion_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Schedule Adoption Feedback
+         * @description 读取本人已提交的排期建议采纳质量反馈。
+         */
+        get: operations["read_schedule_adoption_feedback_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__feedback_get"];
+        put?: never;
+        /**
+         * Submit Schedule Adoption Feedback
+         * @description 提交或覆盖一次排期建议采纳质量反馈。
+         */
+        post: operations["submit_schedule_adoption_feedback_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sprints/{sprint_id}/start": {
         parameters: {
             query?: never;
@@ -6283,6 +6307,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/ai-drafts/{draft_id}/adoption-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Draft Adoption Feedback
+         * @description 读取本人已提交的草稿采纳质量反馈。
+         */
+        get: operations["read_draft_adoption_feedback_api_v1_work_items_ai_drafts__draft_id__adoption_feedback_get"];
+        put?: never;
+        /**
+         * Submit Draft Adoption Feedback
+         * @description 提交或覆盖一次草稿采纳质量反馈。
+         */
+        post: operations["submit_draft_adoption_feedback_api_v1_work_items_ai_drafts__draft_id__adoption_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/ai-drafts/{draft_id}/decomposition": {
         parameters: {
             query?: never;
@@ -6661,6 +6709,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/{work_item_id}/acceptance-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Acceptance Evidence
+         * @description List the item's evidence with the current revision's conclusion.
+         */
+        get: operations["read_acceptance_evidence_api_v1_work_items__work_item_id__acceptance_evidence_get"];
+        put?: never;
+        /**
+         * Add Acceptance Evidence
+         * @description Append one evidence row; a repeated payload returns the stored row (200).
+         */
+        post: operations["add_acceptance_evidence_api_v1_work_items__work_item_id__acceptance_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/{work_item_id}/acceptance-evidence/{evidence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Acceptance Evidence
+         * @description Delete one evidence row and audit the removal.
+         */
+        delete: operations["remove_acceptance_evidence_api_v1_work_items__work_item_id__acceptance_evidence__evidence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-items/{work_item_id}/ai/decomposition-drafts": {
         parameters: {
             query?: never;
@@ -6866,6 +6958,31 @@ export interface paths {
         head?: never;
         /** Update Work Item Status */
         patch: operations["update_work_item_status_api_v1_work_items__work_item_id__status_patch"];
+        trace?: never;
+    };
+    "/api/v1/work-items/{work_item_id}/task-book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Task Book
+         * @description Export one work item as Markdown at exactly one revision.
+         *
+         *     An item the principal may not see answers 404 (never 403): the export is
+         *     read-only, so it must not reveal that the item exists. A mismatched
+         *     ``?revision`` answers 409 so the client refreshes instead of exporting a
+         *     stale view. Nothing is written: no audit row, no AI usage.
+         */
+        get: operations["export_task_book_api_v1_work_items__work_item_id__task_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/work-items/{work_item_id}/transitions": {
@@ -7411,6 +7528,33 @@ export interface components {
             items: components["schemas"]["AcceptanceItem"][];
         };
         /**
+         * AcceptanceEvidenceCreate
+         * @description One evidence submission; ``expected_revision`` carries the save CAS.
+         */
+        AcceptanceEvidenceCreate: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pull_request" | "commit" | "test_result" | "human_conclusion";
+            /** Note */
+            note?: string | null;
+            /** Sha */
+            sha?: string | null;
+            /** Test Name */
+            test_name?: string | null;
+            /** Test Status */
+            test_status?: ("passed" | "failed" | "skipped") | null;
+            /** Title */
+            title?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Verdict */
+            verdict?: ("pass" | "fail") | null;
+        };
+        /**
          * AcceptanceItem
          * @description One structured acceptance checklist entry (stable id per entry).
          */
@@ -7517,6 +7661,31 @@ export interface components {
             expected_revision?: number | null;
             /** Summary */
             summary: string;
+        };
+        /**
+         * AdoptionFeedbackRequest
+         * @description The one feedback body both subjects accept.
+         */
+        AdoptionFeedbackRequest: {
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Usefulness
+             * @enum {string}
+             */
+            usefulness: "useful" | "not_useful";
+        };
+        /**
+         * AdoptionFeedbackResponse
+         * @description The stored feedback, or all nulls when this caller has none stored.
+         */
+        AdoptionFeedbackResponse: {
+            /** Reason */
+            reason?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Usefulness */
+            usefulness?: ("useful" | "not_useful") | null;
         };
         /** AgentDeactivateRequest */
         AgentDeactivateRequest: {
@@ -27005,6 +27174,74 @@ export interface operations {
             };
         };
     };
+    read_schedule_adoption_feedback_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprint_id: string;
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionFeedbackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_schedule_adoption_feedback_api_v1_sprints__sprint_id__schedule_suggestions__suggestion_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprint_id: string;
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptionFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionFeedbackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_sprint_endpoint_api_v1_sprints__sprint_id__start_post: {
         parameters: {
             query?: never;
@@ -29844,6 +30081,72 @@ export interface operations {
             };
         };
     };
+    read_draft_adoption_feedback_api_v1_work_items_ai_drafts__draft_id__adoption_feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionFeedbackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_draft_adoption_feedback_api_v1_work_items_ai_drafts__draft_id__adoption_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptionFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionFeedbackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     review_work_item_decomposition_draft_api_v1_work_items_ai_drafts__draft_id__decomposition_put: {
         parameters: {
             query?: never;
@@ -30616,6 +30919,106 @@ export interface operations {
             };
         };
     };
+    read_acceptance_evidence_api_v1_work_items__work_item_id__acceptance_evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_acceptance_evidence_api_v1_work_items__work_item_id__acceptance_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceEvidenceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_acceptance_evidence_api_v1_work_items__work_item_id__acceptance_evidence__evidence_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_item_id: string;
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_work_item_decomposition_draft_api_v1_work_items__work_item_id__ai_decomposition_drafts_post: {
         parameters: {
             query?: never;
@@ -31048,6 +31451,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_task_book_api_v1_work_items__work_item_id__task_book_get: {
+        parameters: {
+            query?: {
+                revision?: number | null;
+            };
+            header?: never;
+            path: {
+                work_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -106,6 +106,10 @@ async def _record_adoption(
 ) -> None:
     """Write the audit entry and decision-ledger record for one adoption."""
     context = get_execution_context()
+    # A rejection adopts nothing, so its audit row records no selected field.
+    adopted_fields = (
+        sorted(request.selected_fields) if request.decision == "accept" else []
+    )
     await AuditService.log_work_item_mutation(
         db,
         user_id=principal.user.id,
@@ -115,6 +119,8 @@ async def _record_adoption(
         extra={
             "kind": draft.kind,
             "decision": request.decision,
+            "selected_fields": adopted_fields,
+            "adopted_fields_count": len(adopted_fields),
         },
         actor_type=principal.user.actor_type,
     )

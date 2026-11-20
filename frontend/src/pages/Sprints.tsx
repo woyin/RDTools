@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { sprintsApi, aiApi, teamsApi } from '../api/client';
+import AdoptionFeedbackPrompt from '../features/work-item-detail/AdoptionFeedbackPrompt';
 
 export type SprintItem = {
   id: number | string;
@@ -55,23 +56,51 @@ export type SuggestedAssignment = {
   story_points?: number | null;
 };
 
+export type SuggestionPlan = {
+  assignments?: SuggestedAssignment[];
+  candidate_versions?: Record<string, number>;
+  risks?: string[];
+  warnings?: string[];
+  planning_validation?: {
+    capacity_story_points?: number | null;
+    planned_story_points?: number;
+    unknown_story_points_count?: number;
+  };
+};
+
 export type ScheduleSuggestion = {
   id: string;
   project_id: string;
   sprint_id?: string | null;
-  suggestion: {
-    items?: SuggestedAssignment[];
-    assignments?: SuggestedAssignment[];
-    candidate_versions?: Record<string, number>;
-    risks?: string[];
-    warnings?: string[];
-    planning_validation?: {
-      capacity_story_points?: number | null;
-      planned_story_points?: number;
-      unknown_story_points_count?: number;
-    };
+  suggestion: SuggestionPlan & {
+    /** GET /sprints/{id}/schedule-suggestions/{sid} returns the stored row:
+     * {plan: <verified>, candidate_versions, current_sprint_items, generation}. */
+    plan?: SuggestionPlan;
   };
 };
+
+/** F5: two evidenced shapes carry the same verified plan.
+ * - GET schedule-suggestion returns the stored row, so the plan is under the
+ *   plan key (save_schedule_suggestion in ai/schedule_drafts.py).
+ * - POST /ai/suggest-schedule returns row.suggestion[plan] directly, i.e. the
+ *   flat plan with assignments (normalize_schedule_suggestion).
+ * No other key is read: the backend pops items before persisting. */
+export function readSuggestionPlan(payload?: ScheduleSuggestion['suggestion'] | null): {
+  assignments: SuggestedAssignment[];
+  candidate_versions: Record<string, number>;
+  risks: string[];
+  warnings: string[];
+  planning_validation: SuggestionPlan['planning_validation'];
+} {
+  const plan = payload?.plan ?? payload;
+  return {
+    assignments: plan?.assignments ?? [],
+    candidate_versions: plan?.candidate_versions ?? {},
+    risks: plan?.risks ?? [],
+    warnings: plan?.warnings ?? [],
+    planning_validation: plan?.planning_validation,
+  };
+}
 
 export type ExecutorCapacityRecord = {
   id: string;
@@ -235,6 +264,11 @@ export default function Sprints() {
   const [suggestionError, setSuggestionError] = useState('');
   const [conflictWarning, setConflictWarning] = useState(false);
   const [adoptSuccess, setAdoptSuccess] = useState(false);
+  // F5: per-entry selection and executor overrides, keyed by work item id.
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [assigneeOverrides, setAssigneeOverrides] = useState<Record<string, string>>({});
+  const [executorMembers, setExecutorMembers] = useState<ProjectMemberItem[]>([]);
+  const [adoptedSuggestionId, setAdoptedSuggestionId] = useState<string | null>(null);
 
   // T05: Capacity & Reviewer State
   const [capacities, setCapacities] = useState<ExecutorCapacityRecord[]>([]);
@@ -345,11 +379,42 @@ export default function Sprints() {
 
   const activeSprint = selectedSprint || sprints.find((s) => s.status === '进行中') || sprints[0];
 
+  // F5: executor candidates come from the project member list (teamsApi.listMembers).
+  useEffect(() => {
+    let active = true;
+    if (!currentProjectId) { setExecutorMembers([]); return () => { active = false; }; }
+    teamsApi.listMembers(currentProjectId).then((response) => {
+      if (!active) return;
+      const rows = (response.data || []) as Array<{
+        id?: string;
+        user_id: string;
+        role?: string;
+        username?: string | null;
+        full_name?: string | null;
+        user_kind?: string;
+      }>;
+      setExecutorMembers(rows.map((row) => ({
+        id: row.id || row.user_id,
+        user_id: row.user_id,
+        role: row.role || 'member',
+        user: {
+          id: row.user_id,
+          username: row.full_name || row.username || row.user_id,
+          user_kind: row.user_kind || 'human',
+        },
+      })));
+    }).catch(() => { if (active) setExecutorMembers([]); });
+    return () => { active = false; };
+  }, [currentProjectId]);
+
   const handleOpenSuggestions = async () => {
     setShowSuggestionDrawer(true);
     setSuggestionError('');
     setConflictWarning(false);
     setAdoptSuccess(false);
+    setAdoptedSuggestionId(null);
+    setSelectedItemIds([]);
+    setAssigneeOverrides({});
 
     if (!activeSprint) {
       setSuggestionError(currentProjectId ? '当前项目还没有迭代，请先创建迭代' : '请先选择一个项目');
@@ -371,6 +436,9 @@ export default function Sprints() {
           sprint_id: String(activeSprint.id),
           suggestion: payload,
         });
+        // Design §4.5: every suggested entry starts checked.
+        setSelectedItemIds(readSuggestionPlan(payload).assignments.map((entry) => entry.item_id));
+        setAssigneeOverrides({});
       } catch (err) {
         setSuggestionError(requestError(err));
       } finally {
@@ -386,12 +454,27 @@ export default function Sprints() {
     setConflictWarning(false);
     setAdoptSuccess(false);
 
-    const assignments = suggestion.suggestion.assignments || suggestion.suggestion.items || [];
+    // F5: submit every checked entry (edited or not) with one operation id so
+    // the backend can preflight, apply atomically and replay safely.
+    const assignments = readSuggestionPlan(suggestion.suggestion).assignments
+      .filter((entry) => selectedItemIds.includes(entry.item_id))
+      .map((entry) => ({
+        item_id: entry.item_id,
+        assignee_id: assigneeOverrides[entry.item_id] ?? entry.assignee_id ?? null,
+        replace_existing: Boolean(assigneeOverrides[entry.item_id]),
+      }));
+    if (assignments.length === 0) {
+      setSuggestionError('请至少选择一条建议进行应用');
+      setAdopting(false);
+      return;
+    }
     try {
       await sprintsApi.applyScheduleSuggestion(String(activeSprint.id), suggestion.id, {
+        operation_id: crypto.randomUUID(),
         assignments,
       });
       setAdoptSuccess(true);
+      setAdoptedSuggestionId(suggestion.id);
       refreshSprints();
     } catch (err: unknown) {
       const resp = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response;
@@ -400,7 +483,8 @@ export default function Sprints() {
         setSuggestionError('事项已被其他人更新，建议基于旧版本，请重新获取建议');
       } else {
         const detail = resp?.data?.detail;
-        setSuggestionError(typeof detail === 'string' ? detail : '采纳排期建议失败');
+        // The whole plan rolls back; the user's selection and edits stay.
+        setSuggestionError(`整份未生效：${typeof detail === 'string' ? detail : '采纳排期建议失败'}`);
       }
     } finally {
       setAdopting(false);
@@ -417,12 +501,17 @@ export default function Sprints() {
         project_id: currentProjectId,
         sprint_id: String(activeSprint.id),
       });
+      const payload = res.data?.suggestion || {};
       setSuggestion({
         id: res.data?.suggestion_id,
         project_id: currentProjectId,
         sprint_id: String(activeSprint.id),
-        suggestion: res.data?.suggestion || {},
+        suggestion: payload,
       });
+      setSelectedItemIds(readSuggestionPlan(payload).assignments.map((entry) => entry.item_id));
+      setAssigneeOverrides({});
+      setAdoptSuccess(false);
+      setAdoptedSuggestionId(null);
     } catch (err) {
       setSuggestionError(requestError(err));
     } finally {
@@ -589,12 +678,20 @@ export default function Sprints() {
       {showSuggestionDrawer && (
         <ScheduleSuggestionDrawer
           sprintName={activeSprint?.name || '当前迭代'}
+          sprintId={activeSprint ? String(activeSprint.id) : null}
           suggestion={suggestion}
           loading={suggestionLoading}
           adopting={adopting}
           error={suggestionError}
           conflictWarning={conflictWarning}
           adoptSuccess={adoptSuccess}
+          selectedItemIds={selectedItemIds}
+          assigneeOverrides={assigneeOverrides}
+          executors={executorMembers}
+          adoptedSuggestionId={adoptedSuggestionId}
+          onToggleItem={(itemId, checked) => setSelectedItemIds((current) => checked ? [...current, itemId] : current.filter((id) => id !== itemId))}
+          onChangeAssignee={(itemId, assigneeId) => setAssigneeOverrides((current) => ({ ...current, [itemId]: assigneeId }))}
+          onFeedback={(suggestionId, value) => sprintsApi.scheduleAdoptionFeedback(String(activeSprint?.id), suggestionId, value)}
           onClose={() => setShowSuggestionDrawer(false)}
           onApply={handleApplySuggestion}
           onRefresh={handleRefreshSuggestion}
@@ -674,31 +771,44 @@ function CapacityOverviewBar({ capacities }: { capacities: ExecutorCapacityRecor
 
 function ScheduleSuggestionDrawer({
   sprintName,
+  sprintId,
   suggestion,
   loading,
   adopting,
   error,
   conflictWarning,
   adoptSuccess,
+  selectedItemIds,
+  assigneeOverrides,
+  executors,
+  adoptedSuggestionId,
+  onToggleItem,
+  onChangeAssignee,
+  onFeedback,
   onClose,
   onApply,
   onRefresh,
 }: {
   sprintName: string;
+  sprintId: string | null;
   suggestion: ScheduleSuggestion | null;
   loading: boolean;
   adopting: boolean;
   error: string;
   conflictWarning: boolean;
   adoptSuccess: boolean;
+  selectedItemIds: string[];
+  assigneeOverrides: Record<string, string>;
+  executors: ProjectMemberItem[];
+  adoptedSuggestionId: string | null;
+  onToggleItem: (itemId: string, checked: boolean) => void;
+  onChangeAssignee: (itemId: string, assigneeId: string) => void;
+  onFeedback: (suggestionId: string, value: { usefulness: 'useful' | 'not_useful'; reason: string | null }) => Promise<unknown>;
   onClose: () => void;
   onApply: () => void;
   onRefresh: () => void;
 }) {
-  const assignments = suggestion?.suggestion.assignments || suggestion?.suggestion.items || [];
-  const versions = suggestion?.suggestion.candidate_versions || {};
-  const risks = suggestion?.suggestion.risks || [];
-  const warnings = suggestion?.suggestion.warnings || [];
+  const { assignments, candidate_versions: versions, risks, warnings } = readSuggestionPlan(suggestion?.suggestion);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" data-testid="schedule-suggestion-drawer">
@@ -757,6 +867,10 @@ function ScheduleSuggestionDrawer({
                 </div>
               )}
 
+              {adoptSuccess && adoptedSuggestionId && sprintId && (
+                <AdoptionFeedbackPrompt onSubmit={async (value) => { await onFeedback(adoptedSuggestionId, value); }} />
+              )}
+
               {risks.length > 0 && (
                 <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500">排期风险与负载提示</h4>
@@ -781,7 +895,7 @@ function ScheduleSuggestionDrawer({
               <div>
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-gray-800">
-                    建议排期条目 ({assignments.length})
+                    建议排期条目 ({selectedItemIds.length}/{assignments.length})
                   </h3>
                   <button
                     onClick={onRefresh}
@@ -801,7 +915,10 @@ function ScheduleSuggestionDrawer({
                   <div className="space-y-3">
                     {assignments.map((item, idx) => {
                       const rev = versions[item.item_id];
-                      const isAgent = item.assignee_kind === 'agent';
+                      const effectiveAssignee = assigneeOverrides[item.item_id] ?? item.assignee_id ?? '';
+                      const effectiveMember = executors.find((member) => member.user_id === effectiveAssignee || member.user?.id === effectiveAssignee);
+                      const effectiveKind = effectiveMember?.user?.user_kind || item.assignee_kind;
+                      const isAgent = effectiveKind === 'agent';
                       return (
                         <div
                           key={item.item_id || idx}
@@ -811,6 +928,13 @@ function ScheduleSuggestionDrawer({
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex-1">
                               <div className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`选择建议 ${item.title}`}
+                                  checked={selectedItemIds.includes(item.item_id)}
+                                  disabled={adopting || adoptSuccess}
+                                  onChange={(event) => onToggleItem(item.item_id, event.target.checked)}
+                                />
                                 <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
                                   {item.item_type || 'task'}
                                 </span>
@@ -835,10 +959,28 @@ function ScheduleSuggestionDrawer({
                                 </span>
                               )}
                               <span className="text-xs font-medium text-gray-700">
-                                {item.assignee_name || (item.assignee_id ? '已指定' : '未分配')}
+                                {effectiveMember?.user?.username || item.assignee_name || (effectiveAssignee ? '已指定' : '未分配')}
                               </span>
                             </div>
                           </div>
+
+                          <label className="mt-2 block text-xs text-gray-500">
+                            执行者
+                            <select
+                              aria-label={`执行者建议 ${item.title}`}
+                              value={effectiveAssignee}
+                              disabled={adopting || adoptSuccess}
+                              onChange={(event) => onChangeAssignee(item.item_id, event.target.value)}
+                              className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm text-gray-800 disabled:opacity-50 dark:bg-gray-700"
+                            >
+                              <option value="">未分配</option>
+                              {executors.map((member) => (
+                                <option key={member.user_id} value={member.user_id}>
+                                  {member.user?.username || member.user_id}{member.user?.user_kind === 'agent' ? '（Agent）' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
 
                           {item.reason && (
                             <p className="mt-2 text-xs text-gray-500">{item.reason}</p>
@@ -862,7 +1004,7 @@ function ScheduleSuggestionDrawer({
           </button>
           <button
             onClick={onApply}
-            disabled={loading || adopting || assignments.length === 0 || conflictWarning || adoptSuccess}
+            disabled={loading || adopting || selectedItemIds.length === 0 || conflictWarning || adoptSuccess}
             className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {adopting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}

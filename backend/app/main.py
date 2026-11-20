@@ -15,6 +15,12 @@ from app.admin_users.router import router as admin_users_router
 from app.attachments.router import router as attachments_router
 from app.audit_logs.router import router as audit_logs_router
 from app.ai.agents.router import router as ai_agents_router
+from app.ai.adoption_feedback import (
+    draft_feedback_router as ai_draft_feedback_router,
+)
+from app.ai.adoption_feedback import (
+    schedule_feedback_router as ai_schedule_feedback_router,
+)
 from app.ai.router import router as ai_router
 from app.ai.router import status_router as ai_status_router
 from app.ai.providers.base import (
@@ -77,7 +83,9 @@ from app.time_logs.router import router as time_logs_router
 from app.traceability.router import router as traceability_router
 from app.value_maps.router import router as value_maps_router
 from app.wiki.router import router as wiki_router
+from app.work_items.acceptance_evidence_router import router as work_item_evidence_router
 from app.work_items.router import router as work_items_router
+from app.work_items.task_book_router import router as work_item_task_book_router
 from app.dashboards.router import router as dashboards_router
 from app.defect_analysis.router import router as defect_analysis_router
 from app.reports.router import router as reports_router
@@ -267,6 +275,10 @@ app.include_router(metrics_router, prefix=API_PREFIX)
 app.include_router(events_router, prefix=API_PREFIX)
 app.include_router(wiki_router, prefix=API_PREFIX)
 app.include_router(work_items_router, prefix=API_PREFIX)
+app.include_router(work_item_task_book_router, prefix=API_PREFIX)
+app.include_router(work_item_evidence_router, prefix=API_PREFIX)
+app.include_router(ai_draft_feedback_router, prefix=API_PREFIX)
+app.include_router(ai_schedule_feedback_router, prefix=API_PREFIX)
 app.include_router(workflows_router, prefix=API_PREFIX)
 app.include_router(workspace_router, prefix=API_PREFIX)
 app.include_router(custom_fields_router, prefix=API_PREFIX)

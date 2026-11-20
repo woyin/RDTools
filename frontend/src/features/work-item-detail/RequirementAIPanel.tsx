@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projectsApi, testCasesApi, workItemsApi } from '../../api/client';
 import SummaryButton from '../../components/SummaryButton';
+import AdoptionFeedbackPrompt from './AdoptionFeedbackPrompt';
 import RequirementProvenance, { editedProvenance, type Provenance } from '../../components/RequirementProvenance';
 
 type Draft = { id: string; revision: number; source_revision?: number | null; payload: Record<string, unknown> };
@@ -26,6 +27,41 @@ type TriageOptions = {
   parents?: Array<{ id: string; title: string; type: string }>;
 };
 type Props = { workItemId: string; projectId?: string | null; sourceRevision: number; acceptanceItems?: Array<{ id?: string | null; text: string }> | null; onUpdated: (item?: unknown) => void };
+
+/** Frozen change rule (design §4.1): null and "" differ; strings are trimmed and
+ * CRLF-normalised; arrays compare item-wise; object arrays compare by canonical
+ * JSON. Both sides must judge "changed" the same way. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+function normalizeComparable(value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value.trim().replace(/\r\n/g, '\n');
+  if (Array.isArray(value)) {
+    const items = value.map(normalizeComparable);
+    return items.some((item) => item && typeof item === 'object') ? items.map(canonicalJson) : items;
+  }
+  return value;
+}
+
+export function suggestionChanged(original: unknown, suggested: unknown): boolean {
+  return canonicalJson(normalizeComparable(original)) !== canonicalJson(normalizeComparable(suggested));
+}
+
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined) return '（空）';
+  if (Array.isArray(value)) return value.length === 0 ? '（空）' : value.map((entry) => typeof entry === 'string' ? entry : JSON.stringify(entry)).join('\n');
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value) === '' ? '（空）' : String(value);
+}
 
 const fieldLabels: Record<string, string> = {
   title: '标题',
@@ -55,7 +91,10 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
   const [featuresLoaded, setFeaturesLoaded] = useState(false);
   const [refinement, setRefinement] = useState<Draft | null>(null);
   const [refinementSuggestions, setRefinementSuggestions] = useState<Record<string, Suggestion>>({});
+  const [refinementOriginalValues, setRefinementOriginalValues] = useState<Record<string, unknown>>({});
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
+  // F4: the accepted draft id, so the quality prompt can post to its receipt.
+  const [feedbackDraftId, setFeedbackDraftId] = useState<string | null>(null);
   const [decomposition, setDecomposition] = useState<Draft | null>(null);
   const [triage, setTriage] = useState<Draft | null>(null);
   const [triageRecommendations, setTriageRecommendations] = useState<TriageRecommendation[]>([]);
@@ -115,9 +154,14 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
     const response = await workItemsApi.ai.createRefinementDraft(workItemId);
     const draft = response.data as Draft;
     const suggestions = (draft.payload.suggestions || {}) as Record<string, Suggestion>;
+    const originalValues = (draft.payload.original_values || {}) as Record<string, unknown>;
     setRefinement(draft);
     setRefinementSuggestions(suggestions);
-    setSelectedFields(Object.keys(suggestions).filter((field) => suggestions[field].certainty === 'fact'));
+    setRefinementOriginalValues(originalValues);
+    setFeedbackDraftId(null);
+    // Design §4.1: default-check only factual suggestions that actually change a value.
+    setSelectedFields(Object.keys(suggestions).filter((field) => suggestions[field].certainty === 'fact'
+      && suggestionChanged(originalValues[field], suggestions[field].value)));
   });
 
   const generateTriage = () => run(async () => {
@@ -200,6 +244,8 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
     const result = response.data as { work_item?: unknown };
     setRefinement(null);
     setNotice(decision === 'accept' ? '已采纳所选字段。' : '已拒绝此草稿。');
+    // F4: offer one lightweight quality signal on the receipt just written.
+    if (decision === 'accept') setFeedbackDraftId(current.id);
     if (result.work_item) onUpdated(result.work_item);
   });
 
@@ -247,6 +293,16 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
     if (mode === 'acceptance') onUpdated(result.work_items?.[0]);
     else onUpdated();
   });
+
+  // Design §4.1: source drift blocks adoption; the page already carries the
+  // live revision, so no extra request is needed.
+  const refinementStale = Boolean(refinement) && refinement?.source_revision != null && refinement.source_revision !== sourceRevision;
+
+  const submitRefinementFeedback = async (draftId: string, value: { usefulness: 'useful' | 'not_useful'; reason: string | null }) => {
+    await workItemsApi.draftAdoptionFeedback(draftId, value);
+    setFeedbackDraftId(null);
+    setNotice('已记录本次采纳的质量反馈。');
+  };
 
   const updateSuggestion = (field: string, patch: Partial<Suggestion>) => {
     setRefinementSuggestions((current) => ({
@@ -332,19 +388,35 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
       </div>}
 
       {refinement && <div className="mt-4 space-y-3 rounded border border-gray-200 p-3" aria-label="需求完善草稿">
-        <h4 className="text-sm font-medium">字段建议 · 来源 revision {(refinement.payload.original_values as { revision?: number } | undefined)?.revision ?? '未知'}</h4>
+        <h4 className="text-sm font-medium">字段建议 · 来源 revision {refinement.source_revision ?? '未知'}</h4>
+        {refinementStale && <p role="alert" className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">事项已更新到 revision {sourceRevision}，此草稿基于旧版本，已过期，不能采纳。请重新生成草稿。</p>}
         {Object.entries(refinementSuggestions).map(([field, suggestion]) => {
           const value = suggestion.value;
           const editable = Array.isArray(value) ? value.join('\n') : value || '';
+          const original = refinementOriginalValues[field];
+          const changed = suggestionChanged(original, value);
           return <article key={field} className="border-t border-gray-100 pt-3">
-            <label className="flex items-center gap-2 text-sm font-medium"><input aria-label={`采纳${fieldLabels[field] || field}`} type="checkbox" disabled={suggestion.certainty === 'question' && field !== 'clarification_questions'} checked={selectedFields.includes(field)} onChange={(event) => setSelectedFields((current) => event.target.checked ? [...current, field] : current.filter((entry) => entry !== field))} />{fieldLabels[field] || field}<span className="text-xs text-gray-500">{typeLabels[suggestion.certainty] || suggestion.certainty}</span></label>
-            <textarea aria-label={`${fieldLabels[field] || field}建议内容`} value={editable} onChange={(event) => updateSuggestion(field, { value: Array.isArray(value) ? event.target.value.split('\n').filter(Boolean) : event.target.value })} rows={field === 'description' ? 3 : 2} className="mt-2 w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700" />
+            <label className="flex items-center gap-2 text-sm font-medium"><input aria-label={`采纳${fieldLabels[field] || field}`} type="checkbox" disabled={suggestion.certainty === 'question' && field !== 'clarification_questions'} checked={selectedFields.includes(field)} onChange={(event) => setSelectedFields((current) => event.target.checked ? [...current, field] : current.filter((entry) => entry !== field))} />{fieldLabels[field] || field}<span className="text-xs text-gray-500">{typeLabels[suggestion.certainty] || suggestion.certainty}</span><span data-testid={`field-change-${field}`} className={`rounded px-1.5 py-0.5 text-xs ${changed ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-500'}`}>{changed ? '有变化' : '无变化'}</span></label>
+            <div className="mt-2 grid gap-2 md:grid-cols-2">
+              <div>
+                <p className="text-xs text-gray-500">当前值</p>
+                <p data-testid={`field-current-${field}`} className="mt-1 whitespace-pre-wrap rounded border border-gray-100 bg-gray-50 px-2 py-1 text-sm text-gray-700 dark:bg-gray-900/40">{displayValue(original)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">建议值（可编辑）</p>
+                <textarea aria-label={`${fieldLabels[field] || field}建议内容`} value={editable} onChange={(event) => updateSuggestion(field, { value: Array.isArray(value) ? event.target.value.split('\n').filter(Boolean) : event.target.value })} rows={field === 'description' ? 3 : 2} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700" />
+              </div>
+            </div>
             <RequirementProvenance value={suggestion.provenance} />
             {suggestion.reason && <p className="mt-1 text-xs text-gray-500">理由：{suggestion.reason}</p>}
           </article>;
         })}
         {Array.isArray(refinement.payload.clarification_questions) && refinement.payload.clarification_questions.length > 0 && <p className="text-sm text-amber-700">待澄清：{refinement.payload.clarification_questions.map(String).join('；')}</p>}
-        <div className="flex gap-2"><button type="button" disabled={busy || selectedFields.length === 0} onClick={() => void decideRefinement('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳所选字段</button><button type="button" disabled={busy} onClick={() => void decideRefinement('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
+        <div className="flex gap-2"><button type="button" disabled={busy || selectedFields.length === 0 || refinementStale} onClick={() => void decideRefinement('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳所选字段</button><button type="button" disabled={busy} onClick={() => void decideRefinement('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
+      </div>}
+
+      {feedbackDraftId && <div className="mt-4">
+        <AdoptionFeedbackPrompt onSubmit={(value) => submitRefinementFeedback(feedbackDraftId, value)} />
       </div>}
 
       {decomposition && mode === 'children' && <div className="mt-4 space-y-3 rounded border border-gray-200 p-3" aria-label="子项拆分草稿">

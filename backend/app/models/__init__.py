@@ -9,6 +9,7 @@ from app.models.activity import ActivityLog
 from app.models.api_key import ApiKey
 from app.models.ai_decision import AIDecisionEvent, AIDecisionType
 from app.models.ai_schedule import AIScheduleSuggestion
+from app.models.ai_schedule_adoption import AIScheduleAdoption
 from app.models.attachment import Attachment
 from app.models.agent_run import AgentRun, AgentRunStep
 from app.models.agent_run import ContextBundle
@@ -123,6 +124,7 @@ from app.models.team import (
 from app.models.test_case import TestCase, TestCasePriority, TestCaseStatus, TestCaseType
 from app.models.ai_draft import AIDraft
 from app.models.ai_draft_adoption import AIDraftAdoption
+from app.models.work_item_evidence import WorkItemAcceptanceEvidence
 from app.models.learned_constraint import (
     ConstraintCategory as ConstraintCategory,
     ConstraintStatus as ConstraintStatus,
@@ -185,6 +187,7 @@ __all__ = [
     "ProjectReport",
     "AIDecisionType",
     "AIScheduleSuggestion",
+    "AIScheduleAdoption",
     "Attachment",
     "AgentRun",
     "AgentRunStep",
@@ -294,6 +297,7 @@ __all__ = [
     "TestCase",
     "AIDraft",
     "AIDraftAdoption",
+    "WorkItemAcceptanceEvidence",
     "DeliveryArtifact",
     "DeliveryCheckAttempt",
     "DeliveryCheckStatus",

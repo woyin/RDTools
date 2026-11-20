@@ -1,0 +1,111 @@
+{
+  "cases": [
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-admin",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "admin"
+    },
+    {
+      "name": "login-viewer",
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "json": {
+        "username": "parity-viewer",
+        "password": "ParityPass123!"
+      },
+      "capture_token": "viewer"
+    },
+    {
+      "name": "ai-feedback-before-decision",
+      "method": "POST",
+      "path": "/api/v1/work-items/ai-drafts/7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72/adoption-feedback",
+      "token_from": "admin",
+      "json": {
+        "usefulness": "useful",
+        "reason": null
+      },
+      "ignore": [
+        "input",
+        "ctx"
+      ],
+      "reset_sql": [
+        "DELETE FROM ai_draft_adoptions WHERE draft_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM ai_decision_events WHERE subject_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM audit_logs WHERE entity_id IN ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '33333333-3333-4333-8333-333333333333')",
+        "DELETE FROM ai_drafts WHERE id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "INSERT INTO ai_drafts (id, project_id, kind, created_by, payload_schema_version, payload, revision, source_ref, source_revision, source_hash, generation_mode, generation_model, prompt_version, status, decision_note, created_at, updated_at) VALUES ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '22222222-2222-4222-8222-222222222222', 'requirement_refinement', '11111111-1111-4111-8111-111111111111', 1, $jd${\"suggestions\":{\"title\":{\"value\":\"Parity alpha refined\",\"certainty\":\"fact\",\"reason\":\"标题更具体\"}},\"original_values\":{\"acceptance_criteria\":null,\"clarification_questions\":[],\"description\":null,\"execution_constraints\":null,\"id\":\"33333333-3333-4333-8333-333333333333\",\"priority\":\"medium\",\"revision\":1,\"risk\":null,\"title\":\"Parity alpha\",\"type\":\"requirement\"}}$jd$, 1, 'work_item:33333333-3333-4333-8333-333333333333', 1, 'ae62d598d39df96dd3a1fe46fb574a93a70ffe94ead64afb32dcdf1095994283', 'stub', NULL, 'v1', 'pending', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+      ]
+    },
+    {
+      "name": "ai-feedback-by-decider",
+      "method": "POST",
+      "path": "/api/v1/work-items/ai-drafts/7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72/adoption-feedback",
+      "token_from": "admin",
+      "json": {
+        "usefulness": "not_useful",
+        "reason": "范围过大"
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "reset_sql": [
+        "DELETE FROM ai_draft_adoptions WHERE draft_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM ai_decision_events WHERE subject_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM audit_logs WHERE entity_id IN ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '33333333-3333-4333-8333-333333333333')",
+        "DELETE FROM ai_drafts WHERE id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "INSERT INTO ai_drafts (id, project_id, kind, created_by, payload_schema_version, payload, revision, source_ref, source_revision, source_hash, generation_mode, generation_model, prompt_version, status, decision_note, created_at, updated_at) VALUES ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '22222222-2222-4222-8222-222222222222', 'requirement_refinement', '11111111-1111-4111-8111-111111111111', 1, $jd${\"suggestions\":{\"title\":{\"value\":\"Parity alpha refined\",\"certainty\":\"fact\",\"reason\":\"标题更具体\"}},\"original_values\":{\"acceptance_criteria\":null,\"clarification_questions\":[],\"description\":null,\"execution_constraints\":null,\"id\":\"33333333-3333-4333-8333-333333333333\",\"priority\":\"medium\",\"revision\":1,\"risk\":null,\"title\":\"Parity alpha\",\"type\":\"requirement\"}}$jd$, 1, 'work_item:33333333-3333-4333-8333-333333333333', 1, 'ae62d598d39df96dd3a1fe46fb574a93a70ffe94ead64afb32dcdf1095994283', 'stub', NULL, 'v1', 'accepted', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO ai_draft_adoptions (id, draft_id, operation_id, request_hash, decision, decided_by, created_case_ids, feedback, quality_feedback, created_at, updated_at) VALUES ('8e8e8e8e-8e8e-4e8e-8e8e-8e8e8e8e8e82', '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', 'parity-feedback', NULL, true, '11111111-1111-4111-8111-111111111111', '[]'::json, 'accepted the title change', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+      ],
+      "db_readback": [
+        "SELECT (quality_feedback->>'usefulness') AS usefulness, (quality_feedback->>'reason') AS reason, ((quality_feedback::jsonb) ? 'updated_at') AS has_updated_at, feedback FROM ai_draft_adoptions WHERE draft_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'"
+      ]
+    },
+    {
+      "name": "ai-feedback-overwrite",
+      "method": "POST",
+      "path": "/api/v1/work-items/ai-drafts/7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72/adoption-feedback",
+      "token_from": "admin",
+      "json": {
+        "usefulness": "useful",
+        "reason": null
+      },
+      "ignore": [
+        "updated_at"
+      ],
+      "reset_sql": [
+        "DELETE FROM ai_draft_adoptions WHERE draft_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM ai_decision_events WHERE subject_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM audit_logs WHERE entity_id IN ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '33333333-3333-4333-8333-333333333333')",
+        "DELETE FROM ai_drafts WHERE id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "INSERT INTO ai_drafts (id, project_id, kind, created_by, payload_schema_version, payload, revision, source_ref, source_revision, source_hash, generation_mode, generation_model, prompt_version, status, decision_note, created_at, updated_at) VALUES ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '22222222-2222-4222-8222-222222222222', 'requirement_refinement', '11111111-1111-4111-8111-111111111111', 1, $jd${\"suggestions\":{\"title\":{\"value\":\"Parity alpha refined\",\"certainty\":\"fact\",\"reason\":\"标题更具体\"}},\"original_values\":{\"acceptance_criteria\":null,\"clarification_questions\":[],\"description\":null,\"execution_constraints\":null,\"id\":\"33333333-3333-4333-8333-333333333333\",\"priority\":\"medium\",\"revision\":1,\"risk\":null,\"title\":\"Parity alpha\",\"type\":\"requirement\"}}$jd$, 1, 'work_item:33333333-3333-4333-8333-333333333333', 1, 'ae62d598d39df96dd3a1fe46fb574a93a70ffe94ead64afb32dcdf1095994283', 'stub', NULL, 'v1', 'accepted', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO ai_draft_adoptions (id, draft_id, operation_id, request_hash, decision, decided_by, created_case_ids, feedback, quality_feedback, created_at, updated_at) VALUES ('8e8e8e8e-8e8e-4e8e-8e8e-8e8e8e8e8e82', '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', 'parity-feedback', NULL, true, '11111111-1111-4111-8111-111111111111', '[]'::json, 'accepted the title change', '{\"reason\":\"old\",\"updated_at\":\"2026-01-01T00:00:00.000000+00:00\",\"usefulness\":\"not_useful\"}', '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+      ],
+      "db_readback": [
+        "SELECT (quality_feedback->>'usefulness') AS usefulness, (quality_feedback->>'reason') AS reason, ((quality_feedback::jsonb) ? 'updated_at') AS has_updated_at, feedback FROM ai_draft_adoptions WHERE draft_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'"
+      ]
+    },
+    {
+      "name": "ai-feedback-forbidden-reviewer",
+      "method": "POST",
+      "path": "/api/v1/work-items/ai-drafts/7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72/adoption-feedback",
+      "token_from": "viewer",
+      "json": {
+        "usefulness": "useful",
+        "reason": null
+      },
+      "reset_sql": [
+        "DELETE FROM ai_draft_adoptions WHERE draft_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM ai_decision_events WHERE subject_id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "DELETE FROM audit_logs WHERE entity_id IN ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '33333333-3333-4333-8333-333333333333')",
+        "DELETE FROM ai_drafts WHERE id = '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72'",
+        "INSERT INTO ai_drafts (id, project_id, kind, created_by, payload_schema_version, payload, revision, source_ref, source_revision, source_hash, generation_mode, generation_model, prompt_version, status, decision_note, created_at, updated_at) VALUES ('7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', '22222222-2222-4222-8222-222222222222', 'requirement_refinement', '11111111-1111-4111-8111-111111111111', 1, $jd${\"suggestions\":{\"title\":{\"value\":\"Parity alpha refined\",\"certainty\":\"fact\",\"reason\":\"标题更具体\"}},\"original_values\":{\"acceptance_criteria\":null,\"clarification_questions\":[],\"description\":null,\"execution_constraints\":null,\"id\":\"33333333-3333-4333-8333-333333333333\",\"priority\":\"medium\",\"revision\":1,\"risk\":null,\"title\":\"Parity alpha\",\"type\":\"requirement\"}}$jd$, 1, 'work_item:33333333-3333-4333-8333-333333333333', 1, 'ae62d598d39df96dd3a1fe46fb574a93a70ffe94ead64afb32dcdf1095994283', 'stub', NULL, 'v1', 'accepted', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+        "INSERT INTO ai_draft_adoptions (id, draft_id, operation_id, request_hash, decision, decided_by, created_case_ids, feedback, quality_feedback, created_at, updated_at) VALUES ('8e8e8e8e-8e8e-4e8e-8e8e-8e8e8e8e8e82', '7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d72', 'parity-feedback', NULL, true, '11111111-1111-4111-8111-111111111111', '[]'::json, 'accepted the title change', NULL, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+      ]
+    }
+  ]
+}

@@ -18,6 +18,8 @@ vi.mock('../../api/client', () => ({
     updateItem: vi.fn(),
     applyScheduleSuggestion: vi.fn(),
     getScheduleSuggestion: vi.fn(),
+    scheduleAdoptionFeedback: vi.fn(),
+    getScheduleAdoptionFeedback: vi.fn(),
     listCapacities: vi.fn(),
     upsertCapacity: vi.fn(),
   },
@@ -26,6 +28,7 @@ vi.mock('../../api/client', () => ({
   },
   teamsApi: {
     listUsers: vi.fn(),
+    listMembers: vi.fn(),
   },
 }));
 
@@ -128,6 +131,21 @@ const SAMPLE_SUGGESTION_RESPONSE = {
   },
 };
 
+/** The backend persists the verified plan under the plan key (schedule_drafts.py). */
+const SAMPLE_PLAN_SUGGESTION_RESPONSE = {
+  suggestion_id: 'sug-plan',
+  suggestion: {
+    plan: {
+      assignments: SAMPLE_SUGGESTION_RESPONSE.suggestion.assignments,
+      candidate_versions: SAMPLE_SUGGESTION_RESPONSE.suggestion.candidate_versions,
+      risks: SAMPLE_SUGGESTION_RESPONSE.suggestion.risks,
+    },
+    candidate_versions: {},
+    current_sprint_items: [],
+    generation: { mode: 'stub', model: null },
+  },
+};
+
 function renderPage() {
   localStorage.setItem('selectedProjectId', 'proj-123');
   return render(
@@ -155,6 +173,10 @@ beforeEach(() => {
   ]));
   mockedSprints.listCapacities.mockResolvedValue(response(SAMPLE_CAPACITIES as never));
   mockedTeams.listUsers.mockResolvedValue(response(SAMPLE_USERS as never));
+  mockedTeams.listMembers.mockResolvedValue(response([
+    { id: 'member-1', project_id: 'proj-123', user_id: 'user-human-1', role: 'member', username: 'li', full_name: '李工程师', user_kind: 'human' },
+    { id: 'member-2', project_id: 'proj-123', user_id: 'user-agent-1', role: 'member', username: 'claude-agent', full_name: 'Claude Code Agent', user_kind: 'agent' },
+  ] as never));
 });
 
 describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () => {
@@ -298,5 +320,111 @@ describe('Sprints page schedule suggestion review and adoption (D13 & T05)', () 
 
     // Does not show success
     expect(screen.queryByTestId('adopt-success-banner')).not.toBeInTheDocument();
+  });
+});
+
+describe('Sprints page F5 per-entry schedule adoption', () => {
+  it('renders assignments from plan.assignments', async () => {
+    mockedAi.suggestSchedule.mockResolvedValue(response(SAMPLE_PLAN_SUGGESTION_RESPONSE));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /AI 排期建议/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('suggested-item-wi-1')).toBeInTheDocument();
+      expect(screen.getByTestId('suggested-item-wi-2')).toBeInTheDocument();
+      expect(screen.getByText('用户身份验证模块')).toBeInTheDocument();
+      expect(screen.getByText('v3')).toBeInTheDocument();
+    });
+  });
+
+  it('submits only checked entries with operation_id', async () => {
+    mockedAi.suggestSchedule.mockResolvedValue(response(SAMPLE_PLAN_SUGGESTION_RESPONSE));
+    mockedSprints.applyScheduleSuggestion.mockResolvedValue(response({ created: [], updated: [], receipt_id: 'r-1' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /AI 排期建议/ }));
+    await screen.findByTestId('suggested-item-wi-1');
+
+    // Everything starts checked; uncheck the agent item.
+    expect(screen.getByLabelText('选择建议 用户身份验证模块')).toBeChecked();
+    await user.click(screen.getByLabelText('选择建议 单元测试补齐与自动化'));
+    await user.click(screen.getByRole('button', { name: /原子采纳排期/ }));
+
+    await waitFor(() => expect(mockedSprints.applyScheduleSuggestion).toHaveBeenCalledWith(
+      'sprint-1',
+      'sug-plan',
+      {
+        operation_id: expect.any(String),
+        assignments: [{ item_id: 'wi-1', assignee_id: 'user-human-1', replace_existing: false }],
+      },
+    ));
+  });
+
+  it('lets user change assignee', async () => {
+    mockedAi.suggestSchedule.mockResolvedValue(response(SAMPLE_PLAN_SUGGESTION_RESPONSE));
+    mockedSprints.applyScheduleSuggestion.mockResolvedValue(response({ created: [], updated: [], receipt_id: 'r-1' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /AI 排期建议/ }));
+    await screen.findByTestId('suggested-item-wi-1');
+
+    const select = screen.getByLabelText('执行者建议 用户身份验证模块');
+    expect(within(select).getByRole('option', { name: /Claude Code Agent（Agent）/ })).toBeInTheDocument();
+    await user.selectOptions(select, 'user-agent-1');
+    await user.click(screen.getByRole('button', { name: /原子采纳排期/ }));
+
+    await waitFor(() => expect(mockedSprints.applyScheduleSuggestion).toHaveBeenCalledWith(
+      'sprint-1',
+      'sug-plan',
+      expect.objectContaining({
+        assignments: [
+          { item_id: 'wi-1', assignee_id: 'user-agent-1', replace_existing: true },
+          { item_id: 'wi-2', assignee_id: 'user-agent-1', replace_existing: false },
+        ],
+      }),
+    ));
+  });
+
+  it('keeps edits after atomic failure', async () => {
+    mockedAi.suggestSchedule.mockResolvedValue(response(SAMPLE_PLAN_SUGGESTION_RESPONSE));
+    mockedSprints.applyScheduleSuggestion.mockRejectedValue({
+      response: { status: 422, data: { detail: '执行者必须是该项目成员' } },
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /AI 排期建议/ }));
+    await screen.findByTestId('suggested-item-wi-1');
+
+    await user.click(screen.getByLabelText('选择建议 单元测试补齐与自动化'));
+    await user.selectOptions(screen.getByLabelText('执行者建议 用户身份验证模块'), 'user-agent-1');
+    await user.click(screen.getByRole('button', { name: /原子采纳排期/ }));
+
+    await waitFor(() => expect(screen.getByText(/整份未生效/)).toBeInTheDocument());
+    expect(screen.getByLabelText('选择建议 用户身份验证模块')).toBeChecked();
+    expect(screen.getByLabelText('选择建议 单元测试补齐与自动化')).not.toBeChecked();
+    expect(screen.getByLabelText('执行者建议 用户身份验证模块')).toHaveValue('user-agent-1');
+    expect(screen.queryByTestId('adopt-success-banner')).not.toBeInTheDocument();
+  });
+
+  it('records quality feedback after adoption', async () => {
+    mockedAi.suggestSchedule.mockResolvedValue(response(SAMPLE_PLAN_SUGGESTION_RESPONSE));
+    mockedSprints.applyScheduleSuggestion.mockResolvedValue(response({ created: [], updated: [], receipt_id: 'r-1' }));
+    mockedSprints.scheduleAdoptionFeedback.mockResolvedValue(response({ usefulness: 'not_useful', reason: null, updated_at: '2026-11-17T00:00:00+00:00' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /AI 排期建议/ }));
+    await screen.findByTestId('suggested-item-wi-1');
+    await user.click(screen.getByRole('button', { name: /原子采纳排期/ }));
+
+    const prompt = await screen.findByLabelText('采纳质量反馈');
+    await user.click(within(prompt).getByRole('button', { name: '没用' }));
+    await user.click(within(prompt).getByRole('button', { name: '提交反馈' }));
+
+    await waitFor(() => expect(mockedSprints.scheduleAdoptionFeedback).toHaveBeenCalledWith(
+      'sprint-1',
+      'sug-plan',
+      { usefulness: 'not_useful', reason: null },
+    ));
   });
 });

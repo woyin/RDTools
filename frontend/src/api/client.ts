@@ -183,6 +183,10 @@ export const sprintsApi = {
     api.get(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}`),
   applyScheduleSuggestion: (sprintId: Id, suggestionId: Id, data: Data) =>
     api.post(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}/apply`, data),
+  scheduleAdoptionFeedback: (sprintId: Id, suggestionId: Id, data: Data) =>
+    api.post(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}/feedback`, data),
+  getScheduleAdoptionFeedback: (sprintId: Id, suggestionId: Id) =>
+    api.get(`/sprints/${sprintId}/schedule-suggestions/${suggestionId}/feedback`),
   listCapacities: (projectId: Id, sprintId?: Id) =>
     api.get(`/sprints/projects/${projectId}/capacities`, { params: { sprint_id: sprintId } }),
   upsertCapacity: (projectId: Id, data: Data) =>
@@ -341,6 +345,17 @@ export const workItemsApi = {
     reviewAcceptanceDraft: (draftId: Id, data: Data) => api.put(`/work-items/ai-drafts/${draftId}/acceptance`, data),
     decideDecompositionDraft: (draftId: Id, data: Data) => api.post(`/work-items/ai-drafts/${draftId}/decomposition/decision`, data),
   },
+  taskBook: (id: Id, params: Params = {}) =>
+    api.get(`/work-items/${id}/task-book`, { params, responseType: 'blob' }),
+  draftAdoptionFeedback: (draftId: Id, data: Data) =>
+    api.post(`/work-items/ai-drafts/${draftId}/adoption-feedback`, data),
+  getDraftAdoptionFeedback: (draftId: Id) =>
+    api.get(`/work-items/ai-drafts/${draftId}/adoption-feedback`),
+  acceptanceEvidence: (workItemId: Id) => api.get(`/work-items/${workItemId}/acceptance-evidence`),
+  createAcceptanceEvidence: (workItemId: Id, data: Data) =>
+    api.post(`/work-items/${workItemId}/acceptance-evidence`, data),
+  deleteAcceptanceEvidence: (workItemId: Id, evidenceId: Id) =>
+    api.delete(`/work-items/${workItemId}/acceptance-evidence/${evidenceId}`),
   getByKey: (key: string) => api.get(`/work-items/by-key/${encodeURIComponent(key)}`),
   transitions: (id: Id) => api.get(`/work-items/${id}/transitions`),
   children: (id: Id) => api.get(`/work-items/${id}/children`),
