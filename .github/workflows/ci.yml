@@ -47,6 +47,7 @@ jobs:
           go run ./cmd/migrate up --schema public --target head
           go build ./...
           go vet ./...
+          go run ./cmd/codecheck
       - name: Complete Go tests with real PostgreSQL and Redis
         working-directory: backend-go
         run: go test -race -count=1 -json ./... > go-tests.json

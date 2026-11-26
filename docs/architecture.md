@@ -32,6 +32,7 @@ backend-go/cmd/
   mcp/             # Standalone MCP server (stdio / HTTP / SSE)
   e2e-bootstrap/   # Isolated-schema Go E2E fixture & server runner for Playwright
   core-journey/    # Go-only core journey verification CLI
+  codecheck/       # Zero-dependency Go AST cyclomatic complexity (<= 25) & GoDoc gate
 ```
 
 ### Internal Packages (`backend-go/internal/`)
@@ -135,6 +136,7 @@ Project AI budgets are reserved inside row-locked PostgreSQL transactions (`SELE
 
 - **Go unit & isolated PostgreSQL tests**: Each PG test connects to `RDTOOLS_TEST_DATABASE_URL`, creates a unique temporary schema, runs all 88 revisions via `migrate.Run(ctx, conn, schema, "up", "head")`, and drops the schema in `t.Cleanup`. Never touches `public` or `.env`.
 - **Route & contract invariants**: `TestHandlerRegistersWholeMux` guards against Go `http.ServeMux` conflicts; `TestRouteDispatchInventory` asserts 537/537 dispatch coverage against `http-mounted.json`; `TestCatalogParity` asserts 103/103 MCP tools & policies.
+- **Code quality gates**: `go run ./cmd/codecheck` enforces Go package docs, 100% exported & `cyc > 15` GoDoc coverage, and max cyclomatic complexity `<= 25` across non-migration packages; `frontend/eslint.config.js` enforces `complexity <= 20`.
 - **Frontend**: `npm run generate:api-types` (reads `backend-go/internal/api/openapi.json` without Python), `npm run typecheck`, `npm run lint`, `npm run test` (Vitest), and `npm run test:e2e` (Playwright driven by pure Go `backend-go/cmd/e2e-bootstrap`).
 - **Integrated verification**: `docs/plans/2026-09-28-jira-replacement/verify-all.sh`, `docs/ops/full-go/verify-compose.mjs`, and `docs/ops/full-go/verify-live-ai.mjs`.
 

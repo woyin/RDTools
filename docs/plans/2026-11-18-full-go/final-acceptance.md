@@ -132,6 +132,20 @@ docker compose --env-file /tmp/rdtools-nopy-verify.env down -v
    - 修正实时模型暴露的 `refinementInstructions` 嵌套约束（避免真实模型将 `reason` 错置到 `suggestions` 顶层），重跑 Go `store`/`api` 定向测试并通过；基于最终源码重建根镜像 `rdtools-go:final`（`sha256:3e0b17c2fff47b94f9e05a2ad8c0ddb5cd0bc6537bc9364885a80fc8666c8ce6`），镜像内零 Python/uv/alembic，根 `compose.yaml` 15 项旅程（含 88 版本迁移与 `/openapi.json`）全 PASS 且清理零残留（`/tmp/full-go-zero-py-compose-journey.log`）。
    - **真实云端模型端到端冒烟**：`RDTOOLS_IMAGE=rdtools-go:final RDTOOLS_AI__OPENAI__MODEL=group/deepseek-v4-1-flash node --env-file=.env docs/ops/full-go/verify-live-ai.mjs` 退出 `0`（`/tmp/full-go-zero-py-live-ai-r4.log`）：无 Python 根镜像内实测 `/api/v1/ai/status`（`configured=true, stub_responses=false`）、真实需求完善草稿与正数 `ai_usage_records` 落库、任务书与人工验收证据重放、真实排期建议与用量落库、MCP HTTP `ai_analyze_requirement` 结构化返回全部 PASS，并完成 `down -v` 零残留清理。（注：仓库根目录 `.env` 中原 `CPA_MODELS` 为旧名 `group/auto-deepseek-v4-1-flash`，网关返回真实 404，Go 正确返回 502；未修改用户 `.env`。）
 
+## 7. 代码复杂度拆解、注释覆盖与静态门禁固化（2026-11-26 追加）
+
+1. **Go 圈复杂度与 GoDoc 门禁（`backend-go/cmd/codecheck`）**：
+   - 非迁移业务包（`328` 个非测试 Go 文件）圈复杂度上限压低至 `<= 25`：`cyc > 25` 函数由 **92 个降至 0 个**（最高圈复杂度由 **79** 降至 **25**），同时保持 `internal/migrate/` 88 个历史迁移稳定不动。
+   - GoDoc 覆盖率：包文档注释 100% 覆盖（补齐 `cmd/mcp`、`internal/aicomplete`、`internal/mcp`）；导出函数注释由 **36.0%（248/688）** 升至 **100.0%（682/682）**；导出类型注释由 **58.2%（131/225）** 升至 **100.0%（223/223）**；`cyc > 15` 复杂函数未注释数由 **197 个降至 0 个**；总注释行由 **1,347 行（2.1%）** 升至 **2,787 行（4.4%）**。
+2. **前端圈复杂度拆解与 ESLint 门禁（`frontend/eslint.config.js`）**：
+   - 启用 `complexity: ['error', 20]` 静态门禁；19 个超复杂度文件（23 个超限函数，最高 `RequirementAIPanel` 60、`BacklogPage` 48、`SprintReports` 44）全部拆解至 `<= 20`，并为大页面补充交互边界注释（`0` error，仅保留既有的 `DuplicateWarning.tsx:76` Hook 警告）。
+3. **并发迁移锁与启动超时修复**：
+   - `backend-go/internal/migrate/engine.go` 将 session advisory lock 从全局单锁改按目标 `schema` 隔离（`public` 保留 `721845731209`，隔离测试 schema 按名称哈希），消除多包并发测试假串行。
+   - 放宽 `cmd/e2e-bootstrap` 退出清理超时（`30s`）与 `readiness` 超时（`120s`）、`cmd/server/integrations_test.go` 超时（`90s`）。
+4. **重构后冻结全量验收**：
+   - `bash docs/plans/2026-09-28-jira-replacement/verify-all.sh`（含 `go run ./cmd/codecheck` `VIOLATIONS=0`、Go build/vet、21 个 Go 包真 PG+Redis 测试全通过、537/537 路由零缺失、前端 `generate:api-types` / `typecheck` / `lint` / 57 文件 328 测试 / `build` 与 **43/43** 纯 Go Chromium E2E）全部退出 `0`（`/tmp/rdtools-refactor-final-verify.log`）。
+   - 重建根镜像 `rdtools-go:refactor-check` 并验证零 Python 与 4 个 Go 入口及 `/app/static/index.html` 存在（退出 `0`，`/tmp/rdtools-refactor-docker.log`）。
+
 ### 仍明确保留的外部未测边界
 
 - 真实第三方 OAuth 厂商回调、真实 GitHub 远端仓库/PR 外网发布与 Anthropic/Google 原生厂商外网 live 调用未实跑（本地 `httptest` 与 OpenAI 兼容网关 live 已实测）。
