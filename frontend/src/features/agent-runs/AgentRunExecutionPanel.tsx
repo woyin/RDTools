@@ -35,6 +35,7 @@ function getBlocker(run: { status: string; error_code?: string | null } | null) 
   return null;
 }
 
+/** 展示运行状态，并通过显式操作请求重试或取消。 */
 export function AgentRunExecutionPanel({
   runId,
   onClose,
@@ -68,6 +69,92 @@ export function AgentRunExecutionPanel({
     terminal: '运行已结束，可刷新查看最新记录',
   }[connectionState];
 
+  const renderRunControls = () => (
+    <div className="flex items-center justify-between rounded-xl border border-gray-100 bg-gray-50 p-4">
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-gray-500">当前运行状态:</span>
+        <span
+          data-testid="run-status"
+          data-status={run?.status || 'unknown'}
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            run?.status === 'completed'
+              ? 'bg-emerald-100 text-emerald-800'
+              : run?.status === 'running'
+              ? 'bg-blue-100 text-blue-800 animate-pulse'
+              : run?.status === 'cancelled'
+              ? 'bg-gray-200 text-gray-700'
+              : 'bg-amber-100 text-amber-800'
+          }`}
+        >
+          {statusLabel}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          onClick={refresh}
+          className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-600 hover:bg-gray-50"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> 刷新
+        </button>
+        {!isTerminal && (
+          <button
+            onClick={requestCancel}
+            disabled={cancelling || Boolean(run?.cancel_requested)}
+            className="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+          >
+            <StopCircle className="h-3.5 w-3.5" />
+            {cancelling
+              ? '正在提交取消…'
+              : run?.cancel_requested ? '等待停止确认' : '请求取消'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderExecutionStatus = () => (
+    <>
+      <div
+        role="status"
+        data-testid="stream-connection"
+        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
+          connectionState === 'stale'
+            ? 'bg-amber-50 text-amber-800'
+            : 'bg-gray-50 text-gray-500'
+        }`}
+      >
+        {connectionState === 'stale' && <AlertCircle className="h-3.5 w-3.5" />}
+        {connectionLabel}
+        {connectionState === 'stale' && (
+          <button onClick={refresh} className="ml-auto underline underline-offset-2">
+            立即重连
+          </button>
+        )}
+      </div>
+
+      {run?.cancel_requested && !isTerminal && (
+        <div data-testid="cancel-pending" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+          取消请求已提交，等待 worker 确认停止。
+        </div>
+      )}
+
+      {blocker && (
+        <div data-testid="run-blocker" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p>{blocker}</p>
+          {run?.status === 'awaiting_approval' && run.approval_request_id && (
+            <a
+              className="mt-2 inline-block font-medium underline underline-offset-2"
+              href={`/approvals?approval_id=${encodeURIComponent(run.approval_request_id)}`}
+            >
+              打开审批
+            </a>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -96,85 +183,9 @@ export function AgentRunExecutionPanel({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {/* Header Status Banner */}
-          <div className="flex items-center justify-between rounded-xl border border-gray-100 bg-gray-50 p-4">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-gray-500">当前运行状态:</span>
-              <span
-                data-testid="run-status"
-                data-status={run?.status || 'unknown'}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  run?.status === 'completed'
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : run?.status === 'running'
-                    ? 'bg-blue-100 text-blue-800 animate-pulse'
-                    : run?.status === 'cancelled'
-                    ? 'bg-gray-200 text-gray-700'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {statusLabel}
-              </span>
-            </div>
+          {renderRunControls()}
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={refresh}
-                className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-600 hover:bg-gray-50"
-              >
-                <RefreshCw className="h-3.5 w-3.5" /> 刷新
-              </button>
-              {!isTerminal && (
-                <button
-                  onClick={requestCancel}
-                  disabled={cancelling || Boolean(run?.cancel_requested)}
-                  className="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-                >
-                  <StopCircle className="h-3.5 w-3.5" />
-                  {cancelling
-                    ? '正在提交取消…'
-                    : run?.cancel_requested ? '等待停止确认' : '请求取消'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div
-            role="status"
-            data-testid="stream-connection"
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
-              connectionState === 'stale'
-                ? 'bg-amber-50 text-amber-800'
-                : 'bg-gray-50 text-gray-500'
-            }`}
-          >
-            {connectionState === 'stale' && <AlertCircle className="h-3.5 w-3.5" />}
-            {connectionLabel}
-            {connectionState === 'stale' && (
-              <button onClick={refresh} className="ml-auto underline underline-offset-2">
-                立即重连
-              </button>
-            )}
-          </div>
-
-          {run?.cancel_requested && !isTerminal && (
-            <div data-testid="cancel-pending" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-              取消请求已提交，等待 worker 确认停止。
-            </div>
-          )}
-
-          {blocker && (
-            <div data-testid="run-blocker" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <p>{blocker}</p>
-              {run?.status === 'awaiting_approval' && run.approval_request_id && (
-                <a
-                  className="mt-2 inline-block font-medium underline underline-offset-2"
-                  href={`/approvals?approval_id=${encodeURIComponent(run.approval_request_id)}`}
-                >
-                  打开审批
-                </a>
-              )}
-            </div>
-          )}
+          {renderExecutionStatus()}
 
           {error && (
             <div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700">

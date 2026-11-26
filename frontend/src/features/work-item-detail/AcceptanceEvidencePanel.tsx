@@ -60,6 +60,25 @@ const CONCLUSION_TEXT: Record<Summary['conclusion'], string> = {
 
 const input = 'w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1 text-sm text-gray-800 dark:text-gray-100';
 
+/** Surface missing or conflicting evidence alongside the recorded conclusion. */
+function EvidenceSummary({ summary }: { summary: Summary | undefined }) {
+  return (
+    <div>
+      <p data-testid="evidence-conclusion">
+        当前结论：{CONCLUSION_TEXT[summary?.conclusion ?? 'unknown']}
+      </p>
+      {summary?.self_reported && <p data-testid="evidence-self-reported">以下证据由用户手工填报，系统未做验证。</p>}
+      {summary?.missing_kinds?.length ? (
+        <p data-testid="evidence-missing">缺失：{summary.missing_kinds.map((entry) => KIND_LABELS[entry]).join('、')}</p>
+      ) : null}
+      {summary?.conflicts?.length ? (
+        <p data-testid="evidence-conflicts">冲突：{summary.conflicts.join('、')}</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** 展示验收结论与证据来源，并提供对应证据类型的录入表单。 */
 export default function AcceptanceEvidencePanel({ workItemId, revision }: Props) {
   const [data, setData] = useState<Payload | null>(null);
   const [currentUser, setCurrentUser] = useState<{ id: string; role: string } | null>(null);
@@ -132,18 +151,7 @@ export default function AcceptanceEvidencePanel({ workItemId, revision }: Props)
     {error && <p role="alert" data-testid="evidence-error">{error}</p>}
     {message && <p role="status" data-testid="evidence-status">{message}</p>}
 
-    <div>
-      <p data-testid="evidence-conclusion">
-        当前结论：{CONCLUSION_TEXT[summary?.conclusion ?? 'unknown']}
-      </p>
-      {summary?.self_reported && <p data-testid="evidence-self-reported">以下证据由用户手工填报，系统未做验证。</p>}
-      {summary?.missing_kinds?.length ? (
-        <p data-testid="evidence-missing">缺失：{summary.missing_kinds.map((entry) => KIND_LABELS[entry]).join('、')}</p>
-      ) : null}
-      {summary?.conflicts?.length ? (
-        <p data-testid="evidence-conflicts">冲突：{summary.conflicts.join('、')}</p>
-      ) : null}
-    </div>
+    <EvidenceSummary summary={summary} />
 
     <ul data-testid="evidence-list">
       {items.map((evidence) => <li key={evidence.id} data-testid={`evidence-${evidence.id}`}>

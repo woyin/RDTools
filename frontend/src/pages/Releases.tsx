@@ -35,6 +35,7 @@ const statusLabels: Record<ReleaseStatus, string> = {
   cancelled: '已取消',
 };
 
+/** 展示项目发布记录，并在项目切换时更新发布与事项数据。 */
 export default function Releases() {
   const requestedProjectId = new URLSearchParams(window.location.search).get('project_id');
   const [projects, setProjects] = useState<Project[]>([]);
@@ -149,6 +150,33 @@ export default function Releases() {
     }
   };
 
+  const renderReleaseStatus = () => (
+    <>
+      {(projectLoading || listPending) && <p role="status">加载中…</p>}
+      {projectError && <p role="alert" className="text-sm text-red-700">{projectError}</p>}
+      {listError && <p role="alert" className="text-sm text-red-700">{listError}{releases.length > 0 ? '（当前数据已过期）' : ''}</p>}
+      {workItemsError && <p role="alert" className="text-sm text-red-700">{workItemsError}</p>}
+      {!projectLoading && !projectError && projects.length === 0 && <p>暂无可用项目</p>}
+    </>
+  );
+
+  const renderReleaseMetrics = () => (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-500"><Rocket className="h-4 w-4 text-indigo-500" />发布记录</div>
+        <p className="mt-3 text-2xl font-semibold text-gray-800">{selectedProjectId && !listPending && !listError ? stats.total : '—'}</p>
+      </div>
+      <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-500"><ClipboardCheck className="h-4 w-4 text-emerald-500" />待发布</div>
+        <p className="mt-3 text-2xl font-semibold text-gray-800">{selectedProjectId && !listPending && !listError ? stats.ready : '—'}</p>
+      </div>
+      <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm text-gray-500"><ShieldAlert className="h-4 w-4 text-amber-500" />可选完成事项</div>
+        <p className="mt-3 text-2xl font-semibold text-gray-800">{workItems?.length ?? '—'}</p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -179,26 +207,9 @@ export default function Releases() {
         </div>
       </div>
 
-      {(projectLoading || listPending) && <p role="status">加载中…</p>}
-      {projectError && <p role="alert" className="text-sm text-red-700">{projectError}</p>}
-      {listError && <p role="alert" className="text-sm text-red-700">{listError}{releases.length > 0 ? '（当前数据已过期）' : ''}</p>}
-      {workItemsError && <p role="alert" className="text-sm text-red-700">{workItemsError}</p>}
-      {!projectLoading && !projectError && projects.length === 0 && <p>暂无可用项目</p>}
+      {renderReleaseStatus()}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-gray-500"><Rocket className="h-4 w-4 text-indigo-500" />发布记录</div>
-          <p className="mt-3 text-2xl font-semibold text-gray-800">{selectedProjectId && !listPending && !listError ? stats.total : '—'}</p>
-        </div>
-        <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-gray-500"><ClipboardCheck className="h-4 w-4 text-emerald-500" />待发布</div>
-          <p className="mt-3 text-2xl font-semibold text-gray-800">{selectedProjectId && !listPending && !listError ? stats.ready : '—'}</p>
-        </div>
-        <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-gray-500"><ShieldAlert className="h-4 w-4 text-amber-500" />可选完成事项</div>
-          <p className="mt-3 text-2xl font-semibold text-gray-800">{workItems?.length ?? '—'}</p>
-        </div>
-      </div>
+      {renderReleaseMetrics()}
 
       <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 rounded-lg border border-gray-100 bg-white p-4 shadow-sm lg:grid-cols-[1fr_140px_160px_1fr_auto]">
         <input

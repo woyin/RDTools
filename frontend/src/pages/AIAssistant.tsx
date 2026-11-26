@@ -68,6 +68,7 @@ const initialMessage: Message = {
   timestamp: new Date().toLocaleTimeString(),
 };
 
+/** 展示助手会话及当前项目可用的对话操作。 */
 export default function AIAssistant() {
   const [messages, setMessages] = useState<Message[]>([initialMessage]);
   const [input, setInput] = useState('');
@@ -177,72 +178,76 @@ export default function AIAssistant() {
     sendMessage(input.trim());
   };
 
+  const renderAssistantControls = () => (
+    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-3 mb-4">
+      <button
+        onClick={() => setShowContext(!showContext)}
+        className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-800 w-full"
+      >
+        <ChevronDown className={`w-4 h-4 transition-transform ${showContext ? 'rotate-180' : ''}`} />
+        上下文设置
+        {/* Status indicator */}
+        {selectedProject && selectedRequirement ? (
+          <span className="flex items-center gap-1 ml-auto text-xs text-green-700">
+            <span className="w-2 h-2 rounded-full bg-green-500" />
+            已关联
+          </span>
+        ) : selectedProject ? (
+          <span className="flex items-center gap-1 ml-auto text-xs text-yellow-700">
+            <span className="w-2 h-2 rounded-full bg-yellow-500" />
+            已选项目
+          </span>
+        ) : (
+          <span className="flex items-center gap-1 ml-auto text-xs text-gray-400 dark:text-gray-500">
+            <span className="w-2 h-2 rounded-full bg-gray-300" />
+            未配置
+          </span>
+        )}
+      </button>
+      {showContext && (
+        <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
+          <div>
+            <label htmlFor="assistant-project" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">项目</label>
+            <select
+              id="assistant-project"
+              value={selectedProject}
+              onChange={(e) => { setSelectedProject(e.target.value); setSelectedRequirement(''); }}
+              className="w-full px-3 py-1.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-lg text-sm outline-none"
+            >
+              <option value="">全部项目</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="assistant-requirement" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">需求</label>
+            <select
+              id="assistant-requirement"
+              value={selectedRequirement}
+              onChange={(e) => setSelectedRequirement(e.target.value)}
+              disabled={!selectedProject || contextLoading}
+              className="w-full px-3 py-1.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-lg text-sm outline-none"
+            >
+              <option value="">全部需求</option>
+              {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+            </select>
+          </div>
+          {projectsEmpty && <p role="status" className="col-span-2 text-xs text-gray-500">当前账号暂无可用项目</p>}
+          {!contextError && !contextLoading && selectedProject && requirements.length === 0 && (
+            <p role="status" className="col-span-2 text-xs text-gray-500">该项目暂无需求事项</p>
+          )}
+          {contextError && <p role="alert" className="col-span-2 text-xs text-red-700">上下文加载失败：{contextError}</p>}
+        </div>
+      )}
+      {!showContext && contextError && (
+        <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">项目上下文加载失败：{contextError}</p>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)]">
       {/* Context Selector */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-3 mb-4">
-        <button
-          onClick={() => setShowContext(!showContext)}
-          className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-800 w-full"
-        >
-          <ChevronDown className={`w-4 h-4 transition-transform ${showContext ? 'rotate-180' : ''}`} />
-          上下文设置
-          {/* Status indicator */}
-          {selectedProject && selectedRequirement ? (
-            <span className="flex items-center gap-1 ml-auto text-xs text-green-700">
-              <span className="w-2 h-2 rounded-full bg-green-500" />
-              已关联
-            </span>
-          ) : selectedProject ? (
-            <span className="flex items-center gap-1 ml-auto text-xs text-yellow-700">
-              <span className="w-2 h-2 rounded-full bg-yellow-500" />
-              已选项目
-            </span>
-          ) : (
-            <span className="flex items-center gap-1 ml-auto text-xs text-gray-400 dark:text-gray-500">
-              <span className="w-2 h-2 rounded-full bg-gray-300" />
-              未配置
-            </span>
-          )}
-        </button>
-        {showContext && (
-          <div className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
-            <div>
-              <label htmlFor="assistant-project" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">项目</label>
-              <select
-                id="assistant-project"
-                value={selectedProject}
-                onChange={(e) => { setSelectedProject(e.target.value); setSelectedRequirement(''); }}
-                className="w-full px-3 py-1.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-lg text-sm outline-none"
-              >
-                <option value="">全部项目</option>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="assistant-requirement" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">需求</label>
-              <select
-                id="assistant-requirement"
-                value={selectedRequirement}
-                onChange={(e) => setSelectedRequirement(e.target.value)}
-                disabled={!selectedProject || contextLoading}
-                className="w-full px-3 py-1.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-lg text-sm outline-none"
-              >
-                <option value="">全部需求</option>
-                {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-              </select>
-            </div>
-            {projectsEmpty && <p role="status" className="col-span-2 text-xs text-gray-500">当前账号暂无可用项目</p>}
-            {!contextError && !contextLoading && selectedProject && requirements.length === 0 && (
-              <p role="status" className="col-span-2 text-xs text-gray-500">该项目暂无需求事项</p>
-            )}
-            {contextError && <p role="alert" className="col-span-2 text-xs text-red-700">上下文加载失败：{contextError}</p>}
-          </div>
-        )}
-        {!showContext && contextError && (
-          <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">项目上下文加载失败：{contextError}</p>
-        )}
-      </div>
+      {renderAssistantControls()}
 
       {/* Quick Actions */}
       <div className="grid grid-cols-4 gap-3 mb-4">

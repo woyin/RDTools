@@ -152,6 +152,7 @@ function toSnapshot(form: DraftForm, revision: number): ReviewSnapshot {
   };
 }
 
+/** 审阅接收草稿，仅允许采纳当前已保存的审阅版本。 */
 export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
   const [form, setForm] = useState(() => formFromDraft(draft));
   const [dirty, setDirty] = useState(false);
@@ -225,8 +226,8 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
     }
   };
 
-  return (
-    <section className="space-y-4 rounded-lg border border-indigo-200 bg-white p-4 shadow-sm dark:border-indigo-800 dark:bg-gray-800" data-testid="intake-draft-review">
+  const renderDraftSource = () => (
+    <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">PO 澄清与事项审阅</h2>
@@ -251,6 +252,26 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
           <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-300">{draft.payload.raw_text}</p>
         </details>
       )}
+    </>
+  );
+
+  const renderReviewActions = () => (
+    <>
+      <RequirementProvenance value={dirty ? editedProvenance(draft.payload.provenance) : draft.payload.provenance} />
+      {error && <div role="alert" className={`rounded px-3 py-2 text-sm ${conflict ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700'}`} data-testid={conflict ? 'intake-draft-conflict' : rebased ? 'intake-draft-rebased' : 'intake-draft-error'}>{error}</div>}
+      {conflict && <button type="button" data-testid="intake-draft-rebase" onClick={() => void rebase()} className="rounded border border-amber-300 px-3 py-2 text-sm text-amber-800">基于最新版本保留本地编辑</button>}
+
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+        <button type="button" data-testid="intake-draft-save" onClick={() => void save()} disabled={saving || adopting} className="inline-flex items-center gap-2 rounded border border-indigo-300 px-3 py-2 text-sm text-indigo-700 disabled:opacity-50"><Save size={15} />{saving ? '保存中…' : '保存审阅版本'}</button>
+        <button type="button" data-testid="intake-draft-adopt" onClick={() => void adopt()} disabled={!isCurrentReview || saving || adopting} className="rounded bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">{adopting ? '采纳中…' : '采纳到事项池'}</button>
+      </footer>
+      {!isCurrentReview && <p className="text-right text-xs text-gray-500">先保存当前完整审阅版本，才能采纳。</p>}
+    </>
+  );
+
+  return (
+    <section className="space-y-4 rounded-lg border border-indigo-200 bg-white p-4 shadow-sm dark:border-indigo-800 dark:bg-gray-800" data-testid="intake-draft-review">
+      {renderDraftSource()}
 
       <div className="grid gap-3 md:grid-cols-2">
         <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
@@ -347,15 +368,7 @@ export function IntakeDraftReview({ draft, onSave, onRebase, onAdopt }: Props) {
         ))}
       </section>
 
-      <RequirementProvenance value={dirty ? editedProvenance(draft.payload.provenance) : draft.payload.provenance} />
-      {error && <div role="alert" className={`rounded px-3 py-2 text-sm ${conflict ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700'}`} data-testid={conflict ? 'intake-draft-conflict' : rebased ? 'intake-draft-rebased' : 'intake-draft-error'}>{error}</div>}
-      {conflict && <button type="button" data-testid="intake-draft-rebase" onClick={() => void rebase()} className="rounded border border-amber-300 px-3 py-2 text-sm text-amber-800">基于最新版本保留本地编辑</button>}
-
-      <footer className="flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
-        <button type="button" data-testid="intake-draft-save" onClick={() => void save()} disabled={saving || adopting} className="inline-flex items-center gap-2 rounded border border-indigo-300 px-3 py-2 text-sm text-indigo-700 disabled:opacity-50"><Save size={15} />{saving ? '保存中…' : '保存审阅版本'}</button>
-        <button type="button" data-testid="intake-draft-adopt" onClick={() => void adopt()} disabled={!isCurrentReview || saving || adopting} className="rounded bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">{adopting ? '采纳中…' : '采纳到事项池'}</button>
-      </footer>
-      {!isCurrentReview && <p className="text-right text-xs text-gray-500">先保存当前完整审阅版本，才能采纳。</p>}
+      {renderReviewActions()}
     </section>
   );
 }

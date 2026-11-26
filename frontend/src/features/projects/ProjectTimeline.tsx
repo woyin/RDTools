@@ -68,6 +68,18 @@ function dayLabel(value?: string | null): string {
   return value || '未排期';
 }
 
+/** Draw the editable date range on the current axis, or show its date labels. */
+function TimelineInterval({ axis, start, due }: { axis: { min: number; span: number } | null; start?: string | null; due?: string | null }) {
+  const left = axis && start ? Math.max(0, (dayNumber(start) - axis.min) / axis.span * 100) : 0;
+  const width = axis && start && due
+    ? Math.max(1, (dayNumber(due) - dayNumber(start)) / axis.span * 100)
+    : 0;
+  return start && due && axis
+    ? <div className="relative h-5 rounded bg-slate-100"><div className="absolute top-1 h-3 rounded bg-indigo-500" style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }} title={`${dayLabel(start)} ~ ${dayLabel(due)}`} /></div>
+    : <span className="text-xs text-amber-700">{dayLabel(start)} 至 {dayLabel(due)}</span>;
+}
+
+/** Edit scheduling fields against the project timeline and its milestones. */
 export default function ProjectTimeline({ projectId }: { projectId: string }) {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [migrationReport, setMigrationReport] = useState<MigrationReport | null>(null);
@@ -215,10 +227,6 @@ export default function ProjectTimeline({ projectId }: { projectId: string }) {
               const draft = drafts[item.id] || { start: '', due: '', milestone: '' };
               const start = draft.start || item.start_date;
               const due = draft.due || item.due_date;
-              const left = axis && start ? Math.max(0, (dayNumber(start) - axis.min) / axis.span * 100) : 0;
-              const width = axis && start && due
-                ? Math.max(1, (dayNumber(due) - dayNumber(start)) / axis.span * 100)
-                : 0;
               return (
                 <tr key={item.id} data-testid={`timeline-item-${item.key || item.id}`}>
                   <td className="p-3">
@@ -232,9 +240,7 @@ export default function ProjectTimeline({ projectId }: { projectId: string }) {
                   <td className="p-3"><select aria-label={`${item.key || item.title} 里程碑`} value={draft.milestone} onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: { ...draft, milestone: event.target.value } }))} className="max-w-40 rounded border border-gray-300 px-2 py-1 text-xs"><option value="">未关联</option>{timeline.milestones.map((milestone) => <option key={milestone.id} value={milestone.id}>{milestone.name}</option>)}</select></td>
                   <td className="p-3 text-xs">{item.status_category === 'done' ? '已完成' : item.status_category === 'in_progress' ? '进行中' : '待处理'}</td>
                   <td className="p-3">
-                    {start && due && axis
-                      ? <div className="relative h-5 rounded bg-slate-100"><div className="absolute top-1 h-3 rounded bg-indigo-500" style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }} title={`${dayLabel(start)} ~ ${dayLabel(due)}`} /></div>
-                      : <span className="text-xs text-amber-700">{dayLabel(start)} 至 {dayLabel(due)}</span>}
+                    <TimelineInterval axis={axis} start={start} due={due} />
                   </td>
                   <td className="p-3"><button type="button" disabled={savingId === item.id} onClick={() => void saveItem(item)} className="rounded bg-indigo-600 px-2.5 py-1 text-xs text-white disabled:opacity-50">{savingId === item.id ? '保存中…' : '保存'}</button></td>
                 </tr>

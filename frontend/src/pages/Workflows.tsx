@@ -57,6 +57,7 @@ function errorMessage(error: unknown): string {
   return '请求失败，请检查权限或稍后重试';
 }
 
+/** 按项目编辑工作流，并通过显式提交保存修改。 */
 export default function Workflows() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -255,32 +256,36 @@ export default function Workflows() {
     }
   };
 
+  const renderWorkflowHeader = () => (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 className="text-xl font-bold text-gray-800">工作流规则</h1>
+        <p className="mt-1 text-sm text-gray-500">管理事项状态、流转规则和看板列映射</p>
+      </div>
+      <div className="flex items-center gap-3">
+        <select
+          aria-label="选择项目"
+          value={selectedProjectId ?? ''}
+          onChange={(event) => setSelectedProjectId(event.target.value || null)}
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          disabled={loadingProjects || projects.length === 0}
+        >
+          {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select>
+        <button
+          onClick={handleTemplate}
+          disabled={loadingTemplate || !selectedProjectId}
+          className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
+        >
+          <Plus className="h-4 w-4" />{loadingTemplate ? '生成中...' : '使用模板'}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-800">工作流规则</h1>
-          <p className="mt-1 text-sm text-gray-500">管理事项状态、流转规则和看板列映射</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            aria-label="选择项目"
-            value={selectedProjectId ?? ''}
-            onChange={(event) => setSelectedProjectId(event.target.value || null)}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-            disabled={loadingProjects || projects.length === 0}
-          >
-            {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
-          <button
-            onClick={handleTemplate}
-            disabled={loadingTemplate || !selectedProjectId}
-            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
-          >
-            <Plus className="h-4 w-4" />{loadingTemplate ? '生成中...' : '使用模板'}
-          </button>
-        </div>
-      </div>
+      {renderWorkflowHeader()}
 
       {error && <div role="alert" className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {!loadingProjects && projects.length === 0 && (

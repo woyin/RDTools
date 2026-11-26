@@ -274,6 +274,7 @@ function failureMessage(error: unknown, fallback: string): string {
   return typeof detail === 'string' ? `${fallback}：${detail}` : fallback;
 }
 
+/** 按项目展示审批，并根据当前审批状态提交决定。 */
 export default function Approvals() {
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedId = searchParams.get('approval_id');
@@ -456,50 +457,60 @@ export default function Approvals() {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {actionError && !showModal && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-800">审批中心</h1>
-          <p className="text-sm text-gray-500 mt-1">管理需求基线、测试门禁、发布上线等研发审批，并用 AI 辅助审查</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={selectedProjectId || ''}
-            aria-label="项目"
-            disabled={busy || projectLoading}
-            onChange={(e) => changeProject(e.target.value)}
-            className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>{project.name}</option>
-            ))}
-          </select>
-          <button type="button" disabled={busy || projectLoading || listPending} onClick={() => {
-            setActionError('');
-            if (projectError || (linkedApproval && !selectedProjectId)) setProjectReload((v) => v + 1);
-            else {
-              setListLoading(true);
-              setListReload((v) => v + 1);
-            }
-          }} className="rounded-lg border px-3 py-2 text-sm">刷新</button>
-          <button
-            disabled={!selectedProjectId || busy || projectLoading || listPending || !!projectError}
-            onClick={() => { setActionError(''); setShowModal(true); }}
-            className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            发起审批
-          </button>
-        </div>
+  const renderApprovalHeader = () => (
+    <div className="flex items-center justify-between">
+      <div>
+        <h1 className="text-xl font-bold text-gray-800">审批中心</h1>
+        <p className="text-sm text-gray-500 mt-1">管理需求基线、测试门禁、发布上线等研发审批，并用 AI 辅助审查</p>
       </div>
+      <div className="flex items-center gap-3">
+        <select
+          value={selectedProjectId || ''}
+          aria-label="项目"
+          disabled={busy || projectLoading}
+          onChange={(e) => changeProject(e.target.value)}
+          className="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+        >
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>{project.name}</option>
+          ))}
+        </select>
+        <button type="button" disabled={busy || projectLoading || listPending} onClick={() => {
+          setActionError('');
+          if (projectError || (linkedApproval && !selectedProjectId)) setProjectReload((v) => v + 1);
+          else {
+            setListLoading(true);
+            setListReload((v) => v + 1);
+          }
+        }} className="rounded-lg border px-3 py-2 text-sm">刷新</button>
+        <button
+          disabled={!selectedProjectId || busy || projectLoading || listPending || !!projectError}
+          onClick={() => { setActionError(''); setShowModal(true); }}
+          className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+        >
+          <Plus className="w-4 h-4" />
+          发起审批
+        </button>
+      </div>
+    </div>
+  );
 
+  const renderApprovalListStatus = () => (
+    <>
       {(projectLoading || listPending) && <p role="status">加载中…</p>}
       {projectError && <p role="alert">{projectError}</p>}
       {listError && <p role="alert">{approvals.length > 0 ? '数据已过期，' : ''}{listError}</p>}
       {!projectLoading && !projectError && projects.length === 0 && <p>暂无可用项目</p>}
       {!projectLoading && !listPending && !listError && selectedProjectId && approvals.length === 0 && <p>暂无审批</p>}
+    </>
+  );
+
+  return (
+    <div className="space-y-6">
+      {actionError && !showModal && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
+      {renderApprovalHeader()}
+
+      {renderApprovalListStatus()}
 
       <div className="grid grid-cols-4 gap-4">
         {Object.entries(statusMeta).map(([status, meta]) => {
@@ -590,6 +601,19 @@ function ApprovalStatusBadge({ status }: { status: string }) {
   );
 }
 
+/** Require an explicit reason when a pending PR approval has incomplete or blocking review. */
+function needsRiskOverride({ status, payload }: Approval) {
+  const hasBlockingFinding = payload?.blocking === true
+    || payload?.findings?.some((finding) => finding.severity === 'error') === true;
+  return status === 'pending'
+    && payload?.tool === 'open_pr'
+    && (
+      hasBlockingFinding
+      || payload.review_status !== 'completed'
+      || payload.coverage_status !== 'complete'
+    );
+}
+
 function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, disabled }: {
   selectedApproval: Approval | undefined;
   onDecide: (status: string, riskOverrideReason?: string) => void;
@@ -606,16 +630,7 @@ function ApprovalDetail({ selectedApproval, onDecide, onAIReview, reviewing, dis
       </div>
     );
   }
-  const payload = selectedApproval.payload;
-  const hasBlockingFinding = payload?.blocking === true
-    || payload?.findings?.some((finding) => finding.severity === 'error') === true;
-  const requiresRiskOverride = selectedApproval.status === 'pending'
-    && payload?.tool === 'open_pr'
-    && (
-      hasBlockingFinding
-      || payload.review_status !== 'completed'
-      || payload.coverage_status !== 'complete'
-    );
+  const requiresRiskOverride = needsRiskOverride(selectedApproval);
   return (
     <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
       <div className="p-5 border-b border-gray-100">

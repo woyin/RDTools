@@ -97,6 +97,7 @@ function eventStatusClass(status: string) {
 type NewIntegration = { name: string; type: string; config: Record<string, unknown> };
 type NewWebhook = { name: string; url: string; events: string[]; secret: string };
 
+/** 管理项目集成与 Webhook，并提供单独的测试操作。 */
 export default function Integrations() {
   const [tab, setTab] = useState<TabKey>('integrations');
   const [integrations, setIntegrations] = useState<IntegrationItem[]>(mockIntegrations);
@@ -164,6 +165,7 @@ export default function Integrations() {
     setWebhooks((prev) => prev.filter((w) => w.id !== id));
   };
 
+  // 使用当前测试表单发送请求，并在页面内显示返回结果。
   const handleTestWebhook = async () => {
     setTesting(true);
     try {

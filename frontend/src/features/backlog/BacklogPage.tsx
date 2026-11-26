@@ -226,6 +226,118 @@ function PlanSection({
   );
 }
 
+/** Resolve the drop container from the explicit target or hovered item. */
+function resolveDropTarget(
+  overData: { workItemId?: string; container?: string } | undefined,
+  dragged: string,
+  sprints: SprintT[],
+  itemsBySprint: Record<string, PlanItem[]>,
+) {
+  let targetContainer: string | null = overData?.container ?? null;
+  const overWorkItemId: string | null = overData?.workItemId ?? null;
+  if (!targetContainer && overWorkItemId) {
+    targetContainer =
+      sprints.find((s) =>
+        (itemsBySprint[s.id] ?? []).some((i) => i.workItemId === overWorkItemId),
+      )?.id ?? 'backlog';
+  }
+  if (!targetContainer) return null;
+  // Container ids carry a `sprint:` prefix; bare ids drive the API calls.
+  const targetSprintId = targetContainer.startsWith('sprint:')
+    ? targetContainer.slice('sprint:'.length)
+    : null;
+
+  const sourceContainer = sprints.find((s) =>
+    (itemsBySprint[s.id] ?? []).some((i) => i.workItemId === dragged),
+  )?.id ?? 'backlog';
+
+  return { targetContainer, targetSprintId, overWorkItemId, sourceContainer };
+}
+
+type DropMove = { item: PlanItem; mode: 'rank' | 'toSprint' | 'toBacklog' | 'crossSprint' };
+
+/** Resolve a multi-item drop against the source and target lists before the first write. */
+function planDropMoves(
+  group: string[],
+  sourceContainer: string,
+  targetContainer: string,
+  sourceList: PlanItem[],
+  targetList: PlanItem[],
+  overWorkItemId: string | null,
+): DropMove[] {
+  const sameContainer = sourceContainer === targetContainer;
+  const moves: DropMove[] = [];
+
+  for (const wid of group) {
+    const item =
+      sourceList.find((i) => i.workItemId === wid) ??
+      targetList.find((i) => i.workItemId === wid);
+    if (!item) continue;
+    if (!sameContainer) {
+      if (targetContainer === 'backlog') moves.push({ item, mode: 'toBacklog' });
+      else if (sourceContainer === 'backlog') moves.push({ item, mode: 'toSprint' });
+      else moves.push({ item, mode: 'crossSprint' });
+    } else if (overWorkItemId && overWorkItemId !== wid) {
+      moves.push({ item, mode: 'rank' });
+    }
+  }
+
+  return moves;
+}
+
+/** Save neighbor IDs against the dragged item revision. */
+async function rankMove(workItemId: string, beforeId: string | null, afterId: string | null, revision: number) {
+  await workItemsApi.rank(workItemId, {
+    before_id: beforeId,
+    after_id: afterId,
+    expected_revision: revision,
+  });
+}
+
+/** Persist moves in selection order and reload the plan after the writes finish. */
+async function persistDropMoves(
+  moves: DropMove[],
+  targetList: PlanItem[],
+  { overWorkItemId, targetSprintId, sourceContainer }: NonNullable<ReturnType<typeof resolveDropTarget>>,
+  insertAfter: boolean,
+  load: () => Promise<void>,
+  showToast: (message: string) => void,
+) {
+  for (const { item, mode } of moves) {
+    if (mode === 'rank') {
+      const idx = targetList.findIndex((i) => i.workItemId === item.workItemId);
+      const overIdx = targetList.findIndex((i) => i.workItemId === overWorkItemId);
+      const reordered = [...targetList];
+      reordered.splice(idx, 1);
+      const insertAt = insertAfter ? overIdx : overIdx - (idx < overIdx ? 1 : 0);
+      const after = insertAfter ? reordered[insertAt] : reordered[insertAt - 1];
+      const before = insertAfter ? reordered[insertAt + 1] : reordered[insertAt];
+      await rankMove(
+        item.workItemId,
+        before?.workItemId ?? null,
+        after?.workItemId ?? null,
+        item.revision,
+      );
+    } else if (mode === 'toSprint') {
+      await sprintsApi.addItem(targetSprintId!, { work_item_id: item.workItemId });
+    } else if (mode === 'toBacklog') {
+      if (item.membershipId && sourceContainer !== 'backlog') {
+        await sprintsApi.removeItem(sourceContainer, item.membershipId);
+      }
+    } else if (mode === 'crossSprint') {
+      // One membership per planning/active sprint (JR-M09): remove the
+      // old membership first, then add the new one.
+      if (item.membershipId) {
+        await sprintsApi.removeItem(sourceContainer, item.membershipId);
+      }
+      await sprintsApi.addItem(targetSprintId!, { work_item_id: item.workItemId });
+    }
+  }
+  await load();
+  showToast('已更新规划');
+}
+
+/** Plan item order and sprint membership from the backlog board. */
 export default function BacklogPage() {
   const { key } = useParams<{ key: string }>();
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -376,17 +488,6 @@ export default function BacklogPage() {
     });
   }, []);
 
-  const rankMove = useCallback(
-    async (workItemId: string, beforeId: string | null, afterId: string | null, revision: number) => {
-      await workItemsApi.rank(workItemId, {
-        before_id: beforeId,
-        after_id: afterId,
-        expected_revision: revision,
-      });
-    },
-    [],
-  );
-
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
       const { active, over } = event;
@@ -404,23 +505,9 @@ export default function BacklogPage() {
       const overData = over.data.current as
         | { workItemId?: string; container?: string }
         | undefined;
-      let targetContainer: string | null = overData?.container ?? null;
-      const overWorkItemId: string | null = overData?.workItemId ?? null;
-      if (!targetContainer && overWorkItemId) {
-        targetContainer =
-          sprints.find((s) =>
-            (itemsBySprint[s.id] ?? []).some((i) => i.workItemId === overWorkItemId),
-          )?.id ?? 'backlog';
-      }
-      if (!targetContainer) return;
-      // Container ids carry a `sprint:` prefix; bare ids drive the API calls.
-      const targetSprintId = targetContainer.startsWith('sprint:')
-        ? targetContainer.slice('sprint:'.length)
-        : null;
-
-      const sourceContainer = sprints.find((s) =>
-        (itemsBySprint[s.id] ?? []).some((i) => i.workItemId === dragged),
-      )?.id ?? 'backlog';
+      const target = resolveDropTarget(overData, dragged, sprints, itemsBySprint);
+      if (!target) return;
+      const { targetContainer, targetSprintId, overWorkItemId, sourceContainer } = target;
 
       try {
         // Determine insertion relative to the hovered card.
@@ -437,61 +524,16 @@ export default function BacklogPage() {
         const sourceList =
           sourceContainer === 'backlog' ? backlog : (itemsBySprint[sourceContainer] ?? []);
 
-        const sameContainer = sourceContainer === targetContainer;
-        const moves: Array<{ item: PlanItem; mode: 'rank' | 'toSprint' | 'toBacklog' | 'crossSprint' }> = [];
+        const moves = planDropMoves(group, sourceContainer, targetContainer, sourceList, targetList, overWorkItemId);
 
-        for (const wid of group) {
-          const item =
-            sourceList.find((i) => i.workItemId === wid) ??
-            targetList.find((i) => i.workItemId === wid);
-          if (!item) continue;
-          if (!sameContainer) {
-            if (targetContainer === 'backlog') moves.push({ item, mode: 'toBacklog' });
-            else if (sourceContainer === 'backlog') moves.push({ item, mode: 'toSprint' });
-            else moves.push({ item, mode: 'crossSprint' });
-          } else if (overWorkItemId && overWorkItemId !== wid) {
-            moves.push({ item, mode: 'rank' });
-          }
-        }
-
-        for (const { item, mode } of moves) {
-          if (mode === 'rank') {
-            const idx = targetList.findIndex((i) => i.workItemId === item.workItemId);
-            const overIdx = targetList.findIndex((i) => i.workItemId === overWorkItemId);
-            const reordered = [...targetList];
-            reordered.splice(idx, 1);
-            const insertAt = insertAfter ? overIdx : overIdx - (idx < overIdx ? 1 : 0);
-            const after = insertAfter ? reordered[insertAt] : reordered[insertAt - 1];
-            const before = insertAfter ? reordered[insertAt + 1] : reordered[insertAt];
-            await rankMove(
-              item.workItemId,
-              before?.workItemId ?? null,
-              after?.workItemId ?? null,
-              item.revision,
-            );
-          } else if (mode === 'toSprint') {
-            await sprintsApi.addItem(targetSprintId!, { work_item_id: item.workItemId });
-          } else if (mode === 'toBacklog') {
-            if (item.membershipId && sourceContainer !== 'backlog') {
-              await sprintsApi.removeItem(sourceContainer, item.membershipId);
-            }
-          } else if (mode === 'crossSprint') {
-            // One membership per planning/active sprint (JR-M09): remove the
-            // old membership first, then add the new one.
-            if (item.membershipId) {
-              await sprintsApi.removeItem(sourceContainer, item.membershipId);
-            }
-            await sprintsApi.addItem(targetSprintId!, { work_item_id: item.workItemId });
-          }
-        }
-        await load();
-        showToast('已更新规划');
+        await persistDropMoves(moves, targetList, target, insertAfter, load, showToast);
       } catch (err) {
+        // A group move can fail after earlier writes succeeded. Reload the server order.
         await load();
         showToast(errorMessage(err, '操作失败，请重试'));
       }
     },
-    [selected, sprints, itemsBySprint, backlog, rankMove, load, showToast],
+    [selected, sprints, itemsBySprint, backlog, load, showToast],
   );
 
   const createSprint = useCallback(async () => {

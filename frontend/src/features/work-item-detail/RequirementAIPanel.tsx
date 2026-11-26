@@ -84,6 +84,12 @@ function messageFor(error: unknown): string {
   return 'AI 操作失败，草稿仍保留，请检查后重试。';
 }
 
+/** Show the explanation next to the suggested value when supplied. */
+function renderSuggestionReason(suggestion: { reason?: string } | undefined, label: string) {
+  return suggestion?.reason && <p className="text-xs text-gray-500">{label}{suggestion.reason}</p>;
+}
+
+/** 展示 AI 草稿，由用户选择字段或条目后显式采纳。 */
 export default function RequirementAIPanel({ workItemId, projectId, sourceRevision, acceptanceItems: sourceAcceptanceItemsInput, onUpdated }: Props) {
   const sourceAcceptanceItems = sourceAcceptanceItemsInput ?? EMPTY_ACCEPTANCE_ITEMS;
   const navigate = useNavigate();
@@ -330,8 +336,8 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
     label_ids: (triageOptions.labels ?? []).length > 0,
     parent_id: (triageOptions.parents ?? []).length > 0,
   };
-  return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800" data-testid="detail-ai-placeholder">
+  const renderDraftControls = () => (
+    <>
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">AI 事项草稿</h3>
         {enabled['report.summary'] && <SummaryButton workItemId={workItemId} projectId={projectId || undefined} sourceRevision={sourceRevision} />}
@@ -360,8 +366,14 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
             <span>{criterion.text}</span>
           </label>)}
       </fieldset>}
+    </>
+  );
 
-      {triage && <div className="mt-4 space-y-3 rounded border border-gray-200 p-3" aria-label="事项分诊草稿">
+  const renderTriageDraft = () => {
+    if (!triage) return null;
+    const suggestions = triage.payload.suggestions as Record<string, { reason?: string }> | undefined;
+    return (
+      <div className="mt-4 space-y-3 rounded border border-gray-200 p-3" aria-label="事项分诊草稿">
         <h4 className="text-sm font-medium">分诊建议 · 来源 revision {triage.source_revision ?? '未知'}</h4>
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳责任人" type="checkbox" disabled={!triageCandidate.owner_id} checked={triageFields.includes('owner_id')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'owner_id'] : current.filter((field) => field !== 'owner_id'))} />责任人</label>
         <select aria-label="分诊建议责任人" disabled={!triageCandidate.owner_id} value={triageOwner} onChange={(event) => setTriageOwner(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-50 dark:bg-gray-700">
@@ -371,50 +383,56 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
         {triageRecommendations.filter((candidate) => candidate.user_id === triageOwner && candidate.reason).map((candidate) => <p key={candidate.user_id} className="text-xs text-gray-500">匹配理由：{candidate.reason}</p>)}
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳事项类型" type="checkbox" disabled={!triageCandidate.type} checked={triageFields.includes('type')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'type'] : current.filter((field) => field !== 'type'))} />事项类型</label>
         <select aria-label="分诊建议事项类型" disabled={!triageCandidate.type} value={triageType} onChange={(event) => setTriageType(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-50 dark:bg-gray-700"><option value="">不变</option>{itemTypes.concat(['epic', 'idea', 'decision_follow_up', 'technical_debt']).filter((value, index, all) => all.indexOf(value) === index).map((value) => <option key={value} value={value}>{value}</option>)}</select>
-        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.type?.reason && <p className="text-xs text-gray-500">类型理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).type.reason}</p>}
+        {renderSuggestionReason(suggestions?.type, '类型理由：')}
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳优先级" type="checkbox" disabled={!triageCandidate.priority} checked={triageFields.includes('priority')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'priority'] : current.filter((field) => field !== 'priority'))} />优先级</label>
         <select aria-label="分诊建议优先级" disabled={!triageCandidate.priority} value={triagePriority} onChange={(event) => setTriagePriority(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-50 dark:bg-gray-700"><option value="">不变</option>{['critical', 'high', 'medium', 'low'].map((value) => <option key={value} value={value}>{value}</option>)}</select>
-        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.priority?.reason && <p className="text-xs text-gray-500">优先级理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).priority.reason}</p>}
+        {renderSuggestionReason(suggestions?.priority, '优先级理由：')}
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳组件" type="checkbox" disabled={!triageCandidate.component_id} checked={triageFields.includes('component_id')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'component_id'] : current.filter((field) => field !== 'component_id'))} />组件</label>
         <select aria-label="分诊建议组件" disabled={!triageCandidate.component_id} value={triageComponent} onChange={(event) => setTriageComponent(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-50 dark:bg-gray-700"><option value="">不变</option>{(triageOptions.components ?? []).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
-        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.component_id?.reason && <p className="text-xs text-gray-500">组件理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).component_id.reason}</p>}
+        {renderSuggestionReason(suggestions?.component_id, '组件理由：')}
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳标签" type="checkbox" disabled={!triageCandidate.label_ids} checked={triageFields.includes('label_ids')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'label_ids'] : current.filter((field) => field !== 'label_ids'))} />标签</label>
         <div aria-label="分诊建议标签" className="flex flex-wrap gap-2">{(triageOptions.labels ?? []).map((option) => <label key={option.id} className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" aria-label={`标签 ${option.name}`} checked={triageLabels.includes(option.id)} onChange={(event) => setTriageLabels((current) => event.target.checked ? [...current, option.id] : current.filter((id) => id !== option.id))} />{option.name}</label>)}</div>
-        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.label_ids?.reason && <p className="text-xs text-gray-500">标签理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).label_ids.reason}</p>}
+        {renderSuggestionReason(suggestions?.label_ids, '标签理由：')}
         <label className="flex items-center gap-2 text-sm font-medium"><input aria-label="采纳父级史诗" type="checkbox" disabled={!triageCandidate.parent_id} checked={triageFields.includes('parent_id')} onChange={(event) => setTriageFields((current) => event.target.checked ? [...current, 'parent_id'] : current.filter((field) => field !== 'parent_id'))} />父级史诗</label>
         <select aria-label="分诊建议父级" disabled={!triageCandidate.parent_id} value={triageParent} onChange={(event) => setTriageParent(event.target.value)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-50 dark:bg-gray-700"><option value="">不变</option>{(triageOptions.parents ?? []).map((option) => <option key={option.id} value={option.id}>{option.title} · {option.type}</option>)}</select>
-        {(triage.payload.suggestions as Record<string, { reason?: string }> | undefined)?.parent_id?.reason && <p className="text-xs text-gray-500">父级理由：{(triage.payload.suggestions as Record<string, { reason?: string }>).parent_id.reason}</p>}
+        {renderSuggestionReason(suggestions?.parent_id, '父级理由：')}
         <div className="flex gap-2"><button type="button" disabled={busy || triageFields.length === 0} onClick={() => void decideTriage('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳分诊建议</button><button type="button" disabled={busy} onClick={() => void decideTriage('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
-      </div>}
+      </div>
+    );
+  };
 
-      {refinement && <div className="mt-4 space-y-3 rounded border border-gray-200 p-3" aria-label="需求完善草稿">
-        <h4 className="text-sm font-medium">字段建议 · 来源 revision {refinement.source_revision ?? '未知'}</h4>
-        {refinementStale && <p role="alert" className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">事项已更新到 revision {sourceRevision}，此草稿基于旧版本，已过期，不能采纳。请重新生成草稿。</p>}
-        {Object.entries(refinementSuggestions).map(([field, suggestion]) => {
-          const value = suggestion.value;
-          const editable = Array.isArray(value) ? value.join('\n') : value || '';
-          const original = refinementOriginalValues[field];
-          const changed = suggestionChanged(original, value);
-          return <article key={field} className="border-t border-gray-100 pt-3">
-            <label className="flex items-center gap-2 text-sm font-medium"><input aria-label={`采纳${fieldLabels[field] || field}`} type="checkbox" disabled={suggestion.certainty === 'question' && field !== 'clarification_questions'} checked={selectedFields.includes(field)} onChange={(event) => setSelectedFields((current) => event.target.checked ? [...current, field] : current.filter((entry) => entry !== field))} />{fieldLabels[field] || field}<span className="text-xs text-gray-500">{typeLabels[suggestion.certainty] || suggestion.certainty}</span><span data-testid={`field-change-${field}`} className={`rounded px-1.5 py-0.5 text-xs ${changed ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-500'}`}>{changed ? '有变化' : '无变化'}</span></label>
-            <div className="mt-2 grid gap-2 md:grid-cols-2">
-              <div>
-                <p className="text-xs text-gray-500">当前值</p>
-                <p data-testid={`field-current-${field}`} className="mt-1 whitespace-pre-wrap rounded border border-gray-100 bg-gray-50 px-2 py-1 text-sm text-gray-700 dark:bg-gray-900/40">{displayValue(original)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-gray-500">建议值（可编辑）</p>
-                <textarea aria-label={`${fieldLabels[field] || field}建议内容`} value={editable} onChange={(event) => updateSuggestion(field, { value: Array.isArray(value) ? event.target.value.split('\n').filter(Boolean) : event.target.value })} rows={field === 'description' ? 3 : 2} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700" />
-              </div>
+  const renderRefinementDraft = () => (
+    refinement && <div className="mt-4 space-y-3 rounded border border-gray-200 p-3" aria-label="需求完善草稿">
+      <h4 className="text-sm font-medium">字段建议 · 来源 revision {refinement.source_revision ?? '未知'}</h4>
+      {refinementStale && <p role="alert" className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">事项已更新到 revision {sourceRevision}，此草稿基于旧版本，已过期，不能采纳。请重新生成草稿。</p>}
+      {Object.entries(refinementSuggestions).map(([field, suggestion]) => {
+        const value = suggestion.value;
+        const editable = Array.isArray(value) ? value.join('\n') : value || '';
+        const original = refinementOriginalValues[field];
+        const changed = suggestionChanged(original, value);
+        return <article key={field} className="border-t border-gray-100 pt-3">
+          <label className="flex items-center gap-2 text-sm font-medium"><input aria-label={`采纳${fieldLabels[field] || field}`} type="checkbox" disabled={suggestion.certainty === 'question' && field !== 'clarification_questions'} checked={selectedFields.includes(field)} onChange={(event) => setSelectedFields((current) => event.target.checked ? [...current, field] : current.filter((entry) => entry !== field))} />{fieldLabels[field] || field}<span className="text-xs text-gray-500">{typeLabels[suggestion.certainty] || suggestion.certainty}</span><span data-testid={`field-change-${field}`} className={`rounded px-1.5 py-0.5 text-xs ${changed ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-500'}`}>{changed ? '有变化' : '无变化'}</span></label>
+          <div className="mt-2 grid gap-2 md:grid-cols-2">
+            <div>
+              <p className="text-xs text-gray-500">当前值</p>
+              <p data-testid={`field-current-${field}`} className="mt-1 whitespace-pre-wrap rounded border border-gray-100 bg-gray-50 px-2 py-1 text-sm text-gray-700 dark:bg-gray-900/40">{displayValue(original)}</p>
             </div>
-            <RequirementProvenance value={suggestion.provenance} />
-            {suggestion.reason && <p className="mt-1 text-xs text-gray-500">理由：{suggestion.reason}</p>}
-          </article>;
-        })}
-        {Array.isArray(refinement.payload.clarification_questions) && refinement.payload.clarification_questions.length > 0 && <p className="text-sm text-amber-700">待澄清：{refinement.payload.clarification_questions.map(String).join('；')}</p>}
-        <div className="flex gap-2"><button type="button" disabled={busy || selectedFields.length === 0 || refinementStale} onClick={() => void decideRefinement('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳所选字段</button><button type="button" disabled={busy} onClick={() => void decideRefinement('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
-      </div>}
+            <div>
+              <p className="text-xs text-gray-500">建议值（可编辑）</p>
+              <textarea aria-label={`${fieldLabels[field] || field}建议内容`} value={editable} onChange={(event) => updateSuggestion(field, { value: Array.isArray(value) ? event.target.value.split('\n').filter(Boolean) : event.target.value })} rows={field === 'description' ? 3 : 2} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm dark:bg-gray-700" />
+            </div>
+          </div>
+          <RequirementProvenance value={suggestion.provenance} />
+          {suggestion.reason && <p className="mt-1 text-xs text-gray-500">理由：{suggestion.reason}</p>}
+        </article>;
+      })}
+      {Array.isArray(refinement.payload.clarification_questions) && refinement.payload.clarification_questions.length > 0 && <p className="text-sm text-amber-700">待澄清：{refinement.payload.clarification_questions.map(String).join('；')}</p>}
+      <div className="flex gap-2"><button type="button" disabled={busy || selectedFields.length === 0 || refinementStale} onClick={() => void decideRefinement('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳所选字段</button><button type="button" disabled={busy} onClick={() => void decideRefinement('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
+    </div>
+  );
 
+  const renderRelatedDrafts = () => (
+    <>
       {feedbackDraftId && <div className="mt-4">
         <AdoptionFeedbackPrompt onSubmit={(value) => submitRefinementFeedback(feedbackDraftId, value)} />
       </div>}
@@ -439,6 +457,18 @@ export default function RequirementAIPanel({ workItemId, projectId, sourceRevisi
         {acceptanceItems.map((criterion, index) => <label key={criterion.id} className="flex items-start gap-2 border-t border-gray-100 pt-2 text-sm"><input aria-label={`选择验收标准 ${index + 1}`} type="checkbox" checked={selectedItems.includes(criterion.id)} onChange={(event) => setSelectedItems((current) => event.target.checked ? [...current, criterion.id] : current.filter((id) => id !== criterion.id))} /><textarea aria-label={`验收标准 ${index + 1} 内容`} value={criterion.text} onChange={(event) => updateAcceptance(criterion.id, event.target.value)} rows={2} className="w-full rounded border border-gray-300 px-2 py-1 dark:bg-gray-700" /></label>)}
         <div className="flex gap-2"><button type="button" disabled={busy || selectedItems.length === 0} onClick={() => void decideDecomposition('accept')} className="rounded bg-green-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">采纳所选标准</button><button type="button" disabled={busy} onClick={() => void decideDecomposition('reject')} className="rounded border border-gray-300 px-3 py-1.5 text-sm">拒绝</button></div>
       </div>}
+    </>
+  );
+
+  return (
+    <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800" data-testid="detail-ai-placeholder">
+      {renderDraftControls()}
+
+      {renderTriageDraft()}
+
+      {renderRefinementDraft()}
+
+      {renderRelatedDrafts()}
     </section>
   );
 }

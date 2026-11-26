@@ -170,6 +170,7 @@ function parseRqlToConditions(
   return { conditions, orderField, orderDir };
 }
 
+/** 维护查询模式、保存筛选器和结果选择状态。 */
 export default function ItemNavigator({
   onSelect,
   initialRql,
@@ -560,6 +561,65 @@ export default function ItemNavigator({
     }
   };
 
+  const renderNaturalLanguageSearch = () => (
+    nlEnabled && <section className="rounded-lg border border-indigo-100 bg-indigo-50 dark:bg-indigo-950/60 p-3" aria-label="自然语言搜索">
+      <label className="block text-sm font-medium text-indigo-900 dark:text-indigo-200" htmlFor="natural-language-query">自然语言搜索</label>
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+        <input id="natural-language-query" aria-label="自然语言搜索" value={nlText} onChange={(event) => setNlText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void executeNaturalLanguage(); }} placeholder="例如：找出本周更新的高优先级缺陷" className="min-w-0 flex-1 rounded border border-indigo-200 bg-white dark:bg-gray-800 px-3 py-2 text-sm" />
+        <button type="button" disabled={nlBusy || !nlText.trim()} onClick={() => void executeNaturalLanguage()} className="rounded bg-indigo-700 px-3 py-2 text-sm text-white disabled:opacity-50">{nlBusy ? '正在转换…' : '转换并搜索'}</button>
+      </div>
+      {nlExplanation && <p role="status" className="mt-2 text-xs text-indigo-800 dark:text-indigo-200">{nlExplanation}</p>}
+      {nlError && <p role="alert" className="mt-2 text-xs text-red-700">{nlError}</p>}
+    </section>
+  );
+
+  const renderAdvancedSearch = () => (
+    mode === 'advanced' && (
+      <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3" data-testid="advanced-panel">
+        <textarea
+          ref={textareaRef}
+          value={rqlText}
+          data-testid="rql-input"
+          onChange={(e) => setRqlText(e.target.value)}
+          onKeyUp={suggestForCaret}
+          rows={3}
+          placeholder="例如: type = 'bug' AND status IN ('needs_triage', 'in_progress') ORDER BY priority ASC"
+          className="w-full rounded border border-gray-200 dark:border-gray-700 p-2 font-mono text-sm outline-none focus:border-indigo-400"
+        />
+        {suggestions.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1" data-testid="rql-suggestions">
+            {suggestions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => applySuggestion(s)}
+                className="rounded bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-xs text-indigo-700 dark:text-indigo-300"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {error?.position != null && (
+          <p className="mt-1 text-xs text-red-600" data-testid="rql-error-position">
+            位置 {error.position}：{error.message}
+          </p>
+        )}
+        <div className="mt-2 flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="run-search-advanced"
+            onClick={() => { setSortOverride(null); void execute(rqlText, 1); }}
+            className="rounded bg-indigo-600 px-4 py-1.5 text-sm text-white hover:bg-indigo-700"
+          >
+            搜索
+          </button>
+          <span className="text-xs text-gray-400">语法见 docs/rql.md；结果按您的权限过滤</span>
+        </div>
+      </div>
+    )
+  );
+
   return (
     <div className="space-y-3" data-testid="item-navigator">
       {/* Mode toolbar */}
@@ -611,15 +671,7 @@ export default function ItemNavigator({
         </div>
       </div>
 
-      {nlEnabled && <section className="rounded-lg border border-indigo-100 bg-indigo-50 dark:bg-indigo-950/60 p-3" aria-label="自然语言搜索">
-        <label className="block text-sm font-medium text-indigo-900 dark:text-indigo-200" htmlFor="natural-language-query">自然语言搜索</label>
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-          <input id="natural-language-query" aria-label="自然语言搜索" value={nlText} onChange={(event) => setNlText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void executeNaturalLanguage(); }} placeholder="例如：找出本周更新的高优先级缺陷" className="min-w-0 flex-1 rounded border border-indigo-200 bg-white dark:bg-gray-800 px-3 py-2 text-sm" />
-          <button type="button" disabled={nlBusy || !nlText.trim()} onClick={() => void executeNaturalLanguage()} className="rounded bg-indigo-700 px-3 py-2 text-sm text-white disabled:opacity-50">{nlBusy ? '正在转换…' : '转换并搜索'}</button>
-        </div>
-        {nlExplanation && <p role="status" className="mt-2 text-xs text-indigo-800 dark:text-indigo-200">{nlExplanation}</p>}
-        {nlError && <p role="alert" className="mt-2 text-xs text-red-700">{nlError}</p>}
-      </section>}
+      {renderNaturalLanguageSearch()}
 
       {/* Basic mode */}
       {mode === 'basic' && (
@@ -721,50 +773,7 @@ export default function ItemNavigator({
       )}
 
       {/* Advanced mode */}
-      {mode === 'advanced' && (
-        <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3" data-testid="advanced-panel">
-          <textarea
-            ref={textareaRef}
-            value={rqlText}
-            data-testid="rql-input"
-            onChange={(e) => setRqlText(e.target.value)}
-            onKeyUp={suggestForCaret}
-            rows={3}
-            placeholder="例如: type = 'bug' AND status IN ('needs_triage', 'in_progress') ORDER BY priority ASC"
-            className="w-full rounded border border-gray-200 dark:border-gray-700 p-2 font-mono text-sm outline-none focus:border-indigo-400"
-          />
-          {suggestions.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1" data-testid="rql-suggestions">
-              {suggestions.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => applySuggestion(s)}
-                  className="rounded bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-xs text-indigo-700 dark:text-indigo-300"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-          {error?.position != null && (
-            <p className="mt-1 text-xs text-red-600" data-testid="rql-error-position">
-              位置 {error.position}：{error.message}
-            </p>
-          )}
-          <div className="mt-2 flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="run-search-advanced"
-              onClick={() => { setSortOverride(null); void execute(rqlText, 1); }}
-              className="rounded bg-indigo-600 px-4 py-1.5 text-sm text-white hover:bg-indigo-700"
-            >
-              搜索
-            </button>
-            <span className="text-xs text-gray-400">语法见 docs/rql.md；结果按您的权限过滤</span>
-          </div>
-        </div>
-      )}
+      {renderAdvancedSearch()}
 
       {notice && <p className="text-sm text-amber-700" data-testid="navigator-notice">{notice}</p>}
       {error && !error.position && (

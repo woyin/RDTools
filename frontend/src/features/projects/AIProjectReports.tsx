@@ -133,6 +133,7 @@ function narrativeOf(payload: ReportPayload): Narrative {
   };
 }
 
+/** 按项目生成和审阅报告草稿，发布由用户确认。 */
 export default function AIProjectReports({ projectId }: { projectId: string | null }) {
   const [reportType, setReportType] = useState<ReportType>('daily');
   const [dateFrom, setDateFrom] = useState(localDate());
@@ -344,6 +345,33 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
     } : current);
   };
 
+  const renderReportFilters = () => (
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="grid gap-1 text-xs text-gray-500">报告类型
+        <select value={reportType} onChange={(event) => setReportType(event.target.value as ReportType)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700">
+          {Object.entries(reportLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      {reportType === 'retrospective' ? (
+        <label className="grid gap-1 text-xs text-gray-500">迭代
+          <select value={sprintId} onChange={(event) => setSprintId(event.target.value)} className="max-w-64 rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700">
+            {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
+          </select>
+        </label>
+      ) : <>
+        <label className="grid gap-1 text-xs text-gray-500">开始日期<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); if (reportType === 'daily') setDateTo(event.target.value); }} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>
+        {reportType === 'weekly' && <label className="grid gap-1 text-xs text-gray-500">结束日期<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>}
+      </>}
+      <button type="button" disabled={!projectId || loading || saving || taskActive || (reportType === 'retrospective' && !sprintId)} onClick={() => void createDraft()} className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">生成草稿</button>
+      {taskActive && (
+        <span className="flex items-center gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-700" role="status">
+          正在生成报告…
+          <button type="button" onClick={() => void cancelTask()} className="rounded border border-indigo-300 px-2 py-0.5 text-xs text-indigo-700">取消</button>
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <section className="space-y-4 rounded-lg border border-indigo-100 bg-white p-4 shadow-sm">
       <div>
@@ -351,30 +379,7 @@ export default function AIProjectReports({ projectId }: { projectId: string | nu
         <p className="mt-1 text-xs text-gray-500">数值从项目管理数据读取，AI 只整理文字与可验证的事项引用；发布前可编辑并确认。</p>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-xs text-gray-500">报告类型
-          <select value={reportType} onChange={(event) => setReportType(event.target.value as ReportType)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700">
-            {Object.entries(reportLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        {reportType === 'retrospective' ? (
-          <label className="grid gap-1 text-xs text-gray-500">迭代
-            <select value={sprintId} onChange={(event) => setSprintId(event.target.value)} className="max-w-64 rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700">
-              {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
-            </select>
-          </label>
-        ) : <>
-          <label className="grid gap-1 text-xs text-gray-500">开始日期<input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); if (reportType === 'daily') setDateTo(event.target.value); }} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>
-          {reportType === 'weekly' && <label className="grid gap-1 text-xs text-gray-500">结束日期<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className="rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-700" /></label>}
-        </>}
-        <button type="button" disabled={!projectId || loading || saving || taskActive || (reportType === 'retrospective' && !sprintId)} onClick={() => void createDraft()} className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">生成草稿</button>
-        {taskActive && (
-          <span className="flex items-center gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-700" role="status">
-            正在生成报告…
-            <button type="button" onClick={() => void cancelTask()} className="rounded border border-indigo-300 px-2 py-0.5 text-xs text-indigo-700">取消</button>
-          </span>
-        )}
-      </div>
+      {renderReportFilters()}
 
       {loading && <p role="status" className="text-sm text-gray-500">正在读取报告…</p>}
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

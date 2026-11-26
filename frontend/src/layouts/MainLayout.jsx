@@ -347,14 +347,20 @@ function HeaderBar({
   );
 }
 
+/** Resolve the title for static routes, item details, and project subpages. */
+function resolvePageTitle(pathname) {
+  const projectPage = pathname.match(/^\/projects\/[^/]+(?:\/(board|backlog|timeline|reports))?$/);
+  return pageTitles[pathname]
+    || (pathname.startsWith('/browse/') ? '事项详情' : null)
+    || (projectPage ? ({ board: '项目看板', backlog: '待办与迭代', timeline: '项目时间线', reports: '项目管理报表' }[projectPage[1]] || '项目详情') : null)
+    || '工作台';
+}
+
+/** Provide shared navigation and project context for the active route. */
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const projectPage = location.pathname.match(/^\/projects\/[^/]+(?:\/(board|backlog|timeline|reports))?$/);
-  const currentTitle = pageTitles[location.pathname]
-    || (location.pathname.startsWith('/browse/') ? '事项详情' : null)
-    || (projectPage ? ({ board: '项目看板', backlog: '待办与迭代', timeline: '项目时间线', reports: '项目管理报表' }[projectPage[1]] || '项目详情') : null)
-    || '工作台';
+  const currentTitle = resolvePageTitle(location.pathname);
   const { showHelp, setShowHelp } = useKeyboardShortcuts();
   const { user, roleLabel, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);

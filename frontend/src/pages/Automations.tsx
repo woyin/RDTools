@@ -66,6 +66,7 @@ function messageFromError(error: unknown): string {
   return '自动化请求失败，请稍后重试。';
 }
 
+/** 管理当前项目的自动化规则和执行记录。 */
 export default function Automations() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -159,6 +160,7 @@ export default function Automations() {
     manual: rules.filter((rule) => rule.trigger === 'manual').length,
   }), [rules]);
 
+  // 提交规则后刷新列表，显示服务端保存的配置。
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedProjectId) return;

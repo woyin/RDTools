@@ -242,6 +242,7 @@ async function fetchProjectSprints(projectId: string): Promise<Sprint[]> {
   }));
 }
 
+/** 管理迭代与迭代事项，并在应用前预览排期建议。 */
 export default function Sprints() {
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [sprintsLoading, setSprintsLoading] = useState(true);
@@ -447,6 +448,7 @@ export default function Sprints() {
     }
   };
 
+  // 用户确认后才提交排期建议。
   const handleApplySuggestion = async () => {
     if (!suggestion || !activeSprint) return;
     setAdopting(true);
@@ -769,6 +771,7 @@ function CapacityOverviewBar({ capacities }: { capacities: ExecutorCapacityRecor
   );
 }
 
+/** 预览排期建议，待用户确认后提交应用。 */
 function ScheduleSuggestionDrawer({
   sprintName,
   sprintId,
@@ -809,6 +812,25 @@ function ScheduleSuggestionDrawer({
   onRefresh: () => void;
 }) {
   const { assignments, candidate_versions: versions, risks, warnings } = readSuggestionPlan(suggestion?.suggestion);
+
+  const renderSuggestionActions = () => (
+    <div className="border-t border-gray-100 bg-gray-50 px-6 py-4 flex items-center justify-between">
+      <button
+        onClick={onClose}
+        className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+      >
+        取消
+      </button>
+      <button
+        onClick={onApply}
+        disabled={loading || adopting || selectedItemIds.length === 0 || conflictWarning || adoptSuccess}
+        className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+      >
+        {adopting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+        原子采纳排期
+      </button>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" data-testid="schedule-suggestion-drawer">
@@ -995,22 +1017,7 @@ function ScheduleSuggestionDrawer({
           )}
         </div>
 
-        <div className="border-t border-gray-100 bg-gray-50 px-6 py-4 flex items-center justify-between">
-          <button
-            onClick={onClose}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            取消
-          </button>
-          <button
-            onClick={onApply}
-            disabled={loading || adopting || selectedItemIds.length === 0 || conflictWarning || adoptSuccess}
-            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {adopting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-            原子采纳排期
-          </button>
-        </div>
+        {renderSuggestionActions()}
       </div>
     </div>
   );

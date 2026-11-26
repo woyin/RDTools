@@ -218,37 +218,42 @@ function CreatedArtifacts({
   const firstWorkItemId = adoptResult?.created_work_item_ids?.[0];
   const firstTestCaseId = adoptResult?.created_test_case_ids?.[0];
 
+  const renderArtifactLinks = () => (
+    <div className="mt-3 flex flex-wrap gap-3">
+      {firstReqId && (
+        <ArtifactLink to={`/requirements?id=${firstReqId}`} icon={FileText}>
+          查看正式需求 ({adoptResult?.created_requirement_ids.length ?? 0})
+        </ArtifactLink>
+      )}
+      {firstWorkItemId && (
+        <ArtifactLink to={`/work-items?id=${firstWorkItemId}`} icon={Layers}>
+          查看事项 ({adoptResult?.created_work_item_ids.length ?? 0})
+        </ArtifactLink>
+      )}
+      {firstTestCaseId && (
+        <ArtifactLink to={`/test-cases?id=${firstTestCaseId}`} icon={FlaskConical}>
+          查看用例 ({adoptResult?.created_test_case_ids.length ?? 0})
+        </ArtifactLink>
+      )}
+      {draft?.value_outcome && (
+        <ArtifactLink to={`/value-map?outcome=${encodeURIComponent(draft.value_outcome)}`} icon={Map}>
+          查看价值地图
+        </ArtifactLink>
+      )}
+    </div>
+  );
+
   return (
     <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4" data-testid="created-artifacts-banner">
       <div className="flex items-center gap-2 font-medium text-emerald-800">
         <CheckCircle2 className="h-4 w-4" /> 已正式采纳并写入项目
       </div>
-      <div className="mt-3 flex flex-wrap gap-3">
-        {firstReqId && (
-          <ArtifactLink to={`/requirements?id=${firstReqId}`} icon={FileText}>
-            查看正式需求 ({adoptResult?.created_requirement_ids.length ?? 0})
-          </ArtifactLink>
-        )}
-        {firstWorkItemId && (
-          <ArtifactLink to={`/work-items?id=${firstWorkItemId}`} icon={Layers}>
-            查看事项 ({adoptResult?.created_work_item_ids.length ?? 0})
-          </ArtifactLink>
-        )}
-        {firstTestCaseId && (
-          <ArtifactLink to={`/test-cases?id=${firstTestCaseId}`} icon={FlaskConical}>
-            查看用例 ({adoptResult?.created_test_case_ids.length ?? 0})
-          </ArtifactLink>
-        )}
-        {draft?.value_outcome && (
-          <ArtifactLink to={`/value-map?outcome=${encodeURIComponent(draft.value_outcome)}`} icon={Map}>
-            查看价值地图
-          </ArtifactLink>
-        )}
-      </div>
+      {renderArtifactLinks()}
     </div>
   );
 }
 
+/** 管理 AI 交付草稿的生成、编辑和显式采纳。 */
 export default function AISDLC() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -418,6 +423,51 @@ export default function AISDLC() {
     setDraft({ ...draft, test_cases: tcs });
   };
 
+  const renderDraftActions = () => (
+    <div className="flex flex-col gap-2">
+      <button
+        onClick={handleGenerate}
+        disabled={loading || projectsLoading || projects.length === 0 || !rawText.trim()}
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+      >
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
+        生成计划草稿
+      </button>
+
+      {draft && draft.status === 'pending' && (
+        <div className="flex gap-2">
+          {isEditing ? (
+            <button
+              onClick={handleSaveEdits}
+              disabled={saving}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              保存修改
+            </button>
+          ) : (
+            <button
+              onClick={() => setIsEditing(true)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <Edit2 className="h-4 w-4" />
+              编辑草稿
+            </button>
+          )}
+
+          <button
+            onClick={handleAdopt}
+            disabled={adopting || isEditing}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {adopting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+            采纳并写入
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-6 shadow-sm">
@@ -504,48 +554,7 @@ export default function AISDLC() {
           {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</div>}
           {successMessage && <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{successMessage}</div>}
 
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={handleGenerate}
-              disabled={loading || projectsLoading || projects.length === 0 || !rawText.trim()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-            >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
-              生成计划草稿
-            </button>
-
-            {draft && draft.status === 'pending' && (
-              <div className="flex gap-2">
-                {isEditing ? (
-                  <button
-                    onClick={handleSaveEdits}
-                    disabled={saving}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    保存修改
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                  >
-                    <Edit2 className="h-4 w-4" />
-                    编辑草稿
-                  </button>
-                )}
-
-                <button
-                  onClick={handleAdopt}
-                  disabled={adopting || isEditing}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {adopting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-                  采纳并写入
-                </button>
-              </div>
-            )}
-          </div>
+          {renderDraftActions()}
 
           <CreatedArtifacts draft={draft} adoptResult={adoptResult} />
         </section>

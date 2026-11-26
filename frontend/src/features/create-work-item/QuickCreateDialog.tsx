@@ -46,6 +46,7 @@ function apiError(error: unknown, fallback: string): string {
   return describeApiError(error, fallback);
 }
 
+/** Create an item directly or adopt a user-reviewed batch of drafts. */
 export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, onCreated }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState(initialProjectId);
@@ -163,63 +164,67 @@ export default function QuickCreateDialog({ isOpen, initialProjectId, onClose, o
     };
   }, [isOpen, onClose, submitting]);
 
+  /** Save each selected review, then adopt the reviewed revisions in one batch. */
+  const submitAIDrafts = async () => {
+    const selected = aiDrafts.filter((draft) => draft.selected);
+    if (!selected.length) {
+      setError('请先勾选至少一条草稿。');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      const adoptedDrafts = [];
+      for (const draft of selected) {
+        const reviewed = await intakeDraftsApi.review(draft.id, {
+          expected_revision: draft.revision,
+          title: draft.title.trim(),
+          description: draft.description,
+          type: draft.type,
+          priority: draft.priority,
+          intent_summary: String(draft.payload.intent_summary || draft.description),
+          acceptance_criteria: String(draft.payload.acceptance_criteria || ''),
+          clarification_questions: Array.isArray(draft.payload.clarification_questions) ? draft.payload.clarification_questions : [],
+          scope: Array.isArray(draft.payload.scope) ? draft.payload.scope : [],
+          non_goals: Array.isArray(draft.payload.non_goals) ? draft.payload.non_goals : [],
+          edge_cases: Array.isArray(draft.payload.edge_cases) ? draft.payload.edge_cases : [],
+          executable_specs: Array.isArray(draft.payload.executable_specs) ? draft.payload.executable_specs : [],
+          labels: draft.labels,
+          parent_id: parentId || null,
+          owner_id: ownerId || null,
+          component_ids: draft.componentIds,
+        });
+        adoptedDrafts.push({
+          draft_id: draft.id,
+          expected_revision: (reviewed.data as IntakeDraft).revision,
+          operation_id: crypto.randomUUID(),
+        });
+      }
+      const result = await intakeDraftsApi.adoptBatch({ items: adoptedDrafts });
+      const created = (result.data || []) as CreatedWorkItem[];
+      const keepOpen = continueCreating;
+      onCreated(
+        { id: created[0]?.id || '', key: undefined, title: `已原子创建 ${created.length} 条事项` },
+        keepOpen,
+      );
+      if (keepOpen) {
+        setAiDrafts([]);
+        setAiSource('');
+        setParentId('');
+        setOwnerId('');
+      }
+    } catch (reason) {
+      setError(apiError(reason, '批量创建失败；没有创建部分事项，草稿内容仍可重试。'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (submitting || !projectId) return;
     if (aiMode) {
-      const selected = aiDrafts.filter((draft) => draft.selected);
-      if (!selected.length) {
-        setError('请先勾选至少一条草稿。');
-        return;
-      }
-      setSubmitting(true);
-      setError('');
-      try {
-        const adoptedDrafts = [];
-        for (const draft of selected) {
-          const reviewed = await intakeDraftsApi.review(draft.id, {
-            expected_revision: draft.revision,
-            title: draft.title.trim(),
-            description: draft.description,
-            type: draft.type,
-            priority: draft.priority,
-            intent_summary: String(draft.payload.intent_summary || draft.description),
-            acceptance_criteria: String(draft.payload.acceptance_criteria || ''),
-            clarification_questions: Array.isArray(draft.payload.clarification_questions) ? draft.payload.clarification_questions : [],
-            scope: Array.isArray(draft.payload.scope) ? draft.payload.scope : [],
-            non_goals: Array.isArray(draft.payload.non_goals) ? draft.payload.non_goals : [],
-            edge_cases: Array.isArray(draft.payload.edge_cases) ? draft.payload.edge_cases : [],
-            executable_specs: Array.isArray(draft.payload.executable_specs) ? draft.payload.executable_specs : [],
-            labels: draft.labels,
-            parent_id: parentId || null,
-            owner_id: ownerId || null,
-            component_ids: draft.componentIds,
-          });
-          adoptedDrafts.push({
-            draft_id: draft.id,
-            expected_revision: (reviewed.data as IntakeDraft).revision,
-            operation_id: crypto.randomUUID(),
-          });
-        }
-        const result = await intakeDraftsApi.adoptBatch({ items: adoptedDrafts });
-        const created = (result.data || []) as CreatedWorkItem[];
-        const keepOpen = continueCreating;
-        onCreated(
-          { id: created[0]?.id || '', key: undefined, title: `已原子创建 ${created.length} 条事项` },
-          keepOpen,
-        );
-        if (keepOpen) {
-          setAiDrafts([]);
-          setAiSource('');
-          setParentId('');
-          setOwnerId('');
-        }
-      } catch (reason) {
-        setError(apiError(reason, '批量创建失败；没有创建部分事项，草稿内容仍可重试。'));
-      } finally {
-        setSubmitting(false);
-      }
-      return;
+      return submitAIDrafts();
     }
     if (!title.trim()) return;
     if (type === 'subtask' && !parentId) {

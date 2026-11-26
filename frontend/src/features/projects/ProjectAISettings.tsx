@@ -32,6 +32,29 @@ function errorMessage(error: unknown): string {
   return 'AI 设置加载失败，请稍后重试。';
 }
 
+/** Show usage for the billing period alongside the editable budget. */
+function MonthlyBudgetSettings({ data, budgetKind, budgetValue, setBudgetKind, setBudgetValue }: {
+  data: Settings | null;
+  budgetKind: 'tokens' | 'usd';
+  budgetValue: string;
+  setBudgetKind: (kind: 'tokens' | 'usd') => void;
+  setBudgetValue: (value: string) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
+      <h2 className="font-semibold text-gray-800">月度 AI 预算</h2>
+      <p className="mt-1 text-sm text-gray-500">达到 80% 时显示提醒；额度用尽后新调用会被拒绝。</p>
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="text-sm text-gray-700">额度类型<select aria-label="预算类型" className="mt-1 block rounded border border-gray-300 p-2" value={budgetKind} onChange={(event) => setBudgetKind(event.target.value as 'tokens' | 'usd')}><option value="tokens">Token</option><option value="usd">美元</option></select></label>
+        <label className="text-sm text-gray-700">每月上限<input aria-label="每月预算上限" type="number" min="0" step={budgetKind === 'tokens' ? '1000' : '0.01'} className="mt-1 block rounded border border-gray-300 p-2" value={budgetValue} onChange={(event) => setBudgetValue(event.target.value)} placeholder="不设上限" /></label>
+      </div>
+      <p className="mt-3 text-sm text-gray-600">本月已用 {data?.budget.used_tokens.toLocaleString()} tokens；费用 {data?.budget.used_cost_usd === null ? '未知' : `$${data?.budget.used_cost_usd}`}。{data?.budget.warning_level === 'warning' ? '预算已达到 80%，请留意剩余额度。' : ''}{data?.budget.warning_level === 'exceeded' ? '预算已用尽。' : ''}</p>
+      <p className="mt-1 text-xs text-gray-400">账期自 {data?.budget.period_start} 起；模型未报告用量或费用不可估算时会明确显示未知。</p>
+    </div>
+  );
+}
+
+/** 编辑项目 AI 策略，并在保存时提交设置。 */
 export default function ProjectAISettings({ projectId }: { projectId: string }) {
   const [data, setData] = useState<Settings | null>(null);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
@@ -116,16 +139,7 @@ export default function ProjectAISettings({ projectId }: { projectId: string }) 
         </div>
       </div>
 
-      <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
-        <h2 className="font-semibold text-gray-800">月度 AI 预算</h2>
-        <p className="mt-1 text-sm text-gray-500">达到 80% 时显示提醒；额度用尽后新调用会被拒绝。</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm text-gray-700">额度类型<select aria-label="预算类型" className="mt-1 block rounded border border-gray-300 p-2" value={budgetKind} onChange={(event) => setBudgetKind(event.target.value as 'tokens' | 'usd')}><option value="tokens">Token</option><option value="usd">美元</option></select></label>
-          <label className="text-sm text-gray-700">每月上限<input aria-label="每月预算上限" type="number" min="0" step={budgetKind === 'tokens' ? '1000' : '0.01'} className="mt-1 block rounded border border-gray-300 p-2" value={budgetValue} onChange={(event) => setBudgetValue(event.target.value)} placeholder="不设上限" /></label>
-        </div>
-        <p className="mt-3 text-sm text-gray-600">本月已用 {data?.budget.used_tokens.toLocaleString()} tokens；费用 {data?.budget.used_cost_usd === null ? '未知' : `$${data?.budget.used_cost_usd}`}。{data?.budget.warning_level === 'warning' ? '预算已达到 80%，请留意剩余额度。' : ''}{data?.budget.warning_level === 'exceeded' ? '预算已用尽。' : ''}</p>
-        <p className="mt-1 text-xs text-gray-400">账期自 {data?.budget.period_start} 起；模型未报告用量或费用不可估算时会明确显示未知。</p>
-      </div>
+      <MonthlyBudgetSettings data={data} budgetKind={budgetKind} budgetValue={budgetValue} setBudgetKind={setBudgetKind} setBudgetValue={setBudgetValue} />
 
       <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
         <h2 className="font-semibold text-gray-800">按功能用量</h2>

@@ -57,6 +57,7 @@ function requestError(error: unknown): string {
   return error instanceof Error ? error.message : '网络请求失败';
 }
 
+/** 按路由与标签页展示项目数据，独立显示各分区加载错误。 */
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -140,6 +141,35 @@ export default function ProjectDetail() {
     );
   }
 
+  const renderRequirements = () => (
+    activeTab === 'requirements' && (
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-gray-100">
+              <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">标题</th>
+              <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">类型</th>
+              <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">状态</th>
+              <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">优先级</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {sectionErrors.requirements && <tr><td colSpan={4} className="p-4 text-sm text-red-600" role="alert">需求加载失败：{sectionErrors.requirements}</td></tr>}
+            {!sectionErrors.requirements && requirements.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-sm text-gray-500">该项目暂无需求事项</td></tr>}
+            {requirements.map((req) => (
+              <tr key={req.id} className="hover:bg-gray-50 cursor-pointer transition-colors">
+                <td className="p-4 text-sm font-medium text-gray-800">{req.title}</td>
+                <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${typeColors[req.requirement_kind] || 'bg-gray-100 text-gray-600'}`}>{req.requirement_kind}</span></td>
+                <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${statusColors[req.status] || 'bg-gray-100 text-gray-600'}`}>{req.status}</span></td>
+                <td className="p-4"><span className={`text-xs font-medium ${req.priority === 'high' ? 'text-red-500' : req.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>{req.priority === 'high' ? '高' : req.priority === 'medium' ? '中' : '低'}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  );
+
   return (
     <div>
       {/* Header */}
@@ -210,32 +240,7 @@ export default function ProjectDetail() {
         </div>
       )}
 
-      {activeTab === 'requirements' && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-100">
-                <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">标题</th>
-                <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">类型</th>
-                <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">状态</th>
-                <th className="text-left p-4 text-xs font-medium text-gray-500 uppercase">优先级</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {sectionErrors.requirements && <tr><td colSpan={4} className="p-4 text-sm text-red-600" role="alert">需求加载失败：{sectionErrors.requirements}</td></tr>}
-              {!sectionErrors.requirements && requirements.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-sm text-gray-500">该项目暂无需求事项</td></tr>}
-              {requirements.map((req) => (
-                <tr key={req.id} className="hover:bg-gray-50 cursor-pointer transition-colors">
-                  <td className="p-4 text-sm font-medium text-gray-800">{req.title}</td>
-                  <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${typeColors[req.requirement_kind] || 'bg-gray-100 text-gray-600'}`}>{req.requirement_kind}</span></td>
-                  <td className="p-4"><span className={`text-xs px-2 py-1 rounded-full ${statusColors[req.status] || 'bg-gray-100 text-gray-600'}`}>{req.status}</span></td>
-                  <td className="p-4"><span className={`text-xs font-medium ${req.priority === 'high' ? 'text-red-500' : req.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>{req.priority === 'high' ? '高' : req.priority === 'medium' ? '中' : '低'}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {renderRequirements()}
 
       {activeTab === 'tests' && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100">
