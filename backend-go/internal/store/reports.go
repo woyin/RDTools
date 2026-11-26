@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+// ReportExportInput selects the report to export: its type, title, optional
+// project or sprint scope and extra filters.
 type ReportExportInput struct {
 	ReportType string         `json:"report_type"`
 	Title      string         `json:"title"`
@@ -17,6 +19,8 @@ type ReportExportInput struct {
 	Filters    map[string]any `json:"filters"`
 }
 
+// ReportsExportRows returns the rows of the requested report. It is read-only.
+// When a project is given, the caller needs view access to it.
 func (s *Store) ReportsExportRows(ctx context.Context, p authz.Principal, input ReportExportInput) ([]map[string]any, error) {
 	if input.ProjectID != nil {
 		if err := authz.CanViewProject(ctx, s.pool, p, input.ProjectID); err != nil {

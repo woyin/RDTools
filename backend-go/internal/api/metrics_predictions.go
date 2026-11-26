@@ -12,6 +12,8 @@ func (s *Server) registerMetricsPredictions(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/metrics/projects/{project_id}/check-alerts", s.metricsPrediction)
 	mux.HandleFunc("GET /api/v1/metrics/sprints/{sprint_id}/prediction", s.metricsPrediction)
 }
+
+// metricsPrediction dispatches predictions after validating project scope and forecasting inputs.
 func (s *Server) metricsPrediction(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

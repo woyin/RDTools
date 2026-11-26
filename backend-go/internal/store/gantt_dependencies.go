@@ -28,6 +28,8 @@ func ganttTaskItem(ctx context.Context, tx pgx.Tx, t WikiObject) (string, error)
 	}
 	return *target, nil
 }
+
+// GanttDependency creates or removes a canonical work item dependency through the compatibility view in one transaction.
 func (s *Store) GanttDependency(ctx context.Context, p authz.Principal, op, id string, b WikiObject) (any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -82,32 +84,8 @@ func (s *Store) GanttDependency(ctx context.Context, p authz.Principal, op, id s
 			return nil, err
 		}
 	} else {
-		mappings, e := wikiMany(ctx, tx, `SELECT to_jsonb(t) FROM gantt_dependency_mappings t WHERE legacy_dependency_id=$1::uuid`, id)
-		if e != nil {
-			return nil, e
-		}
-		var exists bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gantt_dependencies WHERE id=$1::uuid)`, id).Scan(&exists); err != nil {
-			return nil, err
-		}
-		if len(mappings) > 0 {
-			m := mappings[0]
-			if m["mapping_status"] != "projected" {
-				return nil, ganttRule(409, "历史甘特依赖仅兼容读取，不能在旧视图中删除")
-			}
-			if m["work_item_link_id"] == nil {
-				return nil, ganttRule(409, "该历史依赖已解除核心事项关联")
-			}
-			id = m["work_item_link_id"].(string)
-		} else if exists {
-			return nil, ganttRule(409, "历史甘特依赖仅兼容读取，不能在旧视图中删除")
-		}
-		link, err = s.DeleteCanonicalWorkItemBlockTx(ctx, tx, p, id, "gantt")
+		link, err = s.ganttDeleteProjectedDependency(ctx, tx, p, id)
 		if err != nil {
-			var rule RuleError
-			if exists && errors.As(err, &rule) && rule.Status == 404 {
-				return nil, ganttRule(409, "历史甘特依赖仅兼容读取")
-			}
 			return nil, err
 		}
 	}
@@ -258,4 +236,36 @@ func canonicalBlockAuditTx(ctx context.Context, tx pgx.Tx, p authz.Principal, li
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO audit_logs(id,user_id,action,entity_type,entity_id,changes,actor_type,created_at) VALUES(gen_random_uuid(),$1::uuid,$2,'work_item',$3,$4,(SELECT CASE WHEN user_kind='agent' THEN 'agent' ELSE 'human' END FROM users WHERE id=$1::uuid),now())`, p.UserID, action, link["source_id"], string(raw))
 	return err
+}
+
+func (s *Store) ganttDeleteProjectedDependency(ctx context.Context, tx pgx.Tx, p authz.Principal, id string) (WikiObject, error) {
+	mappings, e := wikiMany(ctx, tx, `SELECT to_jsonb(t) FROM gantt_dependency_mappings t WHERE legacy_dependency_id=$1::uuid`, id)
+	if e != nil {
+		return nil, e
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM gantt_dependencies WHERE id=$1::uuid)`, id).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if len(mappings) > 0 {
+		m := mappings[0]
+		if m["mapping_status"] != "projected" {
+			return nil, ganttRule(409, "历史甘特依赖仅兼容读取，不能在旧视图中删除")
+		}
+		if m["work_item_link_id"] == nil {
+			return nil, ganttRule(409, "该历史依赖已解除核心事项关联")
+		}
+		id = m["work_item_link_id"].(string)
+	} else if exists {
+		return nil, ganttRule(409, "历史甘特依赖仅兼容读取，不能在旧视图中删除")
+	}
+	link, err := s.DeleteCanonicalWorkItemBlockTx(ctx, tx, p, id, "gantt")
+	if err != nil {
+		var rule RuleError
+		if exists && errors.As(err, &rule) && rule.Status == 404 {
+			return nil, ganttRule(409, "历史甘特依赖仅兼容读取")
+		}
+		return nil, err
+	}
+	return link, nil
 }

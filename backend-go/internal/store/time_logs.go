@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// TimeLog is one work log entry of a user on a work item.
 type TimeLog struct {
 	ID           string
 	WorkItemID   string
@@ -22,6 +23,7 @@ type TimeLog struct {
 	UpdatedAt    time.Time
 }
 
+// TimeLogQuery holds the optional time log filters and the paging window.
 type TimeLogQuery struct {
 	WorkItemID, ProjectID, UserID *string
 	DateFrom, DateTo              *string
@@ -47,6 +49,8 @@ func (s *Store) timeLogAccess(ctx context.Context, p authz.Principal, id, action
 	return EnsureWorkItemAccess(ctx, s, p.UserID, p.IsAdmin, item, action)
 }
 
+// CreateTimeLog inserts a time log for the principal after the edit access
+// check on the work item.
 func (s *Store) CreateTimeLog(ctx context.Context, p authz.Principal, in TimeLog) (TimeLog, error) {
 	if err := s.timeLogAccess(ctx, p, in.WorkItemID, authz.ActionEdit); err != nil {
 		return TimeLog{}, err
@@ -54,6 +58,8 @@ func (s *Store) CreateTimeLog(ctx context.Context, p authz.Principal, in TimeLog
 	return scanTimeLog(s.pool.QueryRow(ctx, `INSERT INTO time_logs AS t (id,work_item_id,user_id,hours,logged_date,description,activity_type,created_at,updated_at) VALUES (gen_random_uuid(),$1::uuid,$2::uuid,$3,$4::date,$5,$6,now(),now()) RETURNING `+timeLogColumns, in.WorkItemID, p.UserID, in.Hours, in.LoggedDate, in.Description, in.ActivityType))
 }
 
+// ListTimeLogs returns time logs that match the query. A non-admin principal
+// only sees visible work items.
 func (s *Store) ListTimeLogs(ctx context.Context, p authz.Principal, q TimeLogQuery) ([]TimeLog, error) {
 	if q.WorkItemID != nil {
 		if err := s.timeLogAccess(ctx, p, *q.WorkItemID, authz.ActionView); err != nil {
@@ -98,6 +104,8 @@ func (s *Store) ListTimeLogs(ctx context.Context, p authz.Principal, q TimeLogQu
 	return logs, rows.Err()
 }
 
+// TimeLogSummary is the hour total, entry count and activity breakdown of one
+// work item.
 type TimeLogSummary struct {
 	WorkItemID string             `json:"work_item_id"`
 	TotalHours float64            `json:"total_hours"`
@@ -105,6 +113,7 @@ type TimeLogSummary struct {
 	ByActivity map[string]float64 `json:"by_activity"`
 }
 
+// SummarizeTimeLogs groups the time logs of one work item by activity type.
 func (s *Store) SummarizeTimeLogs(ctx context.Context, p authz.Principal, id string) (TimeLogSummary, error) {
 	result := TimeLogSummary{WorkItemID: id, ByActivity: map[string]float64{}}
 	if err := s.timeLogAccess(ctx, p, id, authz.ActionView); err != nil {

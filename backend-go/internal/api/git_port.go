@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterGitPortRoutes registers /api/v1/repos metadata operations and read-only commits, tree and blob routes.
 func (s *Server) RegisterGitPortRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/repos"
 	mux.HandleFunc("GET "+base+"/{$}", s.gitPortCollection)
@@ -113,6 +114,7 @@ func (s *Server) gitPortCollection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, result)
 }
 
+// gitPortRepository resolves the repository ID and dispatches reads and mutations using the authenticated caller.
 func (s *Server) gitPortRepository(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {

@@ -1,4 +1,4 @@
-// migrate operates on an existing PostgreSQL schema. It never invokes Python.
+// Package main applies and inspects RDTools PostgreSQL schema migrations.
 package main
 
 import (
@@ -20,6 +20,8 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// run selects the migration action and target for the requested PostgreSQL schema.
 func run() error {
 	if len(os.Args) < 2 {
 		return fmt.Errorf("usage: migrate up|down|status --schema NAME [--target REVISION|head|base]; DATABASE_URL required")

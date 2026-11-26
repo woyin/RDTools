@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// NormalizeAgentRun converts stored agent run data to the response shape.
 func NormalizeAgentRun(run map[string]any, coding bool) {
 	if coding {
 		run["changed_files"] = agentJSON(run["changed_files"])
@@ -68,6 +69,7 @@ func sanitizeCodingEvent(value any) any {
 	return value
 }
 
+// ChangeAgentRun checks edit access, locks the durable job, and commits the retry or cancellation with its event before notifying listeners.
 func (s *Store) ChangeAgentRun(ctx context.Context, p authz.Principal, id string, coding, retry bool) (map[string]any, error) {
 	if _, err := s.AgentRun(ctx, p, id, coding, authz.ActionEdit); err != nil {
 		return nil, err
@@ -89,43 +91,7 @@ func (s *Store) ChangeAgentRun(ctx context.Context, p authz.Principal, id string
 	if err != nil {
 		return nil, err
 	}
-	var event string
-	if retry {
-		if approvalResume {
-			return nil, agentRule(409, "审批恢复任务需要重新审批")
-		}
-		var withinBudget bool
-		err = tx.QueryRow(ctx, `SELECT (SELECT coalesce(sum(extract(epoch FROM finished_at-started_at)),0)<1800 FROM execution_attempts WHERE job_id=$1::uuid)
-		 AND count(*) FILTER (WHERE total_tokens IS NULL)=0 AND coalesce(sum(cost_usd),0)<5
-		 FROM ai_usage_records WHERE job_id=$1::uuid OR run_id=$2::uuid`, job, id).Scan(&withinBudget)
-		if err != nil {
-			return nil, err
-		}
-		if status != "failed" || cancel || attempt >= 3 || !withinBudget || (code != "provider_timeout" && code != "provider_unavailable" && code != "lease_expired") {
-			return nil, agentRule(409, "运行当前不可重试")
-		}
-		_, err = tx.Exec(ctx, `UPDATE execution_jobs SET status='pending',available_at=now(),lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,error_code=NULL,error_detail=NULL,updated_at=now() WHERE id=$1::uuid`, job)
-		if err != nil {
-			return nil, err
-		}
-		_, err = tx.Exec(ctx, `UPDATE agent_runs SET status='pending',finished_at=NULL,updated_at=now() WHERE id=$1::uuid`, id)
-		event = "retry_scheduled"
-	} else {
-		switch status {
-		case "pending":
-			_, err = tx.Exec(ctx, `UPDATE execution_jobs SET status='cancelled',cancel_requested=true,finished_cancel=clock_timestamp(),updated_at=now() WHERE id=$1::uuid`, job)
-			if err != nil {
-				return nil, err
-			}
-			_, err = tx.Exec(ctx, `UPDATE `+t.table+` SET status='cancelled',finished_at=now(),updated_at=now() WHERE id=$1::uuid`, id)
-			event = "cancelled"
-		case "running", "leased":
-			if !cancel {
-				_, err = tx.Exec(ctx, `UPDATE execution_jobs SET cancel_requested=true,updated_at=now() WHERE id=$1::uuid`, job)
-				event = "cancel_requested"
-			}
-		}
-	}
+	event, err := codeAgentChangeLockedJob(ctx, tx, t, job, id, status, code, attempt, approvalResume, cancel, retry)
 	if err != nil {
 		return nil, err
 	}
@@ -158,4 +124,50 @@ func (s *Store) ChangeAgentRun(ctx context.Context, p authz.Principal, id string
 		state = "cancel_requested"
 	}
 	return map[string]any{"run_id": id, "status": state, "cancel_requested": requested}, nil
+}
+
+// codeAgentChangeLockedJob applies retry or cancellation while the caller holds the job row lock. Retry checks the attempt limit, failure code, and budget before updating the job.
+func codeAgentChangeLockedJob(ctx context.Context, tx pgx.Tx, t agentRunTable, job, id, status, code string, attempt int, approvalResume, cancel, retry bool) (string, error) {
+	var err error
+	var event string
+	if retry {
+		if approvalResume {
+			return "", agentRule(409, "审批恢复任务需要重新审批")
+		}
+		var withinBudget bool
+		err = tx.QueryRow(ctx, `SELECT (SELECT coalesce(sum(extract(epoch FROM finished_at-started_at)),0)<1800 FROM execution_attempts WHERE job_id=$1::uuid)
+		 AND count(*) FILTER (WHERE total_tokens IS NULL)=0 AND coalesce(sum(cost_usd),0)<5
+		 FROM ai_usage_records WHERE job_id=$1::uuid OR run_id=$2::uuid`, job, id).Scan(&withinBudget)
+		if err != nil {
+			return "", err
+		}
+		if status != "failed" || cancel || attempt >= 3 || !withinBudget || (code != "provider_timeout" && code != "provider_unavailable" && code != "lease_expired") {
+			return "", agentRule(409, "运行当前不可重试")
+		}
+		_, err = tx.Exec(ctx, `UPDATE execution_jobs SET status='pending',available_at=now(),lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,error_code=NULL,error_detail=NULL,updated_at=now() WHERE id=$1::uuid`, job)
+		if err != nil {
+			return "", err
+		}
+		_, err = tx.Exec(ctx, `UPDATE agent_runs SET status='pending',finished_at=NULL,updated_at=now() WHERE id=$1::uuid`, id)
+		event = "retry_scheduled"
+	} else {
+		switch status {
+		case "pending":
+			_, err = tx.Exec(ctx, `UPDATE execution_jobs SET status='cancelled',cancel_requested=true,finished_cancel=clock_timestamp(),updated_at=now() WHERE id=$1::uuid`, job)
+			if err != nil {
+				return "", err
+			}
+			_, err = tx.Exec(ctx, `UPDATE `+t.table+` SET status='cancelled',finished_at=now(),updated_at=now() WHERE id=$1::uuid`, id)
+			event = "cancelled"
+		case "running", "leased":
+			if !cancel {
+				_, err = tx.Exec(ctx, `UPDATE execution_jobs SET cancel_requested=true,updated_at=now() WHERE id=$1::uuid`, job)
+				event = "cancel_requested"
+			}
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	return event, nil
 }

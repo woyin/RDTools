@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// DefectRootCauseCreate creates a root cause analysis draft for a defect.
 func (s *Store) DefectRootCauseCreate(ctx context.Context, p authz.Principal, itemID, logs, steps string, chat func(context.Context, []ai.Message, int) (ai.Completion, error)) (map[string]any, error) {
 	var project, title string
 	var description *string
@@ -63,6 +64,8 @@ func (s *Store) DefectRootCauseCreate(ctx context.Context, p authz.Principal, it
 	}
 	return map[string]any{"draft_id": draftID, "work_item_id": itemID, "project_id": project, "status": "pending", "revision": 1, "facts": facts, "hypotheses": hypotheses, "root_cause": string(root), "remediation_plan": remediation}, nil
 }
+
+// DefectRootCauseAdopt adopts a reviewed root cause draft through the draft decision workflow.
 func (s *Store) DefectRootCauseAdopt(ctx context.Context, p authz.Principal, id string, revision int, root, plan string) (map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

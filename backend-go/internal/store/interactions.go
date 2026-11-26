@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// Interaction represents a user's relationship with an entity.
 type Interaction struct {
 	ID, UserID, EntityType, EntityID string
 	CreatedAt                        time.Time
@@ -29,6 +30,8 @@ func (s *Store) interactionAccess(ctx context.Context, p authz.Principal, kind, 
 	}
 	return authz.EnsureProjectPermission(ctx, s, p, &project, authz.ResourceInteractions, action)
 }
+
+// MyWatches lists the entities watched by the caller.
 func (s *Store) MyWatches(ctx context.Context, user string, entityType *string) ([]Interaction, error) {
 	sql := `SELECT ` + interactionColumns + ` FROM watches m WHERE user_id=$1::uuid`
 	args := []any{user}
@@ -52,6 +55,8 @@ func (s *Store) MyWatches(ctx context.Context, user string, entityType *string) 
 	}
 	return out, rows.Err()
 }
+
+// EntityInteractions lists interactions associated with an entity.
 func (s *Store) EntityInteractions(ctx context.Context, p authz.Principal, votes bool, kind, id string) ([]Interaction, error) {
 	if err := s.interactionAccess(ctx, p, kind, id, authz.ActionView); err != nil {
 		return nil, err
@@ -75,6 +80,8 @@ func (s *Store) EntityInteractions(ctx context.Context, p authz.Principal, votes
 	}
 	return out, rows.Err()
 }
+
+// InteractionSummary returns counts and caller-specific reaction state for an entity.
 func (s *Store) InteractionSummary(ctx context.Context, p authz.Principal, votes bool, kind, id string) (int, *string, error) {
 	if err := s.interactionAccess(ctx, p, kind, id, authz.ActionView); err != nil {
 		return 0, nil, err
@@ -97,6 +104,8 @@ func (s *Store) InteractionSummary(ctx context.Context, p authz.Principal, votes
 	}
 	return count, &mine, nil
 }
+
+// AddInteraction records the caller's interaction with the target entity.
 func (s *Store) AddInteraction(ctx context.Context, p authz.Principal, votes bool, kind, id string) (Interaction, error) {
 	if err := s.interactionAccess(ctx, p, kind, id, authz.ActionEdit); err != nil {
 		return Interaction{}, err
@@ -116,6 +125,8 @@ func (s *Store) AddInteraction(ctx context.Context, p authz.Principal, votes boo
 	}
 	return scanInteraction(s.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s AS m(id,user_id,entity_type,entity_id) VALUES(gen_random_uuid(),$1::uuid,$2,$3::uuid) RETURNING `+interactionColumns, table), p.UserID, kind, id))
 }
+
+// RemoveInteraction deletes the caller's matching interaction with the target entity.
 func (s *Store) RemoveInteraction(ctx context.Context, p authz.Principal, votes bool, kind, id string) error {
 	if err := s.interactionAccess(ctx, p, kind, id, authz.ActionEdit); err != nil {
 		return err

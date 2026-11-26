@@ -9,8 +9,10 @@ import (
 	"time"
 )
 
+// Client publishes and subscribes to optional Redis event hints.
 type Client struct{ redis *redis.Client }
 
+// New opens and checks the Redis connection described by rawURL.
 func New(rawURL string) (*Client, error) {
 	options, err := redis.ParseURL(rawURL)
 	if err != nil {
@@ -23,10 +25,16 @@ func New(rawURL string) (*Client, error) {
 	options.ContextTimeoutEnabled = true
 	return &Client{redis: redis.NewClient(options)}, nil
 }
+
+// Close releases the Redis client resources.
 func (c *Client) Close() error { return c.redis.Close() }
+
+// NotifyProject publishes a wakeup for a project event stream.
 func (c *Client) NotifyProject(ctx context.Context, id string) bool {
 	return c.publish(ctx, "rdtools:project-events:"+id, map[string]any{"project_id": id})
 }
+
+// NotifyRun publishes a wakeup for a run event stream with its sequence number.
 func (c *Client) NotifyRun(ctx context.Context, id string, sequence int64) bool {
 	return c.publish(ctx, "rdtools:run-events:"+id, map[string]any{"run_id": id, "seq": sequence})
 }
@@ -39,6 +47,8 @@ func (c *Client) publish(ctx context.Context, channel string, body map[string]an
 	defer cancel()
 	return c.redis.Publish(bounded, channel, raw).Err() == nil
 }
+
+// ValidHint reports whether a Redis payload matches the expected event kind and identifier.
 func ValidHint(raw, kind, id string) bool {
 	var body map[string]json.RawMessage
 	if json.Unmarshal([]byte(raw), &body) != nil {
@@ -54,6 +64,8 @@ func ValidHint(raw, kind, id string) bool {
 	}
 	return kind == "project"
 }
+
+// Subscribe returns a wakeup channel and a function that stops the Redis subscription.
 func (c *Client) Subscribe(ctx context.Context, kind, id string) (<-chan struct{}, func(), error) {
 	channel := "rdtools:" + kind + "-events:" + id
 	pubsub := c.redis.Subscribe(ctx, channel)

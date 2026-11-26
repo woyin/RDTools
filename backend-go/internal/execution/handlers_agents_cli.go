@@ -22,6 +22,7 @@ type codingOutput struct {
 	truncated bool
 }
 
+// Write buffers command output up to the configured limit and reports the original input length.
 func (b *codingOutput) Write(p []byte) (int, error) {
 	n := len(p)
 	if available := codingOutputLimit - b.Len(); n > available {

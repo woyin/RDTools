@@ -6,6 +6,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// RegisterValueMapsRoutes registers the project value map endpoint.
 func (s *Server) RegisterValueMapsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/value-map/projects/{project_id}", s.getProjectValueMap)
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// RegisterTraceabilityRoutes registers project requirement traceability and gap analysis endpoints.
 func (s *Server) RegisterTraceabilityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/traceability/projects/{project_id}/requirements", s.traceabilityEndpoint)
 	mux.HandleFunc("POST /api/v1/traceability/projects/{project_id}/ai-gap-analysis", s.traceabilityEndpoint)

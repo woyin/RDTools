@@ -6,12 +6,16 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// WorkItemSourceImport is one raw source row imported as a work item.
 type WorkItemSourceImport struct {
 	Text      string
 	Title     string
 	Reference *string
 }
 
+// ImportWorkItemSources creates one item per draft and stores its raw source in
+// one transaction, so a failure leaves neither items nor sources behind. It
+// checks create permission on the project before the first insert.
 func (s *Store) ImportWorkItemSources(ctx context.Context, p authz.Principal, project, team, portfolio *string, source string, drafts []WorkItemSourceImport) ([]WorkItem, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

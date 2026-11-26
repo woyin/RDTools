@@ -17,6 +17,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// DeliveryArtifactInput carries artifact content and the claimed project, repository, and execution lineage.
 type DeliveryArtifactInput struct {
 	Project, Kind, Trust                                                            string
 	Content                                                                         []byte
@@ -25,6 +26,7 @@ type DeliveryArtifactInput struct {
 	Manifest                                                                        map[string]any
 }
 
+// DeliveryArtifactReceipt describes the stored artifact, its content digest, and its lineage metadata.
 type DeliveryArtifactReceipt struct {
 	ID, Project, Path, Digest string
 	Size                      int
@@ -40,6 +42,7 @@ func scanDeliveryArtifact(row pgx.Row) (DeliveryArtifactReceipt, error) {
 	return receipt, err
 }
 
+// StoreDeliveryArtifact checks project create permission and resolves lineage before persisting content and the idempotency binding.
 func (s *Store) StoreDeliveryArtifact(ctx context.Context, p authz.Principal, root string, in DeliveryArtifactInput) (DeliveryArtifactReceipt, error) {
 	var empty DeliveryArtifactReceipt
 	fail := func(detail string) (DeliveryArtifactReceipt, error) {
@@ -121,23 +124,10 @@ func (s *Store) StoreDeliveryArtifact(ctx context.Context, p authz.Principal, ro
 	return receipt, tx.Commit(ctx)
 }
 
+// resolveDeliveryArtifactLineage resolves item, repository, and run associations from persisted rows and rejects conflicting attempt or input-version claims.
 func resolveDeliveryArtifactLineage(ctx context.Context, q Querier, in *DeliveryArtifactInput) error {
 	itemRepo := func(id string, detail string) error {
-		var repo *string
-		err := q.QueryRow(ctx, `SELECT target_repository_id FROM work_items WHERE id=$1 AND project_id=$2`, id, in.Project).Scan(&repo)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return deliveryConflict(detail)
-		}
-		if err != nil {
-			return err
-		}
-		if repo != nil {
-			if in.Repository != nil && *in.Repository != *repo {
-				return deliveryConflict("交付产物仓库与事项不匹配")
-			}
-			in.Repository = repo
-		}
-		return nil
+		return deliveryArtifactResolveItemRepository(ctx, q, in, id, detail)
 	}
 	if in.WorkItem != nil {
 		if err := itemRepo(*in.WorkItem, "交付产物事项与项目不匹配"); err != nil {
@@ -271,6 +261,7 @@ func publishDeliveryContent(path, digest string, content []byte) error {
 	return directory.Sync()
 }
 
+// ReadDeliveryArtifact checks project view permission and verifies the stored bytes against the receipt before returning them.
 func (s *Store) ReadDeliveryArtifact(ctx context.Context, p authz.Principal, id string) (DeliveryArtifactReceipt, []byte, error) {
 	artifact, err := scanDeliveryArtifact(s.pool.QueryRow(ctx, `SELECT `+deliveryArtifactColumns+` FROM delivery_artifacts a WHERE id=$1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -289,8 +280,10 @@ func (s *Store) ReadDeliveryArtifact(ctx context.Context, p authz.Principal, id 
 	return artifact, content.Bytes(), nil
 }
 
+// DeliveryTreeEntry describes a path and its content identity in a delivery tree.
 type DeliveryTreeEntry struct{ Path, SHA256 string }
 
+// DeliveryContentTreeDigest computes a stable fingerprint for the supplied delivery tree entries.
 func DeliveryContentTreeDigest(entries []DeliveryTreeEntry) *string {
 	if len(entries) == 0 {
 		return nil
@@ -304,4 +297,22 @@ func DeliveryContentTreeDigest(entries []DeliveryTreeEntry) *string {
 	slices.Sort(lines)
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(lines, "\n"))))
 	return &digest
+}
+
+func deliveryArtifactResolveItemRepository(ctx context.Context, q Querier, in *DeliveryArtifactInput, id, detail string) error {
+	var repo *string
+	err := q.QueryRow(ctx, `SELECT target_repository_id FROM work_items WHERE id=$1 AND project_id=$2`, id, in.Project).Scan(&repo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return deliveryConflict(detail)
+	}
+	if err != nil {
+		return err
+	}
+	if repo != nil {
+		if in.Repository != nil && *in.Repository != *repo {
+			return deliveryConflict("交付产物仓库与事项不匹配")
+		}
+		in.Repository = repo
+	}
+	return nil
 }

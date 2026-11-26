@@ -30,13 +30,18 @@ type metricsWriter struct {
 	status int
 }
 
+// Unwrap returns the underlying writer for http.ResponseController.
 func (w *metricsWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Flush records an implicit OK status when needed and flushes the underlying response.
 func (w *metricsWriter) Flush() {
 	if w.status == 0 {
 		w.WriteHeader(http.StatusOK)
 	}
 	_ = http.NewResponseController(w.ResponseWriter).Flush()
 }
+
+// WriteHeader forwards the status and records the first final status for metrics.
 func (w *metricsWriter) WriteHeader(status int) {
 	if status >= 100 && status < 200 {
 		w.ResponseWriter.WriteHeader(status)
@@ -47,6 +52,8 @@ func (w *metricsWriter) WriteHeader(status int) {
 		w.ResponseWriter.WriteHeader(status)
 	}
 }
+
+// Write records an implicit OK status when needed and forwards the response body.
 func (w *metricsWriter) Write(body []byte) (int, error) {
 	if w.status == 0 {
 		w.WriteHeader(200)

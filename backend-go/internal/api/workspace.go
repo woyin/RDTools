@@ -2,6 +2,7 @@ package api
 
 import "net/http"
 
+// RegisterWorkspaceRoutes registers the workspace summary endpoint.
 func (s *Server) RegisterWorkspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/workspace/summary", s.workspaceSummary)
 }
@@ -23,6 +24,8 @@ func (s *Server) workspaceSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, result)
 }
+
+// RegisterInsightsRoutes registers the delivery insights endpoint.
 func (s *Server) RegisterInsightsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/insights/delivery", s.deliveryInsights)
 }

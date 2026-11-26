@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// RegisterEventRoutes registers /api/v1/events routes for recent project events, live streaming and run replay.
 func (s *Server) RegisterEventRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/events/projects/{project_id}/recent", s.recentProjectEvents)
 	mux.HandleFunc("GET /api/v1/events/projects/{project_id}/stream", s.streamProjectEvents)
@@ -59,6 +60,8 @@ func projectEventJSON(e store.ProjectEvent) map[string]any {
 	}
 	return map[string]any{"id": strconv.FormatInt(seq, 10), "type": e.EntityType, "action": e.Action, "entity_type": e.EntityType, "entity_id": e.EntityID, "entity_title": e.EntityTitle, "project_id": e.ProjectID, "user_id": e.UserID, "details": e.Details, "created_at": pythonDateTime(e.CreatedAt)}
 }
+
+// streamProjectEvents streams authorized project events using the requested event cursor where supplied.
 func (s *Server) streamProjectEvents(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.eventProject(w, r)
 	if !ok {

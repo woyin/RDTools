@@ -1,5 +1,4 @@
-// core-journey validates a Go-only migration/bootstrap/API path against an
-// isolated PostgreSQL database created by its caller.
+// Package main validates the Go-only RDTools journey against an isolated PostgreSQL database.
 package main
 
 import (
@@ -21,6 +20,8 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// run verifies migration, administrator bootstrap, API access, and scheduled execution in the caller’s isolated database.
 func run() error {
 	if len(os.Args) != 4 {
 		return fmt.Errorf("usage: core-journey MIGRATE ADMIN SERVER")
@@ -67,53 +68,13 @@ func run() error {
 		}
 	}()
 	client := http.Client{Timeout: 3 * time.Second}
-	ready := false
-	for i := 0; i < 100; i++ {
-		response, err := client.Get("http://127.0.0.1:18094/health/readiness")
-		if err == nil {
-			response.Body.Close()
-			if response.StatusCode == 200 {
-				ready = true
-				break
-			}
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if !ready {
+	if !waitForReadiness(&client) {
 		return fmt.Errorf("API not ready: %s", logs.String())
 	}
 	fmt.Println("PASS Go API readiness with empty PATH")
 	token := ""
 	request := func(method, path string, body any, want int) (map[string]any, error) {
-		var data []byte
-		if body != nil {
-			var err error
-			data, err = json.Marshal(body)
-			if err != nil {
-				return nil, err
-			}
-		}
-		r, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:18094"+path, bytes.NewReader(data))
-		if err != nil {
-			return nil, err
-		}
-		r.Header.Set("Content-Type", "application/json")
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
-		}
-		response, err := client.Do(r)
-		if err != nil {
-			return nil, err
-		}
-		defer response.Body.Close()
-		var value map[string]any
-		if err := json.NewDecoder(response.Body).Decode(&value); err != nil {
-			return nil, err
-		}
-		if response.StatusCode != want {
-			return nil, fmt.Errorf("%s %s: want %d got %d %#v", method, path, want, response.StatusCode, value)
-		}
-		return value, nil
+		return journeyRequest(ctx, &client, token, method, path, body, want)
 	}
 	login, err := request("POST", "/api/v1/auth/login", map[string]any{"username": "journey-admin", "password": "JourneyPass1!"}, 200)
 	if err != nil {
@@ -158,6 +119,69 @@ func run() error {
 	}
 	fmt.Println("PASS authorized project event read")
 
+	return verifySnapshotJob(ctx, url, environment, projectID, func() error {
+		if err := server.Process.Signal(os.Interrupt); err != nil {
+			return err
+		}
+		err = server.Wait()
+		stopped = true
+		if err != nil {
+			return fmt.Errorf("shutdown: %v", err)
+		}
+		fmt.Println("PASS graceful shutdown; runtime subprocesses had empty PATH and used no Python")
+		return nil
+	})
+}
+
+func waitForReadiness(client *http.Client) bool {
+	ready := false
+	for i := 0; i < 100; i++ {
+		response, err := client.Get("http://127.0.0.1:18094/health/readiness")
+		if err == nil {
+			response.Body.Close()
+			if response.StatusCode == 200 {
+				ready = true
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return ready
+}
+
+func journeyRequest(ctx context.Context, client *http.Client, token, method, path string, body any, want int) (map[string]any, error) {
+	var data []byte
+	if body != nil {
+		var err error
+		data, err = json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+	}
+	r, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:18094"+path, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	response, err := client.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	var value map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&value); err != nil {
+		return nil, err
+	}
+	if response.StatusCode != want {
+		return nil, fmt.Errorf("%s %s: want %d got %d %#v", method, path, want, response.StatusCode, value)
+	}
+	return value, nil
+}
+
+func verifySnapshotJob(ctx context.Context, url string, environment []string, projectID string, shutdown func() error) error {
 	connection, err := pgx.Connect(ctx, url)
 	if err != nil {
 		return err
@@ -204,14 +228,5 @@ func run() error {
 		}
 	}
 	fmt.Println("PASS native scheduler intent -> worker fenced attempt -> committed snapshot job")
-	if err := server.Process.Signal(os.Interrupt); err != nil {
-		return err
-	}
-	err = server.Wait()
-	stopped = true
-	if err != nil {
-		return fmt.Errorf("shutdown: %v", err)
-	}
-	fmt.Println("PASS graceful shutdown; runtime subprocesses had empty PATH and used no Python")
-	return nil
+	return shutdown()
 }

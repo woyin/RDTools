@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterProjectTemplatesRoutes registers project template collection and detail endpoints.
 func (s *Server) RegisterProjectTemplatesRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/project-templates"
 	mux.HandleFunc("GET "+base+"/{$}", s.listProjectTemplates)
@@ -42,6 +43,7 @@ func (s *Server) listProjectTemplates(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 
+// projectTemplate dispatches template operations and applies the operation-specific input and access checks.
 func (s *Server) projectTemplate(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {

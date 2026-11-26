@@ -15,6 +15,8 @@ const projectTemplateJSON = `to_jsonb(t) - 'updated_at' || jsonb_build_object(
  'issue_types_config', NULLIF(t.issue_types_config, '')::jsonb,
  'created_at', t.created_at)`
 
+// ListProjectTemplates lists templates with system ones first; activeOnly hides
+// inactive ones. It is read-only.
 func (s *Store) ListProjectTemplates(ctx context.Context, activeOnly bool) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+projectTemplateJSON+` FROM project_templates t
  WHERE NOT $1 OR is_active ORDER BY is_system DESC, name`, activeOnly)
@@ -42,10 +44,13 @@ func scanProjectTemplate(row pgx.Row) (json.RawMessage, error) {
 	return template, err
 }
 
+// GetProjectTemplate loads one template as JSON. It is read-only.
 func (s *Store) GetProjectTemplate(ctx context.Context, id string) (json.RawMessage, error) {
 	return scanProjectTemplate(s.pool.QueryRow(ctx, `SELECT `+projectTemplateJSON+` FROM project_templates t WHERE id=$1`, id))
 }
 
+// ProjectTemplateInput is the writable template payload. A nil field means
+// "not supplied" and keeps the stored value on update.
 type ProjectTemplateInput struct {
 	Name         *string        `json:"name"`
 	Description  *string        `json:"description"`
@@ -68,6 +73,8 @@ func projectTemplateConfig(config map[string]any, create bool) *string {
 	return &text
 }
 
+// CreateProjectTemplate inserts a template in a single statement. The
+// template type defaults to "simple".
 func (s *Store) CreateProjectTemplate(ctx context.Context, data ProjectTemplateInput) (json.RawMessage, error) {
 	return scanProjectTemplate(s.pool.QueryRow(ctx, `INSERT INTO project_templates AS t
  (id,name,description,template_type,icon,workflow_config,custom_fields_config,board_config,issue_types_config)
@@ -76,6 +83,8 @@ func (s *Store) CreateProjectTemplate(ctx context.Context, data ProjectTemplateI
 		projectTemplateConfig(data.CustomFields, true), projectTemplateConfig(data.Board, true), projectTemplateConfig(data.IssueTypes, true)))
 }
 
+// UpdateProjectTemplate patches the supplied fields in a single statement.
+// updated_at moves only when at least one field is supplied.
 func (s *Store) UpdateProjectTemplate(ctx context.Context, id string, data ProjectTemplateInput) (json.RawMessage, error) {
 	return scanProjectTemplate(s.pool.QueryRow(ctx, `UPDATE project_templates AS t SET
  name=COALESCE($2,name), description=COALESCE($3,description), template_type=COALESCE($4,template_type), icon=COALESCE($5,icon),
@@ -89,6 +98,9 @@ func (s *Store) UpdateProjectTemplate(ctx context.Context, id string, data Proje
 		projectTemplateConfig(data.CustomFields, false), projectTemplateConfig(data.Board, false), projectTemplateConfig(data.IssueTypes, false), data.Active))
 }
 
+// DeleteProjectTemplate removes a non-system template in a single statement
+// that locks the row (FOR UPDATE). It returns ErrNotFound for an unknown id and
+// a rule error for a system template.
 func (s *Store) DeleteProjectTemplate(ctx context.Context, id string) error {
 	var system, deleted bool
 	err := s.pool.QueryRow(ctx, `WITH target AS MATERIALIZED (SELECT is_system FROM project_templates WHERE id=$1 FOR UPDATE),

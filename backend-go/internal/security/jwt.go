@@ -11,6 +11,7 @@ import (
 
 var ErrInvalidToken = errors.New("invalid token")
 
+// Claims holds the subject and token version parsed from an access token.
 type Claims struct {
 	Sub string
 	Ver int

@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// RegisterWikiRoutes registers wiki space and page operations.
 func (s *Server) RegisterWikiRoutes(mux *http.ServeMux) {
 	routes := map[string]string{
 		"GET /api/v1/wiki/spaces": "spaces-list", "POST /api/v1/wiki/spaces": "spaces-create", "GET /api/v1/wiki/spaces/{space_id}": "spaces-get", "PUT /api/v1/wiki/spaces/{space_id}": "spaces-update", "DELETE /api/v1/wiki/spaces/{space_id}": "spaces-delete",
@@ -71,6 +72,8 @@ func wikiBody(w http.ResponseWriter, r *http.Request, fields, required string) (
 	}
 	return out, true
 }
+
+// wikiRequest dispatches wiki operations after validating route parameters and request fields, using the caller's identity for store access.
 func (s *Server) wikiRequest(w http.ResponseWriter, r *http.Request, op string) {
 	u, failure := s.currentUser(r)
 	if failure != nil {

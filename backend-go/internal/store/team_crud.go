@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// Team is one team row with its portfolio assignment and timestamps.
 type Team struct {
 	ID, Name, Key, Status    string
 	Description, PortfolioID *string
@@ -20,6 +21,8 @@ func scanTeam(row pgx.Row) (Team, error) {
 	err := row.Scan(&t.ID, &t.Name, &t.Key, &t.Status, &t.Description, &t.PortfolioID, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
 }
+
+// Teams lists teams newest first, optionally limited to one portfolio.
 func (s *Store) Teams(ctx context.Context, portfolio *string) ([]Team, error) {
 	sql := `SELECT ` + teamColumns + ` FROM teams`
 	args := []any{}
@@ -43,9 +46,14 @@ func (s *Store) Teams(ctx context.Context, portfolio *string) ([]Team, error) {
 	}
 	return out, rows.Err()
 }
+
+// Team returns one team by ID.
 func (s *Store) Team(ctx context.Context, id string) (Team, error) {
 	return scanTeam(s.pool.QueryRow(ctx, `SELECT `+teamColumns+` FROM teams WHERE id=$1::uuid`, id))
 }
+
+// CreateTeam inserts a team and returns the stored row. An existing key
+// returns a 409 rule error.
 func (s *Store) CreateTeam(ctx context.Context, t Team) (Team, error) {
 	var exists bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM teams WHERE key=$1)`, t.Key).Scan(&exists); err != nil {
@@ -56,6 +64,9 @@ func (s *Store) CreateTeam(ctx context.Context, t Team) (Team, error) {
 	}
 	return scanTeam(s.pool.QueryRow(ctx, `INSERT INTO teams(id,name,key,status,description,portfolio_id) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5::uuid) RETURNING `+teamColumns, t.Name, t.Key, t.Status, t.Description, t.PortfolioID))
 }
+
+// UpdateTeam writes only the values that differ from the stored row and
+// returns the updated team. An empty change set returns the row unchanged.
 func (s *Store) UpdateTeam(ctx context.Context, id string, values map[string]any) (Team, error) {
 	t, err := s.Team(ctx, id)
 	if err != nil {
@@ -102,6 +113,7 @@ func (s *Store) UpdateTeam(ctx context.Context, id string, values map[string]any
 	return scanTeam(s.pool.QueryRow(ctx, sql+` WHERE id=$1::uuid RETURNING `+teamColumns, args...))
 }
 
+// TeamMember is one membership row joined with the user name fields.
 type TeamMember struct {
 	ID, TeamID, UserID, Role string
 	CreatedAt                time.Time
@@ -115,6 +127,8 @@ func scanTeamMember(row pgx.Row) (TeamMember, error) {
 	err := row.Scan(&m.ID, &m.TeamID, &m.UserID, &m.Role, &m.CreatedAt, &m.Username, &m.FullName)
 	return m, err
 }
+
+// TeamMembers lists the memberships of one team.
 func (s *Store) TeamMembers(ctx context.Context, team string) ([]TeamMember, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+teamMemberColumns+` FROM team_members m LEFT JOIN users u ON u.id=m.user_id WHERE m.team_id=$1::uuid`, team)
 	if err != nil {
@@ -131,9 +145,14 @@ func (s *Store) TeamMembers(ctx context.Context, team string) ([]TeamMember, err
 	}
 	return out, rows.Err()
 }
+
+// TeamMember returns one membership by team and user.
 func (s *Store) TeamMember(ctx context.Context, team, user string) (TeamMember, error) {
 	return scanTeamMember(s.pool.QueryRow(ctx, `SELECT `+teamMemberColumns+` FROM team_members m LEFT JOIN users u ON u.id=m.user_id WHERE m.team_id=$1::uuid AND m.user_id=$2::uuid`, team, user))
 }
+
+// CreateTeamMember adds a user to a team. An existing membership returns a
+// 409 rule error.
 func (s *Store) CreateTeamMember(ctx context.Context, team, user, role string) (TeamMember, error) {
 	var exists bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM team_members WHERE team_id=$1::uuid AND user_id=$2::uuid)`, team, user).Scan(&exists); err != nil {
@@ -144,6 +163,9 @@ func (s *Store) CreateTeamMember(ctx context.Context, team, user, role string) (
 	}
 	return scanTeamMember(s.pool.QueryRow(ctx, `INSERT INTO team_members(id,team_id,user_id,role) VALUES(gen_random_uuid(),$1::uuid,$2::uuid,$3) RETURNING id::text,team_id::text,user_id::text,role,created_at,(SELECT username FROM users WHERE id=$2::uuid),(SELECT full_name FROM users WHERE id=$2::uuid)`, team, user, role))
 }
+
+// UpdateTeamMember changes the member role when it differs and returns the
+// membership.
 func (s *Store) UpdateTeamMember(ctx context.Context, team, user, role string) (TeamMember, error) {
 	m, err := s.TeamMember(ctx, team, user)
 	if err != nil {
@@ -157,6 +179,8 @@ func (s *Store) UpdateTeamMember(ctx context.Context, team, user, role string) (
 	}
 	return m, nil
 }
+
+// DeleteTeamMember removes one membership after the membership is found.
 func (s *Store) DeleteTeamMember(ctx context.Context, team, user string) error {
 	if _, err := s.TeamMember(ctx, team, user); err != nil {
 		return err

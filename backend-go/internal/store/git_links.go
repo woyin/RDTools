@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// GitWorkItemLink represents the association between a repository reference and a work item.
 type GitWorkItemLink struct {
 	ID, LinkType, ExternalID, Title          string
 	URL, Branch, Author                      *string

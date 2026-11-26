@@ -273,6 +273,15 @@ func pythonJSONBool(value bool) string {
 
 // ApplyScheduleSuggestion applies the reviewed assignments atomically, writing
 // the receipt into ai_schedule_adoptions.
+//
+// Everything runs in one transaction that is rolled back on any error. The
+// suggestion row is locked (FOR UPDATE) first, which serializes concurrent
+// applies of the same suggestion. The caller needs sprints:edit on the
+// suggestion's project. Idempotency: a repeated operation_id with an identical
+// request hash replays the stored receipt; a different hash returns 409. Every
+// assignment is validated before any write (CAS on candidate_versions revisions,
+// executor eligibility, duplicate and cross-sprint conflicts), so a failure
+// leaves nothing applied.
 func (s *Store) ApplyScheduleSuggestion(
 	ctx context.Context, p authz.Principal, suggestionID string, input ScheduleApplyInput,
 ) (ScheduleApplyOutcome, error) {
@@ -289,24 +298,9 @@ func (s *Store) ApplyScheduleSuggestion(
 	if err != nil {
 		return ScheduleApplyOutcome{}, err
 	}
-	if suggestion.SprintID != nil && *suggestion.SprintID != input.SprintID {
-		return ScheduleApplyOutcome{}, aiRefusal(http.StatusNotFound, "建议不属于该迭代")
-	}
-	if err := authz.EnsureProjectPermission(ctx, tx, p, &suggestion.ProjectID,
-		authz.ResourceSprints, authz.ActionEdit); err != nil {
+	sprintStatus, err := schedApplyAuthorize(ctx, tx, p, suggestion, input)
+	if err != nil {
 		return ScheduleApplyOutcome{}, err
-	}
-	var sprintStatus string
-	var sprintProject string
-	if err := tx.QueryRow(ctx, `SELECT project_id::text, status FROM sprints WHERE id = $1::uuid`,
-		input.SprintID).Scan(&sprintProject, &sprintStatus); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ScheduleApplyOutcome{}, aiRefusal(http.StatusUnprocessableEntity, "迭代不存在或不属于该项目")
-		}
-		return ScheduleApplyOutcome{}, err
-	}
-	if sprintProject != suggestion.ProjectID {
-		return ScheduleApplyOutcome{}, aiRefusal(http.StatusUnprocessableEntity, "迭代不存在或不属于该项目")
 	}
 
 	requestHash := scheduleApplyHash(suggestionID, input)
@@ -318,10 +312,67 @@ func (s *Store) ApplyScheduleSuggestion(
 		return *replay, nil
 	}
 
+	versions, err := schedApplyCandidateVersions(suggestion)
+	if err != nil {
+		return ScheduleApplyOutcome{}, err
+	}
+	existing, err := schedApplyExistingItems(ctx, tx, input.SprintID)
+	if err != nil {
+		return ScheduleApplyOutcome{}, err
+	}
+	creates, updates, err := schedApplyPreflight(ctx, tx, suggestion, input, sprintStatus, versions, existing)
+	if err != nil {
+		return ScheduleApplyOutcome{}, err
+	}
+	created, updated, err := schedApplyWrite(ctx, tx, p, input, existing, creates, updates)
+	if err != nil {
+		return ScheduleApplyOutcome{}, err
+	}
+	receiptID, err := schedApplyRecord(ctx, tx, p, suggestionID, suggestion, input, requestHash, created, updated)
+	if err != nil {
+		return ScheduleApplyOutcome{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return ScheduleApplyOutcome{}, err
+	}
+	return ScheduleApplyOutcome{Replayed: false, ReceiptID: receiptID, Created: created, Updated: updated}, nil
+}
+
+// schedApplyAuthorize checks that the suggestion belongs to the target sprint,
+// that the caller holds sprints:edit on the suggestion's project, and that the
+// sprint exists in that project. It returns the sprint status.
+func schedApplyAuthorize(
+	ctx context.Context, tx pgx.Tx, p authz.Principal, suggestion ScheduleSuggestion, input ScheduleApplyInput,
+) (string, error) {
+	if suggestion.SprintID != nil && *suggestion.SprintID != input.SprintID {
+		return "", aiRefusal(http.StatusNotFound, "建议不属于该迭代")
+	}
+	if err := authz.EnsureProjectPermission(ctx, tx, p, &suggestion.ProjectID,
+		authz.ResourceSprints, authz.ActionEdit); err != nil {
+		return "", err
+	}
+	var sprintStatus string
+	var sprintProject string
+	if err := tx.QueryRow(ctx, `SELECT project_id::text, status FROM sprints WHERE id = $1::uuid`,
+		input.SprintID).Scan(&sprintProject, &sprintStatus); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", aiRefusal(http.StatusUnprocessableEntity, "迭代不存在或不属于该项目")
+		}
+		return "", err
+	}
+	if sprintProject != suggestion.ProjectID {
+		return "", aiRefusal(http.StatusUnprocessableEntity, "迭代不存在或不属于该项目")
+	}
+	return sprintStatus, nil
+}
+
+// schedApplyCandidateVersions extracts the work item revisions the suggestion
+// was generated against; they are the expected values for the revision CAS.
+func schedApplyCandidateVersions(suggestion ScheduleSuggestion) (map[string]int, error) {
 	versions := map[string]int{}
 	var stored map[string]any
 	if err := json.Unmarshal(suggestion.Suggestion, &stored); err != nil {
-		return ScheduleApplyOutcome{}, err
+		return nil, err
 	}
 	if rawVersions, ok := stored["candidate_versions"].(map[string]any); ok {
 		for itemID, raw := range rawVersions {
@@ -330,103 +381,142 @@ func (s *Store) ApplyScheduleSuggestion(
 			}
 		}
 	}
+	return versions, nil
+}
+
+// schedApplyExistingItems maps work item id to sprint item id for the items
+// already in the sprint.
+func schedApplyExistingItems(ctx context.Context, tx pgx.Tx, sprintID string) (map[string]string, error) {
 	existing := map[string]string{}
-	rows, err := tx.Query(ctx, `SELECT work_item_id::text, id::text FROM sprint_items WHERE sprint_id = $1::uuid`, input.SprintID)
+	rows, err := tx.Query(ctx, `SELECT work_item_id::text, id::text FROM sprint_items WHERE sprint_id = $1::uuid`, sprintID)
 	if err != nil {
-		return ScheduleApplyOutcome{}, err
+		return nil, err
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var itemID, sprintItemID string
 		if err := rows.Scan(&itemID, &sprintItemID); err != nil {
-			rows.Close()
-			return ScheduleApplyOutcome{}, err
+			return nil, err
 		}
 		existing[itemID] = sprintItemID
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return ScheduleApplyOutcome{}, err
-	}
+	return existing, rows.Err()
+}
 
-	// --- Full preflight: nothing is written until every entry passes. ---
-	creates := []ScheduleAssignment{}
-	updates := []ScheduleAssignment{}
+// schedApplyPreflight validates every assignment and splits them into creates
+// and updates. Nothing is written. Each item must belong to the project and
+// match its expected revision (409 on mismatch), the assignee must be an
+// eligible executor, duplicates are rejected, items already in the sprint need
+// ReplaceExisting, and new items may not sit in another planning or active
+// sprint (409).
+func schedApplyPreflight(
+	ctx context.Context, tx pgx.Tx, suggestion ScheduleSuggestion, input ScheduleApplyInput,
+	sprintStatus string, versions map[string]int, existing map[string]string,
+) (creates, updates []ScheduleAssignment, err error) {
+	creates = []ScheduleAssignment{}
+	updates = []ScheduleAssignment{}
 	seen := map[string]bool{}
 	for _, assignment := range input.Assignments {
-		var projectID string
-		var revision int
-		err := tx.QueryRow(ctx, `SELECT COALESCE(project_id::text, ''), revision FROM work_items
-			WHERE id = $1::uuid`, assignment.ItemID).Scan(&projectID, &revision)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && projectID != suggestion.ProjectID) {
-			return ScheduleApplyOutcome{}, aiRefusal(http.StatusUnprocessableEntity, "事项不存在或不属于该项目")
-		}
-		if err != nil {
-			return ScheduleApplyOutcome{}, err
-		}
-		if expected, known := versions[assignment.ItemID]; known && expected != revision {
-			return ScheduleApplyOutcome{}, aiRefusal(http.StatusConflict,
-				"事项已被其他人更新，建议基于旧版本，请重新生成或复核")
-		}
-		if err := ensureExecutorEligibleTx(ctx, tx, suggestion.ProjectID, assignment.AssigneeID); err != nil {
-			return ScheduleApplyOutcome{}, err
+		if err := schedApplyCheckItem(ctx, tx, suggestion, assignment, versions); err != nil {
+			return nil, nil, err
 		}
 		if seen[assignment.ItemID] {
-			return ScheduleApplyOutcome{}, aiRefusal(http.StatusUnprocessableEntity, "该事项已在迭代中")
+			return nil, nil, aiRefusal(http.StatusUnprocessableEntity, "该事项已在迭代中")
 		}
 		seen[assignment.ItemID] = true
 		if _, present := existing[assignment.ItemID]; present {
 			if !assignment.ReplaceExisting {
-				return ScheduleApplyOutcome{}, aiRefusal(http.StatusUnprocessableEntity, "该事项已在迭代中")
+				return nil, nil, aiRefusal(http.StatusUnprocessableEntity, "该事项已在迭代中")
 			}
 			updates = append(updates, assignment)
 			continue
 		}
 		if sprintStatus == "planning" || sprintStatus == "active" {
-			var conflict string
-			err := tx.QueryRow(ctx, `SELECT si.id::text FROM sprint_items si
-				JOIN sprints sp ON sp.id = si.sprint_id
-				WHERE si.work_item_id = $1::uuid AND si.sprint_id <> $2::uuid
-				  AND sp.status IN ('planning', 'active') LIMIT 1`,
-				assignment.ItemID, input.SprintID).Scan(&conflict)
-			if err == nil {
-				return ScheduleApplyOutcome{}, aiRefusal(http.StatusConflict, "该事项已在进行中的迭代中")
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
-				return ScheduleApplyOutcome{}, err
+			if err := schedApplyCheckOtherSprint(ctx, tx, assignment.ItemID, input.SprintID); err != nil {
+				return nil, nil, err
 			}
 		}
 		creates = append(creates, assignment)
 	}
+	return creates, updates, nil
+}
 
-	// --- Apply: all entries validated; write them atomically. ---
-	created := make([]map[string]any, 0, len(creates))
+// schedApplyCheckItem verifies one assignment's work item belongs to the
+// suggestion's project, still has the revision the suggestion was based on,
+// and that its assignee is an eligible executor.
+func schedApplyCheckItem(
+	ctx context.Context, tx pgx.Tx, suggestion ScheduleSuggestion, assignment ScheduleAssignment, versions map[string]int,
+) error {
+	var projectID string
+	var revision int
+	err := tx.QueryRow(ctx, `SELECT COALESCE(project_id::text, ''), revision FROM work_items
+			WHERE id = $1::uuid`, assignment.ItemID).Scan(&projectID, &revision)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && projectID != suggestion.ProjectID) {
+		return aiRefusal(http.StatusUnprocessableEntity, "事项不存在或不属于该项目")
+	}
+	if err != nil {
+		return err
+	}
+	if expected, known := versions[assignment.ItemID]; known && expected != revision {
+		return aiRefusal(http.StatusConflict,
+			"事项已被其他人更新，建议基于旧版本，请重新生成或复核")
+	}
+	return ensureExecutorEligibleTx(ctx, tx, suggestion.ProjectID, assignment.AssigneeID)
+}
+
+// schedApplyCheckOtherSprint returns a 409 when the item already sits in a
+// different planning or active sprint.
+func schedApplyCheckOtherSprint(ctx context.Context, tx pgx.Tx, itemID, sprintID string) error {
+	var conflict string
+	err := tx.QueryRow(ctx, `SELECT si.id::text FROM sprint_items si
+				JOIN sprints sp ON sp.id = si.sprint_id
+				WHERE si.work_item_id = $1::uuid AND si.sprint_id <> $2::uuid
+				  AND sp.status IN ('planning', 'active') LIMIT 1`,
+		itemID, sprintID).Scan(&conflict)
+	if err == nil {
+		return aiRefusal(http.StatusConflict, "该事项已在进行中的迭代中")
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return nil
+}
+
+// schedApplyWrite inserts the new sprint items and updates the assignee of the
+// existing ones, writing an audit row for every real assignee change. It
+// returns the created and updated receipt entries.
+func schedApplyWrite(
+	ctx context.Context, tx pgx.Tx, p authz.Principal, input ScheduleApplyInput,
+	existing map[string]string, creates, updates []ScheduleAssignment,
+) (created, updated []map[string]any, err error) {
+	created = make([]map[string]any, 0, len(creates))
 	for _, assignment := range creates {
 		var sprintItemID string
 		if err := tx.QueryRow(ctx, `INSERT INTO sprint_items
 			(id, sprint_id, work_item_id, assignee_id, created_at, updated_at)
 			VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, now(), now())
 			RETURNING id::text`, input.SprintID, assignment.ItemID, assignment.AssigneeID).Scan(&sprintItemID); err != nil {
-			return ScheduleApplyOutcome{}, err
+			return nil, nil, err
 		}
 		created = append(created, map[string]any{
 			"id": sprintItemID, "kind": "sprint_item", "item_id": assignment.ItemID,
 		})
 	}
-	updated := make([]map[string]any, 0, len(updates))
+	updated = make([]map[string]any, 0, len(updates))
 	for _, assignment := range updates {
 		sprintItemID := existing[assignment.ItemID]
 		var previous *string
 		if err := tx.QueryRow(ctx, `SELECT assignee_id::text FROM sprint_items WHERE id = $1::uuid`,
 			sprintItemID).Scan(&previous); err != nil {
-			return ScheduleApplyOutcome{}, err
+			return nil, nil, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE sprint_items SET assignee_id = $2::uuid, updated_at = now()
 			WHERE id = $1::uuid`, sprintItemID, assignment.AssigneeID); err != nil {
-			return ScheduleApplyOutcome{}, err
+			return nil, nil, err
 		}
 		if !sameOptionalString(previous, assignment.AssigneeID) {
 			if err := writeAssigneeChangeAudit(ctx, tx, p, sprintItemID, previous, assignment.AssigneeID); err != nil {
-				return ScheduleApplyOutcome{}, err
+				return nil, nil, err
 			}
 		}
 		entry := map[string]any{
@@ -439,7 +529,16 @@ func (s *Store) ApplyScheduleSuggestion(
 		}
 		updated = append(updated, entry)
 	}
+	return created, updated, nil
+}
 
+// schedApplyRecord stores the idempotency receipt (unique per suggestion and
+// operation id), the accepted decision event and the accepted flag on the
+// suggestion, and returns the receipt id.
+func schedApplyRecord(
+	ctx context.Context, tx pgx.Tx, p authz.Principal, suggestionID string, suggestion ScheduleSuggestion,
+	input ScheduleApplyInput, requestHash string, created, updated []map[string]any,
+) (string, error) {
 	createdIDs := make([]string, 0, len(created))
 	for _, entry := range created {
 		createdIDs = append(createdIDs, fmt.Sprint(entry["id"]))
@@ -450,11 +549,11 @@ func (s *Store) ApplyScheduleSuggestion(
 	}
 	encodedCreated, err := json.Marshal(createdIDs)
 	if err != nil {
-		return ScheduleApplyOutcome{}, err
+		return "", err
 	}
 	encodedUpdated, err := json.Marshal(updatedIDs)
 	if err != nil {
-		return ScheduleApplyOutcome{}, err
+		return "", err
 	}
 	var receiptID string
 	if err := tx.QueryRow(ctx, `INSERT INTO ai_schedule_adoptions
@@ -464,7 +563,7 @@ func (s *Store) ApplyScheduleSuggestion(
 		RETURNING id::text`,
 		suggestionID, input.OperationID, requestHash, p.UserID,
 		string(encodedCreated), string(encodedUpdated)).Scan(&receiptID); err != nil {
-		return ScheduleApplyOutcome{}, err
+		return "", err
 	}
 	note := fmt.Sprintf("applied %d created, %d updated", len(created), len(updated))
 	if _, err := tx.Exec(ctx, `INSERT INTO ai_decision_events
@@ -473,16 +572,13 @@ func (s *Store) ApplyScheduleSuggestion(
 		VALUES (gen_random_uuid(), 'ai_schedule_suggestion', $1::uuid, $2::uuid, 'accepted',
 		 $1::uuid, 'schedule', 'unknown', $3, $4::uuid, $5, now())
 		`, suggestionID, suggestion.ProjectID, suggestion.CreatedAt, p.UserID, note); err != nil {
-		return ScheduleApplyOutcome{}, err
+		return "", err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE ai_schedule_suggestions
 		SET accepted = true, updated_at = now() WHERE id = $1::uuid`, suggestionID); err != nil {
-		return ScheduleApplyOutcome{}, err
+		return "", err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return ScheduleApplyOutcome{}, err
-	}
-	return ScheduleApplyOutcome{Replayed: false, ReceiptID: receiptID, Created: created, Updated: updated}, nil
+	return receiptID, nil
 }
 
 func sameOptionalString(left, right *string) bool {

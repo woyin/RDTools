@@ -12,6 +12,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterAISearchRoutes registers /api/v1/search endpoints for natural-language search, filter suggestions and result explanations.
 func (s *Server) RegisterAISearchRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/search/nl-query", s.aiNaturalLanguageSearch)
 	mux.HandleFunc("POST /api/v1/search/suggest-filters", s.aiSearchAdvice(false))
@@ -60,6 +61,7 @@ func (s *Server) aiSearchAdvice(explain bool) http.HandlerFunc {
 	}
 }
 
+// aiNaturalLanguageSearch validates natural-language input and runs generated search criteria within project scope.
 func (s *Server) aiNaturalLanguageSearch(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

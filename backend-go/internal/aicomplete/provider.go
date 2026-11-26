@@ -1,3 +1,4 @@
+// Package aicomplete exposes the AI completion interface used by RDTools.
 package aicomplete
 
 import (
@@ -14,4 +15,5 @@ type Client interface {
 	ChatText(context.Context, []ai.Message, int) (ai.Completion, error)
 }
 
+// NewClient constructs a completion client from the configured provider settings.
 func NewClient(settings config.AISettings) (Client, error) { return ai.NewClient(settings) }

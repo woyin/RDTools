@@ -12,13 +12,19 @@ const MaxAttempts = 3
 const MaxCumulative = time.Minute * 30
 const DefaultBackoff = time.Second * 30
 
+// Failure carries a stable execution error code and an optional underlying cause.
 type Failure struct {
 	Code  string
 	Cause error
 }
 
+// Error returns the stable execution error code.
 func (f *Failure) Error() string { return f.Code }
+
+// Unwrap returns the underlying cause for error matching.
 func (f *Failure) Unwrap() error { return f.Cause }
+
+// FailureClass classifies an execution failure code for recovery decisions.
 func FailureClass(code string) string {
 	switch code {
 	case "llm_unavailable", "tool_timeout", "provider_timeout", "sandbox_hiccup":

@@ -32,6 +32,8 @@ func metricsSummary(values []float64) map[string]any {
 	}
 	return out
 }
+
+// MetricCycleTime returns cycle-time statistics for a project the caller can view.
 func (s *Store) MetricCycleTime(ctx context.Context, id string) (*float64, error) {
 	rows, err := s.pool.Query(ctx, `SELECT changes,created_at FROM audit_logs WHERE entity_id=$1 AND entity_type='work_item' AND action='status_changed' ORDER BY created_at`, id)
 	if err != nil {
@@ -75,6 +77,8 @@ func (s *Store) MetricCycleTime(ctx context.Context, id string) (*float64, error
 	hours := completed.Sub(*started).Hours()
 	return &hours, nil
 }
+
+// MetricTimeStats calculates lead-time or cycle-time distributions within the requested window.
 func (s *Store) MetricTimeStats(ctx context.Context, p authz.Principal, id, kind string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -142,6 +146,8 @@ func (s *Store) MetricTimeStats(ctx context.Context, p authz.Principal, id, kind
 	}
 	return out, nil
 }
+
+// MetricThroughput counts completed work and compares throughput across periods.
 func (s *Store) MetricThroughput(ctx context.Context, p authz.Principal, id string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -191,6 +197,8 @@ func (s *Store) MetricThroughput(ctx context.Context, p authz.Principal, id stri
 	}
 	return map[string]any{"project_id": id, "period_days": days, "current_count": current, "previous_count": previous, "trend_pct": math.Round(trend*10) / 10, "daily": points, "by_type": byType}, nil
 }
+
+// MetricWIP reports work in progress by project state.
 func (s *Store) MetricWIP(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -215,6 +223,8 @@ func (s *Store) MetricWIP(ctx context.Context, p authz.Principal, id string) (ma
 	}
 	return map[string]any{"project_id": id, "statuses": statuses, "total": total}, rows.Err()
 }
+
+// MetricBottlenecks summarizes where work accumulates in the project's flow.
 func (s *Store) MetricBottlenecks(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err

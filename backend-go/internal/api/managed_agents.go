@@ -11,6 +11,7 @@ import (
 
 var managedAgentUsername = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
+// createManagedAgent validates and provisions a managed agent for a system administrator, accumulating field errors before calling storage.
 func (s *Server) createManagedAgent(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.requireAdmin(w, r)
 	if !ok {
@@ -53,40 +54,7 @@ func (s *Server) createManagedAgent(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, fieldError{Type: "string_type", Loc: bodyLoc("full_name"), Msg: "Input should be a valid string"})
 		}
 	}
-	lists := map[string][]string{}
-	for _, field := range []string{"project_ids", "tool_scopes"} {
-		lists[field] = []string{}
-		value, present := raw[field]
-		if !present {
-			continue
-		}
-		var items []json.RawMessage
-		if json.Unmarshal(value, &items) != nil || items == nil {
-			errs = append(errs, fieldError{Type: "list_type", Loc: bodyLoc(field), Msg: "Input should be a valid list"})
-			continue
-		}
-		for index, item := range items {
-			var text *string
-			loc := []any{"body", field, index}
-			if json.Unmarshal(item, &text) != nil || text == nil {
-				typ, msg := "string_type", "Input should be a valid string"
-				if field == "project_ids" {
-					typ, msg = "uuid_type", "UUID input should be a string, bytes or UUID object"
-				}
-				errs = append(errs, fieldError{Type: typ, Loc: loc, Msg: msg})
-				continue
-			}
-			if field == "project_ids" {
-				canonical, valid := projectCRUDUUID(*text)
-				if !valid {
-					errs = append(errs, uuidField(loc, *text))
-					continue
-				}
-				*text = canonical
-			}
-			lists[field] = append(lists[field], *text)
-		}
-	}
+	lists, errs := managedAgentDecodeScopes(raw, errs)
 	if len(errs) > 0 {
 		writeFieldErrors(w, errs...)
 		return
@@ -129,4 +97,42 @@ func (s *Server) deactivateManagedAgent(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, 200, result)
+}
+
+func managedAgentDecodeScopes(raw map[string]json.RawMessage, errs []fieldError) (map[string][]string, []fieldError) {
+	lists := map[string][]string{}
+	for _, field := range []string{"project_ids", "tool_scopes"} {
+		lists[field] = []string{}
+		value, present := raw[field]
+		if !present {
+			continue
+		}
+		var items []json.RawMessage
+		if json.Unmarshal(value, &items) != nil || items == nil {
+			errs = append(errs, fieldError{Type: "list_type", Loc: bodyLoc(field), Msg: "Input should be a valid list"})
+			continue
+		}
+		for index, item := range items {
+			var text *string
+			loc := []any{"body", field, index}
+			if json.Unmarshal(item, &text) != nil || text == nil {
+				typ, msg := "string_type", "Input should be a valid string"
+				if field == "project_ids" {
+					typ, msg = "uuid_type", "UUID input should be a string, bytes or UUID object"
+				}
+				errs = append(errs, fieldError{Type: typ, Loc: loc, Msg: msg})
+				continue
+			}
+			if field == "project_ids" {
+				canonical, valid := projectCRUDUUID(*text)
+				if !valid {
+					errs = append(errs, uuidField(loc, *text))
+					continue
+				}
+				*text = canonical
+			}
+			lists[field] = append(lists[field], *text)
+		}
+	}
+	return lists, errs
 }

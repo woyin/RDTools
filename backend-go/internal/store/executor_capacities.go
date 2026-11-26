@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// ExecutorCapacity records a project or sprint capacity allocation and its revision.
 type ExecutorCapacity struct {
 	ID               string    `json:"id"`
 	ProjectID        string    `json:"project_id"`
@@ -38,6 +39,8 @@ func scanCapacity(row pgx.Row) (ExecutorCapacity, error) {
 	}
 	return c, err
 }
+
+// ExecutorCapacities returns project-level and matching sprint capacity records.
 func (s *Store) ExecutorCapacities(ctx context.Context, project string, sprint *string) ([]ExecutorCapacity, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+capacityColumns+` FROM executor_capacities WHERE project_id=$1::uuid AND (sprint_id IS NULL OR ($2::uuid IS NOT NULL AND sprint_id=$2::uuid))`, project, sprint)
 	if err != nil {
@@ -54,6 +57,8 @@ func (s *Store) ExecutorCapacities(ctx context.Context, project string, sprint *
 	}
 	return result, rows.Err()
 }
+
+// UpsertExecutorCapacity locks the project before the existing capacity row, checks membership and capacity scope, and applies the expected revision before writing.
 func (s *Store) UpsertExecutorCapacity(ctx context.Context, project string, in ExecutorCapacity) (ExecutorCapacity, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -82,22 +87,8 @@ func (s *Store) UpsertExecutorCapacity(ctx context.Context, project string, in E
 			return ExecutorCapacity{}, RuleError{Status: 422, Detail: "该用户不是该项目的成员"}
 		}
 	}
-	in.Kind = "human"
-	if kind == "agent" {
-		in.Kind = "agent"
-		if in.Hours != nil {
-			return ExecutorCapacity{}, RuleError{Status: 422, Detail: "Agent 成员不能配置人类工时"}
-		}
-		if in.Share != nil || len(in.Dates) > 0 {
-			return ExecutorCapacity{}, RuleError{Status: 422, Detail: "Agent 成员不能配置人类容量份额或不可用日期"}
-		}
-	} else {
-		if in.Tokens != nil {
-			return ExecutorCapacity{}, RuleError{Status: 422, Detail: "人类成员不能配置 Agent Token 预算"}
-		}
-		if in.Concurrency != nil {
-			return ExecutorCapacity{}, RuleError{Status: 422, Detail: "人类成员不能配置 Agent 并发数"}
-		}
+	if err := executorCapacityValidateKind(&in, kind); err != nil {
+		return ExecutorCapacity{}, err
 	}
 	if in.SprintID != nil {
 		if in.Share != nil || len(in.Dates) > 0 {
@@ -139,4 +130,25 @@ func (s *Store) UpsertExecutorCapacity(ctx context.Context, project string, in E
 		return result, err
 	}
 	return result, tx.Commit(ctx)
+}
+
+func executorCapacityValidateKind(in *ExecutorCapacity, kind string) error {
+	in.Kind = "human"
+	if kind == "agent" {
+		in.Kind = "agent"
+		if in.Hours != nil {
+			return RuleError{Status: 422, Detail: "Agent 成员不能配置人类工时"}
+		}
+		if in.Share != nil || len(in.Dates) > 0 {
+			return RuleError{Status: 422, Detail: "Agent 成员不能配置人类容量份额或不可用日期"}
+		}
+	} else {
+		if in.Tokens != nil {
+			return RuleError{Status: 422, Detail: "人类成员不能配置 Agent Token 预算"}
+		}
+		if in.Concurrency != nil {
+			return RuleError{Status: 422, Detail: "人类成员不能配置 Agent 并发数"}
+		}
+	}
+	return nil
 }

@@ -16,50 +16,8 @@ func (s *Server) generateWorkItemExtraDraft(kind string) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		input := store.ExtraDraftGeneration{Kind: kind, ItemID: strings.ToLower(r.PathValue("work_item_id")), Mode: "children"}
-		status := http.StatusOK
-		switch kind {
-		case "intake", "intake_batch":
-			var body struct {
-				workItemIntakeInput
-				SourceItem *string `json:"source_work_item_id"`
-			}
-			if json.Unmarshal(readBody(r), &body) != nil || body.Project == nil || !uuidPattern.MatchString(*body.Project) || body.Text == nil || *body.Text == "" || (kind == "intake_batch" && utf8.RuneCountInString(*body.Text) > 50000) {
-				writeDetail(w, 422, "项目或来源文本无效", nil)
-				return
-			}
-			input.Project, input.Text, input.SourceType = strings.ToLower(*body.Project), *body.Text, body.SourceType
-			input.URL, input.Reference = body.URL, body.Reference
-			if input.SourceType == "" {
-				input.SourceType = "pasted_text"
-			}
-			switch input.SourceType {
-			case "manual", "pasted_text", "meeting_note", "chat_excerpt", "git_reference", "external_issue", "customer_feedback":
-			default:
-				writeDetail(w, 422, "source_type 无效", nil)
-				return
-			}
-			if kind == "intake" && body.SourceItem != nil {
-				if !uuidPattern.MatchString(*body.SourceItem) {
-					writeDetail(w, 422, "来源事项无效", nil)
-					return
-				}
-				input.ItemID = strings.ToLower(*body.SourceItem)
-			}
-			status = http.StatusCreated
-		case "work_item_decomposition":
-			var body struct {
-				Mode string `json:"mode"`
-			}
-			body.Mode = "children"
-			if json.Unmarshal(readBody(r), &body) != nil || (body.Mode != "children" && body.Mode != "acceptance") {
-				writeDetail(w, 422, "mode 无效", nil)
-				return
-			}
-			input.Mode = body.Mode
-		}
-		if status == http.StatusOK && !uuidPattern.MatchString(input.ItemID) {
-			writeDetail(w, 422, "事项 ID 无效", nil)
+		input, status, ok := workItemExtraDraftInput(w, r, kind)
+		if !ok {
 			return
 		}
 		provider := s.cfg.AI.DefaultProvider
@@ -99,6 +57,7 @@ type intakeDraftAdoptBody struct {
 	OperationID      string `json:"operation_id"`
 }
 
+// adoptWorkItemIntake validates revision and operation identifiers before applying draft adoption as the authenticated actor.
 func (s *Server) adoptWorkItemIntake(batch bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := s.requireDraftUser(w, r)
@@ -163,6 +122,7 @@ func (s *Server) adoptWorkItemIntake(batch bool) http.HandlerFunc {
 	}
 }
 
+// decideWorkItemExtraDraft validates the decision request and submits it with the authenticated actor for authorization and persistence.
 func (s *Server) decideWorkItemExtraDraft(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := s.requireDraftUser(w, r)
@@ -223,4 +183,55 @@ func (s *Server) decideWorkItemExtraDraft(kind string) http.HandlerFunc {
 		}
 		writeJSON(w, 200, response)
 	}
+}
+
+// workItemExtraDraftInput validates intake source data or work-item generation options according to the draft kind.
+func workItemExtraDraftInput(w http.ResponseWriter, r *http.Request, kind string) (store.ExtraDraftGeneration, int, bool) {
+	input := store.ExtraDraftGeneration{Kind: kind, ItemID: strings.ToLower(r.PathValue("work_item_id")), Mode: "children"}
+	status := http.StatusOK
+	switch kind {
+	case "intake", "intake_batch":
+		var body struct {
+			workItemIntakeInput
+			SourceItem *string `json:"source_work_item_id"`
+		}
+		if json.Unmarshal(readBody(r), &body) != nil || body.Project == nil || !uuidPattern.MatchString(*body.Project) || body.Text == nil || *body.Text == "" || (kind == "intake_batch" && utf8.RuneCountInString(*body.Text) > 50000) {
+			writeDetail(w, 422, "项目或来源文本无效", nil)
+			return input, status, false
+		}
+		input.Project, input.Text, input.SourceType = strings.ToLower(*body.Project), *body.Text, body.SourceType
+		input.URL, input.Reference = body.URL, body.Reference
+		if input.SourceType == "" {
+			input.SourceType = "pasted_text"
+		}
+		switch input.SourceType {
+		case "manual", "pasted_text", "meeting_note", "chat_excerpt", "git_reference", "external_issue", "customer_feedback":
+		default:
+			writeDetail(w, 422, "source_type 无效", nil)
+			return input, status, false
+		}
+		if kind == "intake" && body.SourceItem != nil {
+			if !uuidPattern.MatchString(*body.SourceItem) {
+				writeDetail(w, 422, "来源事项无效", nil)
+				return input, status, false
+			}
+			input.ItemID = strings.ToLower(*body.SourceItem)
+		}
+		status = http.StatusCreated
+	case "work_item_decomposition":
+		var body struct {
+			Mode string `json:"mode"`
+		}
+		body.Mode = "children"
+		if json.Unmarshal(readBody(r), &body) != nil || (body.Mode != "children" && body.Mode != "acceptance") {
+			writeDetail(w, 422, "mode 无效", nil)
+			return input, status, false
+		}
+		input.Mode = body.Mode
+	}
+	if status == http.StatusOK && !uuidPattern.MatchString(input.ItemID) {
+		writeDetail(w, 422, "事项 ID 无效", nil)
+		return input, status, false
+	}
+	return input, status, true
 }

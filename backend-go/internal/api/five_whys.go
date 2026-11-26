@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 )
 
+// RegisterFiveWhysRoutes registers /api/v1/five-whys analysis, step, action and participant routes.
 func (s *Server) RegisterFiveWhysRoutes(mux *http.ServeMux) {
 	routes := map[string]string{"GET /api/v1/five-whys/projects/{project_id}/analyses": "list", "POST /api/v1/five-whys/analyses": "create", "GET /api/v1/five-whys/analyses/{analysis_id}": "get", "PUT /api/v1/five-whys/analyses/{analysis_id}": "update", "DELETE /api/v1/five-whys/analyses/{analysis_id}": "delete", "POST /api/v1/five-whys/analyses/{analysis_id}/ai-suggest": "suggest", "GET /api/v1/five-whys/projects/{project_id}/summary": "summary"}
 	for _, kind := range []string{"whys", "actions", "participants"} {
@@ -25,6 +26,8 @@ func (s *Server) RegisterFiveWhysRoutes(mux *http.ServeMux) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) { s.fiveWhysRequest(w, r, op) })
 	}
 }
+
+// fiveBody decodes fields allowed by the operation and defaults omitted creation fields.
 func fiveBody(w http.ResponseWriter, r *http.Request, op string) (store.WikiObject, bool) {
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {
@@ -63,109 +66,8 @@ func fiveBody(w http.ResponseWriter, r *http.Request, op string) (store.WikiObje
 			return nil, false
 		}
 	}
-	for _, f := range strings.Fields(fields) {
-		v, ok := raw[f]
-		if !ok {
-			continue
-		}
-		var value any
-		if err = json.Unmarshal(v, &value); err != nil {
-			return nil, false
-		}
-		if value == nil {
-			nonnull := required
-			if op == "whys-create" {
-				nonnull += " is_root_cause"
-			}
-			if op == "actions-create" {
-				nonnull += " status priority"
-			}
-			if op == "participants-create" {
-				nonnull += " role"
-			}
-			if strings.Contains(" "+nonnull+" ", " "+f+" ") {
-				writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(f), Msg: "Input should be a valid string"})
-				return nil, false
-			}
-			b[f] = nil
-			continue
-		}
-		switch f {
-		case "why_steps":
-			steps, ok := value.([]any)
-			if !ok {
-				writeFieldErrors(w, fieldError{Type: "list_type", Loc: bodyLoc(f), Msg: "Input should be a valid list"})
-				return nil, false
-			}
-			for i, v := range steps {
-				step, ok := v.(map[string]any)
-				if !ok {
-					writeFieldErrors(w, fieldError{Type: "model_attributes_type", Loc: []any{"body", f, i}, Msg: "Input should be a valid dictionary"})
-					return nil, false
-				}
-				for _, name := range []string{"level", "question", "answer"} {
-					if _, ok := step[name]; !ok {
-						writeFieldErrors(w, fieldError{Type: "missing", Loc: []any{"body", f, i, name}, Msg: "Field required"})
-						return nil, false
-					}
-				}
-				levelRaw, _ := json.Marshal(step["level"])
-				level, ok := customFieldInt(levelRaw)
-				if !ok || level < 1 || level > 10 {
-					writeFieldErrors(w, fieldError{Type: "value_error", Loc: []any{"body", f, i, "level"}, Msg: "Level must be an integer between 1 and 10"})
-					return nil, false
-				}
-				step["level"] = level
-				for _, name := range []string{"question", "answer"} {
-					if _, ok := step[name].(string); !ok {
-						writeFieldErrors(w, fieldError{Type: "string_type", Loc: []any{"body", f, i, name}, Msg: "Input should be a valid string"})
-						return nil, false
-					}
-				}
-				if evidence, present := step["evidence"]; present && evidence != nil {
-					if _, valid := evidence.(string); !valid {
-						writeFieldErrors(w, fieldError{Type: "string_type", Loc: []any{"body", f, i, "evidence"}, Msg: "Input should be a valid string"})
-						return nil, false
-					}
-				}
-				if root, present := step["is_root_cause"]; present {
-					rootRaw, _ := json.Marshal(root)
-					flag, valid := customFieldBool(rootRaw)
-					if !valid {
-						writeFieldErrors(w, fieldError{Type: "bool_parsing", Loc: []any{"body", f, i, "is_root_cause"}, Msg: "Input should be a valid boolean"})
-						return nil, false
-					}
-					step["is_root_cause"] = flag
-				} else {
-					step["is_root_cause"] = false
-				}
-			}
-		case "level", "target_why_level":
-			n, ok := customFieldInt(v)
-			value = n
-			if !ok || (f == "level" && (n < 1 || n > 10)) {
-				writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc(f), Msg: "Input should be a valid integer in range"})
-				return nil, false
-			}
-		case "is_root_cause":
-			flag, valid := customFieldBool(v)
-			value = flag
-			if !valid {
-				writeFieldErrors(w, fieldError{Type: "bool_parsing", Loc: bodyLoc(f), Msg: "Input should be a valid boolean"})
-				return nil, false
-			}
-		default:
-			text, ok := value.(string)
-			if !ok {
-				writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(f), Msg: "Input should be a valid string"})
-				return nil, false
-			}
-			if strings.HasSuffix(f, "_id") && !uuidPattern.MatchString(text) {
-				writeFieldErrors(w, uuidField(bodyLoc(f), text))
-				return nil, false
-			}
-		}
-		b[f] = value
+	if !fiveWhysDecodeFields(w, raw, b, op, fields, required) {
+		return nil, false
 	}
 	if op == "whys-create" {
 		if _, ok := b["is_root_cause"]; !ok {
@@ -187,6 +89,8 @@ func fiveBody(w http.ResponseWriter, r *http.Request, op string) (store.WikiObje
 	}
 	return b, true
 }
+
+// fiveWhysRequest authenticates and dispatches analysis, nested resource and suggestion operations after validating path IDs.
 func (s *Server) fiveWhysRequest(w http.ResponseWriter, r *http.Request, op string) {
 	user, f := s.currentUser(r)
 	if f != nil {
@@ -263,4 +167,121 @@ func (s *Server) fiveWhysRequest(w http.ResponseWriter, r *http.Request, op stri
 		status = 201
 	}
 	writeJSON(w, status, out)
+}
+
+// fiveWhysValidateSteps validates nested why steps in request order and normalizes levels and root-cause flags in place.
+func fiveWhysValidateSteps(w http.ResponseWriter, f string, value any) bool {
+	steps, ok := value.([]any)
+	if !ok {
+		writeFieldErrors(w, fieldError{Type: "list_type", Loc: bodyLoc(f), Msg: "Input should be a valid list"})
+		return false
+	}
+	for i, v := range steps {
+		step, ok := v.(map[string]any)
+		if !ok {
+			writeFieldErrors(w, fieldError{Type: "model_attributes_type", Loc: []any{"body", f, i}, Msg: "Input should be a valid dictionary"})
+			return false
+		}
+		for _, name := range []string{"level", "question", "answer"} {
+			if _, ok := step[name]; !ok {
+				writeFieldErrors(w, fieldError{Type: "missing", Loc: []any{"body", f, i, name}, Msg: "Field required"})
+				return false
+			}
+		}
+		levelRaw, _ := json.Marshal(step["level"])
+		level, ok := customFieldInt(levelRaw)
+		if !ok || level < 1 || level > 10 {
+			writeFieldErrors(w, fieldError{Type: "value_error", Loc: []any{"body", f, i, "level"}, Msg: "Level must be an integer between 1 and 10"})
+			return false
+		}
+		step["level"] = level
+		for _, name := range []string{"question", "answer"} {
+			if _, ok := step[name].(string); !ok {
+				writeFieldErrors(w, fieldError{Type: "string_type", Loc: []any{"body", f, i, name}, Msg: "Input should be a valid string"})
+				return false
+			}
+		}
+		if evidence, present := step["evidence"]; present && evidence != nil {
+			if _, valid := evidence.(string); !valid {
+				writeFieldErrors(w, fieldError{Type: "string_type", Loc: []any{"body", f, i, "evidence"}, Msg: "Input should be a valid string"})
+				return false
+			}
+		}
+		if root, present := step["is_root_cause"]; present {
+			rootRaw, _ := json.Marshal(root)
+			flag, valid := customFieldBool(rootRaw)
+			if !valid {
+				writeFieldErrors(w, fieldError{Type: "bool_parsing", Loc: []any{"body", f, i, "is_root_cause"}, Msg: "Input should be a valid boolean"})
+				return false
+			}
+			step["is_root_cause"] = flag
+		} else {
+			step["is_root_cause"] = false
+		}
+	}
+	return true
+}
+
+// fiveWhysDecodeFields applies operation-specific null rules before converting submitted values.
+func fiveWhysDecodeFields(w http.ResponseWriter, raw map[string]json.RawMessage, b store.WikiObject, op, fields, required string) bool {
+	for _, f := range strings.Fields(fields) {
+		v, ok := raw[f]
+		if !ok {
+			continue
+		}
+		var value any
+		if err := json.Unmarshal(v, &value); err != nil {
+			return false
+		}
+		if value == nil {
+			nonnull := required
+			if op == "whys-create" {
+				nonnull += " is_root_cause"
+			}
+			if op == "actions-create" {
+				nonnull += " status priority"
+			}
+			if op == "participants-create" {
+				nonnull += " role"
+			}
+			if strings.Contains(" "+nonnull+" ", " "+f+" ") {
+				writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(f), Msg: "Input should be a valid string"})
+				return false
+			}
+			b[f] = nil
+			continue
+		}
+		switch f {
+		case "why_steps":
+			if !fiveWhysValidateSteps(w, f, value) {
+				return false
+			}
+		case "level", "target_why_level":
+			n, ok := customFieldInt(v)
+			value = n
+			if !ok || (f == "level" && (n < 1 || n > 10)) {
+				writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc(f), Msg: "Input should be a valid integer in range"})
+				return false
+			}
+		case "is_root_cause":
+			flag, valid := customFieldBool(v)
+			value = flag
+			if !valid {
+				writeFieldErrors(w, fieldError{Type: "bool_parsing", Loc: bodyLoc(f), Msg: "Input should be a valid boolean"})
+				return false
+			}
+		default:
+			text, ok := value.(string)
+			if !ok {
+				writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(f), Msg: "Input should be a valid string"})
+				return false
+			}
+			if strings.HasSuffix(f, "_id") && !uuidPattern.MatchString(text) {
+				writeFieldErrors(w, uuidField(bodyLoc(f), text))
+				return false
+			}
+		}
+		b[f] = value
+	}
+	return true
 }

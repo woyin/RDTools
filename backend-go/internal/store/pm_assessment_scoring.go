@@ -29,6 +29,13 @@ func pmLevel(score float64) string {
 
 func pmRound(value float64) float64 { return math.RoundToEven(value*10) / 10 }
 
+// AutoScorePMRecord recalculates a record's dimension scores from live project
+// data over the last days and completes the record.
+//
+// It runs in one transaction. The record and its score rows are locked (FOR
+// UPDATE), so concurrent scoring of the same record serializes. A manual score
+// overrides the automatic one in the total. A record without dimension rows
+// returns a 400 detail error.
 func (s *Store) AutoScorePMRecord(ctx context.Context, id string, days int) (map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -106,6 +113,11 @@ func (s *Store) AutoScorePMRecord(ctx context.Context, id string, days int) (map
 	return map[string]any{"record_id": id, "total_score": pmRound(total), "level": level, "dimension_scores": record["dimension_scores"], "auto_scored_at": stamp}, nil
 }
 
+// pmCalculate computes one automatic dimension score for rule over the last days
+// of project data, using tx for reads only. It returns the score, a human
+// readable evidence string and an error. When the project has no data for the
+// rule it returns a default fallback score with an explanatory evidence message.
+// An unknown rule scores 0 with an "unimplemented" evidence message.
 func (s *Store) pmCalculate(ctx context.Context, tx pgx.Tx, rule, project string, days int) (float64, string, error) {
 	var query, missing, label string
 	var fallback float64 = 70
@@ -230,6 +242,8 @@ func pmVelocity(ctx context.Context, tx pgx.Tx, project string) (float64, string
 	return score, fmt.Sprintf("近期速率: %g, 平均速率: %.0f, 趋势比: %.2f", values[0], avg, ratio), nil
 }
 
+// PMRanking ranks project managers by average completed total score within the
+// optional [start, end] period. It is read-only.
 func (s *Store) PMRanking(ctx context.Context, start, end *string) ([]map[string]any, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.pm_user_id,COALESCE(NULLIF(u.full_name,''),u.username),COALESCE(avg(total_score),0),count(*) FROM assessment_records r JOIN users u ON u.id=r.pm_user_id WHERE r.status='completed' AND (NULLIF($1,'') IS NULL OR r.period_start>=$1) AND (NULLIF($2,'') IS NULL OR r.period_end<=$2) GROUP BY r.pm_user_id,u.full_name,u.username ORDER BY avg(total_score) DESC`, start, end)
 	if err != nil {
@@ -244,6 +258,8 @@ func (s *Store) PMRanking(ctx context.Context, start, end *string) ([]map[string
 	})
 }
 
+// PMDashboard summarizes assessment records by status and level, with the five
+// most recent records, optionally for one project. It is read-only.
 func (s *Store) PMDashboard(ctx context.Context, project *string) (map[string]any, error) {
 	var status, levels json.RawMessage
 	err := s.pool.QueryRow(ctx, `WITH matched AS (SELECT * FROM assessment_records WHERE $1::uuid IS NULL OR project_id=$1), status AS (SELECT status,count(*) AS count FROM matched GROUP BY status), levels AS (SELECT level,count(*) AS count,COALESCE(round(avg(total_score)::numeric,1),0) AS avg_score FROM matched WHERE status='completed' GROUP BY level) SELECT COALESCE((SELECT jsonb_object_agg(status,count) FROM status),'{}'),COALESCE((SELECT jsonb_agg(to_jsonb(levels)) FROM levels),'[]')`, project).Scan(&status, &levels)

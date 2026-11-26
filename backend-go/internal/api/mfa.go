@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// RegisterMFARoutes registers /api/v1/auth/mfa login challenge verification and authenticated factor management.
 func (s *Server) RegisterMFARoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/mfa/verify", s.verifyMFALogin)
 	mux.HandleFunc("GET /api/v1/auth/mfa/status", s.mfaStatus)

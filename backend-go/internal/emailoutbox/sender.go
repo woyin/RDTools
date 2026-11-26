@@ -102,16 +102,7 @@ func Send(ctx context.Context, cfg Config, m Message) error {
 	if err = conn.SetDeadline(deadline); err != nil {
 		return err
 	}
-	tlsCfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
-	if cfg.TLSConfig != nil {
-		tlsCfg = cfg.TLSConfig.Clone()
-		if tlsCfg.ServerName == "" {
-			tlsCfg.ServerName = host
-		}
-		if tlsCfg.MinVersion == 0 {
-			tlsCfg.MinVersion = tls.VersionTLS12
-		}
-	}
+	tlsCfg := smtpTLSConfig(cfg, host)
 	var smtpConn net.Conn = conn
 	if cfg.SMTPImplicitTLS {
 		secure := tls.Client(conn, tlsCfg)
@@ -171,6 +162,7 @@ type passwordAuth struct {
 	step                          int
 }
 
+// Start begins the selected SMTP authentication exchange and resets the challenge state.
 func (a *passwordAuth) Start(_ *smtp.ServerInfo) (string, []byte, error) {
 	a.step = 0
 	if a.mechanism == "PLAIN" {
@@ -178,6 +170,8 @@ func (a *passwordAuth) Start(_ *smtp.ServerInfo) (string, []byte, error) {
 	}
 	return "LOGIN", []byte(a.username), nil
 }
+
+// Next answers an SMTP authentication challenge when the server requests another step.
 func (a *passwordAuth) Next(challenge []byte, more bool) ([]byte, error) {
 	if !more {
 		return nil, nil
@@ -257,4 +251,18 @@ func authenticate(client *smtp.Client, auth smtp.Auth) error {
 		}
 		command = base64.StdEncoding.EncodeToString(response)
 	}
+}
+
+func smtpTLSConfig(cfg Config, host string) *tls.Config {
+	tlsCfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	if cfg.TLSConfig != nil {
+		tlsCfg = cfg.TLSConfig.Clone()
+		if tlsCfg.ServerName == "" {
+			tlsCfg.ServerName = host
+		}
+		if tlsCfg.MinVersion == 0 {
+			tlsCfg.MinVersion = tls.VersionTLS12
+		}
+	}
+	return tlsCfg
 }

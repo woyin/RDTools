@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+// TestCaseDecisionHash returns the SHA-256 hash of the canonical decision
+// payload used to make a draft decision idempotent.
 func TestCaseDecisionHash(id, decision string, feedback *string, revision *int, itemIDs []string) string {
 	note := ""
 	if feedback != nil {

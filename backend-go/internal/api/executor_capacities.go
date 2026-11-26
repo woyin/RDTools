@@ -69,6 +69,23 @@ func (s *Server) executorCapacities(w http.ResponseWriter, r *http.Request) {
 	}
 	in := store.ExecutorCapacity{Dates: []string{}}
 	errs := []fieldError{}
+	errs = executorCapacityValidateIDs(raw, &in, errs)
+	errs = executorCapacityValidateLimits(raw, &in, errs)
+	errs = executorCapacityValidateAvailability(raw, &in, errs)
+	errs = executorCapacityValidateCalendar(raw, &in, errs)
+	if len(errs) > 0 {
+		writeFieldErrors(w, errs...)
+		return
+	}
+	result, err := s.store.UpsertExecutorCapacity(r.Context(), project, in)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	writeJSON(w, 200, capacityResponse(result))
+}
+
+func executorCapacityValidateIDs(raw map[string]json.RawMessage, in *store.ExecutorCapacity, errs []fieldError) []fieldError {
 	for _, field := range []string{"user_id", "sprint_id"} {
 		value, present := raw[field]
 		if !present {
@@ -96,6 +113,10 @@ func (s *Server) executorCapacities(w http.ResponseWriter, r *http.Request) {
 			in.SprintID = &id
 		}
 	}
+	return errs
+}
+
+func executorCapacityValidateLimits(raw map[string]json.RawMessage, in *store.ExecutorCapacity, errs []fieldError) []fieldError {
 	for _, field := range []string{"expected_revision", "max_review_slots", "max_concurrency", "token_budget", "timeout_seconds_budget"} {
 		value, present := raw[field]
 		if !present || string(value) == "null" {
@@ -127,6 +148,10 @@ func (s *Server) executorCapacities(w http.ResponseWriter, r *http.Request) {
 			in.Timeout = &number
 		}
 	}
+	return errs
+}
+
+func executorCapacityValidateAvailability(raw map[string]json.RawMessage, in *store.ExecutorCapacity, errs []fieldError) []fieldError {
 	for _, field := range []string{"available_hours_per_day", "capacity_share"} {
 		value, present := raw[field]
 		if !present || string(value) == "null" {
@@ -170,6 +195,11 @@ func (s *Server) executorCapacities(w http.ResponseWriter, r *http.Request) {
 			in.Hours = &number
 		}
 	}
+	return errs
+}
+
+// executorCapacityValidateCalendar appends capacity kind and date errors and sorts normalized dates after checking duplicates.
+func executorCapacityValidateCalendar(raw map[string]json.RawMessage, in *store.ExecutorCapacity, errs []fieldError) []fieldError {
 	if value, present := raw["capacity_kind"]; present {
 		var text string
 		if json.Unmarshal(value, &text) != nil || text != "human" && text != "agent" {
@@ -210,14 +240,5 @@ func (s *Server) executorCapacities(w http.ResponseWriter, r *http.Request) {
 			sort.Strings(in.Dates)
 		}
 	}
-	if len(errs) > 0 {
-		writeFieldErrors(w, errs...)
-		return
-	}
-	result, err := s.store.UpsertExecutorCapacity(r.Context(), project, in)
-	if err != nil {
-		s.writeWorkItemError(w, err)
-		return
-	}
-	writeJSON(w, 200, capacityResponse(result))
+	return errs
 }

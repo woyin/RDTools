@@ -15,6 +15,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/config"
 )
 
+// EnsureAICoreFeature checks that the named AI feature is enabled for the project.
 func (s *Store) EnsureAICoreFeature(ctx context.Context, project, feature string) error {
 	var raw []byte
 	if err := s.pool.QueryRow(ctx, `SELECT ai_settings FROM projects WHERE id=$1::uuid`, project).Scan(&raw); err != nil {
@@ -35,6 +36,7 @@ type projectItemSummary struct {
 	SourceHash     *string  `json:"source_hash"`
 }
 
+// SummarizeProjectItem summarizes project item data available to the caller.
 func (s *Store) SummarizeProjectItem(ctx context.Context, settings config.AISettings, project, user, source, length string, item *WorkItem) (projectItemSummary, error) {
 	var summary projectItemSummary
 	const version = "work-item-summary.v1"
@@ -105,6 +107,7 @@ func (s *Store) SummarizeProjectItem(ctx context.Context, settings config.AISett
 	return summary, err
 }
 
+// CreateMeetingActions creates a reviewable draft of actions extracted from meeting notes.
 func (s *Store) CreateMeetingActions(ctx context.Context, p authz.Principal, project string, raw any) ([]map[string]any, error) {
 	items, ok := raw.([]any)
 	if !ok || len(items) > 50 {
@@ -173,6 +176,7 @@ func (b decisionMetricBucket) serialize() map[string]any {
 	return map[string]any{"generated_count": decided + p + u, "decision_count": decided, "accepted_count": a, "modified_count": m, "rejected_count": r, "pending_count": p, "unclassified_count": u, "adoption_denominator": decided, "adoption_rate": adoption, "decision_rate_denominator": decided + p, "decision_rate": decision, "mean_decision_latency_seconds": mean, "p50_decision_latency_seconds": median, "latency_sample_count": n}
 }
 
+// ProjectAIDecisionMetrics summarizes AI draft decisions for a viewable project.
 func (s *Store) ProjectAIDecisionMetrics(ctx context.Context, project string) (map[string]any, error) {
 	rows, err := s.pool.Query(ctx, `WITH events AS (
  SELECT DISTINCT ON(subject_type,subject_id) subject_type,subject_id,task_type,prompt_version,generation_batch_id,decision,generated_at,decided_at

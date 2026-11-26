@@ -59,6 +59,7 @@ func (s *Server) aiVisibleItem(w http.ResponseWriter, r *http.Request, user stor
 	return item, true
 }
 
+// aiAnalyze builds a scoped analysis handler and applies route-specific response and write rules after completion.
 func (s *Server) aiAnalyze(route string, spec aiAnalysisSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := s.requireDraftUser(w, r)
@@ -69,49 +70,14 @@ func (s *Server) aiAnalyze(route string, spec aiAnalysisSpec) http.HandlerFunc {
 		if !decodeAICoreBody(w, r, &input) {
 			return
 		}
-		for _, key := range []string{"project_id", "requirement_id", "work_item_id", "target_id", "current_work_item_id", "strategy", "source"} {
-			if value, provided := input[key]; provided && value != nil {
-				if _, valid := value.(string); !valid {
-					writeDetail(w, 422, key+" 必须是文本", nil)
-					return
-				}
-			}
+		if !aiAnalysisValidateTextFields(w, input) {
+			return
 		}
 		project, _ := input["project_id"].(string)
 		usage := store.AIUsageInput{ProjectID: project, UserID: &user.ID, TaskType: strings.ReplaceAll(route, "-", "_"), FeatureID: spec.feature, PromptVersion: route + ".v1"}
-		source, _ := input[spec.source].(string)
-		switch spec.source {
-		case "work_item_id", "target_id", "requirement_id":
-			if source != "" {
-				if spec.source == "requirement_id" && uuidPattern.MatchString(source) {
-					resolved, err := s.store.ResolveTestingRequirement(r.Context(), source)
-					if errors.Is(err, pgx.ErrNoRows) {
-						s.writeAIError(w, store.ErrNotFound)
-						return
-					}
-					if err != nil {
-						s.writeAIError(w, err)
-						return
-					}
-					source = resolved
-				}
-				item, ok := s.aiVisibleItem(w, r, user, source)
-				if !ok {
-					return
-				}
-				if item.ProjectID == nil || (project != "" && project != *item.ProjectID) {
-					writeDetail(w, 422, "事项必须属于请求项目", nil)
-					return
-				}
-				project = *item.ProjectID
-				usage.WorkItemID = &item.ID
-				input["work_item"] = toWorkItemResponse(item)
-			}
-		case "raw_text", "text", "meeting_notes":
-			if _, ok := input[spec.source].(string); !ok {
-				writeFieldErrors(w, missingField("body", spec.source))
-				return
-			}
+		project, ok = s.aiAnalysisResolveSource(w, r, user, project, spec, input, &usage)
+		if !ok {
+			return
 		}
 		resource := authz.ResourceWorkItems
 		switch route {
@@ -126,42 +92,9 @@ func (s *Server) aiAnalyze(route string, spec aiAnalysisSpec) http.HandlerFunc {
 			return
 		}
 		usage.ProjectID = project
-		var candidates []workItemResponse
-		checked := 0
-		if project != "" && (spec.source == "project_id" || route == "detect-duplicates") {
-			total, items, err := s.aiScopedRQL(r, user, project, "", 100)
-			if err != nil {
-				s.writeAIError(w, err)
-				return
-			}
-			checked = total
-			exclude, _ := input["current_work_item_id"].(string)
-			for _, item := range items {
-				if item.ID != exclude {
-					candidates = append(candidates, item)
-				} else {
-					checked--
-				}
-			}
-			input["work_items"] = candidates
-			if route == "detect-risks" {
-				if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user), &project, authz.ResourceSprints, authz.ActionView); err == nil {
-					sprints, err := s.store.ListSprints(r.Context(), principal(user), project, 0, 100)
-					if err != nil {
-						s.writeAIError(w, err)
-						return
-					}
-					input["sprints"] = sprints
-				} else if !errors.Is(err, authz.ErrPermissionDenied) && !errors.Is(err, authz.ErrNotProjectMember) {
-					s.writeAIError(w, err)
-					return
-				}
-				statuses := map[string]int{}
-				for _, item := range candidates {
-					statuses[item.Status]++
-				}
-				input["statistics"] = map[string]any{"work_item_count": total, "sample_status_counts": statuses}
-			}
+		candidates, checked, ok := s.aiAnalysisCollectCandidates(w, r, user, project, route, spec, input)
+		if !ok {
+			return
 		}
 		if route == "detect-duplicates" && checked == 0 {
 			if err := s.store.EnsureAICoreFeature(r.Context(), project, spec.feature); err != nil {
@@ -182,35 +115,11 @@ func (s *Server) aiAnalyze(route string, spec aiAnalysisSpec) http.HandlerFunc {
 			return
 		}
 		if route == "detect-duplicates" {
-			allowed := make(map[string]workItemResponse, len(candidates))
-			for _, item := range candidates {
-				allowed[item.ID] = item
-			}
-			list, valid := result["duplicates"].([]any)
-			if !valid {
-				s.writeAIError(w, &ai.Error{Code: "ai_invalid_duplicate_response"})
+			result, err = aiAnalysisFilterDuplicates(result, candidates, checked)
+			if err != nil {
+				s.writeAIError(w, err)
 				return
 			}
-			filtered := []any{}
-			for _, entry := range list {
-				match, ok := entry.(map[string]any)
-				if !ok {
-					continue
-				}
-				id, _ := match["id"].(string)
-				item, ok := allowed[id]
-				if !ok {
-					continue
-				}
-				var similarity any
-				if score, ok := match["similarity"].(float64); ok {
-					similarity = max(0, min(1, score))
-				}
-				reason, _ := match["reason"].(string)
-				runes := []rune(reason)
-				filtered = append(filtered, map[string]any{"id": item.ID, "key": item.Key, "title": item.Title, "status": item.Status, "similarity": similarity, "reason": string(runes[:min(len(runes), 500)])})
-			}
-			result = map[string]any{"duplicates": filtered, "total_checked": checked}
 		}
 		if route == "meeting-intelligence" && autoCreate {
 			created, err := s.store.CreateMeetingActions(r.Context(), principal(user), project, result["action_items"])
@@ -228,6 +137,7 @@ func (s *Server) aiAnalyze(route string, spec aiAnalysisSpec) http.HandlerFunc {
 	}
 }
 
+// aiProjectChat answers from visible project items and cites only item keys present in the final answer.
 func (s *Server) aiProjectChat(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {
@@ -241,16 +151,7 @@ func (s *Server) aiProjectChat(w http.ResponseWriter, r *http.Request) {
 	if !decodeAICoreBody(w, r, &body) {
 		return
 	}
-	hasUser := false
-	for _, message := range body.Messages {
-		if (message.Role != "user" && message.Role != "assistant") || utf8.RuneCountInString(message.Content) > 10000 {
-			writeDetail(w, 422, "对话消息无效", nil)
-			return
-		}
-		hasUser = hasUser || (message.Role == "user" && strings.TrimSpace(message.Content) != "")
-	}
-	if !hasUser || len(body.Messages) > 40 {
-		writeDetail(w, 422, "需要 1 到 40 条消息，且至少有一条用户消息", nil)
+	if !aiProjectChatValidateMessages(w, body.Messages) {
 		return
 	}
 	if !s.aiCoreProject(w, r, user, body.ProjectID, authz.ResourceProjects, authz.ActionView) {
@@ -315,6 +216,7 @@ func (s *Server) aiProjectChat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"content": content, "citations": citations})
 }
 
+// aiSummarize resolves summary scope before passing visible source data to the AI service.
 func (s *Server) aiSummarize(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {
@@ -379,4 +281,142 @@ func (s *Server) aiDecisionMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, result)
+}
+
+func (s *Server) aiAnalysisResolveSource(w http.ResponseWriter, r *http.Request, user store.User, project string, spec aiAnalysisSpec, input map[string]any, usage *store.AIUsageInput) (string, bool) {
+	source, _ := input[spec.source].(string)
+	switch spec.source {
+	case "work_item_id", "target_id", "requirement_id":
+		if source != "" {
+			if spec.source == "requirement_id" && uuidPattern.MatchString(source) {
+				resolved, err := s.store.ResolveTestingRequirement(r.Context(), source)
+				if errors.Is(err, pgx.ErrNoRows) {
+					s.writeAIError(w, store.ErrNotFound)
+					return project, false
+				}
+				if err != nil {
+					s.writeAIError(w, err)
+					return project, false
+				}
+				source = resolved
+			}
+			item, ok := s.aiVisibleItem(w, r, user, source)
+			if !ok {
+				return project, false
+			}
+			if item.ProjectID == nil || (project != "" && project != *item.ProjectID) {
+				writeDetail(w, 422, "事项必须属于请求项目", nil)
+				return project, false
+			}
+			project = *item.ProjectID
+			usage.WorkItemID = &item.ID
+			input["work_item"] = toWorkItemResponse(item)
+		}
+	case "raw_text", "text", "meeting_notes":
+		if _, ok := input[spec.source].(string); !ok {
+			writeFieldErrors(w, missingField("body", spec.source))
+			return project, false
+		}
+	}
+	return project, true
+}
+
+func (s *Server) aiAnalysisCollectCandidates(w http.ResponseWriter, r *http.Request, user store.User, project, route string, spec aiAnalysisSpec, input map[string]any) ([]workItemResponse, int, bool) {
+	var candidates []workItemResponse
+	checked := 0
+	if project != "" && (spec.source == "project_id" || route == "detect-duplicates") {
+		total, items, err := s.aiScopedRQL(r, user, project, "", 100)
+		if err != nil {
+			s.writeAIError(w, err)
+			return nil, 0, false
+		}
+		checked = total
+		exclude, _ := input["current_work_item_id"].(string)
+		for _, item := range items {
+			if item.ID != exclude {
+				candidates = append(candidates, item)
+			} else {
+				checked--
+			}
+		}
+		input["work_items"] = candidates
+		if route == "detect-risks" {
+			if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user), &project, authz.ResourceSprints, authz.ActionView); err == nil {
+				sprints, err := s.store.ListSprints(r.Context(), principal(user), project, 0, 100)
+				if err != nil {
+					s.writeAIError(w, err)
+					return nil, 0, false
+				}
+				input["sprints"] = sprints
+			} else if !errors.Is(err, authz.ErrPermissionDenied) && !errors.Is(err, authz.ErrNotProjectMember) {
+				s.writeAIError(w, err)
+				return nil, 0, false
+			}
+			statuses := map[string]int{}
+			for _, item := range candidates {
+				statuses[item.Status]++
+			}
+			input["statistics"] = map[string]any{"work_item_count": total, "sample_status_counts": statuses}
+		}
+	}
+	return candidates, checked, true
+}
+
+func aiAnalysisFilterDuplicates(result map[string]any, candidates []workItemResponse, checked int) (map[string]any, error) {
+	allowed := make(map[string]workItemResponse, len(candidates))
+	for _, item := range candidates {
+		allowed[item.ID] = item
+	}
+	list, valid := result["duplicates"].([]any)
+	if !valid {
+		return nil, &ai.Error{Code: "ai_invalid_duplicate_response"}
+	}
+	filtered := []any{}
+	for _, entry := range list {
+		match, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := match["id"].(string)
+		item, ok := allowed[id]
+		if !ok {
+			continue
+		}
+		var similarity any
+		if score, ok := match["similarity"].(float64); ok {
+			similarity = max(0, min(1, score))
+		}
+		reason, _ := match["reason"].(string)
+		runes := []rune(reason)
+		filtered = append(filtered, map[string]any{"id": item.ID, "key": item.Key, "title": item.Title, "status": item.Status, "similarity": similarity, "reason": string(runes[:min(len(runes), 500)])})
+	}
+	return map[string]any{"duplicates": filtered, "total_checked": checked}, nil
+}
+
+func aiProjectChatValidateMessages(w http.ResponseWriter, messages []ai.Message) bool {
+	hasUser := false
+	for _, message := range messages {
+		if (message.Role != "user" && message.Role != "assistant") || utf8.RuneCountInString(message.Content) > 10000 {
+			writeDetail(w, 422, "对话消息无效", nil)
+			return false
+		}
+		hasUser = hasUser || (message.Role == "user" && strings.TrimSpace(message.Content) != "")
+	}
+	if !hasUser || len(messages) > 40 {
+		writeDetail(w, 422, "需要 1 到 40 条消息，且至少有一条用户消息", nil)
+		return false
+	}
+	return true
+}
+
+func aiAnalysisValidateTextFields(w http.ResponseWriter, input map[string]any) bool {
+	for _, key := range []string{"project_id", "requirement_id", "work_item_id", "target_id", "current_work_item_id", "strategy", "source"} {
+		if value, provided := input[key]; provided && value != nil {
+			if _, valid := value.(string); !valid {
+				writeDetail(w, 422, key+" 必须是文本", nil)
+				return false
+			}
+		}
+	}
+	return true
 }

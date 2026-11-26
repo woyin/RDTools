@@ -14,6 +14,8 @@ func (s *Store) AttachmentAccess(ctx context.Context, p authz.Principal, kind, i
 	}
 	return authz.EnsureProjectPermission(ctx, s, p, &pid, authz.ResourceAttachments, action)
 }
+
+// Attachment describes stored file metadata and its owning entity.
 func (s *Store) Attachment(ctx context.Context, id string) (WikiObject, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -27,6 +29,8 @@ func (s *Store) Attachment(ctx context.Context, id string) (WikiObject, error) {
 	}
 	return out, err
 }
+
+// CreateAttachment records a file attachment after checking access to the target entity.
 func (s *Store) CreateAttachment(ctx context.Context, p authz.Principal, b WikiObject) (WikiObject, error) {
 	if err := s.AttachmentAccess(ctx, p, b["entity_type"].(string), b["entity_id"].(string), authz.ActionCreate); err != nil {
 		return nil, err
@@ -42,6 +46,8 @@ func (s *Store) CreateAttachment(ctx context.Context, p authz.Principal, b WikiO
 	}
 	return out, tx.Commit(ctx)
 }
+
+// ListAttachments returns attachments associated with the requested entity.
 func (s *Store) ListAttachments(ctx context.Context, p authz.Principal, kind, id string) ([]WikiObject, error) {
 	if err := s.AttachmentAccess(ctx, p, kind, id, authz.ActionView); err != nil {
 		return nil, err
@@ -53,6 +59,8 @@ func (s *Store) ListAttachments(ctx context.Context, p authz.Principal, kind, id
 	defer tx.Rollback(ctx)
 	return wikiMany(ctx, tx, `SELECT to_jsonb(t)-'storage_path' FROM attachments t WHERE entity_type=$1 AND entity_id=$2::uuid ORDER BY created_at DESC`, kind, id)
 }
+
+// DeleteAttachment removes attachment metadata after checking the caller's access.
 func (s *Store) DeleteAttachment(ctx context.Context, p authz.Principal, id string, removeFile func(string) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

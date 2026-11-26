@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterCustomFieldRoutes registers /api/v1/custom-fields routes for definitions and work-item field values.
 func (s *Server) RegisterCustomFieldRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/custom-fields/{$}", s.listCustomFields)
 	mux.HandleFunc("POST /api/v1/custom-fields/{$}", s.createCustomField)

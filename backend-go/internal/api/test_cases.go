@@ -1,14 +1,19 @@
 package api
 
 import (
-	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"net/http"
 	"strings"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
+	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterTestCaseRoutes registers test-case collection, source lookup, and draft endpoints.
 func (s *Server) RegisterTestCaseRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/test-cases/", s.testCaseEndpoint)
 }
+
+// testCaseEndpoint resolves the target project and checks testing permissions before dispatching test-case operations.
 func (s *Server) testCaseEndpoint(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {
@@ -21,33 +26,7 @@ func (s *Server) testCaseEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 2 && (id == "by-work-item" || id == "by-requirement") && r.Method == "GET" {
-		source := parts[1]
-		if !uuidPattern.MatchString(source) {
-			writeFieldErrors(w, uuidField(pathLoc("work_item_id"), source))
-			return
-		}
-		if id == "by-requirement" {
-			var err error
-			source, err = s.store.ResolveTestingRequirement(r.Context(), source)
-			if err != nil {
-				writeDetail(w, 404, "需求不存在", nil)
-				return
-			}
-		}
-		item, _, visible := s.loadWorkItem(w, r, source, "view")
-		if !visible {
-			return
-		}
-		if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user), item.ProjectID, authz.ResourceTesting, authz.ActionView); err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		result, err := s.store.ListTestCases(r.Context(), map[string]any{"work_item_id": source}, 0, 2147483647)
-		if err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		writeJSON(w, 200, result)
+		s.testCaseBySource(w, r, user, id, parts[1])
 		return
 	}
 	if len(parts) != 1 {
@@ -58,23 +37,9 @@ func (s *Server) testCaseEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeFieldErrors(w, uuidField(pathLoc("test_case_id"), id))
 		return
 	}
-	data := map[string]any{}
-	if r.Method == "POST" || r.Method == "PUT" {
-		fields := "title description preconditions steps expected_result priority type assignee_id work_item_id"
-		required := ""
-		if r.Method == "POST" {
-			fields += " project_id"
-			required = "project_id title"
-		} else {
-			fields += " status"
-		}
-		data, ok = testingBody(w, r, fields, required)
-		if !ok {
-			return
-		}
-		if !testingEnum(w, data, "priority", "critical high medium low") || !testingEnum(w, data, "type", "functional performance security usability api integration") || !testingEnum(w, data, "status", "draft ready passed failed blocked skipped") {
-			return
-		}
+	data, ok := testCaseBody(w, r)
+	if !ok {
+		return
 	}
 	project := ""
 	var existing map[string]any
@@ -109,6 +74,40 @@ func (s *Server) testCaseEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.testCaseResource(w, r, id, project, data, existing)
+}
+
+func (s *Server) testCaseBySource(w http.ResponseWriter, r *http.Request, user store.User, id, source string) {
+	if !uuidPattern.MatchString(source) {
+		writeFieldErrors(w, uuidField(pathLoc("work_item_id"), source))
+		return
+	}
+	if id == "by-requirement" {
+		var err error
+		source, err = s.store.ResolveTestingRequirement(r.Context(), source)
+		if err != nil {
+			writeDetail(w, 404, "需求不存在", nil)
+			return
+		}
+	}
+	item, _, visible := s.loadWorkItem(w, r, source, "view")
+	if !visible {
+		return
+	}
+	if err := authz.EnsureProjectPermission(r.Context(), s.poolQuerier(), principal(user), item.ProjectID, authz.ResourceTesting, authz.ActionView); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	result, err := s.store.ListTestCases(r.Context(), map[string]any{"work_item_id": source}, 0, 2147483647)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	writeJSON(w, 200, result)
+}
+
+// testCaseResource handles test-case collection and detail operations after project authorization by the caller.
+func (s *Server) testCaseResource(w http.ResponseWriter, r *http.Request, id, project string, data, existing map[string]any) {
 	var result any
 	var err error
 	status := 200
@@ -172,4 +171,27 @@ func (s *Server) testCaseEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, status, result)
+}
+
+func testCaseBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	data := map[string]any{}
+	if r.Method == "POST" || r.Method == "PUT" {
+		fields := "title description preconditions steps expected_result priority type assignee_id work_item_id"
+		required := ""
+		if r.Method == "POST" {
+			fields += " project_id"
+			required = "project_id title"
+		} else {
+			fields += " status"
+		}
+		var ok bool
+		data, ok = testingBody(w, r, fields, required)
+		if !ok {
+			return nil, false
+		}
+		if !testingEnum(w, data, "priority", "critical high medium low") || !testingEnum(w, data, "type", "functional performance security usability api integration") || !testingEnum(w, data, "status", "draft ready passed failed blocked skipped") {
+			return nil, false
+		}
+	}
+	return data, true
 }

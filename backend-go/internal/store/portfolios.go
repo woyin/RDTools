@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+// Portfolio is one portfolios row: a product line or customer grouping of
+// projects.
 type Portfolio struct {
 	ID          string
 	Name        string
@@ -24,6 +26,9 @@ func scanPortfolio(row pgx.Row) (Portfolio, error) {
 	err := row.Scan(&p.ID, &p.Name, &p.Key, &p.Description, &p.Status, &p.CreatedAt, &p.UpdatedAt)
 	return p, err
 }
+
+// Portfolios lists every portfolio, newest first. It is read-only and has no
+// permission check.
 func (s *Store) Portfolios(ctx context.Context) ([]Portfolio, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+portfolioColumns+` FROM portfolios ORDER BY created_at DESC`)
 	if err != nil {
@@ -40,9 +45,15 @@ func (s *Store) Portfolios(ctx context.Context) ([]Portfolio, error) {
 	}
 	return out, rows.Err()
 }
+
+// Portfolio loads one portfolio by id, returning ErrNotFound when it is missing.
 func (s *Store) Portfolio(ctx context.Context, id string) (Portfolio, error) {
 	return scanPortfolio(s.pool.QueryRow(ctx, `SELECT `+portfolioColumns+` FROM portfolios WHERE id=$1::uuid`, id))
 }
+
+// CreatePortfolio inserts a portfolio. A duplicate key returns a 409 rule error.
+// The check and insert are separate statements, so a concurrent insert of the
+// same key falls back to the unique constraint error.
 func (s *Store) CreatePortfolio(ctx context.Context, p Portfolio) (Portfolio, error) {
 	var exists bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portfolios WHERE key=$1)`, p.Key).Scan(&exists); err != nil {
@@ -53,6 +64,10 @@ func (s *Store) CreatePortfolio(ctx context.Context, p Portfolio) (Portfolio, er
 	}
 	return scanPortfolio(s.pool.QueryRow(ctx, `INSERT INTO portfolios(id,name,key,description,status) VALUES(gen_random_uuid(),$1,$2,$3,$4) RETURNING `+portfolioColumns, p.Name, p.Key, p.Description, p.Status))
 }
+
+// UpdatePortfolio applies values to a portfolio and returns the result. It
+// issues no UPDATE, and does not touch updated_at, when no value differs from
+// the stored one. A duplicate key returns a 409 rule error.
 func (s *Store) UpdatePortfolio(ctx context.Context, id string, values map[string]any) (Portfolio, error) {
 	p, err := s.Portfolio(ctx, id)
 	if err != nil {

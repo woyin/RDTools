@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// AuditLog represents one persisted audit entry.
 type AuditLog struct {
 	ID         string
 	UserID     *string
@@ -18,6 +19,7 @@ type AuditLog struct {
 	CreatedAt  time.Time
 }
 
+// AuditLogQuery carries filters and pagination for audit log reads.
 type AuditLogQuery struct {
 	ID         string
 	Action     string
@@ -30,6 +32,7 @@ type AuditLogQuery struct {
 	Offset     int
 }
 
+// ListAuditLogs returns audit entries matching the query filters.
 func (s *Store) ListAuditLogs(ctx context.Context, q AuditLogQuery) ([]AuditLog, error) {
 	statement := `SELECT id::text,user_id::text,action,entity_type,entity_id,changes,ip_address,user_agent,created_at FROM audit_logs WHERE true`
 	args := []any{}

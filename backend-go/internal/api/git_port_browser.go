@@ -27,6 +27,7 @@ import (
 
 var gitPortCacheLocks [256]sync.Mutex
 
+// gitPortBrowse authorizes repository browsing and validates arguments before resolving cached Git data.
 func (s *Server) gitPortBrowse(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {
@@ -113,6 +114,7 @@ func runGitPort(ctx context.Context, dir string, args ...string) ([]byte, error)
 	return output, err
 }
 
+// refreshGitPortRepository refreshes the bare cache through a loopback smart HTTP proxy restricted to the validated HTTPS origin.
 func refreshGitPortRepository(ctx context.Context, target, id string) (string, error) {
 	if !gitPortURL(target) {
 		return "", errors.New("仓库 URL 必须使用不含凭据的 HTTPS 地址")
@@ -180,40 +182,13 @@ func refreshGitPortRepository(ctx context.Context, target, id string) (string, e
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
 	local := "http://" + listener.Addr().String() + prefix
-	root, err := filepath.Abs("repo_cache")
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return "", err
-	}
-	dir := filepath.Join(root, id)
-	if _, err := os.Stat(dir); err == nil {
-		if _, err := runGitPort(ctx, dir, "-c", "http.followRedirects=false", "fetch", "--no-recurse-submodules", local, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"); err != nil {
-			return "", err
-		}
-		return dir, nil
-	} else if !os.IsNotExist(err) {
-		return "", err
-	}
-	temporary, err := os.MkdirTemp(root, id+"-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(temporary)
-	clone := filepath.Join(temporary, "bare")
-	if _, err := runGitPort(ctx, root, "-c", "http.followRedirects=false", "clone", "--bare", "--no-recurse-submodules", "--", local, clone); err != nil {
-		return "", err
-	}
-	if err := os.Rename(clone, dir); err != nil {
-		return "", err
-	}
-	return dir, nil
+	return gitPortUpdateCache(ctx, local, id)
 }
 
 // Reject dumb HTTP before Git can ask the loopback server for arbitrary paths.
 type gitPortDiscoveryWriter struct{ http.ResponseWriter }
 
+// WriteHeader replaces a successful discovery status with 502 unless the response advertises smart Git upload-pack.
 func (w gitPortDiscoveryWriter) WriteHeader(code int) {
 	if code == 200 && w.Header().Get("Content-Type") != "application/x-git-upload-pack-advertisement" {
 		w.ResponseWriter.WriteHeader(http.StatusBadGateway)
@@ -222,6 +197,7 @@ func (w gitPortDiscoveryWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// readGitPortObject reads a path from the cached Git object tree and converts command results for the browser operation.
 func readGitPortObject(ctx context.Context, dir, operation, ref, path string, limit int) (any, error) {
 	switch operation {
 	case "commits":
@@ -301,4 +277,36 @@ func readGitPortObject(ctx context.Context, dir, operation, ref, path string, li
 		return map[string]string{"content": string(output), "path": path}, nil
 	}
 	return nil, io.ErrUnexpectedEOF
+}
+
+func gitPortUpdateCache(ctx context.Context, local, id string) (string, error) {
+	root, err := filepath.Abs("repo_cache")
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, id)
+	if _, err := os.Stat(dir); err == nil {
+		if _, err := runGitPort(ctx, dir, "-c", "http.followRedirects=false", "fetch", "--no-recurse-submodules", local, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"); err != nil {
+			return "", err
+		}
+		return dir, nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	temporary, err := os.MkdirTemp(root, id+"-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(temporary)
+	clone := filepath.Join(temporary, "bare")
+	if _, err := runGitPort(ctx, root, "-c", "http.followRedirects=false", "clone", "--bare", "--no-recurse-submodules", "--", local, clone); err != nil {
+		return "", err
+	}
+	if err := os.Rename(clone, dir); err != nil {
+		return "", err
+	}
+	return dir, nil
 }

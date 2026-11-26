@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// RegisterOAuthRoutes registers Microsoft login and Microsoft, GitHub and OIDC callbacks.
 func (s *Server) RegisterOAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/auth/microsoft/login", s.microsoftLogin)
 	mux.HandleFunc("GET /api/v1/auth/microsoft/callback", s.oauthCallback)
@@ -58,6 +59,8 @@ func oauthJSON(ctx context.Context, target, method string, form url.Values, toke
 	}
 	return result, nil
 }
+
+// oauthCallback reads provider-specific callback input before exchanging it for a local authentication response.
 func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	if !r.URL.Query().Has("code") {
 		writeFieldErrors(w, missingField("query", "code"))

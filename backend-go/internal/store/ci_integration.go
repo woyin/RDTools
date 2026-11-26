@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// CIBuildStatus holds normalized provider build and check-attempt data.
 type CIBuildStatus struct {
 	Repository   string     `json:"repo"`
 	Branch       string     `json:"branch"`
@@ -29,6 +30,7 @@ type CIBuildStatus struct {
 	Completed    *time.Time `json:"completed_at"`
 }
 
+// parseCIBuild normalizes provider event fields into a build status for persistence.
 func parseCIBuild(d IntegrationDelivery) (CIBuildStatus, error) {
 	p := d.Payload
 	repository := integrationObject(p["repository"])
@@ -109,6 +111,7 @@ func ciPositiveInt(value any) int {
 	return int(number)
 }
 
+// ProcessCIBuild stores the provider build event and applies associated CI state changes in the same transaction.
 func ProcessCIBuild(ctx context.Context, tx pgx.Tx, d IntegrationDelivery) error {
 	build, err := parseCIBuild(d)
 	if err != nil {

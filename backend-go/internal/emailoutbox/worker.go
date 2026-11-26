@@ -36,6 +36,8 @@ type Config struct {
 // DefaultConfig preserves Python's port, STARTTLS and timeout defaults.
 // Set SMTPHost and SMTPFrom before running a configured worker.
 func DefaultConfig() Config { return Config{SMTPPort: 587, SMTPTLS: true, Timeout: 10 * time.Second} }
+
+// Configured reports whether both the SMTP host and sender are set.
 func (c Config) Configured() bool {
 	return strings.TrimSpace(c.SMTPHost) != "" && strings.TrimSpace(c.SMTPFrom) != ""
 }
@@ -55,6 +57,8 @@ func (c Config) validate() error {
 // Message contains the fields consumed by the sender; bodies are already
 // rendered by the producer. ID identifies the persisted row for logging.
 type Message struct{ ID, Recipient, Subject, BodyText, BodyHTML string }
+
+// Stats counts messages sent, queued for retry, and marked failed.
 type Stats struct{ Sent, Retried, Failed int }
 
 func backoff(attempts int) time.Duration {

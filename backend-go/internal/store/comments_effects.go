@@ -20,6 +20,7 @@ type CommentEmailConfig struct {
 var commentMentionPattern = regexp.MustCompile(`@\[([^\]\n]+)\]\(user:([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})\)`)
 var commentUUIDHex = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+// ExtractCommentMentionIDs extracts referenced user IDs from comment text.
 func ExtractCommentMentionIDs(text string) []string {
 	result := []string{}
 	seen := map[string]bool{}
@@ -83,6 +84,8 @@ func commentActorName(user User) string {
 	}
 	return user.Username
 }
+
+// commentCreateEffects records the activity and notifications associated with a new comment in the caller's transaction.
 func commentCreateEffects(ctx context.Context, tx pgx.Tx, user User, project string, c Comment, email CommentEmailConfig) error {
 	mentioned, err := commentMentions(ctx, tx, c.Content, project)
 	if err != nil {

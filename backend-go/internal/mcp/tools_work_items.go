@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
@@ -280,6 +282,7 @@ func batchFailure(id string, err error) map[string]string {
 	return failure
 }
 
+// bulkTransitionWorkItems authorizes all targets, validates them under stable row locks, and commits the transitions as one batch.
 func (s *Server) bulkTransitionWorkItems(ctx context.Context, i Identity, a Arguments, next string) (string, error) {
 	if err := requireIdentity(i); err != nil {
 		return "", err
@@ -288,16 +291,9 @@ func (s *Server) bulkTransitionWorkItems(ctx context.Context, i Identity, a Argu
 	if err != nil {
 		return "", err
 	}
-	revisions := map[string]int{}
-	if raw, ok := a["expected_revisions"].(map[string]any); ok {
-		for key, value := range raw {
-			id := uuidValue(key)
-			n, ok := value.(float64)
-			if id == "" || !ok || n < 1 || n != float64(int(n)) {
-				return "", errors.New("无效的期望版本号")
-			}
-			revisions[id] = int(n)
-		}
+	revisions, err := bulkExpectedRevisions(a)
+	if err != nil {
+		return "", err
 	}
 	failures := make([]map[string]string, 0)
 	invalid := func(id, reason string) {
@@ -345,32 +341,9 @@ func (s *Server) bulkTransitionWorkItems(ctx context.Context, i Identity, a Argu
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	// Preflight locks targets in a stable order. Check every workflow against
-	// the state before the batch and preserve the caller's order in the result.
-	ordered := slices.Clone(ids)
-	slices.Sort(ordered)
-	before := make(map[string]store.WorkItem, len(ids))
-	for _, id := range ordered {
-		var expected *int
-		if revision, ok := revisions[id]; ok {
-			expected = &revision
-		}
-		item, err := s.db.ValidateWorkItemTransitionTx(ctx, tx, i.Principal.UserID, i.Principal.IsAdmin, id, next, expected)
-		if errors.Is(err, store.ErrNoItemAccess) || (errors.Is(err, authz.ErrNotProjectMember) || errors.Is(err, authz.ErrPermissionDenied) || errors.Is(err, authz.ErrProjectNotFound)) {
-			return "", err
-		}
-		if err != nil {
-			failure := batchFailure(id, err)
-			if failure["code"] == "" {
-				return "", err
-			}
-			if failure["code"] == "revision_conflict" {
-				failure["error"] = "事项已被其他人更新，请刷新后重试"
-			}
-			failures = append(failures, failure)
-			continue
-		}
-		before[id] = item
+	before, failures, err := s.preflightBulkTransition(ctx, tx, i, ids, next, revisions, failures)
+	if err != nil {
+		return "", err
 	}
 	if len(failures) > 0 {
 		return jsonText(map[string]any{"updated": updated, "errors": failures})
@@ -393,4 +366,50 @@ func (s *Server) bulkTransitionWorkItems(ctx context.Context, i Identity, a Argu
 		return "", err
 	}
 	return jsonText(map[string]any{"updated": updated, "errors": failures})
+}
+
+func (s *Server) preflightBulkTransition(ctx context.Context, tx pgx.Tx, i Identity, ids []string, next string, revisions map[string]int, failures []map[string]string) (map[string]store.WorkItem, []map[string]string, error) {
+	// Preflight locks targets in a stable order. Check every workflow against
+	// the state before the batch and preserve the caller's order in the result.
+	ordered := slices.Clone(ids)
+	slices.Sort(ordered)
+	before := make(map[string]store.WorkItem, len(ids))
+	for _, id := range ordered {
+		var expected *int
+		if revision, ok := revisions[id]; ok {
+			expected = &revision
+		}
+		item, err := s.db.ValidateWorkItemTransitionTx(ctx, tx, i.Principal.UserID, i.Principal.IsAdmin, id, next, expected)
+		if errors.Is(err, store.ErrNoItemAccess) || (errors.Is(err, authz.ErrNotProjectMember) || errors.Is(err, authz.ErrPermissionDenied) || errors.Is(err, authz.ErrProjectNotFound)) {
+			return nil, nil, err
+		}
+		if err != nil {
+			failure := batchFailure(id, err)
+			if failure["code"] == "" {
+				return nil, nil, err
+			}
+			if failure["code"] == "revision_conflict" {
+				failure["error"] = "事项已被其他人更新，请刷新后重试"
+			}
+			failures = append(failures, failure)
+			continue
+		}
+		before[id] = item
+	}
+	return before, failures, nil
+}
+
+func bulkExpectedRevisions(a Arguments) (map[string]int, error) {
+	revisions := map[string]int{}
+	if raw, ok := a["expected_revisions"].(map[string]any); ok {
+		for key, value := range raw {
+			id := uuidValue(key)
+			n, ok := value.(float64)
+			if id == "" || !ok || n < 1 || n != float64(int(n)) {
+				return nil, errors.New("无效的期望版本号")
+			}
+			revisions[id] = int(n)
+		}
+	}
+	return revisions, nil
 }

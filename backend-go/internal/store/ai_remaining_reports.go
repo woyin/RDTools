@@ -16,6 +16,7 @@ import (
 
 const ProjectReportDraftAction = "project_report_draft"
 
+// ProjectReportDraftJob identifies the requester, project, and reporting period for an asynchronous draft.
 type ProjectReportDraftJob struct {
 	Kind       string `json:"kind"`
 	ProjectID  string `json:"project_id"`
@@ -26,6 +27,7 @@ type ProjectReportDraftJob struct {
 	SprintID   string `json:"sprint_id,omitempty"`
 }
 
+// ResolvePeriod resolves the sprint or validates the calendar dates for the requested report type.
 func (j ProjectReportDraftJob) ResolvePeriod(ctx context.Context, q Querier) (time.Time, time.Time, error) {
 	if j.ReportType == "retrospective" {
 		var from, to *time.Time
@@ -49,6 +51,7 @@ func (j ProjectReportDraftJob) ResolvePeriod(ctx context.Context, q Querier) (ti
 	return from, to, nil
 }
 
+// EnqueueProjectReportDraft checks the feature and period before creating a report generation job.
 func (s *Store) EnqueueProjectReportDraft(ctx context.Context, j ProjectReportDraftJob) (map[string]any, error) {
 	if err := s.EnsureAICoreFeature(ctx, j.ProjectID, "report.draft"); err != nil {
 		return nil, err
@@ -65,6 +68,7 @@ func (s *Store) EnqueueProjectReportDraft(ctx context.Context, j ProjectReportDr
 	return s.ProjectReportDraftTask(ctx, j.ProjectID, id, false)
 }
 
+// ProjectReportDraftTask reads a project report job and can request cancellation in a transaction.
 func (s *Store) ProjectReportDraftTask(ctx context.Context, project, id string, cancel bool) (map[string]any, error) {
 	var q Querier = s.pool
 	var tx pgx.Tx
@@ -138,44 +142,7 @@ func NormalizeProjectReportNarrative(payload, narrative map[string]any, edited b
 	used := map[string]any{}
 	invalid := func(detail string) error { return aiRefusal(422, detail) }
 	render := func(raw any, maxLength int) (string, string, error) {
-		text, _ := raw.(string)
-		text = strings.TrimSpace(text)
-		if text == "" || utf8.RuneCountInString(text) > maxLength {
-			return "", "", invalid("报告文本长度无效")
-		}
-		residual := reportPlaceholder.ReplaceAllString(text, " ")
-		if strings.Contains(residual, "{{") || strings.Contains(residual, "}}") {
-			return "", "", invalid("报告占位符无效")
-		}
-		if reportDigits.MatchString(residual) {
-			return "", "", invalid("报告包含未经核实的数字")
-		}
-		bad := false
-		rendered := reportPlaceholder.ReplaceAllStringFunc(text, func(token string) string {
-			key := strings.TrimSpace(token[2 : len(token)-2])
-			value, ok := values[key]
-			if !ok || value == nil {
-				bad = true
-				return token
-			}
-			display := fmt.Sprint(value)
-			if flag, ok := value.(bool); ok {
-				display = "否"
-				if flag {
-					display = "是"
-				}
-			}
-			source := map[string]string{"period.start": "报告期开始日期", "period.end": "报告期结束日期", "period.as_of": "报告生成基准日期", "period.report_type": "报告类型"}[key]
-			if source == "" {
-				source = "management 接口字段 " + key
-			}
-			used[key] = map[string]string{"value": display, "source": source}
-			return display
-		})
-		if bad {
-			return "", "", invalid("报告引用未知的指标占位符")
-		}
-		return text, rendered, nil
+		return projectReportRenderText(raw, maxLength, values, used)
 	}
 	text, content, err := render(narrative["summary"], 5000)
 	if err != nil {
@@ -228,6 +195,7 @@ func NormalizeProjectReportNarrative(payload, narrative map[string]any, edited b
 	return output, nil
 }
 
+// ProjectReportInputs checks project view permission and captures metrics and visible item references for the report.
 func (s *Store) ProjectReportInputs(ctx context.Context, p authz.Principal, j ProjectReportDraftJob) (map[string]any, string, error) {
 	if err := authz.EnsureProjectPermission(ctx, s.pool, p, &j.ProjectID, authz.ResourceProjects, authz.ActionView); err != nil {
 		return nil, "", err
@@ -287,6 +255,7 @@ func (s *Store) ProjectReportInputs(ctx context.Context, p authz.Principal, j Pr
 	return payload, source, err
 }
 
+// PersistProjectReportDraftTx records the report inputs and their hash in the caller's transaction.
 func (s *Store) PersistProjectReportDraftTx(ctx context.Context, tx pgx.Tx, j ProjectReportDraftJob, payload map[string]any, source, mode, model string) (RefinementDraft, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -299,6 +268,7 @@ func (s *Store) PersistProjectReportDraftTx(ctx context.Context, tx pgx.Tx, j Pr
 	return insertCoreAIDraft(ctx, tx, RefinementDraft{ProjectID: j.ProjectID, CreatedBy: j.UserID, Kind: ProjectReportDraftKind, Payload: raw, SourceRef: &source, SourceHash: &hash, GenerationMode: &mode, GenerationModel: &model, PromptVersion: "project-report.v1"})
 }
 
+// ReviewProjectReportDraft locks a pending draft, checks edit access and revision, and validates the narrative against its captured inputs.
 func (s *Store) ReviewProjectReportDraft(ctx context.Context, p authz.Principal, id string, revision int, narrative map[string]any) (RefinementDraft, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -327,6 +297,7 @@ func (s *Store) ReviewProjectReportDraft(ctx context.Context, p authz.Principal,
 	return draft, tx.Commit(ctx)
 }
 
+// DecideProjectReportDraft decides a report draft through the shared locked review and publication workflow.
 func (s *Store) DecideProjectReportDraft(ctx context.Context, p authz.Principal, id string, input DecisionInput) (DecisionOutcome, error) {
 	return s.decideCoreDraft(ctx, p, id, ProjectReportDraftKind, authz.ResourceProjects, authz.ActionEdit, input, publishCoreReport, func(context.Context, pgx.Tx, string) (string, error) { return ProjectReportDraftKind, nil })
 }
@@ -349,10 +320,52 @@ func publishCoreReport(ctx context.Context, tx pgx.Tx, p authz.Principal, draft 
 	return []map[string]any{{"id": id, "kind": ProjectReportDraftKind}}, nil
 }
 
+// ListPublishedProjectReports returns published report rows for the supplied project.
 func (s *Store) ListPublishedProjectReports(ctx context.Context, project string) ([]map[string]any, error) {
 	rows, err := s.pool.Query(ctx, `SELECT row_to_json(report) FROM project_reports report WHERE project_id=$1::uuid ORDER BY published_at DESC,id DESC`, project)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[map[string]any])
+}
+
+func projectReportRenderText(raw any, maxLength int, values, used map[string]any) (string, string, error) {
+	text, _ := raw.(string)
+	text = strings.TrimSpace(text)
+	if text == "" || utf8.RuneCountInString(text) > maxLength {
+		return "", "", aiRefusal(422, "报告文本长度无效")
+	}
+	residual := reportPlaceholder.ReplaceAllString(text, " ")
+	if strings.Contains(residual, "{{") || strings.Contains(residual, "}}") {
+		return "", "", aiRefusal(422, "报告占位符无效")
+	}
+	if reportDigits.MatchString(residual) {
+		return "", "", aiRefusal(422, "报告包含未经核实的数字")
+	}
+	bad := false
+	rendered := reportPlaceholder.ReplaceAllStringFunc(text, func(token string) string {
+		key := strings.TrimSpace(token[2 : len(token)-2])
+		value, ok := values[key]
+		if !ok || value == nil {
+			bad = true
+			return token
+		}
+		display := fmt.Sprint(value)
+		if flag, ok := value.(bool); ok {
+			display = "否"
+			if flag {
+				display = "是"
+			}
+		}
+		source := map[string]string{"period.start": "报告期开始日期", "period.end": "报告期结束日期", "period.as_of": "报告生成基准日期", "period.report_type": "报告类型"}[key]
+		if source == "" {
+			source = "management 接口字段 " + key
+		}
+		used[key] = map[string]string{"value": display, "source": source}
+		return display
+	})
+	if bad {
+		return "", "", aiRefusal(422, "报告引用未知的指标占位符")
+	}
+	return text, rendered, nil
 }

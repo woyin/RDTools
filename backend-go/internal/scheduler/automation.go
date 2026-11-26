@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// weekly enqueues due AI draft intents for active weekly rules within the caller’s transaction.
 func weekly(ctx context.Context, tx pgx.Tx, project string, now time.Time) (int, error) {
 	rows, e := tx.Query(ctx, `SELECT id::text,version,action_config,created_by_id::text FROM automation_rules WHERE project_id=$1::uuid AND trigger='weekly_schedule' AND action='generate_ai_draft' AND is_active ORDER BY id`, project)
 	if e != nil {

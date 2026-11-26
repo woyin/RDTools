@@ -1,4 +1,4 @@
-// Command admin replaces python -m app.cli for administrator bootstrap.
+// Package main bootstraps the RDTools administrator account.
 package main
 
 import (
@@ -35,6 +35,8 @@ func main() {
 	}
 	os.Exit(run(ctx, os.Args[1:], readPassword, os.Stdout, os.Stderr))
 }
+
+// run parses create-admin arguments, reads the password interactively, and reports the CLI exit status.
 func run(ctx context.Context, args []string, readPassword func(string) (string, error), out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] != "create-admin" {
 		fmt.Fprintln(errOut, "usage: admin create-admin --username NAME --email ADDRESS")

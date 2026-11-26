@@ -101,15 +101,23 @@ func testingWriteOn(ctx context.Context, q Querier, table, id, missing string, d
 	}
 	return testingDocument(q.QueryRow(ctx, query, args...), missing)
 }
+
+// ReleaseByID returns one release document.
 func (s *Store) ReleaseByID(ctx context.Context, id string) (TestingDocument, error) {
 	return s.testingGet(ctx, "releases", id, "发布不存在")
 }
+
+// ListReleases returns the releases of one project.
 func (s *Store) ListReleases(ctx context.Context, project string, skip, limit int) ([]TestingDocument, error) {
 	return s.testingList(ctx, "releases", map[string]any{"project_id": project}, skip, limit)
 }
+
+// SaveRelease updates one release with the given fields.
 func (s *Store) SaveRelease(ctx context.Context, id string, data map[string]any) (TestingDocument, error) {
 	return s.testingWrite(ctx, "releases", id, "发布不存在", data)
 }
+
+// DeleteRelease deletes one release and its items in one transaction.
 func (s *Store) DeleteRelease(ctx context.Context, id string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -124,9 +132,14 @@ func (s *Store) DeleteRelease(ctx context.Context, id string) error {
 	}
 	return tx.Commit(ctx)
 }
+
+// ListReleaseItems returns all items of one release.
 func (s *Store) ListReleaseItems(ctx context.Context, id string) ([]TestingDocument, error) {
 	return s.testingList(ctx, "release_items", map[string]any{"release_id": id}, 0, 2147483647)
 }
+
+// ReleaseItemByID returns one release item. An item of another release
+// returns a 404 rule error.
 func (s *Store) ReleaseItemByID(ctx context.Context, release, id string) (TestingDocument, error) {
 	item, err := s.testingGet(ctx, "release_items", id, "发布项不存在")
 	if err == nil && item["release_id"] != release {
@@ -134,6 +147,9 @@ func (s *Store) ReleaseItemByID(ctx context.Context, release, id string) (Testin
 	}
 	return item, err
 }
+
+// SaveReleaseItem updates one release item. A missing title is filled from
+// the linked work item.
 func (s *Store) SaveReleaseItem(ctx context.Context, id string, data map[string]any) (TestingDocument, error) {
 	if workID, ok := data["work_item_id"].(string); ok {
 		item, err := s.WorkItemByID(ctx, workID)
@@ -146,6 +162,9 @@ func (s *Store) SaveReleaseItem(ctx context.Context, id string, data map[string]
 	}
 	return s.testingWrite(ctx, "release_items", id, "发布项不存在", data)
 }
+
+// DeleteReleaseItem deletes one item of a release. A missing item returns a
+// 404 rule error.
 func (s *Store) DeleteReleaseItem(ctx context.Context, release, id string) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM release_items WHERE release_id=$1::uuid AND id=$2::uuid`, release, id)
 	if err == nil && tag.RowsAffected() == 0 {

@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// AutomationRunProject resolves the owning project of an automation execution.
 func (s *Store) AutomationRunProject(ctx context.Context, rule, run string) (string, error) {
 	var project string
 	err := s.pool.QueryRow(ctx, `SELECT a.project_id::text FROM automation_rules a JOIN automation_runs r ON r.rule_id=a.id WHERE a.id=$1::uuid AND r.id=$2::uuid`, rule, run).Scan(&project)
@@ -16,6 +17,7 @@ func (s *Store) AutomationRunProject(ctx context.Context, rule, run string) (str
 	return project, err
 }
 
+// ManageAutomationRun authorizes and applies the requested management operation to an automation run.
 func (s *Store) ManageAutomationRun(ctx context.Context, rule, run, operation string) (json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

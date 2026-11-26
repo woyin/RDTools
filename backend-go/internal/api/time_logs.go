@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterTimeLogRoutes registers time-log collection, summary, and mutation endpoints.
 func (s *Server) RegisterTimeLogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/time-logs/{$}", s.createTimeLog)
 	mux.HandleFunc("GET /api/v1/time-logs/{$}", s.listTimeLogs)
@@ -36,6 +37,7 @@ func timeLogJSON(log store.TimeLog) timeLogResponse {
 
 var timeLogActivities = []string{"development", "testing", "review", "meeting", "other"}
 
+// decodeTimeLogBody validates time-log fields and distinguishes required creation fields from optional updates.
 func decodeTimeLogBody(w http.ResponseWriter, r *http.Request, create bool) (map[string]any, bool) {
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {
@@ -68,28 +70,8 @@ func decodeTimeLogBody(w http.ResponseWriter, r *http.Request, create bool) (map
 			}
 		}
 		if name == "hours" {
-			var hours float64
-			err := json.Unmarshal(value, &hours)
-			if err != nil {
-				var text string
-				if json.Unmarshal(value, &text) == nil {
-					hours, err = strconv.ParseFloat(text, 64)
-				}
-			}
-			if err != nil || isNull(value) {
-				errorType := "float_parsing"
-				if isNull(value) {
-					errorType = "float_type"
-				}
-				writeFieldErrors(w, fieldError{Type: errorType, Loc: bodyLoc(name), Msg: "Input should be a valid number", Input: json.RawMessage(value)})
-				return nil, false
-			}
-			if math.IsNaN(hours) || math.IsInf(hours, 0) {
-				writeFieldErrors(w, fieldError{Type: "finite_number", Loc: bodyLoc(name), Msg: "Input should be a finite number", Input: json.RawMessage(value)})
-				return nil, false
-			}
-			if hours <= 0 {
-				writeFieldErrors(w, fieldError{Type: "greater_than", Loc: bodyLoc(name), Msg: "Input should be greater than 0", Input: hours})
+			hours, ok := timeLogHours(w, name, value)
+			if !ok {
 				return nil, false
 			}
 			values[name] = hours
@@ -254,4 +236,32 @@ func (s *Server) mutateTimeLog(w http.ResponseWriter, r *http.Request, remove bo
 		return
 	}
 	writeJSON(w, 200, timeLogJSON(log))
+}
+
+func timeLogHours(w http.ResponseWriter, name string, value json.RawMessage) (float64, bool) {
+	var hours float64
+	err := json.Unmarshal(value, &hours)
+	if err != nil {
+		var text string
+		if json.Unmarshal(value, &text) == nil {
+			hours, err = strconv.ParseFloat(text, 64)
+		}
+	}
+	if err != nil || isNull(value) {
+		errorType := "float_parsing"
+		if isNull(value) {
+			errorType = "float_type"
+		}
+		writeFieldErrors(w, fieldError{Type: errorType, Loc: bodyLoc(name), Msg: "Input should be a valid number", Input: json.RawMessage(value)})
+		return 0, false
+	}
+	if math.IsNaN(hours) || math.IsInf(hours, 0) {
+		writeFieldErrors(w, fieldError{Type: "finite_number", Loc: bodyLoc(name), Msg: "Input should be a finite number", Input: json.RawMessage(value)})
+		return 0, false
+	}
+	if hours <= 0 {
+		writeFieldErrors(w, fieldError{Type: "greater_than", Loc: bodyLoc(name), Msg: "Input should be greater than 0", Input: hours})
+		return 0, false
+	}
+	return hours, true
 }

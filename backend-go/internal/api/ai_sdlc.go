@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterAISDLCRoutes registers /api/v1/ai-sdlc endpoints for plan preview, application and drafts.
 func (s *Server) RegisterAISDLCRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/ai-sdlc"
 	mux.HandleFunc("POST "+base+"/preview", s.aiSDLCPlan)

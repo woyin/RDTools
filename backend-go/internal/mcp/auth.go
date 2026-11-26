@@ -18,6 +18,7 @@ const APIKeyPrefix = "rdtools_sk_"
 
 var errUnauthorized = errors.New("Unauthorized")
 
+// HashAPIKey returns the hexadecimal SHA-256 digest of an API key.
 func HashAPIKey(token string) string {
 	hash := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(hash[:])
@@ -50,6 +51,7 @@ func parseScope(raw string) ([]string, error) {
 	return scope, nil
 }
 
+// Authenticate resolves an enabled credential to its principal and scopes.
 func (s *Server) Authenticate(ctx context.Context, token string) (Identity, error) {
 	var identity Identity
 	if strings.HasPrefix(token, APIKeyPrefix) {

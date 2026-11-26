@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterRisksRoutes registers project risk queries, dashboard generation, acknowledgement, and dismissal.
 func (s *Server) RegisterRisksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/projects/{project_id}/risks", s.riskEndpoint)
 	mux.HandleFunc("POST /api/v1/projects/{project_id}/risk-dashboard", s.riskEndpoint)

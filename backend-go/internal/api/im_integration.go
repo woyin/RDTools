@@ -15,6 +15,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterIMIntegrationRoutes registers POST /api/v1/im-integration/{integration_id}/send for provider notifications.
 func (s *Server) RegisterIMIntegrationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/im-integration/{integration_id}/send", s.sendIMIntegrationNotification)
 }

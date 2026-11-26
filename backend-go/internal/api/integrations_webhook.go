@@ -15,6 +15,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// integrationWebhook checks provider input and delegates delivery admission after validating the integration and event.
 func (s *Server) integrationWebhook(w http.ResponseWriter, r *http.Request) {
 	id, ok := projectCRUDPath(w, r, "integration_id")
 	if !ok {

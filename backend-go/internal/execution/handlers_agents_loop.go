@@ -13,6 +13,7 @@ import (
 
 var errAgentWaiting = errors.New("agent waiting for approval")
 
+// completeAgentGoal runs the bounded agent tool loop with the attempt’s input binding and approval gates.
 func (h agentJobHandler) completeAgentGoal(ctx context.Context, job Job, state agentJobState, inputHash string) (string, error) {
 	client, err := ai.NewClient(h.options.Config.AI)
 	if err != nil {

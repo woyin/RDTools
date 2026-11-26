@@ -9,12 +9,14 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// IMIntegrationDestination carries the destination used to route an integration message.
 type IMIntegrationDestination struct {
 	Platform   string
 	WebhookURL string `json:"webhook_url"`
 	Secret     string `json:"secret"`
 }
 
+// IMIntegrationDestination resolves the configured destination for an integration.
 func (s *Store) IMIntegrationDestination(ctx context.Context, p authz.Principal, id string) (IMIntegrationDestination, error) {
 	var destination IMIntegrationDestination
 	var projectID, platform string

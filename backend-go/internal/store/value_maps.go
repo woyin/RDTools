@@ -100,6 +100,10 @@ func appendValueMapUnique(dst []string, values ...string) []string {
 
 func roundValueMap(value, scale float64) float64 { return math.RoundToEven(value*scale) / scale }
 
+// ProjectValueMap builds the read-only value map of one project. It runs plain
+// pool reads (no transaction, no locks). A missing project returns a 404 rule
+// error. Work items group by value, outcome or goal tag; filter limits the
+// result to one outcome while AvailableOutcomes still lists all of them.
 func (s *Store) ProjectValueMap(ctx context.Context, project string, filter *string) (valueMapResponse, error) {
 	response := valueMapResponse{ProjectID: project, OutcomeFilter: filter, Stages: valueMapStages, Nodes: []valueMapNode{}, Links: []valueMapLink{}, AvailableOutcomes: []string{}}
 	var exists bool
@@ -109,20 +113,30 @@ func (s *Store) ProjectValueMap(ctx context.Context, project string, filter *str
 	if !exists {
 		return response, RuleError{Status: 404, Detail: "项目不存在"}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id::text,title,status,priority,type,coalesce(tags,''),coalesce(completion_percentage,0),risk,due_date::text,requirement_kind FROM work_items WHERE project_id=$1::uuid ORDER BY created_at,id`, project)
+	groups, err := s.valueMapLoadGroups(ctx, project, filter, &response)
 	if err != nil {
 		return response, err
 	}
+	valueMapAssemble(&response, groups)
+	return response, nil
+}
+
+// valueMapLoadGroups reads the project's work items, records every outcome in
+// response.AvailableOutcomes, and returns the nodes that pass filter grouped
+// by outcome. It also counts items in the validate stage.
+func (s *Store) valueMapLoadGroups(ctx context.Context, project string, filter *string, response *valueMapResponse) (map[string][]valueMapNode, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text,title,status,priority,type,coalesce(tags,''),coalesce(completion_percentage,0),risk,due_date::text,requirement_kind FROM work_items WHERE project_id=$1::uuid ORDER BY created_at,id`, project)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	stages := map[string]string{"ready_for_planning": "plan", "in_progress": "build", "needs_validation": "validate", "done": "realized", "closed": "realized"}
-	weights := map[string]float64{"critical": 5, "high": 3, "medium": 2, "low": 1}
 	groups := map[string][]valueMapNode{}
 	today := time.Now().Format("2006-01-02")
 	for rows.Next() {
 		node := valueMapNode{Type: "work_item", ItemCount: 1, BATypeCounts: map[string]int{}}
 		var id, rawTags string
 		if err := rows.Scan(&id, &node.Title, &node.Status, &node.Priority, &node.WorkItemType, &rawTags, &node.Progress, &node.Risk, &node.DueDate, &node.RequirementType); err != nil {
-			return response, err
+			return nil, err
 		}
 		tags := valueMapTags(rawTags)
 		node.Outcome = "未归类价值目标"
@@ -136,40 +150,52 @@ func (s *Store) ProjectValueMap(ctx context.Context, project string, filter *str
 		if filter != nil && *filter != "" && node.Outcome != *filter {
 			continue
 		}
-		node.ID = "work-item:" + id
-		node.Stage = "discover"
-		if node.Status != nil && stages[*node.Status] != "" {
-			node.Stage = stages[*node.Status]
-		}
-		if node.Stage == "realized" {
-			node.RealizedCount = 1
-		}
+		valueMapFillWorkItemNode(&node, id, tags, today)
 		if node.Stage == "validate" {
 			response.Summary.Validation++
 		}
-		if (node.Priority != nil && *node.Priority == "critical") || (node.Risk != nil && *node.Risk != "") || (node.DueDate != nil && *node.DueDate < today && node.RealizedCount == 0) {
-			node.AtRiskCount = 1
-		}
-		weight := 2.0
-		if node.Priority != nil && weights[*node.Priority] != 0 {
-			weight = weights[*node.Priority]
-		}
-		node.WeightedValue = roundValueMap(weight*max(0, min(100, node.Progress))/100, 100)
-		node.Metrics = appendValueMapUnique([]string{}, tags["metric"]...)
-		node.Personas = appendValueMapUnique([]string{}, tags["persona"]...)
-		if node.RequirementType != nil && *node.RequirementType != "" {
-			node.RequirementID = &id
-		} else {
-			node.RequirementType = nil
-			if len(tags["requirement_type"]) > 0 {
-				node.RequirementType = &tags["requirement_type"][0]
-			}
-		}
 		groups[node.Outcome] = append(groups[node.Outcome], node)
 	}
-	if err := rows.Err(); err != nil {
-		return response, err
+	return groups, rows.Err()
+}
+
+// valueMapFillWorkItemNode sets stage, risk flag, weighted value, metrics,
+// personas and requirement fields on a work item node. today is a YYYY-MM-DD
+// string used for the overdue check.
+func valueMapFillWorkItemNode(node *valueMapNode, id string, tags map[string][]string, today string) {
+	stages := map[string]string{"ready_for_planning": "plan", "in_progress": "build", "needs_validation": "validate", "done": "realized", "closed": "realized"}
+	weights := map[string]float64{"critical": 5, "high": 3, "medium": 2, "low": 1}
+	node.ID = "work-item:" + id
+	node.Stage = "discover"
+	if node.Status != nil && stages[*node.Status] != "" {
+		node.Stage = stages[*node.Status]
 	}
+	if node.Stage == "realized" {
+		node.RealizedCount = 1
+	}
+	if (node.Priority != nil && *node.Priority == "critical") || (node.Risk != nil && *node.Risk != "") || (node.DueDate != nil && *node.DueDate < today && node.RealizedCount == 0) {
+		node.AtRiskCount = 1
+	}
+	weight := 2.0
+	if node.Priority != nil && weights[*node.Priority] != 0 {
+		weight = weights[*node.Priority]
+	}
+	node.WeightedValue = roundValueMap(weight*max(0, min(100, node.Progress))/100, 100)
+	node.Metrics = appendValueMapUnique([]string{}, tags["metric"]...)
+	node.Personas = appendValueMapUnique([]string{}, tags["persona"]...)
+	if node.RequirementType != nil && *node.RequirementType != "" {
+		node.RequirementID = &id
+	} else {
+		node.RequirementType = nil
+		if len(tags["requirement_type"]) > 0 {
+			node.RequirementType = &tags["requirement_type"][0]
+		}
+	}
+}
+
+// valueMapAssemble turns grouped work item nodes into outcome nodes, links,
+// ordered nodes and the rounded summary on response.
+func valueMapAssemble(response *valueMapResponse, groups map[string][]valueMapNode) {
 	for _, outcome := range response.AvailableOutcomes {
 		items := groups[outcome]
 		if len(items) == 0 {
@@ -206,5 +232,4 @@ func (s *Store) ProjectValueMap(ctx context.Context, project string, filter *str
 		response.Summary.RealizationRate = roundValueMap(float64(response.Summary.Realized)/total, 1000)
 		response.Summary.WeightedValue = roundValueMap(response.Summary.WeightedValue, 100)
 	}
-	return response, nil
 }

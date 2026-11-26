@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 )
 
+// registerUser validates the payload and checks whether public registration is enabled before creating the account.
 func (s *Server) registerUser(w http.ResponseWriter, r *http.Request) {
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {

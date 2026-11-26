@@ -24,9 +24,13 @@ func (s *Store) ConfigureEventHints(url string) error {
 func (s *Store) NotifyProjectEvent(ctx context.Context, id string) bool {
 	return s.eventHints != nil && s.eventHints.NotifyProject(ctx, id)
 }
+
+// NotifyRunEvent signals subscribers that more persisted run events may be available.
 func (s *Store) NotifyRunEvent(ctx context.Context, id string, sequence int64) bool {
 	return s.eventHints != nil && s.eventHints.NotifyRun(ctx, id, sequence)
 }
+
+// SubscribeProjectHints subscribes to wake-up hints for persisted project events.
 func (s *Store) SubscribeProjectHints(ctx context.Context, id string) (<-chan struct{}, func()) {
 	if s.eventHints == nil {
 		return nil, func() {}
@@ -38,6 +42,8 @@ func (s *Store) SubscribeProjectHints(ctx context.Context, id string) (<-chan st
 	}
 	return hints, close
 }
+
+// SubscribeRunHints subscribes to wake-up hints for persisted run events.
 func (s *Store) SubscribeRunHints(ctx context.Context, id string) (<-chan struct{}, func()) {
 	if s.eventHints == nil {
 		return nil, func() {}

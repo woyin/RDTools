@@ -11,8 +11,11 @@ import (
 var automationTriggers = map[string]bool{"status_changed": true, "test_failed": true, "approval_decided": true, "release_ready": true, "manual": true, "work_item_created": true, "work_item_updated": true, "weekly_schedule": true}
 var automationActions = map[string]bool{"create_issue": true, "create_approval": true, "notify_owner": true, "generate_ai_summary": true, "update_status": true, "generate_ai_draft": true}
 
+// ValidAutomationTrigger reports whether the trigger is registered.
 func ValidAutomationTrigger(v string) bool { return automationTriggers[v] }
-func ValidAutomationAction(v string) bool  { return automationActions[v] }
+
+// ValidAutomationAction reports whether the action is registered.
+func ValidAutomationAction(v string) bool { return automationActions[v] }
 
 func automationMissing() error { return RuleError{Status: 404, Detail: "自动化规则不存在"} }
 func automationRunMissing() error {
@@ -51,6 +54,7 @@ func validateAutomationConfig(trigger, action, raw string) (string, error) {
 	return feature, nil
 }
 
+// ListAutomationRules returns the rules configured for a project.
 func (s *Store) ListAutomationRules(ctx context.Context, project string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT row_to_json(r) FROM automation_rules r WHERE project_id=$1::uuid ORDER BY created_at DESC,id DESC`, project)
 	if err != nil {
@@ -59,6 +63,7 @@ func (s *Store) ListAutomationRules(ctx context.Context, project string) ([]json
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// AutomationRuleProject resolves the project that owns an automation rule.
 func (s *Store) AutomationRuleProject(ctx context.Context, id string) (string, error) {
 	var project string
 	err := s.pool.QueryRow(ctx, `SELECT project_id::text FROM automation_rules WHERE id=$1::uuid`, id).Scan(&project)
@@ -68,6 +73,7 @@ func (s *Store) AutomationRuleProject(ctx context.Context, id string) (string, e
 	return project, err
 }
 
+// CreateAutomationRule validates and stores a new automation rule.
 func (s *Store) CreateAutomationRule(ctx context.Context, project, actor string, data map[string]any) (json.RawMessage, error) {
 	raw, _ := data["action_config"].(string)
 	feature, err := validateAutomationConfig(data["trigger"].(string), data["action"].(string), raw)
@@ -80,6 +86,7 @@ func (s *Store) CreateAutomationRule(ctx context.Context, project, actor string,
 	return processRow(s.pool.QueryRow(ctx, `WITH r AS (INSERT INTO automation_rules(id,project_id,created_by_id,name,description,trigger,action,condition,action_config,is_active) SELECT gen_random_uuid(),$1::uuid,$2::uuid,name,description,trigger,action,condition,action_config,coalesce(is_active,true) FROM jsonb_populate_record(NULL::automation_rules,$3::jsonb) RETURNING *) SELECT row_to_json(r) FROM r`, project, actor, data), automationMissing)
 }
 
+// UpdateAutomationRule validates rule updates and advances the version used to bind queued jobs.
 func (s *Store) UpdateAutomationRule(ctx context.Context, id string, data map[string]any) (json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -135,6 +142,7 @@ func (s *Store) UpdateAutomationRule(ctx context.Context, id string, data map[st
 	return result, tx.Commit(ctx)
 }
 
+// DeleteAutomationRule removes the rule from its project.
 func (s *Store) DeleteAutomationRule(ctx context.Context, id string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -159,6 +167,7 @@ func (s *Store) DeleteAutomationRule(ctx context.Context, id string) error {
 
 const automationRunJSON = `(to_jsonb(r)-'job_id'-'idempotency_key')||jsonb_build_object('token_usage',NULL,'cost_usd',NULL,'usage_unknown',false)`
 
+// ListAutomationRuns returns recent execution records for the rule.
 func (s *Store) ListAutomationRuns(ctx context.Context, rule, project string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+automationRunJSON+`||jsonb_build_object('token_usage',u.tokens,'cost_usd',u.cost,'usage_unknown',u.unknown)
  FROM automation_runs r CROSS JOIN LATERAL (SELECT CASE WHEN count(total_tokens)=count(*) THEN sum(total_tokens) END AS tokens,
@@ -171,6 +180,7 @@ func (s *Store) ListAutomationRuns(ctx context.Context, rule, project string) ([
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// SimulateAutomationRule evaluates the rule using the supplied simulation inputs.
 func (s *Store) SimulateAutomationRule(ctx context.Context, rule string) (json.RawMessage, error) {
 	var trigger, action string
 	err := s.pool.QueryRow(ctx, `SELECT trigger,action FROM automation_rules WHERE id=$1::uuid`, rule).Scan(&trigger, &action)

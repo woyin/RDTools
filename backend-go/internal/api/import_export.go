@@ -17,6 +17,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterImportExportRoutes registers work-item CSV preview, import, export and template routes under /api/v1/import-export/csv/.
 func (s *Server) RegisterImportExportRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/import-export/csv/"
 	mux.HandleFunc("POST "+base+"preview", s.csvImportPreview)
@@ -27,6 +28,7 @@ func (s *Server) RegisterImportExportRoutes(mux *http.ServeMux) {
 
 const csvMaxSize = 10 << 20
 
+// readWorkItemCSV parses a multipart CSV upload and maps header columns to row values for preview or import.
 func readWorkItemCSV(w http.ResponseWriter, r *http.Request, preview bool) (string, []string, []map[string]any, bool) {
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -126,6 +128,7 @@ type csvImportRequest struct {
 	SkipHeader bool              `json:"skip_header"`
 }
 
+// csvImport authorizes CSV import for the target project and maps rows to work-item inputs before writing records.
 func (s *Server) csvImport(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {
@@ -221,6 +224,7 @@ func (s *Server) csvImport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"total_rows": len(rows), "created": len(items), "skipped": len(rows) - len(items), "errors": issues[:min(50, len(issues))]})
 }
 
+// applyCSVWorkItemField maps a supported CSV column to a work-item field and reports conversion errors for typed values.
 func applyCSVWorkItemField(item *store.CSVWorkItem, req csvImportRequest, field, value string) string {
 	switch field {
 	case "type":
@@ -272,6 +276,7 @@ func applyCSVWorkItemField(item *store.CSVWorkItem, req csvImportRequest, field,
 	return ""
 }
 
+// csvDownload serves a CSV template or exports work items visible in the requested project.
 func (s *Server) csvDownload(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {

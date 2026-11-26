@@ -23,6 +23,8 @@ func metricDaily(counts map[string]int) []map[string]any {
 	}
 	return out
 }
+
+// MetricIntegrations checks project view permission and aggregates repository or CI events for the requested period.
 func (s *Store) MetricIntegrations(ctx context.Context, p authz.Principal, id, kind string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -32,12 +34,7 @@ func (s *Store) MetricIntegrations(ctx context.Context, p authz.Principal, id, k
 	if err != nil {
 		return nil, err
 	}
-	type event struct {
-		integration, kind, external string
-		payload                     map[string]any
-		stamp                       time.Time
-	}
-	events := []event{}
+	events := []metricIntegrationEvent{}
 	git, ci := false, false
 	for rows.Next() {
 		var integration string
@@ -56,7 +53,7 @@ func (s *Store) MetricIntegrations(ctx context.Context, p authz.Principal, id, k
 		if eventType == nil {
 			continue
 		}
-		v := event{integration: integration, kind: *eventType, payload: map[string]any{}, stamp: *stamp}
+		v := metricIntegrationEvent{integration: integration, kind: *eventType, payload: map[string]any{}, stamp: *stamp}
 		if external != nil {
 			v.external = *external
 		}
@@ -72,70 +69,96 @@ func (s *Store) MetricIntegrations(ctx context.Context, p authz.Principal, id, k
 	}
 	out := map[string]any{"project_id": id, "period_days": days}
 	if kind == "git-metrics" {
-		opened, merged, commits := 0, 0, 0
-		prs := map[string]time.Time{}
-		durations := []float64{}
-		daily, authors := map[string]int{}, map[string]int{}
-		for _, e := range events {
-			if e.integration != "github" && e.integration != "gitlab" {
-				continue
-			}
-			pr := e.external
-			if v, ok := e.payload["pr_number"]; ok && v != nil {
-				pr = fmt.Sprint(v)
-			}
-			switch e.kind {
-			case "pull_request":
-				opened++
-				if (e.payload["action"] == "opened" || e.payload["action"] == "reopened") && pr != "" {
-					prs[pr] = e.stamp
-				}
-			case "pull_request_merge":
-				merged++
-				if start, ok := prs[pr]; ok {
-					durations = append(durations, e.stamp.Sub(start).Hours())
-					delete(prs, pr)
-				}
-			case "push":
-				if entries, ok := e.payload["commits"].([]any); ok {
-					commits += len(entries)
-					daily[e.stamp.Format("2006-01-02")] += len(entries)
-					for _, raw := range entries {
-						entry, ok := raw.(map[string]any)
-						if !ok {
-							continue
-						}
-						author := "unknown"
-						switch a := entry["author"].(type) {
-						case string:
-							if a != "" {
-								author = a
-							}
-						case map[string]any:
-							if name, ok := a["name"].(string); ok && name != "" {
-								author = name
-							}
-						}
-						authors[author]++
-					}
-				}
-			}
-		}
-		summary := metricsSummary(durations)
-		out["code_review"] = map[string]any{"avg_review_hours": summary["avg"], "median_review_hours": summary["p50"], "p95_review_hours": summary["p95"], "review_count": len(durations), "open_prs": len(prs), "summary": summary}
-		out["commits"] = map[string]any{"total_commits": commits, "avg_daily_commits": math.Round(float64(commits)/float64(days)*10) / 10, "daily": metricDaily(daily), "by_author": authors, "unique_contributors": len(authors)}
-		rate := 0.0
-		if opened > 0 {
-			rate = math.Round(float64(merged)/float64(opened)*1000) / 10
-		}
-		out["pull_requests"] = map[string]any{"opened": opened, "merged": merged, "merge_rate_pct": rate}
-		if !git {
-			out["code_review"] = map[string]any{"avg_review_hours": nil, "review_count": 0, "summary": nil}
-			out["commits"] = map[string]any{"total_commits": 0, "daily": []any{}, "by_author": map[string]int{}}
-			out["pull_requests"] = map[string]any{"opened": 0, "merged": 0, "open": 0, "merge_rate_pct": 0}
-		}
+		metricIntegrationGitSummary(out, events, days, git)
 		return out, nil
 	}
+	deploy := metricIntegrationBuildSummary(out, events, ci)
+	var releases int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM releases WHERE project_id=$1::uuid AND created_at >=$2`, id, cutoff).Scan(&releases); err != nil {
+		return nil, err
+	}
+	deployments := releases
+	if deploy > deployments {
+		deployments = deploy
+	}
+	perDay := math.Round(float64(deployments)/float64(days)*100) / 100
+	out["deployments"] = map[string]any{"total_deployments": deployments, "from_releases": releases, "from_events": deploy, "per_day": perDay, "per_week": math.Round(perDay*70) / 10}
+	return out, nil
+}
+
+type metricIntegrationEvent struct {
+	integration, kind, external string
+	payload                     map[string]any
+	stamp                       time.Time
+}
+
+// metricIntegrationGitSummary pairs pull request events in query order and counts commits by author and day.
+func metricIntegrationGitSummary(out map[string]any, events []metricIntegrationEvent, days int, git bool) {
+	opened, merged, commits := 0, 0, 0
+	prs := map[string]time.Time{}
+	durations := []float64{}
+	daily, authors := map[string]int{}, map[string]int{}
+	for _, e := range events {
+		if e.integration != "github" && e.integration != "gitlab" {
+			continue
+		}
+		pr := e.external
+		if v, ok := e.payload["pr_number"]; ok && v != nil {
+			pr = fmt.Sprint(v)
+		}
+		switch e.kind {
+		case "pull_request":
+			opened++
+			if (e.payload["action"] == "opened" || e.payload["action"] == "reopened") && pr != "" {
+				prs[pr] = e.stamp
+			}
+		case "pull_request_merge":
+			merged++
+			if start, ok := prs[pr]; ok {
+				durations = append(durations, e.stamp.Sub(start).Hours())
+				delete(prs, pr)
+			}
+		case "push":
+			if entries, ok := e.payload["commits"].([]any); ok {
+				commits += len(entries)
+				daily[e.stamp.Format("2006-01-02")] += len(entries)
+				for _, raw := range entries {
+					entry, ok := raw.(map[string]any)
+					if !ok {
+						continue
+					}
+					author := "unknown"
+					switch a := entry["author"].(type) {
+					case string:
+						if a != "" {
+							author = a
+						}
+					case map[string]any:
+						if name, ok := a["name"].(string); ok && name != "" {
+							author = name
+						}
+					}
+					authors[author]++
+				}
+			}
+		}
+	}
+	summary := metricsSummary(durations)
+	out["code_review"] = map[string]any{"avg_review_hours": summary["avg"], "median_review_hours": summary["p50"], "p95_review_hours": summary["p95"], "review_count": len(durations), "open_prs": len(prs), "summary": summary}
+	out["commits"] = map[string]any{"total_commits": commits, "avg_daily_commits": math.Round(float64(commits)/float64(days)*10) / 10, "daily": metricDaily(daily), "by_author": authors, "unique_contributors": len(authors)}
+	rate := 0.0
+	if opened > 0 {
+		rate = math.Round(float64(merged)/float64(opened)*1000) / 10
+	}
+	out["pull_requests"] = map[string]any{"opened": opened, "merged": merged, "merge_rate_pct": rate}
+	if !git {
+		out["code_review"] = map[string]any{"avg_review_hours": nil, "review_count": 0, "summary": nil}
+		out["commits"] = map[string]any{"total_commits": 0, "daily": []any{}, "by_author": map[string]int{}}
+		out["pull_requests"] = map[string]any{"opened": 0, "merged": 0, "open": 0, "merge_rate_pct": 0}
+	}
+}
+
+func metricIntegrationBuildSummary(out map[string]any, events []metricIntegrationEvent, ci bool) int {
 	starts := map[string]time.Time{}
 	durations := []float64{}
 	daily := map[string]int{}
@@ -182,15 +205,5 @@ func (s *Store) MetricIntegrations(ctx context.Context, p authz.Principal, id, k
 	if !ci {
 		out["builds"] = map[string]any{"total_builds": 0, "success_rate_pct": nil, "avg_duration_minutes": nil, "daily": []any{}, "summary": nil}
 	}
-	var releases int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM releases WHERE project_id=$1::uuid AND created_at >=$2`, id, cutoff).Scan(&releases); err != nil {
-		return nil, err
-	}
-	deployments := releases
-	if deploy > deployments {
-		deployments = deploy
-	}
-	perDay := math.Round(float64(deployments)/float64(days)*100) / 100
-	out["deployments"] = map[string]any{"total_deployments": deployments, "from_releases": releases, "from_events": deploy, "per_day": perDay, "per_week": math.Round(perDay*70) / 10}
-	return out, nil
+	return deploy
 }

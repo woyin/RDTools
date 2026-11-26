@@ -10,11 +10,17 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ExtraDraftDecision is one draft ID with its accept or reject input.
 type ExtraDraftDecision struct {
 	ID    string
 	Input DecisionInput
 }
 
+// DecideWorkItemExtraDrafts accepts or rejects a batch of drafts of one kind in
+// a single transaction. Lock order: draft rows FOR UPDATE in sorted ID order,
+// then per request the source work item row FOR UPDATE. Permission: edit on
+// work items (create for intake, view for an adopted text draft), and all
+// drafts must belong to one project. Any failure rolls back the whole batch.
 func (s *Store) DecideWorkItemExtraDrafts(ctx context.Context, p authz.Principal, kind string, requests []ExtraDraftDecision) ([]DecisionOutcome, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -69,15 +75,16 @@ func (s *Store) DecideWorkItemExtraDrafts(ctx context.Context, p authz.Principal
 	return outcomes, tx.Commit(ctx)
 }
 
+// decideExtraDraftTx decides one draft inside the caller's transaction. The
+// draft row is already locked FOR UPDATE. Idempotency: a repeated OperationID
+// with the same request hash replays the stored receipt. CAS: the draft must
+// be pending and at ExpectedRevision; the claim UPDATE re-checks both. On
+// accept it locks the source work item and applies the kind-specific change.
+// It then writes the ai_draft_adoptions receipt, the decision ledger row and
+// the audit row.
 func (s *Store) decideExtraDraftTx(ctx context.Context, tx pgx.Tx, p authz.Principal, draft RefinementDraft, input DecisionInput) (DecisionOutcome, error) {
 	outcome := DecisionOutcome{Created: []map[string]any{}}
-	var source string
-	if draft.SourceRef != nil {
-		source, _ = strings.CutPrefix(*draft.SourceRef, "work_item:")
-		if !automationUUID(source) {
-			source = ""
-		}
-	}
+	source := wiExtraDraftSource(draft)
 	if draft.Kind == "work_item_triage" {
 		outcome.WorkItemID = source
 	}
@@ -121,30 +128,8 @@ func (s *Store) decideExtraDraftTx(ctx context.Context, tx pgx.Tx, p authz.Princ
 		return outcome, aiRefusal(409, "草稿已被其他人更新，请刷新后重试")
 	}
 	if accepted {
-		var item WorkItem
-		if source != "" {
-			item, err = lockExtraDraftSource(ctx, tx, p, draft, source)
-			if err != nil {
-				return outcome, err
-			}
-		} else if draft.Kind != "intake" || draft.SourceRevision != nil {
-			return outcome, aiRefusal(409, "草稿来源事项无效")
-		}
-		var ids []string
-		switch draft.Kind {
-		case "work_item_triage":
-			ids, err = s.applyExtraTriage(ctx, tx, p, item, draft, payload, input.SelectedFields)
-		case "work_item_decomposition":
-			ids, err = s.applyExtraDecomposition(ctx, tx, p, item, draft, payload, input.SelectedFields)
-		case "intake":
-			outcome.WorkItemID, err = s.applyExtraIntake(ctx, tx, p, item, draft, payload, input.ExpectedRevision)
-			ids = []string{outcome.WorkItemID}
-		}
-		if err != nil {
+		if err = s.wiExtraAdoptDraft(ctx, tx, p, draft, payload, source, input, &outcome); err != nil {
 			return outcome, err
-		}
-		for _, id := range ids {
-			outcome.Created = append(outcome.Created, map[string]any{"id": id, "kind": "work_item"})
 		}
 	}
 	ids := make([]string, 0, len(outcome.Created))
@@ -172,6 +157,55 @@ func (s *Store) decideExtraDraftTx(ctx context.Context, tx pgx.Tx, p authz.Princ
 	})
 }
 
+// wiExtraDraftSource returns the source work item ID from the draft's
+// "work_item:<id>" reference, or an empty string when it is not a valid UUID.
+func wiExtraDraftSource(draft RefinementDraft) string {
+	if draft.SourceRef == nil {
+		return ""
+	}
+	source, _ := strings.CutPrefix(*draft.SourceRef, "work_item:")
+	if !automationUUID(source) {
+		return ""
+	}
+	return source
+}
+
+// wiExtraAdoptDraft locks the source item (when there is one) and applies the
+// kind-specific adoption. It appends the created work items to outcome and sets
+// outcome.WorkItemID for intake drafts.
+func (s *Store) wiExtraAdoptDraft(ctx context.Context, tx pgx.Tx, p authz.Principal, draft RefinementDraft, payload map[string]any, source string, input DecisionInput, outcome *DecisionOutcome) error {
+	var item WorkItem
+	var err error
+	if source != "" {
+		item, err = lockExtraDraftSource(ctx, tx, p, draft, source)
+		if err != nil {
+			return err
+		}
+	} else if draft.Kind != "intake" || draft.SourceRevision != nil {
+		return aiRefusal(409, "草稿来源事项无效")
+	}
+	var ids []string
+	switch draft.Kind {
+	case "work_item_triage":
+		ids, err = s.applyExtraTriage(ctx, tx, p, item, draft, payload, input.SelectedFields)
+	case "work_item_decomposition":
+		ids, err = s.applyExtraDecomposition(ctx, tx, p, item, draft, payload, input.SelectedFields)
+	case "intake":
+		outcome.WorkItemID, err = s.applyExtraIntake(ctx, tx, p, item, draft, payload, input.ExpectedRevision)
+		ids = []string{outcome.WorkItemID}
+	}
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		outcome.Created = append(outcome.Created, map[string]any{"id": id, "kind": "work_item"})
+	}
+	return nil
+}
+
+// lockExtraDraftSource locks the source work item FOR UPDATE and checks edit
+// access, the draft source revision and (for non-intake drafts) the source
+// content hash. A stale source returns a 409 refusal.
 func lockExtraDraftSource(ctx context.Context, tx pgx.Tx, p authz.Principal, draft RefinementDraft, id string) (WorkItem, error) {
 	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id=$1::uuid FOR UPDATE OF w`, id))
 	if err != nil {
@@ -199,6 +233,12 @@ func lockExtraDraftSource(ctx context.Context, tx pgx.Tx, p authz.Principal, dra
 	return item, nil
 }
 
+// applyExtraDecomposition adopts the selected decomposition items. In
+// acceptance mode it replaces the parent's acceptance items through
+// UpdateWorkItemTx (CAS on the draft source revision). Otherwise it creates
+// child work items and "blocks" relations between them, in the caller's
+// transaction. Selected items must exist, be unique, and include their
+// dependencies.
 func (s *Store) applyExtraDecomposition(ctx context.Context, tx pgx.Tx, p authz.Principal, parent WorkItem, draft RefinementDraft, payload map[string]any, selected []string) ([]string, error) {
 	rows := extraDraftRows(payload["items"])
 	byID := make(map[string]map[string]any, len(rows))

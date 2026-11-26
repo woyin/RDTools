@@ -24,6 +24,7 @@ func ciPublicationUUID5(id, text string) string {
 	return hex.EncodeToString(digest[:16])
 }
 
+// ReconcileDeliveryChecks fetches provider observations and records the head and check attempts in one transaction.
 func (s *Store) ReconcileDeliveryChecks(ctx context.Context, id string) error {
 	c, err := s.deliveryCheckContext(ctx, id)
 	if err != nil {
@@ -71,6 +72,7 @@ func (s *Store) ReconcileDeliveryChecks(ctx context.Context, id string) error {
 	return tx.Commit(ctx)
 }
 
+// fetchGitHubPublicationChecks fetches the observed pull request head and paginated checks for the expected commit from GitHub.
 func fetchGitHubPublicationChecks(ctx context.Context, repositoryURL, token, expected string, pr int) (string, time.Time, []CIBuildStatus, error) {
 	repository, err := url.Parse(repositoryURL)
 	if err != nil || repository.User != nil || !strings.EqualFold(repository.Hostname(), "github.com") || len(token) > 8192 {
@@ -89,24 +91,7 @@ func fetchGitHubPublicationChecks(ctx context.Context, repositoryURL, token, exp
 	defer client.CloseIdleConnections()
 	client.Timeout = 15 * time.Second
 	fetch := func(target string, out any) error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-		res, err := client.Do(req)
-		if err != nil {
-			return err
-		}
-		defer res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			return fmt.Errorf("GitHub returned HTTP %d", res.StatusCode)
-		}
-		dec := json.NewDecoder(io.LimitReader(res.Body, 8<<20))
-		dec.UseNumber()
-		return dec.Decode(out)
+		return ciFetchGitHubJSON(ctx, client, token, target, out)
 	}
 	var headResponse struct {
 		Head struct {
@@ -160,4 +145,25 @@ func fetchGitHubPublicationChecks(ctx context.Context, repositoryURL, token, exp
 		}
 	}
 	return head, observed, result, nil
+}
+
+func ciFetchGitHubJSON(ctx context.Context, client *http.Client, token, target string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("GitHub returned HTTP %d", res.StatusCode)
+	}
+	dec := json.NewDecoder(io.LimitReader(res.Body, 8<<20))
+	dec.UseNumber()
+	return dec.Decode(out)
 }

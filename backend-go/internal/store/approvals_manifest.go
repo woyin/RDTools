@@ -119,6 +119,7 @@ func approvalFirst(values ...*string) *string {
 	return nil
 }
 
+// buildManagedApprovalManifest captures the run, tool arguments, and applicable repository or artifact evidence for hashing and later revalidation.
 func buildManagedApprovalManifest(ctx context.Context, q Querier, run *approvalManagedRun, payload *string) (map[string]any, error) {
 	p, err := approvalJSONMap(payload)
 	if err != nil || p == nil {

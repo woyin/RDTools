@@ -26,6 +26,7 @@ func (s *Server) integrationTestConnection(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, 200, map[string]any{"success": success, "message": message})
 }
 
+// testIntegrationConnection validates provider configuration and reports the result of probing the remote service.
 func testIntegrationConnection(r *http.Request, platform string, config map[string]any) (bool, string) {
 	value := func(key string) string { text, _ := config[key].(string); return text }
 	token := value("token")

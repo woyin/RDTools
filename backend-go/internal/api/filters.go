@@ -287,6 +287,7 @@ func (s *Server) listSavedFilters(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// updateSavedFilter validates a partial filter update before handing the actor and submitted fields to storage.
 func (s *Server) updateSavedFilter(w http.ResponseWriter, r *http.Request) {
 	user, failure := s.currentUser(r)
 	if failure != nil {

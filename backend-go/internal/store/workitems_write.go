@@ -30,13 +30,19 @@ var (
 // TransitionError carries the Python message that must reach the client.
 type TransitionError struct{ Detail string }
 
+// Error implements the error interface with the Python detail text.
 func (e TransitionError) Error() string { return e.Detail }
+
+// Unwrap lets callers test a TransitionError with errors.Is(ErrInvalidTransition).
 func (e TransitionError) Unwrap() error { return ErrInvalidTransition }
 
 // StatusError carries a status-validation message.
 type StatusError struct{ Detail string }
 
+// Error implements the error interface with the status-validation text.
 func (e StatusError) Error() string { return e.Detail }
+
+// Unwrap lets callers test a StatusError with errors.Is(ErrStatusUnknown).
 func (e StatusError) Unwrap() error { return ErrStatusUnknown }
 
 // Querier is the shared query surface of the pool and a transaction.
@@ -260,10 +266,12 @@ func (s *Store) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	return s.pool.QueryRow(ctx, sql, args...)
 }
 
+// Query runs a read statement on the pool and returns its rows.
 func (s *Store) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	return s.pool.Query(ctx, sql, args...)
 }
 
+// Exec runs a statement on the pool and returns the command tag.
 func (s *Store) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return s.pool.Exec(ctx, sql, args...)
 }
@@ -683,174 +691,258 @@ func (s *Store) UpdateWorkItem(ctx context.Context, userID string, isAdmin bool,
 	return item, nil
 }
 
-// UpdateWorkItemTx leaves commit and rollback to the caller.
+// UpdateWorkItemTx applies a partial update inside the caller's transaction.
+// The caller owns Commit and Rollback. Order inside the transaction: row read,
+// edit-access check, project move, reference validation, status transition
+// (CAS on revision, using ExpectedRevision when given), field update (CAS when
+// no status change ran), label replacement, audit row, activity and
+// notification effects. A stale revision yields ErrRevisionConflict. An update
+// that changes nothing returns the fresh row without audit or revision bump.
 func (s *Store) UpdateWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID string, input WorkItemUpdate) (WorkItem, error) {
 	if input.Entrypoint == "" {
 		input.Entrypoint = "http"
 	}
 
-	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return WorkItem{}, ErrNotFound
-	}
+	item, done, err := s.wiWriteUpdatePreconditions(ctx, tx, userID, isAdmin, workItemID, input)
 	if err != nil {
 		return WorkItem{}, err
 	}
-	if err := EnsureWorkItemAccess(ctx, tx, userID, isAdmin, item, "edit"); err != nil {
-		return WorkItem{}, err
-	}
-	if input.Status == nil && len(input.Fields) == 0 && input.Labels == nil {
+	if done {
 		return item, nil
 	}
-	if err := ensureEffectiveDateRange(item, input.Fields); err != nil {
-		return WorkItem{}, err
-	}
 
-	targetProjectID := item.ProjectID
-	projectRaw, projectSet := input.Fields["project_id"]
-	if projectSet {
-		targetProjectID = fieldPtr(projectRaw)
-	}
-
+	targetProjectID, projectSet := wiWriteTargetProject(item, input.Fields)
 	movedNumber, moved, err := s.applyProjectMove(ctx, tx, userID, isAdmin, item, targetProjectID)
 	if err != nil {
 		return WorkItem{}, err
 	}
-
-	if repository, ok := input.Fields["target_repository_id"]; ok && repository != nil {
-		if repositoryID, ok := repository.(string); ok {
-			if err := s.ensureRepositoryInProject(ctx, tx, repositoryID, targetProjectID); err != nil {
-				return WorkItem{}, err
-			}
-		}
-	}
-	if _, ok := input.Fields["owner_id"]; ok {
-		if err := s.ensureWorkItemOwner(ctx, tx, fieldPtr(input.Fields["owner_id"]), targetProjectID); err != nil {
-			return WorkItem{}, err
-		}
-	}
-	associationsTouched := projectSet
-	for _, name := range []string{"parent_id", "team_id", "portfolio_id", "milestone_id"} {
-		if _, ok := input.Fields[name]; ok {
-			associationsTouched = true
-		}
-	}
-	if associationsTouched {
-		if err := s.ensureWorkItemAssociations(ctx, tx, targetProjectID,
-			effectiveField(input.Fields, "portfolio_id", item.PortfolioID),
-			effectiveField(input.Fields, "team_id", item.TeamID),
-			effectiveField(input.Fields, "parent_id", item.ParentID),
-			effectiveField(input.Fields, "milestone_id", item.MilestoneID),
-			&item.ID); err != nil {
-			return WorkItem{}, err
-		}
-	}
-	_, typeSet := input.Fields["type"]
-	_, parentSet := input.Fields["parent_id"]
-	if typeSet || parentSet {
-		effectiveType := item.Type
-		if typeSet {
-			if value, ok := input.Fields["type"].(string); ok {
-				effectiveType = value
-			}
-		}
-		if err := s.validateTypeHierarchy(ctx, tx, effectiveType,
-			effectiveField(input.Fields, "parent_id", item.ParentID), targetProjectID, &item.ID); err != nil {
-			return WorkItem{}, err
-		}
+	if err = s.wiWriteEnsureUpdateReferences(ctx, tx, item, input.Fields, targetProjectID, projectSet); err != nil {
+		return WorkItem{}, err
 	}
 
-	beforeStatus := item.Status
-	beforeRevision := item.Revision
+	beforeStatus, beforeRevision := item.Status, item.Revision
 	statusChanged := input.Status != nil && *input.Status != item.Status
-
 	if statusChanged {
-		if err := EnsureWorkflowTransitionTx(ctx, tx, Principal(userID, isAdmin), item.ProjectID, "work_item", &item.Status, *input.Status); err != nil {
-			return WorkItem{}, err
-		}
-		nextCategory, err := s.ensureTransitionAllowed(ctx, tx, item, *input.Status)
-		if err != nil {
-			return WorkItem{}, err
-		}
-		if nextCategory != "done" {
-			delete(input.Fields, "resolution")
-		}
-		guard := item.Revision
-		if input.ExpectedRevision != nil {
-			guard = *input.ExpectedRevision
-		}
-		resolutionValue, setResolution := ResolutionFor(nextCategory, item.Resolution)
-		query := `UPDATE work_items SET status = $1, revision = revision + 1`
-		args := []any{*input.Status}
-		if setResolution {
-			query += `, resolution = $2`
-			if resolutionValue == "" {
-				args = append(args, nil)
-			} else {
-				args = append(args, resolutionValue)
-			}
-		}
-		args = append(args, workItemID, guard)
-		query += fmt.Sprintf(` WHERE id = $%d::uuid AND revision = $%d RETURNING id::text`, len(args)-1, len(args))
-		var updatedID string
-		err = tx.QueryRow(ctx, query, args...).Scan(&updatedID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return WorkItem{}, ErrRevisionConflict
-		}
-		if err != nil {
+		if err = s.wiWriteApplyStatusChange(ctx, tx, userID, isAdmin, item, workItemID, input); err != nil {
 			return WorkItem{}, err
 		}
 	}
 
-	changed := map[string]any{}
-	if len(input.Fields) > 0 {
-		previous, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
-		if err != nil {
-			return WorkItem{}, err
-		}
-		for column, value := range input.Fields {
-			if !fieldDiffers(previous, column, value) {
-				continue
-			}
-			changed[column] = value
-		}
+	changed, err := wiWriteChangedFields(ctx, tx, workItemID, input.Fields)
+	if err != nil {
+		return WorkItem{}, err
 	}
-	if !statusChanged && len(changed) == 0 && !moved && input.Labels == nil {
-		fresh, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
-		if err != nil {
-			return WorkItem{}, err
-		}
-		return fresh, nil
+	if wiWriteIsNoopUpdate(input, statusChanged, changed, moved) {
+		return scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	}
 	if moved {
 		changed["number"] = movedNumber
 	}
-	if len(changed) > 0 {
-		if statusChanged {
-			if err := applyFields(ctx, tx, workItemID, changed); err != nil {
-				return WorkItem{}, err
-			}
-		} else {
-			guard := item.Revision
-			if input.ExpectedRevision != nil {
-				guard = *input.ExpectedRevision
-			}
-			if err := applyFieldsCAS(ctx, tx, workItemID, changed, guard); err != nil {
-				return WorkItem{}, err
-			}
-		}
+	if err = s.wiWriteApplyChangedFields(ctx, tx, workItemID, item, input, changed, statusChanged); err != nil {
+		return WorkItem{}, err
 	}
 	input.Fields = changed
-	if input.Labels != nil && targetProjectID != nil {
-		if err := s.applyLabels(ctx, tx, workItemID, *targetProjectID, *input.Labels); err != nil {
-			return WorkItem{}, err
-		}
+	if err = s.wiWriteApplyLabels(ctx, tx, workItemID, targetProjectID, input.Labels); err != nil {
+		return WorkItem{}, err
 	}
 
 	updated, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
 	if err != nil {
 		return WorkItem{}, err
 	}
+	if err = s.wiWriteAuditUpdate(ctx, tx, userID, input, statusChanged, beforeStatus, beforeRevision, updated); err != nil {
+		return WorkItem{}, err
+	}
+	if err = recordWorkItemUpdate(ctx, tx, userID, input.Email, item, updated); err != nil {
+		return WorkItem{}, err
+	}
+	return updated, nil
+}
+
+// wiWriteUpdatePreconditions loads the item, enforces edit access and reports
+// whether the request carries nothing to change. It only reads and takes no
+// lock, so the caller's transaction owns isolation.
+func (s *Store) wiWriteUpdatePreconditions(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, workItemID string, input WorkItemUpdate) (WorkItem, bool, error) {
+	item, err := scanWorkItemRow(tx.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return WorkItem{}, false, ErrNotFound
+	}
+	if err != nil {
+		return WorkItem{}, false, err
+	}
+	if err = EnsureWorkItemAccess(ctx, tx, userID, isAdmin, item, "edit"); err != nil {
+		return WorkItem{}, false, err
+	}
+	if wiWriteNoFields(input) {
+		return item, true, nil
+	}
+	if err = ensureEffectiveDateRange(item, input.Fields); err != nil {
+		return WorkItem{}, false, err
+	}
+	return item, false, nil
+}
+
+// wiWriteNoFields reports whether the request carries no status, field or label
+// change.
+func wiWriteNoFields(input WorkItemUpdate) bool {
+	return input.Status == nil && len(input.Fields) == 0 && input.Labels == nil
+}
+
+// wiWriteTargetProject returns the project the item belongs to after the update
+// and whether the request set project_id at all.
+func wiWriteTargetProject(item WorkItem, fields map[string]any) (*string, bool) {
+	raw, set := fields["project_id"]
+	if !set {
+		return item.ProjectID, false
+	}
+	return fieldPtr(raw), true
+}
+
+// wiWriteChangedFields keeps the columns whose value differs from the stored row,
+// matching the Python "converted value != current attribute" filter. It only
+// reads.
+func wiWriteChangedFields(ctx context.Context, q Querier, workItemID string, fields map[string]any) (map[string]any, error) {
+	changed := map[string]any{}
+	if len(fields) == 0 {
+		return changed, nil
+	}
+	previous, err := scanWorkItemRow(q.QueryRow(ctx, workItemSelect+` WHERE w.id = $1::uuid`, workItemID))
+	if err != nil {
+		return nil, err
+	}
+	for column, value := range fields {
+		if fieldDiffers(previous, column, value) {
+			changed[column] = value
+		}
+	}
+	return changed, nil
+}
+
+// wiWriteIsNoopUpdate reports whether the request changed nothing, so the caller
+// can return the fresh row without an audit row or a revision bump.
+func wiWriteIsNoopUpdate(input WorkItemUpdate, statusChanged bool, changed map[string]any, moved bool) bool {
+	return !statusChanged && len(changed) == 0 && !moved && input.Labels == nil
+}
+
+// wiWriteApplyChangedFields writes the changed columns. A status change already
+// bumped the revision, so only the plain field path applies the revision CAS;
+// its guard is ExpectedRevision when the caller set one, else the loaded
+// revision. A lost CAS yields ErrRevisionConflict.
+func (s *Store) wiWriteApplyChangedFields(ctx context.Context, tx pgx.Tx, workItemID string, item WorkItem, input WorkItemUpdate, changed map[string]any, statusChanged bool) error {
+	if len(changed) == 0 {
+		return nil
+	}
+	if statusChanged {
+		return applyFields(ctx, tx, workItemID, changed)
+	}
+	guard := item.Revision
+	if input.ExpectedRevision != nil {
+		guard = *input.ExpectedRevision
+	}
+	return applyFieldsCAS(ctx, tx, workItemID, changed, guard)
+}
+
+// wiWriteApplyLabels replaces the item labels when the request carried the key:
+// an empty slice clears them. Labels are project scoped, so a projectless item
+// skips the replacement.
+func (s *Store) wiWriteApplyLabels(ctx context.Context, tx pgx.Tx, workItemID string, projectID *string, labels *[]string) error {
+	if labels == nil || projectID == nil {
+		return nil
+	}
+	return s.applyLabels(ctx, tx, workItemID, *projectID, *labels)
+}
+
+// wiWriteEnsureUpdateReferences validates repository, owner, association and
+// type-hierarchy references against the target project. It only reads.
+func (s *Store) wiWriteEnsureUpdateReferences(ctx context.Context, tx pgx.Tx, item WorkItem, fields map[string]any, targetProjectID *string, projectSet bool) error {
+	if repository, ok := fields["target_repository_id"]; ok && repository != nil {
+		if repositoryID, ok := repository.(string); ok {
+			if err := s.ensureRepositoryInProject(ctx, tx, repositoryID, targetProjectID); err != nil {
+				return err
+			}
+		}
+	}
+	if _, ok := fields["owner_id"]; ok {
+		if err := s.ensureWorkItemOwner(ctx, tx, fieldPtr(fields["owner_id"]), targetProjectID); err != nil {
+			return err
+		}
+	}
+	associationsTouched := projectSet
+	for _, name := range []string{"parent_id", "team_id", "portfolio_id", "milestone_id"} {
+		if _, ok := fields[name]; ok {
+			associationsTouched = true
+		}
+	}
+	if associationsTouched {
+		if err := s.ensureWorkItemAssociations(ctx, tx, targetProjectID,
+			effectiveField(fields, "portfolio_id", item.PortfolioID),
+			effectiveField(fields, "team_id", item.TeamID),
+			effectiveField(fields, "parent_id", item.ParentID),
+			effectiveField(fields, "milestone_id", item.MilestoneID),
+			&item.ID); err != nil {
+			return err
+		}
+	}
+	_, typeSet := fields["type"]
+	_, parentSet := fields["parent_id"]
+	if typeSet || parentSet {
+		effectiveType := item.Type
+		if typeSet {
+			if value, ok := fields["type"].(string); ok {
+				effectiveType = value
+			}
+		}
+		if err := s.validateTypeHierarchy(ctx, tx, effectiveType,
+			effectiveField(fields, "parent_id", item.ParentID), targetProjectID, &item.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wiWriteApplyStatusChange checks the workflow rules and writes the new
+// status with a revision CAS (guard is ExpectedRevision or the loaded
+// revision). It clears "resolution" from input.Fields when the target
+// category is not done. A lost CAS returns ErrRevisionConflict.
+func (s *Store) wiWriteApplyStatusChange(ctx context.Context, tx pgx.Tx, userID string, isAdmin bool, item WorkItem, workItemID string, input WorkItemUpdate) error {
+	if err := EnsureWorkflowTransitionTx(ctx, tx, Principal(userID, isAdmin), item.ProjectID, "work_item", &item.Status, *input.Status); err != nil {
+		return err
+	}
+	nextCategory, err := s.ensureTransitionAllowed(ctx, tx, item, *input.Status)
+	if err != nil {
+		return err
+	}
+	if nextCategory != "done" {
+		delete(input.Fields, "resolution")
+	}
+	guard := item.Revision
+	if input.ExpectedRevision != nil {
+		guard = *input.ExpectedRevision
+	}
+	resolutionValue, setResolution := ResolutionFor(nextCategory, item.Resolution)
+	query := `UPDATE work_items SET status = $1, revision = revision + 1`
+	args := []any{*input.Status}
+	if setResolution {
+		query += `, resolution = $2`
+		if resolutionValue == "" {
+			args = append(args, nil)
+		} else {
+			args = append(args, resolutionValue)
+		}
+	}
+	args = append(args, workItemID, guard)
+	query += fmt.Sprintf(` WHERE id = $%d::uuid AND revision = $%d RETURNING id::text`, len(args)-1, len(args))
+	var updatedID string
+	err = tx.QueryRow(ctx, query, args...).Scan(&updatedID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrRevisionConflict
+	}
+	return err
+}
+
+// wiWriteAuditUpdate writes the work_item.update or status_change audit row
+// and then the activity and notification effects, in the caller's transaction.
+func (s *Store) wiWriteAuditUpdate(ctx context.Context, tx pgx.Tx, userID string, input WorkItemUpdate, statusChanged bool, beforeStatus string, beforeRevision int, updated WorkItem) error {
 	changedFields := make([]string, 0, len(input.Fields)+1)
 	for column := range input.Fields {
 		if column == "number" {
@@ -878,13 +970,7 @@ func (s *Store) UpdateWorkItemTx(ctx context.Context, tx pgx.Tx, userID string, 
 		AfterRevision:  &afterRevision,
 		ChangedFields:  changedFields,
 	}
-	if err := s.insertAudit(ctx, tx, userID, action, updated.ID, payload); err != nil {
-		return WorkItem{}, err
-	}
-	if err := recordWorkItemUpdate(ctx, tx, userID, input.Email, item, updated); err != nil {
-		return WorkItem{}, err
-	}
-	return updated, nil
+	return s.insertAudit(ctx, tx, userID, action, updated.ID, payload)
 }
 
 func applyFields(ctx context.Context, q Querier, workItemID string, fields map[string]any) error {
@@ -942,7 +1028,11 @@ type TransitionTarget struct {
 	Source     string
 }
 
-// AllowedTransitions ports transitions.py::allowed_transitions.
+// AllowedTransitions ports transitions.py::allowed_transitions. It only reads
+// (no transaction, no locks). Fixed transitions are labelled "default"; active
+// project workflow rules that the caller's role satisfies are labelled
+// "workflow_rule". A team rule overrides a project-wide rule for the same
+// target status.
 func (s *Store) AllowedTransitions(ctx context.Context, userID string, isAdmin bool, item WorkItem) ([]TransitionTarget, error) {
 	role := ""
 	if item.ProjectID != nil {
@@ -959,52 +1049,11 @@ func (s *Store) AllowedTransitions(ctx context.Context, userID string, isAdmin b
 		targets[next] = "default"
 	}
 	if item.ProjectID != nil {
-		rows, err := s.pool.Query(ctx, `
-SELECT team_id::text, to_status, role_required FROM workflow_transitions
-WHERE entity_type = 'work_item' AND from_status = $1 AND is_active
-  AND project_id = $2::uuid AND (team_id IS NULL OR team_id = $3::uuid)
-ORDER BY to_status`, item.Status, *item.ProjectID, item.TeamID)
+		rules, err := s.wiWriteWorkflowRules(ctx, item)
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		type rule struct {
-			teamID       *string
-			toStatus     string
-			roleRequired *string
-		}
-		rules := []rule{}
-		for rows.Next() {
-			var entry rule
-			if err := rows.Scan(&entry.teamID, &entry.toStatus, &entry.roleRequired); err != nil {
-				return nil, err
-			}
-			rules = append(rules, entry)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		teamTargets := map[string]bool{}
-		if item.TeamID != nil {
-			for _, entry := range rules {
-				if entry.teamID != nil && *entry.teamID == *item.TeamID {
-					teamTargets[entry.toStatus] = true
-				}
-			}
-		}
-		for _, entry := range rules {
-			if item.TeamID != nil && entry.teamID != nil && *entry.teamID == *item.TeamID {
-				// team rules win
-			} else if item.TeamID != nil && entry.teamID == nil && teamTargets[entry.toStatus] {
-				continue
-			}
-			allowedRole := entry.roleRequired == nil || *entry.roleRequired == "" ||
-				*entry.roleRequired == "any" || *entry.roleRequired == role
-			if !allowedRole {
-				continue
-			}
-			targets[entry.toStatus] = "workflow_rule"
-		}
+		wiWriteApplyWorkflowRules(targets, rules, item.TeamID, role)
 	}
 	names := make([]string, 0, len(targets))
 	for name := range targets {
@@ -1022,65 +1071,126 @@ ORDER BY to_status`, item.Status, *item.ProjectID, item.TeamID)
 	return result, nil
 }
 
+// wiWriteWorkflowRule is one active workflow_transitions row.
+type wiWriteWorkflowRule struct {
+	teamID       *string
+	toStatus     string
+	roleRequired *string
+}
+
+// wiWriteWorkflowRules loads the active work_item rules for the item's
+// current status, scoped to its project and (team-less or same) team.
+func (s *Store) wiWriteWorkflowRules(ctx context.Context, item WorkItem) ([]wiWriteWorkflowRule, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT team_id::text, to_status, role_required FROM workflow_transitions
+WHERE entity_type = 'work_item' AND from_status = $1 AND is_active
+  AND project_id = $2::uuid AND (team_id IS NULL OR team_id = $3::uuid)
+ORDER BY to_status`, item.Status, *item.ProjectID, item.TeamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	rules := []wiWriteWorkflowRule{}
+	for rows.Next() {
+		var entry wiWriteWorkflowRule
+		if err := rows.Scan(&entry.teamID, &entry.toStatus, &entry.roleRequired); err != nil {
+			return nil, err
+		}
+		rules = append(rules, entry)
+	}
+	return rules, rows.Err()
+}
+
+// wiWriteApplyWorkflowRules adds every rule the role satisfies to targets.
+// A team-less rule is skipped when a team rule covers the same status.
+func wiWriteApplyWorkflowRules(targets map[string]string, rules []wiWriteWorkflowRule, itemTeamID *string, role string) {
+	teamTargets := map[string]bool{}
+	if itemTeamID != nil {
+		for _, entry := range rules {
+			if entry.teamID != nil && *entry.teamID == *itemTeamID {
+				teamTargets[entry.toStatus] = true
+			}
+		}
+	}
+	for _, entry := range rules {
+		if itemTeamID != nil && entry.teamID == nil && teamTargets[entry.toStatus] {
+			continue
+		}
+		allowedRole := entry.roleRequired == nil || *entry.roleRequired == "" ||
+			*entry.roleRequired == "any" || *entry.roleRequired == role
+		if !allowedRole {
+			continue
+		}
+		targets[entry.toStatus] = "workflow_rule"
+	}
+}
+
 // fieldDiffers compares one column with the loaded item, matching Python's
-// "converted value != current attribute" filter.
+// "converted value != current attribute" filter. Unknown columns and date
+// columns always count as changed.
 func fieldDiffers(item WorkItem, column string, value any) bool {
 	switch column {
 	case "title":
 		return value != item.Title
-	case "description":
-		return !equalStrings(item.Description, value)
 	case "type":
 		return value != item.Type
 	case "priority":
 		return value != item.Priority
 	case "status":
 		return value != item.Status
-	case "due_date":
-		return true
-	case "start_date":
-		return true
-	case "acceptance_criteria":
-		return !equalStrings(item.AcceptanceCriteria, value)
-	case "risk":
-		return !equalStrings(item.Risk, value)
-	case "tags":
-		return !equalStrings(item.Tags, value)
-	case "source_summary":
-		return !equalStrings(item.SourceSummary, value)
-	case "execution_constraints":
-		return !equalStrings(item.ExecutionConstraints, value)
-	case "requirement_kind":
-		return !equalStrings(item.RequirementKind, value)
-	case "business_value":
-		return !equalStrings(item.BusinessValue, value)
-	case "value_outcome":
-		return !equalStrings(item.ValueOutcome, value)
-	case "value_metric":
-		return !equalStrings(item.ValueMetric, value)
-	case "stakeholder":
-		return !equalStrings(item.Stakeholder, value)
-	case "resolution":
-		return !equalStrings(item.Resolution, value)
-	case "owner_id":
-		return !equalStrings(item.OwnerID, value)
-	case "milestone_id":
-		return !equalStrings(item.MilestoneID, value)
-	case "parent_id":
-		return !equalStrings(item.ParentID, value)
-	case "portfolio_id":
-		return !equalStrings(item.PortfolioID, value)
-	case "team_id":
-		return !equalStrings(item.TeamID, value)
-	case "project_id":
-		return !equalStrings(item.ProjectID, value)
 	case "clarification_questions":
 		return !sameJSON(item.Clarifications, value)
 	case "acceptance_items":
 		return !sameJSON(item.AcceptanceItems, value)
-	default:
-		return true
 	}
+	if current, ok := wiWriteNullableColumn(item, column); ok {
+		return !equalStrings(current, value)
+	}
+	return true
+}
+
+// wiWriteNullableColumn returns the nullable text attribute behind a column
+// name. The bool is false when the column is not a nullable text attribute.
+func wiWriteNullableColumn(item WorkItem, column string) (*string, bool) {
+	switch column {
+	case "description":
+		return item.Description, true
+	case "acceptance_criteria":
+		return item.AcceptanceCriteria, true
+	case "risk":
+		return item.Risk, true
+	case "tags":
+		return item.Tags, true
+	case "source_summary":
+		return item.SourceSummary, true
+	case "execution_constraints":
+		return item.ExecutionConstraints, true
+	case "requirement_kind":
+		return item.RequirementKind, true
+	case "business_value":
+		return item.BusinessValue, true
+	case "value_outcome":
+		return item.ValueOutcome, true
+	case "value_metric":
+		return item.ValueMetric, true
+	case "stakeholder":
+		return item.Stakeholder, true
+	case "resolution":
+		return item.Resolution, true
+	case "owner_id":
+		return item.OwnerID, true
+	case "milestone_id":
+		return item.MilestoneID, true
+	case "parent_id":
+		return item.ParentID, true
+	case "portfolio_id":
+		return item.PortfolioID, true
+	case "team_id":
+		return item.TeamID, true
+	case "project_id":
+		return item.ProjectID, true
+	}
+	return nil, false
 }
 
 // sameJSON compares a JSONB column with the raw JSON text the body carried.

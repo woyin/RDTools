@@ -8,6 +8,9 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// EnsureWorkItemIntakeAllowed reports whether the principal may create items in
+// the project and the project still enables the requirement.create AI feature.
+// It only reads and returns an ai.Error with CodeFeatureDisabled otherwise.
 func (s *Store) EnsureWorkItemIntakeAllowed(ctx context.Context, p authz.Principal, project string) error {
 	if err := authz.EnsureProjectPermission(ctx, s, p, &project, authz.ResourceWorkItems, authz.ActionCreate); err != nil {
 		return err
@@ -24,6 +27,8 @@ func (s *Store) EnsureWorkItemIntakeAllowed(ctx context.Context, p authz.Princip
 	return nil
 }
 
+// SaveWorkItemIntake creates the item and stores the intake source with the AI
+// suggestion in one transaction. It returns the item and the new source id.
 func (s *Store) SaveWorkItemIntake(ctx context.Context, p authz.Principal, input WorkItemCreate, source, raw string, url, reference *string, suggestion map[string]any) (WorkItem, string, error) {
 	encoded, err := json.Marshal(suggestion)
 	if err != nil {

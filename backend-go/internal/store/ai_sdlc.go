@@ -13,6 +13,7 @@ import (
 const SDLCDraftKind = "sdlc"
 const SDLCGenerationMode = "deterministic_template"
 
+// SDLCRequirement describes a requirement in a proposed SDLC plan.
 type SDLCRequirement struct {
 	ItemID             string  `json:"item_id"`
 	ParentItemID       *string `json:"parent_item_id"`
@@ -27,6 +28,7 @@ type SDLCRequirement struct {
 	AcceptanceCriteria string  `json:"acceptance_criteria"`
 }
 
+// SDLCTest describes a proposed test and its links to plan requirements.
 type SDLCTest struct {
 	ItemID            string `json:"item_id"`
 	RequirementItemID string `json:"requirement_item_id"`
@@ -38,6 +40,7 @@ type SDLCTest struct {
 	Priority          string `json:"priority"`
 }
 
+// SDLCPayload holds the proposed SDLC plan stored in an AI draft.
 type SDLCPayload struct {
 	RawText       string            `json:"raw_text"`
 	ValueOutcome  string            `json:"value_outcome"`
@@ -48,6 +51,7 @@ type SDLCPayload struct {
 	TestCases     []SDLCTest        `json:"test_cases"`
 }
 
+// SDLCUpdate carries changes to an SDLC draft and the expected revision.
 type SDLCUpdate struct {
 	ExpectedRevision int               `json:"expected_revision"`
 	ValueOutcome     *string           `json:"value_outcome"`
@@ -58,6 +62,7 @@ type SDLCUpdate struct {
 	TestCases        []SDLCTest        `json:"test_cases"`
 }
 
+// BuildSDLCPlan assembles the proposed requirements and tests into a plan for review.
 func BuildSDLCPlan(text string) SDLCPayload {
 	text = strings.TrimSpace(text)
 	normalized := strings.Join(strings.Fields(text), " ")
@@ -113,6 +118,7 @@ func BuildSDLCPlan(text string) SDLCPayload {
 	return SDLCPayload{RawText: text, ValueOutcome: outcome, ValueMetric: metric, Stakeholder: stakeholder, BusinessValue: business, Requirements: requirements, TestCases: tests}
 }
 
+// graph builds the requirement and test relationships used to represent an SDLC plan.
 func (p SDLCPayload) graph() (map[string]SDLCRequirement, error) {
 	if len(p.Requirements) == 0 {
 		return nil, aiRefusal(422, "SDLC 草稿至少需要一个需求条目")
@@ -161,6 +167,7 @@ func (p SDLCPayload) graph() (map[string]SDLCRequirement, error) {
 	return nodes, nil
 }
 
+// CreateSDLCDraft stores a proposed SDLC plan for review.
 func (s *Store) CreateSDLCDraft(ctx context.Context, p authz.Principal, project string, payload SDLCPayload) (RefinementDraft, error) {
 	if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, authz.ResourceRequirements, authz.ActionCreate); err != nil {
 		return RefinementDraft{}, err
@@ -172,10 +179,12 @@ func (s *Store) CreateSDLCDraft(ctx context.Context, p authz.Principal, project 
 	return insertCoreAIDraft(ctx, s.pool, RefinementDraft{ProjectID: project, CreatedBy: p.UserID, Kind: SDLCDraftKind, Payload: raw, GenerationMode: nullableString(SDLCGenerationMode), GenerationModel: nullableString("template:deterministic_v1"), PromptVersion: "v1"})
 }
 
+// GetSDLCDraft loads an SDLC draft through the project access checks.
 func (s *Store) GetSDLCDraft(ctx context.Context, p authz.Principal, id string) (RefinementDraft, error) {
 	return loadCoreDraft(ctx, s.pool, p, id, SDLCDraftKind, authz.ResourceRequirements, authz.ActionView, false)
 }
 
+// UpdateSDLCDraft updates a pending plan after checking edit access and the expected revision.
 func (s *Store) UpdateSDLCDraft(ctx context.Context, p authz.Principal, id string, input SDLCUpdate) (RefinementDraft, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -230,6 +239,7 @@ func (s *Store) UpdateSDLCDraft(ctx context.Context, p authz.Principal, id strin
 	return draft, tx.Commit(ctx)
 }
 
+// DecideSDLCDraft records the review decision and applies approved plan changes through the shared draft workflow.
 func (s *Store) DecideSDLCDraft(ctx context.Context, p authz.Principal, id string, input DecisionInput) (DecisionOutcome, error) {
 	action := authz.ActionView
 	if input.Decision == "accept" {
@@ -249,6 +259,7 @@ func (s *Store) DecideSDLCDraft(ctx context.Context, p authz.Principal, id strin
 		})
 }
 
+// ApplySDLCPlan creates the plan's work items, tests, and links in the supplied transaction.
 func (s *Store) ApplySDLCPlan(ctx context.Context, p authz.Principal, project string, payload SDLCPayload) ([]map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

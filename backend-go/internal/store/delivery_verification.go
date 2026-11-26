@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+// DeliveryCIVerification carries the comparison between a CI artifact and the expected delivery evidence.
 type DeliveryCIVerification struct {
 	Status, Head                string
 	Expected, Artifact, Warning *string
@@ -15,6 +16,7 @@ type DeliveryCIVerification struct {
 	Details                     map[string]any
 }
 
+// VerifyDeliveryCIArtifact compares the recorded CI artifact with the expected delivery tree.
 func (s *Store) VerifyDeliveryCIArtifact(ctx context.Context, artifact *DeliveryArtifactReceipt, user *string, head, status string) (DeliveryCIVerification, error) {
 	result := DeliveryCIVerification{Head: head, Status: "unverified"}
 	if artifact == nil {

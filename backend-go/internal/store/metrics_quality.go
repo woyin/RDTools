@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// MetricQuality summarizes project defect and quality measures.
 func (s *Store) MetricQuality(ctx context.Context, p authz.Principal, id string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -59,6 +60,8 @@ func (s *Store) MetricQuality(ctx context.Context, p authz.Principal, id string,
 	}
 	return map[string]any{"project_id": id, "period_days": days, "defect_density": map[string]any{"current_count": current, "previous_count": previous, "trend_pct": trend, "weekly": defects}, "defect_escape_rate": map[string]any{"rate_pct": rate, "escaped_count": escaped, "total_defects": current}, "test_coverage_trend": map[string]any{"total_test_cases": totalTests, "completed_test_runs": runs, "weekly": tests}}, nil
 }
+
+// MetricDORA computes deployment frequency, lead time, restoration time, and change failure rate for the project.
 func (s *Store) MetricDORA(ctx context.Context, p authz.Principal, id string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -138,19 +141,7 @@ func (s *Store) MetricDORA(ctx context.Context, p authz.Principal, id string, da
 	} else if deploy > 0 {
 		score++
 	}
-	band := func(value any, thresholds []float64) int {
-		v, ok := value.(float64)
-		if !ok {
-			return 0
-		}
-		for i, t := range thresholds {
-			if v < t {
-				return 3 - i
-			}
-		}
-		return 0
-	}
-	score += band(lead["median_days"], []float64{1, 8, 31}) + band(rate, []float64{5, 15, 30}) + band(restore["median_hours"], []float64{1, 24, 168})
+	score += metricDORAScoreBand(lead["median_days"], []float64{1, 8, 31}) + metricDORAScoreBand(rate, []float64{5, 15, 30}) + metricDORAScoreBand(restore["median_hours"], []float64{1, 24, 168})
 	level := "low"
 	if score >= 11 {
 		level = "elite"
@@ -160,4 +151,17 @@ func (s *Store) MetricDORA(ctx context.Context, p authz.Principal, id string, da
 		level = "medium"
 	}
 	return map[string]any{"project_id": id, "period_days": days, "deployment_frequency": map[string]any{"count": deploy, "per_day": perDay, "per_week": perWeek, "daily": metricDaily(daily)}, "lead_time_for_changes": lead, "change_failure_rate": map[string]any{"rate_pct": rate, "failed_count": failed, "total_releases": total}, "time_to_restore": restore, "performance_level": level}, nil
+}
+
+func metricDORAScoreBand(value any, thresholds []float64) int {
+	v, ok := value.(float64)
+	if !ok {
+		return 0
+	}
+	for i, t := range thresholds {
+		if v < t {
+			return 3 - i
+		}
+	}
+	return 0
 }

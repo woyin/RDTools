@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterSecurityLevelsRoutes registers project security levels and work-item assignments.
 func (s *Server) RegisterSecurityLevelsRoutes(mux *http.ServeMux) {
 	for _, pattern := range []string{"GET /projects/{project_id}", "POST /projects/{project_id}", "PUT /{level_id}", "DELETE /{level_id}", "GET /work-items/{work_item_id}", "PUT /work-items/{work_item_id}"} {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -29,12 +30,7 @@ func (s *Server) securityLevelEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var body struct {
-		Name         *string `json:"name"`
-		Description  *string `json:"description"`
-		AllowedRoles *string `json:"allowed_roles"`
-		Level        *string `json:"security_level_id"`
-	}
+	var body securityLevelRequest
 	if r.Method == http.MethodPut || r.Method == http.MethodPost {
 		if err := json.Unmarshal(readBody(r), &body); err != nil {
 			writeJSON(w, 422, errorBody{Detail: []any{}})
@@ -57,47 +53,73 @@ func (s *Server) securityLevelEndpoint(w http.ResponseWriter, r *http.Request) {
 			data, err = s.store.SetWorkItemSecurityLevel(ctx, item, body.Level)
 		}
 	} else {
-		if id != "" {
-			project, err = s.store.SecurityLevelProject(ctx, id)
-			if err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-		}
-		actor := principal(user)
-		if r.Method == http.MethodGet {
-			err = authz.EnsureProjectPermission(ctx, s.poolQuerier(), actor, &project, authz.ResourceProjects, authz.ActionView)
-		} else {
-			var role string
-			role, err = authz.ProjectRole(ctx, s.poolQuerier(), actor, &project)
-			if err == nil && role != authz.RoleOwner && role != authz.RoleAdmin {
-				err = store.RuleError{Status: 403, Detail: "需要管理员权限"}
-			}
-		}
+		s.securityLevelProjectResource(w, r, user, project, id, body)
+		return
+	}
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	if status == http.StatusNoContent {
+		w.WriteHeader(status)
+		return
+	}
+	writeJSON(w, status, data)
+}
+
+type securityLevelRequest struct {
+	Name         *string `json:"name"`
+	Description  *string `json:"description"`
+	AllowedRoles *string `json:"allowed_roles"`
+	Level        *string `json:"security_level_id"`
+}
+
+// securityLevelProjectResource resolves project ownership for an existing level and requires project view access for reads or an owner or administrator role for writes.
+func (s *Server) securityLevelProjectResource(w http.ResponseWriter, r *http.Request, user store.User, project, id string, body securityLevelRequest) {
+	ctx := r.Context()
+	var data any
+	var err error
+	status := http.StatusOK
+	if id != "" {
+		project, err = s.store.SecurityLevelProject(ctx, id)
 		if err != nil {
 			s.writeWorkItemError(w, err)
 			return
 		}
-		switch r.Method {
-		case http.MethodGet:
-			data, err = s.store.ListSecurityLevels(ctx, project)
-		case http.MethodPost:
-			if body.Name == nil {
-				writeFieldErrors(w, missingField("body", "name"))
-				return
-			}
-			roles := "owner,admin"
-			if body.AllowedRoles != nil {
-				roles = *body.AllowedRoles
-			}
-			data, err = s.store.CreateSecurityLevel(ctx, project, *body.Name, body.Description, roles)
-			status = http.StatusCreated
-		case http.MethodPut:
-			data, err = s.store.UpdateSecurityLevel(ctx, id, body.Name, body.Description, body.AllowedRoles)
-		case http.MethodDelete:
-			err = s.store.DeleteSecurityLevel(ctx, id)
-			status = http.StatusNoContent
+	}
+	actor := principal(user)
+	if r.Method == http.MethodGet {
+		err = authz.EnsureProjectPermission(ctx, s.poolQuerier(), actor, &project, authz.ResourceProjects, authz.ActionView)
+	} else {
+		var role string
+		role, err = authz.ProjectRole(ctx, s.poolQuerier(), actor, &project)
+		if err == nil && role != authz.RoleOwner && role != authz.RoleAdmin {
+			err = store.RuleError{Status: 403, Detail: "需要管理员权限"}
 		}
+	}
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		data, err = s.store.ListSecurityLevels(ctx, project)
+	case http.MethodPost:
+		if body.Name == nil {
+			writeFieldErrors(w, missingField("body", "name"))
+			return
+		}
+		roles := "owner,admin"
+		if body.AllowedRoles != nil {
+			roles = *body.AllowedRoles
+		}
+		data, err = s.store.CreateSecurityLevel(ctx, project, *body.Name, body.Description, roles)
+		status = http.StatusCreated
+	case http.MethodPut:
+		data, err = s.store.UpdateSecurityLevel(ctx, id, body.Name, body.Description, body.AllowedRoles)
+	case http.MethodDelete:
+		err = s.store.DeleteSecurityLevel(ctx, id)
+		status = http.StatusNoContent
 	}
 	if err != nil {
 		s.writeWorkItemError(w, err)

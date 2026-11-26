@@ -37,6 +37,7 @@ func CreateAgentApprovalTx(ctx context.Context, tx pgx.Tx, id, tool string, args
 	return approval, err
 }
 
+// CreateAgentTestCaseTx creates a test case using the caller's transaction and the supplied project and principal.
 func CreateAgentTestCaseTx(ctx context.Context, tx pgx.Tx, data map[string]any) (TestingDocument, error) {
 	return testingWriteOn(ctx, tx, "test_cases", "", "测试用例不存在", data)
 }

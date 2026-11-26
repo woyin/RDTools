@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// RegisterReportsRoutes registers management report and document export endpoints.
 func (s *Server) RegisterReportsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/reports/projects/{project_id}/management", s.reportsManagement)
 	mux.HandleFunc("GET /api/v1/reports/projects/{project_id}/management.csv", s.reportsManagement)
@@ -59,6 +60,8 @@ func (s *Server) reportsManagement(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, result)
 }
+
+// reportsManagementCSV renders a management report as CSV, including phase timing, work-item counts, and risk details.
 func reportsManagementCSV(report map[string]any) string {
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)

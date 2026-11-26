@@ -9,10 +9,12 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// GitRepositoryPermission checks the permission required for a repository operation.
 func (s *Store) GitRepositoryPermission(ctx context.Context, p authz.Principal, project, action string) error {
 	return authz.EnsureProjectPermission(ctx, s.pool, p, &project, authz.ResourceRepositories, action)
 }
 
+// ListGitRepositories lists repository records for the requested scope.
 func (s *Store) ListGitRepositories(ctx context.Context, project string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT to_jsonb(r) FROM repositories r WHERE project_id=$1`, project)
 	if err != nil {
@@ -21,11 +23,13 @@ func (s *Store) ListGitRepositories(ctx context.Context, project string) ([]json
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// GitRepository retrieves the stored repository representation for an ID.
 type GitRepository struct {
 	Project, URL, Branch string
 	Body                 json.RawMessage
 }
 
+// GetGitRepository retrieves a repository after checking the requested access.
 func (s *Store) GetGitRepository(ctx context.Context, id string) (GitRepository, error) {
 	var result GitRepository
 	err := s.pool.QueryRow(ctx, `SELECT project_id,url,default_branch,to_jsonb(r) FROM repositories r WHERE id=$1`, id).Scan(&result.Project, &result.URL, &result.Branch, &result.Body)
@@ -35,6 +39,7 @@ func (s *Store) GetGitRepository(ctx context.Context, id string) (GitRepository,
 	return result, err
 }
 
+// SaveGitRepository persists a repository configuration after checking its scope and permissions.
 func (s *Store) SaveGitRepository(ctx context.Context, id, project string, data map[string]any) (json.RawMessage, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -58,6 +63,7 @@ func (s *Store) SaveGitRepository(ctx context.Context, id, project string, data 
 	return result, err
 }
 
+// DeleteGitRepository removes a repository configuration after checking its scope and permissions.
 func (s *Store) DeleteGitRepository(ctx context.Context, id string) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM repositories WHERE id=$1`, id)
 	if err == nil && tag.RowsAffected() == 0 {

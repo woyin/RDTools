@@ -5,102 +5,125 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// applyExtraTriage applies the selected triage suggestions to the source work
+// item inside the caller's transaction. Fields go through UpdateWorkItemTx
+// (CAS on the draft source revision); component links are replaced afterwards.
+// Every selected field is validated against the draft payload. A repeated,
+// missing or invalid field returns a 422 refusal.
 func (s *Store) applyExtraTriage(ctx context.Context, tx pgx.Tx, p authz.Principal, item WorkItem, draft RefinementDraft, payload map[string]any, selected []string) ([]string, error) {
 	if len(selected) == 0 {
 		return nil, aiRefusal(422, "请选择至少一个有效分诊字段")
 	}
 	suggestions, _ := payload["suggestions"].(map[string]any)
-	fields := map[string]any{}
-	seen := map[string]bool{}
-	var components []string
-	var labels *[]string
+	state := &wiExtraTriageState{fields: map[string]any{}, seen: map[string]bool{}}
 	for _, field := range selected {
 		suggestion, _ := suggestions[field].(map[string]any)
 		value, ok := suggestion["value"]
-		if seen[field] || !ok {
+		if state.seen[field] || !ok {
 			return nil, aiRefusal(422, "请选择有效分诊字段")
 		}
-		seen[field] = true
-		switch field {
-		case "priority":
-			if !validExtraPriority(extraDraftText(value)) {
-				return nil, aiRefusal(422, "优先级建议无效")
-			}
-			fields[field] = value
-		case "type":
-			valid := false
-			for _, kind := range workItemTypes {
-				if kind == value {
-					valid = true
-					break
-				}
-			}
-			if !valid {
-				return nil, aiRefusal(422, "事项类型建议无效")
-			}
-			fields[field] = value
-		case "owner_id":
-			if value == nil {
-				continue
-			}
-			id := extraDraftText(value)
-			if !automationUUID(id) || !triageCandidateIDs(payload["recommendations"], "user_id")[id] {
-				return nil, aiRefusal(422, "责任人不在本草稿的项目成员列表中")
-			}
-			fields[field] = id
-		case "parent_id":
-			if value != nil && !automationUUID(extraDraftText(value)) {
-				return nil, aiRefusal(422, "父级事项建议无效")
-			}
-			fields[field] = value
-		case "component_id":
-			if value != nil {
-				components = []string{extraDraftText(value)}
-			}
-		case "label_ids":
-			var ids []string
-			if value == nil || extraDraftDecode(value, &ids) != nil {
-				return nil, aiRefusal(422, "标签建议无效")
-			}
-			names := make([]string, 0, len(ids))
-			for _, id := range ids {
-				if !automationUUID(id) {
-					return nil, aiRefusal(422, "标签建议无效")
-				}
-				var name string
-				err := tx.QueryRow(ctx, `SELECT name FROM labels WHERE id=$1::uuid AND project_id=$2::uuid`, id, draft.ProjectID).Scan(&name)
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil, aiRefusal(422, "标签必须属于当前项目")
-				}
-				if err != nil {
-					return nil, err
-				}
-				names = append(names, name)
-			}
-			labels = &names
-		default:
-			return nil, aiRefusal(422, "请选择有效分诊字段")
+		state.seen[field] = true
+		if err := wiExtraTriageField(ctx, tx, draft, payload, field, value, state); err != nil {
+			return nil, err
 		}
 	}
-	_, err := s.UpdateWorkItemTx(ctx, tx, p.UserID, p.IsAdmin, item.ID, WorkItemUpdate{Entrypoint: "ai_work_item_triage", ExpectedRevision: draft.SourceRevision, Fields: fields, Labels: labels})
+	_, err := s.UpdateWorkItemTx(ctx, tx, p.UserID, p.IsAdmin, item.ID, WorkItemUpdate{Entrypoint: "ai_work_item_triage", ExpectedRevision: draft.SourceRevision, Fields: state.fields, Labels: state.labels})
 	if err != nil {
 		return nil, err
 	}
-	if seen["component_id"] {
+	if state.seen["component_id"] {
 		if _, err = tx.Exec(ctx, `DELETE FROM work_item_components WHERE work_item_id=$1::uuid`, item.ID); err != nil {
 			return nil, err
 		}
-		if err = extraAssignedComponents(ctx, tx, draft.ProjectID, item.ID, components); err != nil {
+		if err = extraAssignedComponents(ctx, tx, draft.ProjectID, item.ID, state.components); err != nil {
 			return nil, err
 		}
 	}
 	return []string{item.ID}, nil
+}
+
+// wiExtraTriageState collects the validated triage suggestions.
+type wiExtraTriageState struct {
+	fields     map[string]any
+	seen       map[string]bool
+	components []string
+	labels     *[]string
+}
+
+// wiExtraTriageField validates one suggestion and records it in state. Label
+// suggestions read the labels table in tx.
+func wiExtraTriageField(ctx context.Context, tx pgx.Tx, draft RefinementDraft, payload map[string]any, field string, value any, state *wiExtraTriageState) error {
+	switch field {
+	case "priority":
+		if !validExtraPriority(extraDraftText(value)) {
+			return aiRefusal(422, "优先级建议无效")
+		}
+		state.fields[field] = value
+	case "type":
+		if !slices.ContainsFunc(workItemTypes, func(kind string) bool { return kind == value }) {
+			return aiRefusal(422, "事项类型建议无效")
+		}
+		state.fields[field] = value
+	case "owner_id":
+		if value == nil {
+			return nil
+		}
+		id := extraDraftText(value)
+		if !automationUUID(id) || !triageCandidateIDs(payload["recommendations"], "user_id")[id] {
+			return aiRefusal(422, "责任人不在本草稿的项目成员列表中")
+		}
+		state.fields[field] = id
+	case "parent_id":
+		if value != nil && !automationUUID(extraDraftText(value)) {
+			return aiRefusal(422, "父级事项建议无效")
+		}
+		state.fields[field] = value
+	case "component_id":
+		if value != nil {
+			state.components = []string{extraDraftText(value)}
+		}
+	case "label_ids":
+		names, err := wiExtraTriageLabelNames(ctx, tx, draft.ProjectID, value)
+		if err != nil {
+			return err
+		}
+		state.labels = &names
+	default:
+		return aiRefusal(422, "请选择有效分诊字段")
+	}
+	return nil
+}
+
+// wiExtraTriageLabelNames resolves suggested label IDs to names. Every label
+// must exist in the draft's project.
+func wiExtraTriageLabelNames(ctx context.Context, tx pgx.Tx, projectID string, value any) ([]string, error) {
+	var ids []string
+	if value == nil || extraDraftDecode(value, &ids) != nil {
+		return nil, aiRefusal(422, "标签建议无效")
+	}
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !automationUUID(id) {
+			return nil, aiRefusal(422, "标签建议无效")
+		}
+		var name string
+		err := tx.QueryRow(ctx, `SELECT name FROM labels WHERE id=$1::uuid AND project_id=$2::uuid`, id, projectID).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, aiRefusal(422, "标签必须属于当前项目")
+		}
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 func (s *Store) applyExtraIntake(ctx context.Context, tx pgx.Tx, p authz.Principal, item WorkItem, draft RefinementDraft, payload map[string]any, revision int) (string, error) {

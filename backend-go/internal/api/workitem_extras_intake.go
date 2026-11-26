@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// importWorkItemSources validates source records and passes the authenticated actor to the store for scoped import.
 func (s *Server) importWorkItemSources(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

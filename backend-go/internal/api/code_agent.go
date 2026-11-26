@@ -8,6 +8,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// CodingAgentInfo identifies the coding CLI advertised by the catalog and reports its transport and availability.
 type CodingAgentInfo struct {
 	Name      string `json:"name"`
 	Transport string `json:"transport"`
@@ -15,6 +16,7 @@ type CodingAgentInfo struct {
 	Default   bool   `json:"default"`
 }
 
+// RegisterCodeAgentRoutes registers /api/v1/code-agent endpoints using the configured CLI catalog and executable availability.
 func (s *Server) RegisterCodeAgentRoutes(mux *http.ServeMux) {
 	catalog, defaultName := store.CodingCLIConfig()
 	agents := []CodingAgentInfo{{Name: defaultName, Transport: "stdio", Default: true, Enabled: catalog[defaultName].Available()}}

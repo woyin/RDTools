@@ -379,6 +379,7 @@ type AIStatusError struct {
 	Detail string
 }
 
+// Error returns the rejection detail for callers.
 func (e *AIStatusError) Error() string { return e.Detail }
 
 func aiRefusal(status int, detail string) error {

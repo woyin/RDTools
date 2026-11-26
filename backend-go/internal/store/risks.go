@@ -10,6 +10,8 @@ import (
 
 func riskNotFound() error { return RuleError{Status: 404, Detail: "Risk alert not found"} }
 
+// RiskProject returns the project id of a risk alert, or a not-found rule error.
+// Callers use it for project-scoped permission checks.
 func (s *Store) RiskProject(ctx context.Context, id string) (string, error) {
 	var project string
 	err := s.pool.QueryRow(ctx, `SELECT project_id::text FROM risk_alerts WHERE id=$1::uuid`, id).Scan(&project)
@@ -19,6 +21,8 @@ func (s *Store) RiskProject(ctx context.Context, id string) (string, error) {
 	return project, err
 }
 
+// ListRisks lists a project's risk alerts as JSON, newest first. It is read-only
+// and performs no permission check.
 func (s *Store) ListRisks(ctx context.Context, project string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT row_to_json(r) FROM risk_alerts r WHERE project_id=$1::uuid ORDER BY created_at DESC,id DESC`, project)
 	if err != nil {
@@ -27,6 +31,9 @@ func (s *Store) ListRisks(ctx context.Context, project string) ([]json.RawMessag
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// UpdateRiskStatus sets a risk alert status and, when actor is set, records the
+// acknowledging user, in a single statement. updated_at moves only on a real
+// change. It returns a not-found rule error for an unknown id.
 func (s *Store) UpdateRiskStatus(ctx context.Context, id, status string, actor *string) (json.RawMessage, error) {
 	var result json.RawMessage
 	err := s.pool.QueryRow(ctx, `WITH r AS (UPDATE risk_alerts SET status=$2::text,acknowledged_by=coalesce($3::uuid,acknowledged_by),updated_at=CASE WHEN status IS DISTINCT FROM $2::text OR ($3 IS NOT NULL AND acknowledged_by IS DISTINCT FROM $3) THEN now() ELSE updated_at END WHERE id=$1::uuid RETURNING *) SELECT row_to_json(r) FROM r`, id, status, actor).Scan(&result)
@@ -36,6 +43,8 @@ func (s *Store) UpdateRiskStatus(ctx context.Context, id, status string, actor *
 	return result, err
 }
 
+// RiskDetectionContext builds the project context JSON used for risk detection
+// in a read-only transaction.
 func (s *Store) RiskDetectionContext(ctx context.Context, project string) ([]byte, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -45,6 +54,8 @@ func (s *Store) RiskDetectionContext(ctx context.Context, project string) ([]byt
 	return scheduledHealthContext(ctx, tx, project)
 }
 
+// DetectedRisk is one risk returned by detection. Nil Type, Severity and Title
+// fall back to schedule, medium and "Detected Risk" on insert.
 type DetectedRisk struct {
 	Type            *string         `json:"type"`
 	Severity        *string         `json:"severity"`
@@ -54,6 +65,9 @@ type DetectedRisk struct {
 	SuggestedAction *string         `json:"suggested_action"`
 }
 
+// RecordRiskDashboard stores the detected risks as active alerts and returns the
+// project's risk dashboard in one transaction. Alerts are always inserted; there
+// is no de-duplication, so the caller must not retry a committed call.
 func (s *Store) RecordRiskDashboard(ctx context.Context, project string, detected []DetectedRisk) (json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

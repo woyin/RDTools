@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterCommentRoutes registers /api/v1/comments collection endpoints and PATCH and DELETE for individual comments.
 func (s *Server) RegisterCommentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/comments/{$}", s.listComments)
 	mux.HandleFunc("POST /api/v1/comments/{$}", s.createComment)

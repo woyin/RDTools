@@ -12,6 +12,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// RegisterPMAssessmentRoutes registers assessment template, dimension, and record endpoints.
 func (s *Server) RegisterPMAssessmentRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/pm-assessment"
 	for _, route := range []string{
@@ -46,6 +47,7 @@ func pmBody(w http.ResponseWriter, r *http.Request, optional bool) (map[string]a
 	return fields, true
 }
 
+// pmFields validates and coerces allowed assessment fields, reporting errors at the supplied location.
 func pmFields(w http.ResponseWriter, in map[string]any, types map[string]string, required []string, loc []any) (map[string]any, bool) {
 	out := make(map[string]any)
 	for _, key := range required {
@@ -121,6 +123,7 @@ func pmPage(w http.ResponseWriter, r *http.Request) (int, int, bool) {
 	return skip, limit, true
 }
 
+// pmTemplates serves template and dimension requests and requires an administrator for changes after validating the payload.
 func (s *Server) pmTemplates(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {
@@ -161,48 +164,9 @@ func (s *Server) pmTemplates(w http.ResponseWriter, r *http.Request) {
 	}
 	standard := strings.HasSuffix(r.URL.Path, "/templates/default")
 	isDimension := dimension != "" || strings.HasSuffix(r.URL.Path, "/dimensions")
-	var data map[string]any
-	var dimensions []map[string]any
-	if r.Method != http.MethodDelete && !standard {
-		input, ok := pmBody(w, r, false)
-		if !ok {
-			return
-		}
-		var required []string
-		if r.Method == http.MethodPost {
-			required = []string{"name"}
-		}
-		fields := pmDimensionTypes
-		if !isDimension {
-			fields = map[string]string{"name": "string", "description": "string", "period_type": "string"}
-			if r.Method == http.MethodPut {
-				fields["is_active"] = "boolean"
-			}
-		}
-		data, ok = pmFields(w, input, fields, required, []any{"body"})
-		if !ok {
-			return
-		}
-		if value, has := input["dimensions"]; template == "" && has && value != nil {
-			rows, ok := value.([]any)
-			if !ok {
-				writeFieldErrors(w, fieldError{Type: "list_type", Loc: bodyLoc("dimensions"), Msg: "Input should be a valid list"})
-				return
-			}
-			for i, row := range rows {
-				fields, ok := row.(map[string]any)
-				loc := []any{"body", "dimensions", i}
-				if !ok {
-					writeFieldErrors(w, fieldError{Type: "dict_type", Loc: loc, Msg: "Input should be a valid dictionary"})
-					return
-				}
-				dim, ok := pmFields(w, fields, pmDimensionTypes, []string{"name"}, loc)
-				if !ok {
-					return
-				}
-				dimensions = append(dimensions, dim)
-			}
-		}
+	data, dimensions, ok := pmTemplateBody(w, r, template, standard, isDimension)
+	if !ok {
+		return
 	}
 	if user.Role != "admin" {
 		writeDetail(w, 403, "仅管理员可操作考核模板", nil)
@@ -283,6 +247,7 @@ func pmQueryUUID(w http.ResponseWriter, r *http.Request, name string) (*string, 
 	return &id, true
 }
 
+// pmRecords handles assessment record queries and changes, checking project access for project-scoped operations.
 func (s *Server) pmRecords(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {
@@ -305,53 +270,7 @@ func (s *Server) pmRecords(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("record_id")
 	if id == "" {
-		if r.Method == http.MethodPost {
-			body, ok := pmBody(w, r, false)
-			if !ok {
-				return
-			}
-			fields, ok := pmFields(w, body, map[string]string{"project_id": "uuid", "template_id": "uuid", "pm_user_id": "uuid", "period_start": "string", "period_end": "string"}, []string{"project_id", "template_id", "pm_user_id"}, []any{"body"})
-			if !ok {
-				return
-			}
-			if !allowed(fields["project_id"].(string), authz.ActionEdit) {
-				return
-			}
-			result, err := s.store.CreatePMRecord(ctx, fields)
-			s.pmWrite(w, 201, result, err)
-			return
-		}
-		project, ok := pmQueryUUID(w, r, "project_id")
-		if !ok {
-			return
-		}
-		if strings.HasSuffix(r.URL.Path, "/dashboard") {
-			if project != nil && !allowed(*project, authz.ActionView) {
-				return
-			}
-			result, err := s.store.PMDashboard(ctx, project)
-			s.pmWrite(w, 200, result, err)
-			return
-		}
-		actor, ok := pmQueryUUID(w, r, "pm_user_id")
-		if !ok {
-			return
-		}
-		status := pmQuery(r, "status_")
-		statuses := []string{"draft", "in_progress", "completed", "cancelled"}
-		if status != nil && !slices.Contains(statuses, *status) {
-			writeFieldErrors(w, enumField(queryLoc("status_"), *status, statuses))
-			return
-		}
-		skip, limit, ok := pmPage(w, r)
-		if !ok {
-			return
-		}
-		if project != nil && !allowed(*project, authz.ActionView) {
-			return
-		}
-		result, err := s.store.PMRecords(ctx, project, actor, status, skip, limit)
-		s.pmWrite(w, 200, result, err)
+		s.pmRecordCollection(w, r, allowed)
 		return
 	}
 	id, ok = projectCRUDPath(w, r, "record_id")
@@ -365,38 +284,9 @@ func (s *Server) pmRecords(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var data map[string]any
-	days := 30
-	if r.Method == http.MethodPut || r.Method == http.MethodPost {
-		body, ok := pmBody(w, r, r.Method == http.MethodPost)
-		if !ok {
-			return
-		}
-		spec := map[string]string{"status": "string", "comment": "string", "period_start": "string", "period_end": "string"}
-		var required []string
-		if dimension != "" {
-			spec = map[string]string{"manual_score": "number", "comment": "string"}
-			required = []string{"manual_score"}
-		}
-		if r.Method == http.MethodPost {
-			spec = map[string]string{"days": "integer"}
-		}
-		data, ok = pmFields(w, body, spec, required, []any{"body"})
-		if !ok {
-			return
-		}
-		if value, has := data["days"]; has {
-			selected, ok := value.(int)
-			if !ok || selected < 1 || selected > 365 {
-				writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("days"), Msg: "Input should be between 1 and 365", Input: value})
-				return
-			}
-			days = selected
-		}
-		if dimension != "" && (data["manual_score"].(float64) < 0 || data["manual_score"].(float64) > 100) {
-			writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("manual_score"), Msg: "Input should be between 0 and 100", Input: data["manual_score"]})
-			return
-		}
+	data, days, ok := pmRecordBody(w, r, dimension)
+	if !ok {
+		return
 	}
 	project, err := s.store.PMRecordProject(ctx, id)
 	if err != nil {
@@ -431,4 +321,139 @@ func (s *Server) pmRecords(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.pmWrite(w, 204, nil, s.store.DeletePMResource(ctx, "record", id, ""))
 	}
+}
+
+func pmTemplateBody(w http.ResponseWriter, r *http.Request, template string, standard, isDimension bool) (map[string]any, []map[string]any, bool) {
+	var data map[string]any
+	var dimensions []map[string]any
+	if r.Method != http.MethodDelete && !standard {
+		input, ok := pmBody(w, r, false)
+		if !ok {
+			return nil, nil, false
+		}
+		var required []string
+		if r.Method == http.MethodPost {
+			required = []string{"name"}
+		}
+		fields := pmDimensionTypes
+		if !isDimension {
+			fields = map[string]string{"name": "string", "description": "string", "period_type": "string"}
+			if r.Method == http.MethodPut {
+				fields["is_active"] = "boolean"
+			}
+		}
+		data, ok = pmFields(w, input, fields, required, []any{"body"})
+		if !ok {
+			return nil, nil, false
+		}
+		if value, has := input["dimensions"]; template == "" && has && value != nil {
+			rows, ok := value.([]any)
+			if !ok {
+				writeFieldErrors(w, fieldError{Type: "list_type", Loc: bodyLoc("dimensions"), Msg: "Input should be a valid list"})
+				return nil, nil, false
+			}
+			for i, row := range rows {
+				fields, ok := row.(map[string]any)
+				loc := []any{"body", "dimensions", i}
+				if !ok {
+					writeFieldErrors(w, fieldError{Type: "dict_type", Loc: loc, Msg: "Input should be a valid dictionary"})
+					return nil, nil, false
+				}
+				dim, ok := pmFields(w, fields, pmDimensionTypes, []string{"name"}, loc)
+				if !ok {
+					return nil, nil, false
+				}
+				dimensions = append(dimensions, dim)
+			}
+		}
+	}
+	return data, dimensions, true
+}
+
+func (s *Server) pmRecordCollection(w http.ResponseWriter, r *http.Request, allowed func(project, action string) bool) {
+	ctx := r.Context()
+	if r.Method == http.MethodPost {
+		body, ok := pmBody(w, r, false)
+		if !ok {
+			return
+		}
+		fields, ok := pmFields(w, body, map[string]string{"project_id": "uuid", "template_id": "uuid", "pm_user_id": "uuid", "period_start": "string", "period_end": "string"}, []string{"project_id", "template_id", "pm_user_id"}, []any{"body"})
+		if !ok {
+			return
+		}
+		if !allowed(fields["project_id"].(string), authz.ActionEdit) {
+			return
+		}
+		result, err := s.store.CreatePMRecord(ctx, fields)
+		s.pmWrite(w, 201, result, err)
+		return
+	}
+	project, ok := pmQueryUUID(w, r, "project_id")
+	if !ok {
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/dashboard") {
+		if project != nil && !allowed(*project, authz.ActionView) {
+			return
+		}
+		result, err := s.store.PMDashboard(ctx, project)
+		s.pmWrite(w, 200, result, err)
+		return
+	}
+	actor, ok := pmQueryUUID(w, r, "pm_user_id")
+	if !ok {
+		return
+	}
+	status := pmQuery(r, "status_")
+	statuses := []string{"draft", "in_progress", "completed", "cancelled"}
+	if status != nil && !slices.Contains(statuses, *status) {
+		writeFieldErrors(w, enumField(queryLoc("status_"), *status, statuses))
+		return
+	}
+	skip, limit, ok := pmPage(w, r)
+	if !ok {
+		return
+	}
+	if project != nil && !allowed(*project, authz.ActionView) {
+		return
+	}
+	result, err := s.store.PMRecords(ctx, project, actor, status, skip, limit)
+	s.pmWrite(w, 200, result, err)
+}
+
+func pmRecordBody(w http.ResponseWriter, r *http.Request, dimension string) (map[string]any, int, bool) {
+	var data map[string]any
+	days := 30
+	if r.Method == http.MethodPut || r.Method == http.MethodPost {
+		body, ok := pmBody(w, r, r.Method == http.MethodPost)
+		if !ok {
+			return nil, 0, false
+		}
+		spec := map[string]string{"status": "string", "comment": "string", "period_start": "string", "period_end": "string"}
+		var required []string
+		if dimension != "" {
+			spec = map[string]string{"manual_score": "number", "comment": "string"}
+			required = []string{"manual_score"}
+		}
+		if r.Method == http.MethodPost {
+			spec = map[string]string{"days": "integer"}
+		}
+		data, ok = pmFields(w, body, spec, required, []any{"body"})
+		if !ok {
+			return nil, 0, false
+		}
+		if value, has := data["days"]; has {
+			selected, ok := value.(int)
+			if !ok || selected < 1 || selected > 365 {
+				writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("days"), Msg: "Input should be between 1 and 365", Input: value})
+				return nil, 0, false
+			}
+			days = selected
+		}
+		if dimension != "" && (data["manual_score"].(float64) < 0 || data["manual_score"].(float64) > 100) {
+			writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("manual_score"), Msg: "Input should be between 0 and 100", Input: data["manual_score"]})
+			return nil, 0, false
+		}
+	}
+	return data, days, true
 }

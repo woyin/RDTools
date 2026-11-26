@@ -6,6 +6,7 @@ import (
 	"net/http"
 )
 
+// defectRootCause routes root-cause draft creation and adoption through the draft workflow after validating scope.
 func (s *Server) defectRootCause(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

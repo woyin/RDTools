@@ -11,6 +11,9 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// WorkItemBatchEdit is one bulk edit request. Expected maps item ids to the
+// revision the client last saw; a mismatch fails that item with
+// revision_conflict.
 type WorkItemBatchEdit struct {
 	IDs          []string       `json:"ids"`
 	Expected     map[string]int `json:"expected_revisions"`
@@ -23,12 +26,16 @@ type WorkItemBatchEdit struct {
 	Component    *string        `json:"component_id"`
 }
 
+// WorkItemBatchFailure describes one rejected row in a bulk response.
 type WorkItemBatchFailure struct {
 	ID     string `json:"id"`
 	Code   string `json:"code"`
 	Reason string `json:"reason"`
 }
 
+// WorkItemBatchError maps a write error to the per-row failure code and message
+// the client sees. The bool is false for errors that must abort the batch
+// instead of being reported per row.
 func WorkItemBatchError(id string, err error) (WorkItemBatchFailure, bool) {
 	result := WorkItemBatchFailure{ID: id, Reason: err.Error()}
 	var rule RuleError
@@ -167,6 +174,11 @@ func (s *Store) applyWorkItemBatchEdit(ctx context.Context, tx pgx.Tx, p authz.P
 	return after, nil
 }
 
+// batchEditAssociations applies the sprint and component part of a bulk edit
+// inside the caller's transaction. Both targets must belong to the item's
+// project; the sprint must also be planned or active and must not already hold
+// the item elsewhere. It reports whether any association row was inserted and
+// takes no explicit lock.
 func batchEditAssociations(ctx context.Context, tx pgx.Tx, item WorkItem, input WorkItemBatchEdit) (bool, error) {
 	changed := false
 	if input.Sprint != nil {

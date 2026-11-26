@@ -12,6 +12,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterDeliveryRoutes registers /api/v1/delivery/publications routes for publication intents and their checks.
 func (s *Server) RegisterDeliveryRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/delivery/publications"
 	mux.HandleFunc("GET "+base+"/{$}", s.deliveryPublicationCollection)
@@ -21,6 +22,7 @@ func (s *Server) RegisterDeliveryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/{intent_id}/checks/reconcile", s.deliveryChecks)
 }
 
+// deliveryPublicationCollection lists publication intents or validates and submits a new intent using the authenticated actor.
 func (s *Server) deliveryPublicationCollection(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {
@@ -110,6 +112,7 @@ func (s *Server) deliveryPublicationCollection(w http.ResponseWriter, r *http.Re
 	writeJSON(w, 200, result)
 }
 
+// deliveryValidBranch checks that a proposed publication branch conforms to Git branch naming rules.
 func deliveryValidBranch(value string) bool {
 	if strings.HasPrefix(value, "/") || strings.HasPrefix(value, "-") || strings.HasSuffix(value, "/") || value == "@" || strings.Contains(value, "//") || strings.Contains(value, "..") || strings.Contains(value, "@{") || strings.ContainsAny(value, " ~^:?*[\\") {
 		return false

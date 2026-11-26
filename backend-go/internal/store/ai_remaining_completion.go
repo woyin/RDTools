@@ -66,6 +66,7 @@ func (s *Store) CompleteScopedAI(ctx context.Context, settings config.AISettings
 	return result, errors.Join(callErr, err)
 }
 
+// DecodeScopedAIObject decodes a model response as a JSON object and checks its scope before use.
 func DecodeScopedAIObject(content string) (map[string]any, error) {
 	content = strings.TrimSpace(content)
 	if strings.HasPrefix(content, "```json") && strings.HasSuffix(content, "```") {

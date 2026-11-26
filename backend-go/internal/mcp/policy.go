@@ -11,6 +11,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ToolPolicy specifies the permission and project source required to invoke a tool.
 type ToolPolicy struct {
 	Resource           string
 	Action             string
@@ -42,6 +43,7 @@ func uuidValue(value any) string {
 	return normalized.(string)
 }
 
+// authorize resolves the project scope and checks the credential and principal before tool execution.
 func (s *Server) authorize(ctx context.Context, identity Identity, policy ToolPolicy, args Arguments) error {
 	if err := requireIdentity(identity); err != nil {
 		return err
@@ -53,69 +55,9 @@ func (s *Server) authorize(ctx context.Context, identity Identity, policy ToolPo
 	if !authz.ValidResource(policy.Resource) || !authz.ValidAction(action) {
 		return errors.New("无效的工具授权策略")
 	}
-	var project *string
-	var err error
-	declared := uuidValue(args["project_id"])
-	if args["project_id"] != nil && declared == "" {
-		return errors.New("无效的 project_id")
-	}
-	switch policy.ProjectSource {
-	case "", "none":
-	case "argument":
-		if declared != "" {
-			project = &declared
-		}
-	case "object":
-		key := policy.ObjectIDArgument
-		if key == "" {
-			key = "id"
-		}
-		id := uuidValue(args[key])
-		if id == "" {
-			return fmt.Errorf("缺少对象参数 %s", key)
-		}
-		project, err = s.objectProject(ctx, policy.Object, id, policy.ProjectVia)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errObjectNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if declared != "" && project != nil && declared != *project {
-			return errors.New("参数项目与对象所属项目不一致")
-		}
-	case "parent":
-		typeKey, idKey := policy.ParentTypeArgument, policy.ParentIDArgument
-		if typeKey == "" {
-			typeKey = "entity_type"
-		}
-		if idKey == "" {
-			idKey = "entity_id"
-		}
-		entityType, _ := args[typeKey].(string)
-		object, ok := polymorphicParents[entityType]
-		if !ok {
-			return fmt.Errorf("未知的实体类型 %s", entityType)
-		}
-		id := uuidValue(args[idKey])
-		if id == "" {
-			return fmt.Errorf("缺少父对象参数 %s", idKey)
-		}
-		project, err = s.objectProject(ctx, object, id, nil)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("父对象不存在")
-		}
-		if err != nil {
-			return err
-		}
-		if project == nil {
-			return errors.New("父对象不属于任何项目")
-		}
-		if declared != "" && declared != *project {
-			return errors.New("参数项目与父对象所属项目不一致")
-		}
-	default:
-		return errors.New("无效的工具项目策略")
+	project, err := s.resolvePolicyProject(ctx, policy, args)
+	if err != nil {
+		return err
 	}
 	if project == nil {
 		if policy.Resource == "projects" && action != "view" && (!identity.Principal.IsAdmin || len(identity.Projects) > 0) {
@@ -159,4 +101,78 @@ func (s *Server) objectProject(ctx context.Context, object, id string, via []str
 	var project *string
 	err := s.db.QueryRow(ctx, query, id).Scan(&project)
 	return project, err
+}
+
+// resolvePolicyProject derives scope from the configured source and rejects conflicting project arguments.
+func (s *Server) resolvePolicyProject(ctx context.Context, policy ToolPolicy, args Arguments) (*string, error) {
+	var project *string
+	var err error
+	declared := uuidValue(args["project_id"])
+	if args["project_id"] != nil && declared == "" {
+		return nil, errors.New("无效的 project_id")
+	}
+	switch policy.ProjectSource {
+	case "", "none":
+	case "argument":
+		if declared != "" {
+			project = &declared
+		}
+	case "object":
+		return s.resolvePolicyObject(ctx, policy, args, declared)
+	case "parent":
+		typeKey, idKey := policy.ParentTypeArgument, policy.ParentIDArgument
+		if typeKey == "" {
+			typeKey = "entity_type"
+		}
+		if idKey == "" {
+			idKey = "entity_id"
+		}
+		entityType, _ := args[typeKey].(string)
+		object, ok := polymorphicParents[entityType]
+		if !ok {
+			return nil, fmt.Errorf("未知的实体类型 %s", entityType)
+		}
+		id := uuidValue(args[idKey])
+		if id == "" {
+			return nil, fmt.Errorf("缺少父对象参数 %s", idKey)
+		}
+		project, err = s.objectProject(ctx, object, id, nil)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("父对象不存在")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if project == nil {
+			return nil, errors.New("父对象不属于任何项目")
+		}
+		if declared != "" && declared != *project {
+			return nil, errors.New("参数项目与父对象所属项目不一致")
+		}
+	default:
+		return nil, errors.New("无效的工具项目策略")
+	}
+	return project, nil
+}
+
+func (s *Server) resolvePolicyObject(ctx context.Context, policy ToolPolicy, args Arguments, declared string) (*string, error) {
+	key := policy.ObjectIDArgument
+	if key == "" {
+		key = "id"
+	}
+	id := uuidValue(args[key])
+	if id == "" {
+		return nil, fmt.Errorf("缺少对象参数 %s", key)
+	}
+	project, err := s.objectProject(ctx, policy.Object, id, policy.ProjectVia)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errObjectNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if declared != "" && project != nil && declared != *project {
+		return nil, errors.New("参数项目与对象所属项目不一致")
+	}
+	return project, nil
 }

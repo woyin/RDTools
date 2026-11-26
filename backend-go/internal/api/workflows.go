@@ -13,6 +13,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterWorkflowsRoutes registers workflow status, transition, and graph endpoints.
 func (s *Server) RegisterWorkflowsRoutes(mux *http.ServeMux) {
 	const base = " /api/v1/workflows"
 	for _, p := range []string{"GET /statuses", "POST /statuses", "PUT /statuses/{status_id}"} {
@@ -84,6 +85,7 @@ func workflowInteger(value any) (int, bool) {
 	return int(n), ok && n >= -2147483648 && n <= 2147483647 && n == float64(int32(n))
 }
 
+// workflowStatusEndpoint dispatches status listing and validates write fields before checking workflow editor permissions.
 func (s *Server) workflowStatusEndpoint(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {
@@ -91,24 +93,7 @@ func (s *Server) workflowStatusEndpoint(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx := r.Context()
 	if r.Method == http.MethodGet {
-		project, ok := workflowQuery(w, r, "project_id")
-		if !ok {
-			return
-		}
-		if project == nil {
-			writeFieldErrors(w, missingField("query", "project_id"))
-			return
-		}
-		if err := authz.EnsureProjectPermission(ctx, s.store, principal(user), project, authz.ResourceWorkItems, authz.ActionView); err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		statuses, err := s.store.ListWorkflowStatuses(ctx, *project)
-		if err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		writeJSON(w, 200, statuses)
+		s.workflowStatusList(w, r, user)
 		return
 	}
 	data, ok := workflowBody(w, r)
@@ -150,39 +135,7 @@ func (s *Server) workflowStatusEndpoint(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if create {
-		project, ok := workflowUUID(w, "project_id", data["project_id"], []any{"body"})
-		if !ok {
-			return
-		}
-		if project == nil {
-			writeFieldErrors(w, missingField("body", "project_id"))
-			return
-		}
-		if _, ok = s.workflowEditor(w, r, user, project, nil); !ok {
-			return
-		}
-		key, k := data["key"].(string)
-		name, n := data["name"].(string)
-		category, c := data["category"].(string)
-		value, hasPosition := data["position"]
-		if !k || !n || !c || (hasPosition && value == nil) {
-			workflowInvalid(w)
-			return
-		}
-		if !workflowKey.MatchString(key) {
-			writeDetail(w, 422, "状态 key 必须是以小写字母开头的 slug（仅含小写字母、数字和下划线）", nil)
-			return
-		}
-		if !slices.Contains([]string{"todo", "in_progress", "done"}, category) {
-			writeDetail(w, 422, "状态分类必须是 todo、in_progress 或 done", nil)
-			return
-		}
-		result, err := s.store.CreateWorkflowStatus(ctx, *project, key, name, category, position)
-		if err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		writeJSON(w, 201, result)
+		s.workflowStatusCreate(w, r, user, data, position)
 		return
 	}
 	id, ok := workflowUUID(w, "status_id", r.PathValue("status_id"), []any{"path"})
@@ -210,6 +163,7 @@ func (s *Server) workflowStatusEndpoint(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, result)
 }
 
+// workflowTransitionEndpoint dispatches transition queries and checks workflow editor permissions for mutations.
 func (s *Server) workflowTransitionEndpoint(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {
@@ -217,42 +171,7 @@ func (s *Server) workflowTransitionEndpoint(w http.ResponseWriter, r *http.Reque
 	}
 	ctx := r.Context()
 	if r.Method == http.MethodGet {
-		project, ok := workflowQuery(w, r, "project_id")
-		if !ok {
-			return
-		}
-		team, ok := workflowQuery(w, r, "team_id")
-		if !ok {
-			return
-		}
-		graph := strings.HasSuffix(r.URL.Path, "/graph")
-		var entity *string
-		if r.URL.Query().Has("entity_type") || graph {
-			value := "work_item"
-			if r.URL.Query().Has("entity_type") {
-				value = r.URL.Query().Get("entity_type")
-			}
-			if !slices.Contains(workflowEntities, value) {
-				workflowInvalid(w)
-				return
-			}
-			entity = &value
-		}
-		result, err := s.store.ListWorkflowTransitions(ctx, project, team, entity)
-		if err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		if graph {
-			response, err := buildWorkflowGraph(project, team, *entity, result)
-			if err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-			writeJSON(w, 200, response)
-		} else {
-			writeJSON(w, 200, result)
-		}
+		s.workflowTransitionList(w, r)
 		return
 	}
 	var data map[string]any
@@ -352,6 +271,7 @@ func (s *Server) workflowTransitionEndpoint(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, 200, result)
 }
 
+// workflowTransitionBody validates transition fields, including the additional constraints on creation.
 func workflowTransitionBody(data map[string]any, texts []string, create bool) bool {
 	if !processStringFields(data, texts...) {
 		return false
@@ -384,4 +304,103 @@ func workflowTransitionBody(data map[string]any, texts []string, create bool) bo
 		}
 	}
 	return true
+}
+
+func (s *Server) workflowStatusList(w http.ResponseWriter, r *http.Request, user store.User) {
+	ctx := r.Context()
+	project, ok := workflowQuery(w, r, "project_id")
+	if !ok {
+		return
+	}
+	if project == nil {
+		writeFieldErrors(w, missingField("query", "project_id"))
+		return
+	}
+	if err := authz.EnsureProjectPermission(ctx, s.store, principal(user), project, authz.ResourceWorkItems, authz.ActionView); err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	statuses, err := s.store.ListWorkflowStatuses(ctx, *project)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	writeJSON(w, 200, statuses)
+}
+
+func (s *Server) workflowStatusCreate(w http.ResponseWriter, r *http.Request, user store.User, data map[string]any, position int) {
+	ctx := r.Context()
+	project, ok := workflowUUID(w, "project_id", data["project_id"], []any{"body"})
+	if !ok {
+		return
+	}
+	if project == nil {
+		writeFieldErrors(w, missingField("body", "project_id"))
+		return
+	}
+	if _, ok = s.workflowEditor(w, r, user, project, nil); !ok {
+		return
+	}
+	key, k := data["key"].(string)
+	name, n := data["name"].(string)
+	category, c := data["category"].(string)
+	value, hasPosition := data["position"]
+	if !k || !n || !c || (hasPosition && value == nil) {
+		workflowInvalid(w)
+		return
+	}
+	if !workflowKey.MatchString(key) {
+		writeDetail(w, 422, "状态 key 必须是以小写字母开头的 slug（仅含小写字母、数字和下划线）", nil)
+		return
+	}
+	if !slices.Contains([]string{"todo", "in_progress", "done"}, category) {
+		writeDetail(w, 422, "状态分类必须是 todo、in_progress 或 done", nil)
+		return
+	}
+	result, err := s.store.CreateWorkflowStatus(ctx, *project, key, name, category, position)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	writeJSON(w, 201, result)
+}
+
+func (s *Server) workflowTransitionList(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	project, ok := workflowQuery(w, r, "project_id")
+	if !ok {
+		return
+	}
+	team, ok := workflowQuery(w, r, "team_id")
+	if !ok {
+		return
+	}
+	graph := strings.HasSuffix(r.URL.Path, "/graph")
+	var entity *string
+	if r.URL.Query().Has("entity_type") || graph {
+		value := "work_item"
+		if r.URL.Query().Has("entity_type") {
+			value = r.URL.Query().Get("entity_type")
+		}
+		if !slices.Contains(workflowEntities, value) {
+			workflowInvalid(w)
+			return
+		}
+		entity = &value
+	}
+	result, err := s.store.ListWorkflowTransitions(ctx, project, team, entity)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	if graph {
+		response, err := buildWorkflowGraph(project, team, *entity, result)
+		if err != nil {
+			s.writeWorkItemError(w, err)
+			return
+		}
+		writeJSON(w, 200, response)
+	} else {
+		writeJSON(w, 200, result)
+	}
 }

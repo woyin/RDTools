@@ -5,6 +5,7 @@ import (
 	"strings"
 )
 
+// RegisterDefectAnalysisRoutes registers project defect metrics and root-cause draft creation and adoption under /api/v1/defect-analysis.
 func (s *Server) RegisterDefectAnalysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/defect-analysis/root-cause-drafts", s.defectRootCause)
 	mux.HandleFunc("POST /api/v1/defect-analysis/root-cause-drafts/{draft_id}/adopt", s.defectRootCause)

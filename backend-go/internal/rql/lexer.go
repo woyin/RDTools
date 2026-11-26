@@ -13,6 +13,7 @@ type Error struct {
 	Position int
 }
 
+// Error formats the query error with its source position.
 func (e *Error) Error() string { return fmt.Sprintf("%s (位置 %d)", e.Message, e.Position) }
 
 func newError(message string, position int) *Error {

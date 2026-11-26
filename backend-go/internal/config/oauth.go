@@ -1,5 +1,6 @@
 package config
 
+// OAuthSettings holds OAuth client credentials and provider endpoints.
 type OAuthSettings struct {
 	MicrosoftClientID, MicrosoftClientSecret, MicrosoftTenantID, MicrosoftRedirectURI string
 	GitHubClientID, GitHubClientSecret                                                string

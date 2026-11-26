@@ -31,6 +31,7 @@ var (
 // validationError marks a request that must answer 422 like FastAPI.
 type validationError struct{ detail string }
 
+// Error returns the validation failure detail used in the HTTP response.
 func (e validationError) Error() string { return e.detail }
 
 type transitionTargetResponse struct {
@@ -154,6 +155,7 @@ func rawJSONValue(raw json.RawMessage) ([]byte, error) {
 	return raw, nil
 }
 
+// buildCreateInput applies work-item defaults and validates supplied fields, including the date range, before building the store input.
 func buildCreateInput(raw map[string]json.RawMessage) (store.WorkItemCreate, error) {
 	input := store.WorkItemCreate{
 		Type:           "requirement",
@@ -214,94 +216,11 @@ func buildCreateInput(raw map[string]json.RawMessage) (store.WorkItemCreate, err
 		}
 		*target = parsed
 	}
-	for name, target := range map[string]**string{
-		"project_id":           &input.ProjectID,
-		"portfolio_id":         &input.PortfolioID,
-		"team_id":              &input.TeamID,
-		"milestone_id":         &input.MilestoneID,
-		"parent_id":            &input.ParentID,
-		"owner_id":             &input.OwnerID,
-		"target_repository_id": &input.TargetRepositoryID,
-	} {
-		value, ok := raw[name]
-		if !ok {
-			continue
-		}
-		parsed, err := optionalUUID(value)
-		if err != nil {
-			return input, err
-		}
-		*target = parsed
+	if err := workItemCreatePlanning(raw, &input); err != nil {
+		return input, err
 	}
-	for name, target := range map[string]**time.Time{
-		"due_date":   &input.DueDate,
-		"start_date": &input.StartDate,
-	} {
-		value, ok := raw[name]
-		if !ok {
-			continue
-		}
-		parsed, err := optionalDate(value)
-		if err != nil {
-			return input, err
-		}
-		*target = parsed
-	}
-	zero := 0.0
-	for name, target := range map[string]**float64{
-		"original_estimate":  &input.OriginalEstimate,
-		"remaining_estimate": &input.RemainingEstimate,
-		"story_points":       &input.StoryPoints,
-	} {
-		value, ok := raw[name]
-		if !ok {
-			continue
-		}
-		parsed, err := optionalFloat(value, &zero)
-		if err != nil {
-			return input, err
-		}
-		*target = parsed
-	}
-	if value, ok := raw["completion_percentage"]; ok && !isNull(value) {
-		parsed, err := optionalFloat(value, nil)
-		if err != nil {
-			return input, err
-		}
-		if parsed != nil {
-			input.CompletionPercentage = *parsed
-		}
-	}
-	if value, ok := raw["resolution"]; ok && !isNull(value) {
-		enum, err := enumValue(value, workItemResolutions)
-		if err != nil {
-			return input, err
-		}
-		input.Resolution = &enum
-	}
-	for name, target := range map[string]*json.RawMessage{
-		"clarification_questions": &input.Clarifications,
-		"acceptance_items":        &input.AcceptanceItems,
-	} {
-		value, ok := raw[name]
-		if !ok || isNull(value) {
-			continue
-		}
-		encoded, err := rawJSONValue(value)
-		if err != nil {
-			return input, err
-		}
-		if len(encoded) > 0 && !strings.HasPrefix(string(encoded), "[") {
-			return input, validationError{detail: "expected a list"}
-		}
-		*target = encoded
-	}
-	if labels, ok := raw["labels"]; ok && !isNull(labels) {
-		parsed, err := stringList(labels)
-		if err != nil {
-			return input, err
-		}
-		input.Labels = parsed
+	if err := workItemCreateLists(raw, &input); err != nil {
+		return input, err
 	}
 	if input.StartDate != nil && input.DueDate != nil && input.StartDate.After(*input.DueDate) {
 		return input, validationError{detail: "开始日期不能晚于截止日期"}
@@ -364,86 +283,10 @@ func buildUpdateInput(raw map[string]json.RawMessage) (store.WorkItemUpdate, err
 			} else {
 				input.Fields[name] = *parsed
 			}
-		case "owner_id", "milestone_id", "parent_id", "portfolio_id", "team_id":
-			parsed, err := optionalUUID(value)
-			if err != nil {
+		default:
+			if err := workItemUpdateDetails(&input, name, value); err != nil {
 				return input, err
 			}
-			if parsed == nil {
-				input.Fields[name] = nil
-			} else {
-				input.Fields[name] = *parsed
-			}
-		case "due_date", "start_date":
-			parsed, err := optionalDate(value)
-			if err != nil {
-				return input, err
-			}
-			if parsed == nil {
-				input.Fields[name] = nil
-			} else {
-				input.Fields[name] = *parsed
-			}
-		case "original_estimate", "remaining_estimate", "story_points":
-			zero := 0.0
-			parsed, err := optionalFloat(value, &zero)
-			if err != nil {
-				return input, err
-			}
-			if parsed == nil {
-				input.Fields[name] = nil
-			} else {
-				input.Fields[name] = *parsed
-			}
-		case "completion_percentage":
-			parsed, err := optionalFloat(value, nil)
-			if err != nil {
-				return input, err
-			}
-			if parsed != nil {
-				input.Fields[name] = *parsed
-			}
-		case "clarification_questions", "acceptance_items":
-			if isNull(value) {
-				input.Fields[name] = nil
-				continue
-			}
-			input.Fields[name] = string(value)
-		case "target_repository_id":
-			parsed, err := optionalUUID(value)
-			if err != nil {
-				return input, err
-			}
-			if parsed == nil {
-				input.Fields[name] = nil
-			} else {
-				input.Fields[name] = *parsed
-			}
-		case "expected_revision":
-			parsed, err := optionalInt(value, 1)
-			if err != nil {
-				return input, err
-			}
-			input.ExpectedRevision = parsed
-		case "project_id":
-			parsed, err := optionalUUID(value)
-			if err != nil {
-				return input, err
-			}
-			if parsed == nil {
-				input.Fields[name] = nil
-			} else {
-				input.Fields[name] = *parsed
-			}
-		case "labels":
-			if isNull(value) {
-				continue
-			}
-			parsed, err := stringList(value)
-			if err != nil {
-				return input, err
-			}
-			input.Labels = &parsed
 		}
 	}
 	return input, nil
@@ -652,3 +495,168 @@ func readBody(r *http.Request) []byte {
 }
 
 func (s *Server) poolQuerier() store.Querier { return s.store }
+
+// workItemCreatePlanning validates optional work-item references, dates, estimates, and progress fields.
+func workItemCreatePlanning(raw map[string]json.RawMessage, input *store.WorkItemCreate) error {
+	for name, target := range map[string]**string{
+		"project_id":           &input.ProjectID,
+		"portfolio_id":         &input.PortfolioID,
+		"team_id":              &input.TeamID,
+		"milestone_id":         &input.MilestoneID,
+		"parent_id":            &input.ParentID,
+		"owner_id":             &input.OwnerID,
+		"target_repository_id": &input.TargetRepositoryID,
+	} {
+		value, ok := raw[name]
+		if !ok {
+			continue
+		}
+		parsed, err := optionalUUID(value)
+		if err != nil {
+			return err
+		}
+		*target = parsed
+	}
+	for name, target := range map[string]**time.Time{
+		"due_date":   &input.DueDate,
+		"start_date": &input.StartDate,
+	} {
+		value, ok := raw[name]
+		if !ok {
+			continue
+		}
+		parsed, err := optionalDate(value)
+		if err != nil {
+			return err
+		}
+		*target = parsed
+	}
+	zero := 0.0
+	for name, target := range map[string]**float64{
+		"original_estimate":  &input.OriginalEstimate,
+		"remaining_estimate": &input.RemainingEstimate,
+		"story_points":       &input.StoryPoints,
+	} {
+		value, ok := raw[name]
+		if !ok {
+			continue
+		}
+		parsed, err := optionalFloat(value, &zero)
+		if err != nil {
+			return err
+		}
+		*target = parsed
+	}
+	if value, ok := raw["completion_percentage"]; ok && !isNull(value) {
+		parsed, err := optionalFloat(value, nil)
+		if err != nil {
+			return err
+		}
+		if parsed != nil {
+			input.CompletionPercentage = *parsed
+		}
+	}
+	if value, ok := raw["resolution"]; ok && !isNull(value) {
+		enum, err := enumValue(value, workItemResolutions)
+		if err != nil {
+			return err
+		}
+		input.Resolution = &enum
+	}
+	return nil
+}
+
+// workItemUpdateDetails decodes optional references, scheduling fields, lists, and revision constraints while preserving null update semantics.
+func workItemUpdateDetails(input *store.WorkItemUpdate, name string, value json.RawMessage) error {
+	switch name {
+	case "owner_id", "milestone_id", "parent_id", "portfolio_id", "team_id", "target_repository_id", "project_id":
+		parsed, err := optionalUUID(value)
+		if err != nil {
+			return err
+		}
+		if parsed == nil {
+			input.Fields[name] = nil
+		} else {
+			input.Fields[name] = *parsed
+		}
+	case "due_date", "start_date":
+		parsed, err := optionalDate(value)
+		if err != nil {
+			return err
+		}
+		if parsed == nil {
+			input.Fields[name] = nil
+		} else {
+			input.Fields[name] = *parsed
+		}
+	case "original_estimate", "remaining_estimate", "story_points":
+		zero := 0.0
+		parsed, err := optionalFloat(value, &zero)
+		if err != nil {
+			return err
+		}
+		if parsed == nil {
+			input.Fields[name] = nil
+		} else {
+			input.Fields[name] = *parsed
+		}
+	case "completion_percentage":
+		parsed, err := optionalFloat(value, nil)
+		if err != nil {
+			return err
+		}
+		if parsed != nil {
+			input.Fields[name] = *parsed
+		}
+	case "clarification_questions", "acceptance_items":
+		if isNull(value) {
+			input.Fields[name] = nil
+			return nil
+		}
+		input.Fields[name] = string(value)
+	case "expected_revision":
+		parsed, err := optionalInt(value, 1)
+		if err != nil {
+			return err
+		}
+		input.ExpectedRevision = parsed
+	case "labels":
+		if isNull(value) {
+			return nil
+		}
+		parsed, err := stringList(value)
+		if err != nil {
+			return err
+		}
+		input.Labels = &parsed
+	}
+	return nil
+}
+
+func workItemCreateLists(raw map[string]json.RawMessage, input *store.WorkItemCreate) error {
+	for name, target := range map[string]*json.RawMessage{
+		"clarification_questions": &input.Clarifications,
+		"acceptance_items":        &input.AcceptanceItems,
+	} {
+		value, ok := raw[name]
+		if !ok || isNull(value) {
+			continue
+		}
+		encoded, err := rawJSONValue(value)
+		if err != nil {
+			return err
+		}
+		if len(encoded) > 0 && !strings.HasPrefix(string(encoded), "[") {
+			return validationError{detail: "expected a list"}
+		}
+		*target = encoded
+	}
+	if labels, ok := raw["labels"]; ok && !isNull(labels) {
+		parsed, err := stringList(labels)
+		if err != nil {
+			return err
+		}
+		input.Labels = parsed
+	}
+	return nil
+}

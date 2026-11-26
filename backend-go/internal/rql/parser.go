@@ -20,6 +20,7 @@ type Value struct {
 	Function *Function
 }
 
+// String returns the display form of an RQL value.
 func (v Value) String() string {
 	if v.Function != nil {
 		return v.Function.Name + "()"
@@ -376,6 +377,7 @@ func (p *parser) parseOperator(fieldToken, opToken *Token) (Node, error) {
 	}
 }
 
+// parseValue consumes an RQL value and checks the syntax of any function call or typed literal.
 func (p *parser) parseValue() (Value, error) {
 	token, err := p.next()
 	if err != nil {

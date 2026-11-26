@@ -20,7 +20,10 @@ var (
 
 const supportedSQL = `j.action='scheduled_task' AND j.lineage_status='system' AND j.agent_run_id IS NULL AND j.coding_run_id IS NULL AND j.payload->>'kind' IN ('daily_snapshot','ai_health','workspace_sweep','ai_automation')`
 
+// Lease identifies a job claim by job ID, token, and owner.
 type Lease struct{ JobID, Token, Owner string }
+
+// Job carries the queued action and payload together with its claimed attempt.
 type Job struct {
 	ID, ProjectID, Key, Action, Status string
 	Payload                            json.RawMessage
@@ -28,6 +31,7 @@ type Job struct {
 	Lease                              Lease
 }
 
+// SupportedKinds returns the scheduled job kinds handled by the worker.
 func SupportedKinds() []string {
 	return []string{scheduler.DailySnapshot, scheduler.AIHealth, scheduler.WorkspaceSweep, scheduler.AIAutomation}
 }
@@ -46,6 +50,7 @@ func ClaimTx(ctx context.Context, tx pgx.Tx, worker string, lease time.Duration,
 	return claimTxSupported(ctx, tx, worker, lease, maxConcurrent, supportedSQL, nil)
 }
 
+// claimTxSupported selects and leases an eligible job under the supplied predicate and concurrency limit.
 func claimTxSupported(ctx context.Context, tx pgx.Tx, worker string, lease time.Duration, maxConcurrent int, predicate string, args []any) (*Job, error) {
 	if worker == "" || lease <= 0 || maxConcurrent <= 0 {
 		return nil, errors.New("invalid claim limits")
@@ -98,6 +103,8 @@ func claimTxSupported(ctx context.Context, tx pgx.Tx, worker string, lease time.
 	}
 	return &job, nil
 }
+
+// Claim leases a supported job within the concurrency limit and commits the claim.
 func Claim(ctx context.Context, pool *pgxpool.Pool, worker string, lease time.Duration, maxConcurrent int) (*Job, error) {
 	tx, e := pool.Begin(ctx)
 	if e != nil {
@@ -110,6 +117,8 @@ func Claim(ctx context.Context, pool *pgxpool.Pool, worker string, lease time.Du
 	}
 	return job, tx.Commit(ctx)
 }
+
+// EnsureLease checks ownership, expiry, and cancellation, optionally locking the job row.
 func EnsureLease(ctx context.Context, tx pgx.Tx, l Lease, lock bool) error {
 	sql := `SELECT cancel_requested,lease_expires_at>clock_timestamp() AND status IN('leased','running') FROM execution_jobs WHERE id=$1::uuid AND lease_token=$2::uuid AND lease_owner=$3`
 	if lock {
@@ -131,6 +140,8 @@ func EnsureLease(ctx context.Context, tx pgx.Tx, l Lease, lock bool) error {
 	}
 	return nil
 }
+
+// Heartbeat extends a live lease and reports whether it updated the job row.
 func Heartbeat(ctx context.Context, pool *pgxpool.Pool, l Lease, extend time.Duration) (bool, error) {
 	if extend <= 0 {
 		return false, errors.New("heartbeat duration must be positive")
@@ -138,6 +149,8 @@ func Heartbeat(ctx context.Context, pool *pgxpool.Pool, l Lease, extend time.Dur
 	tag, e := pool.Exec(ctx, `UPDATE execution_jobs SET lease_expires_at=clock_timestamp()+$4*interval '1 second',updated_at=now() WHERE id=$1::uuid AND lease_token=$2::uuid AND lease_owner=$3 AND lease_expires_at>clock_timestamp() AND status IN('leased','running')`, l.JobID, l.Token, l.Owner, extend.Seconds())
 	return tag.RowsAffected() == 1, e
 }
+
+// MarkRunningTx moves a leased job and its attempt to running inside tx.
 func MarkRunningTx(ctx context.Context, tx pgx.Tx, l Lease) error {
 	if e := EnsureLease(ctx, tx, l, true); e != nil {
 		return e
@@ -154,6 +167,8 @@ func MarkRunningTx(ctx context.Context, tx pgx.Tx, l Lease) error {
 	}
 	return nil
 }
+
+// CompleteTx records a terminal outcome for the fenced job and attempt within tx.
 func CompleteTx(ctx context.Context, tx pgx.Tx, l Lease, outcome, code, detail string) error {
 	if outcome != "succeeded" && outcome != "failed" && outcome != "cancelled" {
 		return fmt.Errorf("unsupported completion outcome %s", outcome)

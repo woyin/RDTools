@@ -217,6 +217,7 @@ func (s *Server) listKanbanBoards(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rows)
 }
 
+// createKanbanBoard validates project and board creation fields before passing the actor and input to storage.
 func (s *Server) createKanbanBoard(w http.ResponseWriter, r *http.Request) {
 	user, failure := s.currentUser(r)
 	if failure != nil {
@@ -532,6 +533,7 @@ func columnStatuses(statuses []string, statusKey string) []string {
 	return []string{statusKey}
 }
 
+// updateKanbanColumn validates board and column IDs and applies the submitted column changes.
 func (s *Server) updateKanbanColumn(w http.ResponseWriter, r *http.Request) {
 	user, failure := s.currentUser(r)
 	if failure != nil {

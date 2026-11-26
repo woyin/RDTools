@@ -10,31 +10,11 @@ import (
 	"time"
 )
 
+// MetricPrediction estimates project delivery dates or sprint completion from historical performance.
 func (s *Store) MetricPrediction(ctx context.Context, p authz.Principal, id, kind string) (map[string]any, error) {
 	now := time.Now().UTC()
 	if kind == "delivery-prediction" {
-		tp, err := s.MetricThroughput(ctx, p, id, 30)
-		if err != nil {
-			return nil, err
-		}
-		ct, err := s.MetricTimeStats(ctx, p, id, "cycle-time", 30)
-		if err != nil {
-			return nil, err
-		}
-		var remaining int
-		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM work_items WHERE project_id=$1::uuid AND status NOT IN('done','closed')`, id).Scan(&remaining); err != nil {
-			return nil, err
-		}
-		weekly := float64(tp["current_count"].(int)) / 4.3
-		var estimated any
-		if weekly > 0 {
-			estimated = now.Add(time.Duration(float64(remaining)/weekly*7*24) * time.Hour).Format("2006-01-02")
-		}
-		var avg any
-		if v, ok := ct["summary"].(map[string]any)["avg"].(float64); ok {
-			avg = math.Round(v*10) / 10
-		}
-		return map[string]any{"project_id": id, "remaining_items": remaining, "weekly_throughput": math.Round(weekly*10) / 10, "throughput_trend_pct": tp["trend_pct"], "avg_cycle_time_hours": avg, "estimated_completion_date": estimated, "ai_analysis": nil}, nil
+		return s.metricDeliveryPrediction(ctx, p, id, now)
 	}
 	var project, name string
 	var end *time.Time
@@ -99,6 +79,8 @@ func (s *Store) MetricPrediction(ctx context.Context, p authz.Principal, id, kin
 	}
 	return map[string]any{"sprint_id": id, "sprint_name": name, "total_items": total, "completed_items": done, "remaining_items": remaining, "days_remaining": days, "completion_probability": math.Round(probability*100) / 100, "estimated_completion_date": estimated, "historical_velocity": math.Round(velocity*10) / 10, "risk_factors": risks, "ai_recommendations": nil}, nil
 }
+
+// MetricAnomalies identifies unusual values in project metrics.
 func (s *Store) MetricAnomalies(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	cycle, err := s.MetricTimeStats(ctx, p, id, "cycle-time", 30)
 	if err != nil {
@@ -174,6 +156,8 @@ func (s *Store) MetricAnomalies(ctx context.Context, p authz.Principal, id strin
 	}
 	return map[string]any{"project_id": id, "anomalies": anomalies, "anomaly_count": len(anomalies), "ai_analysis": nil, "checked_at": time.Now().UTC().Format(time.RFC3339Nano)}, nil
 }
+
+// MetricAlerts returns alerts based on project metric thresholds.
 func (s *Store) MetricAlerts(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	ct, err := s.MetricTimeStats(ctx, p, id, "cycle-time", 14)
 	if err != nil {
@@ -229,4 +213,29 @@ func (s *Store) MetricAlerts(ctx context.Context, p authz.Principal, id string) 
 		return nil, err
 	}
 	return map[string]any{"project_id": id, "alerts_triggered": len(alerts), "details": alerts}, nil
+}
+
+func (s *Store) metricDeliveryPrediction(ctx context.Context, p authz.Principal, id string, now time.Time) (map[string]any, error) {
+	tp, err := s.MetricThroughput(ctx, p, id, 30)
+	if err != nil {
+		return nil, err
+	}
+	ct, err := s.MetricTimeStats(ctx, p, id, "cycle-time", 30)
+	if err != nil {
+		return nil, err
+	}
+	var remaining int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM work_items WHERE project_id=$1::uuid AND status NOT IN('done','closed')`, id).Scan(&remaining); err != nil {
+		return nil, err
+	}
+	weekly := float64(tp["current_count"].(int)) / 4.3
+	var estimated any
+	if weekly > 0 {
+		estimated = now.Add(time.Duration(float64(remaining)/weekly*7*24) * time.Hour).Format("2006-01-02")
+	}
+	var avg any
+	if v, ok := ct["summary"].(map[string]any)["avg"].(float64); ok {
+		avg = math.Round(v*10) / 10
+	}
+	return map[string]any{"project_id": id, "remaining_items": remaining, "weekly_throughput": math.Round(weekly*10) / 10, "throughput_trend_pct": tp["trend_pct"], "avg_cycle_time_hours": avg, "estimated_completion_date": estimated, "ai_analysis": nil}, nil
 }

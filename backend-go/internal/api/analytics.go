@@ -7,6 +7,7 @@ import (
 	"net/http"
 )
 
+// RegisterAnalyticsRoutes registers project overview and AI insight endpoints under /api/v1/analytics/projects/{project_id}.
 func (s *Server) RegisterAnalyticsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/analytics/projects/{project_id}/overview", s.analyticsOverview)
 	mux.HandleFunc("POST /api/v1/analytics/projects/{project_id}/ai-insights", s.analyticsOverview)

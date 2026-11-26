@@ -7,6 +7,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// AnalyticsOverview reads summary analytics for projects available to the caller.
 func (s *Store) AnalyticsOverview(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err

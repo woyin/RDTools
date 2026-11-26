@@ -8,6 +8,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// reviewWorkItemTriageDraft validates edited triage fields and revision before submitting the review as the authenticated actor.
 func (s *Server) reviewWorkItemTriageDraft(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

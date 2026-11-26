@@ -9,6 +9,8 @@ import (
 	"strings"
 )
 
+// testRunSummaryEndpoint generates summary drafts after the caller checks project access.
+// Adoption validates the revision and passes the actor to the store.
 func (s *Server) testRunSummaryEndpoint(w http.ResponseWriter, r *http.Request, user store.User, run map[string]any, parts []string) {
 	if r.Method != "POST" {
 		http.NotFound(w, r)

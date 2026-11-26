@@ -252,6 +252,7 @@ func (s *Store) computeRank(ctx context.Context, q Querier, projectID, anchorID 
 // RankAnchorNotFound reports a missing before_id/after_id anchor.
 type RankAnchorNotFound struct{}
 
+// Error implements error.
 func (RankAnchorNotFound) Error() string { return "rank anchor not found" }
 
 // RankWorkItem ports commands.rank_work_item: place one item next to an anchor

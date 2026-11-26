@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// Comment represents a persisted comment and its author information.
 type Comment struct {
 	ID         string
 	EntityType string
@@ -38,6 +39,8 @@ func commentPermission(ctx context.Context, q Querier, user User, kind, id, acti
 	}
 	return project, authz.EnsureProjectPermission(ctx, q, Principal(user.ID, user.Role == "admin"), &project, authz.ResourceComments, action)
 }
+
+// ListComments returns comments for an entity the caller can view.
 func (s *Store) ListComments(ctx context.Context, user User, kind, id string) ([]Comment, error) {
 	if _, err := commentPermission(ctx, s, user, kind, id, authz.ActionView); err != nil {
 		return nil, err
@@ -57,6 +60,8 @@ func (s *Store) ListComments(ctx context.Context, user User, kind, id string) ([
 	}
 	return result, rows.Err()
 }
+
+// CreateComment authorizes the target and stores the comment together with its effects in a transaction.
 func (s *Store) CreateComment(ctx context.Context, user User, kind, id, content string, parent *string, email CommentEmailConfig) (Comment, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -94,6 +99,8 @@ func (s *Store) CreateComment(ctx context.Context, user User, kind, id, content 
 	}
 	return c, tx.Commit(ctx)
 }
+
+// MutateComment applies an authorized edit or removal to a stored comment.
 func (s *Store) MutateComment(ctx context.Context, user User, id, content string, remove bool, email CommentEmailConfig) (Comment, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

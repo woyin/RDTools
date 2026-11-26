@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 )
 
+// RiskAlertPage is one page of risk alerts for the MCP risk tool, with paging
+// metadata.
 type RiskAlertPage struct {
 	Items    json.RawMessage `json:"items"`
 	Page     int             `json:"page"`

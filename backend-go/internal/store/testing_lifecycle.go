@@ -44,6 +44,9 @@ func (s *Store) UpdateTestingLifecycle(ctx context.Context, p authz.Principal, e
 	return result, tx.Commit(ctx)
 }
 
+// UpdateTestResultLifecycle writes one test run result in one transaction. A
+// failed or blocked status triggers the test_failed automations in the same
+// transaction.
 func (s *Store) UpdateTestResultLifecycle(ctx context.Context, userID, id string, data map[string]any) (TestingDocument, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

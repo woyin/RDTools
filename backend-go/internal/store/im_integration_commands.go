@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// IMCommand represents a recognized command and its arguments from a chat message.
 type IMCommand struct {
 	Command        string  `json:"command"`
 	Description    string  `json:"description"`
@@ -15,6 +16,7 @@ type IMCommand struct {
 var imCommandPattern = regexp.MustCompile("^/([\\pL\\pN_]+)(?:\\s+(.+))?$")
 var imItemPattern = regexp.MustCompile("(?i)RD-([0-9]+)")
 
+// ParseIMCommand recognizes supported commands in chat message text.
 func ParseIMCommand(text string) *IMCommand {
 	parts := imCommandPattern.FindStringSubmatch(strings.TrimSpace(text))
 	if parts == nil {
@@ -34,6 +36,7 @@ func ParseIMCommand(text string) *IMCommand {
 	return result
 }
 
+// ExtractIMMessageText extracts the message text from a supported provider payload.
 func ExtractIMMessageText(platform string, payload map[string]any) string {
 	object := func(value any) map[string]any { result, _ := value.(map[string]any); return result }
 	list := func(value any) []any { result, _ := value.([]any); return result }

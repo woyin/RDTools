@@ -12,16 +12,23 @@ func workflowTransitionMissing() error {
 	return RuleError{Status: 404, Detail: "工作流流转不存在"}
 }
 
+// WorkflowTeamProject returns the project id linked to a team, or nil when the
+// team belongs to no project. It only reads.
 func (s *Store) WorkflowTeamProject(ctx context.Context, team string) (*string, error) {
 	var project *string
 	err := s.pool.QueryRow(ctx, `SELECT (SELECT project_id::text FROM project_teams WHERE team_id=$1::uuid LIMIT 1)`, team).Scan(&project)
 	return project, err
 }
 
+// WorkflowTransition returns one workflow_transitions row as JSON. A missing
+// row yields a 404 RuleError. It only reads.
 func (s *Store) WorkflowTransition(ctx context.Context, id string) (json.RawMessage, error) {
 	return processRow(s.pool.QueryRow(ctx, `SELECT row_to_json(t) FROM workflow_transitions t WHERE id=$1::uuid`, id), workflowTransitionMissing)
 }
 
+// ListWorkflowTransitions lists the rules that match the optional project, team
+// and entity type filters, ordered by entity type, sort order and creation
+// time. A nil filter matches every row. It only reads.
 func (s *Store) ListWorkflowTransitions(ctx context.Context, project, team, entity *string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT row_to_json(t) FROM workflow_transitions t WHERE ($1::uuid IS NULL OR project_id=$1) AND ($2::uuid IS NULL OR team_id=$2) AND ($3::text IS NULL OR entity_type=$3) ORDER BY entity_type,sort_order,created_at,id`, project, team, entity)
 	if err != nil {
@@ -30,6 +37,11 @@ func (s *Store) ListWorkflowTransitions(ctx context.Context, project, team, enti
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// InsertWorkflowTransitions inserts the rules of one request in a single
+// transaction and returns them as JSON in request order. When validate is true
+// and a row targets entity_type "work_item", both status endpoints must be
+// active in the given project. Any rejected row rolls back the whole batch.
+// The insert takes no row lock.
 func (s *Store) InsertWorkflowTransitions(ctx context.Context, project *string, entries []map[string]any, validate bool) ([]json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -57,6 +69,10 @@ func (s *Store) InsertWorkflowTransitions(ctx context.Context, project *string, 
 	return result, tx.Commit(ctx)
 }
 
+// UpdateWorkflowTransition patches one rule in a transaction. It locks the row
+// with SELECT ... FOR UPDATE, validates the resulting from/to statuses when the
+// rule targets work_item rows, and keeps updated_at unchanged when the patch
+// changes no column. A missing row yields a 404 RuleError.
 func (s *Store) UpdateWorkflowTransition(ctx context.Context, id string, project *string, data map[string]any) (json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -94,6 +110,8 @@ func (s *Store) UpdateWorkflowTransition(ctx context.Context, id string, project
 	return result, tx.Commit(ctx)
 }
 
+// DeleteWorkflowTransition deletes one rule. A missing row yields a 404
+// RuleError. It runs as one statement without an explicit transaction.
 func (s *Store) DeleteWorkflowTransition(ctx context.Context, id string) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM workflow_transitions WHERE id=$1::uuid`, id)
 	if err == nil && tag.RowsAffected() == 0 {

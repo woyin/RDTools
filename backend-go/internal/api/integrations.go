@@ -14,6 +14,7 @@ import (
 
 var integrationPlatforms = []string{"github", "gitlab", "jenkins", "github_actions", "feishu", "dingtalk", "slack", "generic_webhook"}
 
+// RegisterIntegrationsRoutes registers /api/v1/integrations routes for configuration, connection tests and inbound webhooks.
 func (s *Server) RegisterIntegrationsRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/integrations"
 	mux.HandleFunc("GET "+base+"/{$}", s.integrationCollection)
@@ -33,6 +34,7 @@ type integrationInput struct {
 	update                  map[string]any
 }
 
+// decodeIntegrationInput validates create, update or test input and preserves explicit nulls allowed in updates.
 func decodeIntegrationInput(w http.ResponseWriter, r *http.Request, mode string) (integrationInput, bool) {
 	data := integrationInput{update: make(map[string]any)}
 	var fields map[string]json.RawMessage
@@ -79,37 +81,7 @@ func decodeIntegrationInput(w http.ResponseWriter, r *http.Request, mode string)
 			return data, false
 		}
 	}
-	if raw, ok := fields["config"]; ok {
-		if mode != "test" && raw[0] == '"' {
-			var encoded string
-			_ = json.Unmarshal(raw, &encoded)
-			raw = json.RawMessage(encoded)
-		}
-		if err := json.Unmarshal(raw, &data.config); err != nil || (mode == "test" && data.config == nil) {
-			writeFieldErrors(w, fieldError{Type: "dict_type", Loc: bodyLoc("config"), Msg: "Input should be a valid dictionary"})
-			return data, false
-		}
-		if checks, has := data.config["required_checks"]; has && mode != "test" {
-			names, ok := checks.([]any)
-			if !ok || len(names) == 0 || len(names) > 100 {
-				writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("config"), Msg: "Value error, required_checks must contain between 1 and 100 names"})
-				return data, false
-			}
-			seen := make(map[string]bool)
-			for i, n := range names {
-				name, ok := n.(string)
-				name = strings.TrimSpace(name)
-				if !ok || name == "" || utf8.RuneCountInString(name) > 255 || seen[name] {
-					writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("config"), Msg: "Value error, required_checks names must be unique non-empty strings up to 255 chars"})
-					return data, false
-				}
-				seen[name] = true
-				names[i] = name
-			}
-		}
-		data.update["config"] = data.config
-	} else if mode == "test" {
-		writeFieldErrors(w, missingField("body", "config"))
+	if !integrationDecodeConfig(w, fields, mode, &data) {
 		return data, false
 	}
 	if raw, ok := fields["enabled"]; ok && mode == "update" {
@@ -175,6 +147,7 @@ func (s *Server) integrationCollection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, redactIntegrationResult(result))
 }
 
+// integrationResource validates the integration ID and dispatches reads, updates and deletion after checking project access.
 func (s *Server) integrationResource(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {
@@ -331,4 +304,42 @@ func decodeIntegrationEvent(raw json.RawMessage) json.RawMessage {
 	}
 	data, _ := json.Marshal(row)
 	return data
+}
+
+// integrationDecodeConfig permits encoded dictionaries for persistence and requires an object for connection tests.
+func integrationDecodeConfig(w http.ResponseWriter, fields map[string]json.RawMessage, mode string, data *integrationInput) bool {
+	if raw, ok := fields["config"]; ok {
+		if mode != "test" && raw[0] == '"' {
+			var encoded string
+			_ = json.Unmarshal(raw, &encoded)
+			raw = json.RawMessage(encoded)
+		}
+		if err := json.Unmarshal(raw, &data.config); err != nil || (mode == "test" && data.config == nil) {
+			writeFieldErrors(w, fieldError{Type: "dict_type", Loc: bodyLoc("config"), Msg: "Input should be a valid dictionary"})
+			return false
+		}
+		if checks, has := data.config["required_checks"]; has && mode != "test" {
+			names, ok := checks.([]any)
+			if !ok || len(names) == 0 || len(names) > 100 {
+				writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("config"), Msg: "Value error, required_checks must contain between 1 and 100 names"})
+				return false
+			}
+			seen := make(map[string]bool)
+			for i, n := range names {
+				name, ok := n.(string)
+				name = strings.TrimSpace(name)
+				if !ok || name == "" || utf8.RuneCountInString(name) > 255 || seen[name] {
+					writeFieldErrors(w, fieldError{Type: "value_error", Loc: bodyLoc("config"), Msg: "Value error, required_checks names must be unique non-empty strings up to 255 chars"})
+					return false
+				}
+				seen[name] = true
+				names[i] = name
+			}
+		}
+		data.update["config"] = data.config
+	} else if mode == "test" {
+		writeFieldErrors(w, missingField("body", "config"))
+		return false
+	}
+	return true
 }

@@ -159,6 +159,7 @@ func automationReportPlaceholders(prefix string, value any, results map[string]a
 	}
 }
 
+// normalizeAutomationReport validates generated weekly report sections and their references against the captured inputs.
 func normalizeAutomationReport(raw, values map[string]any, ids []string) (map[string]any, error) {
 	used := map[string]map[string]string{}
 	render := func(value any, field string) (string, string, error) {

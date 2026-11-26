@@ -13,11 +13,14 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
+// Store wraps the PostgreSQL pool. Methods run their own statements on the pool
+// unless a comment says they use a caller-supplied transaction.
 type Store struct {
 	pool       *pgxpool.Pool
 	eventHints *eventhints.Client
 }
 
+// Open connects a Store to the database at databaseURL.
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -26,6 +29,7 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	return &Store{pool: pool}, nil
 }
 
+// Close shuts down the event hint client, if any, and the connection pool.
 func (s *Store) Close() {
 	if s.eventHints != nil {
 		s.eventHints.Close()
@@ -33,6 +37,7 @@ func (s *Store) Close() {
 	s.pool.Close()
 }
 
+// Ping checks that the database answers.
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
 // User mirrors the columns UserResponse needs. Datetimes stay naive, matching
@@ -71,11 +76,15 @@ func scanUser(row pgx.Row) (User, error) {
 	return u, err
 }
 
+// UserByUsername loads a user by exact username, returning ErrNotFound when
+// none exists. It is read-only.
 func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
 	row := s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE username = $1`, username)
 	return scanUser(row)
 }
 
+// UserByID loads a user by id, returning ErrNotFound when none exists. It is
+// read-only.
 func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
 	row := s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id)
 	return scanUser(row)

@@ -18,6 +18,7 @@ type RuleError struct {
 	Detail string
 }
 
+// Error implements the error interface with the rule detail text.
 func (e RuleError) Error() string { return e.Detail }
 
 func ruleError(status int, detail string) error {

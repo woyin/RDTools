@@ -58,12 +58,15 @@ func newNativeClient(settings config.AISettings) (*nativeClient, error) {
 	}}, nil
 }
 
+// Model returns the configured upstream model.
 func (c *nativeClient) Model() string { return c.model }
 
+// ChatCompletion requests structured output and rejects truncated responses.
 func (c *nativeClient) ChatCompletion(ctx context.Context, messages []Message, maxTokens int) (Completion, error) {
 	return c.complete(ctx, messages, maxTokens, true)
 }
 
+// ChatText requests plain text from the configured upstream model.
 func (c *nativeClient) ChatText(ctx context.Context, messages []Message, maxTokens int) (Completion, error) {
 	return c.complete(ctx, messages, maxTokens, false)
 }
@@ -78,6 +81,7 @@ type geminiMessage struct {
 	Parts []textPart `json:"parts"`
 }
 
+// complete validates conversation roles and bounds the upstream response before decoding it.
 func (c *nativeClient) complete(ctx context.Context, messages []Message, maxTokens int, structured bool) (Completion, error) {
 	if maxTokens <= 0 {
 		maxTokens = 4096
@@ -97,33 +101,7 @@ func (c *nativeClient) complete(ctx context.Context, messages []Message, maxToke
 	if len(conversation) == 0 {
 		return failed("conversation is empty")
 	}
-	var body map[string]any
-	if c.provider == "anthropic" {
-		body = map[string]any{"model": c.model, "messages": conversation, "max_tokens": maxTokens, "temperature": 0.7}
-		if structured {
-			system = append(system, "Return a single JSON object without surrounding prose.")
-		}
-		if len(system) > 0 {
-			body["system"] = strings.Join(system, "\n\n")
-		}
-	} else {
-		contents := make([]geminiMessage, 0, len(conversation))
-		for _, message := range conversation {
-			role := message.Role
-			if role == "assistant" {
-				role = "model"
-			}
-			contents = append(contents, geminiMessage{Role: role, Parts: []textPart{{Text: message.Content}}})
-		}
-		generation := map[string]any{"maxOutputTokens": maxTokens, "temperature": 0.7}
-		if structured {
-			generation["responseMimeType"] = "application/json"
-		}
-		body = map[string]any{"contents": contents, "generationConfig": generation}
-		if len(system) > 0 {
-			body["systemInstruction"] = geminiMessage{Parts: []textPart{{Text: strings.Join(system, "\n\n")}}}
-		}
-	}
+	body := c.requestBody(system, conversation, maxTokens, structured)
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return failed("cannot encode request")
@@ -241,4 +219,35 @@ func parseGemini(data []byte) (Completion, bool, error) {
 
 func failed(message string) (Completion, error) {
 	return Completion{}, &Error{Code: CodeInvalidDraftResponse, Message: message}
+}
+
+func (c *nativeClient) requestBody(system []string, conversation []Message, maxTokens int, structured bool) map[string]any {
+	var body map[string]any
+	if c.provider == "anthropic" {
+		body = map[string]any{"model": c.model, "messages": conversation, "max_tokens": maxTokens, "temperature": 0.7}
+		if structured {
+			system = append(system, "Return a single JSON object without surrounding prose.")
+		}
+		if len(system) > 0 {
+			body["system"] = strings.Join(system, "\n\n")
+		}
+	} else {
+		contents := make([]geminiMessage, 0, len(conversation))
+		for _, message := range conversation {
+			role := message.Role
+			if role == "assistant" {
+				role = "model"
+			}
+			contents = append(contents, geminiMessage{Role: role, Parts: []textPart{{Text: message.Content}}})
+		}
+		generation := map[string]any{"maxOutputTokens": maxTokens, "temperature": 0.7}
+		if structured {
+			generation["responseMimeType"] = "application/json"
+		}
+		body = map[string]any{"contents": contents, "generationConfig": generation}
+		if len(system) > 0 {
+			body["systemInstruction"] = geminiMessage{Parts: []textPart{{Text: strings.Join(system, "\n\n")}}}
+		}
+	}
+	return body
 }

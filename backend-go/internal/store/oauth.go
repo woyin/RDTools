@@ -8,6 +8,14 @@ import (
 	"fmt"
 )
 
+// OAuthUser returns the local user for an OAuth login, creating one when the
+// email is unknown.
+//
+// It runs in one transaction. An existing agent-kind user is refused with a 403,
+// because agents cannot sign in through OAuth. A new user receives the first free
+// username derived from username (suffix _1, _2, ...) and an external_id of
+// provider plus random hex. Concurrent first logins may race on the unique
+// constraints; the loser gets the database error.
 func (s *Store) OAuthUser(ctx context.Context, email, username, provider string) (User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

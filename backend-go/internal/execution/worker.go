@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+// Options controls the worker identity, timing, concurrency, and supported handlers.
 type Options struct {
 	WorkerID                                                        string
 	LeaseDuration, TaskTimeout, PollInterval, DrainTimeout, Backoff time.Duration
@@ -22,9 +23,12 @@ type Options struct {
 	AIProvider, AIModel                                             string
 }
 
+// DefaultOptions returns the default timing and concurrency settings for the supplied worker ID.
 func DefaultOptions(worker string) Options {
 	return Options{WorkerID: worker, LeaseDuration: 120 * time.Second, TaskTimeout: 90 * time.Second, PollInterval: time.Second, DrainTimeout: 30 * time.Second, Backoff: DefaultBackoff, MaxConcurrent: 4}
 }
+
+// validate checks the worker’s timing and concurrency constraints.
 func (o Options) validate() error {
 	if o.WorkerID == "" || o.LeaseDuration < time.Millisecond || o.TaskTimeout <= 0 || o.PollInterval <= 0 || o.DrainTimeout <= 0 || o.Backoff < 0 || o.MaxConcurrent <= 0 {
 		return errors.New("invalid worker options")
@@ -37,6 +41,7 @@ func (o Options) validate() error {
 	return nil
 }
 
+// Worker claims and executes supported durable jobs using fenced attempts.
 type Worker struct {
 	Pool    *pgxpool.Pool
 	Store   *store.Store
@@ -97,6 +102,8 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 	return nil
 }
+
+// PollOnce claims and processes work for one poll using the supplied context.
 func (w *Worker) PollOnce(ctx context.Context) (int, error) { return w.pollOnce(ctx, ctx) }
 func (w *Worker) pollOnce(ctx, taskCtx context.Context) (int, error) {
 	if e := w.validate(); e != nil {
@@ -135,6 +142,8 @@ func (w *Worker) pollOnce(ctx, taskCtx context.Context) (int, error) {
 	}
 	return 1, w.Execute(taskCtx, *job)
 }
+
+// Execute processes a claimed job using the configured handler and lease lifecycle.
 func (w *Worker) Execute(ctx context.Context, job Job) error {
 	if e := w.validate(); e != nil {
 		return e
@@ -241,6 +250,8 @@ func (w *Worker) monitor(ctx context.Context, l Lease, cancel context.CancelFunc
 		}
 	}
 }
+
+// executeTx loads the fenced job and dispatches its action through the configured or built-in execution path.
 func (w *Worker) executeTx(ctx context.Context, j Job) error {
 	predicate, args := w.supported(3)
 	values := append([]any{j.Lease.JobID, j.Lease.Token, j.Lease.Owner}, args...)

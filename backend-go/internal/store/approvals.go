@@ -37,6 +37,7 @@ func approvalResult(raw json.RawMessage, err error) (json.RawMessage, error) {
 	return approvalResponse(raw)
 }
 
+// ListApprovals lists approval requests visible to the caller.
 func (s *Store) ListApprovals(ctx context.Context, project, status *string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `SELECT row_to_json(a) FROM approval_requests a WHERE ($1::uuid IS NULL OR project_id=$1) AND ($2::text IS NULL OR status=$2) ORDER BY created_at DESC,id DESC LIMIT 1000`, project, status)
 	if err != nil {
@@ -49,14 +50,17 @@ func (s *Store) ListApprovals(ctx context.Context, project, status *string) ([]j
 	})
 }
 
+// ApprovalByID retrieves an approval request after checking caller access.
 func (s *Store) ApprovalByID(ctx context.Context, id string) (json.RawMessage, error) {
 	return approvalResult(processRow(s.pool.QueryRow(ctx, `SELECT row_to_json(a) FROM approval_requests a WHERE id=$1::uuid`, id), approvalMissing))
 }
 
+// CreateApproval creates an approval request for the caller.
 func (s *Store) CreateApproval(ctx context.Context, requester string, data map[string]any) (json.RawMessage, error) {
 	return approvalResult(processRow(s.pool.QueryRow(ctx, `WITH a AS (INSERT INTO approval_requests (id,project_id,entity_type,entity_id,title,description,status,requester_id,approver_id) SELECT gen_random_uuid(),project_id,coalesce(entity_type,'custom'),entity_id,title,description,'pending',$1::uuid,approver_id FROM jsonb_populate_record(NULL::approval_requests,$2::jsonb) RETURNING *) SELECT row_to_json(a) FROM a`, requester, data), approvalMissing))
 }
 
+// UpdateApproval updates an approval request subject to its state and caller permissions.
 func (s *Store) UpdateApproval(ctx context.Context, id string, data map[string]any) (json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -81,6 +85,7 @@ func (s *Store) UpdateApproval(ctx context.Context, id string, data map[string]a
 	return result, tx.Commit(ctx)
 }
 
+// DeleteApproval removes an approval request subject to the applicable state and access checks.
 func (s *Store) DeleteApproval(ctx context.Context, id string) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM approval_requests WHERE id=$1::uuid`, id)
 	if err == nil && tag.RowsAffected() == 0 {
@@ -120,6 +125,7 @@ func approvalReviewBlocks(raw *string) bool {
 	return false
 }
 
+// DecideApproval records an approval decision in a transaction and binds managed actions to the approved manifest.
 func (s *Store) DecideApproval(ctx context.Context, id, actor string, principal authz.Principal, status, notes, override string) (json.RawMessage, error) {
 	if status != "approved" && status != "rejected" && status != "cancelled" {
 		return nil, RuleError{Status: 400, Detail: "审批决策状态无效"}

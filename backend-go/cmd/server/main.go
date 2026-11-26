@@ -1,4 +1,4 @@
-// Command server is the Go implementation of the RDTools HTTP API.
+// Package main runs the RDTools API, worker, and scheduler process roles.
 package main
 
 import (
@@ -23,6 +23,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// main selects the process role and manages its resources until shutdown.
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "readiness" {
 		listen := os.Getenv("RDTOOLS_LISTEN_ADDR")
@@ -56,58 +57,7 @@ func main() {
 		role = os.Args[1]
 	}
 	if role == "worker" || role == "scheduler" {
-		rolePool, err := pgxpool.New(ctx, cfg.DatabaseURL)
-		if err != nil {
-			log.Fatalf("%s database: %v", role, err)
-		}
-		defer rolePool.Close()
-		flags := flag.NewFlagSet(role, flag.ExitOnError)
-		if role == "scheduler" {
-			integrationCtx, stopIntegrations := context.WithCancel(ctx)
-			integrationsDone := make(chan struct{})
-			go func() {
-				defer close(integrationsDone)
-				runIntegrationDeliveries(integrationCtx, db, "scheduler-integrations")
-			}()
-			defer func() { stopIntegrations(); <-integrationsDone }()
-			poll := flags.Float64("poll-seconds", 60, "scheduler polling seconds")
-			catchUp := flags.Int("catch-up-days", 3, "daily intent catch-up window")
-			if err := flags.Parse(os.Args[2:]); err != nil {
-				log.Fatal(err)
-			}
-			if err := scheduler.Loop(ctx, rolePool, time.Duration(*poll*float64(time.Second)), *catchUp, func(err error) { log.Printf("scheduler tick: %v", err) }); err != nil && !errors.Is(err, context.Canceled) {
-				log.Fatal(err)
-			}
-			return
-		}
-		drain := flags.Float64("drain-timeout", 30, "seconds to finish an in-flight job after shutdown")
-		if err := flags.Parse(os.Args[2:]); err != nil {
-			log.Fatal(err)
-		}
-		hostname, err := os.Hostname()
-		if err != nil {
-			log.Fatal(err)
-		}
-		options := execution.DefaultOptions(fmt.Sprintf("%s:%d", hostname, os.Getpid()))
-		options.Handlers = map[execution.HandlerKey]execution.JobHandler{}
-		execution.RegisterProjectReportDraftHandler(options.Handlers, db, cfg.AI)
-		execution.RegisterAgentJobHandlers(options.Handlers, db, execution.AgentJobOptions{Config: cfg})
-		options.DrainTimeout = time.Duration(*drain * float64(time.Second))
-		options.AIProvider = cfg.AI.DefaultProvider
-		options.AIModel = cfg.AI.Providers[cfg.AI.DefaultProvider].Model
-		options.Maintenance = store.MaintenanceOptions{WorkspaceRoot: cfg.WorkspaceRoot, ApprovalWindow: time.Duration(cfg.ApprovalWindowHours) * time.Hour, TerminalWindow: time.Duration(cfg.TerminalObservationWindowHours) * time.Hour, Generate: func(callCtx context.Context, messages []ai.Message, maxTokens int) (ai.Completion, error) {
-			client, err := ai.NewClient(cfg.AI)
-			if err != nil {
-				return ai.Completion{}, err
-			}
-			return client.ChatCompletion(callCtx, messages, maxTokens)
-		}}
-		options.OnError = func(err error) { log.Printf("worker tick: %v", err) }
-		log.Printf("worker supports scheduled kinds: %v; other execution actions remain unclaimed", execution.SupportedKinds())
-		worker := execution.Worker{Pool: rolePool, Store: db, Options: options}
-		if err := worker.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			log.Fatal(err)
-		}
+		runBackgroundRole(ctx, cfg, db, role)
 		return
 	}
 	if role != "api" || len(os.Args) > 2 {
@@ -166,5 +116,61 @@ func main() {
 	if err := server.Shutdown(shutdown); err != nil {
 		log.Printf("shutdown: %v", err)
 		os.Exit(1)
+	}
+}
+
+// runBackgroundRole runs the selected background service with its own connection pool.
+func runBackgroundRole(ctx context.Context, cfg config.Config, db *store.Store, role string) {
+	rolePool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("%s database: %v", role, err)
+	}
+	defer rolePool.Close()
+	flags := flag.NewFlagSet(role, flag.ExitOnError)
+	if role == "scheduler" {
+		integrationCtx, stopIntegrations := context.WithCancel(ctx)
+		integrationsDone := make(chan struct{})
+		go func() {
+			defer close(integrationsDone)
+			runIntegrationDeliveries(integrationCtx, db, "scheduler-integrations")
+		}()
+		defer func() { stopIntegrations(); <-integrationsDone }()
+		poll := flags.Float64("poll-seconds", 60, "scheduler polling seconds")
+		catchUp := flags.Int("catch-up-days", 3, "daily intent catch-up window")
+		if err := flags.Parse(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		if err := scheduler.Loop(ctx, rolePool, time.Duration(*poll*float64(time.Second)), *catchUp, func(err error) { log.Printf("scheduler tick: %v", err) }); err != nil && !errors.Is(err, context.Canceled) {
+			log.Fatal(err)
+		}
+		return
+	}
+	drain := flags.Float64("drain-timeout", 30, "seconds to finish an in-flight job after shutdown")
+	if err := flags.Parse(os.Args[2:]); err != nil {
+		log.Fatal(err)
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		log.Fatal(err)
+	}
+	options := execution.DefaultOptions(fmt.Sprintf("%s:%d", hostname, os.Getpid()))
+	options.Handlers = map[execution.HandlerKey]execution.JobHandler{}
+	execution.RegisterProjectReportDraftHandler(options.Handlers, db, cfg.AI)
+	execution.RegisterAgentJobHandlers(options.Handlers, db, execution.AgentJobOptions{Config: cfg})
+	options.DrainTimeout = time.Duration(*drain * float64(time.Second))
+	options.AIProvider = cfg.AI.DefaultProvider
+	options.AIModel = cfg.AI.Providers[cfg.AI.DefaultProvider].Model
+	options.Maintenance = store.MaintenanceOptions{WorkspaceRoot: cfg.WorkspaceRoot, ApprovalWindow: time.Duration(cfg.ApprovalWindowHours) * time.Hour, TerminalWindow: time.Duration(cfg.TerminalObservationWindowHours) * time.Hour, Generate: func(callCtx context.Context, messages []ai.Message, maxTokens int) (ai.Completion, error) {
+		client, err := ai.NewClient(cfg.AI)
+		if err != nil {
+			return ai.Completion{}, err
+		}
+		return client.ChatCompletion(callCtx, messages, maxTokens)
+	}}
+	options.OnError = func(err error) { log.Printf("worker tick: %v", err) }
+	log.Printf("worker supports scheduled kinds: %v; other execution actions remain unclaimed", execution.SupportedKinds())
+	worker := execution.Worker{Pool: rolePool, Store: db, Options: options}
+	if err := worker.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
 	}
 }

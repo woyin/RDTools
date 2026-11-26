@@ -7,6 +7,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// legacyWorkItemBulk validates legacy bulk operation input and passes the authenticated actor to the store.
 func (s *Server) legacyWorkItemBulk(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

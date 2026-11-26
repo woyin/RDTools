@@ -11,6 +11,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// AgentRunInput carries the caller's goal and optional project, repository, and operation bindings.
 type AgentRunInput struct {
 	Project    *string `json:"project_id"`
 	WorkItem   *string `json:"work_item_id"`
@@ -25,6 +26,7 @@ type AgentRunInput struct {
 	Timeout    *int    `json:"timeout_seconds"`
 }
 
+// AgentRun contains run lineage and the response data for an agent run.
 type AgentRun struct {
 	ID, User string
 	Project  *string
@@ -42,73 +44,15 @@ func agentTable(coding bool) agentRunTable {
 
 func agentRule(status int, detail string) error { return RuleError{Status: status, Detail: detail} }
 
+// CreateAgentRun authorizes the run and enqueues it in one transaction. An operation-key lock serializes replays, and the input hash rejects key reuse with different input.
 func (s *Store) CreateAgentRun(ctx context.Context, p authz.Principal, in AgentRunInput, coding, projectRoute bool) (AgentRun, error) {
 	tx, err := s.Begin(ctx)
 	if err != nil {
 		return AgentRun{}, err
 	}
 	defer tx.Rollback(ctx)
-	if coding {
-		if projectRoute {
-			if err := authz.EnsureProjectPermission(ctx, tx, p, in.Project, authz.ResourceProjects, authz.ActionCreate); err != nil {
-				return AgentRun{}, err
-			}
-			var count int
-			var first *string
-			err = tx.QueryRow(ctx, `SELECT count(*),min(id::text) FROM repositories WHERE project_id=$1::uuid`, in.Project).Scan(&count, &first)
-			if err != nil {
-				return AgentRun{}, err
-			}
-			if count == 0 {
-				return AgentRun{}, agentRule(400, "项目没有关联仓库")
-			}
-			if count == 1 {
-				in.Repository = first
-			} else if in.Repository == nil {
-				return AgentRun{}, agentRule(400, "项目配置了多个仓库，必须显式指定 repository_id")
-			}
-		}
-		var project *string
-		err = tx.QueryRow(ctx, `SELECT project_id::text FROM repositories WHERE id=$1::uuid FOR SHARE`, in.Repository).Scan(&project)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return AgentRun{}, agentRule(404, "仓库不存在")
-		}
-		if err != nil {
-			return AgentRun{}, err
-		}
-		if project == nil {
-			return AgentRun{}, agentRule(422, "持久编码任务必须关联项目")
-		}
-		if err := authz.EnsureProjectPermission(ctx, tx, p, project, authz.ResourceCodeAgent, authz.ActionCreate); err != nil {
-			return AgentRun{}, err
-		}
-		if in.Project != nil && *in.Project != *project {
-			return AgentRun{}, agentRule(400, "project_id 与仓库所属项目不一致")
-		}
-		in.Project = project
-	} else if in.Project != nil {
-		if err := authz.EnsureProjectPermission(ctx, tx, p, in.Project, authz.ResourceCodeAgent, authz.ActionCreate); err != nil {
-			return AgentRun{}, err
-		}
-	}
-	if in.Project == nil && (in.Repository != nil || in.WorkItem != nil) {
-		return AgentRun{}, agentRule(422, "绑定仓库或工作项时必须指定 project_id")
-	}
-	for _, ref := range []struct {
-		id          *string
-		table, name string
-	}{{in.WorkItem, "work_items", "工作项"}, {in.Repository, "repositories", "仓库"}} {
-		if ref.id == nil {
-			continue
-		}
-		var id string
-		err := tx.QueryRow(ctx, `SELECT id::text FROM `+ref.table+` WHERE id=$1::uuid AND project_id=$2::uuid FOR SHARE`, ref.id, in.Project).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return AgentRun{}, agentRule(422, ref.name+"不存在或不属于该项目")
-		}
-		if err != nil {
-			return AgentRun{}, err
-		}
+	if err := agentValidateRunInput(ctx, tx, p, &in, coding, projectRoute); err != nil {
+		return AgentRun{}, err
 	}
 	table := agentTable(coding)
 	inputJSON, err := json.Marshal(in)
@@ -209,6 +153,7 @@ func getAgentRun(ctx context.Context, q Querier, id string, coding, details bool
 	return run, err
 }
 
+// AgentRun reads a run for its owner or checks the requested project permission.
 func (s *Store) AgentRun(ctx context.Context, p authz.Principal, id string, coding bool, action string) (AgentRun, error) {
 	run, err := getAgentRun(ctx, s.pool, id, coding, true)
 	if err != nil {
@@ -223,6 +168,7 @@ func (s *Store) AgentRun(ctx context.Context, p authz.Principal, id string, codi
 	return run, authz.EnsureProjectPermission(ctx, s, p, run.Project, authz.ResourceCodeAgent, action)
 }
 
+// ListAgentRuns lists runs owned by the caller, with optional project and repository filters.
 func (s *Store) ListAgentRuns(ctx context.Context, p authz.Principal, project, repo *string, limit int, coding bool) ([]map[string]any, error) {
 	if coding {
 		if err := authz.EnsureProjectPermission(ctx, s, p, project, authz.ResourceCodeAgent, authz.ActionView); err != nil {
@@ -243,4 +189,72 @@ func (s *Store) ListAgentRuns(ctx context.Context, p authz.Principal, project, r
 		out = append(out, run.Data)
 	}
 	return out, rows.Err()
+}
+
+// agentValidateRunInput resolves the coding repository, checks create permission, and verifies that referenced rows belong to the resolved project.
+func agentValidateRunInput(ctx context.Context, tx pgx.Tx, p authz.Principal, in *AgentRunInput, coding, projectRoute bool) error {
+	var err error
+	if coding {
+		if projectRoute {
+			if err := authz.EnsureProjectPermission(ctx, tx, p, in.Project, authz.ResourceProjects, authz.ActionCreate); err != nil {
+				return err
+			}
+			var count int
+			var first *string
+			err = tx.QueryRow(ctx, `SELECT count(*),min(id::text) FROM repositories WHERE project_id=$1::uuid`, in.Project).Scan(&count, &first)
+			if err != nil {
+				return err
+			}
+			if count == 0 {
+				return agentRule(400, "项目没有关联仓库")
+			}
+			if count == 1 {
+				in.Repository = first
+			} else if in.Repository == nil {
+				return agentRule(400, "项目配置了多个仓库，必须显式指定 repository_id")
+			}
+		}
+		var project *string
+		err = tx.QueryRow(ctx, `SELECT project_id::text FROM repositories WHERE id=$1::uuid FOR SHARE`, in.Repository).Scan(&project)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return agentRule(404, "仓库不存在")
+		}
+		if err != nil {
+			return err
+		}
+		if project == nil {
+			return agentRule(422, "持久编码任务必须关联项目")
+		}
+		if err := authz.EnsureProjectPermission(ctx, tx, p, project, authz.ResourceCodeAgent, authz.ActionCreate); err != nil {
+			return err
+		}
+		if in.Project != nil && *in.Project != *project {
+			return agentRule(400, "project_id 与仓库所属项目不一致")
+		}
+		in.Project = project
+	} else if in.Project != nil {
+		if err := authz.EnsureProjectPermission(ctx, tx, p, in.Project, authz.ResourceCodeAgent, authz.ActionCreate); err != nil {
+			return err
+		}
+	}
+	if in.Project == nil && (in.Repository != nil || in.WorkItem != nil) {
+		return agentRule(422, "绑定仓库或工作项时必须指定 project_id")
+	}
+	for _, ref := range []struct {
+		id          *string
+		table, name string
+	}{{in.WorkItem, "work_items", "工作项"}, {in.Repository, "repositories", "仓库"}} {
+		if ref.id == nil {
+			continue
+		}
+		var id string
+		err := tx.QueryRow(ctx, `SELECT id::text FROM `+ref.table+` WHERE id=$1::uuid AND project_id=$2::uuid FOR SHARE`, ref.id, in.Project).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return agentRule(422, ref.name+"不存在或不属于该项目")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

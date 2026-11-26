@@ -111,6 +111,7 @@ func (s *Server) listAcceptanceEvidence(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// createAcceptanceEvidence validates evidence input before handing the linked work item and actor to storage.
 func (s *Server) createAcceptanceEvidence(w http.ResponseWriter, r *http.Request) {
 	item, user, ok := s.loadEvidenceWorkItem(w, r, "edit")
 	if !ok {

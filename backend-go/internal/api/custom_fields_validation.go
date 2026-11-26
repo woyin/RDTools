@@ -125,6 +125,8 @@ func customFieldInt(raw json.RawMessage) (int, bool) {
 	}
 	return int(n), true
 }
+
+// customFieldDate normalizes date inputs and rejects timestamps with a non-midnight time component.
 func customFieldDate(raw json.RawMessage) (time.Time, *fieldError) {
 	loc := []any{}
 	var text string
@@ -153,6 +155,8 @@ func customFieldDate(raw json.RawMessage) (time.Time, *fieldError) {
 	}
 	return time.Time{}, &fieldError{Type: "date_type", Loc: loc, Msg: "Input should be a valid date"}
 }
+
+// decodeCustomFieldDefinition applies creation defaults and validates definitions. Updates ignore project_id and field_key.
 func decodeCustomFieldDefinition(w http.ResponseWriter, r *http.Request, create bool) (map[string]any, bool) {
 	raw, ok := customFieldObjectBody(w, readBody(r), []any{"body"})
 	if !ok {
@@ -206,34 +210,17 @@ func decodeCustomFieldDefinition(w http.ResponseWriter, r *http.Request, create 
 			}
 			values[name] = v
 		default:
-			var text string
-			if isNull(value) || json.Unmarshal(value, &text) != nil {
-				writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(name), Msg: "Input should be a valid string"})
+			text, ok := customFieldDefinitionText(w, name, value)
+			if !ok {
 				return nil, false
-			}
-			if name == "project_id" {
-				var ok bool
-				text, ok = customFieldUUID(text)
-				if !ok {
-					writeFieldErrors(w, uuidField(bodyLoc(name), string(value)))
-					return nil, false
-				}
-			}
-			if name == "field_type" {
-				valid := false
-				for _, kind := range customFieldTypes {
-					valid = valid || kind == text
-				}
-				if !valid {
-					writeFieldErrors(w, enumField(bodyLoc(name), text, customFieldTypes))
-					return nil, false
-				}
 			}
 			values[name] = text
 		}
 	}
 	return values, true
 }
+
+// decodeCustomFieldValues validates work-item field values against their definitions before persistence.
 func decodeCustomFieldValues(w http.ResponseWriter, r *http.Request) ([]store.CustomFieldValueInput, bool) {
 	body := bytes.TrimSpace(readBody(r))
 	if len(body) == 0 || bytes.Equal(body, []byte("null")) {
@@ -311,4 +298,31 @@ func decodeCustomFieldValues(w http.ResponseWriter, r *http.Request) ([]store.Cu
 		result = append(result, value)
 	}
 	return result, true
+}
+
+func customFieldDefinitionText(w http.ResponseWriter, name string, value json.RawMessage) (string, bool) {
+	var text string
+	if isNull(value) || json.Unmarshal(value, &text) != nil {
+		writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(name), Msg: "Input should be a valid string"})
+		return "", false
+	}
+	if name == "project_id" {
+		var ok bool
+		text, ok = customFieldUUID(text)
+		if !ok {
+			writeFieldErrors(w, uuidField(bodyLoc(name), string(value)))
+			return "", false
+		}
+	}
+	if name == "field_type" {
+		valid := false
+		for _, kind := range customFieldTypes {
+			valid = valid || kind == text
+		}
+		if !valid {
+			writeFieldErrors(w, enumField(bodyLoc(name), text, customFieldTypes))
+			return "", false
+		}
+	}
+	return text, true
 }

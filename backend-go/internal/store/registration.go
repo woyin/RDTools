@@ -5,6 +5,11 @@ import (
 	"encoding/json"
 )
 
+// RegisterUser creates an active human developer account in one transaction,
+// storing hash as the password and first history entry. It returns
+// ErrUserDuplicate when the username or email exists. The check and insert are
+// separate statements, so a concurrent duplicate falls back to the unique
+// constraint error.
 func (s *Store) RegisterUser(ctx context.Context, username, email, hash string, fullName *string) (User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -29,6 +34,8 @@ func (s *Store) RegisterUser(ctx context.Context, username, email, hash string, 
 	return user, tx.Commit(ctx)
 }
 
+// UserIdentityExists reports whether a user with the username or email exists.
+// It is read-only.
 func (s *Store) UserIdentityExists(ctx context.Context, username, email string) (bool, error) {
 	var exists bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE username=$1 OR email=$2)`, username, email).Scan(&exists)

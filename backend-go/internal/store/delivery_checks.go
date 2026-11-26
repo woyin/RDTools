@@ -22,6 +22,7 @@ type deliveryCheckContext struct {
 	Required                                            []string
 }
 
+// deliveryCheckContext loads publication lineage and the enabled integration whose repository matches the publication.
 func (s *Store) deliveryCheckContext(ctx context.Context, id string) (deliveryCheckContext, error) {
 	c := deliveryCheckContext{ID: id, Required: []string{}}
 	err := s.pool.QueryRow(ctx, `SELECT p.project_id,p.repository_id,r.url,p.head_revision,p.provider_head_sha,p.provider_head_observed_at,p.provider_pr_id,p.provider_pr_url,p.created_at
@@ -80,23 +81,8 @@ func (s *Store) deliveryCheckContext(ctx context.Context, id string) (deliveryCh
 	if err := rows.Err(); err != nil {
 		return c, err
 	}
-	if raw, has := c.Config["required_checks"]; has {
-		fail := deliveryConflict("CI required_checks 配置无效")
-		list, ok := raw.([]any)
-		if !ok || len(list) == 0 || len(list) > 100 {
-			return c, fail
-		}
-		seen := make(map[string]bool)
-		for _, entry := range list {
-			name := strings.TrimSpace(integrationText(entry))
-			if name == "" || utf8.RuneCountInString(name) > 255 || seen[name] {
-				return c, fail
-			}
-			seen[name] = true
-			c.Required = append(c.Required, name)
-		}
-	}
-	return c, nil
+	err = deliveryCheckReadRequired(&c)
+	return c, err
 }
 
 type deliveryRequiredCheck struct {
@@ -109,6 +95,7 @@ type deliveryRequiredCheck struct {
 	Completed  *time.Time `json:"completed_at"`
 }
 
+// SummarizeDeliveryChecks reports required check states for the intended commit and detects a stale provider head.
 func (s *Store) SummarizeDeliveryChecks(ctx context.Context, id string) (map[string]any, error) {
 	c, err := s.deliveryCheckContext(ctx, id)
 	if err != nil {
@@ -166,6 +153,34 @@ func (s *Store) SummarizeDeliveryChecks(ctx context.Context, id string) (map[str
 			buckets["missing"] = append(buckets["missing"], name)
 		}
 	}
+	state := deliveryCheckSummaryState(c, observed, updated, buckets)
+	if c.ObservedAt != nil && (updated == nil || c.ObservedAt.After(*updated)) {
+		updated = c.ObservedAt
+	}
+	return map[string]any{"publication_id": id, "repository_id": c.Repository, "pull_request_number": c.PR, "expected_head_sha": c.Head, "observed_head_sha": observed, "state": state, "required_checks": c.Required, "checks": checks, "missing_checks": buckets["missing"], "pending_checks": buckets["pending"], "failed_checks": buckets["failed"], "unknown_checks": buckets["unknown"], "updated_at": updated}, nil
+}
+
+func deliveryCheckReadRequired(c *deliveryCheckContext) error {
+	if raw, has := c.Config["required_checks"]; has {
+		fail := deliveryConflict("CI required_checks 配置无效")
+		list, ok := raw.([]any)
+		if !ok || len(list) == 0 || len(list) > 100 {
+			return fail
+		}
+		seen := make(map[string]bool)
+		for _, entry := range list {
+			name := strings.TrimSpace(integrationText(entry))
+			if name == "" || utf8.RuneCountInString(name) > 255 || seen[name] {
+				return fail
+			}
+			seen[name] = true
+			c.Required = append(c.Required, name)
+		}
+	}
+	return nil
+}
+
+func deliveryCheckSummaryState(c deliveryCheckContext, observed *string, updated *time.Time, buckets map[string][]string) string {
 	state := "unknown"
 	if len(c.Required) != 0 && c.Head != nil && c.PR != nil {
 		activity := c.Created
@@ -187,10 +202,7 @@ func (s *Store) SummarizeDeliveryChecks(ctx context.Context, id string) (map[str
 			state = "pending"
 		}
 	}
-	if c.ObservedAt != nil && (updated == nil || c.ObservedAt.After(*updated)) {
-		updated = c.ObservedAt
-	}
-	return map[string]any{"publication_id": id, "repository_id": c.Repository, "pull_request_number": c.PR, "expected_head_sha": c.Head, "observed_head_sha": observed, "state": state, "required_checks": c.Required, "checks": checks, "missing_checks": buckets["missing"], "pending_checks": buckets["pending"], "failed_checks": buckets["failed"], "unknown_checks": buckets["unknown"], "updated_at": updated}, nil
+	return state
 }
 
 func deliveryRequiredState(status string, conclusion *string) string {

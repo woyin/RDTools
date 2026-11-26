@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// MetricAIEfficiency summarizes project AI usage and outcomes.
 func (s *Store) MetricAIEfficiency(ctx context.Context, p authz.Principal, id string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -41,6 +42,8 @@ func (s *Store) MetricAIEfficiency(ctx context.Context, p authz.Principal, id st
 	}
 	return map[string]any{"project_id": id, "window_days": days, "autonomy_rate": rate("autonomy_rate", autonomous, done), "first_pass_rate": rate("first_pass_rate", first, runs), "human_bottleneck_ratio": map[string]any{"metric": "human_bottleneck_ratio", "value": ratio(int(waiting), int(total)), "waiting_seconds": int(waiting), "total_seconds": int(total), "sample_size": done, "window_days": days}}, nil
 }
+
+// MetricFlowStages summarizes time spent in project workflow stages.
 func (s *Store) MetricFlowStages(ctx context.Context, id string) (map[string]any, error) {
 	var project string
 	var created time.Time

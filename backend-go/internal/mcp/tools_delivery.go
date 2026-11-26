@@ -146,6 +146,7 @@ func (s *Server) emitDeliveryEvidence(ctx context.Context, i Identity, a Argumen
 
 var ruleHashPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 
+// mutateDeliverySpecs applies a version-checked change and records its idempotent response within one transaction.
 func (s *Server) mutateDeliverySpecs(ctx context.Context, i Identity, a Arguments) (string, error) {
 	id := uuidValue(a["work_item_id"])
 	operation := argString(a, "operation_id")
@@ -199,20 +200,8 @@ func (s *Server) mutateDeliverySpecs(ctx context.Context, i Identity, a Argument
 	changed := true
 	if manual {
 		action = "work_item.spec.manual_verification"
-		rule := uuidValue(a["rule_id"])
-		if rule == "" {
-			return "", errors.New("无效的 rule_id")
-		}
-		status := "failed"
-		if a["passed"] == true {
-			status = "passed"
-		}
-		tag, err := tx.Exec(ctx, `UPDATE executable_specs SET status=$3,last_verified_at=timezone('UTC',now()),updated_at=now() WHERE work_item_id=$1 AND rule_id=$2 AND verification_method='manual' AND content_hash IS NOT NULL`, id, rule, status)
-		if err != nil {
+		if err := verifyManualDeliveryRule(ctx, tx, id, a); err != nil {
 			return "", err
-		}
-		if tag.RowsAffected() == 0 {
-			return "", errors.New("没有可确认的已版本化人工规约")
 		}
 	} else {
 		changed, err = replaceDeliveryRules(ctx, tx, id, state.Specs, a["specs"].([]any))
@@ -221,18 +210,8 @@ func (s *Server) mutateDeliverySpecs(ctx context.Context, i Identity, a Argument
 		}
 	}
 	if changed {
-		if _, err = tx.Exec(ctx, "UPDATE work_items SET revision=revision+1,updated_at=now() WHERE id=$1", id); err != nil {
-			return "", err
-		}
-		state, err = readDeliverySpecs(ctx, tx, id, false)
+		state, err = recordDeliverySpecChange(ctx, tx, i, id, operation, action, revision)
 		if err != nil {
-			return "", err
-		}
-		audit, err := jsonText(map[string]any{"entrypoint": "mcp", "before_revision": revision, "after_revision": state.Item["revision"], "operation_id": operation, "rule_set_hash": state.Hash})
-		if err != nil {
-			return "", err
-		}
-		if _, err = tx.Exec(ctx, `INSERT INTO audit_logs(id,user_id,action,entity_type,entity_id,changes,actor_type) SELECT gen_random_uuid(),id,$3,'work_item',$2,$4,CASE WHEN user_kind='agent' THEN 'agent' ELSE 'human' END FROM users WHERE id=$1`, i.Principal.UserID, id, action, audit); err != nil {
 			return "", err
 		}
 	}
@@ -289,6 +268,7 @@ func replaceDeliveryRules(ctx context.Context, tx pgx.Tx, id string, current []m
 	return changed, nil
 }
 
+// normalizeDeliveryRule validates supported fields and builds normalized values for persistence.
 func normalizeDeliveryRule(spec map[string]any) (string, string, []any, error) {
 	invalid := errors.New("无效的规约字段或断言")
 	allowed := map[string]string{"rule_id": "string", "given_clause": "string", "when_clause": "string", "then_clause": "string", "assertion_type": "string", "assertion_payload": "object", "auto_verifiable": "boolean", "verification_method": "string"}
@@ -334,6 +314,7 @@ func normalizeDeliveryRule(spec map[string]any) (string, string, []any, error) {
 var checkIDPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,100}$")
 var assertionPathPattern = regexp.MustCompile(`^/([^/\\\s][^\\\s]*)?$`)
 
+// validAssertion validates the payload for the declared assertion kind and may supply a default API method.
 func validAssertion(kind string, payload map[string]any) bool {
 	switch kind {
 	case "unit_test":
@@ -352,19 +333,7 @@ func validAssertion(kind string, payload map[string]any) bool {
 		}
 		return true
 	case "api_contract":
-		if payload == nil {
-			return true
-		}
-		if payload["method"] == nil {
-			payload["method"] = "GET"
-		}
-		switch payload["method"] {
-		case "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS":
-		default:
-			return false
-		}
-		n, ok := payload["expected"].(float64)
-		return len(payload) == 3 && ok && n >= 100 && n <= 599 && n == float64(int(n)) && assertionPathPattern.MatchString(argString(payload, "path"))
+		return validAPIAssertion(payload)
 	case "regex_output":
 		if payload == nil {
 			return true
@@ -377,4 +346,57 @@ func validAssertion(kind string, payload map[string]any) bool {
 	default:
 		return false
 	}
+}
+
+func verifyManualDeliveryRule(ctx context.Context, tx pgx.Tx, id string, a Arguments) error {
+	rule := uuidValue(a["rule_id"])
+	if rule == "" {
+		return errors.New("无效的 rule_id")
+	}
+	status := "failed"
+	if a["passed"] == true {
+		status = "passed"
+	}
+	tag, err := tx.Exec(ctx, `UPDATE executable_specs SET status=$3,last_verified_at=timezone('UTC',now()),updated_at=now() WHERE work_item_id=$1 AND rule_id=$2 AND verification_method='manual' AND content_hash IS NOT NULL`, id, rule, status)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("没有可确认的已版本化人工规约")
+	}
+	return nil
+}
+
+func validAPIAssertion(payload map[string]any) bool {
+	if payload == nil {
+		return true
+	}
+	if payload["method"] == nil {
+		payload["method"] = "GET"
+	}
+	switch payload["method"] {
+	case "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS":
+	default:
+		return false
+	}
+	n, ok := payload["expected"].(float64)
+	return len(payload) == 3 && ok && n >= 100 && n <= 599 && n == float64(int(n)) && assertionPathPattern.MatchString(argString(payload, "path"))
+}
+
+func recordDeliverySpecChange(ctx context.Context, tx pgx.Tx, i Identity, id, operation, action string, revision float64) (deliverySpecs, error) {
+	if _, err := tx.Exec(ctx, "UPDATE work_items SET revision=revision+1,updated_at=now() WHERE id=$1", id); err != nil {
+		return deliverySpecs{}, err
+	}
+	state, err := readDeliverySpecs(ctx, tx, id, false)
+	if err != nil {
+		return deliverySpecs{}, err
+	}
+	audit, err := jsonText(map[string]any{"entrypoint": "mcp", "before_revision": revision, "after_revision": state.Item["revision"], "operation_id": operation, "rule_set_hash": state.Hash})
+	if err != nil {
+		return deliverySpecs{}, err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO audit_logs(id,user_id,action,entity_type,entity_id,changes,actor_type) SELECT gen_random_uuid(),id,$3,'work_item',$2,$4,CASE WHEN user_kind='agent' THEN 'agent' ELSE 'human' END FROM users WHERE id=$1`, i.Principal.UserID, id, action, audit); err != nil {
+		return deliverySpecs{}, err
+	}
+	return state, nil
 }

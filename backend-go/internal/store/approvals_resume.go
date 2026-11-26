@@ -9,6 +9,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ApprovalResumeBinding contains the verified principals, action arguments, and publication scope for a resumed run.
 type ApprovalResumeBinding struct {
 	ApprovalID    string
 	RunID         string
@@ -21,8 +22,10 @@ type ApprovalResumeBinding struct {
 	Arguments     map[string]any
 }
 
+// ApprovalResumeRejection carries the machine-readable reason and user-facing detail for a rejected resume.
 type ApprovalResumeRejection struct{ Code, Detail string }
 
+// Error returns the rejection detail for callers.
 func (e ApprovalResumeRejection) Error() string { return e.Detail }
 
 func approvalResumeHash(run *approvalManagedRun, id, project, actor string, decided time.Time, payload, description *string) (string, error) {
@@ -63,7 +66,7 @@ func ValidateApprovalResumeTx(ctx context.Context, tx pgx.Tx, project string, ra
 	if err != nil {
 		return result, err
 	}
-	if status != "approved" || kind != "custom" || entity == nil || *entity != run.ID || approvalProject != project || run.Project == nil || *run.Project != project || run.User != requester || approver == nil || *approver != input.Approver || decided == nil {
+	if !approvalResumeDecisionMatches(run, project, approvalProject, requester, kind, status, input.Approver, entity, approver, decided) {
 		return reject("approval_invalid", "审批尚未批准、已撤销或不再对应当前运行。")
 	}
 	if run.Status != "awaiting_approval" && run.Status != "running" {
@@ -79,32 +82,63 @@ func ValidateApprovalResumeTx(ctx context.Context, tx pgx.Tx, project string, ra
 	if hash != input.Hash {
 		return reject("input_mismatch", "恢复任务的审批绑定无效。")
 	}
+	approvedBy, initiator, err := approvalResumePrincipals(ctx, tx, project, input.Approver, run.User)
+	if err != nil {
+		return result, err
+	}
+	return approvalResumeValidateManifest(ctx, tx, run, input.Approval, project, approvedBy, initiator, decided, payload, manifestText, manifestHash)
+}
+
+func approvalResumeDecisionMatches(run approvalManagedRun, project, approvalProject, requester, kind, status, expectedApprover string, entity, approver *string, decided *time.Time) bool {
+	return !(status != "approved" ||
+		kind != "custom" ||
+		entity == nil ||
+		*entity != run.ID ||
+		approvalProject != project ||
+		run.Project == nil ||
+		*run.Project != project ||
+		run.User != requester ||
+		approver == nil ||
+		*approver != expectedApprover ||
+		decided == nil)
+}
+
+func approvalResumePrincipals(ctx context.Context, tx pgx.Tx, project, approver, user string) (authz.Principal, authz.Principal, error) {
 	var active bool
 	var role string
-	err = tx.QueryRow(ctx, `SELECT is_active,role FROM users WHERE id=$1::uuid`, input.Approver).Scan(&active, &role)
+	err := tx.QueryRow(ctx, `SELECT is_active,role FROM users WHERE id=$1::uuid`, approver).Scan(&active, &role)
 	if err == pgx.ErrNoRows || err == nil && !active {
-		return reject("approval_invalid", "审批人不存在或已被禁用。")
+		return authz.Principal{}, authz.Principal{}, ApprovalResumeRejection{Code: "approval_invalid", Detail: "审批人不存在或已被禁用。"}
 	}
 	if err != nil {
-		return result, err
+		return authz.Principal{}, authz.Principal{}, err
 	}
-	approvedBy := authz.Principal{UserID: input.Approver, IsAdmin: role == "admin"}
+	approvedBy := authz.Principal{UserID: approver, IsAdmin: role == "admin"}
 	err = authz.EnsureProjectPermission(ctx, tx, approvedBy, &project, authz.ResourceApprovals, authz.ActionApprove)
 	if automationPermissionDenied(err) {
-		return reject("approval_invalid", "审批人已无当前项目的审批权限。")
+		return authz.Principal{}, authz.Principal{}, ApprovalResumeRejection{Code: "approval_invalid", Detail: "审批人已无当前项目的审批权限。"}
 	}
 	if err != nil {
-		return result, err
+		return authz.Principal{}, authz.Principal{}, err
 	}
-	err = tx.QueryRow(ctx, `SELECT is_active,role FROM users WHERE id=$1::uuid`, run.User).Scan(&active, &role)
+	err = tx.QueryRow(ctx, `SELECT is_active,role FROM users WHERE id=$1::uuid`, user).Scan(&active, &role)
 	if err == pgx.ErrNoRows || err == nil && !active {
-		return reject("initiator_missing", "运行发起人不存在或已被禁用。")
+		return authz.Principal{}, authz.Principal{}, ApprovalResumeRejection{Code: "initiator_missing", Detail: "运行发起人不存在或已被禁用。"}
 	}
 	if err != nil {
-		return result, err
+		return authz.Principal{}, authz.Principal{}, err
+	}
+	return approvedBy, authz.Principal{UserID: user, IsAdmin: role == "admin"}, nil
+}
+
+// approvalResumeValidateManifest verifies the stored digest against the approved action and recaptures the current inputs under the caller's transaction.
+func approvalResumeValidateManifest(ctx context.Context, tx pgx.Tx, run approvalManagedRun, approval, project string, approvedBy, initiator authz.Principal, decided *time.Time, payload, manifestText, manifestHash *string) (ApprovalResumeBinding, error) {
+	var result ApprovalResumeBinding
+	reject := func(code, detail string) (ApprovalResumeBinding, error) {
+		return result, ApprovalResumeRejection{Code: code, Detail: detail}
 	}
 	manifest, err := approvalJSONMap(manifestText)
-	if err != nil || manifest == nil || manifestHash == nil || manifest["approved_by"] != input.Approver || manifest["approved_at"] != approvalTime(*decided) {
+	if err != nil || manifest == nil || manifestHash == nil || manifest["approved_by"] != approvedBy.UserID || manifest["approved_at"] != approvalTime(*decided) {
 		return reject("approval_binding_mismatch", "批准清单与当前动作、输入或文件树不一致，请重新审批。")
 	}
 	_, digest, err := approvalManifestHash(manifest)
@@ -159,5 +193,5 @@ func ValidateApprovalResumeTx(ctx context.Context, tx pgx.Tx, project string, ra
 			return reject("input_mismatch", "运行固定事项快照不存在或关联不一致。")
 		}
 	}
-	return ApprovalResumeBinding{ApprovalID: input.Approval, RunID: input.Run, ProjectID: project, Initiator: authz.Principal{UserID: run.User, IsAdmin: role == "admin"}, Tool: tool, Arguments: arguments, Approver: approvedBy, RemotePublish: integrationObject(manifest["target"])["remote_publish"] == true, Manifest: manifest}, nil
+	return ApprovalResumeBinding{ApprovalID: approval, RunID: run.ID, ProjectID: project, Initiator: initiator, Tool: tool, Arguments: arguments, Approver: approvedBy, RemotePublish: integrationObject(manifest["target"])["remote_publish"] == true, Manifest: manifest}, nil
 }

@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// RequirementTraceability returns the per-requirement coverage JSON of one
+// project: test case count, defect count, result count and coverage status.
 func (s *Store) RequirementTraceability(ctx context.Context, project string) (json.RawMessage, error) {
 	var result json.RawMessage
 	err := s.pool.QueryRow(ctx, `WITH req AS (

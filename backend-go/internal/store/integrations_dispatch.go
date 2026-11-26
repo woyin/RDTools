@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// DispatchIntegrationDelivery routes a queued provider delivery to its handler.
 func DispatchIntegrationDelivery(ctx context.Context, tx pgx.Tx, d IntegrationDelivery) error {
 	if (d.Provider == "github" || d.Provider == "github_actions") && (d.Event == "check_run" || d.Event == "workflow_run") {
 		return ProcessCIBuild(ctx, tx, d)

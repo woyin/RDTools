@@ -14,6 +14,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// CustomField describes a project-specific field definition and its value constraints.
 type CustomField struct {
 	ID, ProjectID, Name, FieldKey, FieldType string
 	Options                                  *string
@@ -33,6 +34,8 @@ func scanCustomField(row pgx.Row) (CustomField, error) {
 	}
 	return f, err
 }
+
+// ListCustomFields returns definitions for a project the caller can view.
 func (s *Store) ListCustomFields(ctx context.Context, p authz.Principal, project string) ([]CustomField, error) {
 	if err := authz.EnsureProjectPermission(ctx, s, p, &project, authz.ResourceProjects, authz.ActionView); err != nil {
 		return nil, err
@@ -52,6 +55,8 @@ func (s *Store) ListCustomFields(ctx context.Context, p authz.Principal, project
 	}
 	return result, rows.Err()
 }
+
+// CreateCustomField requires project administration permission and records a new field definition.
 func (s *Store) CreateCustomField(ctx context.Context, p authz.Principal, in CustomField) (CustomField, error) {
 	if err := authz.EnsureProjectPermission(ctx, s, p, &in.ProjectID, authz.ResourceProjects, authz.ActionAdminister); err != nil {
 		return CustomField{}, err
@@ -100,6 +105,7 @@ func (s *Store) MutateCustomField(ctx context.Context, p authz.Principal, id str
 	return f, tx.Commit(ctx)
 }
 
+// CustomFieldValue represents the stored value of one field on a work item.
 type CustomFieldValue struct {
 	ID, WorkItemID, FieldID string
 	ValueText               *string
@@ -108,6 +114,8 @@ type CustomFieldValue struct {
 	ValueJSON               *string
 	CreatedAt, UpdatedAt    time.Time
 }
+
+// CustomFieldValueInput carries the requested value for a field on a work item.
 type CustomFieldValueInput struct {
 	FieldID     string
 	ValueText   *string
@@ -160,6 +168,8 @@ func (s *Store) GetCustomFieldValues(ctx context.Context, p authz.Principal, ite
 	}
 	return result, rows.Err()
 }
+
+// SetCustomFieldValues locks the work item and checks edit access before taking share locks on field definitions in ID order. The batch rejects foreign-project fields before writing any values.
 func (s *Store) SetCustomFieldValues(ctx context.Context, p authz.Principal, id string, values []CustomFieldValueInput) ([]CustomFieldValue, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -174,39 +184,8 @@ func (s *Store) SetCustomFieldValues(ctx context.Context, p authz.Principal, id 
 	for _, v := range values {
 		ids = append(ids, v.FieldID)
 	}
-	// Load definitions and existing rows in batches, rather than querying once
-	// for each value. Lock definitions so deletion cannot race a batch write.
-	definitions, err := tx.Query(ctx, `SELECT id::text,project_id::text FROM custom_fields WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE`, ids)
-	if err != nil {
+	if err := customFieldValidateValueBatch(ctx, tx, item, ids, values); err != nil {
 		return nil, err
-	}
-	projects := map[string]string{}
-	for definitions.Next() {
-		var field, project string
-		if err = definitions.Scan(&field, &project); err != nil {
-			definitions.Close()
-			return nil, err
-		}
-		projects[field] = project
-	}
-	err = definitions.Err()
-	definitions.Close()
-	if err != nil {
-		return nil, err
-	}
-	for _, v := range values {
-		project, exists := projects[v.FieldID]
-		if !exists {
-			return nil, RuleError{Status: 404, Detail: "自定义字段不存在"}
-		}
-		if item.ProjectID == nil || *item.ProjectID != project {
-			return nil, RuleError{Status: 422, Detail: "自定义字段与事项不属于同一项目"}
-		}
-		// Python permits non-finite float input but its JSON response fails and
-		// rolls back. Fail before writing rather than commit an unserializable row.
-		if v.ValueNumber != nil && (math.IsNaN(*v.ValueNumber) || math.IsInf(*v.ValueNumber, 0)) {
-			return nil, RuleError{Status: 500, Detail: "数据库错误"}
-		}
 	}
 	rows, err := tx.Query(ctx, `SELECT `+customFieldValueColumns+` FROM custom_field_values WHERE work_item_id=$1::uuid AND field_id=ANY($2::uuid[])`, id, ids)
 	if err != nil {
@@ -279,4 +258,42 @@ func (s *Store) SetCustomFieldValues(ctx context.Context, p authz.Principal, id 
 		out = append(out, refreshed[valueID])
 	}
 	return out, tx.Commit(ctx)
+}
+
+func customFieldValidateValueBatch(ctx context.Context, tx pgx.Tx, item WorkItem, ids []string, values []CustomFieldValueInput) error {
+	// Load definitions and existing rows in batches, rather than querying once
+	// for each value. Lock definitions so deletion cannot race a batch write.
+	definitions, err := tx.Query(ctx, `SELECT id::text,project_id::text FROM custom_fields WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE`, ids)
+	if err != nil {
+		return err
+	}
+	projects := map[string]string{}
+	for definitions.Next() {
+		var field, project string
+		if err = definitions.Scan(&field, &project); err != nil {
+			definitions.Close()
+			return err
+		}
+		projects[field] = project
+	}
+	err = definitions.Err()
+	definitions.Close()
+	if err != nil {
+		return err
+	}
+	for _, v := range values {
+		project, exists := projects[v.FieldID]
+		if !exists {
+			return RuleError{Status: 404, Detail: "自定义字段不存在"}
+		}
+		if item.ProjectID == nil || *item.ProjectID != project {
+			return RuleError{Status: 422, Detail: "自定义字段与事项不属于同一项目"}
+		}
+		// Python permits non-finite float input but its JSON response fails and
+		// rolls back. Fail before writing rather than commit an unserializable row.
+		if v.ValueNumber != nil && (math.IsNaN(*v.ValueNumber) || math.IsInf(*v.ValueNumber, 0)) {
+			return RuleError{Status: 500, Detail: "数据库错误"}
+		}
+	}
+	return nil
 }

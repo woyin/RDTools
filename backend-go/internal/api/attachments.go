@@ -18,15 +18,20 @@ const attachmentMaxSize int64 = 25 * 1024 * 1024
 
 var attachmentTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true, "image/svg+xml": true, "application/pdf": true, "application/msword": true, "application/vnd.openxmlformats-officedocument.wordprocessingml.document": true, "application/vnd.ms-excel": true, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": true, "application/vnd.ms-powerpoint": true, "application/vnd.openxmlformats-officedocument.presentationml.presentation": true, "text/plain": true, "text/csv": true, "text/markdown": true, "application/zip": true, "application/x-tar": true, "application/gzip": true, "application/json": true, "application/xml": true, "text/html": true}
 
+// RegisterAttachmentRoutes registers attachment routes with ./uploads and a 25 MiB per-file limit.
 func (s *Server) RegisterAttachmentRoutes(mux *http.ServeMux) {
 	s.RegisterAttachmentRoutesWithStorage(mux, "./uploads", attachmentMaxSize)
 }
+
+// RegisterAttachmentRoutesWithStorage registers /api/v1/attachments routes using dir for uploads and maxBytes to cap each file.
 func (s *Server) RegisterAttachmentRoutesWithStorage(mux *http.ServeMux, dir string, maxBytes int64) {
 	mux.HandleFunc("POST /api/v1/attachments/upload", func(w http.ResponseWriter, r *http.Request) { s.attachmentRequest(w, r, "upload", dir, maxBytes) })
 	mux.HandleFunc("GET /api/v1/attachments/{$}", func(w http.ResponseWriter, r *http.Request) { s.attachmentRequest(w, r, "list", dir, maxBytes) })
 	mux.HandleFunc("GET /api/v1/attachments/{attachment_id}/download", func(w http.ResponseWriter, r *http.Request) { s.attachmentRequest(w, r, "download", dir, maxBytes) })
 	mux.HandleFunc("DELETE /api/v1/attachments/{attachment_id}", func(w http.ResponseWriter, r *http.Request) { s.attachmentRequest(w, r, "delete", dir, maxBytes) })
 }
+
+// attachmentRequest validates the relevant path, query or multipart identifiers after authenticating the caller.
 func (s *Server) attachmentRequest(w http.ResponseWriter, r *http.Request, op, dir string, maxBytes int64) {
 	user, failure := s.currentUser(r)
 	if failure != nil {
@@ -41,48 +46,7 @@ func (s *Server) attachmentRequest(w http.ResponseWriter, r *http.Request, op, d
 		return
 	}
 	if op == "download" || op == "delete" {
-		b, err := s.store.Attachment(r.Context(), id)
-		if err != nil {
-			fail(err)
-			return
-		}
-		if op == "delete" {
-			err = s.store.DeleteAttachment(r.Context(), p, id, func(path string) error {
-				e := os.Remove(path)
-				if errors.Is(e, os.ErrNotExist) {
-					return nil
-				}
-				return e
-			})
-			if err != nil {
-				fail(err)
-				return
-			}
-			w.WriteHeader(204)
-			return
-		}
-		if err = s.store.AttachmentAccess(r.Context(), p, b["entity_type"].(string), b["entity_id"].(string), authz.ActionView); err != nil {
-			fail(err)
-			return
-		}
-		file, err := os.Open(b["storage_path"].(string))
-		if errors.Is(err, os.ErrNotExist) {
-			writeDetail(w, 404, "文件不存在", nil)
-			return
-		}
-		if err != nil {
-			fail(err)
-			return
-		}
-		defer file.Close()
-		stat, err := file.Stat()
-		if err != nil {
-			fail(err)
-			return
-		}
-		w.Header().Set("Content-Type", b["content_type"].(string))
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": b["filename"].(string)}))
-		http.ServeContent(w, r, b["filename"].(string), stat.ModTime(), file)
+		s.attachmentItemRequest(w, r, p, op, id, fail)
 		return
 	}
 	kind, entity := "", ""
@@ -130,6 +94,56 @@ func (s *Server) attachmentRequest(w http.ResponseWriter, r *http.Request, op, d
 		writeJSON(w, 200, out)
 		return
 	}
+	s.attachmentSaveUpload(w, r, p, kind, entity, dir, maxBytes, fail)
+}
+
+func (s *Server) attachmentItemRequest(w http.ResponseWriter, r *http.Request, p authz.Principal, op, id string, fail func(error)) {
+	b, err := s.store.Attachment(r.Context(), id)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if op == "delete" {
+		err = s.store.DeleteAttachment(r.Context(), p, id, func(path string) error {
+			e := os.Remove(path)
+			if errors.Is(e, os.ErrNotExist) {
+				return nil
+			}
+			return e
+		})
+		if err != nil {
+			fail(err)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
+	if err = s.store.AttachmentAccess(r.Context(), p, b["entity_type"].(string), b["entity_id"].(string), authz.ActionView); err != nil {
+		fail(err)
+		return
+	}
+	file, err := os.Open(b["storage_path"].(string))
+	if errors.Is(err, os.ErrNotExist) {
+		writeDetail(w, 404, "文件不存在", nil)
+		return
+	}
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer file.Close()
+	stat, err := file.Stat()
+	if err != nil {
+		fail(err)
+		return
+	}
+	w.Header().Set("Content-Type", b["content_type"].(string))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": b["filename"].(string)}))
+	http.ServeContent(w, r, b["filename"].(string), stat.ModTime(), file)
+}
+
+// attachmentSaveUpload removes a partially written file unless its metadata is persisted.
+func (s *Server) attachmentSaveUpload(w http.ResponseWriter, r *http.Request, p authz.Principal, kind, entity, dir string, maxBytes int64, fail func(error)) {
 	if err := s.store.AttachmentAccess(r.Context(), p, kind, entity, authz.ActionCreate); err != nil {
 		fail(err)
 		return

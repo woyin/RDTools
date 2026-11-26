@@ -10,12 +10,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// IntegrationDelivery contains the provider payload and integration configuration used by a delivery worker.
 type IntegrationDelivery struct {
 	ID, Project, Integration, Provider, DeliveryID, Event string
 	Payload                                               map[string]any
 	Config                                                *string
 }
 
+// ProcessOneIntegrationDelivery claims and processes one eligible integration delivery.
 func (s *Store) ProcessOneIntegrationDelivery(ctx context.Context, worker string) (bool, error) {
 	return s.processOneIntegrationDelivery(ctx, worker, DispatchIntegrationDelivery)
 }
@@ -89,11 +91,13 @@ func (s *Store) applyIntegrationDelivery(ctx context.Context, id, token string, 
 	return tx.Commit(ctx)
 }
 
+// PurgeExpiredIntegrationPayloads clears retained webhook payloads past their retention deadline.
 func (s *Store) PurgeExpiredIntegrationPayloads(ctx context.Context) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE delivery_webhook_events SET payload=NULL,updated_at=now() WHERE payload IS NOT NULL AND payload_expires_at<=now() AND status IN ('processed','dead_letter')`)
 	return tag.RowsAffected(), err
 }
 
+// RecordIntegrationEvent persists a normalized event for an integration.
 func RecordIntegrationEvent(ctx context.Context, tx pgx.Tx, integration, event string, external any, payload, result any, processed bool) error {
 	var body, detail *string
 	if payload != nil {

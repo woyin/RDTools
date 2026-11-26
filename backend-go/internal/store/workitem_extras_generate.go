@@ -14,160 +14,248 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ExtraDraftGeneration describes one extra draft generation request: the draft
+// kind, the optional source item, the decomposition or triage mode, the target
+// project and the raw input text with its source metadata. Stub selects the
+// deterministic fixture instead of a model call.
 type ExtraDraftGeneration struct {
 	Kind, ItemID, Mode, Project, Text, SourceType string
 	URL, Reference                                *string
 	Stub                                          bool
 }
 
-func (s *Store) GenerateWorkItemExtraDrafts(ctx context.Context, p authz.Principal, input ExtraDraftGeneration, generate GenerateFunc, provider, model string) ([]RefinementDraft, error) {
-	kind := input.Kind
-	feature, prompt, usagePrompt, task := "requirement.create", "po-agent-v2", "intake.po_draft.v1", "intake_draft"
-	action, permission := authz.ActionView, authz.ActionCreate
-	instruction := "整理来源需求，返回 JSON 对象。字段包括 title、description、type、priority、acceptance_criteria、intent_summary、clarification_questions、scope、non_goals、edge_cases、executable_specs。至少提出一个澄清问题和一个边界情况。给出三条可执行规格，每条含 given_clause、when_clause、then_clause 和 assertion_type。"
-	switch kind {
+// wiExtraGenerationPlan is the per-kind prompt, feature and permission table of
+// one generation request.
+type wiExtraGenerationPlan struct {
+	Kind        string
+	Feature     string
+	Prompt      string
+	UsagePrompt string
+	Task        string
+	Action      string
+	Permission  string
+	Instruction string
+}
+
+// wiExtraGenerationPlanFor maps the requested kind to its prompt, usage and
+// permission settings. "intake_batch" is normalized to the "intake" draft kind,
+// and a decomposition in acceptance mode switches to the acceptance prompt.
+func wiExtraGenerationPlanFor(input ExtraDraftGeneration) wiExtraGenerationPlan {
+	plan := wiExtraGenerationPlan{
+		Kind:        input.Kind,
+		Feature:     "requirement.create",
+		Prompt:      "po-agent-v2",
+		UsagePrompt: "intake.po_draft.v1",
+		Task:        "intake_draft",
+		Action:      authz.ActionView,
+		Permission:  authz.ActionCreate,
+		Instruction: "整理来源需求，返回 JSON 对象。字段包括 title、description、type、priority、acceptance_criteria、intent_summary、clarification_questions、scope、non_goals、edge_cases、executable_specs。至少提出一个澄清问题和一个边界情况。给出三条可执行规格，每条含 given_clause、when_clause、then_clause 和 assertion_type。",
+	}
+	switch input.Kind {
 	case "intake_batch":
-		kind, prompt, usagePrompt = "intake", "requirement.parse.v9", "requirement.parse.v9"
-		instruction = "提取 1 至 20 条需求，返回 JSON 对象，包含 requirements 数组，每条包含 title、description、type、priority、acceptance_criteria、clarification_questions。"
+		plan.Kind, plan.Prompt, plan.UsagePrompt = "intake", "requirement.parse.v9", "requirement.parse.v9"
+		plan.Instruction = "提取 1 至 20 条需求，返回 JSON 对象，包含 requirements 数组，每条包含 title、description、type、priority、acceptance_criteria、clarification_questions。"
 	case "work_item_decomposition":
-		feature, prompt, task = "requirement.decompose", "requirement.decompose.v11", kind
-		instruction = "拆分事项，返回 JSON 对象，包含 items 数组，每条包含 id、title、type、description、story_points、estimate_basis、acceptance_criteria、depends_on、reason。depends_on 引用该数组中的 id，类型必须符合父子层级。"
+		plan.Feature, plan.Prompt, plan.Task = "requirement.decompose", "requirement.decompose.v11", plan.Kind
+		plan.Instruction = "拆分事项，返回 JSON 对象，包含 items 数组，每条包含 id、title、type、description、story_points、estimate_basis、acceptance_criteria、depends_on、reason。depends_on 引用该数组中的 id，类型必须符合父子层级。"
 		if input.Mode == "acceptance" {
-			prompt = "requirement.acceptance-items.v1"
-			instruction = "生成可验证的验收清单，返回 JSON 对象，包含 items 数组，每条包含 id 和 text。"
+			plan.Prompt = "requirement.acceptance-items.v1"
+			plan.Instruction = "生成可验证的验收清单，返回 JSON 对象，包含 items 数组，每条包含 id 和 text。"
 		}
-		usagePrompt = prompt
+		plan.UsagePrompt = plan.Prompt
 	case "work_item_triage":
-		feature, prompt, usagePrompt, task = "work_item.triage", "work-item-triage.v2", "work-item-triage.v1", kind
-		action, permission = authz.ActionEdit, authz.ActionEdit
-		instruction = "根据事项、候选成员和选项分诊。返回 JSON 对象，包含 recommendations（user_id、score、reason）、best_match、suggested_type、suggested_priority、suggested_component_id、suggested_label_ids、suggested_parent_id 和各字段的理由。仅使用给定候选 ID。"
+		plan.Feature, plan.Prompt, plan.UsagePrompt, plan.Task = "work_item.triage", "work-item-triage.v2", "work-item-triage.v1", plan.Kind
+		plan.Action, plan.Permission = authz.ActionEdit, authz.ActionEdit
+		plan.Instruction = "根据事项、候选成员和选项分诊。返回 JSON 对象，包含 recommendations（user_id、score、reason）、best_match、suggested_type、suggested_priority、suggested_component_id、suggested_label_ids、suggested_parent_id 和各字段的理由。仅使用给定候选 ID。"
 	}
-	project := input.Project
-	var item WorkItem
-	var revision *int
-	var sourceRef, sourceHash string
+	return plan
+}
+
+// wiExtraGenerationSource is the resolved source of one generation request: the
+// loaded item (empty for raw text), the target project, the source revision, and
+// the reference and snapshot hash stored on the draft.
+type wiExtraGenerationSource struct {
+	Item     WorkItem
+	Project  string
+	Revision *int
+	Ref      string
+	Hash     string
+}
+
+// GenerateWorkItemExtraDrafts runs one extra draft generation and stores its
+// drafts. It resolves the source item or raw text, checks item and project
+// permission, loads the triage candidates and renders the request. A stub
+// request uses the fixture instead of a model call. A model failure records the
+// usage and the failed budget settlement before returning the joined error; a
+// stub failure returns immediately because it has no usage row. The drafts are
+// written in one transaction that re-reads the source item FOR UPDATE and
+// rejects a changed revision or snapshot with 409.
+func (s *Store) GenerateWorkItemExtraDrafts(ctx context.Context, p authz.Principal, input ExtraDraftGeneration, generate GenerateFunc, provider, model string) ([]RefinementDraft, error) {
+	plan := wiExtraGenerationPlanFor(input)
 	content := map[string]any{"raw_text": input.Text, "source_type": input.SourceType, "source_reference": input.Reference}
-	if input.ItemID != "" {
-		var err error
-		item, err = s.WorkItemByID(ctx, input.ItemID)
-		if err != nil {
-			return nil, err
-		}
-		if err = EnsureWorkItemAccess(ctx, s.pool, p.UserID, p.IsAdmin, item, action); err != nil {
-			return nil, err
-		}
-		if kind == "intake" && (item.ProjectID == nil || *item.ProjectID != project) {
-			return nil, aiRefusal(422, "来源事项与草稿项目不一致")
-		}
-		if item.ProjectID == nil {
-			return nil, ErrAIItemWithoutProject
-		}
-		project = *item.ProjectID
-		if kind == "work_item_decomposition" && input.Mode == "children" && item.Type == "subtask" {
-			return nil, aiRefusal(422, "subtask 不能继续拆分层级")
-		}
-		snapshot, err := extraDraftSnapshot(kind, item)
-		if err != nil {
-			return nil, err
-		}
-		sourceHash, err = snapshotHash(snapshot)
-		if err != nil {
-			return nil, err
-		}
-		sourceRef, revision = "work_item:"+item.ID, &item.Revision
-		content["work_item"] = snapshot
-	} else {
-		sourceHash = fmt.Sprintf("%x", sha256.Sum256([]byte(input.Text)))
-		sourceRef = "intake_text:" + sourceHash
-	}
-	if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, authz.ResourceWorkItems, permission); err != nil {
+	source, err := s.wiExtraResolveSource(ctx, p, plan, input, content)
+	if err != nil {
 		return nil, err
 	}
-	var options map[string][]map[string]any
-	if kind == "work_item_triage" {
-		var err error
-		options, err = s.extraTriageOptions(ctx, item)
-		if err != nil {
-			return nil, err
-		}
-		content["candidates"] = options
+	if err = authz.EnsureProjectPermission(ctx, s.pool, p, &source.Project, authz.ResourceWorkItems, plan.Permission); err != nil {
+		return nil, err
+	}
+	options, err := s.wiExtraTriageCandidates(ctx, plan, source.Item, content)
+	if err != nil {
+		return nil, err
 	}
 	encoded, err := json.Marshal(content)
 	if err != nil {
 		return nil, err
 	}
-	messages := []ai.Message{{Role: "system", Content: instruction}, {Role: "user", Content: string(encoded)}}
+	messages := []ai.Message{{Role: "system", Content: plan.Instruction}, {Role: "user", Content: string(encoded)}}
 	const maxTokens = 4096
 	var reservation *BudgetReservation
 	var completion ai.Completion
 	started := time.Now()
 	if input.Stub {
-		fixture, err := json.Marshal(extraDraftFixture(input, item, options))
+		completion, err = wiExtraStubCompletion(input, source.Item, options)
 		if err != nil {
 			return nil, err
 		}
-		completion.Content = string(fixture)
 	} else {
-		reservation, err = s.ReserveAIBudget(ctx, project, feature, messages, maxTokens, model)
+		reservation, err = s.ReserveAIBudget(ctx, source.Project, plan.Feature, messages, maxTokens, model)
 		if err != nil {
 			return nil, err
 		}
 		completion, err = generate(ctx, messages, maxTokens)
 	}
-	latency := int(time.Since(started).Milliseconds())
+	usage := wiExtraUsage(completion, model, provider, plan, source, p.UserID, input.ItemID, reservation, int(time.Since(started).Milliseconds()))
+	if err != nil {
+		return s.wiExtraGenerationFailure(ctx, input.Stub, usage, reservation, err)
+	}
+	payloads, version, err := s.wiExtraExtractPayloads(ctx, plan, input, source.Item, completion, options)
+	if err != nil {
+		return s.wiExtraGenerationFailure(ctx, input.Stub, usage, reservation, err)
+	}
+	drafts, err := s.insertExtraDrafts(ctx, p, plan.Kind, plan.Prompt, model, source.Project, source.Ref, source.Hash, source.Revision, version, payloads, usage, reservation, plan.Action, plan.Permission, input.Stub)
+	if err != nil {
+		return s.wiExtraGenerationFailure(ctx, input.Stub, usage, reservation, err)
+	}
+	return drafts, nil
+}
+
+// wiExtraResolveSource resolves the item or raw text source of one generation and
+// records the model input in content. An item source checks view-level item
+// access, requires the item project to match the requested project for intake
+// drafts, and refuses to decompose a subtask further. It only reads.
+func (s *Store) wiExtraResolveSource(ctx context.Context, p authz.Principal, plan wiExtraGenerationPlan, input ExtraDraftGeneration, content map[string]any) (wiExtraGenerationSource, error) {
+	source := wiExtraGenerationSource{Project: input.Project}
+	if input.ItemID == "" {
+		source.Hash = fmt.Sprintf("%x", sha256.Sum256([]byte(input.Text)))
+		source.Ref = "intake_text:" + source.Hash
+		return source, nil
+	}
+	item, err := s.WorkItemByID(ctx, input.ItemID)
+	if err != nil {
+		return source, err
+	}
+	if err = EnsureWorkItemAccess(ctx, s.pool, p.UserID, p.IsAdmin, item, plan.Action); err != nil {
+		return source, err
+	}
+	if plan.Kind == "intake" && (item.ProjectID == nil || *item.ProjectID != source.Project) {
+		return source, aiRefusal(422, "来源事项与草稿项目不一致")
+	}
+	if item.ProjectID == nil {
+		return source, ErrAIItemWithoutProject
+	}
+	if plan.Kind == "work_item_decomposition" && input.Mode == "children" && item.Type == "subtask" {
+		return source, aiRefusal(422, "subtask 不能继续拆分层级")
+	}
+	snapshot, err := extraDraftSnapshot(plan.Kind, item)
+	if err != nil {
+		return source, err
+	}
+	hash, err := snapshotHash(snapshot)
+	if err != nil {
+		return source, err
+	}
+	source.Item, source.Project = item, *item.ProjectID
+	source.Revision, source.Ref, source.Hash = &item.Revision, "work_item:"+item.ID, hash
+	content["work_item"] = snapshot
+	return source, nil
+}
+
+// wiExtraTriageCandidates loads the assignment candidates of a triage request and
+// records them in content. Other kinds take no candidates.
+func (s *Store) wiExtraTriageCandidates(ctx context.Context, plan wiExtraGenerationPlan, item WorkItem, content map[string]any) (map[string][]map[string]any, error) {
+	if plan.Kind != "work_item_triage" {
+		return nil, nil
+	}
+	options, err := s.extraTriageOptions(ctx, item)
+	if err != nil {
+		return nil, err
+	}
+	content["candidates"] = options
+	return options, nil
+}
+
+// wiExtraStubCompletion renders the deterministic fixture a stub generation
+// returns instead of calling the model.
+func wiExtraStubCompletion(input ExtraDraftGeneration, item WorkItem, options map[string][]map[string]any) (ai.Completion, error) {
+	fixture, err := json.Marshal(extraDraftFixture(input, item, options))
+	if err != nil {
+		return ai.Completion{}, err
+	}
+	return ai.Completion{Content: string(fixture)}, nil
+}
+
+// wiExtraUsage builds the usage record of one generation attempt. The completion
+// supplies the token counts and any provider request id; the plan supplies the
+// task, feature and prompt version.
+func wiExtraUsage(completion ai.Completion, model, provider string, plan wiExtraGenerationPlan, source wiExtraGenerationSource, userID, itemID string, reservation *BudgetReservation, latency int) AIUsageInput {
 	usage := refinementUsage(completion, model, provider)
-	usage.ProjectID, usage.UserID, usage.TaskType, usage.FeatureID = project, &p.UserID, task, feature
-	usage.PromptVersion, usage.LatencyMS = usagePrompt, &latency
-	if input.ItemID != "" {
-		usage.WorkItemID, usage.SubjectID = &input.ItemID, &input.ItemID
+	usage.ProjectID, usage.UserID, usage.TaskType, usage.FeatureID = source.Project, &userID, plan.Task, plan.Feature
+	usage.PromptVersion, usage.LatencyMS = plan.UsagePrompt, &latency
+	if itemID != "" {
+		usage.WorkItemID, usage.SubjectID = &itemID, &itemID
 	}
 	if reservation != nil {
 		usage.BudgetReservationID = &reservation.ID
 	}
-	if err != nil {
-		if input.Stub {
-			return nil, err
-		}
-		usage.OutcomeStatus = "error"
-		return nil, errors.Join(err, s.persistExtraDraftGeneration(context.WithoutCancel(ctx), usage, reservation, true))
+	return usage
+}
+
+// wiExtraGenerationFailure settles the failed generation and returns the joined
+// error. A stub request returns the error unchanged because it has no usage row
+// to persist.
+func (s *Store) wiExtraGenerationFailure(ctx context.Context, stub bool, usage AIUsageInput, reservation *BudgetReservation, err error) ([]RefinementDraft, error) {
+	if stub {
+		return nil, err
 	}
+	usage.OutcomeStatus = "error"
+	return nil, errors.Join(err, s.persistExtraDraftGeneration(context.WithoutCancel(ctx), usage, reservation, true))
+}
+
+// wiExtraExtractPayloads parses the completion and renders the draft payloads of
+// the requested kind. Intake drafts and protocol_version 2 decompositions use
+// payload schema version 2; every other kind uses version 1.
+func (s *Store) wiExtraExtractPayloads(ctx context.Context, plan wiExtraGenerationPlan, input ExtraDraftGeneration, item WorkItem, completion ai.Completion, options map[string][]map[string]any) ([]map[string]any, int, error) {
 	generated, err := ai.ParseJSONObject(completion.Content)
-	var payloads []map[string]any
-	version := 1
-	if err == nil {
-		switch kind {
-		case "intake":
+	if err != nil {
+		return nil, 1, err
+	}
+	switch plan.Kind {
+	case "intake":
+		payloads, err := s.extraIntakePayloads(ctx, input, item, generated)
+		return payloads, 2, err
+	case "work_item_decomposition":
+		payload, err := s.extraDecompositionPayload(ctx, input, item, generated)
+		version := 1
+		if generated["protocol_version"] == float64(2) {
 			version = 2
-			payloads, err = s.extraIntakePayloads(ctx, input, item, generated)
-		case "work_item_decomposition":
-			var payload map[string]any
-			payload, err = s.extraDecompositionPayload(ctx, input, item, generated)
-			payloads = []map[string]any{payload}
-			if generated["protocol_version"] == float64(2) {
-				version = 2
-			}
-		case "work_item_triage":
-			var payload map[string]any
-			payload, err = extraTriagePayload(generated, options)
-			payloads = []map[string]any{payload}
 		}
+		return []map[string]any{payload}, version, err
+	case "work_item_triage":
+		payload, err := extraTriagePayload(generated, options)
+		return []map[string]any{payload}, 1, err
 	}
-	if err != nil {
-		if input.Stub {
-			return nil, err
-		}
-		usage.OutcomeStatus = "error"
-		return nil, errors.Join(err, s.persistExtraDraftGeneration(context.WithoutCancel(ctx), usage, reservation, true))
-	}
-	drafts, err := s.insertExtraDrafts(ctx, p, kind, prompt, model, project, sourceRef, sourceHash, revision, version, payloads, usage, reservation, action, permission, input.Stub)
-	if err != nil {
-		if input.Stub {
-			return nil, err
-		}
-		usage.OutcomeStatus = "error"
-		return nil, errors.Join(err, s.persistExtraDraftGeneration(context.WithoutCancel(ctx), usage, reservation, true))
-	}
-	return drafts, nil
+	return nil, 1, nil
 }
 
 func extraDraftSnapshot(kind string, item WorkItem) (map[string]any, error) {
@@ -198,6 +286,12 @@ func (s *Store) persistExtraDraftGeneration(ctx context.Context, usage AIUsageIn
 	return tx.Commit(ctx)
 }
 
+// insertExtraDrafts stores one draft per payload in a single transaction. When
+// the request has a source item, it re-reads that item FOR UPDATE and refuses a
+// changed revision, project or snapshot hash with 409, so a concurrent edit
+// cannot leave a stale draft behind. A stub request commits right after the
+// inserts; a model request also writes the usage row and settles the budget
+// reservation in the same transaction. It returns the drafts in payload order.
 func (s *Store) insertExtraDrafts(ctx context.Context, p authz.Principal, kind, prompt, model, project, sourceRef, sourceHash string, revision *int, version int, payloads []map[string]any, usage AIUsageInput, reservation *BudgetReservation, action, permission string, stub bool) ([]RefinementDraft, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

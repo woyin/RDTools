@@ -79,9 +79,16 @@ func projectCRUDAuthorize(ctx context.Context, q Querier, p authz.Principal, id,
 	}
 	return project, authz.EnsureProjectPermission(ctx, q, p, &id, authz.ResourceProjects, action)
 }
+
+// ProjectCRUDGet loads a project after checking that p holds action on it. It is
+// read-only and takes no row lock.
 func (s *Store) ProjectCRUDGet(ctx context.Context, p authz.Principal, id, action string) (map[string]any, error) {
 	return projectCRUDAuthorize(ctx, s, p, id, action, false)
 }
+
+// ProjectCRUDList lists projects with optional portfolio and status filters. A
+// non-admin sees only owned projects and projects where they are a member. It is
+// read-only.
 func (s *Store) ProjectCRUDList(ctx context.Context, p authz.Principal, portfolio, status *string, skip, limit int) ([]map[string]any, error) {
 	sql := `SELECT ` + projectCRUDColumns + ` FROM projects WHERE true`
 	args := []any{}
@@ -101,6 +108,9 @@ func (s *Store) ProjectCRUDList(ctx context.Context, p authz.Principal, portfoli
 	sql += fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
 	return projectCRUDRows(ctx, s, sql, args...)
 }
+
+// ProjectCRUDKeyBase derives the base project key from a name: the upper-cased
+// first letter of each word, limited to four letters. It is a pure function.
 func ProjectCRUDKeyBase(name string) string {
 	tokens := strings.FieldsFunc(strings.TrimSpace(name), func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("-_/", r) })
 	var letters []rune
@@ -116,6 +126,12 @@ func ProjectCRUDKeyBase(name string) string {
 	}
 	return string(letters)
 }
+
+// ProjectCRUDCreate creates a project owned by p, with its default workflow
+// statuses and kanban board and columns, in one transaction. A caller-supplied
+// key that exists returns a 409; otherwise a free key is derived from the name.
+// A concurrent duplicate is caught by the unique constraint (SQLSTATE 23505)
+// and also returns a 409.
 func (s *Store) ProjectCRUDCreate(ctx context.Context, p authz.Principal, data map[string]any) (map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -184,6 +200,9 @@ func (s *Store) ProjectCRUDCreate(ctx context.Context, p authz.Principal, data m
 	}
 	return project, tx.Commit(ctx)
 }
+
+// ProjectCRUDTransitionAllowed reports whether a project may move from one
+// status to another. It is a pure function.
 func ProjectCRUDTransitionAllowed(from, to string) bool {
 	allowed := map[string][]string{"planning": {"planning", "active", "archived"}, "active": {"archived", "completed", "active", "planning"}, "archived": {"active", "archived", "planning"}, "completed": {"active", "completed", "planning"}}
 	for _, v := range allowed[from] {
@@ -213,6 +232,13 @@ func projectCRUDUpdateSQL(table string, fields []string, changes map[string]any,
 	}
 	return `UPDATE ` + table + ` SET ` + strings.Join(sets, ",") + `,updated_at=now() WHERE id=$1::uuid`, args
 }
+
+// ProjectCRUDMutate updates or, when remove is true, deletes a project in one
+// transaction. It locks the project row (FOR UPDATE) through
+// projectCRUDAuthorize and requires edit, or delete for removal. Status
+// transitions are validated, and the key cannot change once the project has
+// work items or when it is taken (409). Delete detaches work items and sprints
+// and removes teams and milestones.
 func (s *Store) ProjectCRUDMutate(ctx context.Context, p authz.Principal, id string, changes map[string]any, remove bool) (map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -278,12 +304,19 @@ func (s *Store) ProjectCRUDMutate(ctx context.Context, p authz.Principal, id str
 
 const projectCRUDMilestoneColumns = `id,project_id,name,description,status,due_date,completed_at,created_at,updated_at`
 
+// ProjectCRUDMilestones lists a project's milestones by due date. It is
+// read-only and requires project view access.
 func (s *Store) ProjectCRUDMilestones(ctx context.Context, p authz.Principal, id string) ([]map[string]any, error) {
 	if _, err := projectCRUDAuthorize(ctx, s, p, id, authz.ActionView, false); err != nil {
 		return nil, err
 	}
 	return projectCRUDRows(ctx, s, `SELECT `+projectCRUDMilestoneColumns+` FROM milestones WHERE project_id=$1::uuid ORDER BY due_date`, id)
 }
+
+// ProjectCRUDMilestoneWrite creates (id empty), updates or deletes a milestone
+// in one transaction. It requires create, edit or delete on the project and
+// locks the milestone row (FOR UPDATE) before changing it. Completing a
+// milestone stamps completed_at when none is given.
 func (s *Store) ProjectCRUDMilestoneWrite(ctx context.Context, p authz.Principal, project, id string, data map[string]any, remove bool) (map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -325,12 +358,20 @@ func (s *Store) ProjectCRUDMilestoneWrite(ctx context.Context, p authz.Principal
 	}
 	return result, tx.Commit(ctx)
 }
+
+// ProjectCRUDTeams lists the teams linked to a project. It is read-only and
+// requires project view access.
 func (s *Store) ProjectCRUDTeams(ctx context.Context, p authz.Principal, id string) ([]map[string]any, error) {
 	if _, err := projectCRUDAuthorize(ctx, s, p, id, authz.ActionView, false); err != nil {
 		return nil, err
 	}
 	return projectCRUDRows(ctx, s, `SELECT pt.id,pt.project_id,pt.team_id,pt.role,t.name AS team_name,pt.created_at,pt.updated_at FROM project_teams pt JOIN teams t ON t.id=pt.team_id WHERE pt.project_id=$1::uuid`, id)
 }
+
+// ProjectCRUDTeamWrite links a team to a project, or unlinks it when remove is
+// true, in one transaction. It requires administer on the project and locks the
+// project row (FOR UPDATE). A duplicate link returns 409; a missing team or
+// link returns 404.
 func (s *Store) ProjectCRUDTeamWrite(ctx context.Context, p authz.Principal, project, team, role string, remove bool) (map[string]any, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

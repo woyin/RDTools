@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"github.com/woyin/RDTools/backend-go/internal/authz"
+	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterProcessesRoutes registers process, template creation, and stage endpoints.
 func (s *Server) RegisterProcessesRoutes(mux *http.ServeMux) {
 	for _, pattern := range []string{"GET /{$}", "GET /{process_id}", "POST /{$}", "POST /from-template", "PUT /{process_id}", "DELETE /{process_id}", "POST /{process_id}/stages", "PUT /{process_id}/stages/{stage_id}", "DELETE /{process_id}/stages/{stage_id}"} {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -67,6 +69,7 @@ func processStringFields(data map[string]any, fields ...string) bool {
 	return true
 }
 
+// processStageBody checks stage field types, stage kind, and the fields required on creation.
 func processStageBody(data map[string]any, create bool) bool {
 	if !processStringFields(data, "name", "stage_type", "description", "entry_criteria", "exit_criteria") {
 		return false
@@ -105,7 +108,6 @@ func (s *Server) processEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, failure.status, failure.detail, map[string]string{"WWW-Authenticate": "Bearer"})
 		return
 	}
-	ctx := r.Context()
 	id, stage := r.PathValue("process_id"), r.PathValue("stage_id")
 	for key, value := range map[string]string{"process_id": id, "stage_id": stage} {
 		if value != "" && !uuidPattern.MatchString(value) {
@@ -133,78 +135,108 @@ func (s *Server) processEndpoint(w http.ResponseWriter, r *http.Request) {
 		}
 		data = processFields(data, fields...)
 	}
+	s.processDispatch(w, r, user, id, stage, data, stageFields)
+}
+
+func (s *Server) processList(w http.ResponseWriter, r *http.Request, user store.User) {
+	ctx := r.Context()
+	var filter *string
+	if r.URL.Query().Has("project_id") {
+		project := r.URL.Query().Get("project_id")
+		if !uuidPattern.MatchString(project) {
+			writeFieldErrors(w, uuidField([]any{"query", "project_id"}, project))
+			return
+		}
+		if err := authz.EnsureProjectPermission(ctx, s.poolQuerier(), principal(user), &project, authz.ResourceProjects, authz.ActionView); err != nil {
+			s.writeWorkItemError(w, err)
+			return
+		}
+		filter = &project
+	}
+	result, err := s.store.ListProcesses(ctx, filter)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	writeJSON(w, 200, result)
+}
+
+// processCreate validates the process and its stages. Creating from a template also requires project process edit access.
+func (s *Server) processCreate(w http.ResponseWriter, r *http.Request, user store.User, data map[string]any, stageFields []string) {
+	ctx := r.Context()
+	invalid := func() { writeJSON(w, 422, errorBody{Detail: []any{}}) }
+	project, ok := data["project_id"].(string)
+	if !ok || !uuidPattern.MatchString(project) {
+		writeFieldErrors(w, uuidField(bodyLoc("project_id"), project))
+		return
+	}
+	template := strings.HasSuffix(r.URL.Path, "/from-template")
+	if _, ok := data["methodology"]; !ok && !template {
+		data["methodology"] = "scrum"
+	}
+	methodology, ok := data["methodology"].(string)
+	if !ok || !slices.Contains(processMethodologies, methodology) || !processStringFields(data, "name", "description", "policy") {
+		invalid()
+		return
+	}
+	var stages []map[string]any
+	if template {
+		if err := authz.EnsureProjectPermission(ctx, s.poolQuerier(), principal(user), &project, authz.ResourceProcesses, authz.ActionEdit); err != nil {
+			s.writeWorkItemError(w, err)
+			return
+		}
+		name, _ := data["name"].(string)
+		if name == "" {
+			name = methodology + " 研发流程"
+		}
+		data = map[string]any{"project_id": project, "methodology": methodology, "name": name, "status": "active", "description": "基于内置模板生成的研发流程"}
+		stages = processTemplateStages(methodology)
+	} else {
+		if data["name"] == nil {
+			writeFieldErrors(w, missingField("body", "name"))
+			return
+		}
+		data["status"] = "draft"
+		if raw, exists := data["stages"]; exists {
+			entries, ok := raw.([]any)
+			if !ok {
+				invalid()
+				return
+			}
+			for _, entry := range entries {
+				stage, ok := entry.(map[string]any)
+				if !ok || !processStageBody(stage, true) {
+					invalid()
+					return
+				}
+				stages = append(stages, processFields(stage, stageFields...))
+			}
+		}
+	}
+	result, err := s.store.CreateProcess(ctx, data, stages)
+	if err != nil {
+		s.writeWorkItemError(w, err)
+		return
+	}
+	writeJSON(w, 201, result)
+}
+
+// processDispatch routes validated process requests to collection, detail, or stage operations.
+func (s *Server) processDispatch(w http.ResponseWriter, r *http.Request, user store.User, id, stage string, data map[string]any, stageFields []string) {
+	ctx := r.Context()
+	invalid := func() { writeJSON(w, 422, errorBody{Detail: []any{}}) }
 	var result any
 	var err error
 	status := 200
 	switch {
 	case r.Method == http.MethodGet && id == "":
-		var filter *string
-		if r.URL.Query().Has("project_id") {
-			project := r.URL.Query().Get("project_id")
-			if !uuidPattern.MatchString(project) {
-				writeFieldErrors(w, uuidField([]any{"query", "project_id"}, project))
-				return
-			}
-			if err = authz.EnsureProjectPermission(ctx, s.poolQuerier(), principal(user), &project, authz.ResourceProjects, authz.ActionView); err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-			filter = &project
-		}
-		result, err = s.store.ListProcesses(ctx, filter)
+		s.processList(w, r, user)
+		return
 	case r.Method == http.MethodGet:
 		result, err = s.store.ProcessDetail(ctx, id)
 	case r.Method == http.MethodPost && id == "":
-		project, ok := data["project_id"].(string)
-		if !ok || !uuidPattern.MatchString(project) {
-			writeFieldErrors(w, uuidField(bodyLoc("project_id"), project))
-			return
-		}
-		template := strings.HasSuffix(r.URL.Path, "/from-template")
-		if _, ok := data["methodology"]; !ok && !template {
-			data["methodology"] = "scrum"
-		}
-		methodology, ok := data["methodology"].(string)
-		if !ok || !slices.Contains(processMethodologies, methodology) || !processStringFields(data, "name", "description", "policy") {
-			invalid()
-			return
-		}
-		var stages []map[string]any
-		if template {
-			if err = authz.EnsureProjectPermission(ctx, s.poolQuerier(), principal(user), &project, authz.ResourceProcesses, authz.ActionEdit); err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-			name, _ := data["name"].(string)
-			if name == "" {
-				name = methodology + " 研发流程"
-			}
-			data = map[string]any{"project_id": project, "methodology": methodology, "name": name, "status": "active", "description": "基于内置模板生成的研发流程"}
-			stages = processTemplateStages(methodology)
-		} else {
-			if data["name"] == nil {
-				writeFieldErrors(w, missingField("body", "name"))
-				return
-			}
-			data["status"] = "draft"
-			if raw, exists := data["stages"]; exists {
-				entries, ok := raw.([]any)
-				if !ok {
-					invalid()
-					return
-				}
-				for _, entry := range entries {
-					stage, ok := entry.(map[string]any)
-					if !ok || !processStageBody(stage, true) {
-						invalid()
-						return
-					}
-					stages = append(stages, processFields(stage, stageFields...))
-				}
-			}
-		}
-		result, err = s.store.CreateProcess(ctx, data, stages)
-		status = 201
+		s.processCreate(w, r, user, data, stageFields)
+		return
 	case r.Method == http.MethodPost:
 		if !processStageBody(data, true) {
 			invalid()

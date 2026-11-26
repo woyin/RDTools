@@ -8,6 +8,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// reviewWorkItemDecompositionDraft validates the draft revision and edited decomposition items before passing the authenticated actor to the store.
 func (s *Server) reviewWorkItemDecompositionDraft(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

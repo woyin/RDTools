@@ -58,6 +58,9 @@ func (s *Store) extraLinkResponse(ctx context.Context, q Querier, p authz.Princi
 	return link, nil
 }
 
+// ListExtraWorkItemLinks returns every link that touches the item, rewritten to
+// the perspective of that item, inside one read transaction. Links whose other
+// endpoint the principal cannot view, or that no longer exist, are skipped.
 func (s *Store) ListExtraWorkItemLinks(ctx context.Context, p authz.Principal, id string) ([]WikiObject, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -82,6 +85,10 @@ func (s *Store) ListExtraWorkItemLinks(ctx context.Context, p authz.Principal, i
 	return visible, tx.Commit(ctx)
 }
 
+// CreateExtraWorkItemLink creates one link in a transaction. "blocks" and
+// "blocked_by" use the canonical blocker path; "duplicates" and "relates_to"
+// lock the project row and reject self links, cross-project endpoints and
+// duplicate links (409). An unknown kind returns 422.
 func (s *Store) CreateExtraWorkItemLink(ctx context.Context, p authz.Principal, source, target, kind string) (WikiObject, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -141,6 +148,9 @@ func createExtraRelation(ctx context.Context, tx pgx.Tx, p authz.Principal, sour
 	return link, canonicalBlockAuditTx(ctx, tx, p, link, false, "http")
 }
 
+// DeleteExtraWorkItemLink removes one link of the item in a transaction.
+// Blocker links use the canonical delete path; other kinds check edit access on
+// both endpoints first. A missing link returns a 404 RuleError.
 func (s *Store) DeleteExtraWorkItemLink(ctx context.Context, p authz.Principal, id, linkID string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

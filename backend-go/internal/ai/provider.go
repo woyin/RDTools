@@ -49,6 +49,7 @@ type Error struct {
 	Fields  map[string]any
 }
 
+// Error returns the failure code and its public message, when present.
 func (e *Error) Error() string {
 	if e.Message == "" {
 		return e.Code
@@ -190,6 +191,7 @@ func (c *Client) ChatText(ctx context.Context, messages []Message, maxTokens int
 	return c.chatCompletion(ctx, messages, maxTokens, false)
 }
 
+// chatCompletion sends a structured or plain-text request through the selected provider and translates upstream failures.
 func (c *Client) chatCompletion(ctx context.Context, messages []Message, maxTokens int, structured bool) (Completion, error) {
 	if c.native != nil {
 		return c.native.complete(ctx, messages, maxTokens, structured)

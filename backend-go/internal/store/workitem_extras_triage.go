@@ -8,6 +8,13 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ReviewWorkItemTriageDraft applies reviewer choices to a pending triage draft. It
+// locks the draft row with SELECT ... FOR UPDATE, requires edit permission on the
+// draft project, and rejects a decided draft or a stale revision with 409. A
+// choice must reference a candidate of the payload: an owner from the
+// recommendations, a component, parent or label from the option lists. An invalid
+// choice returns 422 before any write. The update keeps the prior reason of each
+// field and bumps revision once without an audit row.
 func (s *Store) ReviewWorkItemTriageDraft(ctx context.Context, p authz.Principal, id string, revision int, choices map[string]any) (RefinementDraft, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -62,6 +69,10 @@ func triageCandidateIDs(value any, key string) map[string]bool {
 	return result
 }
 
+// applyTriageReviewChoices validates the reviewer choices against the payload
+// candidates and writes them into the suggestions map. A nil value clears one
+// field; label ids are deduplicated. A choice outside the candidates returns 422.
+// It only mutates payload.
 func applyTriageReviewChoices(payload, choices map[string]any) error {
 	suggestions, _ := payload["suggestions"].(map[string]any)
 	if suggestions == nil {

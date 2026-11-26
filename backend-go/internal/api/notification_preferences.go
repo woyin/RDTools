@@ -25,6 +25,8 @@ type preferenceResponse struct {
 func preferenceJSON(p store.NotificationPreference) preferenceResponse {
 	return preferenceResponse{p.ID, p.UserID, p.EventType, p.Channels, p.ProjectID, p.Enabled, pythonDateTime(p.CreatedAt), pythonDateTime(p.UpdatedAt)}
 }
+
+// RegisterNotificationPreferenceRoutes registers /api/v1/notification-preferences event discovery and per-user preference management.
 func (s *Server) RegisterNotificationPreferenceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/notification-preferences/events", s.notificationPreferenceEvents)
 	mux.HandleFunc("GET /api/v1/notification-preferences/", s.listNotificationPreferences)
@@ -54,6 +56,8 @@ func (s *Server) listNotificationPreferences(w http.ResponseWriter, r *http.Requ
 	}
 	writeJSON(w, 200, result)
 }
+
+// decodePreference validates preference values and distinguishes required creation fields from omitted update fields.
 func decodePreference(w http.ResponseWriter, r *http.Request, p *store.NotificationPreference, create bool) (any, bool) {
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {

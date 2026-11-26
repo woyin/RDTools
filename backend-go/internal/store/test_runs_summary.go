@@ -6,6 +6,8 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// CreateTestRunSummary stores a pending AI draft with the run summary and the
+// failed result count, and returns the draft ID.
 func (s *Store) CreateTestRunSummary(ctx context.Context, run TestingDocument, user, summary, model string) (string, error) {
 	results, err := s.ListTestRunResults(ctx, run["id"].(string))
 	if err != nil {
@@ -25,6 +27,10 @@ func (s *Store) CreateTestRunSummary(ctx context.Context, run TestingDocument, u
 	err = s.pool.QueryRow(ctx, `INSERT INTO ai_drafts(id,project_id,kind,created_by,payload_schema_version,payload,revision,source_ref,generation_mode,generation_model,prompt_version,status,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,'test_summary',$2::uuid,1,$3::json,1,$4,'chat_summary',$5,'unknown','pending',now(),now()) RETURNING id::text`, run["project_id"], user, string(payload), "test_run:"+run["id"].(string), model).Scan(&id)
 	return id, err
 }
+
+// AdoptTestRunSummary writes the summary to the run in one transaction. When
+// draftID is set the draft is locked first and must be a pending test_summary
+// draft of this run at the given revision.
 func (s *Store) AdoptTestRunSummary(ctx context.Context, p authz.Principal, runID, summary string, draftID *string, revision int) (TestingDocument, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

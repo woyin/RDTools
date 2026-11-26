@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// ManagedAgent represents a managed agent identity and its configuration.
 type ManagedAgent struct {
 	ID       string   `json:"id"`
 	Username string   `json:"username"`
@@ -22,6 +23,7 @@ type ManagedAgent struct {
 	APIKey   string   `json:"api_key,omitempty"`
 }
 
+// CreateManagedAgent provisions a managed agent identity and its associated records.
 func (s *Store) CreateManagedAgent(ctx context.Context, actor, username, name string, fullName *string, projects, scopes []string) (ManagedAgent, error) {
 	result := ManagedAgent{Username: username, Name: name, Projects: projects, Scopes: scopes, Active: true}
 	tx, err := s.pool.Begin(ctx)
@@ -95,6 +97,8 @@ func managedAgentAudit(ctx context.Context, tx pgx.Tx, actor, id, action string,
 	_, err = tx.Exec(ctx, `INSERT INTO audit_logs(id,user_id,action,entity_type,entity_id,changes,actor_type) VALUES(gen_random_uuid(),$1::uuid,$2,'user',$3,$4,'human')`, actor, action, id, string(raw))
 	return err
 }
+
+// DeactivateManagedAgent disables a managed agent identity.
 func (s *Store) DeactivateManagedAgent(ctx context.Context, actor, id string) (ManagedAgent, error) {
 	result := ManagedAgent{Projects: []string{}, Scopes: []string{}}
 	tx, err := s.pool.Begin(ctx)

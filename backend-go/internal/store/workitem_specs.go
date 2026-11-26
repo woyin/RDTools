@@ -15,6 +15,8 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ExtraSpecInput is one executable spec rule in a replace request. RuleID
+// keeps an existing rule; nil creates a new one.
 type ExtraSpecInput struct {
 	RuleID  *string        `json:"rule_id"`
 	Given   string         `json:"given_clause"`
@@ -26,6 +28,9 @@ type ExtraSpecInput struct {
 	Method  *string        `json:"verification_method"`
 }
 
+// ExtraSpecGuard carries the optimistic-concurrency tokens of a spec mutation:
+// the expected work item revision, the expected rule set hash, and the
+// idempotency operation ID.
 type ExtraSpecGuard struct {
 	Revision  int    `json:"expected_work_item_revision"`
 	Hash      string `json:"expected_rule_set_hash"`
@@ -38,6 +43,9 @@ var specAPIPath = regexp.MustCompile(`^/([^/\\\s][^\\\s]*)?$`)
 
 func specError(detail string) error { return RuleError{Status: 422, Detail: detail} }
 
+// validate normalizes and checks one spec input: rule ID, assertion type,
+// verification method, clause lengths and the type-specific payload. It
+// returns a 422 rule error on the first violation. It edits input in place.
 func (input *ExtraSpecInput) validate() error {
 	if input.RuleID != nil {
 		var id pgtype.UUID
@@ -65,59 +73,80 @@ func (input *ExtraSpecInput) validate() error {
 			return specError("规约语句最多 500 字符")
 		}
 	}
+	return input.wiSpecValidatePayload()
+}
+
+// wiSpecValidatePayload checks assertion_payload against the assertion type.
+// A nil payload is valid for every known type. api_contract fills in the
+// default method GET.
+func (input *ExtraSpecInput) wiSpecValidatePayload() error {
 	payload := input.Payload
+	var valid bool
 	switch input.Type {
 	case "manual_observation":
-		if payload == nil {
-			return nil
-		}
-		value, ok := payload["instructions"].(string)
-		if ok && value != "" && len(payload) == 1 {
-			return nil
-		}
+		valid = payload == nil || wiSpecManualPayloadValid(payload)
 	case "regex_output":
-		if payload == nil {
-			return nil
-		}
-		value, ok := payload["pattern"].(string)
-		if ok && value != "" && len(payload) == 1 {
-			if _, err := regexp.Compile(value); err == nil {
-				return nil
-			}
-		}
+		valid = payload == nil || wiSpecRegexPayloadValid(payload)
 	case "api_contract":
-		if payload == nil {
-			return nil
-		}
-		if _, ok := payload["method"]; !ok {
-			payload["method"] = "GET"
-		}
-		method, _ := payload["method"].(string)
-		path, _ := payload["path"].(string)
-		code, ok := payload["expected"].(float64)
-		if ok && code >= 100 && code <= 599 && float64(int(code)) == code && len(payload) == 3 && specAPIPath.MatchString(path) {
-			switch method {
-			case "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS":
-				return nil
-			}
-		}
+		valid = payload == nil || wiSpecAPIPayloadValid(payload)
 	case "unit_test":
 		if payload == nil {
 			return nil
 		}
-		id, _ := payload["check_id"].(string)
-		ids, _ := payload["test_ids"].([]any)
-		if len(payload) == 2 && specCheckID.MatchString(id) && len(ids) > 0 {
-			for _, value := range ids {
-				str, ok := value.(string)
-				if !ok || str == "" {
-					return specError("test_ids 必须是非空字符串列表")
-				}
-			}
-			return nil
-		}
+		return wiSpecUnitPayloadError(payload)
 	default:
 		return specError("assertion_type 无效")
+	}
+	if valid {
+		return nil
+	}
+	return specError("assertion_payload 无效")
+}
+
+func wiSpecManualPayloadValid(payload map[string]any) bool {
+	value, ok := payload["instructions"].(string)
+	return ok && value != "" && len(payload) == 1
+}
+
+func wiSpecRegexPayloadValid(payload map[string]any) bool {
+	value, ok := payload["pattern"].(string)
+	if !ok || value == "" || len(payload) != 1 {
+		return false
+	}
+	_, err := regexp.Compile(value)
+	return err == nil
+}
+
+// wiSpecAPIPayloadValid checks method, path and expected status code. It sets
+// the default method GET when the payload has none.
+func wiSpecAPIPayloadValid(payload map[string]any) bool {
+	if _, ok := payload["method"]; !ok {
+		payload["method"] = "GET"
+	}
+	method, _ := payload["method"].(string)
+	path, _ := payload["path"].(string)
+	code, ok := payload["expected"].(float64)
+	if !ok || code < 100 || code > 599 || float64(int(code)) != code || len(payload) != 3 || !specAPIPath.MatchString(path) {
+		return false
+	}
+	switch method {
+	case "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS":
+		return true
+	}
+	return false
+}
+
+func wiSpecUnitPayloadError(payload map[string]any) error {
+	id, _ := payload["check_id"].(string)
+	ids, _ := payload["test_ids"].([]any)
+	if len(payload) == 2 && specCheckID.MatchString(id) && len(ids) > 0 {
+		for _, value := range ids {
+			str, ok := value.(string)
+			if !ok || str == "" {
+				return specError("test_ids 必须是非空字符串列表")
+			}
+		}
+		return nil
 	}
 	return specError("assertion_payload 无效")
 }
@@ -157,6 +186,9 @@ func loadExtraSpecSet(ctx context.Context, tx pgx.Tx, item WorkItem, operation *
 	return WikiObject{"work_item_id": item.ID, "work_item_revision": item.Revision, "rule_set_hash": hex.EncodeToString(hash[:]), "legacy_acceptance_criteria": item.AcceptanceCriteria, "specs": specs, "operation_id": operation}, nil
 }
 
+// ExtraSpecSet returns the work item's rule set with its revision and rule set
+// hash. It runs in a read-only RepeatableRead transaction and needs view access
+// to the work item.
 func (s *Store) ExtraSpecSet(ctx context.Context, p authz.Principal, id string) (WikiObject, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -174,29 +206,21 @@ func (s *Store) ExtraSpecSet(ctx context.Context, p authz.Principal, id string) 
 	return result, tx.Commit(ctx)
 }
 
+// MutateExtraSpecs replaces a work item's rule set (rule == "") or records a
+// manual verification of one rule (rule != ""). Lock order: the work_items row
+// FOR UPDATE first, then executable_specs writes, a work_items revision bump,
+// the audit row and the work_item_spec_operations receipt. Permission: edit
+// access to the item; manual verification also needs a human user kind.
+// Idempotency: guard.Operation with a request hash replays the stored response
+// and a different hash returns 409. CAS: guard.Revision and guard.Hash must
+// match the current work item revision and rule set hash, or 409.
 func (s *Store) MutateExtraSpecs(ctx context.Context, p authz.Principal, id, rule string, guard ExtraSpecGuard, inputs []ExtraSpecInput, passed *bool) (WikiObject, error) {
 	if guard.Revision < 1 || !specDigestPattern.MatchString(guard.Hash) || guard.Operation == "" || utf8.RuneCountInString(guard.Operation) > 100 {
 		return nil, specError("规约版本或 operation_id 无效")
 	}
-	request := map[string]any{"expected_work_item_revision": guard.Revision, "expected_rule_set_hash": guard.Hash}
-	if rule == "" {
-		if inputs == nil || len(inputs) > 200 {
-			return nil, specError("specs 必须是最多 200 条规则的数组")
-		}
-		normalized := make([]map[string]any, 0, len(inputs))
-		for i := range inputs {
-			input := &inputs[i]
-			if err := input.validate(); err != nil {
-				return nil, err
-			}
-			normalized = append(normalized, map[string]any{"rule_id": input.RuleID, "given_clause": input.Given, "when_clause": input.When, "then_clause": input.Then, "assertion_type": input.Type, "assertion_payload": input.Payload, "auto_verifiable": input.Auto, "verification_method": input.Method})
-		}
-		request["action"], request["specs"] = "replace", normalized
-	} else {
-		if passed == nil {
-			return nil, specError("passed 必须是布尔值")
-		}
-		request["action"], request["rule_id"], request["passed"] = "manual_verification", rule, *passed
+	request, err := wiSpecRequest(guard, rule, inputs, passed)
+	if err != nil {
+		return nil, err
 	}
 	hash, err := snapshotHash(request)
 	if err != nil {
@@ -252,50 +276,12 @@ func (s *Store) MutateExtraSpecs(ctx context.Context, p authz.Principal, id, rul
 	for _, spec := range specs {
 		existing[spec["rule_id"].(string)] = spec
 	}
-	action := "work_item.specs_replace"
-	fields := []string{"executable_specs"}
-	audit := map[string]any{"operation_id": guard.Operation}
-	changed := false
-	if rule == "" {
-		changed, err = replaceExtraSpecRules(ctx, tx, item.ID, inputs, existing)
-	} else {
-		spec, ok := existing[rule]
-		if !ok {
-			return nil, RuleError{Status: 404, Detail: "规约规则不存在"}
-		}
-		if spec["verification_method"] != "manual" {
-			return nil, specError("自动规约必须由绑定规则版本的执行回执验证")
-		}
-		if spec["content_hash"] == nil {
-			return nil, specError("旧版规约须先重新版本化")
-		}
-		status := "failed"
-		if *passed {
-			status = "passed"
-		}
-		_, err = tx.Exec(ctx, `UPDATE executable_specs SET status=$2,last_verified_at=now() AT TIME ZONE 'UTC',updated_at=now() WHERE rule_id=$1::uuid`, rule, status)
-		changed = true
-		action = "work_item.spec.manual_verification"
-		fields = []string{"executable_specs." + rule + ".status"}
-		audit["rule_id"], audit["rule_version"], audit["passed"] = rule, spec["rule_version"], *passed
-	}
+	change, err := wiSpecApply(ctx, tx, item, rule, inputs, passed, existing, guard.Operation)
 	if err != nil {
 		return nil, err
 	}
-	if changed {
-		before := item.Revision
-		if err = tx.QueryRow(ctx, `UPDATE work_items SET revision=revision+1 WHERE id=$1::uuid RETURNING revision`, id).Scan(&item.Revision); err != nil {
-			return nil, err
-		}
-		current, err = loadExtraSpecSet(ctx, tx, item, &guard.Operation)
-		if err != nil {
-			return nil, err
-		}
-		audit["rule_set_hash"] = current["rule_set_hash"]
-		if rule == "" {
-			audit["rule_count"] = len(inputs)
-		}
-		if err = s.insertAudit(ctx, tx, p.UserID, action, id, auditPayload{Entrypoint: "http", FromStatus: &item.Status, ToStatus: &item.Status, BeforeRevision: &before, AfterRevision: &item.Revision, ChangedFields: fields, Extra: audit}); err != nil {
+	if change.changed {
+		if current, err = s.wiSpecRecordChange(ctx, tx, p, &item, guard.Operation, rule, len(inputs), change); err != nil {
 			return nil, err
 		}
 	}
@@ -304,6 +290,95 @@ func (s *Store) MutateExtraSpecs(ctx context.Context, p authz.Principal, id, rul
 		return nil, err
 	}
 	return current, tx.Commit(ctx)
+}
+
+// wiSpecRequest builds the canonical request map that feeds the idempotency
+// hash. It validates every input for a replace request and requires passed
+// for a manual verification.
+func wiSpecRequest(guard ExtraSpecGuard, rule string, inputs []ExtraSpecInput, passed *bool) (map[string]any, error) {
+	request := map[string]any{"expected_work_item_revision": guard.Revision, "expected_rule_set_hash": guard.Hash}
+	if rule != "" {
+		if passed == nil {
+			return nil, specError("passed 必须是布尔值")
+		}
+		request["action"], request["rule_id"], request["passed"] = "manual_verification", rule, *passed
+		return request, nil
+	}
+	if inputs == nil || len(inputs) > 200 {
+		return nil, specError("specs 必须是最多 200 条规则的数组")
+	}
+	normalized := make([]map[string]any, 0, len(inputs))
+	for i := range inputs {
+		input := &inputs[i]
+		if err := input.validate(); err != nil {
+			return nil, err
+		}
+		normalized = append(normalized, map[string]any{"rule_id": input.RuleID, "given_clause": input.Given, "when_clause": input.When, "then_clause": input.Then, "assertion_type": input.Type, "assertion_payload": input.Payload, "auto_verifiable": input.Auto, "verification_method": input.Method})
+	}
+	request["action"], request["specs"] = "replace", normalized
+	return request, nil
+}
+
+// wiSpecChange describes the outcome of a spec mutation for the audit step.
+type wiSpecChange struct {
+	changed bool
+	action  string
+	fields  []string
+	audit   map[string]any
+}
+
+// wiSpecApply writes the rule replacement or the manual verification inside
+// the caller's transaction. It does not bump the work item revision.
+func wiSpecApply(ctx context.Context, tx pgx.Tx, item WorkItem, rule string, inputs []ExtraSpecInput, passed *bool, existing map[string]WikiObject, operation string) (wiSpecChange, error) {
+	change := wiSpecChange{action: "work_item.specs_replace", fields: []string{"executable_specs"}, audit: map[string]any{"operation_id": operation}}
+	if rule == "" {
+		var err error
+		change.changed, err = replaceExtraSpecRules(ctx, tx, item.ID, inputs, existing)
+		return change, err
+	}
+	spec, ok := existing[rule]
+	if !ok {
+		return change, RuleError{Status: 404, Detail: "规约规则不存在"}
+	}
+	if spec["verification_method"] != "manual" {
+		return change, specError("自动规约必须由绑定规则版本的执行回执验证")
+	}
+	if spec["content_hash"] == nil {
+		return change, specError("旧版规约须先重新版本化")
+	}
+	status := "failed"
+	if *passed {
+		status = "passed"
+	}
+	if _, err := tx.Exec(ctx, `UPDATE executable_specs SET status=$2,last_verified_at=now() AT TIME ZONE 'UTC',updated_at=now() WHERE rule_id=$1::uuid`, rule, status); err != nil {
+		return change, err
+	}
+	change.changed = true
+	change.action = "work_item.spec.manual_verification"
+	change.fields = []string{"executable_specs." + rule + ".status"}
+	change.audit["rule_id"], change.audit["rule_version"], change.audit["passed"] = rule, spec["rule_version"], *passed
+	return change, nil
+}
+
+// wiSpecRecordChange bumps the work item revision, reloads the rule set and
+// writes the audit row. It updates item.Revision and returns the new rule set.
+func (s *Store) wiSpecRecordChange(ctx context.Context, tx pgx.Tx, p authz.Principal, item *WorkItem, operation, rule string, ruleCount int, change wiSpecChange) (WikiObject, error) {
+	before := item.Revision
+	if err := tx.QueryRow(ctx, `UPDATE work_items SET revision=revision+1 WHERE id=$1::uuid RETURNING revision`, item.ID).Scan(&item.Revision); err != nil {
+		return nil, err
+	}
+	current, err := loadExtraSpecSet(ctx, tx, *item, &operation)
+	if err != nil {
+		return nil, err
+	}
+	change.audit["rule_set_hash"] = current["rule_set_hash"]
+	if rule == "" {
+		change.audit["rule_count"] = ruleCount
+	}
+	if err = s.insertAudit(ctx, tx, p.UserID, change.action, item.ID, auditPayload{Entrypoint: "http", FromStatus: &item.Status, ToStatus: &item.Status, BeforeRevision: &before, AfterRevision: &item.Revision, ChangedFields: change.fields, Extra: change.audit}); err != nil {
+		return nil, err
+	}
+	return current, nil
 }
 
 func replaceExtraSpecRules(ctx context.Context, tx pgx.Tx, id string, inputs []ExtraSpecInput, existing map[string]WikiObject) (bool, error) {

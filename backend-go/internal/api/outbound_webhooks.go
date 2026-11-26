@@ -11,6 +11,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterOutboundWebhooksRoutes registers /api/v1/outbound-webhooks routes for webhook configuration and management.
 func (s *Server) RegisterOutboundWebhooksRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/outbound-webhooks"
 	mux.HandleFunc("GET "+base+"/{$}", s.outboundWebhookCollection)
@@ -21,6 +22,7 @@ func (s *Server) RegisterOutboundWebhooksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/test", s.outboundWebhookTest)
 }
 
+// decodeOutboundWebhook validates webhook configuration, including destination and event filters, before persistence.
 func decodeOutboundWebhook(w http.ResponseWriter, r *http.Request, test bool) (map[string]any, bool) {
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body == nil {
@@ -145,6 +147,7 @@ func validateOutboundWebhookTarget(w http.ResponseWriter, r *http.Request, field
 	return true
 }
 
+// outboundWebhookResource validates the webhook ID before applying the operation in the caller’s project scope.
 func (s *Server) outboundWebhookResource(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.projectCRUDUser(w, r)
 	if !ok {

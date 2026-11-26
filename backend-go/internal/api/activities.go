@@ -10,6 +10,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterActivityRoutes registers GET /api/v1/activities/ for authenticated activity queries.
 func (s *Server) RegisterActivityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/activities/", s.listActivities)
 }

@@ -67,6 +67,7 @@ func randomID() string {
 	return hex.EncodeToString(id[:])
 }
 
+// ServeStdio reads newline-delimited MCP requests and writes replies using the supplied identity.
 func (s *Server) ServeStdio(ctx context.Context, in io.Reader, out io.Writer, identity Identity) error {
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64<<10), maxMessageSize)
@@ -84,6 +85,7 @@ func (s *Server) ServeStdio(ctx context.Context, in io.Reader, out io.Writer, id
 	return scanner.Err()
 }
 
+// RegisterMCPRoutes mounts the authenticated MCP HTTP and SSE endpoints.
 func (s *Server) RegisterMCPRoutes(mux *http.ServeMux) {
 	for _, path := range []string{"/mcp", "/mcp/{$}", "/mcp/mcp"} {
 		mux.HandleFunc(path, s.authHTTP(s.streamable))
@@ -132,42 +134,7 @@ func (s *Server) streamable(w http.ResponseWriter, r *http.Request, identity Ide
 	}
 	switch r.Method {
 	case http.MethodPost:
-		if accept := r.Header.Get("Accept"); accept != "" && (!acceptsMedia(accept, "application/json") || !acceptsMedia(accept, "text/event-stream")) {
-			http.Error(w, "Accept must include application/json and text/event-stream", http.StatusNotAcceptable)
-			return
-		}
-		if contentType := r.Header.Get("Content-Type"); contentType != "" {
-			mediaType, _, err := mime.ParseMediaType(contentType)
-			if err != nil || mediaType != "application/json" {
-				http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
-				return
-			}
-		}
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMessageSize))
-		if err != nil {
-			http.Error(w, "Invalid request body", http.StatusBadRequest)
-			return
-		}
-		var req request
-		valid := json.Unmarshal(data, &req) == nil && req.Method == "initialize" && req.Version == "2.0" && req.ID != nil
-		if entry == nil && !valid && req.Version == "2.0" {
-			http.Error(w, "Missing session ID", http.StatusBadRequest)
-			return
-		}
-		reply := s.dispatch(r.Context(), identity, data)
-		if reply == nil {
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-		if valid && reply.Error == nil && entry == nil {
-			id, _ = s.sessions.create(identity, false)
-			w.Header().Set("Mcp-Session-Id", id)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if reply.Error != nil && (reply.Error.Code == -32700 || reply.Error.Code == -32600) {
-			w.WriteHeader(http.StatusBadRequest)
-		}
-		_ = json.NewEncoder(w).Encode(reply)
+		s.streamablePost(w, r, identity, entry)
 	case http.MethodGet:
 		if entry == nil {
 			http.Error(w, "Missing session ID", http.StatusBadRequest)
@@ -284,4 +251,44 @@ func (s *Server) postSSE(w http.ResponseWriter, r *http.Request, identity Identi
 		}
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// streamablePost validates the transport headers and opens a session only after successful initialization.
+func (s *Server) streamablePost(w http.ResponseWriter, r *http.Request, identity Identity, entry *session) {
+	if accept := r.Header.Get("Accept"); accept != "" && (!acceptsMedia(accept, "application/json") || !acceptsMedia(accept, "text/event-stream")) {
+		http.Error(w, "Accept must include application/json and text/event-stream", http.StatusNotAcceptable)
+		return
+	}
+	if contentType := r.Header.Get("Content-Type"); contentType != "" {
+		mediaType, _, err := mime.ParseMediaType(contentType)
+		if err != nil || mediaType != "application/json" {
+			http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+			return
+		}
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMessageSize))
+	if err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	var req request
+	valid := json.Unmarshal(data, &req) == nil && req.Method == "initialize" && req.Version == "2.0" && req.ID != nil
+	if entry == nil && !valid && req.Version == "2.0" {
+		http.Error(w, "Missing session ID", http.StatusBadRequest)
+		return
+	}
+	reply := s.dispatch(r.Context(), identity, data)
+	if reply == nil {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	if valid && reply.Error == nil && entry == nil {
+		id, _ := s.sessions.create(identity, false)
+		w.Header().Set("Mcp-Session-Id", id)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if reply.Error != nil && (reply.Error.Code == -32700 || reply.Error.Code == -32600) {
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	_ = json.NewEncoder(w).Encode(reply)
 }

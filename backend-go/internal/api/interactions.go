@@ -19,6 +19,8 @@ type interactionResponse struct {
 func interactionJSON(m store.Interaction) interactionResponse {
 	return interactionResponse{m.ID, m.UserID, m.EntityType, m.EntityID, pythonDateTime(m.CreatedAt), m.UserName}
 }
+
+// RegisterInteractionRoutes registers /api/v1/watches and /api/v1/votes endpoints for entity interactions and summaries.
 func (s *Server) RegisterInteractionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/watches/my", s.myWatches)
 	mux.HandleFunc("GET /api/v1/watches/check", s.interactionSummary)

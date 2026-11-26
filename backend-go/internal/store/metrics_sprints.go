@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// MetricSprint computes work and completion metrics for a visible sprint.
 func (s *Store) MetricSprint(ctx context.Context, id, kind string) (map[string]any, error) {
 	var name string
 	var start, end *time.Time
@@ -91,6 +92,8 @@ func (s *Store) MetricSprint(ctx context.Context, id, kind string) (map[string]a
 	out["daily"] = daily
 	return out, nil
 }
+
+// MetricVelocityTrend summarizes historical sprint velocity.
 func (s *Store) MetricVelocityTrend(ctx context.Context, p authz.Principal, id string, count int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err
@@ -142,6 +145,8 @@ func (s *Store) MetricVelocityTrend(ctx context.Context, p authz.Principal, id s
 	}
 	return map[string]any{"project_id": id, "sprints": trend, "avg_velocity": avg}, nil
 }
+
+// MetricTeamHealth summarizes project team health indicators.
 func (s *Store) MetricTeamHealth(ctx context.Context, id string) (map[string]any, error) {
 	var members int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM team_members WHERE team_id=$1::uuid`, id).Scan(&members); err != nil {

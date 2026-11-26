@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// WorkItemByKey resolves "KEY-123" or a legacy key alias to one item. The
+// project key and number lookup runs first; an unknown value falls back to the
+// work_item_key_aliases table and then returns ErrNotFound. It only reads.
 func (s *Store) WorkItemByKey(ctx context.Context, key string) (WorkItem, error) {
 	if split := strings.LastIndex(key, "-"); split > 0 {
 		tail := key[split+1:]

@@ -12,11 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// DeliveryPublicationClaim carries the provider and immutable inputs needed by a publication worker.
 type DeliveryPublicationClaim struct {
 	Publication json.RawMessage
 	LeaseToken  string
 }
 
+// ClaimDeliveryPublication claims an eligible publication intent for processing.
 func (s *Store) ClaimDeliveryPublication(ctx context.Context, id, worker string, seconds int) (*DeliveryPublicationClaim, error) {
 	worker = strings.TrimSpace(worker)
 	if worker == "" || utf8.RuneCountInString(worker) > 100 || seconds < 1 || seconds > 3600 {
@@ -34,11 +36,13 @@ func (s *Store) ClaimDeliveryPublication(ctx context.Context, id, worker string,
 
 var deliveryErrorCode = regexp.MustCompile(`^[A-Za-z0-9_.:-]+$`)
 
+// DeliveryPublicationOutcome carries the provider result for a claimed intent.
 type DeliveryPublicationOutcome struct {
 	Status                                 string
 	ProviderPRID, ProviderPRURL, ErrorCode *string
 }
 
+// RecordDeliveryPublicationOutcome records the provider result using the intent's claim state.
 func (s *Store) RecordDeliveryPublicationOutcome(ctx context.Context, id, token string, outcome DeliveryPublicationOutcome) (json.RawMessage, error) {
 	invalid := func(detail string) (json.RawMessage, error) {
 		return nil, ProjectCRUDDetailError{Status: 422, Detail: detail}

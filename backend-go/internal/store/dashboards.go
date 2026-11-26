@@ -14,6 +14,8 @@ func dashboardObject(raw []byte) (map[string]any, error) {
 	err := json.Unmarshal(raw, &v)
 	return v, err
 }
+
+// DashboardGet retrieves a dashboard within the requesting user's scope.
 func (s *Store) DashboardGet(ctx context.Context, user, id string) (map[string]any, error) {
 	var raw []byte
 	err := s.pool.QueryRow(ctx, `SELECT to_jsonb(d)||jsonb_build_object('widgets',COALESCE((SELECT jsonb_agg(to_jsonb(w)) FROM dashboard_widgets w WHERE w.dashboard_id=d.id),'[]'::jsonb)) FROM dashboards d WHERE id=$1::uuid AND owner_id=$2::uuid`, id, user).Scan(&raw)
@@ -25,6 +27,8 @@ func (s *Store) DashboardGet(ctx context.Context, user, id string) (map[string]a
 	}
 	return dashboardObject(raw)
 }
+
+// DashboardList returns dashboards visible in the requested scope.
 func (s *Store) DashboardList(ctx context.Context, p authz.Principal, project *string) ([]map[string]any, error) {
 	if project != nil {
 		if err := authz.EnsureProjectPermission(ctx, s.pool, p, project, authz.ResourceDashboards, authz.ActionView); err != nil {
@@ -59,6 +63,8 @@ func (s *Store) DashboardList(ctx context.Context, p authz.Principal, project *s
 	}
 	return out, nil
 }
+
+// DashboardCreate stores a dashboard for its owner.
 func (s *Store) DashboardCreate(ctx context.Context, p authz.Principal, body map[string]any) (map[string]any, error) {
 	var project *string
 	if v, ok := body["project_id"].(string); ok {
@@ -78,6 +84,8 @@ func (s *Store) DashboardCreate(ctx context.Context, p authz.Principal, body map
 	}
 	return s.DashboardGet(ctx, p.UserID, id)
 }
+
+// DashboardMutate applies changes to a dashboard in the requesting user's scope.
 func (s *Store) DashboardMutate(ctx context.Context, user, id, widget, method string, body map[string]any) (any, error) {
 	if _, err := s.DashboardGet(ctx, user, id); err != nil {
 		return nil, err

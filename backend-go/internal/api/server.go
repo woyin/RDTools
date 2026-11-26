@@ -11,6 +11,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// Server holds the configuration and data store used by the HTTP API.
 type Server struct {
 	metrics   prometheusMetrics
 	cfg       config.Config
@@ -18,10 +19,12 @@ type Server struct {
 	startedAt time.Time
 }
 
+// New constructs an API server using the supplied configuration and store.
 func New(cfg config.Config, db *store.Store) *Server {
 	return &Server{cfg: cfg, store: db, startedAt: time.Now()}
 }
 
+// Handler registers API routes and returns the HTTP handler with its middleware.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.RegisterOpenAPIRoutes(mux)

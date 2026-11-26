@@ -2,8 +2,8 @@ package api
 
 import "net/http"
 
-// These compatibility endpoints intentionally return the reference's 410:
-// requirements and issues have already been merged into work items.
+// RegisterRetiredRoutes registers legacy requirement and issue endpoints
+// that return 410 after their replacement by work items.
 func (s *Server) RegisterRetiredRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/requirements/{$}", s.retiredRequirements)
 	mux.HandleFunc("POST /api/v1/requirements/{$}", s.retiredRequirements)

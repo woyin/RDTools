@@ -1,3 +1,4 @@
+// Package mcp serves RDTools tools over the Model Context Protocol and enforces tool authorization.
 package mcp
 
 import (
@@ -15,6 +16,7 @@ import (
 
 const protocolVersion = "2025-11-25"
 
+// Options configures MCP authentication and runtime behavior.
 type Options struct {
 	JWTSecret    string
 	RequireAuth  bool
@@ -25,8 +27,10 @@ type Options struct {
 	ArtifactRoot string
 }
 
+// Arguments holds decoded tool inputs by schema property name.
 type Arguments map[string]any
 
+// Identity carries the authenticated principal and its credential scopes.
 type Identity struct {
 	Principal     authz.Principal
 	Projects      []string
@@ -35,6 +39,7 @@ type Identity struct {
 	CorrelationID *string
 }
 
+// Tool describes an MCP tool and its implementation callback.
 type Tool struct {
 	Name        string                                                     `json:"name"`
 	Description string                                                     `json:"description"`
@@ -42,18 +47,21 @@ type Tool struct {
 	Run         func(context.Context, Identity, Arguments) (string, error) `json:"-"`
 }
 
+// Schema describes the input shape published for a tool.
 type Schema struct {
 	Type       string              `json:"type"`
 	Properties map[string]Property `json:"properties"`
 	Required   []string            `json:"required,omitempty"`
 }
 
+// Property describes a schema property and any array item constraints.
 type Property struct {
 	Type    string    `json:"type"`
 	Default any       `json:"default,omitempty"`
 	Items   *Property `json:"items,omitempty"`
 }
 
+// Server holds the shared MCP tool, policy, and session registries.
 type Server struct {
 	db       *store.Store
 	options  Options
@@ -62,6 +70,7 @@ type Server struct {
 	sessions sessionRegistry
 }
 
+// New constructs a server with the built-in tools and policies.
 func New(db *store.Store, options Options) *Server {
 	s := &Server{db: db, options: options, tools: make(map[string]Tool), policies: make(map[string]ToolPolicy)}
 	s.registerFoundationTools()
@@ -70,9 +79,12 @@ func New(db *store.Store, options Options) *Server {
 }
 
 // RegisterTool and RegisterPolicy are configuration-time operations.
-func (s *Server) RegisterTool(t Tool)                      { s.tools[t.Name] = t }
+func (s *Server) RegisterTool(t Tool) { s.tools[t.Name] = t }
+
+// RegisterPolicy assigns the authorization policy for the named tool.
 func (s *Server) RegisterPolicy(name string, p ToolPolicy) { s.policies[name] = p }
 
+// call requires a registered policy and validates arguments and access before invoking a tool.
 func (s *Server) call(ctx context.Context, identity Identity, name string, args Arguments) (string, error) {
 	policy, ok := s.policies[name]
 	if !ok {
@@ -187,6 +199,7 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+// dispatch handles one JSON-RPC message and returns nil when no reply is due.
 func (s *Server) dispatch(ctx context.Context, identity Identity, data []byte) *response {
 	result := &response{Version: "2.0", ID: json.RawMessage("null")}
 	fail := func(code int, message string) *response { result.Error = &rpcError{code, message}; return result }

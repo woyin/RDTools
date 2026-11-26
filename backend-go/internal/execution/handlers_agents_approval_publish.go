@@ -26,6 +26,7 @@ var githubObjectID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 type githubStatusError int
 
+// Error reports the HTTP status returned by GitHub.
 func (e githubStatusError) Error() string { return fmt.Sprintf("GitHub returned HTTP %d", int(e)) }
 
 type githubPublication struct {
@@ -94,6 +95,7 @@ func publicationReceipt(p store.AgentPublication) (string, error) {
 	return string(raw), err
 }
 
+// applyApprovedPublication prepares the approved artifact, publishes it, and records the remote result.
 func (h agentJobHandler) applyApprovedPublication(ctx context.Context, _ pgx.Tx, binding store.ApprovalResumeBinding) (string, error) {
 	p, err := h.db.PrepareAgentPublication(ctx, binding)
 	if err != nil {
@@ -214,6 +216,8 @@ func publicationTree(ctx context.Context, workspace, tree string) (map[string]pu
 	}
 	return result, nil
 }
+
+// publishTree creates or verifies the publication branch and checks that GitHub returns the approved tree and parent.
 func (g githubPublication) publishTree(ctx context.Context, p store.AgentPublication) (string, error) {
 	if !githubObjectID.MatchString(p.SourceHead) || !githubObjectID.MatchString(p.TargetTree) {
 		return "", errors.New("approved artifact lacks GitHub commit/tree identities")
@@ -251,6 +255,35 @@ func (g githubPublication) publishTree(ctx context.Context, p store.AgentPublica
 	if err != nil {
 		return "", err
 	}
+	entries, err := g.uploadTreeChanges(ctx, p.Workspace, before, after)
+	if err != nil {
+		return "", err
+	}
+	var tree githubSHA
+	if err = g.request(ctx, "POST", "/git/trees", map[string]any{"base_tree": parent.Tree.SHA, "tree": entries}, &tree, 201); err != nil {
+		return "", err
+	}
+	if tree.SHA != p.TargetTree {
+		return "", errors.New("remote tree digest differs from the approved tree")
+	}
+	var commit githubCommit
+	if err = g.request(ctx, "POST", "/git/commits", map[string]any{"message": p.Title + "\n\n" + p.Marker, "tree": p.TargetTree, "parents": []string{p.SourceHead}}, &commit, 201); err != nil {
+		return "", err
+	}
+	if !githubObjectID.MatchString(commit.SHA) || commit.Tree.SHA != p.TargetTree || len(commit.Parents) != 1 || commit.Parents[0].SHA != p.SourceHead {
+		return "", errors.New("remote commit differs from approved tree/parent")
+	}
+	if err = g.request(ctx, "POST", "/git/refs", map[string]string{"ref": "refs/heads/" + p.Branch, "sha": commit.SHA}, &ref, 201); err != nil {
+		return "", err
+	}
+	if ref.Object.SHA != commit.SHA {
+		return "", errors.New("remote branch does not reference the approved commit")
+	}
+	return commit.SHA, nil
+}
+
+// uploadTreeChanges uploads new blobs and returns a stable tree delta. Each uploaded digest must match the approved tree.
+func (g githubPublication) uploadTreeChanges(ctx context.Context, workspace string, before, after map[string]publicationTreeEntry) ([]map[string]any, error) {
 	paths := make([]string, 0, len(before)+len(after))
 	known := map[string]bool{}
 	for path, entry := range before {
@@ -275,48 +308,28 @@ func (g githubPublication) publishTree(ctx context.Context, p store.AgentPublica
 			continue
 		}
 		if entry.kind == "blob" && !known[entry.sha] {
-			size, err := publicationGit(ctx, p.Workspace, "cat-file", "-s", entry.sha)
+			size, err := publicationGit(ctx, workspace, "cat-file", "-s", entry.sha)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			length, err := strconv.Atoi(strings.TrimSpace(string(size)))
 			if err != nil || length > 100<<20 {
-				return "", errors.New("approved blob exceeds GitHub's 100 MiB limit")
+				return nil, errors.New("approved blob exceeds GitHub's 100 MiB limit")
 			}
-			content, err := publicationGit(ctx, p.Workspace, "cat-file", "blob", entry.sha)
+			content, err := publicationGit(ctx, workspace, "cat-file", "blob", entry.sha)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			var created githubSHA
 			if err = g.request(ctx, "POST", "/git/blobs", map[string]string{"encoding": "base64", "content": base64.StdEncoding.EncodeToString(content)}, &created, 201); err != nil {
-				return "", err
+				return nil, err
 			}
 			if created.SHA != entry.sha {
-				return "", errors.New("remote blob digest differs from the approved tree")
+				return nil, errors.New("remote blob digest differs from the approved tree")
 			}
 			known[entry.sha] = true
 		}
 		entries = append(entries, map[string]any{"path": path, "mode": entry.mode, "type": entry.kind, "sha": entry.sha})
 	}
-	var tree githubSHA
-	if err = g.request(ctx, "POST", "/git/trees", map[string]any{"base_tree": parent.Tree.SHA, "tree": entries}, &tree, 201); err != nil {
-		return "", err
-	}
-	if tree.SHA != p.TargetTree {
-		return "", errors.New("remote tree digest differs from the approved tree")
-	}
-	var commit githubCommit
-	if err = g.request(ctx, "POST", "/git/commits", map[string]any{"message": p.Title + "\n\n" + p.Marker, "tree": p.TargetTree, "parents": []string{p.SourceHead}}, &commit, 201); err != nil {
-		return "", err
-	}
-	if !githubObjectID.MatchString(commit.SHA) || commit.Tree.SHA != p.TargetTree || len(commit.Parents) != 1 || commit.Parents[0].SHA != p.SourceHead {
-		return "", errors.New("remote commit differs from approved tree/parent")
-	}
-	if err = g.request(ctx, "POST", "/git/refs", map[string]string{"ref": "refs/heads/" + p.Branch, "sha": commit.SHA}, &ref, 201); err != nil {
-		return "", err
-	}
-	if ref.Object.SHA != commit.SHA {
-		return "", errors.New("remote branch does not reference the approved commit")
-	}
-	return commit.SHA, nil
+	return entries, nil
 }

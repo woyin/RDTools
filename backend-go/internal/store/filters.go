@@ -449,6 +449,7 @@ func rqlIsField(name string) bool {
 	return false
 }
 
+// conditionFragment converts a filter condition to a SQL fragment and bound arguments using supported fields and operators.
 func conditionFragment(
 	condition FilterCondition, projectKeys map[string]string, report *[]map[string]any,
 ) (string, bool) {

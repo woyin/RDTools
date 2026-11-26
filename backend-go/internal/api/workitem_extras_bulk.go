@@ -8,6 +8,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// workItemBatch validates and normalizes bulk requests before passing the actor and revision checks to the store.
 func (s *Server) workItemBatch(statusOnly bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := s.requireDraftUser(w, r)
@@ -39,28 +40,8 @@ func (s *Server) workItemBatch(statusOnly bool) http.HandlerFunc {
 			writeDetail(w, 422, "status 为必填字段", nil)
 			return
 		}
-		if !statusOnly {
-			var invalid bool
-			input.AddLabels = cleanBatchLabels(input.AddLabels)
-			input.RemoveLabels = cleanBatchLabels(input.RemoveLabels)
-			for _, id := range []*string{input.Owner, input.Sprint, input.Component} {
-				invalid = invalid || (id != nil && !uuidPattern.MatchString(*id))
-			}
-			if input.Priority != nil {
-				switch *input.Priority {
-				case "critical", "high", "medium", "low":
-				default:
-					invalid = true
-				}
-			}
-			if invalid {
-				writeDetail(w, 422, "批量编辑参数无效", nil)
-				return
-			}
-			if input.Status == nil && input.Owner == nil && input.Priority == nil && input.Sprint == nil && input.Component == nil && len(input.AddLabels) == 0 && len(input.RemoveLabels) == 0 {
-				writeJSON(w, 422, errorBody{Detail: map[string]any{"errors": []store.WorkItemBatchFailure{{ID: input.IDs[0], Code: "invalid_transition", Reason: "批量编辑至少需要一个编辑操作"}}}})
-				return
-			}
+		if !statusOnly && !workItemBatchEditFields(w, &input) {
+			return
 		}
 		items, failures, err := s.store.ApplyWorkItemBatch(r.Context(), store.Principal(user.ID, user.Role == "admin"), input, statusOnly)
 		if err != nil {
@@ -98,4 +79,29 @@ func cleanBatchLabels(labels []string) []string {
 		}
 	}
 	return result
+}
+
+func workItemBatchEditFields(w http.ResponseWriter, input *store.WorkItemBatchEdit) bool {
+	var invalid bool
+	input.AddLabels = cleanBatchLabels(input.AddLabels)
+	input.RemoveLabels = cleanBatchLabels(input.RemoveLabels)
+	for _, id := range []*string{input.Owner, input.Sprint, input.Component} {
+		invalid = invalid || (id != nil && !uuidPattern.MatchString(*id))
+	}
+	if input.Priority != nil {
+		switch *input.Priority {
+		case "critical", "high", "medium", "low":
+		default:
+			invalid = true
+		}
+	}
+	if invalid {
+		writeDetail(w, 422, "批量编辑参数无效", nil)
+		return false
+	}
+	if input.Status == nil && input.Owner == nil && input.Priority == nil && input.Sprint == nil && input.Component == nil && len(input.AddLabels) == 0 && len(input.RemoveLabels) == 0 {
+		writeJSON(w, 422, errorBody{Detail: map[string]any{"errors": []store.WorkItemBatchFailure{{ID: input.IDs[0], Code: "invalid_transition", Reason: "批量编辑至少需要一个编辑操作"}}}})
+		return false
+	}
+	return true
 }

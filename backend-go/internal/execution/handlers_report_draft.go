@@ -25,6 +25,7 @@ type projectReportDraftHandler struct {
 
 var reportJobUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// Validate checks the report draft action and its project and user bindings.
 func (h projectReportDraftHandler) Validate(job Job) error {
 	var p store.ProjectReportDraftJob
 	invalid := &Failure{Code: "invalid_report_draft_payload"}
@@ -48,6 +49,7 @@ func (h projectReportDraftHandler) Validate(job Job) error {
 	return nil
 }
 
+// Execute generates the report draft and persists its result under the job lease.
 func (h projectReportDraftHandler) Execute(ctx context.Context, job Job) error {
 	var request store.ProjectReportDraftJob
 	if err := json.Unmarshal(job.Payload, &request); err != nil {
@@ -164,6 +166,7 @@ func (h projectReportDraftHandler) finish(ctx context.Context, job Job, code str
 	return tx.Commit(ctx)
 }
 
+// RecoverTx updates the report draft after job recovery within the caller’s transaction.
 func (h projectReportDraftHandler) RecoverTx(ctx context.Context, tx pgx.Tx, job Job) error {
 	var cancelled bool
 	if err := tx.QueryRow(ctx, `SELECT cancel_requested FROM execution_jobs WHERE id=$1::uuid`, job.ID).Scan(&cancelled); err != nil {

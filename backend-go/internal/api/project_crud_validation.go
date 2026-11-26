@@ -118,6 +118,8 @@ func projectCRUDTimestamp(raw json.RawMessage) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
+
+// decodeProjectCRUDBody validates project, milestone, or team membership fields with resource-specific defaults and null rules.
 func decodeProjectCRUDBody(w http.ResponseWriter, r *http.Request, kind string, create bool) (map[string]any, bool) {
 	raw, ok := projectCRUDObject(w, r)
 	if !ok {
@@ -135,23 +137,8 @@ func decodeProjectCRUDBody(w http.ResponseWriter, r *http.Request, kind string, 
 		enums = []string{"owner", "admin", "member", "viewer"}
 		out["role"] = "member"
 	}
-	if create {
-		required := "name"
-		if kind == "team" {
-			required = "team_id"
-		}
-		if _, exists := raw[required]; !exists {
-			writeFieldErrors(w, missingField("body", required))
-			return nil, false
-		}
-		if kind == "project" {
-			out["status"] = "active"
-			out["working_days"] = []int{0, 1, 2, 3, 4}
-			out["block_on_dependencies"] = false
-		}
-		if kind == "milestone" {
-			out["status"] = "open"
-		}
+	if create && !projectCRUDDefaults(w, raw, out, kind) {
+		return nil, false
 	}
 	for _, name := range fields {
 		value, exists := raw[name]
@@ -165,44 +152,11 @@ func decodeProjectCRUDBody(w http.ResponseWriter, r *http.Request, kind string, 
 		}
 		switch name {
 		case "working_days":
-			var rows []json.RawMessage
-			if isNull(value) || json.Unmarshal(value, &rows) != nil {
-				writeFieldErrors(w, fieldError{Type: "list_type", Loc: bodyLoc(name), Msg: "Input should be a valid list"})
+			parsed, ok := projectCRUDWorkingDays(w, name, value)
+			if !ok {
 				return nil, false
 			}
-			days := []int{}
-			seen := map[int]bool{}
-			message := ""
-			if len(rows) == 0 || len(rows) > 7 {
-				message = "working_days must contain one to seven weekdays"
-			}
-			for i, v := range rows {
-				day, ok := projectCRUDInt(v)
-				if !ok {
-					problem := intField([]any{"body", name, i}, string(v))
-					writeFieldErrors(w, problem)
-					return nil, false
-				}
-				if message == "" && seen[day] {
-					message = "working_days cannot contain duplicates"
-				}
-				seen[day] = true
-				days = append(days, day)
-			}
-			if message == "" {
-				for _, day := range days {
-					if day < 0 || day > 6 {
-						message = "working_days values must be between 0 and 6"
-						break
-					}
-				}
-			}
-			if message != "" {
-				writeFieldErrors(w, invalidValue(bodyLoc(name), nil, message))
-				return nil, false
-			}
-			sort.Ints(days)
-			out[name] = days
+			out[name] = parsed
 		case "block_on_dependencies":
 			b, ok := projectCRUDBool(value)
 			if !ok {
@@ -218,34 +172,17 @@ func decodeProjectCRUDBody(w http.ResponseWriter, r *http.Request, kind string, 
 			}
 			out[name] = t
 		default:
-			var text string
-			if isNull(value) || json.Unmarshal(value, &text) != nil {
-				writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(name), Msg: "Input should be a valid string"})
+			parsed, ok := projectCRUDText(w, name, value, enums)
+			if !ok {
 				return nil, false
 			}
-			if name == "portfolio_id" || name == "team_id" {
-				id, ok := projectCRUDUUID(text)
-				if !ok {
-					writeFieldErrors(w, uuidField(bodyLoc(name), text))
-					return nil, false
-				}
-				text = id
-			}
-			if name == "status" || name == "role" {
-				valid := false
-				for _, allowed := range enums {
-					valid = valid || text == allowed
-				}
-				if !valid {
-					writeFieldErrors(w, enumField(bodyLoc(name), text, enums))
-					return nil, false
-				}
-			}
-			out[name] = text
+			out[name] = parsed
 		}
 	}
 	return out, true
 }
+
+// decodeProjectCRUDAISettings validates AI feature flags and allows at most one monthly budget limit.
 func decodeProjectCRUDAISettings(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	raw, ok := projectCRUDObject(w, r)
 	if !ok {
@@ -285,75 +222,9 @@ func decodeProjectCRUDAISettings(w http.ResponseWriter, r *http.Request) (map[st
 		out["monthly_token_budget"] = n
 	}
 	if value, present := raw["monthly_budget_usd"]; present && !isNull(value) {
-		text := string(value)
-		if len(value) > 0 && value[0] == '"' {
-			if json.Unmarshal(value, &text) != nil {
-				return nil, false
-			}
-		}
-		text = strings.TrimSpace(text)
-		if value[0] != '"' && strings.ContainsAny(text, ".eE") {
-			if number, err := strconv.ParseFloat(text, 64); err == nil {
-				text = strconv.FormatFloat(number, 'g', -1, 64)
-				if !strings.ContainsAny(text, ".eE") {
-					text += ".0"
-				}
-			}
-		}
-		decimalValid := projectCRUDDecimalPattern.MatchString(text)
-		if at := strings.IndexAny(text, "eE"); at >= 0 {
-			exponent, err := strconv.Atoi(text[at+1:])
-			if err != nil || exponent > len(text)+12 || exponent < -len(text)-12 {
-				decimalValid = false
-			}
-		}
-		if !decimalValid {
-			writeFieldErrors(w, invalidValue(bodyLoc("monthly_budget_usd"), nil, "monthly_budget_usd must be a positive decimal"))
+		text, ok := projectCRUDBudgetUSD(w, value)
+		if !ok {
 			return nil, false
-		}
-		number, ok := new(big.Rat).SetString(text)
-		if !ok || number.Sign() <= 0 {
-			writeFieldErrors(w, invalidValue(bodyLoc("monthly_budget_usd"), nil, "monthly_budget_usd must be a positive decimal"))
-			return nil, false
-		}
-		scaled := new(big.Rat).Mul(number, big.NewRat(1000000, 1))
-		if !scaled.IsInt() || number.Cmp(big.NewRat(1000000, 1)) >= 0 {
-			writeFieldErrors(w, invalidValue(bodyLoc("monthly_budget_usd"), nil, "monthly_budget_usd permits at most 12 digits and 6 decimal places"))
-			return nil, false
-		}
-		// Match Decimal.__str__: retain coefficient precision but normalize
-		// leading zeros and exponent spelling before persisting the setting.
-		coefficient, exponent := strings.TrimPrefix(text, "+"), 0
-		if at := strings.IndexAny(coefficient, "eE"); at >= 0 {
-			exponent, _ = strconv.Atoi(coefficient[at+1:])
-			coefficient = coefficient[:at]
-		}
-		if at := strings.IndexByte(coefficient, '.'); at >= 0 {
-			exponent -= len(coefficient) - at - 1
-			coefficient = coefficient[:at] + coefficient[at+1:]
-		}
-		digits := strings.TrimLeft(coefficient, "0")
-		adjusted := len(digits) + exponent - 1
-		if exponent <= 0 && adjusted >= -6 {
-			point := len(digits) + exponent
-			switch {
-			case point <= 0:
-				text = "0." + strings.Repeat("0", -point) + digits
-			case point < len(digits):
-				text = digits[:point] + "." + digits[point:]
-			default:
-				text = digits
-			}
-		} else {
-			text = digits[:1]
-			if len(digits) > 1 {
-				text += "." + digits[1:]
-			}
-			text += "E"
-			if adjusted >= 0 {
-				text += "+"
-			}
-			text += strconv.Itoa(adjusted)
 		}
 		out["monthly_budget_usd"] = text
 	}
@@ -362,4 +233,171 @@ func decodeProjectCRUDAISettings(w http.ResponseWriter, r *http.Request) (map[st
 		return nil, false
 	}
 	return out, true
+}
+
+func projectCRUDWorkingDays(w http.ResponseWriter, name string, value json.RawMessage) ([]int, bool) {
+	var rows []json.RawMessage
+	if isNull(value) || json.Unmarshal(value, &rows) != nil {
+		writeFieldErrors(w, fieldError{Type: "list_type", Loc: bodyLoc(name), Msg: "Input should be a valid list"})
+		return nil, false
+	}
+	days := []int{}
+	seen := map[int]bool{}
+	message := ""
+	if len(rows) == 0 || len(rows) > 7 {
+		message = "working_days must contain one to seven weekdays"
+	}
+	for i, v := range rows {
+		day, ok := projectCRUDInt(v)
+		if !ok {
+			problem := intField([]any{"body", name, i}, string(v))
+			writeFieldErrors(w, problem)
+			return nil, false
+		}
+		if message == "" && seen[day] {
+			message = "working_days cannot contain duplicates"
+		}
+		seen[day] = true
+		days = append(days, day)
+	}
+	if message == "" {
+		for _, day := range days {
+			if day < 0 || day > 6 {
+				message = "working_days values must be between 0 and 6"
+				break
+			}
+		}
+	}
+	if message != "" {
+		writeFieldErrors(w, invalidValue(bodyLoc(name), nil, message))
+		return nil, false
+	}
+	sort.Ints(days)
+	return days, true
+}
+
+func projectCRUDText(w http.ResponseWriter, name string, value json.RawMessage, enums []string) (string, bool) {
+	var text string
+	if isNull(value) || json.Unmarshal(value, &text) != nil {
+		writeFieldErrors(w, fieldError{Type: "string_type", Loc: bodyLoc(name), Msg: "Input should be a valid string"})
+		return "", false
+	}
+	if name == "portfolio_id" || name == "team_id" {
+		id, ok := projectCRUDUUID(text)
+		if !ok {
+			writeFieldErrors(w, uuidField(bodyLoc(name), text))
+			return "", false
+		}
+		text = id
+	}
+	if name == "status" || name == "role" {
+		valid := false
+		for _, allowed := range enums {
+			valid = valid || text == allowed
+		}
+		if !valid {
+			writeFieldErrors(w, enumField(bodyLoc(name), text, enums))
+			return "", false
+		}
+	}
+	return text, true
+}
+
+// projectCRUDBudgetUSD validates a positive decimal budget and enforces the storage precision before formatting it.
+func projectCRUDBudgetUSD(w http.ResponseWriter, value json.RawMessage) (string, bool) {
+	text := string(value)
+	if len(value) > 0 && value[0] == '"' {
+		if json.Unmarshal(value, &text) != nil {
+			return "", false
+		}
+	}
+	text = strings.TrimSpace(text)
+	if value[0] != '"' && strings.ContainsAny(text, ".eE") {
+		if number, err := strconv.ParseFloat(text, 64); err == nil {
+			text = strconv.FormatFloat(number, 'g', -1, 64)
+			if !strings.ContainsAny(text, ".eE") {
+				text += ".0"
+			}
+		}
+	}
+	decimalValid := projectCRUDDecimalPattern.MatchString(text)
+	if at := strings.IndexAny(text, "eE"); at >= 0 {
+		exponent, err := strconv.Atoi(text[at+1:])
+		if err != nil || exponent > len(text)+12 || exponent < -len(text)-12 {
+			decimalValid = false
+		}
+	}
+	if !decimalValid {
+		writeFieldErrors(w, invalidValue(bodyLoc("monthly_budget_usd"), nil, "monthly_budget_usd must be a positive decimal"))
+		return "", false
+	}
+	number, ok := new(big.Rat).SetString(text)
+	if !ok || number.Sign() <= 0 {
+		writeFieldErrors(w, invalidValue(bodyLoc("monthly_budget_usd"), nil, "monthly_budget_usd must be a positive decimal"))
+		return "", false
+	}
+	scaled := new(big.Rat).Mul(number, big.NewRat(1000000, 1))
+	if !scaled.IsInt() || number.Cmp(big.NewRat(1000000, 1)) >= 0 {
+		writeFieldErrors(w, invalidValue(bodyLoc("monthly_budget_usd"), nil, "monthly_budget_usd permits at most 12 digits and 6 decimal places"))
+		return "", false
+	}
+	return projectCRUDFormatBudgetUSD(text), true
+}
+
+func projectCRUDFormatBudgetUSD(text string) string {
+	// Match Decimal.__str__: retain coefficient precision but normalize
+	// leading zeros and exponent spelling before persisting the setting.
+	coefficient, exponent := strings.TrimPrefix(text, "+"), 0
+	if at := strings.IndexAny(coefficient, "eE"); at >= 0 {
+		exponent, _ = strconv.Atoi(coefficient[at+1:])
+		coefficient = coefficient[:at]
+	}
+	if at := strings.IndexByte(coefficient, '.'); at >= 0 {
+		exponent -= len(coefficient) - at - 1
+		coefficient = coefficient[:at] + coefficient[at+1:]
+	}
+	digits := strings.TrimLeft(coefficient, "0")
+	adjusted := len(digits) + exponent - 1
+	if exponent <= 0 && adjusted >= -6 {
+		point := len(digits) + exponent
+		switch {
+		case point <= 0:
+			text = "0." + strings.Repeat("0", -point) + digits
+		case point < len(digits):
+			text = digits[:point] + "." + digits[point:]
+		default:
+			text = digits
+		}
+	} else {
+		text = digits[:1]
+		if len(digits) > 1 {
+			text += "." + digits[1:]
+		}
+		text += "E"
+		if adjusted >= 0 {
+			text += "+"
+		}
+		text += strconv.Itoa(adjusted)
+	}
+	return text
+}
+
+func projectCRUDDefaults(w http.ResponseWriter, raw map[string]json.RawMessage, out map[string]any, kind string) bool {
+	required := "name"
+	if kind == "team" {
+		required = "team_id"
+	}
+	if _, exists := raw[required]; !exists {
+		writeFieldErrors(w, missingField("body", required))
+		return false
+	}
+	if kind == "project" {
+		out["status"] = "active"
+		out["working_days"] = []int{0, 1, 2, 3, 4}
+		out["block_on_dependencies"] = false
+	}
+	if kind == "milestone" {
+		out["status"] = "open"
+	}
+	return true
 }

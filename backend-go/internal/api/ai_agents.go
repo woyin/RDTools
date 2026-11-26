@@ -13,6 +13,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterAIAgentsRoutes registers /api/v1/ai/agents endpoints for durable runs, streaming and retry.
 func (s *Server) RegisterAIAgentsRoutes(mux *http.ServeMux) {
 	const base = "/api/v1/ai/agents"
 	mux.HandleFunc("POST "+base+"/run", func(w http.ResponseWriter, r *http.Request) { s.createAgentRun(w, r, false, nil) })
@@ -63,52 +64,11 @@ func (s *Server) createAgentRun(w http.ResponseWriter, r *http.Request, coding b
 		}
 	}
 	if coding {
-		if (!projectRoute && in.Repository == nil) || len([]rune(in.Prompt)) > 20000 || strings.TrimSpace(in.Prompt) == "" {
-			writeDetail(w, 422, "编码任务需要仓库和有效的 prompt", nil)
+		if !s.aiAgentValidateCodingRun(w, &in, projectRoute, agents) {
 			return
 		}
-		if in.Operation != nil {
-			if !uuidPattern.MatchString(*in.Operation) {
-				writeFieldErrors(w, uuidField([]any{"body", "operation_id"}, *in.Operation))
-				return
-			}
-			*in.Operation = strings.ToLower(*in.Operation)
-		}
-		if in.Timeout == nil {
-			timeout := 1800
-			in.Timeout = &timeout
-		}
-		if *in.Timeout < 60 || *in.Timeout > 14400 {
-			writeDetail(w, 422, "timeout_seconds 必须在 60 到 14400 之间", nil)
-			return
-		}
-		if err := resolveCodingAgent(&in, agents); err != nil {
-			s.writeWorkItemError(w, err)
-			return
-		}
-		in.Goal, in.Context, in.Mode, in.MaxSteps = "", nil, "", nil
-	} else {
-		in.Goal = strings.TrimSpace(in.Goal)
-		if in.Goal == "" || (in.Mode != "" && in.Mode != "auto" && in.Mode != "durable") || (in.Operation != nil && !agentOperationPattern.MatchString(*in.Operation)) {
-			writeDetail(w, 422, "Agent 运行参数无效", nil)
-			return
-		}
-		if in.Context != nil {
-			text := strings.TrimSpace(*in.Context)
-			in.Context = nil
-			if text != "" {
-				in.Context = &text
-			}
-		}
-		if in.MaxSteps == nil {
-			steps := 8
-			in.MaxSteps = &steps
-		}
-		if *in.MaxSteps < 1 || *in.MaxSteps > 20 {
-			writeDetail(w, 422, "max_steps 必须在 1 到 20 之间", nil)
-			return
-		}
-		in.Mode, in.Agent, in.Prompt, in.Timeout = "durable", nil, "", nil
+	} else if !aiAgentValidateDurableRun(w, &in) {
+		return
 	}
 	run, err := s.store.CreateAgentRun(r.Context(), principal(user), in, coding, projectRoute)
 	if err != nil {
@@ -214,6 +174,7 @@ func (s *Server) changeAgentRun(w http.ResponseWriter, r *http.Request, coding, 
 	writeJSON(w, 200, run)
 }
 
+// streamAgentRun replays authorized SSE events from the higher of after_seq and Last-Event-ID. It ends after draining the backlog for completed, failed, cancelled or approval-blocked runs.
 func (s *Server) streamAgentRun(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireUser(w, r)
 	if !ok {
@@ -295,4 +256,57 @@ func (s *Server) streamAgentRun(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func (s *Server) aiAgentValidateCodingRun(w http.ResponseWriter, in *store.AgentRunInput, projectRoute bool, agents []CodingAgentInfo) bool {
+	if (!projectRoute && in.Repository == nil) || len([]rune(in.Prompt)) > 20000 || strings.TrimSpace(in.Prompt) == "" {
+		writeDetail(w, 422, "编码任务需要仓库和有效的 prompt", nil)
+		return false
+	}
+	if in.Operation != nil {
+		if !uuidPattern.MatchString(*in.Operation) {
+			writeFieldErrors(w, uuidField([]any{"body", "operation_id"}, *in.Operation))
+			return false
+		}
+		*in.Operation = strings.ToLower(*in.Operation)
+	}
+	if in.Timeout == nil {
+		timeout := 1800
+		in.Timeout = &timeout
+	}
+	if *in.Timeout < 60 || *in.Timeout > 14400 {
+		writeDetail(w, 422, "timeout_seconds 必须在 60 到 14400 之间", nil)
+		return false
+	}
+	if err := resolveCodingAgent(in, agents); err != nil {
+		s.writeWorkItemError(w, err)
+		return false
+	}
+	in.Goal, in.Context, in.Mode, in.MaxSteps = "", nil, "", nil
+	return true
+}
+
+func aiAgentValidateDurableRun(w http.ResponseWriter, in *store.AgentRunInput) bool {
+	in.Goal = strings.TrimSpace(in.Goal)
+	if in.Goal == "" || (in.Mode != "" && in.Mode != "auto" && in.Mode != "durable") || (in.Operation != nil && !agentOperationPattern.MatchString(*in.Operation)) {
+		writeDetail(w, 422, "Agent 运行参数无效", nil)
+		return false
+	}
+	if in.Context != nil {
+		text := strings.TrimSpace(*in.Context)
+		in.Context = nil
+		if text != "" {
+			in.Context = &text
+		}
+	}
+	if in.MaxSteps == nil {
+		steps := 8
+		in.MaxSteps = &steps
+	}
+	if *in.MaxSteps < 1 || *in.MaxSteps > 20 {
+		writeDetail(w, 422, "max_steps 必须在 1 到 20 之间", nil)
+		return false
+	}
+	in.Mode, in.Agent, in.Prompt, in.Timeout = "durable", nil, "", nil
+	return true
 }

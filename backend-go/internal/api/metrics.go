@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// RegisterMetricsRoutes registers project flow metrics, extended analytics and predictions under /api/v1/metrics.
 func (s *Server) RegisterMetricsRoutes(mux *http.ServeMux) {
 	s.registerMetricsExtended(mux)
 	s.registerMetricsPredictions(mux)
@@ -34,6 +35,8 @@ func (s *Server) metricsCycle(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"work_item_id": id, "cycle_time_hours": hours, "cycle_time_days": days})
 }
+
+// metricsProject checks project access and builds the requested flow metric from validated query options.
 func (s *Server) metricsProject(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

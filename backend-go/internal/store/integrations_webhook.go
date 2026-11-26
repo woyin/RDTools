@@ -7,12 +7,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// IntegrationWebhook carries the integration metadata used to receive webhook deliveries.
 type IntegrationWebhook struct {
 	Platform, Token string
 	Enabled         bool
 	Config          *string
 }
 
+// IntegrationWebhook resolves the integration settings used by the webhook receiver.
 func (s *Store) IntegrationWebhook(ctx context.Context, id string) (IntegrationWebhook, error) {
 	var integration IntegrationWebhook
 	err := s.pool.QueryRow(ctx, `SELECT integration_type,webhook_token,COALESCE(enabled,false),config FROM integrations WHERE id=$1`, id).Scan(&integration.Platform, &integration.Token, &integration.Enabled, &integration.Config)
@@ -22,6 +24,7 @@ func (s *Store) IntegrationWebhook(ctx context.Context, id string) (IntegrationW
 	return integration, err
 }
 
+// ReceiveIntegrationWebhook persists an inbound delivery using the provider delivery identity for deduplication.
 func (s *Store) ReceiveIntegrationWebhook(ctx context.Context, id, platform, deliveryID, event, payload, hash, legacyHash string) (string, bool, error) {
 	var status string
 	err := s.pool.QueryRow(ctx, `INSERT INTO delivery_webhook_events (id,integration_id,provider,delivery_id,event_type,payload_hash,payload,status)

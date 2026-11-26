@@ -16,6 +16,10 @@ var ErrAutomationNotImplemented = errors.New("ai_automation execution unavailabl
 // ScheduledLease identifies the caller's live job attempt. Maintenance does not
 // commit or mark a job successful; the caller atomically completes it in tx.
 type ScheduledLease struct{ JobID, Token, Owner string }
+
+// MaintenanceOptions configures one maintenance run: the clock, the workspace
+// root and TTL windows for the sweep, the AI generator for health checks and the
+// execution job id recorded on deletion intents.
 type MaintenanceOptions struct {
 	Now                            time.Time
 	WorkspaceRoot                  string
@@ -23,6 +27,8 @@ type MaintenanceOptions struct {
 	Generate                       GenerateFunc
 	DeletionJobID                  string
 }
+
+// MaintenanceResult counts what a maintenance run produced.
 type MaintenanceResult struct {
 	Snapshots int         `json:"snapshots"`
 	Alerts    int         `json:"alerts"`
@@ -137,6 +143,11 @@ func (s *Store) TakeDailySnapshotsTx(ctx context.Context, tx pgx.Tx, project str
 func HealthMessages(raw []byte) []ai.Message {
 	return []ai.Message{{Role: "user", Content: "你是一个项目风险检测专家。分析项目上下文，识别潜在风险。\n输出 JSON：\n{\"risks\": [{\"title\": \"风险标题\", \"description\": \"描述\", \"severity\": \"high/medium/low\", \"recommendation\": \"建议\"}]}\n\n项目上下文：" + string(raw)}}
 }
+
+// RunDailyHealthTx generates risk alerts for an active project inside the
+// caller's transaction tx and returns the number stored. An inactive or missing
+// project returns 0 without error. A nil generate, an AI error or an invalid
+// response returns an error and the caller rolls the transaction back.
 func (s *Store) RunDailyHealthTx(ctx context.Context, tx pgx.Tx, project string, generate GenerateFunc) (int, error) {
 	var name string
 	e := tx.QueryRow(ctx, "SELECT name FROM projects WHERE id=$1::uuid AND status='active'", project).Scan(&name)

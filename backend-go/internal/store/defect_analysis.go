@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// DefectAnalysis summarizes defect information for the requested project.
 func (s *Store) DefectAnalysis(ctx context.Context, p authz.Principal, id, kind string, days int) (map[string]any, error) {
 	if err := authz.CanViewProject(ctx, s.pool, p, &id); err != nil {
 		return nil, err

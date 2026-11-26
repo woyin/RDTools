@@ -2,12 +2,15 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/woyin/RDTools/backend-go/internal/authz"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/woyin/RDTools/backend-go/internal/authz"
+	"github.com/woyin/RDTools/backend-go/internal/store"
 )
 
+// RegisterVersionRoutes registers project version and work-item version link endpoints.
 func (s *Server) RegisterVersionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/versions/", func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/versions/"), "/")
@@ -41,6 +44,8 @@ func (s *Server) RegisterVersionRoutes(mux *http.ServeMux) {
 		s.versionEndpoint(w, r, op)
 	})
 }
+
+// versionEndpoint authenticates the caller, validates request data, and checks project permissions or delegates work-item link access checks.
 func (s *Server) versionEndpoint(w http.ResponseWriter, r *http.Request, op string) {
 	user, failure := s.currentUser(r)
 	if failure != nil {
@@ -53,74 +58,14 @@ func (s *Server) versionEndpoint(w http.ResponseWriter, r *http.Request, op stri
 			return
 		}
 	}
-	data := map[string]any{}
-	if r.Method == "POST" || r.Method == "PUT" {
-		if err := json.Unmarshal(readBody(r), &data); err != nil || data == nil {
-			writeJSON(w, 422, errorBody{Detail: []any{}})
-			return
-		}
-		for _, key := range []string{"name", "description", "release_date", "status", "version_id", "version_type"} {
-			if value, ok := data[key]; ok && value != nil {
-				if _, ok = value.(string); !ok {
-					writeJSON(w, 422, errorBody{Detail: []any{}})
-					return
-				}
-			}
-		}
-		if value, ok := data["release_date"].(string); ok {
-			if _, err := time.Parse("2006-01-02", value); err != nil {
-				writeJSON(w, 422, errorBody{Detail: []any{}})
-				return
-			}
-		}
+	data, ok := versionBody(w, r)
+	if !ok {
+		return
 	}
 	project := r.PathValue("projectID")
 	id := r.PathValue("versionID")
 	if op == "links" || op == "link" || op == "unlink" {
-		action := "view"
-		if op != "links" {
-			action = "edit"
-		}
-		item, _, ok := s.loadWorkItem(w, r, r.PathValue("workItemID"), action)
-		if !ok {
-			return
-		}
-		switch op {
-		case "links":
-			v, err := s.store.WorkItemVersions(r.Context(), item.ID)
-			if err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-			writeJSON(w, 200, v)
-		case "link":
-			version, ok := data["version_id"].(string)
-			if !ok || !uuidPattern.MatchString(version) {
-				writeFieldErrors(w, uuidField(bodyLoc("version_id"), version))
-				return
-			}
-			kind, ok := data["version_type"].(string)
-			if !ok {
-				writeFieldErrors(w, missingField("body", "version_type"))
-				return
-			}
-			if kind != "affects" && kind != "fix" {
-				writeDetail(w, 400, "version_type 必须是 'affects' 或 'fix'", nil)
-				return
-			}
-			v, err := s.store.LinkVersion(r.Context(), item.ID, version, kind)
-			if err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-			writeJSON(w, 201, v)
-		case "unlink":
-			if err := s.store.UnlinkVersion(r.Context(), item.ID, r.PathValue("linkID")); err != nil {
-				s.writeWorkItemError(w, err)
-				return
-			}
-			w.WriteHeader(204)
-		}
+		s.versionWorkItemLinks(w, r, op, data)
 		return
 	}
 	if id != "" {
@@ -148,6 +93,57 @@ func (s *Server) versionEndpoint(w http.ResponseWriter, r *http.Request, op stri
 			return
 		}
 	}
+	s.versionResource(w, r, user, op, id, project, data)
+}
+
+func (s *Server) versionWorkItemLinks(w http.ResponseWriter, r *http.Request, op string, data map[string]any) {
+	action := "view"
+	if op != "links" {
+		action = "edit"
+	}
+	item, _, ok := s.loadWorkItem(w, r, r.PathValue("workItemID"), action)
+	if !ok {
+		return
+	}
+	switch op {
+	case "links":
+		v, err := s.store.WorkItemVersions(r.Context(), item.ID)
+		if err != nil {
+			s.writeWorkItemError(w, err)
+			return
+		}
+		writeJSON(w, 200, v)
+	case "link":
+		version, ok := data["version_id"].(string)
+		if !ok || !uuidPattern.MatchString(version) {
+			writeFieldErrors(w, uuidField(bodyLoc("version_id"), version))
+			return
+		}
+		kind, ok := data["version_type"].(string)
+		if !ok {
+			writeFieldErrors(w, missingField("body", "version_type"))
+			return
+		}
+		if kind != "affects" && kind != "fix" {
+			writeDetail(w, 400, "version_type 必须是 'affects' 或 'fix'", nil)
+			return
+		}
+		v, err := s.store.LinkVersion(r.Context(), item.ID, version, kind)
+		if err != nil {
+			s.writeWorkItemError(w, err)
+			return
+		}
+		writeJSON(w, 201, v)
+	case "unlink":
+		if err := s.store.UnlinkVersion(r.Context(), item.ID, r.PathValue("linkID")); err != nil {
+			s.writeWorkItemError(w, err)
+			return
+		}
+		w.WriteHeader(204)
+	}
+}
+
+func (s *Server) versionResource(w http.ResponseWriter, r *http.Request, user store.User, op, id, project string, data map[string]any) {
 	var result any
 	var err error
 	status := 200
@@ -191,4 +187,29 @@ func (s *Server) versionEndpoint(w http.ResponseWriter, r *http.Request, op stri
 		return
 	}
 	writeJSON(w, status, result)
+}
+
+func versionBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	data := map[string]any{}
+	if r.Method == "POST" || r.Method == "PUT" {
+		if err := json.Unmarshal(readBody(r), &data); err != nil || data == nil {
+			writeJSON(w, 422, errorBody{Detail: []any{}})
+			return nil, false
+		}
+		for _, key := range []string{"name", "description", "release_date", "status", "version_id", "version_type"} {
+			if value, ok := data[key]; ok && value != nil {
+				if _, ok = value.(string); !ok {
+					writeJSON(w, 422, errorBody{Detail: []any{}})
+					return nil, false
+				}
+			}
+		}
+		if value, ok := data["release_date"].(string); ok {
+			if _, err := time.Parse("2006-01-02", value); err != nil {
+				writeJSON(w, 422, errorBody{Detail: []any{}})
+				return nil, false
+			}
+		}
+	}
+	return data, true
 }

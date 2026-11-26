@@ -36,6 +36,8 @@ type teamMemberResponse struct {
 func teamMemberJSON(m store.TeamMember) teamMemberResponse {
 	return teamMemberResponse{m.ID, m.TeamID, m.UserID, m.Role, pythonDateTime(m.CreatedAt), m.Username, m.FullName}
 }
+
+// RegisterTeamCRUDRoutes registers the team collection, team details, and membership endpoints.
 func (s *Server) RegisterTeamCRUDRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/teams/{$}", s.listTeams)
 	mux.HandleFunc("POST /api/v1/teams/{$}", s.createTeam)
@@ -111,6 +113,8 @@ func (s *Server) getTeam(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, teamJSON(team))
 }
+
+// decodeTeam validates team fields and applies the create and update null rules.
 func decodeTeam(w http.ResponseWriter, r *http.Request, create bool) (map[string]any, bool) {
 	raw, err := decodeRawObject(readBody(r))
 	if err != nil {

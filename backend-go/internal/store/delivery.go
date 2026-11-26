@@ -13,6 +13,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// DeliveryPublicationInput identifies the project, repository, artifact, approval, and target branch for a publication intent.
 type DeliveryPublicationInput struct {
 	Operation  string `json:"operation_id"`
 	Project    string `json:"project_id"`
@@ -24,6 +25,7 @@ type DeliveryPublicationInput struct {
 
 const deliveryPublicationJSON = `to_jsonb(p)-ARRAY['created_by','request_hash','lease_token','claimed_by','lease_expires_at','last_attempt_at','provider_head_sha','provider_head_observed_at']`
 
+// ListDeliveryPublications requires project approval-view permission and lists matching publication intents.
 func (s *Store) ListDeliveryPublications(ctx context.Context, p authz.Principal, project string, status *string, limit int) ([]json.RawMessage, error) {
 	if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, authz.ResourceApprovals, authz.ActionView); err != nil {
 		return nil, err
@@ -35,6 +37,7 @@ func (s *Store) ListDeliveryPublications(ctx context.Context, p authz.Principal,
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// GetDeliveryPublication loads an intent and checks approval-view permission for its owning project.
 func (s *Store) GetDeliveryPublication(ctx context.Context, p authz.Principal, id string) (json.RawMessage, string, error) {
 	var body json.RawMessage
 	var project string
@@ -55,6 +58,7 @@ func deliveryConflict(detail string) error {
 	return ProjectCRUDDetailError{Status: 409, Detail: detail}
 }
 
+// CreateDeliveryPublication authorizes a publication intent and checks its idempotency binding and approved artifact before inserting it.
 func (s *Store) CreateDeliveryPublication(ctx context.Context, p authz.Principal, in DeliveryPublicationInput) (json.RawMessage, error) {
 	return s.createDeliveryPublication(ctx, p, in, "")
 }
@@ -102,6 +106,7 @@ func (s *Store) createDeliveryPublication(ctx context.Context, p authz.Principal
 	return body, tx.Commit(ctx)
 }
 
+// validateDeliveryPublication verifies the approval digest, exact action, and artifact lineage before rechecking the approver's permission in the caller's transaction.
 func validateDeliveryPublication(ctx context.Context, tx pgx.Tx, in DeliveryPublicationInput, resumeRun string) (map[string]any, string, string, error) {
 	fail := func(text string) (map[string]any, string, string, error) { return nil, "", "", deliveryConflict(text) }
 	var targetURL, defaultBranch string
@@ -126,13 +131,15 @@ func validateDeliveryPublication(ctx context.Context, tx pgx.Tx, in DeliveryPubl
 	if err != nil {
 		return nil, "", "", err
 	}
-	if approval["status"] != "approved" || approval["entity_type"] != "custom" || approval["entity_id"] == nil || approval["requester_id"] != artifact["created_by"] || approval["approver_id"] == nil || decided == nil || manifest == nil || fingerprint != approval["approval_manifest_hash"] || manifest["policy_version"] != "agent-tool-approval/v1" || manifest["approved_by"] != approval["approver_id"] || manifest["approved_at"] != approvalTime(*decided) || action["tool"] != "open_pr" || args["project_id"] != in.Project || !reflect.DeepEqual(action, map[string]any{"tool": payload["tool"], "arguments": payload["arguments"]}) {
+	if !deliveryApprovalDecisionMatches(approval, artifact, decided) ||
+		!deliveryApprovalManifestMatches(manifest, approval, fingerprint, decided) ||
+		!deliveryApprovalActionMatches(action, args, payload, in.Project) {
 		return fail("审批未批准或其精确动作清单无效")
 	}
 	target := integrationObject(manifest["target"])
 	binding := integrationObject(manifest["artifact"])
 	digest := integrationText(manifest["tree_digest"])
-	if target["remote_publish"] != true || target["project_id"] != in.Project || target["repository_id"] != in.Repository || target["branch"] != in.Branch || binding["trust_source"] != "trusted_runner" || binding["repository_id"] != in.Repository || digest == "" || len(digest) > 64 {
+	if !deliveryPublicationTargetMatches(target, binding, in, digest) {
 		return fail("批准动作未授权此仓库、目标分支或精确交付产物")
 	}
 	for _, key := range []string{"id", "kind", "attempt", "sha256", "input_version", "target_tree", "run_id"} {
@@ -147,7 +154,9 @@ func validateDeliveryPublication(ctx context.Context, tx pgx.Tx, in DeliveryPubl
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", "", err
 	}
-	if err != nil || !active || run["approval_request_id"] != in.Approval || run["project_id"] != in.Project || run["user_id"] != approval["requester_id"] || !(run["status"] == "completed" || (run["id"] == resumeRun && (run["status"] == "awaiting_approval" || run["status"] == "running"))) || manifest["run_id"] != run["id"] || manifest["project_id"] != run["project_id"] || manifest["input_version"] != run["input_version"] || artifact["input_version"] != run["input_version"] || artifact["trust_source"] != "trusted_runner" || artifact["repository_id"] != in.Repository || artifact["created_by"] != run["user_id"] || coding["parent_run_id"] != run["id"] || coding["project_id"] != in.Project || coding["user_id"] != run["user_id"] || coding["repository_id"] != in.Repository || coding["input_version"] != run["input_version"] || coding["status"] != "completed" || args["coding_agent_run_id"] != coding["id"] || (args["repository_id"] != nil && args["repository_id"] != in.Repository) || artifact["target_tree"] == nil || integrationText(artifact["head_revision"]) == "" || target["default_branch"] != defaultBranch {
+	if err != nil ||
+		!active ||
+		!deliveryPublicationLineageMatches(run, approval, manifest, artifact, coding, args, target, in, resumeRun, defaultBranch) {
 		return fail("交付产物来源、审批运行或仓库版本不匹配")
 	}
 	approver := authz.Principal{UserID: integrationText(approval["approver_id"]), IsAdmin: role == "admin"}
@@ -164,4 +173,83 @@ func validateDeliveryPublication(ctx context.Context, tx pgx.Tx, in DeliveryPubl
 		return fail("仓库地址无法确定发布目标 provider")
 	}
 	return artifact, strings.ToLower(host), digest, nil
+}
+
+func deliveryApprovalDecisionMatches(approval, artifact map[string]any, decided *time.Time) bool {
+	return !(approval["status"] != "approved" ||
+		approval["entity_type"] != "custom" ||
+		approval["entity_id"] == nil ||
+		approval["requester_id"] != artifact["created_by"] ||
+		approval["approver_id"] == nil ||
+		decided == nil)
+}
+
+func deliveryApprovalManifestMatches(manifest, approval map[string]any, fingerprint string, decided *time.Time) bool {
+	return !(manifest == nil ||
+		fingerprint != approval["approval_manifest_hash"] ||
+		manifest["policy_version"] != "agent-tool-approval/v1" ||
+		manifest["approved_by"] != approval["approver_id"] ||
+		manifest["approved_at"] != approvalTime(*decided))
+}
+
+func deliveryApprovalActionMatches(action, args, payload map[string]any, project string) bool {
+	return !(action["tool"] != "open_pr" ||
+		args["project_id"] != project ||
+		!reflect.DeepEqual(action, map[string]any{"tool": payload["tool"], "arguments": payload["arguments"]}))
+}
+
+func deliveryPublicationTargetMatches(target, binding map[string]any, in DeliveryPublicationInput, digest string) bool {
+	return !(target["remote_publish"] != true ||
+		target["project_id"] != in.Project ||
+		target["repository_id"] != in.Repository ||
+		target["branch"] != in.Branch ||
+		binding["trust_source"] != "trusted_runner" ||
+		binding["repository_id"] != in.Repository ||
+		digest == "" ||
+		len(digest) > 64)
+}
+
+func deliveryPublicationLineageMatches(run, approval, manifest, artifact, coding, args, target map[string]any, in DeliveryPublicationInput, resumeRun, defaultBranch string) bool {
+	return deliveryPublicationRunMatches(run, approval, in, resumeRun) &&
+		deliveryPublicationManifestRunMatches(manifest, run) &&
+		deliveryPublicationArtifactMatches(artifact, run, in) &&
+		deliveryPublicationCodingRunMatches(coding, run, in) &&
+		deliveryPublicationSourceMatches(args, coding, artifact, target, in, defaultBranch)
+}
+
+func deliveryPublicationRunMatches(run, approval map[string]any, in DeliveryPublicationInput, resumeRun string) bool {
+	return !(run["approval_request_id"] != in.Approval ||
+		run["project_id"] != in.Project ||
+		run["user_id"] != approval["requester_id"] ||
+		!(run["status"] == "completed" || (run["id"] == resumeRun && (run["status"] == "awaiting_approval" || run["status"] == "running"))))
+}
+
+func deliveryPublicationManifestRunMatches(manifest, run map[string]any) bool {
+	return !(manifest["run_id"] != run["id"] ||
+		manifest["project_id"] != run["project_id"] ||
+		manifest["input_version"] != run["input_version"])
+}
+
+func deliveryPublicationArtifactMatches(artifact, run map[string]any, in DeliveryPublicationInput) bool {
+	return !(artifact["input_version"] != run["input_version"] ||
+		artifact["trust_source"] != "trusted_runner" ||
+		artifact["repository_id"] != in.Repository ||
+		artifact["created_by"] != run["user_id"])
+}
+
+func deliveryPublicationCodingRunMatches(coding, run map[string]any, in DeliveryPublicationInput) bool {
+	return !(coding["parent_run_id"] != run["id"] ||
+		coding["project_id"] != in.Project ||
+		coding["user_id"] != run["user_id"] ||
+		coding["repository_id"] != in.Repository ||
+		coding["input_version"] != run["input_version"] ||
+		coding["status"] != "completed")
+}
+
+func deliveryPublicationSourceMatches(args, coding, artifact, target map[string]any, in DeliveryPublicationInput, defaultBranch string) bool {
+	return !(args["coding_agent_run_id"] != coding["id"] ||
+		(args["repository_id"] != nil && args["repository_id"] != in.Repository) ||
+		artifact["target_tree"] == nil ||
+		integrationText(artifact["head_revision"]) == "" ||
+		target["default_branch"] != defaultBranch)
 }

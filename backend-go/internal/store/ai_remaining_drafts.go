@@ -21,6 +21,7 @@ func insertCoreAIDraft(ctx context.Context, q Querier, draft RefinementDraft) (R
 	return scanAIDraftRow(q.QueryRow(ctx, aiDraftSelect+` WHERE id=$1::uuid`, id))
 }
 
+// ListCoreAIDrafts lists drafts of the requested kind after checking project access.
 func (s *Store) ListCoreAIDrafts(ctx context.Context, p authz.Principal, project, kind, resource string) ([]RefinementDraft, error) {
 	if project != "" {
 		if err := authz.EnsureProjectPermission(ctx, s.pool, p, &project, resource, authz.ActionView); err != nil {
@@ -91,6 +92,7 @@ func loadCoreDraft(ctx context.Context, q Querier, p authz.Principal, id, kind, 
 
 type coreDraftWriter func(context.Context, pgx.Tx, authz.Principal, RefinementDraft) ([]map[string]any, error)
 
+// decideCoreDraft locks the draft, checks access and revision, and records the decision together with any published output.
 func (s *Store) decideCoreDraft(ctx context.Context, p authz.Principal, id, kind, resource, action string, input DecisionInput, write coreDraftWriter, lookup func(context.Context, pgx.Tx, string) (string, error)) (DecisionOutcome, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

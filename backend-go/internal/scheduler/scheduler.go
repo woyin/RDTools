@@ -22,6 +22,7 @@ const (
 	AIAutomation   = "ai_automation"
 )
 
+// Payload is the persisted input for a scheduled execution intent.
 type Payload struct {
 	Kind         string    `json:"kind"`
 	ProjectID    string    `json:"project_id"`
@@ -30,15 +31,22 @@ type Payload struct {
 	DedupeKey    string    `json:"dedupe_key,omitempty"`
 }
 
+// Day returns midnight UTC for the date containing t.
 func Day(t time.Time) time.Time {
 	t = t.UTC()
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
+
+// SweepWindow returns the start of the UTC 15-minute sweep interval containing t.
 func SweepWindow(t time.Time) time.Time { return t.UTC().Truncate(15 * time.Minute) }
+
+// AutomationKey derives the idempotency key from the automation deduplication value.
 func AutomationKey(dedupe string) string {
 	h := sha256.Sum256([]byte(dedupe))
 	return "ai-automation:" + hex.EncodeToString(h[:])
 }
+
+// Key derives the idempotency key for the project, job kind, and scheduling window.
 func Key(project, kind string, window time.Time) (string, error) {
 	switch kind {
 	case DailySnapshot, AIHealth:
@@ -49,6 +57,8 @@ func Key(project, kind string, window time.Time) (string, error) {
 		return "", fmt.Errorf("unsupported scheduled task: %s", kind)
 	}
 }
+
+// Validate checks that the decoded payload agrees with the project and idempotency key.
 func Validate(project, key string, raw []byte) (Payload, error) {
 	var p Payload
 	if err := json.Unmarshal(raw, &p); err != nil {
@@ -161,10 +171,12 @@ func TickTx(ctx context.Context, tx pgx.Tx, now time.Time, catchUpDays int) (int
 	return count, nil
 }
 
+// Beginner opens a transaction for a scheduler tick.
 type Beginner interface {
 	Begin(context.Context) (pgx.Tx, error)
 }
 
+// Tick evaluates due intents and commits the resulting jobs in a single transaction.
 func Tick(ctx context.Context, db Beginner, now time.Time, catchUpDays int) (int, error) {
 	tx, e := db.Begin(ctx)
 	if e != nil {

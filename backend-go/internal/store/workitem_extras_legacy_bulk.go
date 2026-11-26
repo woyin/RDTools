@@ -8,11 +8,14 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// LegacyWorkItemUpdate pairs the target item id with its partial update.
 type LegacyWorkItemUpdate struct {
 	ID     string
 	Change WorkItemUpdate
 }
 
+// LegacyWorkItemBulk is the combined create, update and delete body of the
+// legacy bulk endpoint.
 type LegacyWorkItemBulk struct {
 	Project, Team, Portfolio *string
 	Create                   []WorkItemCreate
@@ -20,12 +23,19 @@ type LegacyWorkItemBulk struct {
 	Delete                   []string
 }
 
+// LegacyWorkItemBulkResult reports the accepted rows and the per-row errors of
+// a legacy bulk request.
 type LegacyWorkItemBulkResult struct {
 	Created, Updated []WorkItem
 	Deleted          []string
 	Errors           []map[string]any
 }
 
+// ApplyLegacyWorkItemBulk applies creates, updates and deletes in one outer
+// transaction. Each create and update runs in its own nested transaction, so a
+// rejected row is reported in Errors and leaves the outer transaction usable.
+// A delete clears the nullable references first. An unrecoverable error rolls
+// back the whole batch.
 func (s *Store) ApplyLegacyWorkItemBulk(ctx context.Context, p authz.Principal, input LegacyWorkItemBulk) (LegacyWorkItemBulkResult, error) {
 	result := LegacyWorkItemBulkResult{Deleted: []string{}, Errors: []map[string]any{}}
 	tx, err := s.pool.Begin(ctx)

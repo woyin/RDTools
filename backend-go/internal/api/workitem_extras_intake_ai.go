@@ -25,34 +25,15 @@ type workItemIntakeInput struct {
 	Reference  *string `json:"source_reference"`
 }
 
+// clarifyWorkItemIntake checks the requested project for persisted imports before calling AI and returns only the suggestion for previews.
 func (s *Server) clarifyWorkItemIntake(preview bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := s.requireDraftUser(w, r)
 		if !ok {
 			return
 		}
-		var input workItemIntakeInput
-		if json.Unmarshal(readBody(r), &input) != nil || input.Text == nil {
-			writeDetail(w, 422, "raw_text 为必填字段", nil)
-			return
-		}
-		for _, id := range []*string{input.Project, input.Team, input.Portfolio} {
-			if id != nil && !uuidPattern.MatchString(*id) {
-				writeDetail(w, 422, "导入范围 ID 无效", nil)
-				return
-			}
-		}
-		if input.SourceType == "" {
-			input.SourceType = "pasted_text"
-		}
-		switch input.SourceType {
-		case "manual", "pasted_text", "meeting_note", "chat_excerpt", "git_reference", "external_issue", "customer_feedback":
-		default:
-			writeDetail(w, 422, "source_type 无效", nil)
-			return
-		}
-		if input.URL != nil && utf8.RuneCountInString(*input.URL) > 1000 || input.Reference != nil && utf8.RuneCountInString(*input.Reference) > 500 {
-			writeDetail(w, 422, "来源信息超过长度限制", nil)
+		input, ok := workItemIntakeClarificationInput(w, r)
+		if !ok {
 			return
 		}
 		ctx := r.Context()
@@ -116,4 +97,32 @@ func (s *Server) clarifyWorkItemIntake(preview bool) http.HandlerFunc {
 		}
 		writeJSON(w, 201, map[string]any{"work_item": toWorkItemResponse(item), "intake_id": id, "ai_suggestion": suggestion})
 	}
+}
+
+func workItemIntakeClarificationInput(w http.ResponseWriter, r *http.Request) (workItemIntakeInput, bool) {
+	var input workItemIntakeInput
+	if json.Unmarshal(readBody(r), &input) != nil || input.Text == nil {
+		writeDetail(w, 422, "raw_text 为必填字段", nil)
+		return input, false
+	}
+	for _, id := range []*string{input.Project, input.Team, input.Portfolio} {
+		if id != nil && !uuidPattern.MatchString(*id) {
+			writeDetail(w, 422, "导入范围 ID 无效", nil)
+			return input, false
+		}
+	}
+	if input.SourceType == "" {
+		input.SourceType = "pasted_text"
+	}
+	switch input.SourceType {
+	case "manual", "pasted_text", "meeting_note", "chat_excerpt", "git_reference", "external_issue", "customer_feedback":
+	default:
+		writeDetail(w, 422, "source_type 无效", nil)
+		return input, false
+	}
+	if input.URL != nil && utf8.RuneCountInString(*input.URL) > 1000 || input.Reference != nil && utf8.RuneCountInString(*input.Reference) > 500 {
+		writeDetail(w, 422, "来源信息超过长度限制", nil)
+		return input, false
+	}
+	return input, true
 }

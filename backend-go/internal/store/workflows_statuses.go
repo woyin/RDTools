@@ -12,6 +12,9 @@ const workflowStatusColumns = `id,project_id,key,name,category,position,is_syste
 
 func workflowStatusMissing() error { return RuleError{Status: 404, Detail: "事项状态不存在"} }
 
+// ListWorkflowStatuses lists the project's status rows merged with the built-in
+// statuses the project has not overridden, ordered by position then key. It
+// only reads.
 func (s *Store) ListWorkflowStatuses(ctx context.Context, project string) ([]json.RawMessage, error) {
 	rows, err := s.pool.Query(ctx, `WITH stored AS (SELECT `+workflowStatusColumns+` FROM workflow_statuses WHERE project_id=$1::uuid),
  all_statuses AS (SELECT * FROM stored UNION ALL SELECT NULL,$1::uuid,v.key,v.name,v.category,v.position,true,true FROM (VALUES
@@ -23,6 +26,8 @@ func (s *Store) ListWorkflowStatuses(ctx context.Context, project string) ([]jso
 	return pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 }
 
+// WorkflowStatusProject returns the owning project id of one status row. A
+// missing row yields a 404 RuleError. It only reads.
 func (s *Store) WorkflowStatusProject(ctx context.Context, id string) (string, error) {
 	var project string
 	err := s.pool.QueryRow(ctx, `SELECT project_id::text FROM workflow_statuses WHERE id=$1::uuid`, id).Scan(&project)
@@ -32,6 +37,9 @@ func (s *Store) WorkflowStatusProject(ctx context.Context, id string) (string, e
 	return project, err
 }
 
+// CreateWorkflowStatus inserts a custom status for the project. A reserved
+// built-in key or a key the project already stores returns a 409 RuleError.
+// The insert is one statement with ON CONFLICT DO NOTHING and takes no lock.
 func (s *Store) CreateWorkflowStatus(ctx context.Context, project, key, name, category string, position int) (json.RawMessage, error) {
 	if _, ok := builtInStatusCategories[key]; ok {
 		return nil, RuleError{Status: 409, Detail: "不能创建系统保留状态 key"}
@@ -39,10 +47,17 @@ func (s *Store) CreateWorkflowStatus(ctx context.Context, project, key, name, ca
 	return processRow(s.pool.QueryRow(ctx, `WITH s AS (INSERT INTO workflow_statuses(id,project_id,key,name,category,position,is_system,is_active) VALUES(gen_random_uuid(),$1::uuid,$2,$3,$4,$5,false,true) ON CONFLICT(project_id,key) DO NOTHING RETURNING `+workflowStatusColumns+`) SELECT row_to_json(s) FROM s`, project, key, name, category, position), func() error { return RuleError{Status: 409, Detail: "该项目已存在此状态 key"} })
 }
 
+// WorkflowStatusInUse reports how many items still use a status, so the API can
+// refuse to disable that status.
 type WorkflowStatusInUse struct{ Count int }
 
+// Error implements the error interface with the user-facing refusal text.
 func (e WorkflowStatusInUse) Error() string { return "状态仍被事项使用，请先批量流转" }
 
+// UpdateWorkflowStatus patches one status in a transaction. It locks the row
+// with SELECT ... FOR UPDATE. An is_active change on a system status returns a
+// 409 RuleError, and disabling a status that items still use returns
+// WorkflowStatusInUse. updated_at only moves when a column changes.
 func (s *Store) UpdateWorkflowStatus(ctx context.Context, id string, data map[string]any) (json.RawMessage, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

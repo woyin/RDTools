@@ -115,6 +115,10 @@ type scopeChange struct {
 	NetScopePoints                 pythonFloat `json:"net_scope_points"`
 }
 
+// computeScopeChange diffs two snapshots by work item: items present only in
+// current count as added, items only in previous as removed, and shared items
+// contribute story-point adjustments. It returns false when either snapshot
+// has no per-item facts. It is pure.
 func computeScopeChange(previous, current SprintSnapshot) (scopeChange, bool) {
 	previousFacts, previousOK := snapshotItemFacts(previous)
 	currentFacts, currentOK := snapshotItemFacts(current)
@@ -312,7 +316,38 @@ func sprintDates(sprint Sprint) (*string, *string) {
 	return start, end
 }
 
-// Burndown ports get_burndown.
+// burndownIdealLine builds the straight ideal line from totalPoints on start to
+// zero on end (inclusive, one point per day). It returns an empty line when end
+// is before start and an error when a date is not YYYY-MM-DD. It is pure.
+func burndownIdealLine(start, end string, totalPoints pythonFloat) ([]IdealPoint, error) {
+	ideal := []IdealPoint{}
+	startDate, err := time.Parse("2006-01-02", start)
+	if err != nil {
+		return nil, err
+	}
+	endDate, err := time.Parse("2006-01-02", end)
+	if err != nil {
+		return nil, err
+	}
+	if endDate.Before(startDate) {
+		return ideal, nil
+	}
+	totalDays := int(endDate.Sub(startDate).Hours() / 24)
+	for dayIndex := 0; dayIndex <= totalDays; dayIndex++ {
+		remaining := 0.0
+		if totalDays != 0 {
+			remaining = roundTo(float64(totalPoints)*(1-float64(dayIndex)/float64(totalDays)), 2)
+		}
+		ideal = append(ideal, IdealPoint{
+			Date:   startDate.AddDate(0, 0, dayIndex).Format("2006-01-02"),
+			Points: pythonFloat(remaining),
+		})
+	}
+	return ideal, nil
+}
+
+// Burndown ports get_burndown. It is read-only: the sprint and its snapshots
+// are loaded without a transaction or row locks.
 func (s *Store) Burndown(ctx context.Context, sprintID string) (BurndownData, error) {
 	sprint, snapshots, err := s.sprintAndSnapshots(ctx, sprintID)
 	if err != nil {
@@ -367,26 +402,9 @@ func (s *Store) Burndown(ctx context.Context, sprintID string) (BurndownData, er
 	}
 	ideal := []IdealPoint{}
 	if start != nil && end != nil && totalPoints != nil {
-		startDate, err := time.Parse("2006-01-02", *start)
+		ideal, err = burndownIdealLine(*start, *end, *totalPoints)
 		if err != nil {
 			return BurndownData{}, err
-		}
-		endDate, err := time.Parse("2006-01-02", *end)
-		if err != nil {
-			return BurndownData{}, err
-		}
-		if !endDate.Before(startDate) {
-			totalDays := int(endDate.Sub(startDate).Hours() / 24)
-			for dayIndex := 0; dayIndex <= totalDays; dayIndex++ {
-				remaining := 0.0
-				if totalDays != 0 {
-					remaining = roundTo(float64(*totalPoints)*(1-float64(dayIndex)/float64(totalDays)), 2)
-				}
-				ideal = append(ideal, IdealPoint{
-					Date:   startDate.AddDate(0, 0, dayIndex).Format("2006-01-02"),
-					Points: pythonFloat(remaining),
-				})
-			}
 		}
 	} else if len(snapshots) > 0 {
 		warnings = append(warnings, "迭代缺少有效起止日期，无法计算理想燃尽线。")

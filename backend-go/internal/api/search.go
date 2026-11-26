@@ -205,6 +205,7 @@ func (s *Server) rqlSuggest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"field": nil, "suggestions": matched})
 }
 
+// globalSearch validates search filters, checks project view access, and queries using the authenticated caller's scope.
 func (s *Server) globalSearch(w http.ResponseWriter, r *http.Request) {
 	user, failure := s.currentUser(r)
 	if failure != nil {

@@ -21,6 +21,8 @@ type portfolioResponse struct {
 func portfolioJSON(p store.Portfolio) portfolioResponse {
 	return portfolioResponse{p.ID, p.Name, p.Key, p.Description, p.Status, pythonDateTime(p.CreatedAt), pythonDateTime(p.UpdatedAt)}
 }
+
+// RegisterPortfolioRoutes registers portfolio collection and detail endpoints.
 func (s *Server) RegisterPortfolioRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/portfolios/", s.listPortfolios)
 	mux.HandleFunc("POST /api/v1/portfolios/", s.createPortfolio)
@@ -83,6 +85,8 @@ func (s *Server) getPortfolio(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, portfolioJSON(p))
 }
+
+// decodePortfolio validates the portfolio request and applies creation defaults while preserving omitted update fields.
 func decodePortfolio(w http.ResponseWriter, r *http.Request, create bool) (map[string]any, bool) {
 	body := readBody(r)
 	var raw map[string]json.RawMessage

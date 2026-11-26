@@ -5,6 +5,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// CSVWorkItem holds the work item fields used by CSV import and export.
 type CSVWorkItem struct {
 	Title, Kind, Status, Priority         string
 	Description, AcceptanceCriteria, Tags *string
@@ -12,6 +13,7 @@ type CSVWorkItem struct {
 	OriginalEstimate, RemainingEstimate   *float64
 }
 
+// ImportCSVWorkItems creates work items from the supplied CSV rows.
 func (s *Store) ImportCSVWorkItems(ctx context.Context, project, reporter string, items []CSVWorkItem) error {
 	if len(items) == 0 {
 		return nil
@@ -38,8 +40,10 @@ func (s *Store) ImportCSVWorkItems(ctx context.Context, project, reporter string
 	return tx.Commit(ctx)
 }
 
+// CSVCustomField describes a custom-field column in a project CSV.
 type CSVCustomField struct{ ID, Name, Key string }
 
+// CSVCustomFields lists project field definitions used by the CSV mapping.
 func (s *Store) CSVCustomFields(ctx context.Context, project string) ([]CSVCustomField, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id,name,field_key FROM custom_fields WHERE project_id=$1 ORDER BY sort_order`, project)
 	if err != nil {
@@ -52,6 +56,7 @@ func (s *Store) CSVCustomFields(ctx context.Context, project string) ([]CSVCusto
 	})
 }
 
+// ExportCSVWorkItems reads project work item data for CSV output.
 func (s *Store) ExportCSVWorkItems(ctx context.Context, project string, custom []CSVCustomField) ([][]string, error) {
 	ids := make([]string, 0, len(custom))
 	for _, field := range custom {

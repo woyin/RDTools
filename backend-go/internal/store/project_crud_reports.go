@@ -14,6 +14,9 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// ProjectCRUDOverview returns work-item counts by status, requirement, sprint,
+// milestone, member, repository and pending-approval totals, and active sprint
+// progress. It is read-only and requires project view access.
 func (s *Store) ProjectCRUDOverview(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	if _, err := projectCRUDAuthorize(ctx, s, p, id, authz.ActionView, false); err != nil {
 		return nil, err
@@ -45,6 +48,10 @@ func (s *Store) ProjectCRUDOverview(ctx context.Context, p authz.Principal, id s
 	summary["active_sprints"] = active
 	return summary, nil
 }
+
+// ProjectCRUDResources lists repositories, coding-agent runs or approvals for a
+// project. It is read-only, requires project view access, and returns an error
+// for any other resource name. limit applies only to coding-agent-runs.
 func (s *Store) ProjectCRUDResources(ctx context.Context, p authz.Principal, id, resource string, limit int) ([]map[string]any, error) {
 	if _, err := projectCRUDAuthorize(ctx, s, p, id, authz.ActionView, false); err != nil {
 		return nil, err
@@ -99,6 +106,10 @@ func projectCRUDDatePointer(t *time.Time) any {
 	}
 	return t.Format(time.DateOnly)
 }
+
+// ProjectCRUDTimeline returns the visible work items with parent, milestone and
+// dependency links for a project. It is read-only and requires view access to
+// both projects and work_items; items hidden from the caller are omitted.
 func (s *Store) ProjectCRUDTimeline(ctx context.Context, p authz.Principal, id string) (map[string]any, error) {
 	for _, resource := range []string{authz.ResourceProjects, authz.ResourceWorkItems} {
 		if err := authz.EnsureProjectPermission(ctx, s, p, &id, resource, authz.ActionView); err != nil {
@@ -170,6 +181,8 @@ type projectCRUDLoad struct {
 	Complete                                                 bool
 }
 
+// ProjectCRUDWorkingDates lists the days in [start, end] whose weekday (Monday=0)
+// is in weekdays and whose date is not in unavailable. It is a pure function.
 func ProjectCRUDWorkingDates(start, end time.Time, weekdays map[int]bool, unavailable map[string]bool) []time.Time {
 	dates := []time.Time{}
 	for day := start; !day.After(end); day = day.AddDate(0, 0, 1) {
@@ -202,6 +215,209 @@ func projectCRUDInWindow(dates []time.Time, from, to time.Time) int {
 	}
 	return n
 }
+
+// projectCRUDWorkloadAssignment is the sprint assignment of one work item.
+type projectCRUDWorkloadAssignment struct {
+	assignee, reviewer *string
+	active             bool
+}
+
+// projectCRUDWorkloadLoads loads every active human member (and the owner) of
+// the project with their capacity settings. complete seeds Load.Complete.
+func projectCRUDWorkloadLoads(ctx context.Context, q Querier, id, owner string, complete bool) (map[string]*projectCRUDLoad, error) {
+	rows, err := q.Query(ctx, `SELECT u.id::text,COALESCE(NULLIF(u.full_name,''),u.username),c.available_hours_per_day,c.capacity_share,c.max_review_slots,c.unavailable_dates FROM users u LEFT JOIN executor_capacities c ON c.user_id=u.id AND c.project_id=$1::uuid AND c.sprint_id IS NULL WHERE u.is_active=true AND u.user_kind<>'agent' AND (u.id=$2::uuid OR u.id IN(SELECT user_id FROM project_members WHERE project_id=$1::uuid))`, id, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	loads := map[string]*projectCRUDLoad{}
+	for rows.Next() {
+		l := &projectCRUDLoad{Unavailable: map[string]bool{}, Complete: complete}
+		var unavailable []byte
+		if err = rows.Scan(&l.ID, &l.Name, &l.Hours, &l.Share, &l.Slots, &unavailable); err != nil {
+			return nil, err
+		}
+		var dates []any
+		if len(unavailable) > 0 {
+			if err = json.Unmarshal(unavailable, &dates); err != nil {
+				return nil, err
+			}
+		}
+		for _, value := range dates {
+			if text, ok := value.(string); ok {
+				if _, e := time.Parse(time.DateOnly, text); e == nil {
+					l.Unavailable[text] = true
+				}
+			}
+		}
+		loads[l.ID] = l
+	}
+	return loads, rows.Err()
+}
+
+// projectCRUDWorkloadAssignments maps work item id to its planning or active
+// sprint assignment; an active sprint wins over a planning one.
+func projectCRUDWorkloadAssignments(ctx context.Context, q Querier, id string) (map[string]projectCRUDWorkloadAssignment, error) {
+	rows, err := q.Query(ctx, `SELECT si.work_item_id::text,si.assignee_id::text,si.reviewer_id::text,sp.status FROM sprint_items si JOIN sprints sp ON sp.id=si.sprint_id WHERE sp.project_id=$1::uuid AND sp.status IN('planning','active')`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	assignments := map[string]projectCRUDWorkloadAssignment{}
+	for rows.Next() {
+		var item, status string
+		var a projectCRUDWorkloadAssignment
+		if err = rows.Scan(&item, &a.assignee, &a.reviewer, &status); err != nil {
+			return nil, err
+		}
+		a.active = status == "active"
+		if _, ok := assignments[item]; !ok || a.active {
+			assignments[item] = a
+		}
+	}
+	return assignments, rows.Err()
+}
+
+// projectCRUDWorkloadKinds maps user id to user_kind for work item owners and
+// sprint assignees, so non-member agent assignees can be counted separately.
+func projectCRUDWorkloadKinds(ctx context.Context, q Querier, id string) (map[string]string, error) {
+	rows, err := q.Query(ctx, `SELECT id::text,user_kind FROM users WHERE id IN(SELECT owner_id FROM work_items WHERE project_id=$1::uuid UNION SELECT si.assignee_id FROM sprint_items si JOIN sprints sp ON sp.id=si.sprint_id WHERE sp.project_id=$1::uuid AND sp.status IN('planning','active'))`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	kinds := map[string]string{}
+	for rows.Next() {
+		var user, kind string
+		if err = rows.Scan(&user, &kind); err != nil {
+			return nil, err
+		}
+		kinds[user] = kind
+	}
+	return kinds, rows.Err()
+}
+
+// projectCRUDWorkloadDoneKeys returns the status keys that count as done: the
+// built-in done/closed plus the project's active done-category statuses.
+func projectCRUDWorkloadDoneKeys(ctx context.Context, q Querier, id string) (map[string]bool, error) {
+	done := map[string]bool{"done": true, "closed": true}
+	rows, err := q.Query(ctx, `SELECT key FROM workflow_statuses WHERE project_id=$1::uuid AND category='done' AND is_active=true`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		if err = rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		done[key] = true
+	}
+	return done, rows.Err()
+}
+
+// projectCRUDWorkloadAllocate spreads each open item's estimate over its
+// working days inside [from, to] and accumulates the result into loads. It
+// returns the counts of unassigned and agent-assigned items. It is pure.
+func projectCRUDWorkloadAllocate(items []projectCRUDItem, done map[string]bool, assignments map[string]projectCRUDWorkloadAssignment, loads map[string]*projectCRUDLoad, kinds map[string]string, daySet map[int]bool, from, to, asOf time.Time) (unassigned, agents int) {
+	for _, i := range items {
+		if done[i.Status] {
+			continue
+		}
+		a := assignments[i.ID]
+		if a.reviewer != nil {
+			if l := loads[*a.reviewer]; l != nil {
+				dates := projectCRUDSchedule(i, asOf, daySet, l.Unavailable)
+				if dates == nil {
+					l.ReviewUnplanned++
+				} else if projectCRUDInWindow(dates, from, to) > 0 {
+					l.ReviewUsed++
+				}
+			}
+		}
+		assigned := a.assignee
+		if assigned == nil {
+			assigned = i.Owner
+		}
+		if assigned == nil {
+			unassigned++
+			continue
+		}
+		l := loads[*assigned]
+		if l == nil {
+			if kinds[*assigned] == "agent" {
+				agents++
+			} else {
+				unassigned++
+			}
+			continue
+		}
+		projectCRUDWorkloadAddItem(l, i, daySet, from, to, asOf)
+	}
+	return unassigned, agents
+}
+
+// projectCRUDWorkloadAddItem adds one assigned open item to a member load:
+// story points, then either an unknown-estimate, overdue or unplanned mark, or
+// the estimate share that falls inside the window.
+func projectCRUDWorkloadAddItem(l *projectCRUDLoad, i projectCRUDItem, daySet map[int]bool, from, to, asOf time.Time) {
+	if i.Points != nil {
+		l.Points += *i.Points
+	}
+	if i.Estimate == nil {
+		l.Unknown++
+		l.Complete = false
+		return
+	}
+	dates := projectCRUDSchedule(i, asOf, daySet, l.Unavailable)
+	if len(dates) == 0 {
+		if dates != nil && i.Due != nil && i.Due.Before(asOf) {
+			l.Overdue++
+		} else {
+			l.Unplanned++
+		}
+		l.Complete = false
+		return
+	}
+	l.Planned += *i.Estimate / float64(len(dates)) * float64(projectCRUDInWindow(dates, from, to))
+}
+
+// projectCRUDWorkloadMembers renders loads as member rows sorted by
+// case-folded name then id. It is pure.
+func projectCRUDWorkloadMembers(loads map[string]*projectCRUDLoad, daySet map[int]bool, from, to time.Time, complete bool) []map[string]any {
+	sorted := make([]*projectCRUDLoad, 0, len(loads))
+	for _, l := range loads {
+		sorted = append(sorted, l)
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		a, b := cases.Fold().String(sorted[i].Name), cases.Fold().String(sorted[j].Name)
+		if a == b {
+			return sorted[i].ID < sorted[j].ID
+		}
+		return a < b
+	})
+	members := []map[string]any{}
+	for _, l := range sorted {
+		var capacity *float64
+		if l.Hours != nil && l.Share != nil {
+			n := math.RoundToEven(*l.Hours**l.Share*float64(len(ProjectCRUDWorkingDates(from, to, daySet, l.Unavailable)))*100) / 100
+			capacity = &n
+		}
+		var overloaded *bool
+		if capacity != nil && (l.Planned > *capacity || l.Complete) {
+			v := l.Planned > *capacity
+			overloaded = &v
+		}
+		members = append(members, map[string]any{"user_id": l.ID, "user_name": l.Name, "capacity_share": l.Share, "capacity_hours": capacity, "planned_hours": math.RoundToEven(l.Planned*100) / 100, "story_points": math.RoundToEven(l.Points*100) / 100, "overloaded": overloaded, "load_complete": l.Complete && complete, "visibility_complete": complete, "unknown_estimate_count": l.Unknown, "unplanned_work_item_count": l.Unplanned, "overdue_work_item_count": l.Overdue, "review_slots_used": l.ReviewUsed, "review_slots_capacity": l.Slots, "review_slots_unplanned_count": l.ReviewUnplanned})
+	}
+	return members
+}
+
+// ProjectCRUDWorkload computes per-member planned hours against capacity for
+// the window [from, to], measured from asOf. It is read-only and runs several
+// separate pool queries without a snapshot. It requires view access to both
+// work_items and sprints. Items hidden from the caller are excluded and the
+// response marks visibility_complete=false; a missing project returns 404.
 func (s *Store) ProjectCRUDWorkload(ctx context.Context, p authz.Principal, id string, from, to, asOf time.Time) (map[string]any, error) {
 	for _, r := range []string{authz.ResourceWorkItems, authz.ResourceSprints} {
 		if err := authz.EnsureProjectPermission(ctx, s, p, &id, r, authz.ActionView); err != nil {
@@ -237,178 +453,23 @@ func (s *Store) ProjectCRUDWorkload(ctx context.Context, p authz.Principal, id s
 		return nil, err
 	}
 	complete := total == len(items)
-	rows, err := s.pool.Query(ctx, `SELECT u.id::text,COALESCE(NULLIF(u.full_name,''),u.username),c.available_hours_per_day,c.capacity_share,c.max_review_slots,c.unavailable_dates FROM users u LEFT JOIN executor_capacities c ON c.user_id=u.id AND c.project_id=$1::uuid AND c.sprint_id IS NULL WHERE u.is_active=true AND u.user_kind<>'agent' AND (u.id=$2::uuid OR u.id IN(SELECT user_id FROM project_members WHERE project_id=$1::uuid))`, id, owner)
+	loads, err := projectCRUDWorkloadLoads(ctx, s.pool, id, owner, complete)
 	if err != nil {
 		return nil, err
 	}
-	loads := map[string]*projectCRUDLoad{}
-	for rows.Next() {
-		l := &projectCRUDLoad{Unavailable: map[string]bool{}, Complete: complete}
-		var unavailable []byte
-		if err = rows.Scan(&l.ID, &l.Name, &l.Hours, &l.Share, &l.Slots, &unavailable); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		var dates []any
-		if len(unavailable) > 0 {
-			if err = json.Unmarshal(unavailable, &dates); err != nil {
-				rows.Close()
-				return nil, err
-			}
-		}
-		for _, value := range dates {
-			if text, ok := value.(string); ok {
-				if _, e := time.Parse(time.DateOnly, text); e == nil {
-					l.Unavailable[text] = true
-				}
-			}
-		}
-		loads[l.ID] = l
-	}
-	err = rows.Err()
-	rows.Close()
+	assignments, err := projectCRUDWorkloadAssignments(ctx, s.pool, id)
 	if err != nil {
 		return nil, err
 	}
-	type assignment struct {
-		assignee, reviewer *string
-		active             bool
-	}
-	assignments := map[string]assignment{}
-	rows, err = s.pool.Query(ctx, `SELECT si.work_item_id::text,si.assignee_id::text,si.reviewer_id::text,sp.status FROM sprint_items si JOIN sprints sp ON sp.id=si.sprint_id WHERE sp.project_id=$1::uuid AND sp.status IN('planning','active')`, id)
+	kinds, err := projectCRUDWorkloadKinds(ctx, s.pool, id)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var item, status string
-		var a assignment
-		if err = rows.Scan(&item, &a.assignee, &a.reviewer, &status); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		a.active = status == "active"
-		if _, ok := assignments[item]; !ok || a.active {
-			assignments[item] = a
-		}
-	}
-	err = rows.Err()
-	rows.Close()
+	done, err := projectCRUDWorkloadDoneKeys(ctx, s.pool, id)
 	if err != nil {
 		return nil, err
 	}
-	kinds := map[string]string{}
-	rows, err = s.pool.Query(ctx, `SELECT id::text,user_kind FROM users WHERE id IN(SELECT owner_id FROM work_items WHERE project_id=$1::uuid UNION SELECT si.assignee_id FROM sprint_items si JOIN sprints sp ON sp.id=si.sprint_id WHERE sp.project_id=$1::uuid AND sp.status IN('planning','active'))`, id)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var user, kind string
-		if err = rows.Scan(&user, &kind); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		kinds[user] = kind
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	done := map[string]bool{"done": true, "closed": true}
-	rows, err = s.pool.Query(ctx, `SELECT key FROM workflow_statuses WHERE project_id=$1::uuid AND category='done' AND is_active=true`, id)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var key string
-		if err = rows.Scan(&key); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		done[key] = true
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	unassigned, agents := 0, 0
-	for _, i := range items {
-		if done[i.Status] {
-			continue
-		}
-		a := assignments[i.ID]
-		if a.reviewer != nil {
-			if l := loads[*a.reviewer]; l != nil {
-				dates := projectCRUDSchedule(i, asOf, daySet, l.Unavailable)
-				if dates == nil {
-					l.ReviewUnplanned++
-				} else if projectCRUDInWindow(dates, from, to) > 0 {
-					l.ReviewUsed++
-				}
-			}
-		}
-		assigned := a.assignee
-		if assigned == nil {
-			assigned = i.Owner
-		}
-		if assigned == nil {
-			unassigned++
-			continue
-		}
-		l := loads[*assigned]
-		if l == nil {
-			if kinds[*assigned] == "agent" {
-				agents++
-			} else {
-				unassigned++
-			}
-			continue
-		}
-		if i.Points != nil {
-			l.Points += *i.Points
-		}
-		if i.Estimate == nil {
-			l.Unknown++
-			l.Complete = false
-			continue
-		}
-		dates := projectCRUDSchedule(i, asOf, daySet, l.Unavailable)
-		if len(dates) == 0 {
-			if dates != nil && i.Due != nil && i.Due.Before(asOf) {
-				l.Overdue++
-			} else {
-				l.Unplanned++
-			}
-			l.Complete = false
-			continue
-		}
-		l.Planned += *i.Estimate / float64(len(dates)) * float64(projectCRUDInWindow(dates, from, to))
-	}
-	sorted := make([]*projectCRUDLoad, 0, len(loads))
-	for _, l := range loads {
-		sorted = append(sorted, l)
-	}
-	sort.Slice(sorted, func(i, j int) bool {
-		a, b := cases.Fold().String(sorted[i].Name), cases.Fold().String(sorted[j].Name)
-		if a == b {
-			return sorted[i].ID < sorted[j].ID
-		}
-		return a < b
-	})
-	members := []map[string]any{}
-	for _, l := range sorted {
-		var capacity *float64
-		if l.Hours != nil && l.Share != nil {
-			n := math.RoundToEven(*l.Hours**l.Share*float64(len(ProjectCRUDWorkingDates(from, to, daySet, l.Unavailable)))*100) / 100
-			capacity = &n
-		}
-		var overloaded *bool
-		if capacity != nil && (l.Planned > *capacity || l.Complete) {
-			v := l.Planned > *capacity
-			overloaded = &v
-		}
-		members = append(members, map[string]any{"user_id": l.ID, "user_name": l.Name, "capacity_share": l.Share, "capacity_hours": capacity, "planned_hours": math.RoundToEven(l.Planned*100) / 100, "story_points": math.RoundToEven(l.Points*100) / 100, "overloaded": overloaded, "load_complete": l.Complete && complete, "visibility_complete": complete, "unknown_estimate_count": l.Unknown, "unplanned_work_item_count": l.Unplanned, "overdue_work_item_count": l.Overdue, "review_slots_used": l.ReviewUsed, "review_slots_capacity": l.Slots, "review_slots_unplanned_count": l.ReviewUnplanned})
-	}
+	unassigned, agents := projectCRUDWorkloadAllocate(items, done, assignments, loads, kinds, daySet, from, to, asOf)
+	members := projectCRUDWorkloadMembers(loads, daySet, from, to, complete)
 	return map[string]any{"project_id": id, "date_from": from.Format(time.DateOnly), "date_to": to.Format(time.DateOnly), "as_of": asOf.Format(time.DateOnly), "working_days": weekdays, "visibility_complete": complete, "unassigned_work_item_count": unassigned, "agent_work_item_count": agents, "members": members}, nil
 }

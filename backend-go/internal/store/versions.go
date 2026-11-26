@@ -24,9 +24,14 @@ func versionScan(row pgx.Row) (VersionDocument, error) {
 	err := json.Unmarshal(raw, &v)
 	return v, err
 }
+
+// VersionByID returns one project version with its link counters.
 func (s *Store) VersionByID(ctx context.Context, id string) (VersionDocument, error) {
 	return versionScan(s.pool.QueryRow(ctx, versionJSON+` WHERE v.id=$1::uuid`, id))
 }
+
+// ListVersions returns the versions of one project, newest release date first.
+// An empty status returns all versions.
 func (s *Store) ListVersions(ctx context.Context, project, status string) ([]VersionDocument, error) {
 	rows, err := s.pool.Query(ctx, versionJSON+` WHERE v.project_id=$1::uuid AND ($2='' OR v.status=$2) ORDER BY v.release_date DESC NULLS LAST,v.name`, project, status)
 	if err != nil {
@@ -43,6 +48,8 @@ func (s *Store) ListVersions(ctx context.Context, project, status string) ([]Ver
 	}
 	return out, rows.Err()
 }
+
+// CreateVersion inserts an unreleased version and returns the stored document.
 func (s *Store) CreateVersion(ctx context.Context, project string, data map[string]any) (VersionDocument, error) {
 	var id string
 	err := s.pool.QueryRow(ctx, `INSERT INTO project_versions(id,project_id,name,description,release_date,status,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,$2,$3,$4::date,'unreleased',now(),now()) RETURNING id::text`, project, data["name"], data["description"], data["release_date"]).Scan(&id)
@@ -51,6 +58,9 @@ func (s *Store) CreateVersion(ctx context.Context, project string, data map[stri
 	}
 	return s.VersionByID(ctx, id)
 }
+
+// UpdateVersion keeps the stored value of every field that is absent from
+// data and returns the updated document.
 func (s *Store) UpdateVersion(ctx context.Context, id string, data map[string]any) (VersionDocument, error) {
 	_, err := s.pool.Exec(ctx, `UPDATE project_versions SET name=COALESCE($2,name),description=COALESCE($3,description),release_date=COALESCE($4::date,release_date),status=COALESCE($5,status),updated_at=now() WHERE id=$1::uuid`, id, data["name"], data["description"], data["release_date"], data["status"])
 	if err != nil {
@@ -58,6 +68,10 @@ func (s *Store) UpdateVersion(ctx context.Context, id string, data map[string]an
 	}
 	return s.VersionByID(ctx, id)
 }
+
+// ReleaseVersion marks a version released in one transaction. When closeItems
+// is true, the done and needs_validation fix items are closed in the same
+// transaction.
 func (s *Store) ReleaseVersion(ctx context.Context, id, user string, closeItems bool) (VersionDocument, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -79,6 +93,9 @@ func (s *Store) ReleaseVersion(ctx context.Context, id, user string, closeItems 
 	}
 	return s.VersionByID(ctx, id)
 }
+
+// DeleteVersion deletes one version and its work item links in one
+// transaction.
 func (s *Store) DeleteVersion(ctx context.Context, id string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -93,6 +110,8 @@ func (s *Store) DeleteVersion(ctx context.Context, id string) error {
 	}
 	return tx.Commit(ctx)
 }
+
+// WorkItemVersions returns the version links of one work item.
 func (s *Store) WorkItemVersions(ctx context.Context, id string) ([]VersionDocument, error) {
 	rows, err := s.pool.Query(ctx, `SELECT jsonb_build_object('id',l.id,'work_item_id',l.work_item_id,'version_id',l.version_id,'version_type',l.version_type,'version_name',v.name,'created_at',l.created_at) FROM work_item_versions l JOIN project_versions v ON v.id=l.version_id WHERE l.work_item_id=$1::uuid`, id)
 	if err != nil {
@@ -109,6 +128,10 @@ func (s *Store) WorkItemVersions(ctx context.Context, id string) ([]VersionDocum
 	}
 	return out, rows.Err()
 }
+
+// LinkVersion links a work item to a version of the same project. A version
+// of another project returns a 422 rule error and an existing link returns a
+// 409 rule error.
 func (s *Store) LinkVersion(ctx context.Context, itemID, versionID, kind string) (VersionDocument, error) {
 	v, err := s.VersionByID(ctx, versionID)
 	if err != nil {
@@ -131,6 +154,9 @@ func (s *Store) LinkVersion(ctx context.Context, itemID, versionID, kind string)
 	}
 	return versionScan(s.pool.QueryRow(ctx, `INSERT INTO work_item_versions(id,work_item_id,version_id,version_type,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,$2::uuid,$3,now(),now()) RETURNING jsonb_build_object('id',id,'work_item_id',work_item_id,'version_id',version_id,'version_type',version_type,'version_name',$4::text,'created_at',created_at)`, itemID, versionID, kind, v["name"]))
 }
+
+// UnlinkVersion deletes one work item version link. A missing link returns a
+// 404 rule error.
 func (s *Store) UnlinkVersion(ctx context.Context, item, id string) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM work_item_versions WHERE id=$1::uuid AND work_item_id=$2::uuid`, id, item)
 	if err == nil && tag.RowsAffected() == 0 {
@@ -138,6 +164,9 @@ func (s *Store) UnlinkVersion(ctx context.Context, item, id string) error {
 	}
 	return err
 }
+
+// VersionReport returns the fix item progress of each project version: total,
+// completed and completion percentage by status.
 func (s *Store) VersionReport(ctx context.Context, project string) ([]VersionDocument, error) {
 	versions, err := s.ListVersions(ctx, project, "")
 	if err != nil {

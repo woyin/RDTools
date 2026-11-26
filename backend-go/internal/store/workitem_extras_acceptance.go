@@ -7,11 +7,18 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// WorkItemAcceptanceDraftItem is one reviewed acceptance criterion. ID is nil
+// for a criterion the reviewer added.
 type WorkItemAcceptanceDraftItem struct {
 	ID   *string `json:"id"`
 	Text string  `json:"text"`
 }
 
+// ReviewWorkItemAcceptanceDraft replaces the item list of a pending
+// work_item_decomposition draft whose payload mode is "acceptance". It locks
+// the draft row with SELECT ... FOR UPDATE, requires edit permission on the
+// draft project, and rejects a stale revision with 409. The replace bumps
+// revision once and writes no audit row.
 func (s *Store) ReviewWorkItemAcceptanceDraft(ctx context.Context, p authz.Principal, id string, revision int, items []WorkItemAcceptanceDraftItem) (RefinementDraft, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

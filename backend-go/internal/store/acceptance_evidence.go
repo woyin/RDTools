@@ -69,6 +69,7 @@ var (
 // EvidenceValidationError reports a 422 with a stable detail.
 type EvidenceValidationError struct{ Detail string }
 
+// Error returns the rejection detail for callers.
 func (e EvidenceValidationError) Error() string { return e.Detail }
 
 // AcceptanceEvidenceInput is one submission; ExpectedRevision carries the CAS.

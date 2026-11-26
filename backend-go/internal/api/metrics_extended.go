@@ -15,6 +15,8 @@ func (s *Server) registerMetricsExtended(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/metrics/teams/{team_id}/health", s.metricsExtended)
 	mux.HandleFunc("GET /api/v1/metrics/work-items/{work_item_id}/flow-stages", s.metricsExtended)
 }
+
+// metricsExtended dispatches extended metrics after validating project and metric-specific query parameters.
 func (s *Server) metricsExtended(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireDraftUser(w, r)
 	if !ok {

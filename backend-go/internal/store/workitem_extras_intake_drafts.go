@@ -7,6 +7,10 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/authz"
 )
 
+// WorkItemIntakeDrafts lists intake drafts, newest first. The result is limited
+// to the project when project is set and to pending drafts when pending is
+// true; non-admin users only see drafts of projects they belong to. It only
+// reads.
 func (s *Store) WorkItemIntakeDrafts(ctx context.Context, p authz.Principal, project *string, pending bool, limit int) ([]RefinementDraft, error) {
 	rows, err := s.Query(ctx, aiDraftSelect+` WHERE kind='intake'
  AND ($1::uuid IS NULL OR project_id=$1::uuid) AND (NOT $2::boolean OR status='pending')
@@ -28,6 +32,8 @@ func (s *Store) WorkItemIntakeDrafts(ctx context.Context, p authz.Principal, pro
 	return drafts, rows.Err()
 }
 
+// WorkItemIntakeDraft loads one intake draft and requires view permission on
+// its project. A missing draft yields a 404 refusal. It only reads.
 func (s *Store) WorkItemIntakeDraft(ctx context.Context, p authz.Principal, id string) (RefinementDraft, error) {
 	draft, err := scanAIDraftRow(s.QueryRow(ctx, aiDraftSelect+` WHERE id=$1::uuid AND kind='intake'`, id))
 	if errors.Is(err, ErrNotFound) {

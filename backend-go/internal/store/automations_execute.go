@@ -15,6 +15,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/scheduler"
 )
 
+// AIAutomationOutcome reports the recorded terminal status and reason code of an automation run.
 type AIAutomationOutcome struct{ Status, Code string }
 
 type automationJobInput struct {
@@ -76,18 +77,23 @@ func (s *Store) ExecuteAIAutomationTx(ctx context.Context, tx pgx.Tx, job, proje
 	if trigger == "weekly_schedule" {
 		expectedKind = "weekly_report"
 	}
-	if err != nil || feature == "" || !active || version != in.RuleVersion || trigger != in.Trigger || in.Kind != expectedKind || !approvalSameString(author, in.Reviewer) {
+	if err != nil || !automationRuleMatchesJob(in, feature, active, version, trigger, expectedKind, author) {
 		return finish("skipped", "automation_rule_changed", "规则已停用或版本已更新", nil)
 	}
 	if generate == nil {
 		return finish("failed", "ai_not_configured", "模型未配置，未生成草稿", nil)
 	}
+	return s.automationExecuteAuthorizedDraft(ctx, tx, job, project, feature, in, version, author, generate, provider, model, finish)
+}
+
+// automationExecuteAuthorizedDraft rechecks the reviewer and source inside tx before reserving budget or calling the model.
+func (s *Store) automationExecuteAuthorizedDraft(ctx context.Context, tx pgx.Tx, job, project, feature string, in automationJobInput, version int, author *string, generate GenerateFunc, provider, model string, finish func(string, string, string, *string) (AIAutomationOutcome, error)) (AIAutomationOutcome, error) {
 	if author == nil {
 		return finish("skipped", "automation_reviewer_unavailable", "审阅人不可用，未生成草稿", nil)
 	}
 	var enabled bool
 	var role string
-	err = tx.QueryRow(ctx, `SELECT is_active,role FROM users WHERE id=$1::uuid`, author).Scan(&enabled, &role)
+	err := tx.QueryRow(ctx, `SELECT is_active,role FROM users WHERE id=$1::uuid`, author).Scan(&enabled, &role)
 	if err == pgx.ErrNoRows || err == nil && !enabled {
 		return finish("skipped", "automation_reviewer_unavailable", "审阅人不可用，未生成草稿", nil)
 	}
@@ -127,6 +133,19 @@ func (s *Store) ExecuteAIAutomationTx(ctx context.Context, tx pgx.Tx, job, proje
 		return finish("skipped", "automation_source_changed", "事项已变化，旧版本草稿未生成", nil)
 	}
 
+	data, calls, failureCode, failureDetail, validationErr, err := automationGenerateDraft(ctx, tx, project, feature, plan, generate, provider, model)
+	if err != nil {
+		return AIAutomationOutcome{}, err
+	}
+	return automationPersistDraftOutcome(ctx, tx, job, project, feature, model, in, version, author, plan, data, calls, failureCode, failureDetail, validationErr, finish)
+}
+
+func automationRuleMatchesJob(in automationJobInput, feature string, active bool, version int, trigger, expectedKind string, author *string) bool {
+	return feature != "" && active && version == in.RuleVersion && trigger == in.Trigger &&
+		in.Kind == expectedKind && approvalSameString(author, in.Reviewer)
+}
+
+func automationGenerateDraft(ctx context.Context, tx pgx.Tx, project, feature string, plan automationDraftPlan, generate GenerateFunc, provider, model string) ([]byte, []AIUsageInput, string, string, error, error) {
 	var calls []AIUsageInput
 	var failureCode, failureDetail string
 	var data []byte
@@ -143,14 +162,14 @@ func (s *Store) ExecuteAIAutomationTx(ctx context.Context, tx pgx.Tx, job, proje
 				failureCode, failureDetail = string(ae.Code), ae.Message
 				break
 			}
-			return AIAutomationOutcome{}, err
+			return nil, nil, "", "", nil, err
 		}
 		started := time.Now()
 		completion, err := generate(ctx, messages, plan.maxTokens)
 		latency := int(time.Since(started).Milliseconds())
 		usage := refinementUsage(completion, model, provider)
 		if settleErr := settleAutomationBudget(ctx, tx, reservation, usage, err != nil); settleErr != nil {
-			return AIAutomationOutcome{}, settleErr
+			return nil, nil, "", "", nil, settleErr
 		}
 		usage.LatencyMS = &latency
 		if reservation != nil {
@@ -171,6 +190,12 @@ func (s *Store) ExecuteAIAutomationTx(ctx context.Context, tx pgx.Tx, job, proje
 			break
 		}
 	}
+	return data, calls, failureCode, failureDetail, validationErr, nil
+}
+
+// automationPersistDraftOutcome checks cancellation, rule version, and source revision before inserting a reviewable draft and recording usage in tx.
+func automationPersistDraftOutcome(ctx context.Context, tx pgx.Tx, job, project, feature, model string, in automationJobInput, version int, author *string, plan automationDraftPlan, data []byte, calls []AIUsageInput, failureCode, failureDetail string, validationErr error, finish func(string, string, string, *string) (AIAutomationOutcome, error)) (AIAutomationOutcome, error) {
+	var err error
 	var canceled bool
 	if err = tx.QueryRow(ctx, `SELECT cancel_requested FROM execution_jobs WHERE id=$1::uuid`, job).Scan(&canceled); err != nil {
 		return AIAutomationOutcome{}, err

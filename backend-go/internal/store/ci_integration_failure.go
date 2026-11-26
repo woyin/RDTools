@@ -11,37 +11,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// syncCIFailure updates the triage item for a required check using its publication-scoped source key. It locks the project before allocating a new item number.
 func syncCIFailure(ctx context.Context, tx pgx.Tx, d IntegrationDelivery, repo string, pr int, b CIBuildStatus) error {
-	var config map[string]any
-	if d.Config == nil {
-		return nil
-	}
-	if err := json.Unmarshal([]byte(*d.Config), &config); err != nil {
+	required, err := ciFailureRequiredCheck(d.Config, b.CheckName)
+	if err != nil || !required {
 		return err
-	}
-	if raw, exists := config["required_checks"]; exists {
-		names, ok := raw.([]any)
-		if !ok || len(names) == 0 || len(names) > 100 {
-			return errors.New("required_checks_invalid")
-		}
-		seen := make(map[string]bool)
-		for _, value := range names {
-			name := strings.TrimSpace(integrationText(value))
-			if name == "" || len([]rune(name)) > 255 || seen[name] {
-				return errors.New("required_checks_invalid")
-			}
-			seen[name] = true
-		}
-		if !seen[b.CheckName] {
-			return nil
-		}
-	} else {
-		return nil
 	}
 	var publication, item, reporter, state, revision string
 	var number int
 	var conclusion, details *string
-	err := tx.QueryRow(ctx, `SELECT p.id,w.id,w.reporter_id,a.check_status,a.head_sha,a.attempt_number,a.conclusion,a.details_url
+	err = tx.QueryRow(ctx, `SELECT p.id,w.id,w.reporter_id,a.check_status,a.head_sha,a.attempt_number,a.conclusion,a.details_url
  FROM delivery_check_attempts a JOIN delivery_publication_intents p ON p.id=a.publication_intent_id
  JOIN delivery_artifacts artifact ON artifact.id=p.artifact_id JOIN work_items w ON w.id=artifact.work_item_id AND w.project_id=p.project_id
  WHERE a.integration_id=$1 AND a.repository_id=$2 AND a.pull_request_number=$3 AND a.head_sha=lower($4) AND a.check_name=$5
@@ -97,4 +76,34 @@ func syncCIFailure(ctx context.Context, tx pgx.Tx, d IntegrationDelivery, repo s
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO work_item_key_aliases(id,key,work_item_id) VALUES(gen_random_uuid(),'CI-'||upper(left(replace(gen_random_uuid()::text,'-',''),12)),$1)`, bug)
 	return err
+}
+
+func ciFailureRequiredCheck(rawConfig *string, check string) (bool, error) {
+	var config map[string]any
+	if rawConfig == nil {
+		return false, nil
+	}
+	if err := json.Unmarshal([]byte(*rawConfig), &config); err != nil {
+		return false, err
+	}
+	if raw, exists := config["required_checks"]; exists {
+		names, ok := raw.([]any)
+		if !ok || len(names) == 0 || len(names) > 100 {
+			return false, errors.New("required_checks_invalid")
+		}
+		seen := make(map[string]bool)
+		for _, value := range names {
+			name := strings.TrimSpace(integrationText(value))
+			if name == "" || len([]rune(name)) > 255 || seen[name] {
+				return false, errors.New("required_checks_invalid")
+			}
+			seen[name] = true
+		}
+		if !seen[check] {
+			return false, nil
+		}
+	} else {
+		return false, nil
+	}
+	return true, nil
 }

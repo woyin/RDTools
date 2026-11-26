@@ -10,6 +10,7 @@ import (
 	"strings"
 )
 
+// ProjectEvent represents a persisted project stream event.
 type ProjectEvent struct {
 	ActivityLog
 	Sequence *int64
@@ -70,6 +71,7 @@ func (s *Store) ProjectEvents(ctx context.Context, projectID string, after *stri
 	return out, nil
 }
 
+// RunEvent represents a persisted event with a sequence within its run.
 type RunEvent struct {
 	Seq     int64
 	Attempt int
@@ -77,6 +79,7 @@ type RunEvent struct {
 	Payload json.RawMessage
 }
 
+// ReplayRunEvents reads persisted run events after the supplied sequence.
 func (s *Store) ReplayRunEvents(ctx context.Context, p authz.Principal, runID string, after int64, limit int) ([]RunEvent, error) {
 	var owner string
 	var project *string

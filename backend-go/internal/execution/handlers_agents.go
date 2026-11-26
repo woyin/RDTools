@@ -22,12 +22,14 @@ type CodingRunTask struct {
 	RunID, ProjectID, RepositoryID, Agent, Prompt, Workspace string
 }
 
+// CodingRunResult holds the executor summary, diff, and Git identities for one coding attempt.
 type CodingRunResult struct {
 	Summary, Diff, BaseRevision string
 	HeadRevision, TargetTree    string
 	ChangedFiles                []string
 }
 
+// AgentJobOptions configures agent execution and optional coding and approval handlers.
 type AgentJobOptions struct {
 	Config config.Config
 	// Code runs in an isolated workspace for one attempt.
@@ -41,6 +43,7 @@ type AgentJobOptions struct {
 	PublishBaseURL string
 }
 
+// RegisterAgentJobHandlers installs the agent and coding handlers keyed by their job actions.
 func RegisterAgentJobHandlers(handlers map[HandlerKey]JobHandler, db *store.Store, options AgentJobOptions) {
 	handlers[HandlerKey{Action: "agent_run"}] = agentJobHandler{db: db, options: options}
 	handlers[HandlerKey{Action: "coding_run"}] = agentJobHandler{db: db, options: options, coding: true}
@@ -60,6 +63,7 @@ type agentJobInput struct {
 	User      string `json:"user_id"`
 }
 
+// Validate checks that the job action and payload match the handler variant.
 func (h agentJobHandler) Validate(job Job) error {
 	if (h.coding && job.Action != "coding_run") || (!h.coding && job.Action != "agent_run") {
 		return ErrUnsupported
@@ -88,6 +92,7 @@ type agentJobState struct {
 	approvedTool  string
 }
 
+// Execute verifies the lease and run input before committing startup and invoking an executor.
 func (h agentJobHandler) Execute(ctx context.Context, j Job) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -126,123 +131,18 @@ func (h agentJobHandler) Execute(ctx context.Context, j Job) error {
 		return fail("input_mismatch")
 	}
 	if !h.coding && in.Kind == "approval_resume" {
-		window := time.Duration(h.options.Config.ApprovalWindowHours) * time.Hour
-		if window == 0 {
-			window = 24 * time.Hour
-		}
-		binding, err := store.ValidateApprovalResumeTx(ctx, tx, j.ProjectID, j.Payload, window, time.Now())
-		var rejected store.ApprovalResumeRejection
-		if errors.As(err, &rejected) {
-			// A tampered resume job must leave the original waiting run intact.
-			state.id = ""
-			return fail(rejected.Code)
-		}
-		if err != nil {
-			return err
-		}
-		if binding.Tool == "open_pr" && !binding.RemotePublish {
-			state.id = ""
-			return fail("remote_publish_not_authorized")
-		}
-		resume := h.options.Resume
-		if binding.Tool == "open_pr" {
-			resume = h.applyApprovedPublication
-		} else if resume == nil {
-			resume = h.applyApprovedWorkItem
-		}
-		resumeTx, err := tx.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		answer, err := resume(ctx, resumeTx, binding)
-		if err != nil {
-			if rollbackErr := resumeTx.Rollback(ctx); rollbackErr != nil {
-				return rollbackErr
-			}
-			state.id = ""
-			return fail("approval_effect_failed")
-		}
-		if err = resumeTx.Commit(ctx); err != nil {
-			return err
-		}
-		state.approvedTool = binding.Tool
-		_, err = tx.Exec(ctx, `INSERT INTO agent_run_steps(id,run_id,index,tool,arguments_json,observation,step_status,job_id,attempt_id,input_hash,effect_attempt_id,effect_receipt) SELECT gen_random_uuid(),$1::uuid,coalesce(max(index),0)+1,$2,$3::json::text,$4,'completed',$5::uuid,$6::uuid,$7,$6::uuid,json_build_object('approval_id',$8::text,'observation',$4::text) FROM agent_run_steps WHERE run_id=$1::uuid`, state.id, binding.Tool, binding.Arguments, answer, j.ID, state.attemptID, in.Hash, binding.ApprovalID)
-		if err != nil {
-			return err
-		}
-		return h.complete(ctx, tx, j, state, "succeeded", "", answer, CodingRunResult{})
+		return h.resumeApprovedJob(ctx, tx, j, state, in)
 	}
-	var hash *string
-	var role string
-	var active bool
-	fields := `r.goal,r.context`
-	destinations := []any{&state.goal, &state.context}
-	if h.coding {
-		fields = `coalesce(r.repository_id::text,''),r.agent_name,r.prompt,coalesce(r.timeout_seconds,1800)`
-		destinations = []any{&state.codeTask.RepositoryID, &state.codeTask.Agent, &state.codeTask.Prompt, &state.timeout}
-	}
-	args := append([]any{&state.owner.UserID, &hash, &role, &active}, destinations...)
-	err = tx.QueryRow(ctx, `SELECT r.user_id::text,r.input_version,u.role,u.is_active,`+fields+` FROM `+table+` r JOIN users u ON u.id=r.user_id WHERE r.id=$1::uuid AND r.project_id IS NOT DISTINCT FROM nullif($2,'')::uuid AND ($2<>'' OR (r.repository_id IS NULL AND r.work_item_id IS NULL)) FOR UPDATE OF r`, state.id, j.ProjectID).Scan(args...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return fail("initiator_missing")
-	}
-	if err != nil {
+	if code, err := h.loadAgentInitiator(ctx, tx, j, table, &state, in); err != nil {
 		return err
-	}
-	if hash == nil || *hash != in.Hash || in.User != state.owner.UserID {
-		return fail("input_mismatch")
-	}
-	if !active {
-		return fail("initiator_missing")
-	}
-	state.owner.IsAdmin = role == "admin"
-	if j.ProjectID != "" {
-		err = authz.EnsureProjectPermission(ctx, tx, state.owner, &j.ProjectID, authz.ResourceCodeAgent, authz.ActionCreate)
-	}
-	if errors.Is(err, authz.ErrPermissionDenied) || errors.Is(err, authz.ErrNotProjectMember) || errors.Is(err, authz.ErrProjectNotFound) {
-		return fail("permission_revoked")
-	}
-	if err != nil {
-		return err
+	} else if code != "" {
+		return fail(code)
 	}
 	if h.coding {
-		if h.options.Config.WorkspaceRoot == "" {
-			return fail("coding_executor_unavailable")
-		}
-		var valid bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM repositories WHERE id=nullif($1,'')::uuid AND project_id=$2::uuid)`, state.codeTask.RepositoryID, j.ProjectID).Scan(&valid)
-		if err != nil {
+		if code, err := h.prepareCodingWorkspace(ctx, tx, j, &state); err != nil {
 			return err
-		}
-		if !valid {
-			return fail("repository_missing")
-		}
-		if h.options.Code == nil {
-			catalog, _ := store.CodingCLIConfig()
-			state.cli = catalog[state.codeTask.Agent]
-			if !state.cli.Available() {
-				return fail("coding_executor_unavailable")
-			}
-			if err = tx.QueryRow(ctx, `SELECT coalesce(local_path,'') FROM repositories WHERE id=$1::uuid AND project_id=$2::uuid`, state.codeTask.RepositoryID, j.ProjectID).Scan(&state.source); err != nil {
-				return err
-			}
-		}
-		root, err := filepath.Abs(h.options.Config.WorkspaceRoot)
-		if err != nil {
-			return err
-		}
-		state.codeTask.RunID, state.codeTask.ProjectID = state.id, j.ProjectID
-		state.codeTask.Workspace = filepath.Join(root, state.id, state.attemptID)
-		if err = os.MkdirAll(state.codeTask.Workspace, 0700); err != nil {
-			return fail("workspace_unavailable")
-		}
-		_, err = tx.Exec(ctx, `UPDATE execution_attempts SET workspace_path=$2 WHERE id=$1::uuid`, state.attemptID, state.codeTask.Workspace)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE coding_agent_runs SET workspace_path=$2 WHERE id=$1::uuid`, state.id, state.codeTask.Workspace)
-		if err != nil {
-			return err
+		} else if code != "" {
+			return fail(code)
 		}
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE agent_runs SET attempt=$2 WHERE id=$1::uuid`, state.id, state.attempt)
@@ -266,6 +166,141 @@ func (h agentJobHandler) Execute(ctx context.Context, j Job) error {
 		return err
 	}
 	h.db.NotifyRunEvent(ctx, state.id, seq)
+	return h.runStartedAgentJob(ctx, j, state, in.Hash)
+}
+
+// resumeApprovedJob validates the approval binding and isolates its effect in a savepoint.
+func (h agentJobHandler) resumeApprovedJob(ctx context.Context, tx pgx.Tx, j Job, state agentJobState, in agentJobInput) error {
+	fail := func(code string) error { return h.complete(ctx, tx, j, state, "failed", code, "", CodingRunResult{}) }
+	window := time.Duration(h.options.Config.ApprovalWindowHours) * time.Hour
+	if window == 0 {
+		window = 24 * time.Hour
+	}
+	binding, err := store.ValidateApprovalResumeTx(ctx, tx, j.ProjectID, j.Payload, window, time.Now())
+	var rejected store.ApprovalResumeRejection
+	if errors.As(err, &rejected) {
+		// A tampered resume job must leave the original waiting run intact.
+		state.id = ""
+		return fail(rejected.Code)
+	}
+	if err != nil {
+		return err
+	}
+	if binding.Tool == "open_pr" && !binding.RemotePublish {
+		state.id = ""
+		return fail("remote_publish_not_authorized")
+	}
+	resume := h.options.Resume
+	if binding.Tool == "open_pr" {
+		resume = h.applyApprovedPublication
+	} else if resume == nil {
+		resume = h.applyApprovedWorkItem
+	}
+	resumeTx, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	answer, err := resume(ctx, resumeTx, binding)
+	if err != nil {
+		if rollbackErr := resumeTx.Rollback(ctx); rollbackErr != nil {
+			return rollbackErr
+		}
+		state.id = ""
+		return fail("approval_effect_failed")
+	}
+	if err = resumeTx.Commit(ctx); err != nil {
+		return err
+	}
+	state.approvedTool = binding.Tool
+	_, err = tx.Exec(ctx, `INSERT INTO agent_run_steps(id,run_id,index,tool,arguments_json,observation,step_status,job_id,attempt_id,input_hash,effect_attempt_id,effect_receipt) SELECT gen_random_uuid(),$1::uuid,coalesce(max(index),0)+1,$2,$3::json::text,$4,'completed',$5::uuid,$6::uuid,$7,$6::uuid,json_build_object('approval_id',$8::text,'observation',$4::text) FROM agent_run_steps WHERE run_id=$1::uuid`, state.id, binding.Tool, binding.Arguments, answer, j.ID, state.attemptID, in.Hash, binding.ApprovalID)
+	if err != nil {
+		return err
+	}
+	return h.complete(ctx, tx, j, state, "succeeded", "", answer, CodingRunResult{})
+}
+
+// loadAgentInitiator locks the run, verifies its input binding, and checks current project access.
+func (h agentJobHandler) loadAgentInitiator(ctx context.Context, tx pgx.Tx, j Job, table string, state *agentJobState, in agentJobInput) (string, error) {
+	var hash *string
+	var role string
+	var active bool
+	fields := `r.goal,r.context`
+	destinations := []any{&state.goal, &state.context}
+	if h.coding {
+		fields = `coalesce(r.repository_id::text,''),r.agent_name,r.prompt,coalesce(r.timeout_seconds,1800)`
+		destinations = []any{&state.codeTask.RepositoryID, &state.codeTask.Agent, &state.codeTask.Prompt, &state.timeout}
+	}
+	args := append([]any{&state.owner.UserID, &hash, &role, &active}, destinations...)
+	err := tx.QueryRow(ctx, `SELECT r.user_id::text,r.input_version,u.role,u.is_active,`+fields+` FROM `+table+` r JOIN users u ON u.id=r.user_id WHERE r.id=$1::uuid AND r.project_id IS NOT DISTINCT FROM nullif($2,'')::uuid AND ($2<>'' OR (r.repository_id IS NULL AND r.work_item_id IS NULL)) FOR UPDATE OF r`, state.id, j.ProjectID).Scan(args...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "initiator_missing", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if hash == nil || *hash != in.Hash || in.User != state.owner.UserID {
+		return "input_mismatch", nil
+	}
+	if !active {
+		return "initiator_missing", nil
+	}
+	state.owner.IsAdmin = role == "admin"
+	if j.ProjectID != "" {
+		err = authz.EnsureProjectPermission(ctx, tx, state.owner, &j.ProjectID, authz.ResourceCodeAgent, authz.ActionCreate)
+	}
+	if errors.Is(err, authz.ErrPermissionDenied) || errors.Is(err, authz.ErrNotProjectMember) || errors.Is(err, authz.ErrProjectNotFound) {
+		return "permission_revoked", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "", nil
+}
+
+func (h agentJobHandler) prepareCodingWorkspace(ctx context.Context, tx pgx.Tx, j Job, state *agentJobState) (string, error) {
+	if h.options.Config.WorkspaceRoot == "" {
+		return "coding_executor_unavailable", nil
+	}
+	var valid bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM repositories WHERE id=nullif($1,'')::uuid AND project_id=$2::uuid)`, state.codeTask.RepositoryID, j.ProjectID).Scan(&valid)
+	if err != nil {
+		return "", err
+	}
+	if !valid {
+		return "repository_missing", nil
+	}
+	if h.options.Code == nil {
+		catalog, _ := store.CodingCLIConfig()
+		state.cli = catalog[state.codeTask.Agent]
+		if !state.cli.Available() {
+			return "coding_executor_unavailable", nil
+		}
+		if err = tx.QueryRow(ctx, `SELECT coalesce(local_path,'') FROM repositories WHERE id=$1::uuid AND project_id=$2::uuid`, state.codeTask.RepositoryID, j.ProjectID).Scan(&state.source); err != nil {
+			return "", err
+		}
+	}
+	root, err := filepath.Abs(h.options.Config.WorkspaceRoot)
+	if err != nil {
+		return "", err
+	}
+	state.codeTask.RunID, state.codeTask.ProjectID = state.id, j.ProjectID
+	state.codeTask.Workspace = filepath.Join(root, state.id, state.attemptID)
+	if err = os.MkdirAll(state.codeTask.Workspace, 0700); err != nil {
+		return "workspace_unavailable", nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE execution_attempts SET workspace_path=$2 WHERE id=$1::uuid`, state.attemptID, state.codeTask.Workspace)
+	if err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(ctx, `UPDATE coding_agent_runs SET workspace_path=$2 WHERE id=$1::uuid`, state.id, state.codeTask.Workspace)
+	if err != nil {
+		return "", err
+	}
+	return "", nil
+}
+
+func (h agentJobHandler) runStartedAgentJob(ctx context.Context, j Job, state agentJobState, hash string) error {
+	var err error
 	var result CodingRunResult
 	var answer, code string
 	if h.coding {
@@ -281,7 +316,7 @@ func (h agentJobHandler) Execute(ctx context.Context, j Job) error {
 		cancel()
 		code = "coding_executor_failed"
 	} else {
-		answer, err = h.completeAgentGoal(ctx, j, state, in.Hash)
+		answer, err = h.completeAgentGoal(ctx, j, state, hash)
 		if errors.Is(err, errAgentWaiting) {
 			return nil
 		}
@@ -300,6 +335,11 @@ func (h agentJobHandler) Execute(ctx context.Context, j Job) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		code = "provider_timeout"
 	}
+	return h.finishAgentJob(ctx, j, state, outcome, code, answer, result)
+}
+
+// finishAgentJob rechecks the lease before recording artifacts and the terminal result.
+func (h agentJobHandler) finishAgentJob(ctx context.Context, j Job, state agentJobState, outcome, code, answer string, result CodingRunResult) error {
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	terminal, err := h.db.Begin(finish)
@@ -342,6 +382,7 @@ func (h agentJobHandler) Execute(ctx context.Context, j Job) error {
 	return h.complete(finish, terminal, j, state, outcome, code, answer, result)
 }
 
+// complete records the attempt outcome, updates the run, and commits the transaction before notifying listeners.
 func (h agentJobHandler) complete(ctx context.Context, tx pgx.Tx, j Job, state agentJobState, outcome, code, answer string, result CodingRunResult) error {
 	if err := CompleteTx(ctx, tx, j.Lease, outcome, code, code); err != nil {
 		return err
@@ -404,6 +445,7 @@ func (h agentJobHandler) complete(ctx context.Context, tx pgx.Tx, j Job, state a
 	return nil
 }
 
+// RecoverTx reconciles the run with a recovered job inside the caller’s transaction.
 func (h agentJobHandler) RecoverTx(ctx context.Context, tx pgx.Tx, j Job) error {
 	table, lineage := h.target()
 	var id *string

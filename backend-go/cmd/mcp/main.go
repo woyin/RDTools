@@ -1,3 +1,4 @@
+// Package main runs the RDTools MCP server.
 package main
 
 import (
@@ -26,6 +27,7 @@ func main() {
 	}
 }
 
+// run opens the configured store and serves MCP over the selected transport.
 func run() error {
 	transport := flag.String("transport", "http", "http, sse or stdio")
 	configPath := flag.String("config", "", "RDTools config.yaml path")

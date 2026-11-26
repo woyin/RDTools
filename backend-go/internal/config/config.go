@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+// Config holds runtime settings for the RDTools Go services.
 type Config struct {
 	MetricsEnabled                 bool
 	DeliveryArtifactRoot           string
