@@ -1,23 +1,45 @@
 # RDTools 快速开始
 
-更新日期：2026-09-30。本地开发使用 FastAPI、React/Vite 和 SQLite，生产使用 PostgreSQL。[产品与计划入口](README.md)说明已验证行为和仍待交付的能力。
+更新日期：2026-11-20。本地开发与生产部署均使用 **Go 后端 + React/Vite 前端 + PostgreSQL**（可选 Redis 事件提示），不再依赖 Python 或 SQLite。文档入口与交付边界见 [docs/README.md](README.md)。
 
 ## 准备环境
 
-依赖要求来自当前项目配置：Python 3.14、uv、Node.js 24 和 npm。项目主要目录为 backend、frontend 和 docs。完整检查与生产操作见[仓库 README](../README.md)。
+- Go 1.26+（见 `backend-go/go.mod`）
+- PostgreSQL 17（或兼容版本；Go 迁移工具从零建立全部 88 个历史修订）
+- Node.js 24+ 与 npm
+- 可选：Redis 7（仅作事件流提示；不可用时自动退回数据库轮询）
+
+主要目录为 `backend-go/`（API、MCP、worker、scheduler、迁移与管理员 CLI）、`frontend/`（React 19 + Vite）、`scripts/`（Node 运维校验脚本）与 `docs/`。完整检查与生产操作见 [仓库 README](../README.md)。
 
 ## 启动本地服务
 
-在项目根目录进入后端，安装依赖、迁移并启动：
+1. 准备本地 PostgreSQL 数据库并配置环境变量（`backend-go` 默认监听 `:8082`，若配合 Vite 默认 `/api` 代理 `:8000`，建议显式设置 `RDTOOLS_LISTEN_ADDR=:8000`）：
 
 ```bash
-cd backend
-uv sync --extra dev
-uv run alembic upgrade head
-uv run uvicorn app.main:app --reload --port 8000
+export RDTOOLS_DATABASE__URL='postgres://rdtools:rdtools@127.0.0.1:5432/rdtools?sslmode=disable'
+export RDTOOLS_AUTH__JWT_SECRET='dev-only-change-me'
+export RDTOOLS_LISTEN_ADDR=':8000'
 ```
 
-另开终端，从项目根目录启动前端：
+2. 运行 Go 迁移工具并创建管理员：
+
+```bash
+cd backend-go
+go run ./cmd/migrate up --schema public --target head
+go run ./cmd/admin create-admin --username admin --email admin@example.com
+go run ./cmd/server api
+```
+
+如需本地验证后台定时与异步执行，可另开终端运行：
+
+```bash
+cd backend-go
+go run ./cmd/server worker --drain-timeout 30
+go run ./cmd/server scheduler --poll-seconds 60 --catch-up-days 3
+go run ./cmd/mcp --transport http
+```
+
+3. 另开终端启动前端开发服务器：
 
 ```bash
 cd frontend
@@ -25,28 +47,25 @@ npm ci
 npm run dev
 ```
 
-前端当前默认端口为 **3000**，由 frontend/vite.config.js 指定；如果端口被占用，以 Vite 打印地址为准。后端为 http://localhost:8000，前端通过 /api 代理请求。
+前端默认监听 **3000**（见 `frontend/vite.config.js`），将 `/api` 转发到 `http://localhost:${E2E_BACKEND_PORT:-8000}`。若后端保留默认 `:8082`，前端启动时设置 `E2E_BACKEND_PORT=8082 npm run dev`。
 
-首次可在本地允许注册时创建普通账号；需要管理员时，在 backend 使用交互式命令：
+## 配置 AI Provider
 
-```bash
-uv run python -m app.cli create-admin --username admin --email admin@example.com
-```
+Go 服务直接从进程环境变量读取配置，不会隐式加载根 `.env`：
 
-## 配置 AI
+- OpenAI 兼容端点：设置 `RDTOOLS_AI__DEFAULT_PROVIDER=openai`，以及 `RDTOOLS_AI__OPENAI__API_BASE`、`RDTOOLS_AI__OPENAI__API_KEY`、`RDTOOLS_AI__OPENAI__MODEL`（也兼容 `RDTOOLS_AI__PROVIDERS__OPENAI__*`；同一前缀下 `PROVIDERS` 优先）。
+- Compose 部署时，根目录 `compose.yaml` 会读取 `.env` 中的 `CPA_BASE_URL`、`CPA_API_KEY`、`CPA_MODELS` 并映射到 `RDTOOLS_AI__OPENAI__*`。
+- 其他原生提供商支持 `anthropic`、`google` 与 `local`（默认 `http://localhost:11434/v1`）。
+- 生产环境（`RDTOOLS_APP__ENVIRONMENT=production`）严格禁止启用 `RDTOOLS_AI_STUB_RESPONSES=1` / `RDTOOLS_AI__STUB_RESPONSES=1`。
 
-保留已有仓库根 .env，不要用示例覆盖。AI 模型配置识别 CPA_BASE_URL、CPA_API_KEY、单个 CPA_MODELS，也识别 RDTOOLS_AI__PROVIDERS__OPENAI__API_BASE、API_KEY、MODEL。优先级为进程环境、backend/.env、仓库根 .env；同一来源原生变量优于 CPA 别名。
-
-自动 dotenv 读取只覆盖模型配置，不表示所有数据库、邮件或应用变量均从根 .env 自动加载。本地其他配置使用 RDTOOLS_<SECTION>__<KEY> 进程环境或 backend/config.yaml；Compose 有独立环境映射。测试设置 RDTOOLS_DOTENV_DISABLED=1，不读取用户密钥。
-
-本轮已核验本地模型配置加载，尚未重跑网关调用。Embedding 未配置时使用关键词模式，邮件必须另外配置 SMTP。详情需求完善/拆分仍在计划内；独立助手固定回答不能当作 AI 成功凭据。
+未配置 AI 模型时，`/api/v1/ai/status` 返回 `configured: false`，受控 AI 生成端点返回 `503 ai_not_configured`，其余项目管理能力正常使用。未配置语义检索时 `embedding.mode` 固定为 `keyword`。邮件通知需另外配置 `RDTOOLS_EMAIL__SMTP_HOST` 与 `RDTOOLS_EMAIL__SMTP_FROM`。
 
 ## 数据库与生产
 
-本地默认库为 backend/rdtools.db。迁移前保留实际数据备份；若已有库版本与结构不一致，先诊断，不用手工补列或 stamp 冒充正常升级。
+迁移文件内嵌在 `backend-go/internal/migrate/`，按历史版本号管理并保留有数据拒降护栏。升级前请先备份业务数据库，禁止通过清空数据绕过护栏。
 
-生产步骤见[部署配置](deployment.md)。当前要求 WEB_CONCURRENCY=1；示例 .env 中若为 2，部署前需改为 1。应用 secret_key 与 JWT secret 使用不同随机值，不沿用示例默认值。生产关闭公开注册，用管理员 CLI 或配置登录方式创建账号。
+生产 Compose 部署（7 个服务：`postgres`、`redis`、`migrate`、`backend`、`worker`、`scheduler`、`mcp`）及配置项详见 [部署配置](deployment.md)。
 
 ## 开始使用
 
-创建项目，在 /work-items 创建或审阅事项，使用 /browse/项目编号 打开详情。看板和 Backlog 分别位于 /projects/项目key/board、/projects/项目key/backlog。完整使用与限制见[用户指南](user-guide.md)。当前计划不迁移 JIRA 数据，试点直接使用新项目。
+创建项目后，在 `/work-items` 创建或审阅事项，通过 `/browse/{项目编号}` 打开详情。看板与 Backlog 位于 `/projects/{项目key}/board` 与 `/projects/{项目key}/backlog`；嵌入式 OpenAPI 文档位于 `/docs`、`/redoc` 与 `/openapi.json`。完整功能说明见 [用户指南](user-guide.md)。

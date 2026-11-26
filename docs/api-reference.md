@@ -1,6 +1,13 @@
 # API Reference
 
-Current contract notes (2026-10-01): project-scoped custom work item statuses, workload planning, dependency governance, the unified WorkItem/Milestone timeline, management reports, AI review drafts, and project-scoped AI automation are implemented. AI automation creates review drafts only; a person must confirm adoption or publication. The stub evaluation report does not establish live model quality or team acceptance. The authenticated legacy `/issues` and `/requirements` CRUD endpoints return 410; use unified work items. Jira data import is outside the product scope.
+Current contract notes (2026-11-20): All 537 mounted HTTP routes (529 application routes plus embedded `/openapi.json`, `/docs`, `/docs/oauth2-redirect`, and `/redoc` GET/HEAD routes) and all 103 MCP tools are served by the Go backend (`backend-go`). Project-scoped custom work item statuses, workload planning, dependency governance, the unified WorkItem/Milestone timeline, management reports, AI review drafts, project-scoped AI automation, and the 2026-11-17 AI workflow features are implemented. AI automation creates review drafts only; a person must confirm adoption or publication. The authenticated legacy `/issues` and `/requirements` CRUD endpoints return 410; use unified work items. Jira data import is outside the product scope.
+
+Additional runtime endpoints (non-`/api/v1` prefix):
+
+- `GET|HEAD /openapi.json`, `GET|HEAD /docs`, `GET|HEAD /docs/oauth2-redirect`, `GET|HEAD /redoc` — Embedded OpenAPI 3 schema and API documentation UIs
+- `GET /healthz`, `GET /health`, `GET /health/liveness`, `GET /health/readiness`, `GET /health/version` — Liveness, PostgreSQL readiness, and build commit endpoints
+- `GET /metrics` — Prometheus exposition endpoint (controlled by `RDTOOLS_OBSERVABILITY__METRICS_ENABLED`)
+- `POST|GET /mcp`, `GET|POST /sse` — Go MCP server (103 policy-guarded tools; also available via `rdtools-mcp -transport stdio`)
 
 ## Base URL
 
@@ -62,7 +69,7 @@ The following endpoints are restricted to admin users (`role == "admin"`):
 
 ## Error Responses
 
-All error responses follow the standard FastAPI `HTTPException` format:
+Error responses preserve the standard JSON `detail` envelope (including FastAPI-compatible validation error arrays on 422):
 
 ```json
 {
@@ -224,7 +231,7 @@ TimeLog stores actual hours; WorkItem original/remaining estimates and story poi
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/ai/status` | Yes | AI 可用性状态（configured/provider/model/api_host/embedding/stub_responses；永不返回 API Key） |
+| GET | `/ai/status` | Public (`none`) | AI 可用性状态（configured/provider/model/api_host/embedding/stub_responses；永不返回 API Key） |
 
 未配置模型时，其余 `/ai/*` 端点返回 `503`，响应体为 `{"code": "ai_not_configured", "message": "..."}`，且不会向上游模型服务发起请求；上游返回空内容时返回 `502 ai_empty_response`，不产生 AI Draft 记录。
 
@@ -254,9 +261,9 @@ TimeLog stores actual hours; WorkItem original/remaining estimates and story poi
 | POST | `/ai/suggest-schedule` | Yes | AI-suggest schedule for a project |
 | POST | `/ai/detect-risks` | Yes | Detect project risks using AI |
 | POST | `/ai/predict-completion` | Yes | Predict completion for a work item |
-| POST | `/ai/retrospective` | Yes | Generate sprint retrospective summary |
-| POST | `/ai/daily-report` | Yes | Generate daily report |
-| POST | `/ai/weekly-report` | Yes | Generate weekly report |
+| POST | `/ai/retrospective` | — | Retired: `410`; use `POST /ai/project-reports/drafts` |
+| POST | `/ai/daily-report` | — | Retired: `410`; use `POST /ai/project-reports/drafts` |
+| POST | `/ai/weekly-report` | — | Retired: `410`; use `POST /ai/project-reports/drafts` |
 | POST | `/ai/analyze-dependencies` | Yes | Analyze work item dependencies in a project |
 | POST | `/ai/estimate-effort` | Yes | Estimate effort for a work item |
 | POST | `/ai/stream` | — | Retired: `410 endpoint_retired`; use `POST /ai/chat` |
@@ -423,15 +430,13 @@ per-event channel preferences from `/notification-preferences`.
 
 ### AI Workflow (requirement refinement, task book, acceptance evidence, schedule)
 
-Five features added in the 2026-11-17 round. Python is the reference implementation; the Go
-candidate implements the same HTTP contract except where noted below.
+Five features added in the 2026-11-17 round and served by `backend-go`:
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | POST | `/work-items/{work_item_id}/ai/refinement-drafts` | `work_items.create` + feature `requirement.refine` | Generate a refinement draft (real provider call; stub only outside production) |
-| GET | `/work-items/{work_item_id}/ai/drafts/{draft_id}` | `work_items.view` | Read one draft with its verified suggestions |
-| POST | `/work-items/{work_item_id}/ai/drafts/{draft_id}/review` | `work_items.view` | Review/update suggestions with revision CAS |
-| POST | `/work-items/{work_item_id}/ai/drafts/{draft_id}/decision` | `work_items.edit` | Accept or reject selected fields; writes receipt and audit |
+| PUT | `/work-items/ai-drafts/{draft_id}/refinement` | `work_items.edit` | Edit/review refinement suggestions with draft revision CAS |
+| POST | `/work-items/ai-drafts/{draft_id}/refinement/decision` | `work_items.edit` | Accept or reject selected fields; writes receipt and audit |
 | POST | `/work-items/ai-drafts/{draft_id}/adoption-feedback` | receipt `decided_by` or project admin, plus `work_items.edit` | Submit or overwrite adoption quality feedback |
 | GET | `/work-items/ai-drafts/{draft_id}/adoption-feedback` | same | Read it back; viewers other than `decided_by` get all-null fields |
 | GET | `/projects/{project_id}/ai-features` | `work_items.create` | Per-project AI feature switches: `{features: [{id, enabled}]}`, 11 entries in reference order, missing entry means enabled |
@@ -460,12 +465,10 @@ Notes:
   new row, not an idempotent hit.
 - Only evidence saved at the work item's current `revision` affects `summary.conclusion`; PR and
   commit evidence never decide a conclusion.
-- Go availability endpoints now exist: `GET /ai/status` (public, no secrets) and
-  `GET /projects/{project_id}/ai-features` (`work_items.create`). Go always reports
-  `embedding = {available: false, mode: "keyword", model: ""}` because it has no semantic search.
-- Remaining Go candidate gaps (documented, not hidden): one built-in prompt instead of the
-  versioned `prompts.yaml` templates, no repair loop, minimal usage fields, no circuit breaker, and
-  OpenAI-compatible providers only. See `docs/plans/2026-11-17-ai-workflow/verification.md`.
+- Availability endpoints: `GET /ai/status` (public, no secrets) and
+  `GET /projects/{project_id}/ai-features` (`work_items.create`). Go reports
+  `embedding = {available: false, mode: "keyword", model: ""}` when no semantic embedding backend is enabled.
+- Go AI runtime notes: native adapters support `openai`, `local`, `anthropic`, and `google`; drafts use built-in Go prompts and record token/cost usage. See `docs/plans/2026-11-18-full-go/final-acceptance.md` for full verification status and remaining external live-provider boundaries.
 
 ---
 

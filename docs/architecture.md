@@ -1,65 +1,62 @@
 # Architecture & Design
 
-Current product scope (2026-09-30): basic traditional and agile project management,
-including time tracking, personnel allocation, dependencies, custom workflows,
-defects and reports, with embedded requirement refinement and decomposition.
-Jira data import is excluded. See the [active plan](plans/2026-09-28-jira-replacement/README.md),
-[current code gaps](plans/2026-09-28-jira-replacement/00-gap-analysis.md) and
-[current targeted evidence](verification/2026-09-30-product-planning-baseline.md).
-The scope is a target, not a statement that all features are accepted.
-The autonomous delivery line remains frozen; its [historical evidence](archive/plans/2026-09-26-ai-native-gap-closure/README.md)
-is retained separately.
+Updated: 2026-11-20. RDTools is a Go-backed, AI-native R&D project management platform targeting everyday traditional and agile project management (work items, time tracking, capacity planning, dependencies, custom workflows, boards, sprints, defects, reports, MCP tools, and controlled AI workflows). Jira data import is excluded.
+
+For the full Go migration completion status, route/MCP coverage, and remaining external verification boundaries, see [final-acceptance.md](plans/2026-11-18-full-go/final-acceptance.md) and [backend-go/README.md](../backend-go/README.md).
 
 ## 1. Tech Stack
 
 | Layer | Technology |
 |-------|------------|
-| Backend Language | Python 3.14 |
-| Web Framework | FastAPI |
-| ORM | SQLAlchemy 2.0 (async) |
-| Migrations | Alembic |
-| Validation | Pydantic v2 |
-| Frontend | React 19 |
-| Styling | Tailwind CSS 4 |
-| Charts | Recharts |
-| Routing | React Router v7 |
-| Database (dev) | SQLite |
-| Database (prod) | PostgreSQL |
-| AI | Multi-provider: OpenAI, Anthropic, Google, Local/Ollama |
+| Backend Language | Go 1.26 (`backend-go/go.mod`) |
+| HTTP Server | Go standard `net/http` (`http.ServeMux`) |
+| Database Driver | `github.com/jackc/pgx/v5` (`pgxpool`) |
+| Migrations | Native Go/SQL engine (`backend-go/internal/migrate`, 88 revisions through `20261120_0041`) |
+| Frontend | React 19 + TypeScript + Vite + Tailwind CSS 4 + Recharts + React Router v7 |
+| Database | PostgreSQL 17 (isolated per-test schemas for Go integration & Playwright E2E) |
+| Cache / Event Hints | Redis 7 (optional; database polling remains source of truth) |
+| AI Providers | Multi-provider native adapters: `openai` (and OpenAI-compatible gateways), `anthropic`, `google`, `local` |
+| MCP Server | Native Go JSON-RPC 2.0 (`backend-go/internal/mcp` & `cmd/mcp`, 103 tools over HTTP, SSE, and stdio) |
 
 ---
 
-## 2. Domain Module Architecture
+## 2. Backend Module & Binary Architecture
 
-### Directory Pattern
-
-Each domain lives under `backend/app/<domain>/` with the following files:
+### Binaries (`backend-go/cmd/`)
 
 ```
-backend/app/<domain>/
-  __init__.py      # Package init
-  schemas.py       # Pydantic request/response models
-  service.py       # Business logic
-  router.py        # FastAPI route handlers
+backend-go/cmd/
+  server/          # Single multi-role binary: api | worker | scheduler | readiness
+  migrate/         # Native Go/SQL schema migration CLI (up / down / status; honors alembic_version)
+  admin/           # Administrator bootstrap CLI (create-admin)
+  mcp/             # Standalone MCP server (stdio / HTTP / SSE)
+  e2e-bootstrap/   # Isolated-schema Go E2E fixture & server runner for Playwright
+  core-journey/    # Go-only core journey verification CLI
 ```
 
-### Router Registration
+### Internal Packages (`backend-go/internal/`)
 
-All routers are registered in `backend/app/main.py` with a shared prefix:
-
-```python
-API_PREFIX = "/api/v1"
-app.include_router(auth_router, prefix=API_PREFIX)
-app.include_router(work_items_router, prefix=API_PREFIX)
-# ... etc
+```
+backend-go/internal/
+  api/             # HTTP handlers, Server.Handler() ServeMux, SPA FrontendHandler, embedded openapi.json
+  store/           # PostgreSQL persistence, transactions, CAS, receipts, workitem write side effects
+  authz/           # Role & project permission matrix enforcement
+  security/        # Password hashing, JWT (auth_epoch/ver), TOTP MFA
+  config/          # RDTOOLS_* environment variable configuration and production guards
+  ai/              # OpenAI/Local/Anthropic/Google native clients, budget math, JSON schema guards
+  aicomplete/      # Compatibility adapter delegating to internal/ai
+  mcp/             # 103 MCP tools, default-deny tool policy registry, HTTP/SSE/stdio transports
+  execution/       # Durable job leasing, recovery, AI automation, report draft & agent/code-agent handlers
+  scheduler/       # Daily snapshot, AI health, workspace sweep, and integration delivery loops
+  emailoutbox/     # Persistent SMTP outbox worker managed by API lifecycle
+  outboundhttp/    # SSRF / DNS-rebinding-safe outbound HTTP client (OAuth, webhooks, open_pr)
+  rql/             # Recursive-descent RQL lexer/parser -> parameterized PostgreSQL compiler
+  migrate/         # 88 embedded SQL/Go revisions with advisory lock and non-destructive downgrade guards
 ```
 
-### Dependency Injection
+### Router Registration & OpenAPI
 
-Two primary dependencies are injected across routers:
-
-- `get_db` — Provides an `AsyncSession` managed via `async_sessionmaker` with automatic commit/rollback.
-- `get_current_user` — Extracts and validates the JWT from `Authorization: Bearer <token>`, returning the `User` model.
+All HTTP routes are mounted in `backend-go/internal/api/server.go` (`(*Server).Handler()`), normalizing trailing slashes on top-level `/api/v1/<resource>` paths, resolving `GET /api/v1/work-items/by-key/{key}` before generic item tails, and serving embedded OpenAPI 3 routes (`GET|HEAD /openapi.json`, `/docs`, `/docs/oauth2-redirect`, `/redoc`). `api.FrontendHandler` serves built Vite assets from `./static` with SPA fallback while bypassing API, MCP, OpenAPI, `/health*`, and `/metrics` paths.
 
 ---
 
@@ -67,319 +64,86 @@ Two primary dependencies are injected across routers:
 
 ### Overview
 
-The current management core uses WorkItem as the single issue entity.
-Requirements and defects were absorbed into it; legacy `/requirements` and
-`/issues` routers return authenticated 410 responses. WorkItem carries project
-number/key, rank, story points, labels, resolution, requirement and defect fields,
-estimates, source context and revision. SprintItem is membership plus executor and
-reviewer, with title/status/points projected from WorkItem.
+The core management domain uses `work_items` as the single issue entity (legacy `/requirements` and `/issues` CRUD routes return authenticated `410`). `WorkItem` carries project key/number (`{KEY}-{N}` with retained aliases on cross-project moves), fractional `rank`, story points, labels, resolution, estimates, source context, and optimistic `revision`. `SprintItem` stores sprint membership plus executor/reviewer separately from `WorkItem.owner_id`.
 
-TimeLog records actual hours; ExecutorCapacity records human availability separately
-from agent limits; WorkItemLink records item relations; project Milestone records
-checkpoints. GanttTask/GanttDependency currently remain independent models with
-optional entity links, so the unified timeline in JR-PM04 is planned, not delivered.
-Custom statuses are also planned: current lifecycle categories map seven built-in
-keys in `work_items/categories.py`.
+### Native PostgreSQL Types & EAV
 
-### GUID Type
-
-A portable `GUID` TypeDecorator is used for primary and foreign keys:
-
-```python
-class GUID(TypeDecorator):
-    impl = String(32)
-
-    def load_dialect_impl(self, dialect):
-        if dialect.name == "postgresql":
-            return dialect.type_descriptor(PG_UUID(as_uuid=True))
-        return dialect.type_descriptor(String(32))
-```
-
-- PostgreSQL: native `UUID` type
-- SQLite: `CHAR(32)` stored as hex strings
-
-### EAV Pattern for Custom Fields
-
-Custom fields use an Entity-Attribute-Value (EAV) pattern:
-
-- **`custom_fields`** — Defines fields per project (name, key, type, options, required, etc.)
-- **`custom_field_values`** — Stores actual values per work item with typed columns:
-  - `value_text`, `value_number`, `value_date`, `value_json`
-
-### WorkItem Extensions
-
-The `work_items` table was extended in SP1 with:
-
-- `start_date` (Date)
-- `original_estimate` (Float)
-- `remaining_estimate` (Float)
-- `completion_percentage` (Float, default `0.0`)
+- Primary/foreign keys use native PostgreSQL `UUID`.
+- Custom fields use an Entity-Attribute-Value (`custom_fields` + `custom_field_values`) schema with typed columns (`value_text`, `value_number`, `value_date`, `value_json`).
+- Migrations recognize existing `alembic_version` tables, run under a session advisory lock, and enforce data-loss guards on downgrades (for example, refusing `20261120_0041` downgrade while NULL-project jobs exist and refusing `20261117_0040` downgrade while receipts, evidence, or feedback exist).
 
 ---
 
 ## 4. Authentication & Authorization
 
-### JWT Tokens
+### JWT Tokens & MFA
 
-Authentication uses JWT tokens generated and verified via `python-jose`:
+Authentication uses JWT tokens signed and verified via `github.com/golang-jwt/jwt/v5`:
 
-- Token lifetime is configurable.
-- Returned as `{access_token: string, token_type: "bearer"}` after login or OAuth callback.
-- Passed in the `Authorization: Bearer <token>` header.
+- Default lifetime: `1440` minutes (`RDTOOLS_AUTH__JWT_EXPIRE_MINUTES`).
+- Tokens carry `ver` (`auth_epoch`); changing password increments `auth_epoch` and invalidates prior tokens. Missing `ver` is rejected.
+- MFA-enabled accounts receive a limited MFA pending token on password login until `POST /api/v1/auth/mfa/verify` completes; pending tokens cannot access ordinary APIs.
+- Public registration is controlled by `RDTOOLS_AUTH__ALLOW_REGISTRATION` (disabled in production Compose).
 
-### Role Hierarchy
+### Role Hierarchy & Permission Matrix
 
-Roles are ordered by privilege level:
-
-```
-owner > admin > member > viewer
-```
-
-### Permission Matrix
-
-Fine-grained permissions are stored in the `RolePermission` table with:
-
-- `role` (string)
-- `resource` (enum: project, work_item, requirement, etc.)
-- `action` (enum: create, read, update, delete, manage)
-
-### Project Context
-
-Membership is enforced via:
-
-- `ProjectMember` — Links users to projects with a role.
-- `TeamMember` — Links users to teams with a `TeamRole`.
+- Roles: `owner > admin > member > viewer`.
+- Fine-grained overrides live in `role_permissions` (`project_id`, `role`, `resource`, `action`) and are evaluated centrally by `backend-go/internal/authz` against built-in role defaults.
+- Membership is enforced via `project_members` and `team_members`.
 
 ---
 
 ## 5. AI Architecture
 
-### Provider Pattern
+### Native Providers & Budget Governance
 
-All AI providers implement a common `AIProvider` base class:
+`backend-go/internal/ai` implements native non-streaming HTTP clients for:
 
-- `OpenAIProvider`
-- `AnthropicProvider`
-- `GoogleAIProvider`
-- `LocalProvider` (Ollama / local models)
+- `openai` (OpenAI and OpenAI-compatible gateways via `RDTOOLS_AI__OPENAI__*` or `RDTOOLS_AI__PROVIDERS__OPENAI__*`)
+- `anthropic` (Messages API)
+- `google` (Gemini `generateContent` API)
+- `local` (default `http://localhost:11434/v1`)
 
-The active provider is selected at runtime from `settings.ai.default_provider`.
+Project AI budgets are reserved inside row-locked PostgreSQL transactions (`SELECT ... FOR UPDATE`), settled with actual usage in `ai_usage_records`, or released on upstream/validation failure. Unknown model pricing refuses USD budgets with `429 ai_budget_requires_known_pricing` instead of treating cost as zero.
 
-### Feature-Level Overrides
+### Non-Production Stubs & Live Calls
 
-Services may receive a provider through constructor injection. The project-level AI feature registry and switches in JR-AI00 are planned; do not infer their availability from the module-wide provider configuration.
-
-### Caching
-
-`AIContextManager` caches project and sprint contexts with a 5-minute TTL to reduce repeated database queries and LLM context preparation.
-
-### Streaming
-
-The former `/ai/stream` endpoint is retired (`410 endpoint_retired`) because it was not bound to a project, budget or usage ledger; the project-scoped assistant uses `POST /ai/chat`. Providers still implement `stream_completion`.
-
-### Graceful Degradation
-
-The provider settings resolver loads only model settings from process environment, backend/.env and repository .env, with process environment winning. `/ai/status` reports configuration and semantic/keyword mode without credentials. Missing configuration and empty model responses have explicit errors; embeddings are disabled when no model is configured.
-
-Some legacy services still wrap unparsed text as `raw_response`; that is not a valid typed draft. AIAssistant also still displays fixed responses on failures. The planned core flows must reject invalid structured output and preserve user input, rather than presenting those fallbacks as successful AI results.
+`RDTOOLS_AI_STUB_RESPONSES` / `RDTOOLS_AI__STUB_RESPONSES` are strictly restricted to non-production environments (`config.Load()` refuses startup if enabled when `RDTOOLS_APP__ENVIRONMENT=production`). Real provider clients refuse calls when stub mode is active.
 
 ---
 
-## 6. Integration Architecture
+## 6. Integration, Execution, Scheduler & MCP
 
-### Inbound Webhooks
+### Inbound Webhooks & Outbound Safety
 
-- Public endpoint: `POST /integrations/webhooks/{id}/{token}`
-- No authentication header required; security is via the URL token.
-- The token is compared against `Integration.webhook_token` in the database.
-- A configured `webhook_secret` additionally verifies the provider signature; a configured repository is matched before the receipt is stored.
-- The endpoint stores a deduplicated, redacted delivery receipt and returns without running Git/CI/IM handlers. The execution worker processes inbox rows with retryable and dead-letter states; expired leases recover after worker interruption.
-- Set `RDTOOLS_EXECUTION__WEBHOOK_PROCESSING_ENABLED=false` to pause only the inbox consumer while preserving received rows; normal execution jobs continue.
+- Public receiver: `POST /api/v1/integrations/webhooks/{integration_id}/{token}` validates URL token, optional signature, and repository match, persisting deduplicated delivery receipts before async worker/scheduler consumption.
+- All outbound HTTP calls (OAuth callbacks/exchanges, outbound webhooks, IM integration, and approved remote `open_pr`) dial through `backend-go/internal/outboundhttp.Client`, blocking non-HTTP(S) schemes, userinfo, redirects, and private/non-global DNS targets with pinned IP dialing against DNS rebinding.
 
-### Git Integration
+### Durable Execution Worker & Scheduler
 
-Commit messages can reference work items using the pattern:
+- `rdtools-server worker` leases jobs from `execution_jobs` / `execution_attempts` with fencing (`lease_token`), executes maintenance tasks (`daily_snapshot`, `ai_health`, `workspace_sweep`), AI automations, project report drafts, managed agent multi-turn loops, coding agent runs, and approval-gated `approval_resume` effects (`create_test_case`, authorized `remote_publish=true` `open_pr`). Projectless managed agent jobs (`project_id IS NULL`) are supported and recovered safely on lease expiry.
+- `rdtools-server scheduler` enqueues periodic maintenance/AI automation intents and runs the integration delivery inbox loop + TTL cleanup.
+- `rdtools-server api` also runs the persistent `email_outbox` SMTP sender on a dedicated single connection when `RDTOOLS_EMAIL__SMTP_HOST` and `RDTOOLS_EMAIL__SMTP_FROM` are configured.
 
-```
-RD-123 #resolve description
-```
+### Go MCP Server
 
-The Git integration service parses push and pull request events to update linked work items.
-
-### CI/CD Integration
-
-Build events from GitHub Actions and Jenkins are normalized into a `BuildStatusEvent` before processing, providing a unified internal representation regardless of source platform.
-
-### IM Integration
-
-Instant messaging platforms receive platform-specific card formats:
-
-- **Feishu**: card format
-- **DingTalk**: markdown
-- **Slack**: block kit
-
-Commands embedded in messages are parsed and routed to the appropriate handler.
-
-### Outbound Webhooks
-
-- **Signing**: HMAC-SHA256 signature in the `X-Webhook-Signature` header.
-- **Retry**: Up to 3 delivery attempts.
-- **Logging**: All delivery attempts are recorded in `WebhookDeliveryLog` with payload, status code, response body, and success flag.
+`backend-go/internal/mcp` exposes 103 tools mapped 1:1 to `internal/mcp/testdata/tool_catalog.json` over Streamable HTTP (`/mcp`), SSE (`/sse`), and `rdtools-mcp -transport stdio`. Every tool is registered in `policy.go` with default-deny authorization, polymorphic parent checks, and collection project-scope pre-filtering.
 
 ---
 
-## 7. Audit Log Design
+## 7. Testing & Verification Strategy
 
-### Append-Only Model
-
-`AuditLog` inherits from `Base` directly, **not** `BaseModelMixin`. This means:
-
-- No `updated_at` column (append-only by design)
-- No in-place updates allowed
-
-### Fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | GUID | Primary key |
-| `user_id` | GUID | Acting user (nullable) |
-| `action` | String(100) | Action performed |
-| `entity_type` | String(50) | Target entity type |
-| `entity_id` | String(36) | Target entity ID |
-| `changes` | Text | JSON diff of changes |
-| `ip_address` | String(45) | Client IP |
-| `user_agent` | String(500) | Client user agent |
-| `created_at` | DateTime | Timestamp |
-
-### Access Control
-
-Audit log endpoints (`GET /audit-logs`, `GET /audit-logs/{id}`) are **admin-only** (`role == "admin"`).
+- **Go unit & isolated PostgreSQL tests**: Each PG test connects to `RDTOOLS_TEST_DATABASE_URL`, creates a unique temporary schema, runs all 88 revisions via `migrate.Run(ctx, conn, schema, "up", "head")`, and drops the schema in `t.Cleanup`. Never touches `public` or `.env`.
+- **Route & contract invariants**: `TestHandlerRegistersWholeMux` guards against Go `http.ServeMux` conflicts; `TestRouteDispatchInventory` asserts 537/537 dispatch coverage against `http-mounted.json`; `TestCatalogParity` asserts 103/103 MCP tools & policies.
+- **Frontend**: `npm run generate:api-types` (reads `backend-go/internal/api/openapi.json` without Python), `npm run typecheck`, `npm run lint`, `npm run test` (Vitest), and `npm run test:e2e` (Playwright driven by pure Go `backend-go/cmd/e2e-bootstrap`).
+- **Integrated verification**: `docs/plans/2026-09-28-jira-replacement/verify-all.sh`, `docs/ops/full-go/verify-compose.mjs`, and `docs/ops/full-go/verify-live-ai.mjs`.
 
 ---
 
-## 8. Testing Strategy
+## 8. Observability
 
-### Test Infrastructure
+The Go API server provides built-in observability without external runtime dependencies:
 
-| Component | Approach |
-|-----------|----------|
-| Database | SQLite in-memory via `create_async_engine("sqlite+aiosqlite:///:memory:")` |
-| AI Provider | `MockProvider` (no real API calls) |
-| HTTP Client | `httpx.ASGITransport` for router-level integration tests |
-| Async Tests | `pytest-asyncio` |
-
-### Shared Fixtures
-
-`conftest.py` provides reusable fixtures:
-
-- `db_session` — Fresh in-memory database per test
-- `seed_user` — Pre-created user for authentication overrides
-- `seed_project` — Pre-created project linked to the seed user
-- `app_client` — FastAPI app with `get_db` and `get_current_user` overridden
-
-### Test Suite
-
-The suite covers domain services, API routes, MCP tools, and application infrastructure. CI requires the complete `pytest` suite to pass. Run the repository validation commands for the current test total and coverage because those values change with each test addition.
-
----
-
-## 9. Application Lifecycle
-
-The app uses FastAPI's `lifespan` context manager:
-
-1. On startup: imports all models (for Alembic/SQLAlchemy metadata) and calls `init_db()`.
-2. On shutdown: logs shutdown message.
-
-CORS middleware is configured from `settings.app.cors_origins`, allowing cross-origin requests in development.
-
----
-
-## 10. Observability
-
-### Overview
-
-The system includes a comprehensive, dependency-free observability stack under
-`app/core/observability/`:
-
-| Component | Purpose |
-|-----------|---------|
-| **Structured JSON Logging** | One-line JSON log records with request correlation IDs, user context, and source location |
-| **Metrics Collection** | Self-contained Prometheus-compatible metrics (Counter, Gauge, Histogram) with `/metrics` endpoint |
-| **Request Tracing Middleware** | X-Request-ID generation/propagation, timing measurement, structured error responses |
-| **Database Instrumentation** | SQLAlchemy event hooks for query timing and slow query detection |
-| **Health Checks** | `/health`, `/health/liveness`, `/health/readiness` endpoints with DB connectivity |
-
-### Structured Logging
-
-All log records are emitted as single-line JSON with the following fields:
-
-```json
-{
-  "timestamp": "2026-06-14T06:09:35.390Z",
-  "level": "INFO",
-  "logger": "app.main",
-  "message": "RDTools API started",
-  "service": "rdtools",
-  "request_id": "3520b90f...",
-  "module": "main",
-  "line": 88
-}
-```
-
-Request-scoped context (request_id, correlation_id, user_id) is propagated
-via `contextvars` and automatically injected into every log record within
-that request's scope.
-
-### Metrics
-
-The `/metrics` endpoint exposes Prometheus-format metrics including:
-
-- `http_requests_total{method, endpoint, status}` — Request count
-- `http_request_duration_seconds{method, endpoint}` — Latency histogram
-- `http_errors_total{method, endpoint, status}` — Error count (4xx/5xx)
-- `unhandled_exceptions_total{exception_type}` — Unhandled exception count
-- `db_query_duration_seconds{operation}` — Database query latency
-- `db_slow_queries_total{threshold_seconds}` — Slow query count
-- `ai_requests_total{provider, operation, status}` — AI provider request count
-- `ai_request_duration_seconds{provider, operation}` — AI provider latency
-- `ai_tokens_total{provider, type}` — Token consumption
-- `active_connections` — Current active connections gauge
-- `process_uptime_seconds` — Process uptime
-
-### Configuration
-
-Observability is configured via `settings.observability`:
-
-```python
-class ObservabilityConfig(BaseModel):
-    log_level: str = "INFO"
-    json_logs: bool = True
-    slow_query_threshold_seconds: float = 1.0
-    log_all_queries: bool = False
-    metrics_enabled: bool = True
-    health_check_db: bool = True
-```
-
-Can be overridden via environment variables with `RDTOOLS_OBSERVABILITY__` prefix.
-
-## 11. AI-Native Implementation Baseline
-
-The active task cards live in
-[the project-management plan](plans/2026-09-28-jira-replacement/tasks.md).
-The earlier 128-task program is [archived](archive/plans/2026-09-12-ai-native-implementation/README.md);
-its starting inventory is historical, not a current roadmap.
-
-Existing notification outbox and project event-stream code are reusable. JR-U10
-includes uncommitted stream changes; the current targeted service tests do not
-prove browser reconnection or deployment acceptance. Time-log read scope and
-work-item-link write/target scope require the planned PM01/PM03 negative checks.
-
-Three existing compatibility semantics bind later tasks until their own task explicitly changes them:
-
-1. **Work items without a project** keep their current visibility behavior; centralized read
-   rules must not add a new gate for `project_id IS NULL` items.
-2. **Empty API-key scope lists mean "no additional restriction"**, never "all projects"; effective
-   access is the intersection of scope, role, and project/object permissions.
-3. **The legacy mixed bulk endpoint** (`POST /work-items/bulk`) keeps its per-item partial-success
-   error contract; the dedicated `PUT /work-items/bulk/status` endpoint is the all-or-nothing
-   transition protocol. The two are not merged.
+- **Prometheus Metrics (`GET /metrics`)**: Exposes HTTP request counters, latency histograms, error counters, active connection gauge, and `process_uptime_seconds` (toggleable via `RDTOOLS_OBSERVABILITY__METRICS_ENABLED`, default `true`).
+- **Health Checks**: `/healthz` (ok), `/health`, `/health/liveness`, `/health/readiness` (verifies PostgreSQL connectivity when `RDTOOLS_OBSERVABILITY__HEALTH_CHECK_DB=true`), and `/health/version` (reports `RDTOOLS_BUILD_COMMIT`).
+- **Native readiness probe**: `rdtools-server readiness` checks `/health/readiness` using Go `net/http` for container `HEALTHCHECK` without needing `curl` or Python.

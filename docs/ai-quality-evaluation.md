@@ -1,4 +1,6 @@
-# AI 质量评测
+# AI 质量评测（历史基线与现行验证说明）
+
+> **现行状态提示（2026-11-20）**：本页记录了 `2026-10-02` 历史 Python `evals.features.runner` 时期的 64/92 例质量评测方法与基线数据。Python `backend/` 目录已于全量 Go 迁移收官时移除；当前 Go 容器化真实模型端到端冒烟脚本为 `docs/ops/full-go/verify-live-ai.mjs`，最新真实模型容器实测与外部边界见 [final-acceptance.md](plans/2026-11-18-full-go/final-acceptance.md)。
 
 产品负责人于 2026-10-02 确认使用合成样本。真实模型、合成输入、离线 stub 和团队实际使用是不同证据；评测报告不等同于验收人签署。
 

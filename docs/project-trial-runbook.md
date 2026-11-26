@@ -42,7 +42,7 @@
 
 ```sh
 # 仅在端口冲突已由其所有者解决后设置为目标地址；不显示秘密，也不创建含密钥的备份副本
-python3 -c 'from pathlib import Path; p=Path("deploy/local-trial.env"); s=p.read_text(); p.write_text("\\n".join("RDTOOLS_PORT=127.0.0.1:8080" if x.startswith("RDTOOLS_PORT=") else x for x in s.splitlines())+"\\n")'
+node -e 'const fs=require("fs"),p="deploy/local-trial.env";const lines=fs.readFileSync(p,"utf8").split(/\r?\n/).filter((x,i,a)=>i<a.length-1||x!=="").map(x=>x.startsWith("RDTOOLS_PORT=")?"RDTOOLS_PORT=127.0.0.1:8080":x);fs.writeFileSync(p,lines.join("\n")+"\n")'
 
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --build
 
@@ -90,13 +90,7 @@ docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.en
   sh -c 'psql -U "$POSTGRES_USER" -d rdtools_trial_restore -c "SELECT version_num FROM alembic_version"'
 ```
 
-当前数据库密码由 Compose env 文件提供给服务；`docker compose exec` 内 shell 的 `POSTGRES_USER` 环境变量可用。上传卷需另行备份：停写后用临时容器归档 `rdtools-trial_uploads`，并在隔离卷恢复后校验文件哈希与数据库附件引用。仓库另有隔离演练脚本：
-
-```sh
-cd backend && uv run python scripts/verify_backup_restore.py --application-schema
-```
-
-此脚本验证应用 schema/约束/索引及合成附件引用，不替代目标实例备份策略。
+当前数据库密码由 Compose env 文件提供给服务；`docker compose exec` 内 shell 的 `POSTGRES_USER` 环境变量可用。上传卷需另行备份：停写后用临时容器归档 `rdtools-trial_uploads`，并在隔离卷恢复后校验文件哈希与数据库附件引用。Go 迁移与 schema 校验可直接运行隔离库回归（`TestPostgresEmptyHead` / `TestPostgresHistoricalDataToHead`），并用 `docs/ops/full-go/verify-compose.mjs` 核验整栈迁移与读写链路。
 
 本轮实际数据库演练使用 `pg_dump --format=custom` 备份，再恢复到新建空库；源库与恢复库的 users/projects/work_items/ai_drafts 行数一致（各 1）。隔离应用 schema 演练也通过。实际数据备份保留在忽略路径 `eval-artifacts/local-trial/postgres.dump`。
 
@@ -104,12 +98,13 @@ cd backend && uv run python scripts/verify_backup_restore.py --application-schem
 
 1. 备份数据库和 uploads，并确认备份可读、目标恢复空间充足。
 2. 获取并审查目标版本代码；保存当前代码版本与镜像标识。
-3. 先启动依赖并执行迁移，再逐服务更新。标准 backend entrypoint 启动时会执行 Alembic upgrade；先观察 backend 日志及 readiness。
+3. 先启动依赖并运行 `migrate` 服务执行 Go 迁移（88 个修订至 `20261120_0041`），再逐服务更新。先观察 `migrate` 完成状态与 `backend` readiness（`rdtools-server readiness`）。
 
 ```sh
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env pull
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env build --pull
-docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps backend worker
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps migrate
+docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env up -d --no-deps backend worker scheduler mcp
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env ps
 docker compose -p rdtools-trial --env-file .env --env-file deploy/local-trial.env logs --tail=200 backend worker
 ```
@@ -148,12 +143,12 @@ node scripts/trial_post_deploy_check.mjs
 
 用途：给团队日常试用，与 18080 验收实例完全隔离——独立项目名、独立数据卷（`rdtools-pilot_postgres-data`、`rdtools-pilot_uploads`）、独立密钥、只监听 `127.0.0.1:18090`，不导入任何演示或测试数据（数据库只有迁移结果与一个管理员账号）。不要对它运行 `scripts/trial_post_deploy_check.mjs`（会在库里创建验收测试数据）。
 
-凭据与密钥位置（均被 Git 忽略、权限 0600，不要打印、复制到日志或提交）：`deploy/pilot.env`（SECRET_KEY、JWT_SECRET、POSTGRES_PASSWORD、端口）、`deploy/pilot-credentials.txt`（管理员账号，`username=` / `password=` 格式）。管理员账号用 `backend/scripts/create_admin_user.py` 在 backend 容器内创建（密码从凭据文件读入 shell 变量，不进命令行历史）：
+凭据与密钥位置（均被 Git 忽略、权限 0600，不要打印、复制到日志或提交）：`deploy/pilot.env`（JWT_SECRET、POSTGRES_PASSWORD、端口）、`deploy/pilot-credentials.txt`（管理员账号，`username=` / `password=` 格式）。管理员账号用镜像内置的 `rdtools-admin` 在 `backend` 容器内创建（密码经标准输入传入，不进命令行参数）：
 
 ```sh
-docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T backend \
-  python scripts/create_admin_user.py create --username pilot-admin \
-  --email pilot-admin@example.com --password "$PASS" --role admin
+printf '%s\n%s\n' "$PASS" "$PASS" | docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env exec -T backend \
+  rdtools-admin create-admin --username pilot-admin \
+  --email pilot-admin@example.com
 ```
 
 日常启动、检查、停止（从仓库根目录执行；对比 18080 的命令只需替换项目名与 env 文件）：
@@ -172,8 +167,9 @@ docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env star
 
 ```sh
 SHA=$(git rev-parse HEAD)
-docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env build --build-arg GIT_COMMIT="$SHA" backend worker
-docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env up -d --no-deps --force-recreate backend worker
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env build --build-arg GIT_COMMIT="$SHA" migrate backend worker scheduler mcp
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env up -d --no-deps migrate
+docker compose -p rdtools-pilot --env-file .env --env-file deploy/pilot.env up -d --no-deps --force-recreate backend worker scheduler mcp
 ```
 
 彻底移除（不可逆删除 pilot 数据卷；确认只针对 `rdtools-pilot`，不要省略项目名）：

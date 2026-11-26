@@ -7,7 +7,8 @@
 **环境要求**
 
 - 浏览器：近两年版本的 Chrome / Edge / Firefox / Safari；窗口建议不小于 1440×900。
-- 生产形态：Docker Compose（PostgreSQL + 应用镜像），后端要求单 Web worker（`WEB_CONCURRENCY=1`）。
+- 生产形态：Docker Compose（PostgreSQL + Redis + 纯 Go 应用镜像，包含 `migrate`、`backend`、`worker`、`scheduler`、`mcp` 服务；已脱离 Python，无需 `WEB_CONCURRENCY`）。
+- 历史版本提示：本手册中的界面截图与第 4/6 章注释采集于 `2026-10-12` 历史 Python 构建（当时标注的 `backend/app/...` 缺陷位置与 `WEB_CONCURRENCY=1` 仅供溯源，现行后端代码已全部迁至 `backend-go/`）。
 - 访问地址（占位，请替换为实际部署地址）：
   - 演示 / 生产实例：`http://127.0.0.1:18080`
   - 本地开发前端：`http://localhost:5173`

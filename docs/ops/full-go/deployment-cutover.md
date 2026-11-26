@@ -1,6 +1,6 @@
-# 无 Python 部署切换草案
+# 无 Python 部署切换与运维说明
 
-状态：根 Dockerfile、compose.yaml 与默认 CI 已切换为 Go + Node。此目录的候选文件保留为设计记录；实际交付以根文件为准。最终真实根镜像、无Python容器旅程和完整43例Browser E2E均通过。无项目受管Agent及远端open_pr审批恢复等边界仍保留，不能据此宣称全功能等效。详见 ../../plans/2026-11-18-full-go/final-acceptance.md。
+状态：根 `Dockerfile`、根 `compose.yaml`、默认 CI/CD 及前端 E2E/类型生成均已切换为纯 Go + Node，仓库已移除遗留 `backend/`（0 个 `.py` 文件）。此目录中的 `Dockerfile`、`compose.candidate.yaml`、`ci.candidate.yaml` 保留为候选期参考，实际交付以根文件为准；同目录下的 `verify-compose.mjs` 与 `verify-live-ai.mjs` 为当前容器与真实模型冒烟验证脚本。最终验收证据与外部未测边界见 [final-acceptance.md](../../plans/2026-11-18-full-go/final-acceptance.md)。
 
 根 Dockerfile 用独立 Node 构建阶段生成前端 static，再用 Go 构建 server、migrate、admin 和 mcp 四个二进制；运行镜像不包含 Node 构建环境。根文件固定已核对的官方Node和Alpine摘要。根API端口8000，候选文件的8082属于开发方案。运行镜像保留 Git、证书和时区数据。以非 root 用户运行。API、维护 worker、scheduler 和 MCP 独立进程；API 内部仍负责 email outbox。上传目录和编码工作区使用独立持久卷。
 

@@ -1,6 +1,6 @@
 # RQL — RDTools Query Language
 
-RQL 是事项（Work Item）查询语言，用于 `POST /api/v1/search/work-items`。语法上接近 JQL 的常用子集：手写递归下降解析器解析为 AST，再编译为 SQLAlchemy 表达式（无字符串拼接 SQL）。任何用户查询都会被强制附加"用户可见项目"范围条件，`OR`/`NOT` 均无法逃逸。
+RQL 是事项（Work Item）查询语言，用于 `POST /api/v1/search/work-items`。语法上接近 JQL 的常用子集：由 `backend-go/internal/rql` 手写递归下降解析器解析为 AST，再编译为参数化 PostgreSQL SQL 条件（无未参数化用户输入拼接）。任何用户查询都会被强制附加"用户可见项目"范围条件，`OR`/`NOT` 均无法逃逸。
 
 ## 端点
 
