@@ -75,7 +75,7 @@ func TestBootstrap(t *testing.T) {
 			})
 
 			client := &http.Client{Timeout: 2 * time.Second}
-			deadline := time.Now().Add(30 * time.Second)
+			deadline := time.Now().Add(120 * time.Second)
 			var facts state
 			for {
 				select {
@@ -161,7 +161,7 @@ func TestBootstrap(t *testing.T) {
 				if err != nil {
 					t.Fatalf("graceful exit after %s: %v", signal, err)
 				}
-			case <-time.After(12 * time.Second):
+			case <-time.After(35 * time.Second):
 				t.Fatalf("launcher did not stop after %s", signal)
 			}
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

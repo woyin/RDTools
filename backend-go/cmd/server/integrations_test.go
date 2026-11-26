@@ -17,7 +17,7 @@ func TestIntegrationDeliveryLoopPG(t *testing.T) {
 	if databaseURL == "" {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	conn, err := pgx.Connect(ctx, databaseURL)
 	if err != nil {

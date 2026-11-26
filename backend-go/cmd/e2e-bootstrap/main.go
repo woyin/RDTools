@@ -1,4 +1,4 @@
-// Command e2e-bootstrap starts the RDTools API with disposable E2E data.
+// Package main starts the RDTools API with disposable E2E data.
 package main
 
 import (
@@ -94,6 +94,7 @@ func randomID() string {
 	return hex.EncodeToString(id[:])
 }
 
+// run prepares disposable test data and manages API startup and cleanup for the E2E launcher.
 func run(ctx context.Context, dir string, port int) (runErr error) {
 	cfg, err := e2eConfig(dir)
 	if err != nil {
@@ -130,7 +131,7 @@ func run(ctx context.Context, dir string, port int) (runErr error) {
 		return fmt.Errorf("create E2E schema: %w", err)
 	}
 	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		// A canceled migration can close its connection. Use a fresh one to clean up.
 		cleanupConn, err := pgx.Connect(cleanup, cfg.DatabaseURL)

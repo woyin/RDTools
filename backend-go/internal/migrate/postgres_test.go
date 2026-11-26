@@ -14,10 +14,11 @@ func TestPostgresMutex(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer other.Close(ctx)
-	if _, e = c.Exec(ctx, "SELECT pg_advisory_lock(721845731209)"); e != nil {
+	lockID := advisoryLockID(schema)
+	if _, e = c.Exec(ctx, "SELECT pg_advisory_lock($1)", lockID); e != nil {
 		t.Fatal(e)
 	}
-	defer c.Exec(ctx, "SELECT pg_advisory_unlock(721845731209)")
+	defer c.Exec(ctx, "SELECT pg_advisory_unlock($1)", lockID)
 	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 	if _, e = Run(short, other, schema, "up", "head"); e == nil {

@@ -1,8 +1,12 @@
+// Package migrate implements RDTools' native 88-revision PostgreSQL schema
+// migration engine, preserving Alembic lineage and data-loss downgrade guards.
 package migrate
 
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -22,7 +26,24 @@ func Supported() []string {
 	return out
 }
 
-// Run serializes cooperating migration processes across schemas in this database.
+const publicMigrationLockID int64 = 721845731209
+
+// advisoryLockID scopes the session advisory lock to the target schema so
+// isolated test schemas run concurrently while same-schema runs stay serialized.
+func advisoryLockID(schema string) int64 {
+	if schema == "public" {
+		return publicMigrationLockID
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte("rdtools_migrate:" + schema))
+	id := int64(h.Sum64() & 0x7fffffffffffffff)
+	if id == publicMigrationLockID || id == 0 {
+		id++
+	}
+	return id
+}
+
+// Run serializes cooperating migration processes targeting the same schema.
 // The caller owns conn. Each revision and its version frontier commit atomically.
 func Run(ctx context.Context, conn *pgx.Conn, schema, direction, target string) (heads []string, err error) {
 	if schema == "" {
@@ -32,11 +53,12 @@ func Run(ctx context.Context, conn *pgx.Conn, schema, direction, target string) 
 	if err != nil {
 		return nil, err
 	}
-	if _, err = conn.Exec(ctx, "SELECT pg_advisory_lock(721845731209)"); err != nil {
+	lockID := advisoryLockID(schema)
+	if _, err = conn.Exec(ctx, "SELECT pg_advisory_lock($1)", lockID); err != nil {
 		return nil, err
 	}
 	defer func() {
-		_, e := conn.Exec(context.Background(), "SELECT pg_advisory_unlock(721845731209)")
+		_, e := conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", lockID)
 		if err == nil {
 			err = e
 		}
