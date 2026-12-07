@@ -205,12 +205,25 @@ func (s *Server) aiProjectChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refs = append(refs, extra...)
+	// One pattern finds every referenced key, instead of compiling one per item.
+	keys := []string{}
+	for _, item := range refs {
+		if item.Key != nil && *item.Key != "" {
+			keys = append(keys, regexp.QuoteMeta(*item.Key))
+		}
+	}
+	mentioned := map[string]bool{}
+	if len(keys) > 0 {
+		for _, key := range regexp.MustCompile(`(?i)\b(?:`+strings.Join(keys, "|")+`)\b`).FindAllString(content, -1) {
+			mentioned[strings.ToLower(key)] = true
+		}
+	}
 	citations := []map[string]string{}
 	seen := map[string]bool{}
 	for _, item := range refs {
-		if !seen[item.ID] && item.Key != nil && regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(*item.Key)+`\b`).MatchString(content) {
+		if key := item.Key; !seen[item.ID] && key != nil && mentioned[strings.ToLower(*key)] {
 			seen[item.ID] = true
-			citations = append(citations, map[string]string{"work_item_id": item.ID, "key": *item.Key, "title": item.Title})
+			citations = append(citations, map[string]string{"work_item_id": item.ID, "key": *key, "title": item.Title})
 		}
 	}
 	writeJSON(w, 200, map[string]any{"content": content, "citations": citations})
