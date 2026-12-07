@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/woyin/RDTools/backend-go/internal/authz"
@@ -61,13 +62,36 @@ func projectEventJSON(e store.ProjectEvent) map[string]any {
 	return map[string]any{"id": strconv.FormatInt(seq, 10), "type": e.EntityType, "action": e.Action, "entity_type": e.EntityType, "entity_id": e.EntityID, "entity_title": e.EntityTitle, "project_id": e.ProjectID, "user_id": e.UserID, "details": e.Details, "created_at": pythonDateTime(e.CreatedAt)}
 }
 
+// eventSource is the part of the store a project event stream reads. *store.Store satisfies it.
+type eventSource interface {
+	ProjectEvents(ctx context.Context, projectID string, after *string, limit int, recent bool) ([]store.ProjectEvent, error)
+	SubscribeProjectHints(ctx context.Context, id string) (<-chan struct{}, func())
+	SubscribeProjectNotifications(id string) (<-chan struct{}, func())
+}
+
+// A stream without a wake-up source polls the database every eventPollInterval.
+// A wake-up source delivers committed events at once, so polling only backs it
+// up; eventWakeDelay lets a burst of commits reach the stream with one query.
+var (
+	eventPollInterval     = time.Second
+	eventFallbackInterval = 15 * time.Second
+	eventWakeDelay        = 200 * time.Millisecond
+)
+
 // streamProjectEvents streams authorized project events using the requested event cursor where supplied.
 func (s *Server) streamProjectEvents(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.eventProject(w, r)
 	if !ok {
 		return
 	}
-	hints, closeHints := s.store.SubscribeProjectHints(r.Context(), id)
+	streamProjectEventsFrom(w, r, id, s.store)
+}
+
+// streamProjectEventsFrom writes the event stream of one project from source.
+func streamProjectEventsFrom(w http.ResponseWriter, r *http.Request, id string, source eventSource) {
+	notifications, closeNotifications := source.SubscribeProjectNotifications(id)
+	defer closeNotifications()
+	hints, closeHints := source.SubscribeProjectHints(r.Context(), id)
 	defer closeHints()
 	cursor := r.URL.Query().Get("after")
 	if cursor == "" {
@@ -85,12 +109,15 @@ func (s *Server) streamProjectEvents(w http.ResponseWriter, r *http.Request) {
 	if err := flusher.Flush(); err != nil {
 		return
 	}
-	poll := time.NewTicker(time.Second)
+	poll := time.NewTicker(eventPollInterval)
 	defer poll.Stop()
+	if notifications != nil || hints != nil {
+		poll.Reset(eventFallbackInterval)
+	}
 	keepalive := time.NewTimer(15 * time.Second)
 	defer keepalive.Stop()
 	for {
-		events, err := s.store.ProjectEvents(r.Context(), id, after, 200, false)
+		events, err := source.ProjectEvents(r.Context(), id, after, 200, false)
 		if err != nil {
 			return
 		}
@@ -119,10 +146,19 @@ func (s *Server) streamProjectEvents(w http.ResponseWriter, r *http.Request) {
 			keepalive.Reset(15 * time.Second)
 			continue
 		}
+		woke, lost := false, false
 		select {
 		case <-r.Context().Done():
 			return
+		case _, open := <-notifications:
+			woke = open
+			lost = !open
+			if !open {
+				notifications = nil
+			}
 		case _, open := <-hints:
+			woke = open
+			lost = !open
 			if !open {
 				hints = nil
 			}
@@ -136,8 +172,21 @@ func (s *Server) streamProjectEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			keepalive.Reset(15 * time.Second)
 		}
+		if lost && notifications == nil && hints == nil {
+			// The last wake-up source is gone; read the events by polling again.
+			poll.Reset(eventPollInterval)
+		}
+		if !woke {
+			continue
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(eventWakeDelay):
+		}
 	}
 }
+
 func (s *Server) replayRunEvents(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireUser(w, r)
 	if !ok {

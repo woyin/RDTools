@@ -1,5 +1,6 @@
-// Package eventhints provides optional Redis wakeups; persisted events remain
-// authoritative and consumers must continue bounded database polling.
+// Package eventhints provides wakeups for event streams: PostgreSQL
+// notifications delivered at commit, and optional Redis hints. Persisted events
+// remain authoritative and consumers must continue bounded database polling.
 package eventhints
 
 import (

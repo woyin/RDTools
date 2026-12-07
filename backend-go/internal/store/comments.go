@@ -97,6 +97,9 @@ func (s *Store) CreateComment(ctx context.Context, user User, kind, id, content 
 	if err != nil {
 		return c, err
 	}
+	if err = notifyProjectEvent(ctx, tx, &project); err != nil {
+		return c, err
+	}
 	return c, tx.Commit(ctx)
 }
 

@@ -24,12 +24,17 @@ func recordWorkItemCreation(ctx context.Context, tx pgx.Tx, userID string, entry
 	return err
 }
 
+// appendWorkItemActivity writes one project event and wakes the event streams
+// when the transaction commits.
 func appendWorkItemActivity(ctx context.Context, tx pgx.Tx, userID string, item WorkItem, action string) error {
 	_, err := tx.Exec(ctx, `WITH sequence AS (
   UPDATE projects SET event_sequence=event_sequence+1 WHERE id=$1::uuid RETURNING event_sequence
  ) INSERT INTO activity_logs(id,project_id,project_sequence,user_id,action,entity_type,entity_id,entity_title)
  VALUES (gen_random_uuid(),$1::uuid,(SELECT event_sequence FROM sequence),$2::uuid,$3,'work_item',$4::uuid,$5)`, item.ProjectID, userID, action, item.ID, item.Title)
-	return err
+	if err != nil {
+		return err
+	}
+	return notifyProjectEvent(ctx, tx, item.ProjectID)
 }
 
 func pointerText(value *string) string {

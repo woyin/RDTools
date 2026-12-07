@@ -18,6 +18,7 @@ import (
 	"github.com/woyin/RDTools/backend-go/internal/api"
 	"github.com/woyin/RDTools/backend-go/internal/config"
 	"github.com/woyin/RDTools/backend-go/internal/emailoutbox"
+	"github.com/woyin/RDTools/backend-go/internal/eventhints"
 	"github.com/woyin/RDTools/backend-go/internal/execution"
 	"github.com/woyin/RDTools/backend-go/internal/scheduler"
 	"github.com/woyin/RDTools/backend-go/internal/store"
@@ -64,6 +65,16 @@ func main() {
 		log.Fatal("usage: server [api|worker|scheduler]")
 	}
 
+	// Project event streams wake on the notifications PostgreSQL delivers at
+	// commit; without the listener they poll the database every second. The
+	// listener starts first so the HTTP port opens right after the email worker.
+	bus, err := eventhints.ListenPostgres(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Printf("project event notifications unavailable; using database polling: %v", err)
+	} else {
+		defer bus.Close()
+		db.ConfigureEventBus(bus)
+	}
 	// SMTP holds a database row lock until its result commits. Keep its one
 	// connection separate so a slow SMTP server cannot exhaust the API pool.
 	email := emailoutbox.DefaultConfig()

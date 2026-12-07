@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 	"github.com/woyin/RDTools/backend-go/internal/eventhints"
 	"log"
 )
@@ -41,6 +42,30 @@ func (s *Store) SubscribeProjectHints(ctx context.Context, id string) (<-chan st
 		return nil, func() {}
 	}
 	return hints, close
+}
+
+// ConfigureEventBus routes the commit notifications of project events to the streams.
+func (s *Store) ConfigureEventBus(bus *eventhints.PostgresBus) {
+	s.eventBus = bus
+}
+
+// SubscribeProjectNotifications subscribes to the commit notifications of a
+// project's events. It returns no channel when no listener is configured.
+func (s *Store) SubscribeProjectNotifications(id string) (<-chan struct{}, func()) {
+	if s.eventBus == nil {
+		return nil, func() {}
+	}
+	return s.eventBus.Subscribe(id)
+}
+
+// notifyProjectEvent asks PostgreSQL to wake the project event streams once the
+// current transaction commits. A rolled back transaction notifies nobody.
+func notifyProjectEvent(ctx context.Context, tx pgx.Tx, projectID *string) error {
+	if projectID == nil {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `SELECT pg_notify($1, $2::text)`, eventhints.ProjectEventsChannel, *projectID)
+	return err
 }
 
 // SubscribeRunHints subscribes to wake-up hints for persisted run events.

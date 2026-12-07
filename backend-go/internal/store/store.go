@@ -18,6 +18,7 @@ var ErrNotFound = errors.New("not found")
 type Store struct {
 	pool       *pgxpool.Pool
 	eventHints *eventhints.Client
+	eventBus   *eventhints.PostgresBus
 }
 
 // Open connects a Store to the database at databaseURL.
