@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,6 +36,48 @@ func TestOpenAPIWithFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkOpenAPIResponses(t, FrontendHandler(apiHandler, root))
+}
+
+func TestOpenAPIGzip(t *testing.T) {
+	s := New(config.Config{}, nil)
+	mux := http.NewServeMux()
+	mux.Handle("/", s.Handler())
+	s.RegisterOpenAPIRoutes(mux)
+	for _, tc := range []struct {
+		encoding string
+		gzip     bool
+	}{{"gzip", true}, {"", false}, {"br, gzip;q=0", false}} {
+		r := httptest.NewRequest(http.MethodGet, "/openapi.json", nil)
+		if tc.encoding != "" {
+			r.Header.Set("Accept-Encoding", tc.encoding)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json; charset=utf-8" || w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatalf("Accept-Encoding %q: status %d, Content-Type %q, Vary %q", tc.encoding, w.Code, w.Header().Get("Content-Type"), w.Header().Get("Vary"))
+		}
+		body := w.Body.Bytes()
+		if (w.Header().Get("Content-Encoding") == "gzip") != tc.gzip {
+			t.Fatalf("Accept-Encoding %q: Content-Encoding %q", tc.encoding, w.Header().Get("Content-Encoding"))
+		}
+		if tc.gzip {
+			reader, err := gzip.NewReader(bytes.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if body, err = io.ReadAll(reader); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if string(body) != openAPISpec {
+			t.Fatalf("Accept-Encoding %q: decoded body differs from the embedded document (%d bytes)", tc.encoding, len(body))
+		}
+	}
+	head := httptest.NewRecorder()
+	mux.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/openapi.json", nil))
+	if head.Code != http.StatusOK || head.Body.Len() != 0 {
+		t.Fatalf("HEAD: status %d, body %d bytes", head.Code, head.Body.Len())
+	}
 }
 
 func checkOpenAPIResponses(t *testing.T, handler http.Handler) {

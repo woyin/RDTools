@@ -8,24 +8,37 @@ import (
 //go:embed openapi.json
 var openAPISpec string
 
+// openAPIGzip caches the gzip encoding of the embedded document.
+var openAPIGzip = newGzipCache()
+
 // RegisterOpenAPIRoutes adds the OpenAPI document and its documentation pages.
 func (s *Server) RegisterOpenAPIRoutes(mux *http.ServeMux) {
 	for _, route := range []struct {
 		path        string
 		contentType string
-		body        string
+		body        []byte
 	}{
-		{"/openapi.json", "application/json; charset=utf-8", openAPISpec},
-		{"/docs", "text/html; charset=utf-8", swaggerUIHTML},
-		{"/docs/oauth2-redirect", "text/html; charset=utf-8", swaggerOAuthRedirectHTML},
-		{"/redoc", "text/html; charset=utf-8", redocHTML},
+		{"/openapi.json", "application/json; charset=utf-8", []byte(openAPISpec)},
+		{"/docs", "text/html; charset=utf-8", []byte(swaggerUIHTML)},
+		{"/docs/oauth2-redirect", "text/html; charset=utf-8", []byte(swaggerOAuthRedirectHTML)},
+		{"/redoc", "text/html; charset=utf-8", []byte(redocHTML)},
 	} {
 		handler := func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", route.contentType)
 			if r.Method == http.MethodHead {
 				return
 			}
-			_, _ = w.Write([]byte(route.body))
+			if compressible(route.path) {
+				w.Header().Add("Vary", "Accept-Encoding")
+				if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+					if body, err := openAPIGzip.body(route.path, "", func() ([]byte, error) { return route.body, nil }); err == nil {
+						w.Header().Set("Content-Encoding", "gzip")
+						_, _ = w.Write(body)
+						return
+					}
+				}
+			}
+			_, _ = w.Write(route.body)
 		}
 		mux.HandleFunc("GET "+route.path, handler)
 		mux.HandleFunc("HEAD "+route.path, handler)
