@@ -35,9 +35,8 @@ export default defineConfig({
           ) {
             return 'vendor-react';
           }
-          if (id.includes('node_modules/recharts/')) {
-            return 'vendor-charts';
-          }
+          // recharts must stay out of manualChunks: only the chart pages import it,
+          // and a shared chunk here also becomes a static import of vendor-react.
           if (id.includes('node_modules/lucide-react/')) {
             return 'vendor-icons';
           }
