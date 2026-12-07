@@ -152,9 +152,14 @@ func TestProjectEventStreamWakesOnCommit(t *testing.T) {
 			if id := nextEventID(t, reader); id != "7" {
 				t.Fatalf("event id %q, want 7", id)
 			}
-			// Losing the wake-up source restores polling.
+			// Losing the wake-up source restores polling at the poll interval,
+			// not a query loop without waiting.
+			before := source.pollCount()
 			close(wakeups)
-			waitForPolls(t, source, 5)
+			waitForPolls(t, source, before+3)
+			if polled := source.pollCount() - before; polled > 8 {
+				t.Fatalf("%d queries right after the wake-up source closed; polling must resume at its interval", polled)
+			}
 		})
 	}
 }

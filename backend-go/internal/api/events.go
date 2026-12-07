@@ -87,20 +87,100 @@ func (s *Server) streamProjectEvents(w http.ResponseWriter, r *http.Request) {
 	streamProjectEventsFrom(w, r, id, s.store)
 }
 
+// eventCursor returns the position a stream resumes from. The query parameter
+// wins over the Last-Event-ID header a reconnecting browser sends.
+func eventCursor(r *http.Request) *string {
+	cursor := r.URL.Query().Get("after")
+	if cursor == "" {
+		cursor = r.Header.Get("Last-Event-ID")
+	}
+	if cursor == "" {
+		return nil
+	}
+	return &cursor
+}
+
+// writeProjectEvents writes the events to the stream and returns the cursor that
+// follows them, or false when the client went away.
+func writeProjectEvents(w http.ResponseWriter, flusher *http.ResponseController, events []store.ProjectEvent) (string, bool) {
+	cursor := ""
+	for _, event := range events {
+		message := projectEventJSON(event)
+		data, err := json.Marshal(message)
+		if err != nil {
+			return "", false
+		}
+		if _, err := fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", message["id"], event.EntityType, data); err != nil {
+			return "", false
+		}
+		if err := flusher.Flush(); err != nil {
+			return "", false
+		}
+		cursor = message["id"].(string)
+	}
+	return cursor, true
+}
+
+// resetKeepalive restarts the keepalive timer after traffic on the stream.
+func resetKeepalive(keepalive *time.Timer) {
+	if !keepalive.Stop() {
+		select {
+		case <-keepalive.C:
+		default:
+		}
+	}
+	keepalive.Reset(15 * time.Second)
+}
+
+// wakeSources are the channels that deliver committed events at once. A source
+// whose channel closed is dropped, which leaves the fallback poll alone.
+type wakeSources struct {
+	notifications, hints <-chan struct{}
+}
+
+// awaitWake waits for the next reason to read events: a wake-up, the fallback
+// poll or the keepalive. woke reports whether a wake-up arrived. ok is false
+// when the request ended or the client went away.
+func awaitWake(w http.ResponseWriter, r *http.Request, poll *time.Ticker, keepalive *time.Timer, sources *wakeSources) (woke, ok bool) {
+	lost := false
+	select {
+	case <-r.Context().Done():
+		return false, false
+	case _, open := <-sources.notifications:
+		woke, lost = open, !open
+		if !open {
+			sources.notifications = nil
+		}
+	case _, open := <-sources.hints:
+		woke, lost = open, !open
+		if !open {
+			sources.hints = nil
+		}
+	case <-poll.C:
+	case <-keepalive.C:
+		if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+			return false, false
+		}
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			return false, false
+		}
+		keepalive.Reset(15 * time.Second)
+	}
+	if lost && sources.notifications == nil && sources.hints == nil {
+		// The last wake-up source is gone; read the events by polling again.
+		poll.Reset(eventPollInterval)
+	}
+	return woke, true
+}
+
 // streamProjectEventsFrom writes the event stream of one project from source.
 func streamProjectEventsFrom(w http.ResponseWriter, r *http.Request, id string, source eventSource) {
 	notifications, closeNotifications := source.SubscribeProjectNotifications(id)
 	defer closeNotifications()
 	hints, closeHints := source.SubscribeProjectHints(r.Context(), id)
 	defer closeHints()
-	cursor := r.URL.Query().Get("after")
-	if cursor == "" {
-		cursor = r.Header.Get("Last-Event-ID")
-	}
-	var after *string
-	if cursor != "" {
-		after = &cursor
-	}
+	sources := wakeSources{notifications: notifications, hints: hints}
+	after := eventCursor(r)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -121,60 +201,18 @@ func streamProjectEventsFrom(w http.ResponseWriter, r *http.Request, id string, 
 		if err != nil {
 			return
 		}
-		for _, event := range events {
-			message := projectEventJSON(event)
-			data, err := json.Marshal(message)
-			if err != nil {
-				return
-			}
-			if _, err := fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", message["id"], event.EntityType, data); err != nil {
-				return
-			}
-			if err := flusher.Flush(); err != nil {
-				return
-			}
-			cursor = message["id"].(string)
-			after = &cursor
-		}
 		if len(events) > 0 {
-			if !keepalive.Stop() {
-				select {
-				case <-keepalive.C:
-				default:
-				}
+			cursor, ok := writeProjectEvents(w, flusher, events)
+			if !ok {
+				return
 			}
-			keepalive.Reset(15 * time.Second)
+			after = &cursor
+			resetKeepalive(keepalive)
 			continue
 		}
-		woke, lost := false, false
-		select {
-		case <-r.Context().Done():
+		woke, ok := awaitWake(w, r, poll, keepalive, &sources)
+		if !ok {
 			return
-		case _, open := <-notifications:
-			woke = open
-			lost = !open
-			if !open {
-				notifications = nil
-			}
-		case _, open := <-hints:
-			woke = open
-			lost = !open
-			if !open {
-				hints = nil
-			}
-		case <-poll.C:
-		case <-keepalive.C:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
-				return
-			}
-			if err := flusher.Flush(); err != nil {
-				return
-			}
-			keepalive.Reset(15 * time.Second)
-		}
-		if lost && notifications == nil && hints == nil {
-			// The last wake-up source is gone; read the events by polling again.
-			poll.Reset(eventPollInterval)
 		}
 		if !woke {
 			continue

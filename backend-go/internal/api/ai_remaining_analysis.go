@@ -205,7 +205,13 @@ func (s *Server) aiProjectChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refs = append(refs, extra...)
-	// One pattern finds every referenced key, instead of compiling one per item.
+	writeJSON(w, 200, map[string]any{"content": content, "citations": citedItems(content, refs)})
+}
+
+// citedItems returns, in reference order and once each, the referenced items
+// whose key the answer mentions as a whole word. One pattern matches every key,
+// instead of compiling one per item.
+func citedItems(content string, refs []workItemResponse) []map[string]string {
 	keys := []string{}
 	for _, item := range refs {
 		if item.Key != nil && *item.Key != "" {
@@ -226,7 +232,7 @@ func (s *Server) aiProjectChat(w http.ResponseWriter, r *http.Request) {
 			citations = append(citations, map[string]string{"work_item_id": item.ID, "key": *key, "title": item.Title})
 		}
 	}
-	writeJSON(w, 200, map[string]any{"content": content, "citations": citations})
+	return citations
 }
 
 // aiSummarize resolves summary scope before passing visible source data to the AI service.
