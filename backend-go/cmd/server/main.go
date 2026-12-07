@@ -95,6 +95,9 @@ func main() {
 		Addr:              cfg.ListenAddr,
 		Handler:           api.FrontendHandler(api.New(cfg, db).Handler(), "./static"),
 		ReadHeaderTimeout: 10 * time.Second,
+		// IdleTimeout closes keep-alive connections between requests; an active
+		// stream is a request in progress and is not affected.
+		IdleTimeout: 60 * time.Second,
 	}
 	go func() {
 		log.Printf("listening on %s", cfg.ListenAddr)
