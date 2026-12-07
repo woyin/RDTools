@@ -34,48 +34,85 @@ func metricsSummary(values []float64) map[string]any {
 }
 
 // MetricCycleTime returns cycle-time statistics for a project the caller can view.
+// MetricCycleTime returns the hours between an item's first in_progress status
+// change and its last done or closed one, or nil when either is missing.
 func (s *Store) MetricCycleTime(ctx context.Context, id string) (*float64, error) {
-	rows, err := s.pool.Query(ctx, `SELECT changes,created_at FROM audit_logs WHERE entity_id=$1 AND entity_type='work_item' AND action='status_changed' ORDER BY created_at`, id)
+	times, err := s.MetricCycleTimes(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	hours, ok := times[id]
+	if !ok {
+		return nil, nil
+	}
+	return &hours, nil
+}
+
+// MetricCycleTimes returns the cycle time in hours of every item in ids that
+// has both an in_progress and a done status change. One query reads the
+// history of all items instead of one query per item.
+func (s *Store) MetricCycleTimes(ctx context.Context, ids []string) (map[string]float64, error) {
+	out := map[string]float64{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT entity_id, changes, created_at FROM audit_logs WHERE entity_id = ANY($1::text[]) AND entity_type='work_item' AND action='status_changed' ORDER BY entity_id, created_at`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var started, completed *time.Time
+	type span struct{ started, completed *time.Time }
+	spans := map[string]*span{}
 	for rows.Next() {
+		var id string
 		var raw []byte
 		var stamp time.Time
-		if err := rows.Scan(&raw, &stamp); err != nil {
+		if err := rows.Scan(&id, &raw, &stamp); err != nil {
 			return nil, err
 		}
-		var text string
-		if json.Unmarshal(raw, &text) == nil {
-			raw = []byte(text)
+		item := spans[id]
+		if item == nil {
+			item = &span{}
+			spans[id] = item
 		}
-		var value map[string]any
-		if json.Unmarshal(raw, &value) != nil {
-			continue
-		}
-		status := value["new_value"]
-		if status == nil || status == "" {
-			status = value["new"]
-		}
-		if status == "in_progress" && started == nil {
+		switch statusChange(raw) {
+		case "in_progress":
+			if item.started == nil {
+				v := stamp
+				item.started = &v
+			}
+		case "done", "closed":
 			v := stamp
-			started = &v
-		}
-		if status == "done" || status == "closed" {
-			v := stamp
-			completed = &v
+			item.completed = &v
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if started == nil || completed == nil {
-		return nil, nil
+	for id, item := range spans {
+		if item.started != nil && item.completed != nil {
+			out[id] = item.completed.Sub(*item.started).Hours()
+		}
 	}
-	hours := completed.Sub(*started).Hours()
-	return &hours, nil
+	return out, nil
+}
+
+// statusChange returns the new status recorded in one status_changed audit row.
+func statusChange(raw []byte) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		raw = []byte(text)
+	}
+	var value map[string]any
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	status := value["new_value"]
+	if status == nil || status == "" {
+		status = value["new"]
+	}
+	name, _ := status.(string)
+	return name
 }
 
 // MetricTimeStats calculates lead-time or cycle-time distributions within the requested window.
@@ -108,17 +145,24 @@ func (s *Store) MetricTimeStats(ctx context.Context, p authz.Principal, id, kind
 	values := []float64{}
 	daily := map[string][]float64{}
 	byType := map[string][]float64{}
+	cycleTimes := map[string]float64{}
+	if kind == "cycle-time" {
+		ids := make([]string, 0, len(items))
+		for _, v := range items {
+			ids = append(ids, v.id)
+		}
+		if cycleTimes, err = s.MetricCycleTimes(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
 	for _, v := range items {
 		hours := v.updated.Sub(v.created).Hours()
 		if kind == "cycle-time" {
-			ct, err := s.MetricCycleTime(ctx, v.id)
-			if err != nil {
-				return nil, err
-			}
-			if ct == nil {
+			cycle, ok := cycleTimes[v.id]
+			if !ok {
 				continue
 			}
-			hours = *ct
+			hours = cycle
 		}
 		values = append(values, hours)
 		day := v.updated.Format("2006-01-02")

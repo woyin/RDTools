@@ -172,31 +172,48 @@ func (s *Store) VersionReport(ctx context.Context, project string) ([]VersionDoc
 	if err != nil {
 		return nil, err
 	}
+	ids := []string{}
+	for _, v := range versions {
+		if id, ok := v["id"].(string); ok {
+			ids = append(ids, id)
+		}
+	}
+	// One grouped query replaces a status count query per version.
+	counts := map[string]map[string]int{}
+	if len(ids) > 0 {
+		rows, err := s.pool.Query(ctx, `SELECT l.version_id::text, w.status, count(*) FROM work_item_versions l JOIN work_items w ON w.id=l.work_item_id WHERE l.version_id = ANY($1::uuid[]) AND l.version_type='fix' GROUP BY l.version_id, w.status`, ids)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var versionID, status string
+			var n int
+			if err := rows.Scan(&versionID, &status, &n); err != nil {
+				return nil, err
+			}
+			if counts[versionID] == nil {
+				counts[versionID] = map[string]int{}
+			}
+			counts[versionID][status] = n
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
 	out := []VersionDocument{}
 	for _, v := range versions {
-		rows, e := s.pool.Query(ctx, `SELECT w.status,count(*) FROM work_item_versions l JOIN work_items w ON w.id=l.work_item_id WHERE l.version_id=$1::uuid AND l.version_type='fix' GROUP BY w.status`, v["id"])
-		if e != nil {
-			return nil, e
-		}
-		breakdown := map[string]int{}
-		total := 0
-		for rows.Next() {
-			var status string
-			var n int
-			if e = rows.Scan(&status, &n); e != nil {
-				rows.Close()
-				return nil, e
-			}
-			breakdown[status] = n
-			total += n
-		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil {
-			return nil, e
+		id, _ := v["id"].(string)
+		breakdown := counts[id]
+		if breakdown == nil {
+			breakdown = map[string]int{}
 		}
 		done := breakdown["done"] + breakdown["closed"]
 		pct := 0.0
+		total := 0
+		for _, n := range breakdown {
+			total += n
+		}
 		if total > 0 {
 			pct = float64(int(float64(done)/float64(total)*1000+0.5)) / 10
 		}

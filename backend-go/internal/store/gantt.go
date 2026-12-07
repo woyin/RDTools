@@ -114,11 +114,18 @@ func (s *Store) ganttDependencies(ctx context.Context, tx pgx.Tx, p authz.Princi
 		}
 		return nil, e
 	}
-	visible, err := s.ganttVisibleLinkedItems(ctx, tx, p, linked)
+	visible, items, err := s.ganttVisibleLinkedItems(ctx, tx, p, linked)
 	if err != nil {
 		return nil, err
 	}
 	links, err := wikiMany(ctx, tx, `SELECT to_jsonb(l) FROM work_item_links l WHERE link_type IN('blocks','blocked_by') AND source_id=ANY($1::uuid[]) AND target_id=ANY($1::uuid[])`, visible)
+	if err != nil {
+		return nil, err
+	}
+	if len(links) == 0 {
+		return deps, nil
+	}
+	categories, err := s.ganttStatusCategories(ctx, tx, items)
 	if err != nil {
 		return nil, err
 	}
@@ -127,21 +134,58 @@ func (s *Store) ganttDependencies(ctx context.Context, tx pgx.Tx, p authz.Princi
 		if l["link_type"] == "blocked_by" {
 			source, target = target, source
 		}
-		item, e := s.WorkItemByID(ctx, source)
-		if e != nil {
-			return nil, e
-		}
-		cat, e := s.statusCategoryFor(ctx, tx, item.ProjectID, item.Status)
-		if e != nil {
-			return nil, e
-		}
+		blocker := items[source]
 		done := 0
-		if cat == "done" {
+		if categories(blocker.ProjectID, blocker.Status) == "done" {
 			done = 1
 		}
 		deps = append(deps, WikiObject{"id": l["id"], "predecessor_id": linked[source], "successor_id": linked[target], "dep_type": "finish_to_start", "lag_days": 0, "origin": "work_item_link", "blocker_done": done})
 	}
 	return deps, nil
+}
+
+// ganttStatusCategories resolves the category of a status key with one query,
+// falling back to the built-in categories like statusCategoryFor.
+func (s *Store) ganttStatusCategories(ctx context.Context, tx pgx.Tx, items map[string]WorkItem) (func(*string, string) string, error) {
+	projects, seen := []string{}, map[string]bool{}
+	for _, item := range items {
+		if item.ProjectID != nil && !seen[*item.ProjectID] {
+			seen[*item.ProjectID] = true
+			projects = append(projects, *item.ProjectID)
+		}
+	}
+	categories := map[string]string{}
+	if len(projects) > 0 {
+		rows, err := tx.Query(ctx, `SELECT project_id::text, key, category FROM workflow_statuses WHERE project_id = ANY($1::uuid[])`, projects)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var project, key string
+			var category *string
+			if err := rows.Scan(&project, &key, &category); err != nil {
+				return nil, err
+			}
+			if category != nil {
+				categories[project+"\x00"+key] = *category
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return func(projectID *string, key string) string {
+		if projectID != nil {
+			if category, ok := categories[*projectID+"\x00"+key]; ok {
+				return category
+			}
+		}
+		if category, ok := builtInStatusCategories[key]; ok {
+			return category
+		}
+		return "todo"
+	}, nil
 }
 
 func (s *Store) ganttCreateCompatibilityTask(ctx context.Context, tx pgx.Tx, p authz.Principal, pid string, b WikiObject) (WikiObject, error) {
@@ -193,18 +237,48 @@ func ganttMappingReport(ctx context.Context, tx pgx.Tx, pid string) (WikiObject,
 	return WikiObject{"project_id": pid, "tasks": taskStats, "dependencies": depStats}, err
 }
 
-func (s *Store) ganttVisibleLinkedItems(ctx context.Context, tx pgx.Tx, p authz.Principal, linked map[string]string) ([]string, error) {
+// ganttVisibleLinkedItems loads the linked items with one query and returns the
+// ids the principal may view, with every loaded item keyed by id.
+func (s *Store) ganttVisibleLinkedItems(ctx context.Context, tx pgx.Tx, p authz.Principal, linked map[string]string) ([]string, map[string]WorkItem, error) {
+	items := map[string]WorkItem{}
 	visible := []string{}
-	for itemID := range linked {
-		item, e := s.WorkItemByID(ctx, itemID)
-		if errors.Is(e, ErrNotFound) {
-			continue
-		}
+	if len(linked) == 0 {
+		return visible, items, nil
+	}
+	ids := make([]string, 0, len(linked))
+	for id := range linked {
+		ids = append(ids, id)
+	}
+	rows, err := tx.Query(ctx, workItemSelect+` WHERE w.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		item, e := scanWorkItemRow(rows)
 		if e != nil {
-			return nil, e
+			return nil, nil, e
 		}
-		e = EnsureWorkItemAccess(ctx, tx, p.UserID, p.IsAdmin, item, authz.ActionView)
-		if e != nil {
+		items[item.ID] = item
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	// Items of one project share the project permission, so it is checked once per project.
+	decided := map[string]error{}
+	access := func(item WorkItem) error {
+		if item.ProjectID == nil {
+			return EnsureWorkItemAccess(ctx, tx, p.UserID, p.IsAdmin, item, authz.ActionView)
+		}
+		e, ok := decided[*item.ProjectID]
+		if !ok {
+			e = EnsureWorkItemAccess(ctx, tx, p.UserID, p.IsAdmin, item, authz.ActionView)
+			decided[*item.ProjectID] = e
+		}
+		return e
+	}
+	for id, item := range items {
+		if e := access(item); e != nil {
 			if errors.Is(e, authz.ErrPermissionDenied) || errors.Is(e, authz.ErrNotProjectMember) {
 				continue
 			}
@@ -212,9 +286,9 @@ func (s *Store) ganttVisibleLinkedItems(ctx context.Context, tx pgx.Tx, p authz.
 			if errors.As(e, &rule) && rule.Status == 403 {
 				continue
 			}
-			return nil, e
+			return nil, nil, e
 		}
-		visible = append(visible, itemID)
+		visible = append(visible, id)
 	}
-	return visible, nil
+	return visible, items, nil
 }
