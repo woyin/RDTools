@@ -6,28 +6,25 @@
 // never deduplicates: it only caps how many items are DISPLAYED per group
 // and takes the authoritative count from the API `total`.
 
-export type MyWorkGroupId =
-  | 'overdue'
-  | 'dueThisWeek'
-  | 'inProgress'
-  | 'todo'
-  | 'reportedByMe';
+// Single source of truth for group ids and display titles. Order here is the
+// display order, the MyWorkGroupId union, and the key order of emptyGroups(),
+// so adding a group in one place cannot leave ids, order, titles or empty
+// defaults out of sync.
+const MY_WORK_GROUPS = [
+  { id: 'overdue', title: '已逾期' },
+  { id: 'dueThisWeek', title: '本周到期' },
+  { id: 'inProgress', title: '进行中' },
+  { id: 'todo', title: '待开始' },
+  { id: 'reportedByMe', title: '我报告的' },
+] as const;
 
-export const MY_WORK_GROUP_ORDER: MyWorkGroupId[] = [
-  'overdue',
-  'dueThisWeek',
-  'inProgress',
-  'todo',
-  'reportedByMe',
-];
+export type MyWorkGroupId = (typeof MY_WORK_GROUPS)[number]['id'];
 
-export const MY_WORK_GROUP_TITLES: Record<MyWorkGroupId, string> = {
-  overdue: '已逾期',
-  dueThisWeek: '本周到期',
-  inProgress: '进行中',
-  todo: '待开始',
-  reportedByMe: '我报告的',
-};
+export const MY_WORK_GROUP_ORDER: MyWorkGroupId[] = MY_WORK_GROUPS.map((group) => group.id);
+
+export const MY_WORK_GROUP_TITLES: Record<MyWorkGroupId, string> = Object.fromEntries(
+  MY_WORK_GROUPS.map((group) => [group.id, group.title]),
+) as Record<MyWorkGroupId, string>;
 
 export interface MyWorkItem {
   id: string;
@@ -69,14 +66,10 @@ export function toGroups(results: MyWorkGroupResult[]): MyWorkGroups {
 }
 
 export function emptyGroups(): MyWorkGroups {
-  const empty: MyWorkGroupData = { rql: '', items: [], total: 0 };
-  return {
-    overdue: { ...empty, items: [] },
-    dueThisWeek: { ...empty, items: [] },
-    inProgress: { ...empty, items: [] },
-    todo: { ...empty, items: [] },
-    reportedByMe: { ...empty, items: [] },
-  };
+  // One fresh object per group, in MY_WORK_GROUPS order.
+  return Object.fromEntries(
+    MY_WORK_GROUPS.map(({ id }): [MyWorkGroupId, MyWorkGroupData] => [id, { rql: '', items: [], total: 0 }]),
+  ) as MyWorkGroups;
 }
 
 export function totalItems(groups: MyWorkGroups): number {
