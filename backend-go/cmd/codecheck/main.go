@@ -1,5 +1,5 @@
-// Command codecheck enforces cyclomatic complexity and GoDoc invariants
-// across non-migration production packages under backend-go.
+// Command codecheck enforces cyclomatic complexity, GoDoc, and safe outbound
+// HTTP invariants across non-migration production packages under backend-go.
 package main
 
 import (
@@ -129,6 +129,9 @@ func inspectFile(fset *token.FileSet, path string, pkgHasDoc map[string]bool) []
 			}
 		}
 	}
+	if !allowsRawHTTPClient(clean) {
+		violations = append(violations, inspectOutboundHTTP(fset, clean, file)...)
+	}
 	return violations
 }
 
@@ -161,6 +164,60 @@ func inspectTypeSpecs(fset *token.FileSet, path string, decl *ast.GenDecl) []str
 			violations = append(violations, fmt.Sprintf("DOC %s:%d exported type %s missing GoDoc", path, line, ts.Name.Name))
 		}
 	}
+	return violations
+}
+
+func allowsRawHTTPClient(cleanPath string) bool {
+	return strings.Contains(cleanPath, "internal/outboundhttp/") ||
+		strings.Contains(cleanPath, "internal/ai/") ||
+		strings.HasPrefix(cleanPath, "cmd/") ||
+		strings.Contains(cleanPath, "/cmd/")
+}
+
+// inspectOutboundHTTP flags direct net/http client usage outside internal/outboundhttp and internal/ai.
+func inspectOutboundHTTP(fset *token.FileSet, path string, file *ast.File) []string {
+	httpAliases := map[string]bool{}
+	for _, imp := range file.Imports {
+		if imp.Path.Value != `"net/http"` {
+			continue
+		}
+		if imp.Name != nil {
+			if imp.Name.Name != "_" && imp.Name.Name != "." {
+				httpAliases[imp.Name.Name] = true
+			}
+		} else {
+			httpAliases["http"] = true
+		}
+	}
+	if len(httpAliases) == 0 {
+		return nil
+	}
+	var violations []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.SelectorExpr:
+			id, ok := node.X.(*ast.Ident)
+			if !ok || !httpAliases[id.Name] {
+				return true
+			}
+			switch node.Sel.Name {
+			case "DefaultClient", "Get", "Post", "PostForm", "Head":
+				line := fset.Position(node.Pos()).Line
+				violations = append(violations, fmt.Sprintf("OUTBOUND %s:%d use internal/outboundhttp instead of %s.%s", path, line, id.Name, node.Sel.Name))
+			}
+		case *ast.CompositeLit:
+			sel, ok := node.Type.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if ok && httpAliases[id.Name] && sel.Sel.Name == "Client" {
+				line := fset.Position(node.Pos()).Line
+				violations = append(violations, fmt.Sprintf("OUTBOUND %s:%d use internal/outboundhttp instead of %s.Client{}", path, line, id.Name))
+			}
+		}
+		return true
+	})
 	return violations
 }
 

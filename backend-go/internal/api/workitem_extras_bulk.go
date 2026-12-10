@@ -49,14 +49,7 @@ func (s *Server) workItemBatch(statusOnly bool) http.HandlerFunc {
 			return
 		}
 		if len(failures) > 0 {
-			status := 422
-			for _, failure := range failures {
-				if failure.Code == "revision_conflict" {
-					status = 409
-					break
-				}
-			}
-			writeJSON(w, status, errorBody{Detail: map[string]any{"errors": failures}})
+			writeJSON(w, workItemBatchFailureStatus(failures), errorBody{Detail: map[string]any{"errors": failures}})
 			return
 		}
 		responses := make([]workItemResponse, 0, len(items))
@@ -69,6 +62,15 @@ func (s *Server) workItemBatch(statusOnly bool) http.HandlerFunc {
 		}
 		writeJSON(w, 200, responses)
 	}
+}
+
+func workItemBatchFailureStatus(failures []store.WorkItemBatchFailure) int {
+	for _, failure := range failures {
+		if failure.Code == "revision_conflict" {
+			return http.StatusConflict
+		}
+	}
+	return http.StatusUnprocessableEntity
 }
 
 func cleanBatchLabels(labels []string) []string {

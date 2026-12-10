@@ -65,3 +65,41 @@ func complexNoDoc(n int) int {
 		}
 	}
 }
+
+func TestCodecheckEnforcesOutboundHTTPBoundary(t *testing.T) {
+	root := t.TempDir()
+	apiDir := filepath.Join(root, "internal", "api")
+	aiDir := filepath.Join(root, "internal", "ai")
+	for _, d := range []string{apiDir, aiDir} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := `// Package sample tests outbound HTTP enforcement.
+package sample
+
+import "net/http"
+
+func call() {
+	_, _ = http.Get("https://example.com")
+	_ = &http.Client{}
+}
+`
+	if err := os.WriteFile(filepath.Join(apiDir, "bad.go"), []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(aiDir, "ok.go"), []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := run([]string{root}, &out, &errOut)
+	if code != 1 {
+		t.Fatalf("expected exit 1, got %d out=%s err=%s", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(out.String(), "OUTBOUND") || !strings.Contains(out.String(), "internal/api/bad.go") {
+		t.Fatalf("expected OUTBOUND violation in internal/api/bad.go, got:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "internal/ai/ok.go") {
+		t.Fatalf("internal/ai should be exempt from OUTBOUND rule, got:\n%s", out.String())
+	}
+}

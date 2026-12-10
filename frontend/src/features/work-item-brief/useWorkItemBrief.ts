@@ -154,7 +154,7 @@ export function useWorkItemBrief(): WorkItemBrief {
     setSaveState('saving');
     setError('');
     try {
-      const payload: Record<string, unknown> = {
+      const payload = {
         expected_revision: revision,
         execution_constraints: fields.execution_constraints || null,
         target_repository_id: fields.target_repository_id,

@@ -367,7 +367,7 @@ export const workItemsApi = {
   rank: (id: Id, data: Data) => api.post(`/work-items/${id}/rank`, data),
   board: (projectKey: string, extra?: Params) =>
     api.get('/work-items/board', { params: { project: projectKey, ...extra } }),
-  update: (id: Id, data: Data) => api.put(`/work-items/${id}`, data),
+  update: (id: Id, data: Record<string, unknown> & { expected_revision: number | undefined }) => api.put(`/work-items/${id}`, data),
   updateStatus: (id: Id, status: string, expectedRevision: number) => api.patch(
     `/work-items/${id}/status`,
     { status, expected_revision: expectedRevision },
