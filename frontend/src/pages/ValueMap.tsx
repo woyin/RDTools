@@ -15,51 +15,22 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { projectsApi, valueMapApi } from '../api/client';
+import {
+  filterWorkItemNodes,
+  groupNodesByStage,
+  labelFor,
+  outcomeNodesOf,
+  priorityBadgeClass,
+  priorityLabels,
+  requirementTypeLabels,
+  stageAccent,
+  statusLabels,
+  typeLabels,
+  type MapNode,
+  type ValueMapData,
+} from './ValueMap/model';
 
 type Project = { id: string; name: string; key?: string };
-
-type MapStage = { key: string; label: string; description?: string };
-
-type MapNode = {
-  id: string;
-  type: 'outcome' | 'work_item';
-  title: string;
-  outcome: string;
-  stage: string;
-  progress?: number;
-  metrics?: string[];
-  personas?: string[];
-  requirement_type?: string;
-  // outcome-only fields
-  item_count?: number;
-  realized_count?: number;
-  at_risk_count?: number;
-  weighted_value?: number;
-  ba_type_counts?: Record<string, number>;
-  // work-item-only fields
-  status?: string;
-  priority?: string;
-  work_item_type?: string;
-  risk?: string;
-};
-
-type ValueMapData = {
-  project_id: string;
-  outcome_filter: string | null;
-  stages: MapStage[];
-  nodes: MapNode[];
-  links: unknown[];
-  summary: {
-    total_items: number;
-    realized_items: number;
-    validation_items: number;
-    at_risk_items: number;
-    average_progress: number;
-    weighted_value: number;
-    realization_rate?: number;
-  };
-  available_outcomes: string[];
-};
 
 const mockProjects: Project[] = [{ id: 'demo-project', name: 'RDTools 平台', key: 'RDT' }];
 
@@ -85,26 +56,6 @@ const mockMap: ValueMapData = {
   links: [],
   summary: { total_items: 5, realized_items: 1, validation_items: 1, at_risk_items: 1, average_progress: 49, weighted_value: 7.6, realization_rate: 0.2 },
   available_outcomes: ['提升客户自助解决率', '降低发布风险'],
-};
-
-const priorityLabels: Record<string, string> = { critical: 'P0', high: 'P1', medium: 'P2', low: 'P3' };
-const statusLabels: Record<string, string> = {
-  needs_triage: '待整理',
-  needs_review: '待评审',
-  ready_for_planning: '待计划',
-  in_progress: '进行中',
-  needs_validation: '待验证',
-  done: '已完成',
-  closed: '已关闭',
-};
-const typeLabels: Record<string, string> = { requirement: '需求', bug: '缺陷', change: '变更', task: '任务', idea: '想法', decision_follow_up: '决策跟进', technical_debt: '技术债' };
-const requirementTypeLabels: Record<string, string> = { business: '业务需求', stakeholder: '干系人需求', solution_functional: '解决方案需求-功能', solution_non_functional: '解决方案需求-非功能', transition: '过渡需求', functional: '解决方案需求-功能', non_functional: '解决方案需求-非功能', constraint: '约束' };
-const stageAccent: Record<string, string> = {
-  discover: 'border-slate-200 bg-slate-50',
-  plan: 'border-blue-200 bg-blue-50',
-  build: 'border-indigo-200 bg-indigo-50',
-  validate: 'border-amber-200 bg-amber-50',
-  realized: 'border-emerald-200 bg-emerald-50',
 };
 
 function EmptyState() {
@@ -175,12 +126,12 @@ function WorkItemCard({ node }: { node: MapNode }) {
     <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-3 hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-2">
         <div className="font-medium text-sm text-gray-900 leading-snug">{node.title}</div>
-        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${node.priority === 'critical' ? 'bg-red-100 text-red-700' : node.priority === 'high' ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-600'}`}>{priorityLabels[node.priority || ''] || node.priority}</span>
+        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${priorityBadgeClass(node.priority)}`}>{labelFor(priorityLabels, node.priority)}</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
-        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{typeLabels[node.work_item_type || ''] || node.work_item_type}</span>
-        {node.requirement_type && <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">{requirementTypeLabels[node.requirement_type] || node.requirement_type}</span>}
-        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{statusLabels[node.status || ''] || node.status}</span>
+        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{labelFor(typeLabels, node.work_item_type)}</span>
+        {node.requirement_type && <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">{labelFor(requirementTypeLabels, node.requirement_type)}</span>}
+        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{labelFor(statusLabels, node.status)}</span>
       </div>
       {node.risk && <div className="mt-2 flex items-start gap-1 text-xs text-red-600"><AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{node.risk}</div>}
       <div className="mt-3 flex items-center gap-2">
@@ -231,16 +182,9 @@ export default function ValueMap() {
     loadMap();
   }, [selectedProjectId, selectedOutcome]);
 
-  const outcomeNodes = useMemo(() => mapData.nodes.filter((node) => node.type === 'outcome'), [mapData]);
-  const workItemNodes = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return mapData.nodes.filter((node) => node.type === 'work_item' && (!needle || node.title.toLowerCase().includes(needle) || node.outcome.toLowerCase().includes(needle)));
-  }, [mapData, query]);
-  const nodesByStage = useMemo(() => {
-    const grouped = Object.fromEntries((mapData.stages || []).map((stage) => [stage.key, [] as MapNode[]]));
-    workItemNodes.forEach((node) => { if (grouped[node.stage]) grouped[node.stage].push(node); });
-    return grouped;
-  }, [mapData, workItemNodes]);
+  const outcomeNodes = useMemo(() => outcomeNodesOf(mapData.nodes), [mapData]);
+  const workItemNodes = useMemo(() => filterWorkItemNodes(mapData.nodes, query), [mapData, query]);
+  const nodesByStage = useMemo(() => groupNodesByStage(mapData.stages, workItemNodes), [mapData, workItemNodes]);
 
   return (
     <div className="space-y-6">

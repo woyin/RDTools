@@ -162,81 +162,107 @@ func automationReportPlaceholders(prefix string, value any, results map[string]a
 // normalizeAutomationReport validates generated weekly report sections and their references against the captured inputs.
 func normalizeAutomationReport(raw, values map[string]any, ids []string) (map[string]any, error) {
 	used := map[string]map[string]string{}
-	render := func(value any, field string) (string, string, error) {
-		text, ok := value.(string)
-		text = strings.TrimSpace(text)
-		if !ok || text == "" || utf8.RuneCountInString(text) > 5000 {
-			return "", "", fmt.Errorf("%s 必须是非空文本", field)
-		}
-		residual := automationReportPlaceholder.ReplaceAllString(text, " ")
-		if strings.Contains(residual, "{{") || strings.Contains(residual, "}}") {
-			return "", "", fmt.Errorf("%s 包含无法解析的占位符", field)
-		}
-		if automationReportNumber.MatchString(automationReportIdiom.ReplaceAllString(residual, " ")) {
-			return "", "", fmt.Errorf("%s 包含未经核实的数字", field)
-		}
-		var invalid string
-		rendered := automationReportPlaceholder.ReplaceAllStringFunc(text, func(token string) string {
-			key := strings.TrimSpace(token[2 : len(token)-2])
-			v, ok := values[key]
-			if !ok || !automationReportPlaceholderKey.MatchString(key) {
-				invalid = token
-				return token
-			}
-			result := fmt.Sprint(v)
-			switch metric := v.(type) {
-			case bool:
-				result = "否"
-				if metric {
-					result = "是"
-				}
-			case float64:
-				result = strconv.FormatFloat(metric, 'g', 6, 64)
-			}
-			used[key] = map[string]string{"value": result, "source": key}
-			return result
-		})
-		if invalid != "" {
-			return "", "", fmt.Errorf("%s 引用了未知的指标占位符 %s", field, invalid)
-		}
-		return text, rendered, nil
-	}
-	summary, summaryRender, err := render(raw["summary"], "summary")
+	summary, summaryRender, err := automationReportRenderText(raw["summary"], "summary", values, used)
 	if err != nil {
 		return nil, err
 	}
 	rendered := map[string]any{"summary": summaryRender}
 	output := map[string]any{"summary": summary, "rendered": rendered, "placeholders": used}
 	for _, section := range []string{"highlights", "risks", "next_steps"} {
-		items, renderedItems := []map[string]any{}, []map[string]any{}
-		if value, present := raw[section]; present {
-			entries, ok := value.([]any)
-			if !ok {
-				return nil, fmt.Errorf("%s 必须是列表", section)
-			}
-			for i, entry := range entries[:min(50, len(entries))] {
-				item, ok := entry.(map[string]any)
-				if !ok {
-					continue
-				}
-				text, parsed, err := render(item["text"], fmt.Sprintf("%s[%d].text", section, i))
-				if err != nil {
-					return nil, err
-				}
-				refs, _ := item["work_item_ids"].([]any)
-				filtered := []string{}
-				for _, v := range refs {
-					if id, ok := v.(string); ok && slices.Contains(ids, id) && !slices.Contains(filtered, id) {
-						filtered = append(filtered, id)
-					}
-				}
-				if len(filtered) > 0 {
-					items = append(items, map[string]any{"text": text, "work_item_ids": filtered})
-					renderedItems = append(renderedItems, map[string]any{"text": parsed, "work_item_ids": filtered})
-				}
-			}
+		items, renderedItems, err := automationReportSection(section, raw, values, ids, used)
+		if err != nil {
+			return nil, err
 		}
 		output[section], rendered[section] = items, renderedItems
 	}
 	return output, nil
+}
+
+// automationReportSection renders up to fifty entries of one narrative section and keeps only the known item references.
+func automationReportSection(section string, raw, values map[string]any, ids []string, used map[string]map[string]string) ([]map[string]any, []map[string]any, error) {
+	items, renderedItems := []map[string]any{}, []map[string]any{}
+	value, present := raw[section]
+	if !present {
+		return items, renderedItems, nil
+	}
+	entries, ok := value.([]any)
+	if !ok {
+		return nil, nil, fmt.Errorf("%s 必须是列表", section)
+	}
+	for i, entry := range entries[:min(50, len(entries))] {
+		item, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		text, parsed, err := automationReportRenderText(item["text"], fmt.Sprintf("%s[%d].text", section, i), values, used)
+		if err != nil {
+			return nil, nil, err
+		}
+		filtered := automationReportItemIDs(item["work_item_ids"], ids)
+		if len(filtered) == 0 {
+			continue
+		}
+		items = append(items, map[string]any{"text": text, "work_item_ids": filtered})
+		renderedItems = append(renderedItems, map[string]any{"text": parsed, "work_item_ids": filtered})
+	}
+	return items, renderedItems, nil
+}
+
+// automationReportItemIDs keeps the known work item ids of one entry once each, in input order.
+func automationReportItemIDs(value any, ids []string) []string {
+	refs, _ := value.([]any)
+	filtered := []string{}
+	for _, v := range refs {
+		if id, ok := v.(string); ok && slices.Contains(ids, id) && !slices.Contains(filtered, id) {
+			filtered = append(filtered, id)
+		}
+	}
+	return filtered
+}
+
+// automationReportRenderText validates one narrative text and resolves its metric placeholders.
+func automationReportRenderText(value any, field string, values map[string]any, used map[string]map[string]string) (string, string, error) {
+	text, ok := value.(string)
+	text = strings.TrimSpace(text)
+	if !ok || text == "" || utf8.RuneCountInString(text) > 5000 {
+		return "", "", fmt.Errorf("%s 必须是非空文本", field)
+	}
+	residual := automationReportPlaceholder.ReplaceAllString(text, " ")
+	if strings.Contains(residual, "{{") || strings.Contains(residual, "}}") {
+		return "", "", fmt.Errorf("%s 包含无法解析的占位符", field)
+	}
+	if automationReportNumber.MatchString(automationReportIdiom.ReplaceAllString(residual, " ")) {
+		return "", "", fmt.Errorf("%s 包含未经核实的数字", field)
+	}
+	var invalid string
+	rendered := automationReportPlaceholder.ReplaceAllStringFunc(text, func(token string) string {
+		key := strings.TrimSpace(token[2 : len(token)-2])
+		v, ok := values[key]
+		if !ok || !automationReportPlaceholderKey.MatchString(key) {
+			invalid = token
+			return token
+		}
+		result := automationReportPlaceholderValue(v)
+		used[key] = map[string]string{"value": result, "source": key}
+		return result
+	})
+	if invalid != "" {
+		return "", "", fmt.Errorf("%s 引用了未知的指标占位符 %s", field, invalid)
+	}
+	return text, rendered, nil
+}
+
+// automationReportPlaceholderValue formats one metric value for the rendered narrative text.
+func automationReportPlaceholderValue(v any) string {
+	result := fmt.Sprint(v)
+	switch metric := v.(type) {
+	case bool:
+		result = "否"
+		if metric {
+			result = "是"
+		}
+	case float64:
+		result = strconv.FormatFloat(metric, 'g', 6, 64)
+	}
+	return result
 }

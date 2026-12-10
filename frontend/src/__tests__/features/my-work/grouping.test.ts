@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MY_WORK_GROUP_ORDER,
+  MY_WORK_GROUP_TITLES,
   MY_WORK_MAX_ITEMS,
   emptyGroups,
   isOverdue,
   parseDay,
+  priorityLabel,
+  statusLabel,
   toDayString,
   toGroups,
   totalItems,
@@ -298,5 +302,49 @@ describe('buildMyWorkQueries（RQL 组合契约）', () => {
   it('dayBoundary 跨月/跨年正确', () => {
     expect(dayBoundary(new Date(2026, 0, 31), 1)).toBe('2026-02-01T00:00:00');
     expect(dayBoundary(new Date(2025, 11, 31), 1)).toBe('2026-01-01T00:00:00');
+  });
+});
+
+describe('分组定义单一来源（结构特征）', () => {
+  it('组顺序是展示契约', () => {
+    expect(MY_WORK_GROUP_ORDER).toEqual(['overdue', 'dueThisWeek', 'inProgress', 'todo', 'reportedByMe']);
+  });
+
+  it('emptyGroups() 的键顺序与组顺序一致，每组都是空的 rql/items/total', () => {
+    const groups = emptyGroups();
+    expect(Object.keys(groups)).toEqual(MY_WORK_GROUP_ORDER);
+    for (const id of MY_WORK_GROUP_ORDER) {
+      expect(groups[id]).toEqual({ rql: '', items: [], total: 0 });
+    }
+  });
+
+  it('emptyGroups() 每次返回互相独立的分组（改一组不影响另一组和下一次调用）', () => {
+    const first = emptyGroups();
+    first.todo.items.push(item('x'));
+    first.todo.total = 9;
+    expect(first.overdue.total).toBe(0);
+    expect(first.overdue.items).toHaveLength(0);
+    expect(emptyGroups().todo).toEqual({ rql: '', items: [], total: 0 });
+  });
+
+  it('toGroups 只覆盖返回的组，其余组保持默认值', () => {
+    const groups = toGroups([{ id: 'inProgress', rql: 'statusCategory = in_progress', items: [item('1')], total: 4 }]);
+    expect(groups.inProgress).toEqual({ rql: 'statusCategory = in_progress', items: [item('1')], total: 4 });
+    expect(groups.overdue).toEqual({ rql: '', items: [], total: 0 });
+    expect(totalItems(groups)).toBe(4);
+  });
+
+  it('分组标题与状态/优先级标签是展示契约', () => {
+    expect(MY_WORK_GROUP_TITLES).toEqual({
+      overdue: '已逾期',
+      dueThisWeek: '本周到期',
+      inProgress: '进行中',
+      todo: '待开始',
+      reportedByMe: '我报告的',
+    });
+    expect(statusLabel('needs_validation')).toBe('待验证');
+    expect(statusLabel('unknown_status')).toBe('unknown_status');
+    expect(priorityLabel('critical')).toBe('紧急');
+    expect(priorityLabel('unknown_priority')).toBe('unknown_priority');
   });
 });

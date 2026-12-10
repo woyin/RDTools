@@ -102,10 +102,7 @@ func metricIntegrationGitSummary(out map[string]any, events []metricIntegrationE
 		if e.integration != "github" && e.integration != "gitlab" {
 			continue
 		}
-		pr := e.external
-		if v, ok := e.payload["pr_number"]; ok && v != nil {
-			pr = fmt.Sprint(v)
-		}
+		pr := metricIntegrationPullRequestKey(e)
 		switch e.kind {
 		case "pull_request":
 			opened++
@@ -119,28 +116,7 @@ func metricIntegrationGitSummary(out map[string]any, events []metricIntegrationE
 				delete(prs, pr)
 			}
 		case "push":
-			if entries, ok := e.payload["commits"].([]any); ok {
-				commits += len(entries)
-				daily[e.stamp.Format("2006-01-02")] += len(entries)
-				for _, raw := range entries {
-					entry, ok := raw.(map[string]any)
-					if !ok {
-						continue
-					}
-					author := "unknown"
-					switch a := entry["author"].(type) {
-					case string:
-						if a != "" {
-							author = a
-						}
-					case map[string]any:
-						if name, ok := a["name"].(string); ok && name != "" {
-							author = name
-						}
-					}
-					authors[author]++
-				}
-			}
+			commits += metricIntegrationPushStats(e, daily, authors)
 		}
 	}
 	summary := metricsSummary(durations)
@@ -156,6 +132,46 @@ func metricIntegrationGitSummary(out map[string]any, events []metricIntegrationE
 		out["commits"] = map[string]any{"total_commits": 0, "daily": []any{}, "by_author": map[string]int{}}
 		out["pull_requests"] = map[string]any{"opened": 0, "merged": 0, "open": 0, "merge_rate_pct": 0}
 	}
+}
+
+// metricIntegrationPullRequestKey prefers the payload pull request number over the external id.
+func metricIntegrationPullRequestKey(e metricIntegrationEvent) string {
+	if v, ok := e.payload["pr_number"]; ok && v != nil {
+		return fmt.Sprint(v)
+	}
+	return e.external
+}
+
+// metricIntegrationPushStats records the commits of one push event and returns how many it counted.
+func metricIntegrationPushStats(e metricIntegrationEvent, daily, authors map[string]int) int {
+	entries, ok := e.payload["commits"].([]any)
+	if !ok {
+		return 0
+	}
+	daily[e.stamp.Format("2006-01-02")] += len(entries)
+	for _, raw := range entries {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		authors[metricIntegrationCommitAuthor(entry)]++
+	}
+	return len(entries)
+}
+
+// metricIntegrationCommitAuthor reads the commit author name and falls back to unknown.
+func metricIntegrationCommitAuthor(entry map[string]any) string {
+	switch a := entry["author"].(type) {
+	case string:
+		if a != "" {
+			return a
+		}
+	case map[string]any:
+		if name, ok := a["name"].(string); ok && name != "" {
+			return name
+		}
+	}
+	return "unknown"
 }
 
 func metricIntegrationBuildSummary(out map[string]any, events []metricIntegrationEvent, ci bool) int {
