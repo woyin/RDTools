@@ -1,19 +1,13 @@
 name: Container image
 
 on:
+  # A commit on the default branch reaches this workflow only through a green
+  # CI run of that exact commit, so nothing unverified is ever published.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, master]
   push:
-    branches:
-      - main
-      - master
-    # Keep in sync with the paths-ignore list of the CI workflow: a push that
-    # changes no code path publishes nothing and CD does not deploy it.
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - 'deploy/**'
-      - 'scripts/**'
-      - .env.example
-      - .gitignore
     tags:
       - "v*"
   workflow_dispatch:
@@ -23,9 +17,11 @@ on:
         required: false
         default: "linux/amd64"
 
+# Publish in order and never cancel halfway: each build that starts here
+# corresponds to a commit CI has already verified.
 concurrency:
   group: image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -38,10 +34,22 @@ env:
 jobs:
   build:
     name: rdtools
+    # CI succeeded on the commit it tested; a version tag or a manual run
+    # publishes unconditionally.
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve the commit that CI verified
+        id: rev
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "short=${SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.rev.outputs.sha }}
 
       # Emulation is only needed for a platform the runner cannot build natively.
       - name: Set up QEMU
@@ -67,11 +75,13 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/rdtools
+          # Tags come from the commit CI verified, never from whatever the
+          # default branch points to when this run starts.
           tags: |
-            type=ref,event=branch
+            type=raw,value=${{ github.ref_name }},enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-,format=short
+            type=raw,value=sha-${{ steps.rev.outputs.short }}
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build Go runtime for inspection
@@ -82,7 +92,7 @@ jobs:
           load: true
           tags: rdtools-go:inspect
           build-args: |
-            GIT_COMMIT=${{ github.sha }}
+            GIT_COMMIT=${{ steps.rev.outputs.sha }}
           cache-from: type=gha,scope=rdtools
 
       - name: Verify Python-free Go runtime
@@ -101,7 +111,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            GIT_COMMIT=${{ github.sha }}
+            GIT_COMMIT=${{ steps.rev.outputs.sha }}
           cache-from: type=gha,scope=rdtools
           cache-to: type=gha,mode=max,scope=rdtools
 

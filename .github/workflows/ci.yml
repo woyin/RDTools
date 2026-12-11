@@ -38,10 +38,62 @@ env:
   RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
 
 jobs:
+  # A pull request that changes nothing a job reads cannot teach that job
+  # anything: its inputs are byte-identical to the base branch, which the
+  # push run on the default branch tests in full.
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.areas.outputs.go }}
+      frontend: ${{ steps.areas.outputs.frontend }}
+    steps:
+      - name: Classify the changed files
+        id: areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Anything that fails or is unknown counts as "changed in both areas".
+          both='.github/workflows/ci.yml'
+          if [ "$EVENT" = "pull_request" ]; then
+            # Every file of the pull request since its base, not only of the last push.
+            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')" || files="$both"
+          else
+            files="$both"
+          fi
+          [ -n "$files" ] || files="$both"
+          go=true
+          frontend=true
+          outside_frontend="$(printf '%s\n' "$files" | grep -v '^frontend/' || true)"
+          shared_e2e="$(printf '%s\n' "$files" | grep '^frontend/e2e/' || true)"
+          # Go packages and tests read nothing under frontend/ except the E2E fixtures.
+          if [ -z "$outside_frontend$shared_e2e" ]; then go=false; fi
+          outside_backend="$(printf '%s\n' "$files" | grep -v '^backend-go/' || true)"
+          # The frontend gates read frontend/ and the committed OpenAPI document.
+          if [ -z "$outside_backend" ] && ! printf '%s\n' "$files" | grep -qx 'backend-go/internal/api/openapi.json'; then
+            frontend=false
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          {
+            echo "Changed files: $(printf '%s\n' "$files" | grep -c .)"
+            echo "- Go jobs: $go"
+            echo "- Frontend gates: $frontend"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   go-static:
     name: Go build, vet and static gates
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
     defaults:
       run:
         working-directory: backend-go
@@ -71,6 +123,8 @@ jobs:
 
   go-test:
     name: Go tests (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -149,6 +203,8 @@ jobs:
 
   frontend:
     name: Frontend gates
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -181,6 +237,9 @@ jobs:
 
   image:
     name: Delivery image
+    # On the default branch the Container image workflow builds and inspects
+    # the image after CI passes, right before publishing it.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
