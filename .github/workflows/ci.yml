@@ -3,11 +3,78 @@ on:
   pull_request:
   push:
     branches: [main, master]
+    # A push that changes none of the code paths has nothing to verify, build
+    # or deploy, so the whole workflow stays skipped. Pull requests always run.
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'deploy/**'
+      - 'scripts/**'
+      - .env.example
+      - .gitignore
   workflow_dispatch:
+
+# A newer commit on the same ref supersedes the run of the older one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24.14.1'
+  # Go test shards, one "name=regex" per line; .github/scripts/go-test-shard.sh
+  # documents the format. The entry with an empty regex is the catch-all that
+  # takes every package no regex claims, so a new package is never dropped.
+  # Keep the shards close to equal cost when the test suite grows.
+  GO_TEST_SHARDS: |
+    api=^github\.com/woyin/RDTools/backend-go/internal/api$
+    data=^github\.com/woyin/RDTools/backend-go/(internal/(migrate|execution|emailoutbox)|cmd/migrate)$
+    store=^github\.com/woyin/RDTools/backend-go/internal/(store|mcp)$
+    rest=
+  RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+
 jobs:
-  verify:
-    name: Go, PostgreSQL, Redis, frontend and container
+  go-static:
+    name: Go build, vet and static gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend-go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - name: Build, vet and static checks
+        run: |
+          go build ./...
+          go vet ./...
+          go run ./cmd/codecheck
+      - name: Validate the Go test shard map
+        run: bash ../.github/scripts/go-test-shard.sh "$GO_TEST_SHARDS" --check
+      - name: HTTP route contract against the committed reference inventory
+        env:
+          RDTOOLS_ROUTE_INVENTORY_OUTPUT: ${{ runner.temp }}/rdtools-routes.json
+        run: |
+          go test ./internal/api -run '^TestRouteDispatchInventory$' -count=1
+          if ! jq -e 'length > 0 and ([.[] | select(.state == "missing")] | length == 0)' "$RDTOOLS_ROUTE_INVENTORY_OUTPUT" > /dev/null; then
+            echo '::error::route inventory is empty or lists missing routes'
+            jq -c '.[] | select(.state == "missing")' "$RDTOOLS_ROUTE_INVENTORY_OUTPUT"
+            exit 1
+          fi
+
+  go-test:
+    name: Go tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [api, data, store, rest]
     services:
       postgres:
         image: postgres:17-alpine
@@ -17,52 +84,87 @@ jobs:
           POSTGRES_PASSWORD: ci-ephemeral-only
         ports: ['54329:5432']
         options: >-
-          --health-cmd 'pg_isready -U rdtools -d rdtools_test'
+          --health-cmd "pg_isready -U rdtools -d rdtools_test"
           --health-interval 5s --health-timeout 5s --health-retries 20
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
         options: >-
-          --health-cmd 'redis-cli ping'
+          --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable
-      RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
           cache-dependency-path: backend-go/go.sum
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.14.1'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Go migration, build and static checks
+      - name: Select the packages of this shard
+        id: shard
+        run: echo "packages=$(bash .github/scripts/go-test-shard.sh "$GO_TEST_SHARDS" "${{ matrix.shard }}")" >> "$GITHUB_OUTPUT"
+      - name: Apply every migration to the shared test schema
         working-directory: backend-go
         env:
           RDTOOLS_DATABASE__URL: ${{ env.RDTOOLS_TEST_DATABASE_URL }}
-        run: |
-          go run ./cmd/migrate up --schema public --target head
-          go build ./...
-          go vet ./...
-          go run ./cmd/codecheck
-      - name: Complete Go tests with real PostgreSQL and Redis
-        working-directory: backend-go
-        run: go test -race -count=1 -json ./... > go-tests.json
-      - name: HTTP route contract against the committed reference inventory
+        run: go run ./cmd/migrate up --schema public --target head
+      - name: Go tests with real PostgreSQL and Redis
         working-directory: backend-go
         env:
-          RDTOOLS_ROUTE_INVENTORY_OUTPUT: /tmp/rdtools-routes.json
+          PACKAGES: ${{ steps.shard.outputs.packages }}
         run: |
-          go test ./internal/api -run '^TestRouteDispatchInventory$' -count=1
-          node -e 'const routes=require("/tmp/rdtools-routes.json"); const missing=routes.filter(r=>r.state==="missing"); if(!routes.length||missing.length){console.error(missing);process.exit(1)}'
-      - name: Frontend dependencies
+          echo "packages: $PACKAGES"
+          go test -race -count=1 -json $PACKAGES > "$RUNNER_TEMP/go-tests-${{ matrix.shard }}.json"
+      - name: Summarize failures
+        if: failure()
+        run: |
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP"/go-tests-*.json)
+          if [ "${#reports[@]}" -eq 0 ]; then
+            echo 'No Go test report was produced; an earlier step failed.'
+            exit 0
+          fi
+          jq -sr '[.[] | select(.Action == "fail" and (.Test // "") != "") | "--- FAIL \(.Package | sub(".*/backend-go/"; "")) \(.Test)"] | unique | .[]' "${reports[@]}"
+          jq -sr '
+            [ .[] | select(.Action == "fail" and (.Test // "") != "") | .Package + "|" + .Test ] as $failed
+            | .[] | select(.Action == "output" and (.Test // "") != "")
+            | select((.Package + "|" + .Test) as $k | any($failed[]; . == $k or ($k | startswith(. + "/"))))
+            | "\(.Package | sub(".*/backend-go/"; "")) \(.Test): \(.Output | rtrimstr("\n"))"' "${reports[@]}" | head -300
+          jq -sr '
+            [ .[] | select(.Action == "fail" and .Test == null) | .Package ] as $broken
+            | .[] | select(.Action == "output" and .Test == null and (.Package as $p | $broken | index($p)))
+            | .Output' "${reports[@]}" | head -100
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: go-tests-${{ matrix.shard }}.json
+          path: ${{ runner.temp }}/go-tests-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
         working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v6
+        with:
+          path: frontend/node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install dependencies
+        if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
       - name: Frontend gates
-        working-directory: frontend
         run: |
           npm run generate:api-types
           git diff --exit-code src/api/generated/schema.d.ts
@@ -70,26 +172,37 @@ jobs:
           npm run lint
           npm test
           npm run build
-      - name: Build real delivery image
-        run: docker build --build-arg GIT_COMMIT=${{ github.sha }} -t rdtools-go:ci .
+
+  image:
+    name: Delivery image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the delivery image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: rdtools-go:ci
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+          # Same scope as the Container image workflow, so both share layers.
+          cache-from: type=gha,scope=rdtools
+          cache-to: type=gha,mode=max,scope=rdtools
       - name: Verify runtime has no Python and includes all Go entrypoints
         run: >-
           docker run --rm --entrypoint /bin/sh rdtools-go:ci -ec
           'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done;
           for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
           test -f /app/static/index.html'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: verification-results
-          path: |
-            backend-go/go-tests.json
-            frontend/e2e-artifacts/
-            frontend/e2e-report/
-          if-no-files-found: ignore
+
   e2e:
     name: Browser E2E with Go bootstrap
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -99,31 +212,47 @@ jobs:
           POSTGRES_PASSWORD: ci-ephemeral-only
         ports: ['54329:5432']
         options: >-
-          --health-cmd 'pg_isready -U rdtools -d rdtools_e2e'
+          --health-cmd "pg_isready -U rdtools -d rdtools_e2e"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
           cache-dependency-path: backend-go/go.sum
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '24.14.1'
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend and Chromium
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v6
+        with:
+          path: frontend/node_modules
+          key: node-modules-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('frontend/package-lock.json') }}
+      # Restore browsers before installing: on a hit `playwright install` only
+      # verifies them and adds the system libraries, instead of downloading.
+      - name: Cache Chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install frontend dependencies and Chromium
         working-directory: frontend
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
+          if [ "${{ steps.modules.outputs.cache-hit }}" != "true" ]; then npm ci; fi
+          # The hosted Ubuntu image already carries every library Chromium
+          # needs; `--with-deps` spends about a minute upgrading packages and
+          # adding fonts that no DOM-level assertion depends on.
+          npx playwright install chromium
       - name: Run complete browser suite
         working-directory: frontend
         env:
           E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable
           E2E_STATE_DIR: ${{ runner.temp }}/rdtools-e2e
         run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: browser-diagnostics

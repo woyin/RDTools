@@ -5,75 +5,67 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main, master]
+
+# One production deploy at a time; a queued deploy is never cancelled halfway.
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  IMAGE: ghcr.io/woyin/rdtools
+  DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+  PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+
 jobs:
   deploy:
-    name: Build and Deploy Go image
+    name: Deploy verified image
+    # CI has already built, vetted and tested this exact commit; the Container
+    # image workflow builds and inspects the image. CD only ships it.
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_DB: rdtools_test
-          POSTGRES_USER: rdtools
-          POSTGRES_PASSWORD: ci-ephemeral-only
-        ports: ['54329:5432']
-        options: >-
-          --health-cmd 'pg_isready -U rdtools -d rdtools_test'
-          --health-interval 5s --health-timeout 5s --health-retries 20
-      redis:
-        image: redis:7-alpine
-        ports: ['6379:6379']
+    timeout-minutes: 20
     environment:
       name: production
       url: ${{ vars.PRODUCTION_URL }}
-    env:
-      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable
-      RDTOOLS_TEST_REDIS_URL: redis://127.0.0.1:6379/0
-      DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
-      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: backend-go/go.mod
-          cache-dependency-path: backend-go/go.sum
-      - name: Build and vet Go application
-        working-directory: backend-go
-        run: |
-          go build ./...
-          go vet ./...
-      - name: Go migration and complete tests
-        working-directory: backend-go
+      - name: Resolve the commit
+        id: rev
         env:
-          RDTOOLS_DATABASE__URL: ${{ env.RDTOOLS_TEST_DATABASE_URL }}
-        run: |
-          go run ./cmd/migrate up --schema public --target head
-          go test -count=1 ./...
-      - uses: actions/setup-node@v4
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
         with:
-          node-version: '24.14.1'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Verify frontend
-        working-directory: frontend
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The Container image workflow publishes sha-<first 7 characters of the commit>.
+      - name: Wait for the verified image of this commit
+        timeout-minutes: 10
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
         run: |
-          npm ci
-          npm run typecheck
-          npm run lint
-          npm test
-          npm run build
-      - name: Build and inspect Go runtime
-        run: |
-          docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t rdtools-go:deploy .
-          docker run --rm --entrypoint /bin/sh rdtools-go:deploy -ec 'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done; test -f /app/static/index.html'
+          tag="sha-${SHA:0:7}"
+          for attempt in $(seq 1 60); do
+            if docker manifest inspect "$IMAGE:$tag" > /dev/null 2>&1; then
+              echo "$IMAGE:$tag is published"
+              exit 0
+            fi
+            echo "waiting for $IMAGE:$tag (attempt $attempt of 60)"
+            sleep 10
+          done
+          echo "::error::$IMAGE:$tag was not published within 10 minutes"
+          exit 1
       - name: Trigger deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL != '' }}
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
         run: |
-          deploy_sha=$(git rev-parse HEAD)
-          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" -H 'content-type: application/json' -d "{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${deploy_sha}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
+          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" -H 'content-type: application/json' -d "{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${SHA}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
       - name: Skip deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL == '' }}
         run: echo 'DEPLOY_WEBHOOK_URL is not configured; verified image was not deployed.'
