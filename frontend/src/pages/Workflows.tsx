@@ -57,6 +57,53 @@ function errorMessage(error: unknown): string {
   return '请求失败，请检查权限或稍后重试';
 }
 
+type BoardMappingSectionProps = {
+  board: BoardDetail | null;
+  loading: boolean;
+  statuses: WorkflowStatus[];
+  savingColumnId: string | null;
+  onToggle: (column: BoardColumn, statusKey: string) => void;
+};
+
+/** The kanban column mapping of the selected project. Its loading and empty
+ * states never keep the rows of a previously selected project on screen. */
+function BoardMappingSection({ board, loading, statuses, savingColumnId, onToggle }: BoardMappingSectionProps) {
+  return (
+    <section className="rounded-lg border border-gray-100 bg-white shadow-sm">
+      <div className="border-b border-gray-100 p-4">
+        <h2 className="font-semibold text-gray-800">看板列映射</h2>
+        <p className="mt-1 text-sm text-gray-500">新建状态默认不映射。可把它加入一列；未映射事项仍会在看板单独显示。</p>
+      </div>
+      {!board && loading && <div className="p-4 text-sm text-gray-500">看板加载中...</div>}
+      {!board && !loading && <div className="p-4 text-sm text-gray-500">项目尚无可配置的看板。</div>}
+      {board && <div className="space-y-4 p-4">
+        <p className="text-sm font-medium text-gray-700">{board.name} · 映射预览会即时更新</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          {board.columns.map((column) => (
+            <div key={column.id} data-testid={`workflow-board-column-${column.id}`} className="rounded border border-gray-200 p-3">
+              <h3 className="font-medium text-gray-800">{column.name}</h3>
+              <div className="mt-2 space-y-2">
+                {statuses.map((status) => (
+                  <label key={status.key} className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      aria-label={`映射 ${status.name} 到 ${column.name}`}
+                      checked={column.statuses.includes(status.key)}
+                      disabled={savingColumnId === column.id}
+                      onChange={() => onToggle(column, status.key)}
+                    />
+                    {status.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>}
+    </section>
+  );
+}
+
 /** 按项目编辑工作流，并通过显式提交保存修改。 */
 export default function Workflows() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -66,6 +113,7 @@ export default function Workflows() {
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
   const [graph, setGraph] = useState<GraphDataShape | null>(null);
   const [board, setBoard] = useState<BoardDetail | null>(null);
+  const [boardLoading, setBoardLoading] = useState(true);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadingTemplate, setLoadingTemplate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,10 +164,18 @@ export default function Workflows() {
       setTransitions([]);
       setGraph(null);
       setBoard(null);
+      setBoardLoading(false);
       return;
     }
     let active = true;
     setError(null);
+    // Another project was selected: drop its rows at once. Until the new project
+    // has loaded, nothing of the previous one may be shown or saved.
+    setStatuses([]);
+    setTransitions([]);
+    setGraph(null);
+    setBoard(null);
+    setBoardLoading(true);
     Promise.all([
       workflowsApi.listStatuses(selectedProjectId),
       workflowsApi.list({ project_id: selectedProjectId }),
@@ -137,6 +193,8 @@ export default function Workflows() {
       }
     }).catch((reason: unknown) => {
       if (active) setError(`工作流配置加载失败：${errorMessage(reason)}`);
+    }).finally(() => {
+      if (active) setBoardLoading(false);
     });
     return () => { active = false; };
   }, [selectedProjectId]);
@@ -433,37 +491,13 @@ export default function Workflows() {
             </div>
           </section>
 
-          <section className="rounded-lg border border-gray-100 bg-white shadow-sm">
-            <div className="border-b border-gray-100 p-4">
-              <h2 className="font-semibold text-gray-800">看板列映射</h2>
-              <p className="mt-1 text-sm text-gray-500">新建状态默认不映射。可把它加入一列；未映射事项仍会在看板单独显示。</p>
-            </div>
-            {!board && <div className="p-4 text-sm text-gray-500">项目尚无可配置的看板。</div>}
-            {board && <div className="space-y-4 p-4">
-              <p className="text-sm font-medium text-gray-700">{board.name} · 映射预览会即时更新</p>
-              <div className="grid gap-3 md:grid-cols-2">
-                {board.columns.map((column) => (
-                  <div key={column.id} data-testid={`workflow-board-column-${column.id}`} className="rounded border border-gray-200 p-3">
-                    <h3 className="font-medium text-gray-800">{column.name}</h3>
-                    <div className="mt-2 space-y-2">
-                      {workItemStatuses.map((status) => (
-                        <label key={status.key} className="flex items-center gap-2 text-sm text-gray-700">
-                          <input
-                            type="checkbox"
-                            aria-label={`映射 ${status.name} 到 ${column.name}`}
-                            checked={column.statuses.includes(status.key)}
-                            disabled={savingBoardColumn === column.id}
-                            onChange={() => void toggleColumnStatus(column, status.key)}
-                          />
-                          {status.name}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>}
-          </section>
+          <BoardMappingSection
+            board={board}
+            loading={boardLoading}
+            statuses={workItemStatuses}
+            savingColumnId={savingBoardColumn}
+            onToggle={(column, statusKey) => void toggleColumnStatus(column, statusKey)}
+          />
         </>
       )}
     </div>

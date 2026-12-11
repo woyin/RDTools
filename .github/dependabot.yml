@@ -1,0 +1,14 @@
+# Weekly update of the GitHub Actions the workflows use, bundled into one pull
+# request so the actions cannot fall several major versions behind again.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]

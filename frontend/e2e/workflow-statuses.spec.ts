@@ -82,6 +82,8 @@ test('custom status stays visible until mapped, then supports board flow', async
 
   await page.goto('/workflows');
   await chooseProject(page, project.id);
+  // The page now shows this project's rules; a previously selected project's board must be gone.
+  await expect(page.getByRole('heading', { name: '开始 QA' })).toBeVisible();
   const validationColumn = page.getByTestId(/^workflow-board-column-/).filter({
     has: page.getByRole('heading', { name: '待验证' }),
   });
@@ -91,7 +93,8 @@ test('custom status stays visible until mapped, then supports board flow', async
     && response.request().method() === 'PUT'
   ));
   await validationColumn.getByLabel('映射 等待 QA 到 待验证').check();
-  expect((await mappingSave).ok()).toBe(true);
+  const mappingResponse = await mappingSave;
+  expect(mappingResponse.status(), await mappingResponse.text()).toBe(200);
 
   await page.goto(`/projects/${project.key}/board`);
   await expect(page.getByTestId('board-column-in_review').getByTestId(`board-card-${unmappedItem.key}`)).toBeVisible();

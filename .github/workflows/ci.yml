@@ -24,12 +24,14 @@ permissions:
 
 env:
   NODE_VERSION: '24.14.1'
-  # Go test shards, one "name=regex" per line; .github/scripts/go-test-shard.sh
-  # documents the format. The entry with an empty regex is the catch-all that
-  # takes every package no regex claims, so a new package is never dropped.
-  # Keep the shards close to equal cost when the test suite grows.
+  # Go test shards; .github/scripts/go-test-shard.sh documents the format.
+  # "name=regex" claims packages, "name=regex:k/n" also spreads the tests of
+  # those packages over n runners, and the entry with an empty regex is the
+  # catch-all that takes every package no regex claims. Keep the shards close
+  # to equal cost when the test suite grows.
   GO_TEST_SHARDS: |
-    api=^github\.com/woyin/RDTools/backend-go/internal/api$
+    api-1=^github\.com/woyin/RDTools/backend-go/internal/api$:1/2
+    api-2=^github\.com/woyin/RDTools/backend-go/internal/api$:2/2
     data=^github\.com/woyin/RDTools/backend-go/(internal/(migrate|execution|emailoutbox)|cmd/migrate)$
     store=^github\.com/woyin/RDTools/backend-go/internal/(store|mcp)$
     rest=
@@ -74,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [api, data, store, rest]
+        shard: [api-1, api-2, data, store, rest]
     services:
       postgres:
         image: postgres:17-alpine
@@ -100,9 +102,12 @@ jobs:
         with:
           go-version-file: backend-go/go.mod
           cache-dependency-path: backend-go/go.sum
-      - name: Select the packages of this shard
+      - name: Select what this shard tests
         id: shard
-        run: echo "packages=$(bash .github/scripts/go-test-shard.sh "$GO_TEST_SHARDS" "${{ matrix.shard }}")" >> "$GITHUB_OUTPUT"
+        # Listing tests compiles the test binary exactly as the run below does.
+        env:
+          GO_TEST_LIST_FLAGS: -race
+        run: echo "selection=$(bash .github/scripts/go-test-shard.sh "$GO_TEST_SHARDS" "${{ matrix.shard }}")" >> "$GITHUB_OUTPUT"
       - name: Apply every migration to the shared test schema
         working-directory: backend-go
         env:
@@ -111,10 +116,11 @@ jobs:
       - name: Go tests with real PostgreSQL and Redis
         working-directory: backend-go
         env:
-          PACKAGES: ${{ steps.shard.outputs.packages }}
+          SELECTION: ${{ steps.shard.outputs.selection }}
         run: |
-          echo "packages: $PACKAGES"
-          go test -race -count=1 -json $PACKAGES > "$RUNNER_TEMP/go-tests-${{ matrix.shard }}.json"
+          echo "selection: $SELECTION"
+          read -r -a selection <<< "$SELECTION"
+          go test -race -count=1 -json "${selection[@]}" > "$RUNNER_TEMP/go-tests-${{ matrix.shard }}.json"
       - name: Summarize failures
         if: failure()
         run: |
@@ -191,7 +197,8 @@ jobs:
             GIT_COMMIT=${{ github.sha }}
           # Same scope as the Container image workflow, so both share layers.
           cache-from: type=gha,scope=rdtools
-          cache-to: type=gha,mode=max,scope=rdtools
+          # Pull requests opened by Dependabot may read caches but never write them.
+          cache-to: ${{ github.actor != 'dependabot[bot]' && 'type=gha,mode=max,scope=rdtools' || '' }}
       - name: Verify runtime has no Python and includes all Go entrypoints
         run: >-
           docker run --rm --entrypoint /bin/sh rdtools-go:ci -ec
@@ -199,10 +206,16 @@ jobs:
           for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
           test -f /app/static/index.html'
 
+  # Every shard gets its own runner, database and backend, so the halves of the
+  # suite cannot see each other; Playwright keeps each spec file whole.
   e2e:
-    name: Browser E2E with Go bootstrap
+    name: Browser E2E (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: postgres:17-alpine
@@ -251,11 +264,11 @@ jobs:
         env:
           E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable
           E2E_STATE_DIR: ${{ runner.temp }}/rdtools-e2e
-        run: npm run test:e2e
+        run: npx playwright test --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: browser-diagnostics
+          name: browser-diagnostics-${{ matrix.shard }}
           path: |
             frontend/e2e-artifacts/
             frontend/e2e-report/
