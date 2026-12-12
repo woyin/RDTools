@@ -170,14 +170,19 @@ jobs:
           cache-from: type=gha,scope=rdtools
           cache-to: type=gha,mode=max,scope=rdtools
 
+      # The values reach the shell through the environment: pasted into the
+      # script, the backticks ran as commands and the tag list fell apart.
       - name: Publish summary
+        env:
+          PLATFORMS: ${{ env.PLATFORMS }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
             echo "### rdtools"
             echo ""
-            echo "Platforms: `${{ env.PLATFORMS }}`"
+            echo "Platforms: \`$PLATFORMS\`"
             echo ""
-            echo "```"
-            echo "${{ steps.meta.outputs.tags }}"
-            echo "```"
+            echo '```'
+            echo "$TAGS"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -74,9 +74,11 @@ jobs:
       # A branch in another repository, such as a Dependabot branch, stays.
       - name: Delete the merged branch
         if: steps.gate.outputs.requested == 'true'
-        env:
-          MERGED_BRANCH: ${{ github.event.issue.pull_request.head.ref }}
-        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$MERGED_BRANCH" || echo "branch kept"
+        run: |
+          # A comment event carries links to the pull request, not its head.
+          branch="$(gh pr view "$PR" --json headRefName --jq .headRefName)"
+          test -n "$branch" || { echo "branch kept"; exit 0; }
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" || echo "branch kept"
       # Without a personal access token the merge starts nothing by itself and
       # the runs it dispatches trigger no follow-up workflow, so every stage is
       # dispatched and awaited here, for the commit that was just merged.
