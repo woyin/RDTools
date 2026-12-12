@@ -103,12 +103,6 @@ jobs:
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # The Go toolchain that setup-go would otherwise download in every job.
-      - name: Go toolchain cache
-        uses: actions/cache@v6
-        with:
-          path: /opt/hostedtoolcache/go/*
-          key: go-toolchain-${{ runner.os }}-${{ hashFiles('backend-go/go.mod') }}
       # Every Go job restores this cache and only this job writes it, when the week
       # began without one: the race-instrumented build of every package is then
       # compiled once a week instead of once per job. An older week is a valid
@@ -183,12 +177,6 @@ jobs:
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # The Go toolchain that setup-go would otherwise download in every job.
-      - name: Go toolchain cache
-        uses: actions/cache/restore@v6
-        with:
-          path: /opt/hostedtoolcache/go/*
-          key: go-toolchain-${{ runner.os }}-${{ hashFiles('backend-go/go.mod') }}
       # Built once a week by the static job; a hit skips compiling the race-instrumented test binaries.
       - name: Shared Go build cache
         uses: actions/cache/restore@v6
@@ -274,8 +262,7 @@ jobs:
       - name: Validate the browser shard plan
         run: node ../.github/scripts/e2e-shard.mjs 3 --check
       - name: Frontend gates
-        # The four gates are independent; on a four-core runner they finish sooner
-        # side by side than one after the other.
+        # The four gates are independent.
         run: |
           npm run generate:api-types
           git diff --exit-code src/api/generated/schema.d.ts
@@ -291,8 +278,12 @@ jobs:
             if [ "$code" -ne 0 ]; then tail -80 "$RUNNER_TEMP/gate-$name.log"; elif [ "$name" = test ]; then tail -6 "$RUNNER_TEMP/gate-$name.log"; fi
             return "$code"
           }
-          gate typecheck npm run typecheck & gate lint npm run lint & gate test npm test & gate build npm run build &
+          # The unit tests take every core they can get; the lighter checks run
+          # first so that they do not compete with them.
           status=0
+          gate typecheck npm run typecheck & gate lint npm run lint &
+          for gate in $(jobs -p); do wait "$gate" || status=1; done
+          gate test npm test & gate build npm run build &
           for gate in $(jobs -p); do wait "$gate" || status=1; done
           exit "$status"
 
@@ -371,12 +362,6 @@ jobs:
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # The Go toolchain that setup-go would otherwise download in every job.
-      - name: Go toolchain cache
-        uses: actions/cache/restore@v6
-        with:
-          path: /opt/hostedtoolcache/go/*
-          key: go-toolchain-${{ runner.os }}-${{ hashFiles('backend-go/go.mod') }}
       # Built once a week by the static job; a hit skips compiling the race-instrumented test binaries.
       - name: Shared Go build cache
         uses: actions/cache/restore@v6
