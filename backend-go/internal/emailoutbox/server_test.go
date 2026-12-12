@@ -40,7 +40,9 @@ func TestServerEmailLifecyclePG(t *testing.T) {
 	query := database.Query()
 	query.Set("search_path", db.pool.Config().ConnConfig.RuntimeParams["search_path"])
 	database.RawQuery = query.Encode()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// The budget only bounds a failing run: the server runs every migration
+	// before it listens, on a cold runner beside the other packages' tests.
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, executable)
 	// Preserve only non-RDTOOLS host variables, then pin every relevant input.
@@ -74,7 +76,7 @@ func TestServerEmailLifecyclePG(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("API lifecycle did not deliver pending email")
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for {
 		state := db.state(t, id)
 		if state.status == "sent" && state.attempts == 1 {
@@ -85,7 +87,7 @@ func TestServerEmailLifecyclePG(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	client := http.Client{Timeout: time.Second}
+	client := http.Client{Timeout: 5 * time.Second}
 	response, err := client.Get("http://" + listen + "/health/readiness")
 	if err != nil {
 		t.Fatal(err)

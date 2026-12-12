@@ -28,6 +28,8 @@ jobs:
     env:
       # A merge made with the default token starts no workflow on the default
       # branch; MERGE_TOKEN, a personal access token, lifts that limit.
+      # The job has no checkout; gh still needs to know the repository.
+      GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ secrets.MERGE_TOKEN || github.token }}
       MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
       PR: ${{ github.event.issue.number }}

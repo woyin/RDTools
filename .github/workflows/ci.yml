@@ -112,7 +112,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v3
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-go@v7
@@ -182,7 +182,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v3
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-go@v7
@@ -367,7 +367,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v3
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-go@v7
