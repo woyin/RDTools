@@ -72,8 +72,8 @@ jobs:
       - name: Delete the merged branch
         if: steps.gate.outputs.requested == 'true'
         env:
-          HEAD: ${{ github.event.issue.pull_request.head.ref }}
-        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD" || echo "branch kept"
+          MERGED_BRANCH: ${{ github.event.issue.pull_request.head.ref }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$MERGED_BRANCH" || echo "branch kept"
       # Without a personal access token the merge starts nothing by itself.
       - name: Start the pipeline of the default branch
         if: steps.gate.outputs.requested == 'true' && env.MERGE_TOKEN == ''
