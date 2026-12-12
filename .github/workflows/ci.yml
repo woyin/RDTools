@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 env:
-  NODE_VERSION: '24.14.1'
+  # The runner image ships this Node major line, and the image builds with it.
+  NODE_VERSION: '22'
   # Go test shards; .github/scripts/go-test-shard.sh documents the format.
   # "name=regex" claims packages, "name=regex:k/n" also spreads the tests of
   # those packages over n runners, and the entry with an empty regex is the
@@ -99,10 +100,6 @@ jobs:
         working-directory: backend-go
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: backend-go/go.mod
-          cache: false
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -114,10 +111,16 @@ jobs:
         id: gobuild
         uses: actions/cache@v6
         with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}
+          path: |
+            ~/.cache/go-build
+            /opt/hostedtoolcache/Go/*
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend-go/go.mod
+          cache: false
       - name: Build, vet and static checks
         run: |
           go build ./...
@@ -173,20 +176,23 @@ jobs:
       RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable&synchronous_commit=off
     steps:
       - uses: actions/checkout@v7
+      - name: Calendar week of the shared Go build cache
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      # Restored before setup-go: the Go toolchain it carries spares the download.
+      - name: Shared Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            /opt/hostedtoolcache/Go/*
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
           cache: false
-      - name: Calendar week of the shared Go build cache
-        id: week
-        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      - name: Shared Go build cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}
-          restore-keys: |
-            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - name: Select what this shard tests
         id: shard
         # Listing tests compiles the test binary exactly as the run below does.
@@ -265,8 +271,20 @@ jobs:
         run: |
           npm run generate:api-types
           git diff --exit-code src/api/generated/schema.d.ts
+          # Each gate keeps its own log and reports its own duration; a failing gate
+          # prints the end of its log, because four interleaved streams are unreadable.
+          gate() {
+            name="$1"
+            shift
+            start=$(date +%s)
+            "$@" > "$RUNNER_TEMP/gate-$name.log" 2>&1
+            code=$?
+            echo "$name: $(( $(date +%s) - start ))s, exit $code"
+            if [ "$code" -ne 0 ]; then tail -80 "$RUNNER_TEMP/gate-$name.log"; elif [ "$name" = test ]; then tail -6 "$RUNNER_TEMP/gate-$name.log"; fi
+            return "$code"
+          }
+          gate typecheck npm run typecheck & gate lint npm run lint & gate test npm test & gate build npm run build &
           status=0
-          npm run typecheck & npm run lint & npm test & npm run build &
           for gate in $(jobs -p); do wait "$gate" || status=1; done
           exit "$status"
 
@@ -342,20 +360,23 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
+      - name: Calendar week of the shared Go build cache
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      # Restored before setup-go: the Go toolchain it carries spares the download.
+      - name: Shared Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            /opt/hostedtoolcache/Go/*
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
           cache: false
-      - name: Calendar week of the shared Go build cache
-        id: week
-        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      - name: Shared Go build cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}
-          restore-keys: |
-            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
