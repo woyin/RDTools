@@ -1,0 +1,29 @@
+#!/bin/sh
+# Refuses to push commits onto the default branch that no CI run has verified.
+# GitHub Free cannot protect a private branch; this guard lives in the clone.
+# Install it once per clone:  git config core.hooksPath .githooks
+# Deliberate bypass for an emergency:  PUSH_UNVERIFIED=1 git push ...
+
+if [ "${PUSH_UNVERIFIED:-}" = "1" ]; then
+  exit 0
+fi
+command -v gh > /dev/null || { echo "pre-push: gh is required to verify commits (PUSH_UNVERIFIED=1 bypasses)" >&2; exit 1; }
+
+absent=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/master | refs/heads/main) ;;
+    *) continue ;;
+  esac
+  [ "$local_sha" != "$absent" ] || continue
+  # Everything the push adds to the default branch.
+  base="$(git rev-parse --verify --quiet origin/master || git rev-parse --verify --quiet origin/main || echo "$absent")"
+  if [ "$base" = "$absent" ]; then range="$local_sha"; else range="$base..$local_sha"; fi
+  for commit in $(git rev-list "$range"); do
+    verified="$(gh run list --workflow CI --commit "$commit" --json conclusion --jq '[.[] | select(.conclusion == "success")] | length > 0' 2>/dev/null || true)"
+    if [ "$verified" != "true" ]; then
+      echo "pre-push: $commit has no successful CI run; open a pull request and merge it on GitHub" >&2
+      exit 1
+    fi
+  done
+done

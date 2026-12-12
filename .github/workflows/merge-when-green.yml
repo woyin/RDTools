@@ -1,0 +1,75 @@
+name: Merge when green
+
+# GitHub Free cannot protect a private branch, so its Merge button accepts a pull
+# request whose checks failed. The repository owner instead comments "/merge" on
+# the pull request: this workflow merges it only after every check of its head
+# commit has passed, and never merges a pull request that is not mergeable.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    name: Merge after every check passed
+    if: >-
+      github.event.comment.user.login == github.repository_owner &&
+      github.event.issue.state == 'open' &&
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/merge')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      # A merge made with the default token starts no workflow on the default
+      # branch; MERGE_TOKEN, a personal access token, lifts that limit.
+      GH_TOKEN: ${{ secrets.MERGE_TOKEN || github.token }}
+      MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
+      PR: ${{ github.event.issue.number }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Accept only the exact command
+        id: gate
+        run: |
+          if [ "$(printf '%s' "$BODY" | tr -d '[:space:]')" != "/merge" ]; then
+            echo "The comment is not exactly /merge; nothing to do."
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Checks that are not registered yet must not pass as nothing failed.
+      - name: Wait for every check of the head commit
+        if: steps.gate.outputs.requested == 'true'
+        run: |
+          registered=0
+          for attempt in $(seq 1 30); do
+            registered="$(gh pr view "$PR" --json statusCheckRollup --jq 'length')"
+            [ "$registered" -gt 0 ] && break
+            sleep 10
+          done
+          if [ "$registered" -eq 0 ]; then
+            echo '::error::no checks were reported for this pull request'
+            exit 1
+          fi
+          gh pr checks "$PR" --watch --interval 15
+      - name: Merge with rebase
+        if: steps.gate.outputs.requested == 'true'
+        run: |
+          gh pr merge "$PR" --rebase --delete-branch
+          gh pr comment "$PR" --body "Merged by the merge-when-green workflow after every check passed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      # Without a personal access token the merge starts nothing by itself.
+      - name: Start the pipeline of the default branch
+        if: steps.gate.outputs.requested == 'true' && env.MERGE_TOKEN == ''
+        run: |
+          sleep 5
+          gh workflow run ci.yml --ref "$DEFAULT_BRANCH"
+      - name: Report why nothing was merged
+        if: failure() && steps.gate.outputs.requested == 'true'
+        run: |
+          gh pr comment "$PR" --body "Not merged: a check failed, the pull request is not mergeable, or no check was reported. Fix it and comment /merge again. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
