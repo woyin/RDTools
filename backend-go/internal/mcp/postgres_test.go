@@ -5,15 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
 	"github.com/woyin/RDTools/backend-go/internal/security"
 	"github.com/woyin/RDTools/backend-go/internal/store"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 )
 
 func postgresServer(t *testing.T) *Server {
@@ -22,35 +20,17 @@ func postgresServer(t *testing.T) *Server {
 	if raw == "" {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL required")
 	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx := context.Background()
-	params := u.Query()
-	params.Set("search_path", "pg_catalog")
-	u.RawQuery = params.Encode()
-	conn, err := pgx.Connect(ctx, u.String())
+	dsn, cleanup, err := testdb.Fresh(ctx, raw)
 	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close(ctx) })
-	schema := "mcp_test_" + randomID()
-	quoted := pgx.Identifier{schema}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := conn.Exec(ctx, "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
-			t.Error(err)
+		if e := cleanup(context.Background()); e != nil {
+			t.Error(e)
 		}
 	})
-	if _, err := migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	params.Set("search_path", quoted+",pg_catalog")
-	u.RawQuery = params.Encode()
-	db, err := store.Open(ctx, u.String())
+	db, err := store.Open(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

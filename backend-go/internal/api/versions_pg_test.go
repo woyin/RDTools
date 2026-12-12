@@ -3,15 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 )
 
 func testingIsolatedHarness(t *testing.T) *aiHarness {
@@ -21,32 +17,16 @@ func testingIsolatedHarness(t *testing.T) *aiHarness {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL required")
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, base)
+	dsn, cleanup, err := testdb.Fresh(ctx, base)
 	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close(ctx) })
-	schema := fmt.Sprintf("delivery_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{schema}.Sanitize()
-	if _, err = conn.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := conn.Exec(ctx, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
-			t.Error(err)
+		if e := cleanup(ctx); e != nil {
+			t.Error(e)
 		}
 	})
-	if _, err = migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	u, err := url.Parse(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := u.Query()
-	query.Set("search_path", schema)
-	u.RawQuery = query.Encode()
-	t.Setenv("RDTOOLS_TEST_DATABASE_URL", u.String())
+	t.Setenv("RDTOOLS_TEST_DATABASE_URL", dsn)
 	return newAIHarness(t, openAISettings("", "", ""))
 }
 

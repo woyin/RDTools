@@ -6,19 +6,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/woyin/RDTools/backend-go/internal/config"
 	"github.com/woyin/RDTools/backend-go/internal/execution"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
 	"github.com/woyin/RDTools/backend-go/internal/security"
 	"github.com/woyin/RDTools/backend-go/internal/store"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 )
 
 func aiCoreMux(s *Server) *http.ServeMux {
@@ -64,42 +62,25 @@ func newAICorePG(t *testing.T, settings config.AISettings) *aiHarness {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL required")
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, raw)
+	dsn, cleanup, err := testdb.Fresh(ctx, raw)
 	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close(ctx) })
-	schema := "ai_core_" + harnessSuffix(t)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := conn.Exec(ctx, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
-			t.Error(err)
+		if e := cleanup(ctx); e != nil {
+			t.Error(e)
 		}
 	})
-	if _, err := migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	uri, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	params := uri.Query()
-	params.Set("search_path", schema)
-	uri.RawQuery = params.Encode()
-	pool, err := pgxpool.New(ctx, uri.String())
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db, err := store.Open(ctx, uri.String())
+	db, err := store.Open(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(db.Close)
-	cfg := config.Config{DatabaseURL: uri.String(), Environment: "test", JWTSecret: "ai-core-test", AI: settings}
+	cfg := config.Config{DatabaseURL: dsn, Environment: "test", JWTSecret: "ai-core-test", AI: settings}
 	s := New(cfg, db)
 	h := &aiHarness{Server: s, Handler: aiCoreMux(s), Pool: pool, ItemTitle: "Scoped source item"}
 	if err := pool.QueryRow(ctx, `INSERT INTO users(id,username,email,is_active,role) VALUES(gen_random_uuid(),'core','core@example.test',true,'admin') RETURNING id::text`).Scan(&h.UserID); err != nil {

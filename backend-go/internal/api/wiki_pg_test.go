@@ -3,15 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 // wikiHarness migrates an empty unique schema. No public rows are changed.
@@ -22,32 +18,16 @@ func wikiHarness(t *testing.T) *aiHarness {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL required")
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, base)
+	dsn, cleanup, err := testdb.Fresh(ctx, base)
 	if err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("wiki_worker_%d", time.Now().UnixNano())
-	q := pgx.Identifier{schema}.Sanitize()
-	if _, err = conn.Exec(ctx, `CREATE SCHEMA `+q); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, e := conn.Exec(ctx, `DROP SCHEMA `+q+` CASCADE`); e != nil {
+		if e := cleanup(ctx); e != nil {
 			t.Error(e)
 		}
-		conn.Close(ctx)
 	})
-	if _, err = migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	u, err := url.Parse(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := u.Query()
-	query.Set("search_path", schema)
-	u.RawQuery = query.Encode()
-	t.Setenv("RDTOOLS_TEST_DATABASE_URL", u.String())
+	t.Setenv("RDTOOLS_TEST_DATABASE_URL", dsn)
 	h := newAIHarness(t, openAISettings("", "", ""))
 	t.Cleanup(func() {
 		for _, table := range []string{"attachments", "wiki_comments", "wiki_page_versions", "wiki_pages", "wiki_spaces", "why_steps", "corrective_actions", "analysis_participants", "five_whys_analyses", "gantt_dependency_mappings", "gantt_task_mappings", "gantt_dependencies", "gantt_tasks"} {

@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
 	"github.com/woyin/RDTools/backend-go/internal/store"
-	"net/url"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 	"os"
 	"testing"
 	"time"
@@ -19,31 +17,21 @@ func TestIntegrationDeliveryLoopPG(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	conn, err := pgx.Connect(ctx, databaseURL)
+	dsn, cleanup, err := testdb.Fresh(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if e := cleanup(context.Background()); e != nil {
+			t.Error(e)
+		}
+	}()
+	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(context.Background())
-	schema := fmt.Sprintf("integration_loop_%d", time.Now().UnixNano())
-	quoted := pgx.Identifier{schema}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE")
-	if _, err := migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(ctx, "SET search_path TO "+quoted); err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := url.Parse(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := parsed.Query()
-	query.Set("search_path", schema)
-	parsed.RawQuery = query.Encode()
-	db, err := store.Open(ctx, parsed.String())
+	db, err := store.Open(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

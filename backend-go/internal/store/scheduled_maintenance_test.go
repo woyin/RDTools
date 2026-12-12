@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/woyin/RDTools/backend-go/internal/ai"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
 	"github.com/woyin/RDTools/backend-go/internal/scheduler"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,27 +25,17 @@ func maintenanceDB(t *testing.T) (context.Context, *pgx.Conn) {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL not set; isolated PostgreSQL maintenance test skipped")
 	}
 	ctx := context.Background()
-	c, e := pgx.Connect(ctx, url)
+	dsn, cleanup, e := testdb.Fresh(ctx, url)
 	if e != nil {
 		t.Fatal(e)
 	}
-	schema := fmt.Sprintf("maintenance_test_%d", time.Now().UnixNano())
-	q := pgx.Identifier{schema}.Sanitize()
-	if _, e = c.Exec(ctx, "CREATE SCHEMA "+q); e != nil {
-		c.Close(ctx)
-		t.Fatal(e)
-	}
 	t.Cleanup(func() {
-		c.Exec(ctx, "ROLLBACK")
-		if _, e := c.Exec(ctx, "DROP SCHEMA "+q+" CASCADE"); e != nil {
+		if e := cleanup(context.Background()); e != nil {
 			t.Error(e)
 		}
-		c.Close(ctx)
 	})
-	if _, e = migrate.Run(ctx, c, schema, "up", "head"); e != nil {
-		t.Fatal(e)
-	}
-	if _, e = c.Exec(ctx, "SET search_path TO "+q); e != nil {
+	c, e := pgx.Connect(ctx, dsn)
+	if e != nil {
 		t.Fatal(e)
 	}
 	maintenanceExec(t, ctx, c, `INSERT INTO users(id,username,email,is_active,role) VALUES('00000000-0000-0000-0000-000000000001','maintenance','maintenance',true,'admin');INSERT INTO projects(id,name,key,status,owner_id) SELECT id,'Project','M','active',id FROM users;`)

@@ -3,14 +3,10 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/url"
 	"os"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 )
 
 func extraPG(t *testing.T) (context.Context, *Store, string, string) {
@@ -20,36 +16,19 @@ func extraPG(t *testing.T) (context.Context, *Store, string, string) {
 	if base == "" {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL required")
 	}
-	conn, err := pgx.Connect(ctx, base)
+	dsn, cleanup, err := testdb.Fresh(ctx, base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := conn.Close(ctx); err != nil {
-			t.Error(err)
+		if e := cleanup(context.Background()); e != nil {
+			t.Error(e)
 		}
 	})
-	schema := fmt.Sprintf("workitem_extra_%d", time.Now().UnixNano())
-	quoted := pgx.Identifier{schema}.Sanitize()
-	if _, err = conn.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := conn.Exec(ctx, "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err = migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	target, err := url.Parse(base)
+	db, err := Open(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	query := target.Query()
-	query.Set("search_path", schema)
-	target.RawQuery = query.Encode()
-	db, err := Open(ctx, target.String())
 	if err != nil {
 		t.Fatal(err)
 	}

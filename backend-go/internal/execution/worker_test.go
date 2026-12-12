@@ -3,13 +3,11 @@ package execution
 import (
 	"context"
 	"errors"
-	"fmt"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/woyin/RDTools/backend-go/internal/ai"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
 	"github.com/woyin/RDTools/backend-go/internal/scheduler"
 	"github.com/woyin/RDTools/backend-go/internal/store"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 	"os"
 	"sync"
 	"testing"
@@ -25,24 +23,20 @@ func database(t *testing.T) *pgxpool.Pool {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL not set; isolated execution PG tests skipped")
 	}
 	ctx := context.Background()
-	c, e := pgx.Connect(ctx, url)
+	dsn, cleanup, e := testdb.Fresh(ctx, url)
 	if e != nil {
 		t.Fatal(e)
 	}
-	schema := fmt.Sprintf("execution_test_%d", time.Now().UnixNano())
-	q := pgx.Identifier{schema}.Sanitize()
-	if _, e = c.Exec(ctx, "CREATE SCHEMA "+q); e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() { c.Exec(ctx, "DROP SCHEMA "+q+" CASCADE"); c.Close(ctx) })
-	if _, e = migrate.Run(ctx, c, schema, "up", "head"); e != nil {
-		t.Fatal(e)
-	}
-	cfg, e := pgxpool.ParseConfig(url)
+	t.Cleanup(func() {
+		if e := cleanup(ctx); e != nil {
+			t.Error(e)
+		}
+	})
+	cfg, e := pgxpool.ParseConfig(dsn)
 	if e != nil {
 		t.Fatal(e)
 	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	cfg.MaxConns = 8
 	cfg.MaxConns = 8
 	p, e := pgxpool.NewWithConfig(ctx, cfg)
 	if e != nil {

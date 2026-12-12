@@ -3,9 +3,8 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 	"os"
 	"testing"
 	"time"
@@ -63,36 +62,30 @@ func TestPostgresScheduler(t *testing.T) {
 		t.Skip("RDTOOLS_TEST_DATABASE_URL not set; isolated PostgreSQL test skipped")
 	}
 	ctx := context.Background()
-	c, e := pgx.Connect(ctx, url)
+	dsn, cleanup, e := testdb.Fresh(ctx, url)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer func() {
+		if e := cleanup(context.Background()); e != nil {
+			t.Error(e)
+		}
+	}()
+	c, e := pgx.Connect(ctx, dsn)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer c.Close(ctx)
-	schema := fmt.Sprintf("scheduler_test_%d", time.Now().UnixNano())
-	q := pgx.Identifier{schema}.Sanitize()
-	if _, e = c.Exec(ctx, "CREATE SCHEMA "+q); e != nil {
-		t.Fatal(e)
-	}
-	defer c.Exec(ctx, "DROP SCHEMA "+q+" CASCADE")
-	if _, e = migrate.Run(ctx, c, schema, "up", "head"); e != nil {
-		t.Fatal(e)
-	}
-	if _, e = c.Exec(ctx, "SET search_path TO "+q); e != nil {
-		t.Fatal(e)
-	}
 	_, e = c.Exec(ctx, `INSERT INTO users(id,username,email,is_active,role) VALUES('00000000-0000-0000-0000-000000000001','scheduler','scheduler',true,'admin');INSERT INTO projects(id,name,key,status,owner_id) SELECT id,'Active','S','active',id FROM users;INSERT INTO projects(id,name,key,status,owner_id) SELECT '00000000-0000-0000-0000-000000000002','Inactive','I','archived',id FROM users;
  INSERT INTO automation_rules(id,project_id,name,trigger,action,action_config,is_active,version,created_by_id) SELECT '00000000-0000-0000-0000-000000000003',id,'Weekly','weekly_schedule','generate_ai_draft','{"kind":"weekly_report"}',true,2,id FROM users;`)
 	if e != nil {
 		t.Fatal(e)
 	}
-	other, e := pgx.Connect(ctx, url)
+	other, e := pgx.Connect(ctx, dsn)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer other.Close(ctx)
-	if _, e = other.Exec(ctx, "SET search_path TO "+q); e != nil {
-		t.Fatal(e)
-	}
 	now := time.Date(2026, 9, 28, 10, 7, 0, 0, time.UTC)
 	tx, e := c.Begin(ctx)
 	if e != nil {

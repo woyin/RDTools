@@ -3,15 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"github.com/jackc/pgx/v5"
-	"github.com/woyin/RDTools/backend-go/internal/migrate"
 	"github.com/woyin/RDTools/backend-go/internal/security"
-	"net/url"
+	"github.com/woyin/RDTools/backend-go/internal/testdb"
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestCreateAdminValidation(t *testing.T) {
@@ -37,33 +34,21 @@ func TestCreateAdminPG(t *testing.T) {
 		t.Skip("set RDTOOLS_TEST_DATABASE_URL for isolated administrator bootstrap")
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, databaseURL)
+	dsn, cleanup, err := testdb.Fresh(ctx, databaseURL)
 	if err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("admin_bootstrap_test_%d", time.Now().UnixNano())
-	quoted := pgx.Identifier{schema}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
-		conn.Close(ctx)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
-			t.Error(err)
+		if e := cleanup(context.Background()); e != nil {
+			t.Error(e)
 		}
-		conn.Close(context.Background())
 	})
-	if _, err := migrate.Run(ctx, conn, schema, "up", "head"); err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := url.Parse(databaseURL)
+	t.Setenv("RDTOOLS_DATABASE__URL", dsn)
+	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	query := parsed.Query()
-	query.Set("search_path", schema)
-	parsed.RawQuery = query.Encode()
-	t.Setenv("RDTOOLS_DATABASE__URL", parsed.String())
+	t.Cleanup(func() { conn.Close(ctx) })
 	password := "BootstrapPass1!"
 	read := func(string) (string, error) { return password, nil }
 	var out, errOut bytes.Buffer
@@ -73,7 +58,7 @@ func TestCreateAdminPG(t *testing.T) {
 	}
 	var hash, role, kind string
 	var mustChange bool
-	if err := conn.QueryRow(ctx, "SELECT hashed_password,role,user_kind,must_change_password FROM "+quoted+`.users WHERE username='bootstrap-admin'`).Scan(&hash, &role, &kind, &mustChange); err != nil {
+	if err := conn.QueryRow(ctx, "SELECT hashed_password,role,user_kind,must_change_password FROM users WHERE username='bootstrap-admin'").Scan(&hash, &role, &kind, &mustChange); err != nil {
 		t.Fatal(err)
 	}
 	if !security.VerifyPassword(password, hash) || role != "admin" || kind != "human" || mustChange {
