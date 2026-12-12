@@ -2,6 +2,14 @@
 
 Go (`backend-go/`) + React/TypeScript (`frontend/`) + PostgreSQL 17 R&D project management platform.
 
+## Layout
+
+- `backend-go/`: Go services, PostgreSQL migrations and their tests.
+- `frontend/`: the React application, its unit tests and the browser suite.
+- `deploy/`: the compose deployment and its runbook.
+- `docs/`: design notes and operations documents.
+- `.github/`: the CI, publishing, deployment and merge guard workflows.
+
 ## Verify
 
 ```bash
