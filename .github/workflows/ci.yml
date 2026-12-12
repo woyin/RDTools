@@ -102,7 +102,22 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
-          cache-dependency-path: backend-go/go.sum
+          cache: false
+      - name: Calendar week of the shared Go build cache
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      # Every Go job restores this cache and only this job writes it, when the week
+      # began without one: the race-instrumented build of every package is then
+      # compiled once a week instead of once per job. An older week is a valid
+      # partial hit because Go's cache is keyed by content.
+      - name: Shared Go build cache
+        id: gobuild
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - name: Build, vet and static checks
         run: |
           go build ./...
@@ -120,6 +135,12 @@ jobs:
             jq -c '.[] | select(.state == "missing")' "$RDTOOLS_ROUTE_INVENTORY_OUTPUT"
             exit 1
           fi
+      # The other Go jobs restore the cache above and never write it, so a week
+      # that began without one gets it here, off the critical path of every other job.
+      - name: Build every test binary for the shared cache
+        if: steps.gobuild.outputs.cache-hit != 'true'
+        working-directory: backend-go
+        run: go test -race -count=1 -run '^$' ./...
 
   go-test:
     name: Go tests (${{ matrix.shard }})
@@ -149,13 +170,23 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
-      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable
+      RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable&synchronous_commit=off
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
-          cache-dependency-path: backend-go/go.sum
+          cache: false
+      - name: Calendar week of the shared Go build cache
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Shared Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - name: Select what this shard tests
         id: shard
         # Listing tests compiles the test binary exactly as the run below does.
@@ -226,14 +257,18 @@ jobs:
       - name: Install dependencies
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Validate the browser shard plan
+        run: node ../.github/scripts/e2e-shard.mjs 3 --check
       - name: Frontend gates
+        # The four gates are independent; on a four-core runner they finish sooner
+        # side by side than one after the other.
         run: |
           npm run generate:api-types
           git diff --exit-code src/api/generated/schema.d.ts
-          npm run typecheck
-          npm run lint
-          npm test
-          npm run build
+          status=0
+          npm run typecheck & npm run lint & npm test & npm run build &
+          for gate in $(jobs -p); do wait "$gate" || status=1; done
+          exit "$status"
 
   image:
     name: Delivery image
@@ -265,16 +300,17 @@ jobs:
           for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
           test -f /app/static/index.html'
 
-  # Every shard gets its own runner, database and backend, so the halves of the
-  # suite cannot see each other; Playwright keeps each spec file whole.
+  # Every shard gets its own runner, database and backend, so the parts of the
+  # suite cannot see each other. .github/scripts/e2e-shard.mjs groups whole spec
+  # files so that the shards take about the same time.
   e2e:
-    name: Browser E2E (${{ matrix.shard }}/2)
+    name: Browser E2E (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:17-alpine
@@ -291,7 +327,17 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend-go/go.mod
-          cache-dependency-path: backend-go/go.sum
+          cache: false
+      - name: Calendar week of the shared Go build cache
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Shared Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -321,9 +367,12 @@ jobs:
       - name: Run complete browser suite
         working-directory: frontend
         env:
-          E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable
+          E2E_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_e2e?sslmode=disable&synchronous_commit=off
           E2E_STATE_DIR: ${{ runner.temp }}/rdtools-e2e
-        run: npx playwright test --shard=${{ matrix.shard }}/2
+        run: |
+          files="$(node ../.github/scripts/e2e-shard.mjs ${{ matrix.shard }} 3)"
+          echo "shard ${{ matrix.shard }}/3: $files"
+          npx playwright test $files
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
