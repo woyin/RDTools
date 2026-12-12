@@ -18,6 +18,7 @@ permissions:
 env:
   IMAGE: ghcr.io/woyin/rdtools
   DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+  DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
   PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
 
 jobs:
@@ -43,7 +44,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The Container image workflow publishes sha-<first 7 characters of the commit>.
+      # The Container image workflow publishes sha-<first 7 characters of the commit>
+    # after the image passed the compose acceptance journey.
       - name: Wait for the verified image of this commit
         timeout-minutes: 10
         env:
@@ -64,8 +66,18 @@ jobs:
         if: ${{ env.DEPLOY_WEBHOOK_URL != '' }}
         env:
           SHA: ${{ steps.rev.outputs.sha }}
+          IMAGE: ${{ env.IMAGE }}
+          WEBHOOK_SECRET: ${{ env.DEPLOY_WEBHOOK_SECRET }}
+        # The body names the image to deploy. With DEPLOY_WEBHOOK_SECRET set, the
+        # receiver can verify X-RDTools-Signature = sha256=<HMAC-SHA256 of the body>.
         run: |
-          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" -H 'content-type: application/json' -d "{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${SHA}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
+          payload="{\"repository\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${SHA}\",\"image\":\"${IMAGE}:sha-${SHA:0:7}\",\"workflow\":\"${GITHUB_WORKFLOW}\"}"
+          headers=(-H 'content-type: application/json')
+          if [ -n "$WEBHOOK_SECRET" ]; then
+            signature="$(printf '%s' "$payload" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.* //')"
+            headers+=(-H "X-RDTools-Signature: sha256=$signature")
+          fi
+          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" "${headers[@]}" -d "$payload"
       - name: Skip deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL == '' }}
         run: echo 'DEPLOY_WEBHOOK_URL is not configured; verified image was not deployed.'

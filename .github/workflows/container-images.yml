@@ -101,7 +101,26 @@ jobs:
           'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done;
           for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
           test -f /app/static/index.html'
-
+      # Nothing is published that does not run as a stack: the image boots with the
+      # root compose file, migrates an empty database and passes the acceptance journey.
+      - name: Boot the stack from the image and run the acceptance journey
+        env:
+          RDTOOLS_IMAGE: rdtools-go:inspect
+          RDTOOLS_DEPLOY_PULL: '0'
+          RDTOOLS_PORT: '18080'
+          RDTOOLS_BUILD_COMMIT: ${{ steps.rev.outputs.sha }}
+        run: |
+          umask 077
+          env_file="$RUNNER_TEMP/compose.env"
+          {
+            echo "COMPOSE_PROJECT_NAME=rdtools-acceptance"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "RDTOOLS_PORT=$RDTOOLS_PORT"
+          } > "$env_file"
+          trap 'docker compose --env-file "$env_file" down -v --remove-orphans > /dev/null 2>&1 || true' EXIT
+          deploy/deploy.sh --env-file "$env_file"
+          RDTOOLS_VERIFY_ENV_FILE="$env_file" RDTOOLS_VERIFY_PASSWORD="Accept-$(openssl rand -hex 8)-a1!" node docs/ops/full-go/verify-compose.mjs
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
