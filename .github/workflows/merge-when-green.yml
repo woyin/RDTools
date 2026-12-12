@@ -29,10 +29,11 @@ jobs:
       checks: read
       actions: write
     env:
-      # A merge made with the default token starts no workflow on the default
-      # branch; MERGE_TOKEN, a personal access token, lifts that limit.
       # The job has no checkout; gh still needs to know the repository.
       GH_REPO: ${{ github.repository }}
+      # A merge made with the default token starts no workflow on the default
+      # branch, and a run started with it triggers no follow-up workflow.
+      # MERGE_TOKEN, a personal access token, lifts both limits.
       GH_TOKEN: ${{ secrets.MERGE_TOKEN || github.token }}
       MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
       PR: ${{ github.event.issue.number }}
@@ -50,6 +51,7 @@ jobs:
           fi
       # Checks that are not registered yet must not pass as nothing failed.
       - name: Wait for every check of the head commit
+        id: wait
         if: steps.gate.outputs.requested == 'true'
         run: |
           registered=0
@@ -64,6 +66,7 @@ jobs:
           fi
           gh pr checks "$PR" --watch --interval 15
       - name: Merge with rebase
+        id: merge
         if: steps.gate.outputs.requested == 'true'
         run: |
           gh pr merge "$PR" --rebase
@@ -74,13 +77,67 @@ jobs:
         env:
           MERGED_BRANCH: ${{ github.event.issue.pull_request.head.ref }}
         run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$MERGED_BRANCH" || echo "branch kept"
-      # Without a personal access token the merge starts nothing by itself.
-      - name: Start the pipeline of the default branch
+      # Without a personal access token the merge starts nothing by itself and
+      # the runs it dispatches trigger no follow-up workflow, so every stage is
+      # dispatched and awaited here, for the commit that was just merged.
+      - name: Run the pipeline of the default branch
         if: steps.gate.outputs.requested == 'true' && env.MERGE_TOKEN == ''
         run: |
-          sleep 5
-          gh workflow run ci.yml --ref "$DEFAULT_BRANCH"
+          sha="$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)"
+          if [ -z "$sha" ]; then
+            echo '::error::the pull request has no merge commit'
+            exit 1
+          fi
+          short="${sha:0:7}"
+          runs="$RUNNER_TEMP/pipeline-runs"
+          : > "$runs"
+          # Dispatch a workflow on the default branch and record the run it
+          # creates for the merge commit; the API assigns the run a few
+          # seconds later.
+          dispatch() {
+            workflow="$1"
+            name="$2"
+            shift 2
+            gh workflow run "$workflow" --ref "$DEFAULT_BRANCH" "$@" || return 1
+            id=""
+            for attempt in $(seq 1 30); do
+              id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha&per_page=30" \
+                --jq "[.workflow_runs[] | select(.name == \"$name\" and .event == \"workflow_dispatch\")] \
+                  | last | .id // empty")"
+              [ -n "$id" ] && break
+              sleep 4
+            done
+            if [ -z "$id" ]; then
+              echo "::error::no $name run was created for $short"
+              return 1
+            fi
+            echo "$name=$id" >> "$runs"
+            echo "$name run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+          }
+          run_of() { sed -n "s/^$1=//p" "$runs"; }
+          watch() { gh run watch "$1" --exit-status > /dev/null; }
+          link() { echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$1"; }
+
+          dispatch ci.yml CI || exit 1
+          ci="$(run_of CI)"
+          if ! watch "$ci"; then
+            gh pr comment "$PR" --body "Merged, but CI of $short on the default branch failed: $(link "$ci")"
+            exit 1
+          fi
+
+          dispatch container-images.yml "Container image" -f commit="$sha" || exit 1
+          dispatch cd.yml CD -f commit="$sha" || exit 1
+          image="$(run_of "Container image")"
+          cd="$(run_of CD)"
+          failed=""
+          watch "$image" || failed="$failed [Container image]($(link "$image")) failed"
+          watch "$cd" || failed="$failed [CD]($(link "$cd")) failed"
+          if [ -n "$failed" ]; then
+            gh pr comment "$PR" --body "Merged and [CI]($(link "$ci")) passed, but the pipeline of the default branch did not finish: $failed"
+            exit 1
+          fi
+          gh pr comment "$PR" --body "Pipeline of the default branch finished for $short: [CI]($(link "$ci")), [Container image]($(link "$image")) and [CD]($(link "$cd")) passed."
       - name: Report why nothing was merged
-        if: failure() && steps.gate.outputs.requested == 'true'
+        if: failure() && (steps.wait.outcome == 'failure' || steps.merge.outcome == 'failure')
         run: |
           gh pr comment "$PR" --body "Not merged: a check failed, the pull request is not mergeable, or no check was reported. Fix it and comment /merge again. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

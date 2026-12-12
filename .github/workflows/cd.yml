@@ -1,6 +1,13 @@
 name: CD
 on:
   workflow_dispatch:
+    inputs:
+      # A commit whose image the Container image workflow publishes; a caller
+      # that cannot rely on workflow_run, such as the merge guard, names it.
+      commit:
+        description: "Commit to deploy (empty for the head of the ref)"
+        required: false
+        default: ""
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -36,7 +43,7 @@ jobs:
       - name: Resolve the commit
         id: rev
         env:
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SHA: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
         run: echo "sha=$SHA" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
         uses: docker/login-action@v4
@@ -44,8 +51,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The Container image workflow publishes sha-<first 7 characters of the commit>
-    # after the image passed the compose acceptance journey.
+      # The Container image workflow publishes sha-<first 7 characters of the
+      # commit> after the image passed the compose acceptance journey.
       - name: Wait for the verified image of this commit
         timeout-minutes: 10
         env:

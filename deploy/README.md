@@ -59,5 +59,5 @@ RDTOOLS_IMAGE_TAG="sha-${sha:0:7}" deploy/deploy.sh --env-file /etc/rdtools/prod
 
 GitHub Free 的私有仓库不能开分支保护，Merge 按钮不会拦截未通过的 PR。两条替代约束：
 
-- 在 PR 下评论 `/merge`（仅仓库所有者）：`Merge when green` 工作流等全部检查通过后才合并；可用 Secret `MERGE_TOKEN`（个人访问令牌）让合并自动触发后续流水线，否则工作流会自己启动默认分支的 `CI`。
+- 在 PR 下评论 `/merge`（仅仓库所有者）：`Merge when green` 工作流等全部检查通过后才合并；可用 Secret `MERGE_TOKEN`（个人访问令牌）让合并自动触发后续流水线，否则工作流会自己为合并提交依次启动并等待 `CI`、`Container image` 和 `CD`：默认令牌发起的运行不会再联动后续工作流，所以这两级由守卫带上传入的 `commit` 手动触发，镜像工作流会先核对这次提交确有成功的 `CI`。
 - 本地克隆执行一次 `git config core.hooksPath .githooks`：之后向 `master` 的推送若包含任何没有成功 `CI` 运行的提交会被拒绝。紧急情况用 `PUSH_UNVERIFIED=1 git push` 明确绕过。

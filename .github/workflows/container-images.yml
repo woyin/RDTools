@@ -12,6 +12,13 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
+      # A commit that CI verified on the default branch, for a caller that
+      # cannot rely on workflow_run, such as the merge guard. Empty means the
+      # head of the ref, which is published without a CI run to point at.
+      commit:
+        description: "Commit CI verified (empty for the head of the ref)"
+        required: false
+        default: ""
       platforms:
         description: "Target platforms (comma separated)"
         required: false
@@ -26,6 +33,7 @@ concurrency:
 permissions:
   contents: read
   packages: write
+  actions: read
 
 env:
   REGISTRY: ghcr.io
@@ -42,9 +50,26 @@ jobs:
       - name: Resolve the commit that CI verified
         id: rev
         env:
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SHA: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
         run: |
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          test -n "$SHA" || { echo "::error::no commit to build"; exit 1; }
+      # A dispatched run names the commit itself, so it proves that CI passed
+      # for exactly that commit instead of trusting the caller.
+      - name: Require a successful CI run of this commit
+        if: github.event_name == 'workflow_dispatch' && inputs.commit != ''
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=30" \
+            --jq '[.workflow_runs[] | select(.name == "CI" and .conclusion == "success")] | length')"
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::no successful CI run of ${SHA:0:7}; nothing is published"
+            exit 1
+          fi
+          echo "$passed successful CI run(s) of ${SHA:0:7}"
           echo "short=${SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v7
