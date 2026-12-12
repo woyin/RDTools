@@ -103,6 +103,12 @@ jobs:
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      # The Go toolchain that setup-go would otherwise download in every job.
+      - name: Go toolchain cache
+        uses: actions/cache@v6
+        with:
+          path: /opt/hostedtoolcache/go/*
+          key: go-toolchain-${{ runner.os }}-${{ hashFiles('backend-go/go.mod') }}
       # Every Go job restores this cache and only this job writes it, when the week
       # began without one: the race-instrumented build of every package is then
       # compiled once a week instead of once per job. An older week is a valid
@@ -111,9 +117,7 @@ jobs:
         id: gobuild
         uses: actions/cache@v6
         with:
-          path: |
-            ~/.cache/go-build
-            /opt/hostedtoolcache/Go/*
+          path: ~/.cache/go-build
           key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
@@ -165,13 +169,13 @@ jobs:
         ports: ['54329:5432']
         options: >-
           --health-cmd "pg_isready -U rdtools -d rdtools_test"
-          --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-interval 2s --health-timeout 5s --health-retries 30
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 3s --health-retries 10
+          --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       RDTOOLS_TEST_DATABASE_URL: postgres://rdtools:ci-ephemeral-only@127.0.0.1:54329/rdtools_test?sslmode=disable&synchronous_commit=off
     steps:
@@ -179,13 +183,17 @@ jobs:
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # Restored before setup-go: the Go toolchain it carries spares the download.
+      # The Go toolchain that setup-go would otherwise download in every job.
+      - name: Go toolchain cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /opt/hostedtoolcache/go/*
+          key: go-toolchain-${{ runner.os }}-${{ hashFiles('backend-go/go.mod') }}
+      # Built once a week by the static job; a hit skips compiling the race-instrumented test binaries.
       - name: Shared Go build cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/.cache/go-build
-            /opt/hostedtoolcache/Go/*
+          path: ~/.cache/go-build
           key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
@@ -357,19 +365,23 @@ jobs:
         ports: ['54329:5432']
         options: >-
           --health-cmd "pg_isready -U rdtools -d rdtools_e2e"
-          --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - name: Calendar week of the shared Go build cache
         id: week
         run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      # Restored before setup-go: the Go toolchain it carries spares the download.
+      # The Go toolchain that setup-go would otherwise download in every job.
+      - name: Go toolchain cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /opt/hostedtoolcache/go/*
+          key: go-toolchain-${{ runner.os }}-${{ hashFiles('backend-go/go.mod') }}
+      # Built once a week by the static job; a hit skips compiling the race-instrumented test binaries.
       - name: Shared Go build cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/.cache/go-build
-            /opt/hostedtoolcache/Go/*
+          path: ~/.cache/go-build
           key: go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-w${{ steps.week.outputs.week }}-v2
           restore-keys: |
             go-build-${{ runner.os }}-${{ hashFiles('backend-go/go.mod', 'backend-go/go.sum') }}-
