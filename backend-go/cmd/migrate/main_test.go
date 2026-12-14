@@ -45,16 +45,28 @@ func TestPostgresCLI(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
+		// Drain the pipe while run() writes. Without a reader a pipe holds only 512 bytes on
+		// macOS 27, and the status JSON lists 88 supported revisions, so run() would block forever.
+		type pipeOutput struct {
+			raw []byte
+			err error
+		}
+		drained := make(chan pipeOutput, 1)
+		go func() {
+			raw, err := io.ReadAll(reader)
+			drained <- pipeOutput{raw, err}
+		}()
 		os.Stdout = writer
 		os.Args = append([]string{"migrate"}, tc.args...)
 		err := run()
 		writer.Close()
 		os.Stdout = oldStdout
-		raw, readErr := io.ReadAll(reader)
+		got := <-drained
 		reader.Close()
-		if err != nil || readErr != nil {
-			t.Fatal(tc.args, err, readErr)
+		if err != nil || got.err != nil {
+			t.Fatal(tc.args, err, got.err)
 		}
+		raw := got.raw
 		var output struct{ Heads, Supported []string }
 		if e = json.Unmarshal(raw, &output); e != nil {
 			t.Fatal(e)
