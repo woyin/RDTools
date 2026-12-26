@@ -195,7 +195,7 @@ export function assertDependencyWorkflow(yaml) {
   assert.ok(!/uses: actions\/checkout/.test(review), 'the review job must not check out pull request code');
 
   const config = jobBlock(yaml, 'config');
-  assert.match(config, /uses: actions\/checkout@v7/, 'the guard job must check out the repository');
+  assert.match(config, /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\b/, 'the guard job must check out the repository pinned to a commit SHA');
   assert.match(config, /node --test \.github\/scripts\/dependency-config\.test\.mjs/, 'the guard job must run this test');
   assert.ok(!/^    if:/m.test(config), 'the configuration guard must run on every event, not behind a condition');
 
@@ -205,7 +205,7 @@ export function assertDependencyWorkflow(yaml) {
   assert.match(required, /^    if: always\(\)$/m, 'the aggregate must run even when a needed job failed or was cancelled');
   assert.match(required, /node \.github\/scripts\/required-check\.mjs dependency/, 'the aggregate must evaluate the dependency jobs');
   assert.ok(!/secrets\./.test(required), 'the aggregate must not reference secrets');
-  const checkout = /      - uses: actions\/checkout@v7\n        with:\n((?:          [^\n]*\n)+)/.exec(required);
+  const checkout = /      - uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n        with:\n((?:          [^\n]*\n)+)/.exec(required);
   assert.ok(checkout, 'the aggregate must pin the checkout of the evaluator explicitly');
   assert.match(checkout[1], /^          ref: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.sha \}\}$/m,
     'the aggregate must evaluate the base commit on pull requests and the current commit otherwise');

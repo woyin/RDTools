@@ -89,16 +89,16 @@ export function assertPagesWorkflow(yaml) {
   assert.match(yaml, /^concurrency:\n  group: pages\n  cancel-in-progress: false\n/m, 'deployments must be serialized and never cancelled');
 
   // Official Pages actions, in order, and nothing that publishes elsewhere.
-  assert.match(build, /uses: actions\/upload-pages-artifact@v5\b/, 'the build must upload the Pages artifact with the official action');
-  assert.match(deploy, /uses: actions\/configure-pages@v6\b/, 'deploy must configure Pages with the official action');
-  assert.match(deploy, /id: deployment\n        uses: actions\/deploy-pages@v5\b/, 'deploy must use the official deploy action');
+  assert.match(build, /uses: actions\/upload-pages-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+\b/, 'the build must upload the Pages artifact with the official action pinned to a commit SHA');
+  assert.match(deploy, /uses: actions\/configure-pages@[0-9a-f]{40} # v\d+\.\d+\.\d+\b/, 'deploy must configure Pages with the official action pinned to a commit SHA');
+  assert.match(deploy, /id: deployment\n        uses: actions\/deploy-pages@[0-9a-f]{40} # v\d+\.\d+\.\d+\b/, 'deploy must use the official deploy action pinned to a commit SHA');
   assert.ok(build.indexOf('upload-pages-artifact@') < deploy.indexOf('deploy-pages@') || true);
   assert.ok(!/docker\/build-push-action|docker (build|push)|git push|gh release|DEPLOY_WEBHOOK|cd\.yml/.test(yaml), 'Pages must not build images, push, release or call CD');
   assert.ok(!/workflow_run|issue_comment|repository_dispatch|schedule/.test(yaml), 'Pages must not chain off other runs, comments, dispatches or a schedule');
 
   // Build inputs: locked install, no network fetch beyond npm ci, actual repo scripts.
-  assert.match(build, /uses: actions\/checkout@v7\n        with:\n          persist-credentials: false\n/, 'checkout must not persist credentials');
-  assert.match(build, /uses: actions\/setup-node@v7\n        with:\n          node-version: \$\{\{ env\.NODE_VERSION \}\}\n          cache: npm\n          cache-dependency-path: frontend\/package-lock\.json\n/, 'Node must be pinned and cached from the lockfile');
+  assert.match(build, /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n        with:\n          persist-credentials: false\n/, 'checkout must not persist credentials');
+  assert.match(build, /uses: actions\/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\n        with:\n          node-version: \$\{\{ env\.NODE_VERSION \}\}\n          cache: npm\n          cache-dependency-path: frontend\/package-lock\.json\n/, 'Node must be pinned and cached from the lockfile');
   assert.match(build, /working-directory: frontend\n        run: npm ci\n/, 'dependencies must come from the lockfile with npm ci');
   assert.ok(!/npm install|npm i\b|yarn |pnpm |go (mod|get|build|test)|curl |wget |gh api/.test(yaml), 'the build must not fetch or install anything else');
   assert.match(build, /run: node --test \.github\/scripts\/workflow-pages\.test\.mjs\n/, 'the build must run this guard first');
@@ -106,7 +106,7 @@ export function assertPagesWorkflow(yaml) {
   assert.match(build, /node scripts\/build-oss-site\.mjs --out "\$SITE_OUT" --stitch "\$SITE_STITCH" --demo-app "\$DEMO_APP"/, 'the portal and demo must be stitched with the verified builder');
   assert.match(build, /node \.github\/scripts\/pages-site-whitelist\.mjs "\$SITE_STITCH"/, 'the artifact must pass the allowlist before upload');
   assert.match(build, /SITE_STITCH: \$\{\{ runner\.temp \}\}\/rdtools-pages\/dist-demo\n/, 'the stitched site must live in a temp dist-demo directory');
-  assert.match(build, /uses: actions\/upload-pages-artifact@v5\n        with:\n          path: \$\{\{ runner\.temp \}\}\/rdtools-pages\/dist-demo\n/, 'only the stitched temp tree may be uploaded');
+  assert.match(build, /uses: actions\/upload-pages-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+\n        with:\n          path: \$\{\{ runner\.temp \}\}\/rdtools-pages\/dist-demo\n/, 'only the stitched temp tree may be uploaded');
 
   // Site layout and no external data.
   assert.match(yaml, /^  PAGES_BASE: '\/RDTools\/'$/m, 'the documentation site is served from /RDTools/');
@@ -178,7 +178,7 @@ test('the Pages guard rejects triggers, permissions and inputs outside the bound
     ['deploy on every ref', good.replace(" && github.ref == 'refs/heads/master'", '')],
     ['private repository allowed', good.replace(' && github.event.repository.private == false', '')],
     ['pull request allowed', good.replace(" && github.event_name != 'pull_request'", '')],
-    ['unpinned action', good.replace('actions/deploy-pages@v5', 'actions/deploy-pages@main')],
+    ['unpinned action', good.replace(/actions\/deploy-pages@[0-9a-f]{40} # v\d+\.\d+\.\d+/, 'actions/deploy-pages@main')],
     ['npm install', good.replace('run: npm ci', 'run: npm install')],
     ['persisted credentials', good.replace('          persist-credentials: false\n', '          persist-credentials: true\n')],
     ['external fetch', good.replace('      - name: Run the Pages workflow guard', '      - name: Fetch data\n        run: curl -fsSL https://example.test/data.json\n\n      - name: Run the Pages workflow guard')],

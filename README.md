@@ -68,12 +68,14 @@ scripts/quickstart-stop.sh --purge  # 同时删除仓库外的凭据文件
 `ghcr.io/woyin/rdtools-oss` 已设为 Public，可匿名拉取（单平台 `linux/amd64`，已实测；`arm64` 需模拟运行）：
 
 ```sh
+docker pull ghcr.io/woyin/rdtools-oss:0.1.1        # 固定到补丁版 v0.1.1（提交 807ca12）
+docker pull ghcr.io/woyin/rdtools-oss:sha-807ca12   # 固定到已验收提交 807ca12
 docker pull ghcr.io/woyin/rdtools-oss:0.1.0        # 固定到首个发布版 v0.1.0（提交 ecbcc47）
-docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 固定到已验收提交 ecbcc47
+docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 固定到已验收提交 ecbcc47（v0.1.0）
 docker pull ghcr.io/woyin/rdtools-oss:latest        # 默认分支最新通过验收的构建
 ```
 
-当前可用标签：`0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`。首个版本 `v0.1.0` 已于 2026-12-26 发布，发行说明见 <https://github.com/woyin/RDTools/releases/tag/v0.1.0>。
+当前可用标签：`0.1.1`、`0.1`（指向最新 0.1.x，即 0.1.1）、`sha-807ca12`、`0.1.0`、`sha-ecbcc47`、`master`、`latest`。`v0.1.0`（2026-12-26，提交 `ecbcc47`）与补丁版 `v0.1.1`（2026-12-26，提交 `807ca12`）均已发布，发行说明见 <https://github.com/woyin/RDTools/releases/tag/v0.1.0> 与 <https://github.com/woyin/RDTools/releases/tag/v0.1.1>；`v0.1.1` 为依赖刷新与 CI 合并门禁加固，不含经证实的 CVE/GHSA 修复条目，也不含 API 或数据库迁移变更。
 
 ## 文档与演示入口
 
@@ -163,15 +165,15 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 ## 项目状态与边界
 
-- **版本与发布**：首个版本 `v0.1.0` 已于 2026-12-26 发布（[GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)，标签指向提交 `ecbcc47`）；[CHANGELOG.md](CHANGELOG.md) 记录该版本变更。后续 `vX.Y.Z` 标签会触发版本镜像与 Release 工作流，前提是标签提交已在默认分支通过 `CI`（见 [docs/ci.md](docs/ci.md)）。
-- **容器镜像**：工作流固定发布 `ghcr.io/woyin/rdtools-oss`；该 GHCR 包已设为 Public，可匿名拉取（见上文「容器镜像（GHCR）」）。当前可用标签 `0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`，镜像仅提供 `linux/amd64` 单平台。个人账户首次发布的 GHCR 包默认私有且可见性不继承仓库，改为 Public 后匿名拉取才可用（见 [deploy/README.md](deploy/README.md)）。
+- **版本与发布**：`v0.1.0`（2026-12-26，提交 `ecbcc47`，[GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)）为首个版本；补丁版 `v0.1.1`（2026-12-26，提交 `807ca12`，[GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.1)）刷新前后端与基础镜像依赖并加固 CI 合并门禁，不宣称为特定漏洞修复；[CHANGELOG.md](CHANGELOG.md) 记录两版变更。后续 `vX.Y.Z` 标签会触发版本镜像与 Release 工作流，前提是标签提交已在默认分支通过 `CI`（见 [docs/ci.md](docs/ci.md)）。
+- **容器镜像**：工作流固定发布 `ghcr.io/woyin/rdtools-oss`；该 GHCR 包已设为 Public，可匿名拉取（见上文「容器镜像（GHCR）」）。当前可用标签 `0.1.1`、`0.1`、`sha-807ca12`、`0.1.0`、`sha-ecbcc47`、`master`、`latest`，镜像仅提供 `linux/amd64` 单平台。个人账户首次发布的 GHCR 包默认私有且可见性不继承仓库，改为 Public 后匿名拉取才可用（见 [deploy/README.md](deploy/README.md)）。
 - **部署**：仓库不包含任何真实生产环境、凭据或数据；自动部署仅在你自己配置 webhook 后生效。
 - **Pages**：GitHub Pages 已启用，文档门户 <https://woyin.github.io/RDTools/> 与演示 <https://woyin.github.io/RDTools/demo/> 均已上线（匿名访问 200）。
 - **数据**：仓库内的测试、截图与演示数据全部为合成内容。
 
 ## 交付流水线
 
-每个 PR 运行 `CI`：Go build/vet 与静态门禁、五路 PostgreSQL 分片测试、前端门禁与测试、Docker sandbox 集成测试、用根 `compose.yaml` 启动交付镜像，以及三路浏览器 E2E。默认分支推送通过 `CI` 后才发布镜像；版本标签发布与 Release 见 [docs/ci.md](docs/ci.md)。PR 下由仓库所有者评论 `/merge` 触发合并守卫；本地推送前可用 `.githooks/pre-push` 拒绝没有成功 `CI` 的提交（`git config core.hooksPath .githooks`）。每个工作流都映射在 [docs/ci.md](docs/ci.md)，生产部署与回滚见 [deploy/README.md](deploy/README.md)。
+每个 PR 运行 `CI`：Go build/vet 与静态门禁、五路 PostgreSQL 分片测试、前端门禁与测试、Docker sandbox 集成测试、用根 `compose.yaml` 启动交付镜像，以及三路浏览器 E2E。默认分支推送通过 `CI` 后才发布镜像；版本标签发布与 Release 见 [docs/ci.md](docs/ci.md)。`master` 已启用规则集 `protect-master`（id `30555567`，active，仅作用于 `refs/heads/master`，`bypass_actors=[]`），要求必需检查 `CI required` 与 `Dependency review required`，并禁止删除与强推；PR 下由仓库所有者评论 `/merge` 触发合并守卫；本地推送前可用 `.githooks/pre-push` 拒绝没有成功 `CI` 的提交（`git config core.hooksPath .githooks`）。每个工作流都映射在 [docs/ci.md](docs/ci.md)，生产部署与回滚见 [deploy/README.md](deploy/README.md)。
 
 ## 文档索引
 
