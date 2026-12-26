@@ -122,10 +122,11 @@ cd backend-go && SANDBOX_TEST_IMAGE=rdtools-sandbox-stub:local \
 go vet -tags sandboxdocker ./internal/execution
 ```
 
-### Running CI on a private branch
+### Running CI on a non-default branch
 
-A private repository has no branch protection, so verify a branch by hand
-without touching `master` or publishing anything. Push only the commit you want
+The `master` ruleset targets only `refs/heads/master`, so a non-default
+branch is not protected; verify a branch by hand without touching `master` or
+publishing anything. Push only the commit you want
 to test, dispatch `ci.yml` against that branch, and watch the single run:
 
 ```bash
@@ -215,12 +216,16 @@ aggregate's `if:`, its `run:` step or its `ref:` — can therefore still make
 Pinning the evaluator to the base commit removes the untrusted *script*, not
 the untrusted *workflow definition*; the same applies to the guard tests the
 `workflow-config` and `config` jobs run from the pull request checkout.
-Until a ruleset `workflows` rule (require workflows to pass, evaluated from
-the default branch) is verified to be available here, treat `.github/**`
-changes as owner-reviewed: read that diff before merging, rely on `/merge`
-(default-branch code, waits for every check), and do not require the two
-aggregate contexts before the workflow change has landed on `master`
-(rollout order below).
+The active `master` ruleset has **no** `workflows` rule and
+`bypass_actors=[]`, so nothing on the GitHub side closes this boundary.
+Treat `.github/**` changes as owner-reviewed: read that diff before merging
+(no approving review is required by the ruleset; the single maintainer
+reviews by hand), and do not rely on the two aggregate contexts alone when a
+pull request edits their workflow definitions — confirm the real job results
+in the run log. `/merge` is defined on the default branch, but it only waits
+for the reported checks, so it does not detect a forged aggregate either. A
+ruleset `workflows` rule (require workflows to pass, evaluated from the
+default branch) would close this boundary if it is ever added and verified.
 
 Classification of pull request shapes (all pass with only the expected jobs skipped):
 
@@ -243,6 +248,17 @@ Fork pull requests run with the read-only `GITHUB_TOKEN`; neither workflow
 references secrets. A first-time contributor's workflow run needs maintainer
 approval before any check appears, so the required contexts stay absent until
 it is approved.
+
+**Documentation-only pull requests:** a pull request limited to `README.md`
+and Markdown under `docs/` still runs `ci.yml` and `dependency-review.yml`
+on `pull_request` (the `paths-ignore` filter applies only to pushes to
+`master`), so both aggregate contexts `CI required` and `Dependency review
+required` are reported on it and are required by the ruleset. The docs-only
+classification skips the Go, frontend, image and E2E jobs, but `CI required`
+must still be green and the dependency review aggregate succeeds with no
+dependency change. A docs-only push to `master` skips the whole `CI`
+workflow, but direct pushes to `master` are blocked by the ruleset, so
+documentation lands through a pull request with both required contexts green.
 
 ### Unregistered workflows and the registration trigger
 
@@ -284,9 +300,14 @@ guards these triggers and boundaries.
    `/merge` and the post-merge pipeline.
 4. Create the `master` ruleset requiring exactly `CI required` and
    `Dependency review required`, with `strict_required_status_checks_policy=false`,
-   `non_fast_forward`, `deletion`, repository-admin bypass, no required
-   approving review (single maintainer) and `allow_auto_merge=false`. Do not
-   require the conditional job names.
+   `non_fast_forward`, `deletion`, **no bypass actors** (`bypass_actors=[]`,
+   `current_user_can_bypass=never`), no required approving review (single
+   maintainer) and `allow_auto_merge=false`. Do not require the conditional
+   job names. **Applied:** ruleset `protect-master` (id `30555567`),
+   `enforcement=active`, target `refs/heads/master`; the effective rules on
+   `master` are exactly `deletion`, `non_fast_forward` and
+   `required_status_checks` (`CI required` and `Dependency review required`,
+   both `integration_id` 15368 = GitHub Actions).
 5. Verify: a failing test pull request disables the Merge button and `/merge`
    refuses; a cancelled run leaves the aggregate failing; a fork pull request
    after approval reports both aggregates.
@@ -308,22 +329,51 @@ For a three-trial hosted comparison, enable `benchmark` on the manual run and in
 
 ## Merging
 
-GitHub Free cannot protect a branch in a private repository. Comment `/merge` on a pull
-request; the guard waits for every check of its head commit, merges with rebase, deletes the
-branch, and reports on the pull request. With the default token it also starts and awaits
-`CI`, `Container image` and `CD` for the merge commit, because GitHub starts no follow-up
-workflow from a run that the default token dispatched. A `MERGE_TOKEN` secret (personal
-access token) restores the automatic chain.
+`master` is protected by the active repository ruleset `protect-master`
+(id `30555567`, target `refs/heads/master`). The effective rules are:
 
-Before pushing to `master` from a local clone, `.githooks/pre-push` refuses commits without
-a successful `CI` run; `git config core.hooksPath .githooks` enables it.
+- `deletion` — `master` cannot be deleted.
+- `non_fast_forward` — no force push or history rewrite on `master`.
+- `required_status_checks` — `CI required` and `Dependency review required`
+  (both from GitHub Actions, `integration_id` 15368) must be green on the
+  pull request; `strict_required_status_checks_policy=false` means the branch
+  need not be up to date with `master`, but conflicts still block the merge.
+- `bypass_actors=[]` and `current_user_can_bypass=never` — **nobody**,
+  including the owner or an admin, can bypass the ruleset. There is no admin
+  bypass, no `--admin` merge and no direct push to `master`. The classic
+  branch-protection API is unused (`protected=true` comes from the ruleset
+  alone).
 
-With the ruleset from the rollout order applied, a pull request can merge only when
-`CI required` and `Dependency review required` are green; `/merge` additionally waits
-for every other check of the head commit. A cancelled or failed aggregate blocks the
-native Merge button and the `/merge` guard alike. A pull request that edits `.github/**` changes the workflows that judge it
-(see "Trusted-source evaluation and the residual boundary"): review that diff by
-hand and merge it through `/merge`, which runs from the default branch.
+The correct path for every change to `master`:
+
+1. Branch from `master`, commit, and push the branch (never `master`).
+2. Open a pull request against `master`.
+3. Wait until both required contexts `CI required` and `Dependency review
+   required` are reported and green on the pull request head. A cancelled,
+   failed, timed-out or missing aggregate blocks the merge. Fork pull requests
+   by a first-time contributor need maintainer approval before any check
+   appears.
+4. Merge through GitHub's normal pull-request flow (Merge button or
+   `/merge`); `allow_auto_merge=false`. `/merge` (an exact comment by the
+   repository owner) waits for every check of the head commit, merges with
+   rebase, deletes the branch, and reports on the pull request. With the
+   default token it also starts and awaits `CI`, `Container image` and
+   `CD` for the merge commit, because GitHub starts no follow-up workflow
+   from a run that the default token dispatched. A `MERGE_TOKEN` secret
+   (personal access token) restores the automatic chain.
+
+The ruleset has no `pull_request` rule (no required approving review), so the
+Merge button enforces the required status checks only; the owner still reviews
+by hand. `.githooks/pre-push` refuses commits without a successful `CI` run;
+`git config core.hooksPath .githooks` enables it. It is a local guard only and
+does not replace the ruleset.
+
+A pull request that edits `.github/**` changes the workflows that judge it
+(see "Trusted-source evaluation and the residual boundary"): the ruleset
+cannot detect a forged aggregate from an edited workflow definition, and no
+ruleset `workflows` rule is applied, so review that diff by hand and confirm
+the real job results before merging. `/merge` runs from the default branch
+but only waits for reported checks, so it does not replace that review.
 
 ## Reading a failure
 
