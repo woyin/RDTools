@@ -229,7 +229,7 @@ jobs:
           build-args: |
             GIT_COMMIT=${{ steps.rev.outputs.sha }}
             APP_VERSION=${{ steps.appver.outputs.version }}
-          cache-from: type:gha,scope=rdtools
+          cache-from: type=gha,scope=rdtools
 
       - name: Verify Python-free Go runtime
         env:
@@ -295,8 +295,8 @@ jobs:
           build-args: |
             GIT_COMMIT=${{ steps.rev.outputs.sha }}
             APP_VERSION=${{ steps.appver.outputs.version }}
-          cache-from: type:gha,scope=rdtools
-          cache-to: type:gha,mode=max,scope=rdtools
+          cache-from: type=gha,scope=rdtools
+          cache-to: type=gha,mode=max,scope=rdtools
 
       # The published index is read back from the registry: every requested
       # platform must be listed in it before anything is signed or deployed.
