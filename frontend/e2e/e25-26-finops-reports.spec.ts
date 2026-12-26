@@ -30,9 +30,17 @@ test('FinOps card saves rate and effort inputs and persists them', async ({ page
   await page.getByRole('button', { name: '保存费率' }).click();
   await expect(page.getByText('费率必须为非负数字，或留空表示未知')).toBeVisible();
 
-  // Valid rate is saved and persisted.
+  // Valid rate is saved and persisted. Register the exact PUT response wait
+  // before clicking so the read-back cannot race ahead of the browser request.
   await page.getByLabel('小时费率').fill('120');
+  const ratePut = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return r.request().method() === 'PUT' && url.pathname === `/api/v1/enterprise/projects/${project.id}/ai-finops/rate`;
+  });
   await page.getByRole('button', { name: '保存费率' }).click();
+  const ratePutResponse = await ratePut;
+  expect(ratePutResponse.status()).toBe(200);
+  expect(await ratePutResponse.json()).toMatchObject({ project_id: project.id, benefit_hourly_rate_usd: 120 });
   await expect(page.getByLabel('小时费率')).toHaveValue('120', { timeout: 15_000 });
   const report = expectOk(await api.get(`enterprise/projects/${project.id}/ai-finops?days=30`), 'get finops report');
   expect(report.benefit_hourly_rate_usd).toBe(120);
