@@ -8,9 +8,9 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Workflow | Runs | Purpose |
 |---|---|---|
 | `CI` | every pull request, every push to `master`, by hand (`workflow_dispatch` on any ref) | build, vet, static gates, tests with real PostgreSQL and Redis, Docker sandbox integration, browser E2E |
-| `Container image` | after a green `CI` of a push to `master`, on semantic version tags (`vX.Y.Z`), by hand | build the image, boot it with the root `compose.yaml`, publish to `ghcr.io/woyin/rdtools-oss`; a tag publishes only a commit `CI` already verified on `master` |
-| `Release` | on semantic version tags (`vX.Y.Z`), or by hand with a tag input | create the GitHub Release and its generated notes for a commit `CI` already verified on `master`; never builds an image or deploys |
-| `CD` | called by `Container image` after publication for green default-branch CI, or by hand | verify the image tag for the supplied commit, call the deploy webhook, check readiness |
+| `Container image` | after a green `CI` of a push to `master`, on semantic version tags (`vX.Y.Z`), by hand | build the `linux/amd64` and `linux/arm64` image from one cross-compiled Dockerfile, inspect both runtimes, boot the stack with the root `compose.yaml` and run the acceptance journey with the injected application version, publish the multi-architecture index to `ghcr.io/woyin/rdtools-oss`, then verify the manifest, write one SPDX SBOM per platform and sign and attest every digest without a stored key; a tag publishes only a commit `CI` already verified on `master` |
+| `Release` | on semantic version tags (`vX.Y.Z`), or by hand with a tag input | create the GitHub Release with the notes extracted from the versioned `CHANGELOG.md` at the tagged commit (validated by `.github/scripts/release-notes.mjs`, never generated notes) for a commit `CI` already verified on `master`; never builds an image or deploys |
+| `CD` | called by `Container image` after publication for green default-branch CI, or by hand | verify the image for the supplied commit, require `linux/amd64` and `linux/arm64` in its published manifest, call the deploy webhook, then check production readiness, that `/health/version` reports the requested commit and that `/health` reports an application version |
 | `Pages` | push to `master` of the public repository, or by hand on `master` | build the documentation portal and synthetic-data demo, check the artifact allowlist, deploy to GitHub Pages at `/RDTools/` and `/RDTools/demo/`; never a pull request, tag or other repository |
 | `Dependency review` | every pull request, every push to `master`, by hand | review dependency changes of public pull requests (`Review dependency changes`), guard the Dependabot configuration and review boundary (`Dependency configuration guard`), and report the aggregate `Dependency review required`; no path filter, read-only, no secrets |
 | `Merge when green` | `/merge` comment by the owner | merge a pull request only after every check passed |
@@ -72,11 +72,55 @@ enforces this in CI.
 A semantic version tag (`vX.Y.Z`, optional `-prerelease`) is the release marker. Two independent workflows react to it and neither deploys:
 
 - `Container image` publishes the version image tags (`X.Y.Z`, `X.Y`, `sha-<7>`) to `ghcr.io/woyin/rdtools-oss` only after proving the tagged commit is reachable from the default branch and already passed `CI` as a push to it; the build inspection and compose acceptance journey run first.
-- `Release` creates the GitHub Release with `gh release create --generate-notes`, categorized by `.github/release.yml`, under the same proof. It never checks out tag content, holds only `contents: write` plus `actions: read` to read the CI runs, and never calls `CD`.
+- `Release` creates the GitHub Release from the versioned `CHANGELOG.md` under the same proof: the notes of the tagged version are extracted and validated by `.github/scripts/release-notes.mjs` (missing, duplicate, placeholder, empty or date-mismatched sections fail before any write) and passed with `gh release create --notes-file`; `.github/release.yml` still categorizes the changelog configuration. It never checks out tag content, holds only `contents: write` plus `actions: read` to read the CI runs, and never calls `CD`.
 
 Both paths are idempotent: re-running the same tag rebuilds the same image tags, and an existing release is left unchanged instead of failing. No tag build reaches production: the `deploy` job of `Container image` and `cd.yml` require a `workflow_run` of a default-branch push, so a tag or a manual run never calls the deploy webhook. `.github/scripts/workflow-image-namespace.test.mjs` enforces the tag gate, the release permissions and the idempotent release step.
 
 GHCR package visibility does not inherit the repository's: a package first published from a personal account starts private. The owner changes `ghcr.io/woyin/rdtools-oss` to public once in the package settings; until then anonymous pulls fail and hosts authenticate with a `read:packages` token (see `deploy/README.md`).
+
+### Application version, contract version and build commit
+
+Three version surfaces stay separate:
+
+| Surface | Source | On a tag | Everywhere else |
+|---|---|---|---|
+| Release version | the semantic version tag `vX.Y.Z` and the image tags | `X.Y.Z` | none |
+| Application version (`/health` `version`, `/version.json` `version`, `RDTOOLS_APP__VERSION`) | `APP_VERSION` build arg derived from the tag; the compiled default is the neutral `0.0.0-dev` | `X.Y.Z` | `0.0.0-dev` |
+| API contract version (`openapi.json` `info.version`) | the committed OpenAPI document | unchanged by the tag | unchanged |
+| Build commit (`/health/version` and `/version.json` `commit`, `RDTOOLS_BUILD_COMMIT`) | the verified commit SHA | the tagged commit | the built commit |
+
+`Container image` derives the application version once (`steps.appver`): a semantic version tag maps to its version without the `v`, and every other build gets `0.0.0-dev` and never borrows a release number. The value is passed as `APP_VERSION` to every build (both inspection builds and the publish build), read back from the image (`RDTOOLS_APP__VERSION`, `/app/static/version.json`) and asserted in the acceptance journey through `RDTOOLS_VERIFY_EXPECTED_VERSION` and `RDTOOLS_VERIFY_EXPECTED_COMMIT` (see `docs/ops/full-go/verify-compose.mjs`). `ci.yml` always passes `APP_VERSION=0.0.0-dev` and reads `RDTOOLS_APP__VERSION` back from the delivery image. `.github/scripts/release-surface.test.mjs` guards the derivation, the injection and the fallback.
+
+### Multi-architecture image, SBOM and keyless signature
+
+`Container image` publishes one multi-architecture index (`linux/amd64` and `linux/arm64` by default). `Dockerfile` builds the frontend and the four Go entrypoints on `$BUILDPLATFORM` and cross-compiles with `GOOS=$TARGETOS GOARCH=$TARGETARCH`, so no target platform is emulated to compile. The amd64 image is booted with the root `compose.yaml` and runs the full acceptance journey; every requested platform is inspected, smoke-tested and its baked application version read back.
+
+After the push, the job reads the published index back from the registry and requires every requested platform. The build-push step keeps `provenance: false` and the built-in attestations off, so the SBOM and the signature are separate steps bound to digests:
+
+- the index digest is signed with cosign keyless OIDC (`id-token: write` on the build job only, no stored key, no repository secret);
+- the `attest` job resolves each platform digest from the index, writes an SPDX JSON SBOM for that digest, uploads it as the `sbom-<arch>-<short>` artifact (90 days) and signs and attests the digest (`cosign sign`, `cosign attest --type spdxjson`), then verifies both;
+- the `deploy` job needs both jobs, so a manifest without its SBOM, attestation and signature is never deployed.
+
+The signatures, SBOMs and per-platform manifest entries exist for images published after the multi-architecture change. Older tags (`0.1.0`, `0.1.1`) stay single-platform and unsigned. Verify a published image yourself; the certificate identity and issuer pin the workflow, not a person:
+
+```bash
+image=ghcr.io/woyin/rdtools-oss
+ref=sha-<7-char-commit>   # or a version tag published after the multi-architecture change
+# the index digest and the per-platform digests it lists
+docker buildx imagetools inspect "$image:$ref" --raw \
+  | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.digest)"'
+digest="$(docker buildx imagetools inspect "$image:$ref" --format '{{.Manifest.Digest}}')"
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/woyin/RDTools/\.github/workflows/container-images\.yml@refs/(heads/master|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$image@$digest"
+cosign verify-attestation --type spdxjson \
+  --certificate-identity-regexp '^https://github\.com/woyin/RDTools/\.github/workflows/container-images\.yml@refs/(heads/master|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$image@$digest"
+```
+
+Download the `sbom-amd64-<short>` and `sbom-arm64-<short>` artifacts of the run to inspect the SPDX package lists.
 
 ### Image builds and personal data
 
@@ -387,4 +431,8 @@ but only waits for reported checks, so it does not replace that review.
 | `Container image` skipped | the `CI` run of that commit did not succeed |
 | `Container image` or `Release` failed at the tag gate | the tagged commit has no successful `CI` push run on the default branch, or the tag is not `vX.Y.Z` |
 | `CD` failed while waiting | the `sha-<commit>` tag is missing; read the `Container image` run of the same commit |
+| `Container image` failed while verifying the manifest | the registry index lacks a requested platform, or the build step produced no digest; read the `Verify the published manifest lists every platform` step |
+| `Container image` failed while signing or attesting | the `attest` job logs show the cosign error; the build-push step never signs and the SBOM is written by the separate `anchore/sbom-action` step |
+| `CD` failed at the version check | production `/health/version` reports another commit than the one being deployed, or `/health` reports no application version |
+| `Release` failed while extracting notes | the tagged version has no single `## [vX.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, or its date differs from the tagged commit date; run `node .github/scripts/release-notes.mjs --tag vX.Y.Z --changelog CHANGELOG.md --date YYYY-MM-DD` locally |
 | `/merge` did nothing | the comment must be exactly `/merge`, by the repository owner, on an open pull request |

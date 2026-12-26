@@ -4,13 +4,13 @@
 
 1. `CI` 在提交上通过（测试、静态门禁、E2E、镜像启动检查）。
 2. `Container image` 构建镜像，用根目录的 `compose.yaml` 把整套服务跑起来并通过 `docs/ops/full-go/verify-compose.mjs` 的验收旅程，然后才发布 `sha-<前 7 位>`、`master`、`latest` 标签。
-3. 默认分支的 `Container image` 在发布成功后调用 `CD`，传入已验收的提交 SHA。`CD` 核对镜像标签后调用部署 webhook，再检查生产就绪。手动构建和版本标签构建不会自动部署。
+3. 默认分支的 `Container image` 在发布成功后调用 `CD`，传入已验收的提交 SHA。`CD` 先核对镜像清单确实包含 `linux/amd64` 与 `linux/arm64`，再调用部署 webhook，最后检查生产就绪、`/health/version` 报告的提交与请求的提交一致，以及 `/health` 报告的 application version 非空。手动构建和版本标签构建不会自动部署。
 
 ## 主机准备
 
 主机需要 Docker 与 compose 插件。镜像发布到 GHCR 包 `ghcr.io/woyin/rdtools-oss`。
 
-GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者已把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public，因此现在可以匿名拉取（已实测，单平台 `linux/amd64`；`arm64` 需模拟运行）：
+GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者已把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public，因此现在可以匿名拉取。已发布的 `v0.1.0`、`v0.1.1` 镜像只有 `linux/amd64`；多架构构建（`linux/amd64` + `linux/arm64`）生效后由 `Container image` 发布的镜像才是双架构索引，并按 digest 附带 SPDX SBOM、证明与无密钥签名（见下文“版本口径与产物校验”）：
 
 ```sh
 docker pull ghcr.io/woyin/rdtools-oss:0.1.1        # 固定到补丁版 v0.1.1（提交 807ca12）
@@ -50,9 +50,48 @@ RDTOOLS_IMAGE_TAG=sha-abc1234 deploy/deploy.sh --env-file /etc/rdtools/productio
 | 触发 | 产物 | 前提 |
 |---|---|---|
 | `Container image` 的版本标签路径 | `ghcr.io/woyin/rdtools-oss` 的 `X.Y.Z`、`X.Y`、`sha-<7>` 镜像标签 | 标签指向的提交在默认分支上，且已有该提交的成功 `CI` 推送运行 |
-| `Release` 工作流 | GitHub Release 与自动生成的 Release Notes（按 `.github/release.yml` 分类） | 同上 |
+| `Release` 工作流 | GitHub Release，发行说明取自标签提交的 `CHANGELOG.md`（由 `.github/scripts/release-notes.mjs` 校验，不再自动生成） | 同上 |
 
-重跑同一标签是幂等的：镜像标签按同一提交重建，已存在的 Release 保持不变。版本标签构建不会调用 `CD`，生产部署仍只由默认分支推送后的成功 `CI` 触发（见下文）。
+重跑同一标签是幂等的：镜像标签按同一提交重建，已存在的 Release 保持不变（其说明不会被覆盖、删除或重新生成）。版本标签构建不会调用 `CD`，生产部署仍只由默认分支推送后的成功 `CI` 触发（见下文）。
+
+## 版本口径与产物校验
+
+四个版本面互不等价：
+
+| 面 | 来源 | 标签构建 | 其他构建 |
+|---|---|---|---|
+| 发行版本 | 语义标签 `vX.Y.Z` 与镜像标签 | `X.Y.Z` | 无 |
+| 应用版本（`/health` 的 `version`、`/version.json` 的 `version`、环境变量 `RDTOOLS_APP__VERSION`） | 构建参数 `APP_VERSION`；代码默认值是中性的 `0.0.0-dev` | `X.Y.Z` | `0.0.0-dev` |
+| API 契约版本（`openapi.json` 的 `info.version`） | 仓库内的 OpenAPI 文档 | 不随标签变 | 不随标签变 |
+| 提交追溯（`/health/version` 与 `/version.json` 的 `commit`） | 构建提交 SHA | 标签指向的提交 | 实际构建提交 |
+
+部署后可以自行核对真实版本（`/health/version` 必须等于部署的提交，`/health` 的 `version` 不能为空；默认分支构建是 `0.0.0-dev`）：
+
+```sh
+curl -fsS http://127.0.0.1:8080/health/version   # {"commit":"<提交 SHA>"}
+curl -fsS http://127.0.0.1:8080/health           # version 字段是应用版本
+curl -fsS http://127.0.0.1:8080/version.json     # {"commit":"…","version":"…"}
+```
+
+镜像产物（多架构清单、SPDX SBOM、无密钥签名与证明）用 cosign 校验；证书身份与签发方固定为工作流身份，不是个人：
+
+```sh
+image=ghcr.io/woyin/rdtools-oss
+ref=sha-<7 位提交>   # 或双架构生效后发布的版本标签
+digest="$(docker buildx imagetools inspect "$image:$ref" --format '{{.Manifest.Digest}}')"
+docker buildx imagetools inspect "$image:$ref" --raw \
+  | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.digest)"'
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/woyin/RDTools/\.github/workflows/container-images\.yml@refs/(heads/master|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$image@$digest"
+cosign verify-attestation --type spdxjson \
+  --certificate-identity-regexp '^https://github\.com/woyin/RDTools/\.github/workflows/container-images\.yml@refs/(heads/master|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$image@$digest"
+```
+
+SPDX SBOM 也作为工作流产物上传（`sbom-amd64-<7 位提交>` 与 `sbom-arm64-<7 位提交>`，保留 90 天）。`v0.1.0`、`v0.1.1` 是双架构与签名生效前的镜像，只有 `linux/amd64`，也没有签名或 SBOM。
 
 `v0.1.0`（2026-12-26，提交 `ecbcc47`，Release：<https://github.com/woyin/RDTools/releases/tag/v0.1.0>）为首个版本；补丁版 `v0.1.1`（2026-12-26，提交 `807ca12`，Release：<https://github.com/woyin/RDTools/releases/tag/v0.1.1>）为依赖刷新与 CI 合并门禁加固，不含经证实的 CVE/GHSA 修复条目，也不含 API 或数据库迁移变更。变更记录见 [CHANGELOG.md](../CHANGELOG.md)。
 

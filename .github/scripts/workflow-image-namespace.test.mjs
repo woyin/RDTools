@@ -133,7 +133,9 @@ test('the release workflow writes notes for verified tags only and never deploys
   assert.match(notes, /compare\/\$DEFAULT\.\.\.\$sha/, 'the tagged commit must be reachable from the default branch');
   assert.match(notes, /gh release view "\$TAG"[\s\S]*gh release create "\$TAG"/, 'a retry must find the existing release before creating one');
   assert.match(notes, /--verify-tag/, 'the release must name the existing tag');
-  assert.match(notes, /--generate-notes/, 'the notes are generated, not hand-written');
+  assert.match(notes, /release-notes\.mjs/, 'the notes come from the validated CHANGELOG extraction script');
+  assert.match(notes, /--notes-file/, 'the release must use the validated notes file');
+  assert.ok(!/--generate-notes/.test(notes), 'the release must not fall back to generated notes');
 });
 
 test('.github/release.yml categorizes generated release notes', () => {
