@@ -19,6 +19,7 @@ on:
       - .env.example
       - .gitignore
   workflow_dispatch:
+    # Manual acceptance only: Container image publishes only from a green CI push run on the default branch, so a dispatched run never publishes or deploys.
 
 # A newer commit on the same ref supersedes the run of the older one.
 concurrency:

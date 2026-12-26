@@ -37,5 +37,7 @@ RDTools is released under the [MIT License](LICENSE). Copyright (c) 2026 woyin.
 
 Third-party dependencies stay under their own licenses; the dependency lists are
 `backend-go/go.mod` and `frontend/package.json`. Contribution rules are in
-[CONTRIBUTING.md](CONTRIBUTING.md); security reports follow [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md); set your Git author email to a GitHub noreply
+address such as `ID+woyin@users.noreply.github.com` so no personal email is
+published in commit history; security reports follow [SECURITY.md](SECURITY.md).
 
