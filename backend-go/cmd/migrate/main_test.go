@@ -40,7 +40,7 @@ func TestPostgresCLI(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		head string
-	}{{[]string{"status", "--schema", schema}, ""}, {[]string{"up", "--schema", schema}, "20261225_0050"}, {[]string{"status", "--schema", schema}, "20261225_0050"}, {[]string{"down", "--schema", schema, "--target", "base"}, ""}} {
+	}{{[]string{"status", "--schema", schema}, ""}, {[]string{"up", "--schema", schema}, "20261226_0051"}, {[]string{"status", "--schema", schema}, "20261226_0051"}, {[]string{"down", "--schema", schema, "--target", "base"}, ""}} {
 		reader, writer, e := os.Pipe()
 		if e != nil {
 			t.Fatal(e)
@@ -71,7 +71,7 @@ func TestPostgresCLI(t *testing.T) {
 		if e = json.Unmarshal(raw, &output); e != nil {
 			t.Fatal(e)
 		}
-		if len(output.Supported) != 97 {
+		if len(output.Supported) != 98 {
 			t.Fatal(len(output.Supported))
 		}
 		if tc.head == "" {

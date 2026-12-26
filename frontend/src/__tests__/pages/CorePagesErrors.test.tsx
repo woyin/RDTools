@@ -15,6 +15,7 @@ vi.mock('../../api/client', () => ({
   projectsApi: {
     list: vi.fn(),
     get: vi.fn(),
+    starterTemplates: vi.fn(),
   },
   workItemsApi: { list: vi.fn() },
   testCasesApi: { list: vi.fn() },
@@ -43,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mockedProjects.list.mockResolvedValue(response([]));
+  mockedProjects.starterTemplates.mockResolvedValue(response({ eligible: false, templates: [] }));
   vi.mocked(teamsApi.listMembers).mockResolvedValue(response([]));
   vi.mocked(teamsApi.listUsers).mockResolvedValue(response([]));
 });

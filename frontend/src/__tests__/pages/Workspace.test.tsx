@@ -16,6 +16,8 @@ vi.mock('../../api/client', () => ({
   },
   workspaceApi: {
     summary: vi.fn(),
+    onboarding: vi.fn(),
+    updateOnboarding: vi.fn(),
   },
 }));
 
@@ -42,6 +44,7 @@ const REAL_ITEMS = [
 beforeEach(() => {
   vi.clearAllMocks();
   mockedWorkspace.summary.mockResolvedValue(response({ as_of: '', categories: {} }) as never);
+  mockedWorkspace.onboarding.mockResolvedValue(response({ visible: false, steps: [] }) as never);
 });
 
 describe('Workspace real data states (A21)', () => {
@@ -277,6 +280,37 @@ describe('Workspace delivery focus (E18ui)', () => {
 });
 
 /** Late responses from superseded requests must never overwrite newer data. */
+describe('Workspace onboarding (UX01)', () => {
+  it('shows the three-step guide and persists skip with a reopen path', async () => {
+    mocked.list.mockResolvedValue(response(REAL_ITEMS));
+    mockedWorkspace.onboarding.mockResolvedValue(response({
+      visible: true,
+      steps: [
+        { key: 'project', done: false },
+        { key: 'members', done: false },
+        { key: 'work_items', done: false },
+      ],
+    }) as never);
+    mockedWorkspace.updateOnboarding.mockResolvedValue(response({
+      visible: false,
+      steps: [
+        { key: 'project', done: false },
+        { key: 'members', done: false },
+        { key: 'work_items', done: false },
+      ],
+    }) as never);
+    renderPage();
+
+    expect(await screen.findByTestId('workspace-onboarding')).toBeInTheDocument();
+    expect(screen.getByTestId('onboarding-step-link-project').getAttribute('href')).toBe('/projects');
+    expect(screen.getByTestId('onboarding-step-link-members').getAttribute('href')).toBe('/team');
+    expect(screen.getByTestId('onboarding-step-link-work_items').getAttribute('href')).toBe('/work-items');
+    await userEvent.click(screen.getByTestId('onboarding-skip'));
+    expect(await screen.findByTestId('onboarding-reopen')).toBeInTheDocument();
+    expect(mockedWorkspace.updateOnboarding).toHaveBeenCalledWith({ visible: false });
+  });
+});
+
 describe('Workspace late response protection', () => {
   it('ignores an older list response that resolves after a newer refresh', async () => {
     let resolveFirst!: (value: AxiosResponse<unknown>) => void;

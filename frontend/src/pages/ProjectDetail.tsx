@@ -5,6 +5,7 @@ import { projectsApi, workItemsApi, testCasesApi, sprintsApi } from '../api/clie
 import ProjectWorkload from '../features/projects/ProjectWorkload';
 import ProjectTimeline from '../features/projects/ProjectTimeline';
 import ProjectAISettings from '../features/projects/ProjectAISettings';
+import StarterTemplatesCard from '../features/projects/StarterTemplatesCard';
 
 type Project = {
   id: number | string;
@@ -212,6 +213,7 @@ export default function ProjectDetail() {
       {/* Tab Content */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          <StarterTemplatesCard projectId={String(project.id)} />
           <div className="grid grid-cols-3 gap-4">
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 text-center">
               <FileText className="w-8 h-8 text-blue-500 mx-auto mb-2" />

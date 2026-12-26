@@ -31,7 +31,7 @@ func TestPostgresEmptyHead(t *testing.T) {
 	ctx, c, schema := testDB(t)
 	upgradeTo(t, ctx, c, schema, "head")
 	heads, e := Run(ctx, c, schema, "status", "")
-	if e != nil || strings.Join(heads, ",") != "20261225_0050" {
+	if e != nil || strings.Join(heads, ",") != "20261226_0051" {
 		t.Fatal(heads, e)
 	}
 	if _, e = Run(ctx, c, schema, "down", "20260729_0020"); e != nil {

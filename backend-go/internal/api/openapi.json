@@ -300,6 +300,136 @@
         },
         "title": "OIDCHandoffRequest"
       },
+      "OnboardingStep": {
+        "type": "object",
+        "required": [
+          "key",
+          "done"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "project",
+              "members",
+              "work_items"
+            ]
+          },
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "title": "OnboardingStep"
+      },
+      "OnboardingVisibilityUpdate": {
+        "type": "object",
+        "required": [
+          "visible"
+        ],
+        "properties": {
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "title": "OnboardingVisibilityUpdate"
+      },
+      "WorkspaceOnboarding": {
+        "type": "object",
+        "required": [
+          "visible",
+          "steps"
+        ],
+        "properties": {
+          "visible": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            }
+          }
+        },
+        "title": "WorkspaceOnboarding"
+      },
+      "StarterTemplate": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "title": "StarterTemplate"
+      },
+      "StarterTemplatesResponse": {
+        "type": "object",
+        "required": [
+          "eligible",
+          "templates"
+        ],
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StarterTemplate"
+            }
+          }
+        },
+        "title": "StarterTemplatesResponse"
+      },
+      "StarterTemplateApplyRequest": {
+        "type": "object",
+        "required": [
+          "template_id"
+        ],
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "title": "StarterTemplateApplyRequest"
+      },
+      "StarterTemplateApplyResult": {
+        "type": "object",
+        "required": [
+          "template_id",
+          "applied"
+        ],
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "applied": {
+            "type": "boolean",
+            "description": "true 表示本次实际写入；重复同模板的幂等请求返回 false 且不写库"
+          }
+        },
+        "title": "StarterTemplateApplyResult"
+      },
       "ProjectTemplatePreviewRequest": {
         "type": "object",
         "required": [
@@ -53565,6 +53695,84 @@
         ]
       }
     },
+    "/api/v1/workspace/onboarding": {
+      "get": {
+        "tags": [
+          "工作台"
+        ],
+        "summary": "读取工作区使用引导",
+        "description": "按调用者真实数据只读推导 project/members/work_items 三步完成情况与持久化可见性；按账户隔离，未持久化时新用户默认可见，已完成三步的既有用户默认隐藏。",
+        "operationId": "get_workspace_onboarding_api_v1_workspace_onboarding_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOnboarding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "工作台"
+        ],
+        "summary": "跳过或重新打开工作区使用引导",
+        "description": "upsert 当前账户的 visible 偏好（跳过 false / 重新打开 true），幂等且不影响其他账户，返回最新三步状态。",
+        "operationId": "put_workspace_onboarding_api_v1_workspace_onboarding_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingVisibilityUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOnboarding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspace/summary": {
       "get": {
         "description": "按权限聚合六类工作队列以及风险、个人编码运行和交付证据。",
@@ -56286,6 +56494,140 @@
           },
           "401": {
             "description": "Authentication required"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/starter-templates": {
+      "get": {
+        "tags": [
+          "项目管理"
+        ],
+        "summary": "预览项目起始研发模板",
+        "description": "只读返回项目是否为可初始化空白项目（eligible）及启用中的研发模板列表（id/name/description/items 摘要）；需 projects.view 与组织隔离。",
+        "operationId": "list_project_starter_templates_api_v1_projects__project_id__starter_templates_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterTemplatesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "项目管理"
+        ],
+        "summary": "应用项目起始研发模板",
+        "description": "仅 projects.administer 可调用；单事务行锁校验空白项目后一次写入模板的工作流状态、看板列、流程阶段、DoD 与角色权限覆盖。保留既有成员/团队且不邀请真实人员。重复同模板幂等返回 applied=false；非空/已自定义配置/换模板返回 409；未知或停用模板、越权角色配置返回 422。",
+        "operationId": "apply_project_starter_template_api_v1_projects__project_id__starter_templates_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterTemplateApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterTemplateApplyResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "Project not blank or already applied another template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",

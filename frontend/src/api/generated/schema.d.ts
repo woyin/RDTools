@@ -7151,6 +7151,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取工作区使用引导
+         * @description 按调用者真实数据只读推导 project/members/work_items 三步完成情况与持久化可见性；按账户隔离，未持久化时新用户默认可见，已完成三步的既有用户默认隐藏。
+         */
+        get: operations["get_workspace_onboarding_api_v1_workspace_onboarding_get"];
+        /**
+         * 跳过或重新打开工作区使用引导
+         * @description upsert 当前账户的 visible 偏好（跳过 false / 重新打开 true），幂等且不影响其他账户，返回最新三步状态。
+         */
+        put: operations["put_workspace_onboarding_api_v1_workspace_onboarding_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace/summary": {
         parameters: {
             query?: never;
@@ -8128,6 +8152,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/starter-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 预览项目起始研发模板
+         * @description 只读返回项目是否为可初始化空白项目（eligible）及启用中的研发模板列表（id/name/description/items 摘要）；需 projects.view 与组织隔离。
+         */
+        get: operations["list_project_starter_templates_api_v1_projects__project_id__starter_templates_get"];
+        put?: never;
+        /**
+         * 应用项目起始研发模板
+         * @description 仅 projects.administer 可调用；单事务行锁校验空白项目后一次写入模板的工作流状态、看板列、流程阶段、DoD 与角色权限覆盖。保留既有成员/团队且不邀请真实人员。重复同模板幂等返回 applied=false；非空/已自定义配置/换模板返回 409；未知或停用模板、越权角色配置返回 422。
+         */
+        post: operations["apply_project_starter_template_api_v1_projects__project_id__starter_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/process-templates": {
         parameters: {
             query?: never;
@@ -8810,6 +8858,46 @@ export interface components {
         OIDCHandoffRequest: {
             /** Code */
             code: string;
+        };
+        /** OnboardingStep */
+        OnboardingStep: {
+            /** @enum {string} */
+            key: "project" | "members" | "work_items";
+            done: boolean;
+        };
+        /** OnboardingVisibilityUpdate */
+        OnboardingVisibilityUpdate: {
+            visible: boolean;
+        };
+        /** WorkspaceOnboarding */
+        WorkspaceOnboarding: {
+            visible: boolean;
+            steps: components["schemas"]["OnboardingStep"][];
+        };
+        /** StarterTemplate */
+        StarterTemplate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            items: string[];
+        };
+        /** StarterTemplatesResponse */
+        StarterTemplatesResponse: {
+            eligible: boolean;
+            templates: components["schemas"]["StarterTemplate"][];
+        };
+        /** StarterTemplateApplyRequest */
+        StarterTemplateApplyRequest: {
+            /** Format: uuid */
+            template_id: string;
+        };
+        /** StarterTemplateApplyResult */
+        StarterTemplateApplyResult: {
+            /** Format: uuid */
+            template_id: string;
+            /** @description true 表示本次实际写入；重复同模板的幂等请求返回 false 且不写库 */
+            applied: boolean;
         };
         /** ProjectTemplatePreviewRequest */
         ProjectTemplatePreviewRequest: {
@@ -34372,6 +34460,73 @@ export interface operations {
             };
         };
     };
+    get_workspace_onboarding_api_v1_workspace_onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOnboarding"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_workspace_onboarding_api_v1_workspace_onboarding_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingVisibilityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOnboarding"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_workspace_summary_api_v1_workspace_summary_get: {
         parameters: {
             query?: {
@@ -36361,6 +36516,123 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_starter_templates_api_v1_projects__project_id__starter_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterTemplatesResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_project_starter_template_api_v1_projects__project_id__starter_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterTemplateApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterTemplateApplyResult"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not blank or already applied another template */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
             /** @description Validation Error */
             422: {

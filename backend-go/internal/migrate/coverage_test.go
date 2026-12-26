@@ -20,11 +20,11 @@ func TestCoverage(t *testing.T) {
 	if !reflect.DeepEqual(missing, want) {
 		t.Fatal("update exact implementation coverage", missing)
 	}
-	if len(Supported()) != 97 {
+	if len(Supported()) != 98 {
 		t.Fatal(len(Supported()))
 	}
 	p, e := g.Plan(nil, "head", "up")
-	if e != nil || len(p) != 97 {
+	if e != nil || len(p) != 98 {
 		t.Fatal(len(p), e)
 	}
 	t.Logf("implemented=%d, continuous_from_empty=%d, unsupported=%v", len(Supported()), len(p), missing)

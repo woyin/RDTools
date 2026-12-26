@@ -31,5 +31,7 @@
   "e2e/e25-26-finops-reports.spec.ts": 3.3,
   "e2e/login-and-work-items.spec.ts": 3.2,
   "e2e/e23-24-traceability.spec.ts": 1.2,
-  "e2e/e22-team-norms.spec.ts": 1
+  "e2e/e22-team-norms.spec.ts": 1,
+  "e2e/ux01-onboarding.spec.ts": 5,
+  "e2e/ux02-starter-templates.spec.ts": 7
 }

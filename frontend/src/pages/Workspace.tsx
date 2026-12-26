@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, Send, ShieldAlert, type LucideIcon } from 'lucide-react';
 import { workItemsApi, workspaceApi } from '../api/client';
+import OnboardingCard from '../features/onboarding/OnboardingCard';
 
 interface QueueItem {
   id: string;
@@ -330,6 +331,8 @@ export default function Workspace() {
           </a>
         </div>
       </div>
+
+      <OnboardingCard />
 
       {state === 'error' && (
         <div className="flex flex-col gap-2 rounded-lg border border-red-100 dark:border-red-800 bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-700 dark:text-red-300 sm:flex-row sm:items-center sm:justify-between" data-testid="workspace-error">

@@ -6,7 +6,7 @@ import { assertVersionSurface, resolveVersionExpectations } from './verify-compo
 test('the committed migration graph yields its own count and head', () => {
   const graph = loadGraph();
   assert.ok(graph.count > 0);
-  assert.deepEqual(graph.heads, ['20261225_0050']);
+  assert.deepEqual(graph.heads, ['20261226_0051']);
   assert.equal(graph.count, graph.ids.length);
 });
 
