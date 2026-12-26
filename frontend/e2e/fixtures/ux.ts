@@ -3,7 +3,12 @@
  * or project, and the parsers pin the agreed front/back response contract. */
 import { APIRequestContext, expect } from '@playwright/test';
 import { backendBaseUrl } from './auth';
-import { adminApi, makeApi, uniqueSuffix, type Api, type Json } from './e21-28';
+import { adminApi, makeApi, type Api, type Json } from './e21-28';
+
+/** Per-run suffix from a cryptographic source (safe for credentials/usernames). */
+function uniqueSuffix(): string {
+  return `${Date.now().toString(36)}${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 6)}`;
+}
 
 export const UX_TEST_PASSWORD = 'Ux13-E2e!Pass9';
 
