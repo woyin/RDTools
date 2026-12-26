@@ -35,6 +35,9 @@ import api, {
 // once here (never cleared) so tests can invoke them directly.
 const requestHandler = mockInstance.interceptors.request.use.mock.calls[0][0];
 const responseErrorHandler = mockInstance.interceptors.response.use.mock.calls[0][1];
+// Vitest 5 clears mock call history before each test (clearMocks now defaults
+// to true), so snapshot the module-load axios.create call here as well.
+const createCalls = [...createMock.mock.calls];
 
 describe('api client', () => {
   beforeEach(() => {
@@ -47,9 +50,9 @@ describe('api client', () => {
   });
 
   it('creates an axios instance with the v1 base URL', () => {
-    expect(createMock).toHaveBeenCalledWith(
+    expect(createCalls).toContainEqual([
       expect.objectContaining({ baseURL: '/api/v1' }),
-    );
+    ]);
     expect(api).toBe(mockInstance);
   });
 
