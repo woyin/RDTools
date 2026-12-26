@@ -5,6 +5,8 @@ import "net/http"
 // RegisterWorkspaceRoutes registers the workspace summary endpoint.
 func (s *Server) RegisterWorkspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/workspace/summary", s.workspaceSummary)
+	mux.HandleFunc("GET /api/v1/workspace/onboarding", s.onboarding)
+	mux.HandleFunc("PUT /api/v1/workspace/onboarding", s.onboarding)
 }
 func (s *Server) workspaceSummary(w http.ResponseWriter, r *http.Request) {
 	user, failure := s.currentUser(r)

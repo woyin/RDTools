@@ -38,15 +38,15 @@ func TestBootstrap(t *testing.T) {
 	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build launcher: %v\n%s", err, output)
 	}
-	if got := len(migrate.Supported()); got != 97 {
-		t.Fatalf("supported migrations = %d, want 97", got)
+	if got := len(migrate.Supported()); got != 98 {
+		t.Fatalf("supported migrations = %d, want 98", got)
 	}
 	graph, err := migrate.History()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if heads := graph.Heads(); len(heads) != 1 || strings.Join(heads, ",") != "20261225_0050" {
-		t.Fatalf("migration heads = %v, want unique head 20261225_0050", heads)
+	if heads := graph.Heads(); len(heads) != 1 || strings.Join(heads, ",") != "20261226_0051" {
+		t.Fatalf("migration heads = %v, want unique head 20261226_0051", heads)
 	}
 
 	// Reuse the state directory to exercise the retry path with a fresh schema.

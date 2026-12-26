@@ -315,6 +315,10 @@ func projectCreateBoard(ctx context.Context, q Querier, projectID string, column
 	if err := q.QueryRow(ctx, `INSERT INTO kanban_boards(id,project_id,name,description,board_type,is_active,show_cycle_time,show_lead_time,show_throughput,show_cfd,created_at,updated_at) VALUES(gen_random_uuid(),$1::uuid,'默认看板','项目创建时自动生成的默认看板','project',true,true,true,true,true,now(),now()) RETURNING id::text`, projectID).Scan(&board); err != nil {
 		return err
 	}
+	return projectInsertKanbanColumns(ctx, q, board, columns)
+}
+
+func projectInsertKanbanColumns(ctx context.Context, q Querier, board string, columns []map[string]any) error {
 	for i, column := range columns {
 		name := templateString(column, "name")
 		statusKey := templateString(column, "status_key")

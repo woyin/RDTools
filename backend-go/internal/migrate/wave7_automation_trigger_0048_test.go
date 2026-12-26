@@ -89,7 +89,7 @@ func TestPostgres0048WidensTriggersAndPreservesExistingRules(t *testing.T) {
 	assertAutomationTriggerConstraint(t, ctx, c, automationOldTriggers)
 
 	heads, err := Run(ctx, c, schema, "up", "head")
-	if err != nil || strings.Join(heads, ",") != "20261225_0050" {
+	if err != nil || strings.Join(heads, ",") != "20261226_0051" {
 		t.Fatalf("up to head heads=%v err=%v", heads, err)
 	}
 	testInt(t, ctx, c, "SELECT count(*) FROM automation_rules", len(automationOldTriggers))
@@ -141,7 +141,7 @@ func TestPostgres0048DowngradeGuardAndUpDownUp(t *testing.T) {
 	}
 
 	heads, err = Run(ctx, c, schema, "up", "head")
-	if err != nil || strings.Join(heads, ",") != "20261225_0050" {
+	if err != nil || strings.Join(heads, ",") != "20261226_0051" {
 		t.Fatalf("re-up heads=%v err=%v", heads, err)
 	}
 	testInt(t, ctx, c, "SELECT count(*) FROM automation_rules WHERE trigger='weekly_schedule'", 1)

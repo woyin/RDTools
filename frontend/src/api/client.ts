@@ -64,6 +64,9 @@ export const projectsApi = {
   create: (data: Data) => api.post('/projects', data),
   // E21: read-only preview of what a project template would create (no writes).
   previewTemplate: (data: Data) => api.post('/projects/preview-template', data),
+  // UX02: starter templates that can initialize a blank project in one step.
+  starterTemplates: (id: Id) => api.get(`/projects/${id}/starter-templates`),
+  applyStarterTemplate: (id: Id, data: Data) => api.post(`/projects/${id}/starter-templates`, data),
   update: (id: Id, data: Data) => api.put(`/projects/${id}`, data),
   delete: (id: Id) => api.delete(`/projects/${id}`),
   createMilestone: (id: Id, data: Data) => api.post(`/projects/${id}/milestones`, data),
@@ -365,6 +368,9 @@ export const intakeDraftsApi = {
 
 export const workspaceApi = {
   summary: (params: Params = {}) => api.get('/workspace/summary', { params }),
+  // UX01: three-step onboarding state plus persisted skip/reopen visibility.
+  onboarding: () => api.get('/workspace/onboarding'),
+  updateOnboarding: (data: Data) => api.put('/workspace/onboarding', data),
 };
 
 export const workItemsApi = {

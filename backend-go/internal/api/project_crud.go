@@ -36,6 +36,9 @@ func (s *Server) RegisterProjectCRUDRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("DELETE /api/v1/projects/{project_id}/teams/{team_id}", s.projectCRUDTeams)
 	mux.HandleFunc("GET /api/v1/projects/{project_id}/overview", s.projectCRUDOverview)
+	for _, method := range []string{"GET", "POST"} {
+		mux.HandleFunc(method+" /api/v1/projects/{project_id}/starter-templates", s.starterTemplates)
+	}
 	for _, resource := range []string{"repositories", "coding-agent-runs", "approvals"} {
 		mux.HandleFunc("GET /api/v1/projects/{project_id}/"+resource, s.projectCRUDResources)
 	}
