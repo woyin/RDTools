@@ -181,6 +181,9 @@ export function assertDependencyWorkflow(yaml) {
   assert.ok(!/gh pr merge|auto-merge|git push|--auto\b/.test(yaml), 'the workflow must never merge, push or upgrade');
   assert.ok(!/workflow_run|issue_comment/.test(yaml), 'the workflow must not chain off another workflow run or a comment');
   assert.ok(!/npm (ci|install)|go (mod|get|build|test)|docker |curl /.test(yaml), 'the workflow must not install, build or fetch dependencies');
+  assert.ok(!/^\s{2,6}paths:/m.test(yaml), 'no path filter may gate the workflow or a job: a skipped workflow leaves a required check missing');
+  assert.ok(!/paths-ignore:/.test(yaml), 'no paths-ignore may gate the workflow or a job');
+  assert.ok(!/contents:\s*write|packages:\s*write|id-token:\s*write/.test(yaml), 'no job may write to the repository, a package or an OIDC token');
 
   const review = jobBlock(yaml, 'review');
   assert.match(review, /if:\s*github\.event_name == 'pull_request'/, 'the review job must run only on pull requests');
@@ -194,7 +197,26 @@ export function assertDependencyWorkflow(yaml) {
   const config = jobBlock(yaml, 'config');
   assert.match(config, /uses: actions\/checkout@v7/, 'the guard job must check out the repository');
   assert.match(config, /node --test \.github\/scripts\/dependency-config\.test\.mjs/, 'the guard job must run this test');
-  return { review, config };
+  assert.ok(!/^    if:/m.test(config), 'the configuration guard must run on every event, not behind a condition');
+
+  const required = jobBlock(yaml, 'required');
+  assert.match(required, /^    name: Dependency review required$/m, 'the aggregate must have a stable context name');
+  assert.match(required, /^    needs:\s*\[review, config\]$/m, 'the aggregate must need the review and the configuration guard');
+  assert.match(required, /^    if: always\(\)$/m, 'the aggregate must run even when a needed job failed or was cancelled');
+  assert.match(required, /node \.github\/scripts\/required-check\.mjs dependency/, 'the aggregate must evaluate the dependency jobs');
+  assert.ok(!/secrets\./.test(required), 'the aggregate must not reference secrets');
+  const checkout = /      - uses: actions\/checkout@v7\n        with:\n((?:          [^\n]*\n)+)/.exec(required);
+  assert.ok(checkout, 'the aggregate must pin the checkout of the evaluator explicitly');
+  assert.match(checkout[1], /^          ref: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.sha \}\}$/m,
+    'the aggregate must evaluate the base commit on pull requests and the current commit otherwise');
+  assert.match(checkout[1], /^          persist-credentials: false$/m, 'the aggregate checkout must not persist credentials');
+  assert.ok(!/head\.sha|head\.ref|pull_request\.head/.test(required), 'the aggregate must never run pull request head code');
+  assert.match(required, /if \[ ! -f "\$script" \]; then/, 'the aggregate must fail closed when the trusted ref has no evaluator');
+  const bootstrap = required.split('if [ ! -f "$script" ]; then')[1].split(/\n {10}fi\n/)[0] ?? '';
+  assert.ok(bootstrap.length > 0, 'the bootstrap branch must be present');
+  assert.ok(!/node[^\n]*\$script|node[^\n]*\.github\/scripts\//.test(bootstrap), 'the bootstrap branch must not run a repository script');
+  assert.match(bootstrap, /for \(const job of \['review', 'config'\]\)/, 'the bootstrap branch must require both dependency jobs');
+  return { review, config, required };
 }
 
 test('dependabot.yml covers every dependency ecosystem with grouped, low-noise weekly updates', () => {
@@ -246,6 +268,13 @@ test('the workflow detector rejects writes, secrets, unpinned actions and merge 
     ['checks out pull request code', good.replace('    steps:\n      # The action compares', '    steps:\n      - uses: actions/checkout@v7\n      # The action compares')],
     ['auto merge', good.replace('      - name: Verify the Dependabot configuration and the review boundary', '      - run: gh pr merge --auto 1\n      - name: Verify the Dependabot configuration and the review boundary')],
     ['missing guard step', good.replace('node --test .github/scripts/dependency-config.test.mjs', 'true')],
+    ['workflow path filter', good.replace('  pull_request:\n', "  pull_request:\n    paths:\n      - 'frontend/package.json'\n")],
+    ['job path filter', good.replace('  review:\n    name: Review dependency changes\n', "  review:\n    name: Review dependency changes\n    paths:\n      - 'frontend/package.json'\n")],
+    ['paths-ignore filter', good.replace('  pull_request:\n', "  pull_request:\n    paths-ignore:\n      - '**.md'\n")],
+    ['aggregate gated on success', good.replace('    if: always()', '    if: success()')],
+    ['aggregate misses the configuration guard', good.replace('    needs: [review, config]', '    needs: [review]')],
+    ['aggregate writes', good.replace('  required:\n    name: Dependency review required\n', '  required:\n    name: Dependency review required\n    permissions:\n      contents: write\n')],
+    ['conditional configuration guard', good.replace('  config:\n    name: Dependency configuration guard\n', '  config:\n    name: Dependency configuration guard\n    if: github.event_name == \'push\'\n')],
   ];
   for (const [label, yaml] of variants) {
     assert.throws(() => assertDependencyWorkflow(yaml), undefined, label);

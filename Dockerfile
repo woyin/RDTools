@@ -1,4 +1,4 @@
-FROM node:22@sha256:363e1587494626837fa7f9a23bdb453d13b0ff3c67c705c2805cfc69c2d2fad7 AS frontend
+FROM node:22@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63 AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ RUN npm run build
 ARG GIT_COMMIT=unknown
 RUN printf '{"commit":"%s"}\n' "$GIT_COMMIT" > dist/version.json
 
-FROM golang:1.26-alpine AS build
+FROM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 WORKDIR /src
 COPY backend-go/go.mod backend-go/go.sum ./
 RUN go mod download
@@ -17,7 +17,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/rdtools-server ./cmd/server && \
     CGO_ENABLED=0 go build -trimpath -o /out/rdtools-admin ./cmd/admin && \
     CGO_ENABLED=0 go build -trimpath -o /out/rdtools-mcp ./cmd/mcp
 
-FROM alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+FROM alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN apk add --no-cache ca-certificates git tzdata && \
     addgroup -S rdtools && adduser -S -G rdtools rdtools && \
     mkdir -p /app/uploads /app/code_agent_workspaces && chown -R rdtools:rdtools /app

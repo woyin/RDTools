@@ -1,5 +1,13 @@
 name: Warm build caches
 on:
+  # Registration trigger only: GitHub registers a workflow on the default
+  # branch when one of its events fires, and this workflow is schedule/manual
+  # otherwise. A push that changes only this file starts a run whose jobs are
+  # skipped (every job refuses the push event), so no cache work or other side
+  # effect happens and no permission was added.
+  push:
+    paths:
+      - '.github/workflows/warm-caches.yml'
   schedule:
     - cron: '17 0 * * 1'
   workflow_dispatch:
@@ -15,6 +23,7 @@ env:
   NODE_VERSION: '22'
 jobs:
   go:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -23,6 +32,7 @@ jobs:
         with:
           populate: 'true'
   frontend:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

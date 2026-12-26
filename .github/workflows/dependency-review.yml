@@ -4,30 +4,17 @@ name: Dependency review
 # Dependabot configuration. It is independent of CI so a pull request that only
 # touches manifests, workflows or this configuration is still reviewed. Nothing
 # here writes to the repository, publishes, upgrades a dependency or merges.
+#
+# No path filter: a workflow-level paths filter makes the whole workflow
+# disappear on a pull request that touches other files, so a required check
+# named here would stay "Expected" forever. Both jobs therefore run on every
+# pull request (the review action reports success when no dependency changed),
+# the configuration guard also runs on pushes and manual runs, and the
+# `required` aggregate below is the single stable context for branch protection.
 on:
   pull_request:
-    paths:
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
-      - 'backend-go/go.mod'
-      - 'backend-go/go.sum'
-      - 'Dockerfile'
-      - 'compose.yaml'
-      - '.github/workflows/**'
-      - '.github/dependabot.yml'
-      - '.github/scripts/dependency-config.test.mjs'
   push:
     branches: [main, master]
-    paths:
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
-      - 'backend-go/go.mod'
-      - 'backend-go/go.sum'
-      - 'Dockerfile'
-      - 'compose.yaml'
-      - '.github/workflows/**'
-      - '.github/dependabot.yml'
-      - '.github/scripts/dependency-config.test.mjs'
   workflow_dispatch:
 
 # A newer push supersedes the review of the older one.
@@ -72,3 +59,57 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Verify the Dependabot configuration and the review boundary
         run: node --test .github/scripts/dependency-config.test.mjs
+
+  # One stable context for branch protection, like `CI required`: it is reported
+  # on every event, so a pull request that touches no dependency file still gets
+  # a verdict instead of a missing required check. It fails unless the review
+  # (on pull requests) and the configuration guard ran and succeeded; a failure
+  # or a cancellation blocks the merge.
+  required:
+    name: Dependency review required
+    needs: [review, config]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Trusted code only, like `CI required`: on pull requests the base
+      # commit, on push and manual runs the commit being verified (github.sha).
+      # Read-only checkout, no persisted token.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Require the dependency review and the configuration guard
+        env:
+          EVENT: ${{ github.event_name }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          script=.github/scripts/required-check.mjs
+          if [ ! -f "$script" ]; then
+            # Bootstrap only: the trusted ref predates the evaluator. No pull
+            # request code is run; both needed jobs must have succeeded (the
+            # review job is skipped outside pull requests by its own condition).
+            echo "::notice::$script is absent from the trusted ref; requiring the dependency jobs to have succeeded"
+            node - <<'NODE'
+            const needs = JSON.parse(process.env.NEEDS_JSON ?? 'null');
+            const event = process.env.EVENT ?? '';
+            if (!needs || typeof needs !== 'object' || Object.keys(needs).length === 0) {
+              console.error('::error::no job results were reported');
+              process.exit(1);
+            }
+            const problems = [];
+            for (const job of ['review', 'config']) {
+              const result = needs[job]?.result;
+              if (result === 'success') continue;
+              if (job === 'review' && event !== 'pull_request' && result === 'skipped') continue;
+              problems.push(job + ': finished ' + (result ?? 'nothing'));
+            }
+            for (const problem of problems) console.error('::error::' + problem);
+            process.exit(problems.length === 0 ? 0 : 1);
+          NODE
+            exit
+          fi
+          node .github/scripts/required-check.mjs dependency

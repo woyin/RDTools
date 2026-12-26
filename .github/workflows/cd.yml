@@ -1,5 +1,14 @@
 name: CD
 on:
+  # Registration trigger only: GitHub registers a workflow on the default
+  # branch when one of its events fires, and this workflow is dispatch/call
+  # only otherwise. A push that changes only this file therefore starts a run
+  # whose deploy job is skipped (the job accepts workflow_dispatch,
+  # workflow_call and a green workflow_run, never push), so nothing is
+  # deployed and no permission was added.
+  push:
+    paths:
+      - '.github/workflows/cd.yml'
   workflow_dispatch:
     inputs:
       # A commit whose image the Container image workflow publishes; a caller
@@ -28,20 +37,29 @@ permissions:
   contents: read
   packages: read
 
+# Only the static image name is set at workflow level; the `secrets` and
+# `vars` contexts are not available in a workflow-level env, and an invalid
+# workflow is never registered by GitHub. They live in the deploy job env,
+# which steps can also read in their `if:` conditions.
 env:
   IMAGE: ghcr.io/woyin/rdtools-oss
-  DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
-  DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
-  PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
 
 jobs:
   deploy:
     name: Deploy verified image
     # CI has already built, vetted and tested this exact commit; the Container
-    # image workflow builds and inspects the image. CD only ships it.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # image workflow builds and inspects the image. CD only ships it. A push
+    # (the registration trigger) and every other event is refused here.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_call' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+      DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
     environment:
       name: production
       url: ${{ vars.PRODUCTION_URL }}

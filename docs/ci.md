@@ -12,6 +12,7 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | `Release` | on semantic version tags (`vX.Y.Z`), or by hand with a tag input | create the GitHub Release and its generated notes for a commit `CI` already verified on `master`; never builds an image or deploys |
 | `CD` | called by `Container image` after publication for green default-branch CI, or by hand | verify the image tag for the supplied commit, call the deploy webhook, check readiness |
 | `Pages` | push to `master` of the public repository, or by hand on `master` | build the documentation portal and synthetic-data demo, check the artifact allowlist, deploy to GitHub Pages at `/RDTools/` and `/RDTools/demo/`; never a pull request, tag or other repository |
+| `Dependency review` | every pull request, every push to `master`, by hand | review dependency changes of public pull requests (`Review dependency changes`), guard the Dependabot configuration and review boundary (`Dependency configuration guard`), and report the aggregate `Dependency review required`; no path filter, read-only, no secrets |
 | `Merge when green` | `/merge` comment by the owner | merge a pull request only after every check passed |
 | Dependabot | weekly | pull requests for GitHub Actions, npm, Go modules and Docker base images |
 
@@ -28,6 +29,7 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Browser E2E (1/3, 2/3, 3/3) | the complete Playwright suite against a real backend, split by measured duration; the job sets `E2E_OIDC_IDP=1` and guarantees `psql` before starting, then shard 1 asserts the pilot spec ran without skips (see below) |
 | Delivery image | the image builds, has no Python, boots as a stack (pull requests and manual runs only; never on a push) |
 | Workflow build provenance guard | every `docker/build-push-action` step sets `provenance: false`, `DOCKER_BUILD_SUMMARY=false`, `DOCKER_BUILD_RECORD_UPLOAD=false` and `BUILDX_NO_DEFAULT_ATTESTATIONS=true`, so no build record, summary or provenance attestation can embed the GitHub event payload |
+| `CI required` | the single stable aggregate context (see below); `.github/scripts/required-check.mjs ci` fails it unless every job the change detection required ran and succeeded |
 
 ### Documentation site and demo on GitHub Pages
 
@@ -157,6 +159,140 @@ skipped; one that changes only `backend-go/` (outside `internal/api/openapi.json
 frontend gates. A push to `master` always runs everything, except for documentation-only
 changes, which skip the whole workflow.
 
+### Required checks and the aggregate context
+
+Branch protection can only require a check name that is reported on **every** pull
+request. A required check on a conditional or path-filtered job leaves docs-only,
+one-sided, dependency or fork pull requests waiting forever ("Expected"), because
+GitHub reports a job only when it ran. Two aggregate jobs solve this; require
+exactly these two contexts on `master`:
+
+| Required context | Workflow | What it proves |
+|---|---|---|
+| `CI required` | `ci.yml` (job `required`) | every CI job the change detection required ran and succeeded; failures, cancellations and unexpected skips block |
+| `Dependency review required` | `dependency-review.yml` (job `required`) | on pull requests both `Review dependency changes` and `Dependency configuration guard` ran and succeeded; on pushes the guard ran |
+
+The individual job names (`Go tests (api-1)`, `Frontend tests (1/2)`, `Review dependency changes`, …) must **not** be required: they only exist when their condition matched.
+
+`ci.yml` reports `CI required` on every event (`if: always()`), needs every CI
+job and runs `.github/scripts/required-check.mjs ci` with `toJSON(needs)`.
+`dependency-review.yml` has **no path filter** at all, so both jobs run on every
+pull request (the review action succeeds when no dependency changed) and the
+configuration guard runs on pushes and manual runs too; its `required` aggregate
+reports `Dependency review required` on every event. `node --test .github/scripts/workflow-required-check.test.mjs`
+and `node --test .github/scripts/dependency-config.test.mjs` enforce both.
+
+#### Trusted-source evaluation and the residual boundary
+
+Both aggregate jobs evaluate **trusted code, never the pull request's**:
+
+- The `required` job of each workflow pins
+  `ref: ${{ github.event.pull_request.base.sha || github.sha }}` with
+  `persist-credentials: false`. A pull request is judged by the evaluator of
+  its **base** commit (the default branch); a push or manual run
+  (`workflow_dispatch` stays allowed on both workflows) by the commit being
+  verified, `github.sha`. Nothing in the aggregate reads `head.sha` or the
+  merge commit.
+- Permissions are unchanged: `permissions: contents: read` at workflow level,
+  no write permission in the aggregate, no `secrets.`, no
+  `pull_request_target`, and the checkout keeps no token for later steps.
+- **First landing (bootstrap).** The base commit of the landing pull request
+  predates `.github/scripts/required-check.mjs`. The step then fails closed
+  without running the pull request's copy: it requires the strongest available
+  signal instead — every needed job finishing `success` (the dependency
+  aggregate additionally allows `Review dependency changes` to be `skipped`
+  outside pull requests). A pull request touching `.github/` changes both
+  areas, so the full suite runs and the landing pull request is judged by real
+  job results rather than by a missing script. A direct push of the landing
+  commit to `master` evaluates `github.sha`, which already contains the
+  evaluator, so it needs no bootstrap branch at all.
+
+**Residual boundary (not fixable inside a workflow):** on `pull_request`,
+GitHub runs the **workflow definition from the pull request's merge commit**.
+A pull request that edits `ci.yml` or `dependency-review.yml` itself — the
+aggregate's `if:`, its `run:` step or its `ref:` — can therefore still make
+`CI required` / `Dependency review required` green while every test fails.
+Pinning the evaluator to the base commit removes the untrusted *script*, not
+the untrusted *workflow definition*; the same applies to the guard tests the
+`workflow-config` and `config` jobs run from the pull request checkout.
+Until a ruleset `workflows` rule (require workflows to pass, evaluated from
+the default branch) is verified to be available here, treat `.github/**`
+changes as owner-reviewed: read that diff before merging, rely on `/merge`
+(default-branch code, waits for every check), and do not require the two
+aggregate contexts before the workflow change has landed on `master`
+(rollout order below).
+
+Classification of pull request shapes (all pass with only the expected jobs skipped):
+
+| Pull request | Change detection | Jobs that must pass | Jobs that may be skipped |
+|---|---|---|---|
+| docs-only (`README.md`, `docs/**/*.md`) | go=false, frontend=false | `Detect changed areas`, `Migration expectations match the committed graph`, `Workflow provenance and image namespace guard` | Go, frontend, image, E2E |
+| frontend only (outside `frontend/e2e/`) | go=false, frontend=true | frontend gates + unit tests + image + E2E | Go jobs |
+| frontend standalone tests only (≤20 added/modified `frontend/src/__tests__/**/*.test.*`) | go=false, frontend=true, focus set | frontend gates, focused Vitest job | Go jobs, image, E2E |
+| backend only (outside `openapi.json`) | go=true, frontend=false | Go static + shards + sandbox + image + E2E | frontend gates + unit tests |
+| dependency manifest, workflow or both sides | go/frontend as classified, usually both true | full suite; `Review dependency changes` + `Dependency configuration guard` | none (image skipped on push) |
+| fork pull request | same as any pull request | same as the equivalent pull request | same |
+| push to `master` / manual dispatch | go=true, frontend=true | everything except `Delivery image` on push | `Delivery image` on push |
+
+A **failure**, a **cancellation** (`cancelled`), a `timed_out` result, a missing
+result, an unknown change-detection output or a job that should have run but was
+`skipped` makes the aggregate exit non-zero. If the workflow itself is cancelled
+before the aggregate starts, GitHub leaves `CI required` missing or cancelled,
+which also blocks a required check. No job or step uses `continue-on-error`.
+Fork pull requests run with the read-only `GITHUB_TOKEN`; neither workflow
+references secrets. A first-time contributor's workflow run needs maintainer
+approval before any check appears, so the required contexts stay absent until
+it is approved.
+
+### Unregistered workflows and the registration trigger
+
+GitHub registers a workflow on the default branch only when one of its events
+fires. `CD`, `Merge when green` and `Warm build caches` were dispatch-, comment-
+and schedule-only, so the Actions API never listed them (`gh api repos/woyin/RDTools/actions/workflows`
+showed 5 of 8 files). Each now carries a `push` trigger restricted with `paths:`
+to its own workflow file, which makes the next push to `master` register it:
+
+- `cd.yml` keeps only the static `IMAGE` at workflow level (the `secrets` and
+  `vars` contexts are not available in a workflow-level `env`, which made the
+  workflow invalid); the deploy job env holds the webhook secrets and the job
+  refuses every event except `workflow_dispatch`, `workflow_call` and a green
+  `workflow_run`. A push deploys nothing and added no permission
+  (`contents: read`, `packages: read`).
+- `merge-when-green.yml` keeps its exact-owner `/merge` condition and now also
+  requires `github.event_name == 'issue_comment'`; its permissions, the
+  `gh pr checks --watch` gate and the optional `MERGE_TOKEN` are unchanged.
+- `warm-caches.yml` skips every job on the registration push.
+
+After merging, verify with `gh api repos/woyin/RDTools/actions/workflows --jq '.workflows[].path'`:
+all eight workflow files must be listed. If one is still missing, push a trivial
+change to that workflow file again and re-check. `node --test .github/scripts/workflow-registration.test.mjs`
+guards these triggers and boundaries.
+
+### Rollout order for the required checks
+
+1. Land the workflow change (CI now also runs `workflow-required-check.test.mjs`
+   and `workflow-registration.test.mjs`). Do not require the two aggregate
+   contexts before this step: the landing pull request's base predates
+   `.github/scripts/required-check.mjs` and is judged by the bootstrap branch
+   (every needed job must succeed), while a push of the landing commit to
+   `master` evaluates `github.sha` directly.
+2. On a docs-only pull request confirm `CI required` and `Dependency review required`
+   are both reported and green (the dependency review job passes with no
+   dependency change), and on a dependency pull request confirm both
+   `Review dependency changes` and `Dependency configuration guard` ran.
+3. Confirm all eight workflows are registered (section above) before relying on
+   `/merge` and the post-merge pipeline.
+4. Create the `master` ruleset requiring exactly `CI required` and
+   `Dependency review required`, with `strict_required_status_checks_policy=false`,
+   `non_fast_forward`, `deletion`, repository-admin bypass, no required
+   approving review (single maintainer) and `allow_auto_merge=false`. Do not
+   require the conditional job names.
+5. Verify: a failing test pull request disables the Merge button and `/merge`
+   refuses; a cancelled run leaves the aggregate failing; a fork pull request
+   after approval reports both aggregates.
+6. Only after that, if desired, pin the remaining tag-referenced actions to full
+   commit SHAs before enabling `sha_pinning_required`.
+
 ## Caches
 
 | Cache | Key | A miss means |
@@ -181,6 +317,13 @@ access token) restores the automatic chain.
 
 Before pushing to `master` from a local clone, `.githooks/pre-push` refuses commits without
 a successful `CI` run; `git config core.hooksPath .githooks` enables it.
+
+With the ruleset from the rollout order applied, a pull request can merge only when
+`CI required` and `Dependency review required` are green; `/merge` additionally waits
+for every other check of the head commit. A cancelled or failed aggregate blocks the
+native Merge button and the `/merge` guard alike. A pull request that edits `.github/**` changes the workflows that judge it
+(see "Trusted-source evaluation and the residual boundary"): review that diff by
+hand and merge it through `/merge`, which runs from the default branch.
 
 ## Reading a failure
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import LeanKanban from '../../pages/LeanKanban';
 import api, { projectsApi } from '../../api/client';
 import { useProjectStream, type ProjectStreamEvent } from '../../hooks/useProjectStream';
+import type { AxiosRequestConfig } from 'axios';
 
 vi.mock('../../api/client', () => ({
   default: { get: vi.fn(), post: vi.fn() },
@@ -116,7 +117,7 @@ describe('LeanKanban', () => {
     const oldBoard = new Promise((resolve) => {
       resolveOld = resolve;
     });
-    mockGet.mockImplementation((url: string, config?: { params?: { project_id?: string } }) => {
+    mockGet.mockImplementation((url: string, config?: AxiosRequestConfig) => {
       if (url === '/kanban/boards') {
         const pid = config?.params?.project_id;
         return Promise.resolve({ data: [{ id: `b-${pid}`, name: `看板${pid}` }] });

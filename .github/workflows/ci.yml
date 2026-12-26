@@ -157,6 +157,10 @@ jobs:
         run: node --test .github/scripts/workflow-build-provenance.test.mjs
       - name: Verify the public image namespace and the pull request boundary
         run: node --test .github/scripts/workflow-image-namespace.test.mjs
+      - name: Verify the required pull request aggregate check and its classification
+        run: node --test .github/scripts/workflow-required-check.test.mjs
+      - name: Verify the workflow registration triggers and their boundaries
+        run: node --test .github/scripts/workflow-registration.test.mjs
 
   go-static:
     name: Go build, vet and static gates
@@ -565,3 +569,65 @@ jobs:
             frontend/e2e-report/
             frontend/playwright-report/
           if-no-files-found: ignore
+
+  # One stable context for branch protection. GitHub only reports a check whose
+  # job ran, so requiring a conditional or path-filtered job deadlocks every
+  # pull request that does not touch its paths. This job runs on every event
+  # (`if: always()`) and .github/scripts/required-check.mjs fails it unless
+  # every job the change detection required ran and succeeded: a docs-only,
+  # one-sided, dependency or fork pull request passes with the expected jobs
+  # skipped, while a failure, a cancellation or a skipped job that should have
+  # run blocks the merge.
+  required:
+    name: CI required
+    needs:
+      - changes
+      - migration-expectations
+      - workflow-config
+      - go-static
+      - go-test
+      - sandbox-docker
+      - frontend
+      - frontend-unit
+      - image
+      - e2e
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The verdict must come from trusted code, never from the pull request:
+      # on pull requests check out the base commit, on push and manual runs the
+      # commit being verified (github.sha). Read-only, no persisted token.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Require every expected job to have run and passed
+        env:
+          EVENT: ${{ github.event_name }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          script=.github/scripts/required-check.mjs
+          if [ ! -f "$script" ]; then
+            # Bootstrap only: the trusted ref predates the evaluator (the very
+            # first landing of this gate). No pull request code is run; the
+            # strongest signal is required instead: every needed job succeeded.
+            echo "::notice::$script is absent from the trusted ref; requiring every needed job to have succeeded"
+            node - <<'NODE'
+            const needs = JSON.parse(process.env.NEEDS_JSON ?? 'null');
+            if (!needs || typeof needs !== 'object' || Object.keys(needs).length === 0) {
+              console.error('::error::no job results were reported');
+              process.exit(1);
+            }
+            const problems = Object.entries(needs)
+              .filter(([, value]) => value?.result !== 'success')
+              .map(([job, value]) => job + ': finished ' + (value?.result ?? 'nothing'));
+            for (const problem of problems) console.error('::error::' + problem);
+            process.exit(problems.length === 0 ? 0 : 1);
+          NODE
+            exit
+          fi
+          node .github/scripts/required-check.mjs ci
