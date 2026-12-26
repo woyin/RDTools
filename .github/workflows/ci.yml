@@ -163,6 +163,10 @@ jobs:
         run: node --test .github/scripts/workflow-registration.test.mjs
       - name: Verify every external action is pinned to a full commit SHA
         run: node --test .github/scripts/action-pins.test.mjs
+      - name: Verify the CHANGELOG release-notes extraction and its workflow boundary
+        run: node --test .github/scripts/release-notes.test.mjs
+      - name: Verify the version, multi-architecture, SBOM and signature boundaries
+        run: node --test .github/scripts/release-surface.test.mjs
 
   go-static:
     name: Go build, vet and static gates
@@ -411,8 +415,11 @@ jobs:
           load: true
           provenance: false
           tags: rdtools-go:ci
+          # CI never builds a release: the application version is the neutral
+          # development fallback, never a tag number borrowed from elsewhere.
           build-args: |
             GIT_COMMIT=${{ github.sha }}
+            APP_VERSION=0.0.0-dev
           # Same scope as the Container image workflow, so both share layers.
           cache-from: type=gha,scope=rdtools
           # Pull requests opened by Dependabot may read caches but never write them.
@@ -422,7 +429,9 @@ jobs:
           docker run --rm --entrypoint /bin/sh rdtools-go:ci -ec
           'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done;
           for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
-          test -f /app/static/index.html'
+          test -f /app/static/index.html;
+          test "$RDTOOLS_APP__VERSION" = "0.0.0-dev";
+          grep -Fq "\"version\":\"0.0.0-dev\"" /app/static/version.json'
       # The image must boot as a stack, not just build: the real compose file
       # starts PostgreSQL, Redis and every service of this image.
       - name: Boot the stack from the image

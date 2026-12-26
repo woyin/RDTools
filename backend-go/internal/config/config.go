@@ -83,7 +83,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		DeliveryArtifactRoot:           env("RDTOOLS_DELIVERY__ARTIFACT_STORAGE_ROOT", "./delivery_artifacts"),
 		EventsRedisURL:                 strings.TrimSpace(env("RDTOOLS_EVENTS__REDIS_URL", "")),
-		AppVersion:                     env("RDTOOLS_APP__VERSION", "0.1.0"),
+		AppVersion:                     env("RDTOOLS_APP__VERSION", "0.0.0-dev"),
 		MetricsEnabled:                 envBool("RDTOOLS_OBSERVABILITY__METRICS_ENABLED", true),
 		HealthCheckDB:                  envBool("RDTOOLS_OBSERVABILITY__HEALTH_CHECK_DB", true),
 		WorkspaceRoot:                  env("RDTOOLS_CODE_AGENT__WORKSPACE_ROOT", "./code_agent_workspaces"),

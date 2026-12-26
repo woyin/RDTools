@@ -1,8 +1,8 @@
 name: Release
 
 # A version tag is the release marker. This workflow writes the GitHub Release
-# and its generated notes for exactly that tag and nothing else: it never
-# builds an image (Container image does), never deploys and never pushes.
+# and its notes for exactly that tag and nothing else: it never builds an image
+# (Container image does), never deploys and never pushes.
 on:
   push:
     tags:
@@ -75,19 +75,52 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "$passed successful CI run(s) of ${sha:0:7} on $DEFAULT"
 
-      # Idempotent: a retry of the same tag finds the release it already wrote
-      # and leaves it unchanged instead of failing on a duplicate. No checkout:
-      # the tag's content is never executed, and the notes come from GitHub.
-      - name: Create the release with generated notes
+      # Idempotent and protective: an existing release (including historical
+      # tags rerun later) is left exactly as it is. Notes are never overwritten,
+      # deleted or regenerated, and no write API runs before validation below.
+      - name: Protect existing release notes
+        id: existing
+        env:
+          TAG: ${{ steps.verified.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "release $TAG already exists; leaving its notes unchanged"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Notes come from the versioned CHANGELOG at the tagged commit, extracted
+      # and validated by a script fetched from the default branch (never from
+      # tag content). No checkout: no tag code is executed. Missing, duplicate,
+      # placeholder or date-mismatched sections fail before any write.
+      - name: Extract and validate CHANGELOG release notes
+        if: steps.existing.outputs.exists != 'true'
+        env:
+          TAG: ${{ steps.verified.outputs.tag }}
+          SHA: ${{ steps.verified.outputs.sha }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          script="$RUNNER_TEMP/release-notes.mjs"
+          changelog="$RUNNER_TEMP/CHANGELOG.md"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/release-notes.mjs?ref=$DEFAULT" --jq .content | tr -d '\n' | base64 -d > "$script"
+          gh api "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$SHA" --jq .content | tr -d '\n' | base64 -d > "$changelog"
+          commit_date="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq '.commit.committer.date' | cut -c1-10)"
+          test -n "$commit_date" || { echo "::error::could not read the tagged commit date"; exit 1; }
+          node "$script" --tag "$TAG" --changelog "$changelog" --date "$commit_date" --out "$RUNNER_TEMP/release-notes.md"
+
+      - name: Create the release from validated CHANGELOG notes
+        if: steps.existing.outputs.exists != 'true'
         env:
           TAG: ${{ steps.verified.outputs.tag }}
           SHA: ${{ steps.verified.outputs.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "release $TAG already exists for ${SHA:0:7}; leaving it unchanged"
-            exit 0
-          fi
-          gh release create "$TAG" --title "$TAG" --verify-tag --generate-notes
+          gh release create "$TAG" --title "$TAG" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
           echo "release $TAG created for ${SHA:0:7}"

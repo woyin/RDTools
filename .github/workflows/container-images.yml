@@ -24,7 +24,7 @@ on:
       platforms:
         description: "Target platforms (comma separated)"
         required: false
-        default: "linux/amd64"
+        default: "linux/amd64,linux/arm64"
 
 # Publish in order and never cancel halfway: each build that starts here
 # corresponds to a commit CI has already verified.
@@ -43,13 +43,23 @@ env:
   # package of the private repository and never derives the name from
   # github.repository (which would resolve to the old package).
   IMAGE_NAME: rdtools-oss
-  PLATFORMS: ${{ inputs.platforms || 'linux/amd64' }}
+  PLATFORMS: ${{ inputs.platforms || 'linux/amd64,linux/arm64' }}
 
 jobs:
   build:
     name: rdtools
     outputs:
       commit: ${{ steps.rev.outputs.sha }}
+      short: ${{ steps.rev.outputs.short }}
+      owner: ${{ steps.namespace.outputs.owner }}
+      digest: ${{ steps.build.outputs.digest }}
+    # Keyless signing uses the short-lived GitHub OIDC token; no signing key
+    # and no extra repository secret are stored.
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+      id-token: write
     # A workflow_run publish requires a green CI run of a push to this
     # repository's default branch. A pull request never publishes: its CI run
     # has event pull_request (and a fork head has another repository), so an
@@ -70,6 +80,25 @@ jobs:
           test -n "$SHA" || { echo "::error::no commit to build"; exit 1; }
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "short=${SHA:0:7}" >> "$GITHUB_OUTPUT"
+      # The application version has one source: the semantic version tag. Any
+      # other build (default branch, manual dispatch on a branch) is a
+      # development build and never borrows a release number.
+      - name: Derive the application version
+        id: appver
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="0.0.0-dev"
+          if [ "$REF_TYPE" = "tag" ]; then
+            printf '%s\n' "$REF_NAME" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$' || {
+              echo "::error::not a semantic version tag: $REF_NAME"
+              exit 1
+            }
+            version="${REF_NAME#v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "application version: $version"
       # A dispatched run names the commit itself, so it proves that CI passed
       # for exactly that commit instead of trusting the caller.
       - name: Require a successful CI run of this commit
@@ -163,6 +192,8 @@ jobs:
             echo "::error::the tags do not name the commit: $TAGS"
             exit 1
           }
+      # The deployment platform is inspected and booted as a stack; every other
+      # requested platform is inspected and smoke-tested in its own image.
       - name: Build Go runtime for inspection
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         # No event payload (commit author name/email) in provenance, build
@@ -179,14 +210,49 @@ jobs:
           provenance: false
           build-args: |
             GIT_COMMIT=${{ steps.rev.outputs.sha }}
+            APP_VERSION=${{ steps.appver.outputs.version }}
           cache-from: type=gha,scope=rdtools
 
+      - name: Build Go runtime for inspection (arm64)
+        if: ${{ contains(env.PLATFORMS, 'arm64') }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_SUMMARY: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 'true'
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: rdtools-go:inspect-arm64
+          provenance: false
+          build-args: |
+            GIT_COMMIT=${{ steps.rev.outputs.sha }}
+            APP_VERSION=${{ steps.appver.outputs.version }}
+          cache-from: type:gha,scope=rdtools
+
       - name: Verify Python-free Go runtime
-        run: >-
-          docker run --rm --entrypoint /bin/sh rdtools-go:inspect -ec
-          'for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done;
-          for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done;
-          test -f /app/static/index.html'
+        env:
+          PLATFORMS: ${{ env.PLATFORMS }}
+          APP_VERSION: ${{ steps.appver.outputs.version }}
+        run: |
+          set -euo pipefail
+          for platform in $(printf '%s' "$PLATFORMS" | tr ',' ' '); do
+            case "$platform" in
+              linux/amd64) image=rdtools-go:inspect ;;
+              linux/arm64) image=rdtools-go:inspect-arm64 ;;
+              *) echo "::error::no inspection image for platform $platform"; exit 1 ;;
+            esac
+            docker run --rm --platform "$platform" -e EXPECTED_APP_VERSION="$APP_VERSION" \
+              --entrypoint /bin/sh "$image" -ec '
+                for name in python python3 uv alembic; do if command -v "$name"; then exit 1; fi; done
+                for name in rdtools-server rdtools-migrate rdtools-admin rdtools-mcp; do command -v "$name"; done
+                test -f /app/static/index.html
+                test "$RDTOOLS_APP__VERSION" = "$EXPECTED_APP_VERSION"
+                grep -Fq "\"version\":\"$EXPECTED_APP_VERSION\"" /app/static/version.json
+              '
+            echo "$platform runtime reports application version $APP_VERSION"
+          done
       # Nothing is published that does not run as a stack: the image boots with the
       # root compose file, migrates an empty database and passes the acceptance journey.
       - name: Boot the stack from the image and run the acceptance journey
@@ -195,6 +261,8 @@ jobs:
           RDTOOLS_DEPLOY_PULL: '0'
           RDTOOLS_PORT: '18080'
           RDTOOLS_BUILD_COMMIT: ${{ steps.rev.outputs.sha }}
+          RDTOOLS_VERIFY_EXPECTED_VERSION: ${{ steps.appver.outputs.version }}
+          RDTOOLS_VERIFY_EXPECTED_COMMIT: ${{ steps.rev.outputs.sha }}
         run: |
           umask 077
           env_file="$RUNNER_TEMP/compose.env"
@@ -208,6 +276,7 @@ jobs:
           deploy/deploy.sh --env-file "$env_file"
           RDTOOLS_VERIFY_ENV_FILE="$env_file" RDTOOLS_VERIFY_PASSWORD="Accept-$(openssl rand -hex 8)-a1!" node docs/ops/full-go/verify-compose.mjs
       - name: Build and push
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         # Without provenance: false a public repository gets mode=max provenance,
         # which embeds the full GitHub event payload. Disable provenance, the
@@ -225,8 +294,45 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_COMMIT=${{ steps.rev.outputs.sha }}
-          cache-from: type=gha,scope=rdtools
-          cache-to: type=gha,mode=max,scope=rdtools
+            APP_VERSION=${{ steps.appver.outputs.version }}
+          cache-from: type:gha,scope=rdtools
+          cache-to: type:gha,mode=max,scope=rdtools
+
+      # The published index is read back from the registry: every requested
+      # platform must be listed in it before anything is signed or deployed.
+      - name: Verify the published manifest lists every platform
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORMS: ${{ env.PLATFORMS }}
+        run: |
+          set -euo pipefail
+          test -n "$DIGEST" || { echo "::error::the publish step produced no digest"; exit 1; }
+          published="$(docker buildx imagetools inspect "$IMAGE@$DIGEST" --raw \
+            | jq -r '.manifests[]? | select(.platform.os != "unknown") | "\(.platform.os)/\(.platform.architecture)"')"
+          for platform in $(printf '%s' "$PLATFORMS" | tr ',' ' '); do
+            printf '%s\n' "$published" | grep -qx "$platform" || {
+              echo "::error::$IMAGE@$DIGEST does not publish $platform"
+              exit 1
+            }
+          done
+          echo "published platforms: $(printf '%s' "$published" | tr '\n' ' ')"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the multi-platform index by digest (keyless OIDC)
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          identity='^https://github\.com/woyin/RDTools/\.github/workflows/container-images\.yml@refs/(heads/master|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$'
+          cosign sign --yes "$IMAGE@$DIGEST"
+          cosign verify \
+            --certificate-identity-regexp "$identity" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$IMAGE@$DIGEST" > /dev/null
 
       # The values reach the shell through the environment: pasted into the
       # script, the backticks ran as commands and the tag list fell apart.
@@ -240,16 +346,110 @@ jobs:
             echo ""
             echo "Platforms: \`$PLATFORMS\`"
             echo ""
-            echo '```'
+            echo '\`\`\`'
             echo "$TAGS"
-            echo '```'
+            echo '\`\`\`'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # One SBOM, attestation and signature per published platform digest. The
+  # build-push step keeps provenance and built-in attestations disabled, so
+  # both run as separate steps bound to the digest that was just published.
+  attest:
+    name: SBOM and signature (${{ matrix.platform }})
+    needs: build
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            slug: amd64
+          - platform: linux/arm64
+            slug: arm64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Resolve the platform digest from the published manifest
+        id: platform
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ needs.build.outputs.owner }}/${{ env.IMAGE_NAME }}
+          INDEX: ${{ needs.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          os="${PLATFORM%%/*}"
+          arch="${PLATFORM##*/}"
+          digest="$(docker buildx imagetools inspect "$IMAGE@$INDEX" --raw \
+            | jq -r --arg os "$os" --arg arch "$arch" \
+              '.manifests[]? | select(.platform.os == $os and .platform.architecture == $arch) | .digest' | head -n 1)"
+          test -n "$digest" || { echo "::error::$IMAGE@$INDEX has no $PLATFORM manifest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Generate the SPDX SBOM for the platform digest
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.REGISTRY }}/${{ needs.build.outputs.owner }}/${{ env.IMAGE_NAME }}@${{ steps.platform.outputs.digest }}
+          format: spdx-json
+          output-file: rdtools-${{ matrix.slug }}.spdx.json
+          upload-artifact: false
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload the SPDX SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.slug }}-${{ needs.build.outputs.short }}
+          path: rdtools-${{ matrix.slug }}.spdx.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Sign and attest the platform digest (keyless OIDC)
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ needs.build.outputs.owner }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.platform.outputs.digest }}
+          SBOM: rdtools-${{ matrix.slug }}.spdx.json
+        run: |
+          set -euo pipefail
+          identity='^https://github\.com/woyin/RDTools/\.github/workflows/container-images\.yml@refs/(heads/master|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$'
+          cosign sign --yes "$IMAGE@$DIGEST"
+          cosign attest --yes --predicate "$SBOM" --type spdxjson "$IMAGE@$DIGEST"
+          for attempt in 1 2 3; do
+            if cosign verify \
+                 --certificate-identity-regexp "$identity" \
+                 --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                 "$IMAGE@$DIGEST" > /dev/null 2>&1 && \
+               cosign verify-attestation --type spdxjson \
+                 --certificate-identity-regexp "$identity" \
+                 --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                 "$IMAGE@$DIGEST" > /dev/null 2>&1; then
+              echo "signature and SPDX attestation verify for $IMAGE@$DIGEST"
+              exit 0
+            fi
+            echo "verification attempt $attempt failed; retrying"
+            sleep 10
+          done
+          echo "::error::the signature or attestation did not verify for $IMAGE@$DIGEST"
+          exit 1
 
   # Keep tag and manual publishes separate from production deployment.
   deploy:
-    needs: build
+    needs: [build, attest]
     # Only the green default-branch push that the build job already accepted
-    # may reach the production deployment chain.
+    # may reach the production deployment chain, and only after the SBOM,
+    # attestation and signature of the published manifest completed.
     if: >-
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'push' &&

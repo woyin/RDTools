@@ -93,6 +93,22 @@ jobs:
           done
           echo "::error::$IMAGE:$tag was not published within 10 minutes"
           exit 1
+      # The published image is a multi-architecture index; a manifest that
+      # lacks a platform is not the verified artifact.
+      - name: Verify the published manifest lists amd64 and arm64
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
+        run: |
+          set -euo pipefail
+          image="$IMAGE:sha-${SHA:0:7}"
+          platforms="$(docker manifest inspect "$image" | jq -r '.manifests[]? | "\(.platform.os)/\(.platform.architecture)"')"
+          for platform in linux/amd64 linux/arm64; do
+            printf '%s\n' "$platforms" | grep -qx "$platform" || {
+              echo "::error::$image does not publish $platform"
+              exit 1
+            }
+          done
+          echo "$image publishes: $(printf '%s' "$platforms" | tr '\n' ' ')"
       - name: Trigger deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL != '' }}
         env:
@@ -112,6 +128,21 @@ jobs:
       - name: Skip deploy webhook
         if: ${{ env.DEPLOY_WEBHOOK_URL == '' }}
         run: echo 'DEPLOY_WEBHOOK_URL is not configured; verified image was not deployed.'
-      - name: Production readiness
+      - name: Production readiness and version check
         if: ${{ env.PRODUCTION_URL != '' }}
-        run: curl -fsS "$PRODUCTION_URL/health/readiness"
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
+        run: |
+          set -euo pipefail
+          curl -fsS "$PRODUCTION_URL/health/readiness" > /dev/null
+          deployed="$(curl -fsS "$PRODUCTION_URL/health/version" | jq -r '.commit // empty')"
+          test "$deployed" = "$SHA" || {
+            echo "::error::production reports commit ${deployed:-none}, expected $SHA"
+            exit 1
+          }
+          version="$(curl -fsS "$PRODUCTION_URL/health" | jq -r '.version // empty')"
+          test -n "$version" || {
+            echo "::error::production /health reports no application version"
+            exit 1
+          }
+          echo "production serves commit $SHA with application version $version"
