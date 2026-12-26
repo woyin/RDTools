@@ -37,6 +37,10 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
+  # The public repository publishes to its own package; it never targets the
+  # package of the private repository and never derives the name from
+  # github.repository (which would resolve to the old package).
+  IMAGE_NAME: rdtools-oss
   PLATFORMS: ${{ inputs.platforms || 'linux/amd64' }}
 
 jobs:
@@ -44,9 +48,16 @@ jobs:
     name: rdtools
     outputs:
       commit: ${{ steps.rev.outputs.sha }}
-    # CI succeeded on the commit it tested; a version tag or a manual run
-    # publishes unconditionally.
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    # A workflow_run publish requires a green CI run of a push to this
+    # repository's default branch. A pull request never publishes: its CI run
+    # has event pull_request (and a fork head has another repository), so an
+    # untrusted pull request can neither push a package nor reach the deploy job.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
       - name: Resolve the commit that CI verified
@@ -101,7 +112,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/rdtools
+          images: ${{ env.REGISTRY }}/${{ steps.namespace.outputs.owner }}/${{ env.IMAGE_NAME }}
           # Tags come from the commit CI verified, never from whatever the
           # default branch points to when this run starts.
           tags: |
@@ -207,7 +218,13 @@ jobs:
   # Keep tag and manual publishes separate from production deployment.
   deploy:
     needs: build
-    if: github.event_name == 'workflow_run'
+    # Only the green default-branch push that the build job already accepted
+    # may reach the production deployment chain.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
     permissions:
       contents: read
       packages: read

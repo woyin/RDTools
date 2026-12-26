@@ -8,7 +8,7 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Workflow | Runs | Purpose |
 |---|---|---|
 | `CI` | every pull request, every push to `master`, by hand (`workflow_dispatch` on any ref) | build, vet, static gates, tests with real PostgreSQL and Redis, Docker sandbox integration, browser E2E |
-| `Container image` | after a green `CI` on `master`, on `v*` tags, by hand | build the image, boot it with the root `compose.yaml`, publish to GHCR |
+| `Container image` | after a green `CI` of a push to `master`, on `v*` tags, by hand | build the image, boot it with the root `compose.yaml`, publish to `ghcr.io/woyin/rdtools-oss` |
 | `CD` | called by `Container image` after publication for green default-branch CI, or by hand | verify the image tag for the supplied commit, call the deploy webhook, check readiness |
 | `Merge when green` | `/merge` comment by the owner | merge a pull request only after every check passed |
 | Dependabot | weekly | pull requests for GitHub Actions and npm dependencies |
@@ -26,6 +26,18 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Browser E2E (1/3, 2/3, 3/3) | the complete Playwright suite against a real backend, split by measured duration; the job sets `E2E_OIDC_IDP=1` and guarantees `psql` before starting, then shard 1 asserts the pilot spec ran without skips (see below) |
 | Delivery image | the image builds, has no Python, boots as a stack (pull requests and manual runs only; never on a push) |
 | Workflow build provenance guard | every `docker/build-push-action` step sets `provenance: false`, `DOCKER_BUILD_SUMMARY=false`, `DOCKER_BUILD_RECORD_UPLOAD=false` and `BUILDX_NO_DEFAULT_ATTESTATIONS=true`, so no build record, summary or provenance attestation can embed the GitHub event payload |
+
+### Image namespace and public pull requests
+
+All executable publishing, compose and deployment defaults target
+`ghcr.io/woyin/rdtools-oss`, a package dedicated to this public repository. The
+workflows never derive the image name from `github.repository` and never write
+to the package of the private repository. `ci.yml` runs pull requests with
+`permissions: contents: read`, uses no secrets and never pushes; the merge guard
+requires an owner comment; and `container-images.yml` publishes only for a green
+`CI` of a push to the default branch of this repository, so an untrusted pull
+request can neither write a package nor reach `CD`. `.github/scripts/workflow-image-namespace.test.mjs`
+enforces this in CI.
 
 ### Image builds and personal data
 
@@ -89,9 +101,14 @@ gh run view "$run_id" --repo woyin/RDTools --json headSha,headBranch,event,concl
 Why a non-default branch cannot publish: `ci.yml` declares `permissions:
 contents: read`, references no `secrets.`, and its `image` job builds with
 `load: true` and never pushes; `container-images.yml` reaches `workflow_run`
-only for `branches: [main, master]` and otherwise runs on `v*` tags or manual
-dispatch; `cd.yml` runs only by manual dispatch or `workflow_call`. Keep the
-branch until the run is read, then delete it if it is no longer needed.
+only for `branches: [main, master]`, and its build and deploy jobs additionally
+require `github.event.workflow_run.event == 'push'`,
+`head_repository.full_name == github.repository` and
+`head_branch == github.event.repository.default_branch`, so a pull request
+(including a fork or a branch named like the default branch) cannot publish or
+deploy; it otherwise runs on `v*` tags or manual dispatch; `cd.yml` runs only by
+manual dispatch or `workflow_call`. Keep the branch until the run is read, then
+delete it if it is no longer needed.
 
 For a PR adding or modifying at most 20 standalone `frontend/src/__tests__/**/*.test.*` files only, one Vitest job runs those files. Type checking, linting, API verification and the frontend build still run. The image and browser jobs skip this case. Renames, deletions, helpers and mixed source changes keep the normal matrix. A mismatch with the event's base or head SHA triggers all checks. Run `node .github/scripts/test-impact.mjs` from the repository root with Bash and jq to replay the classifier offline.
 

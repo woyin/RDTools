@@ -7,7 +7,7 @@
 # RDTOOLS_PORT, ...). Optional inputs:
 #   GHCR_USER, GHCR_TOKEN   log in to GHCR to pull the private image
 #   RDTOOLS_DEPLOY_PULL=0   use an image already loaded locally instead of pulling
-#   RDTOOLS_IMAGE           the image to run; defaults to ghcr.io/woyin/rdtools:<tag>
+#   RDTOOLS_IMAGE           the image to run; defaults to ghcr.io/woyin/rdtools-oss:<tag>
 #   RDTOOLS_BUILD_COMMIT    the commit /health/version must report after the restart
 # The script exits non-zero and prints the service logs when the stack does not
 # become ready, so a failed deployment never looks successful.
@@ -60,4 +60,4 @@ if [ -n "${RDTOOLS_BUILD_COMMIT:-}" ]; then
   fi
 fi
 
-echo "ready: ${RDTOOLS_IMAGE:-ghcr.io/woyin/rdtools:${RDTOOLS_IMAGE_TAG:-latest}} on $base"
+echo "ready: ${RDTOOLS_IMAGE:-ghcr.io/woyin/rdtools-oss:${RDTOOLS_IMAGE_TAG:-latest}} on $base"

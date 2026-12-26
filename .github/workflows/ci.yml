@@ -144,7 +144,7 @@ jobs:
         run: node --test docs/ops/full-go/migration-expectations.test.mjs
 
   workflow-config:
-    name: Workflow build provenance guard
+    name: Workflow provenance and image namespace guard
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -154,6 +154,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Verify build steps disable provenance, build records and summary
         run: node --test .github/scripts/workflow-build-provenance.test.mjs
+      - name: Verify the public image namespace and the pull request boundary
+        run: node --test .github/scripts/workflow-image-namespace.test.mjs
 
   go-static:
     name: Go build, vet and static gates

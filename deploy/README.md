@@ -1,6 +1,6 @@
 # 部署
 
-生产部署只有一个制品：`ghcr.io/woyin/rdtools` 镜像。流水线保证进入生产的每个提交都经过验证：
+生产部署只有一个制品：`ghcr.io/woyin/rdtools-oss` 镜像。流水线保证进入生产的每个提交都经过验证：
 
 1. `CI` 在提交上通过（测试、静态门禁、E2E、镜像启动检查）。
 2. `Container image` 构建镜像，用根目录的 `compose.yaml` 把整套服务跑起来并通过 `docs/ops/full-go/verify-compose.mjs` 的验收旅程，然后才发布 `sha-<前 7 位>`、`master`、`latest` 标签。
@@ -8,7 +8,7 @@
 
 ## 主机准备
 
-主机需要 Docker 与 compose 插件。镜像在私有的 GHCR 包里，主机先用有 `read:packages` 权限的令牌登录一次：
+主机需要 Docker 与 compose 插件。镜像发布到 GHCR 包 `ghcr.io/woyin/rdtools-oss`。公开仓库下该包默认匿名可拉取；若把它设为私有，主机先用有 `read:packages` 权限的令牌登录一次：
 
 ```sh
 echo "<token>" | docker login ghcr.io -u <github-user> --password-stdin
@@ -47,13 +47,13 @@ docker compose --env-file /etc/rdtools/production.env exec backend rdtools-admin
 | Secrets | `DEPLOY_WEBHOOK_SECRET`（可选） | 校验 webhook 签名的共享密钥 |
 | Variables | `PRODUCTION_URL` | 生产地址，CD 用它的 `/health/readiness` 做部署后检查 |
 
-`CD` 发送 `POST`，正文例如 `{"repository":"woyin/RDTools","sha":"<完整提交>","image":"ghcr.io/woyin/rdtools:sha-abc1234","workflow":"CD"}`；设置了密钥时带请求头 `X-RDTools-Signature: sha256=<正文的 HMAC-SHA256 十六进制>`。接收端校验签名后执行：
+`CD` 发送 `POST`，正文例如 `{"repository":"woyin/RDTools","sha":"<完整提交>","image":"ghcr.io/woyin/rdtools-oss:sha-abc1234","workflow":"CD"}`；设置了密钥时带请求头 `X-RDTools-Signature: sha256=<正文的 HMAC-SHA256 十六进制>`。接收端校验签名后执行：
 
 ```sh
 RDTOOLS_IMAGE_TAG="sha-${sha:0:7}" deploy/deploy.sh --env-file /etc/rdtools/production.env
 ```
 
-在以上三项配置之前，`CD` 只确认镜像已发布，不部署。
+在以上三项配置之前，`CD` 只确认镜像已发布，不部署。公开仓库若未配置这三项，部署 webhook 步骤直接跳过，公开 PR 也无法触发 `CD`：`Container image` 只接受本仓库默认分支推送的成功 `CI` 运行。
 
 ## 合并纪律
 

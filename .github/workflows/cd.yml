@@ -29,7 +29,7 @@ permissions:
   packages: read
 
 env:
-  IMAGE: ghcr.io/woyin/rdtools
+  IMAGE: ghcr.io/woyin/rdtools-oss
   DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
   DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
   PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}

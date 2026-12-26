@@ -20,7 +20,7 @@ x-environment: &environment
   RDTOOLS_AI__GOOGLE__API_BASE: ${RDTOOLS_AI__GOOGLE__API_BASE:-}
   RDTOOLS_AI__GOOGLE__MODEL: ${RDTOOLS_AI__GOOGLE__MODEL:-}
 x-go: &go
-  image: ${RDTOOLS_IMAGE:-ghcr.io/woyin/rdtools:${RDTOOLS_IMAGE_TAG:-latest}}
+  image: ${RDTOOLS_IMAGE:-ghcr.io/woyin/rdtools-oss:${RDTOOLS_IMAGE_TAG:-latest}}
   build:
     context: .
     args:
