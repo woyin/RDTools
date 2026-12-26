@@ -17,7 +17,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/rdtools-server ./cmd/server && \
     CGO_ENABLED=0 go build -trimpath -o /out/rdtools-admin ./cmd/admin && \
     CGO_ENABLED=0 go build -trimpath -o /out/rdtools-mcp ./cmd/mcp
 
-FROM alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+FROM alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN apk add --no-cache ca-certificates git tzdata && \
     addgroup -S rdtools && adduser -S -G rdtools rdtools && \
     mkdir -p /app/uploads /app/code_agent_workspaces && chown -R rdtools:rdtools /app
