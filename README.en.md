@@ -63,7 +63,20 @@ scripts/quickstart-stop.sh --purge  # also delete the credentials file outside t
 
 Details and supported environment variables (`RDTOOLS_QUICKSTART_HOME`, `RDTOOLS_QUICKSTART_PORT`, `RDTOOLS_QUICKSTART_WAIT_SECONDS`) are in [deploy/quickstart/README.md](deploy/quickstart/README.md).
 
+### Container image (GHCR)
+
+`ghcr.io/woyin/rdtools-oss` is Public and can be pulled anonymously (single-platform `linux/amd64`, verified):
+
+```sh
+docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # pinned to the verified commit ecbcc47
+docker pull ghcr.io/woyin/rdtools-oss:latest        # latest verified build from the default branch
+```
+
+Available tags right now: `sha-ecbcc47`, `master` and `latest`. Version-tag images (such as `0.1.0`) are not published yet and require pushing the `v0.1.0` tag first.
+
 ## Documentation and demo entry points
+
+Online addresses: documentation portal <https://woyin.github.io/RDTools/> · public demo <https://woyin.github.io/RDTools/demo/> (both live, anonymous access returns 200).
 
 ### Public demo (synthetic data in the browser)
 
@@ -96,7 +109,7 @@ cd /tmp/rdtools-preview && python3 -m http.server 8099
 
 To preview the documentation portal alone, run `node scripts/build-oss-site.mjs --out /tmp/rdtools-site`; that output has no `demo/`, so the demo link returns 404. Stitching and deployment layout are in [docs/site/README.md](docs/site/README.md).
 
-`.github/workflows/pages.yml` defines the GitHub Pages publication (`https://woyin.github.io/RDTools/` for the documentation portal and `/RDTools/demo/` for the demo). **GitHub Pages is not enabled yet**: the repository owner must select GitHub Actions under Settings → Pages (or push to `master` / manually dispatch the workflow) before anything is published; the online addresses above are unreachable until then. Portal source and stitching instructions are in [docs/site/README.md](docs/site/README.md).
+`.github/workflows/pages.yml` publishes the documentation portal and public demo to GitHub Pages, and both are live (anonymous access returns 200): documentation portal <https://woyin.github.io/RDTools/>, public demo <https://woyin.github.io/RDTools/demo/>. Documentation pages live at `/RDTools/docs/<slug>.html` (`overview`, `quickstart`, `demo`, `flows`, `transition`, `rql`, `coding-governance`, `deploy`, `ci`, `governance`, `security`, `roadmap`, `en`), and the in-site search index is `/RDTools/search-index.json`. Every push to `master` rebuilds them; portal source and stitching instructions are in [docs/site/README.md](docs/site/README.md).
 
 ## Architecture
 
@@ -147,10 +160,10 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 ## Project status and boundaries
 
-- **Versions and releases**: the repository has no versioned git tag or GitHub Release yet; [CHANGELOG.md](CHANGELOG.md) only records `[Unreleased]`. Pushing a `vX.Y.Z` tag triggers the version image and Release workflows, provided the commit has already passed `CI` on the default branch (see [docs/ci.md](docs/ci.md)).
-- **Container image**: workflows always publish to `ghcr.io/woyin/rdtools-oss`. A package first published from a personal account starts private and does not inherit repository visibility; the repository owner must switch the package to Public once before anonymous pulls work (see [deploy/README.md](deploy/README.md)).
+- **Versions and releases**: the repository currently has 0 versioned git tags and 0 GitHub Releases; [CHANGELOG.md](CHANGELOG.md) holds the first-release `v0.1.0` change log (**pending release**; the `v0.1.0` tag has not been created yet). Pushing that tag triggers the version image and Release workflows, provided the commit has already passed `CI` on the default branch (see [docs/ci.md](docs/ci.md)).
+- **Container image**: workflows always publish to `ghcr.io/woyin/rdtools-oss`; the package is now Public and anonymous pulls work (see "Container image (GHCR)" above). Available tags right now: `sha-ecbcc47`, `master` and `latest`; there is no version-tag image such as `0.1.0` yet. A package first published from a personal account starts private and does not inherit repository visibility; anonymous pulls only work after the owner switches it to Public (see [deploy/README.md](deploy/README.md)).
 - **Deployment**: the repository contains no real production environment, credentials or data; automatic deployment runs only after you configure your own webhook.
-- **Pages**: the online documentation and demo addresses are unreachable until the repository owner enables GitHub Pages (see "Documentation and demo entry points" above).
+- **Pages**: GitHub Pages is enabled; the documentation portal <https://woyin.github.io/RDTools/> and demo <https://woyin.github.io/RDTools/demo/> are live (anonymous 200).
 - **Data**: tests, screenshots and demo data in this repository are all synthetic.
 
 ## Delivery pipeline
@@ -178,7 +191,7 @@ Every pull request runs `CI`: Go build/vet and static gates, five PostgreSQL-bac
 
 - Contribution flow, commit and PR conventions are in [CONTRIBUTING.md](CONTRIBUTING.md); use [.github/ISSUE_TEMPLATE/](.github/ISSUE_TEMPLATE/) and [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md).
 - Governance and the current maintainer situation are in [GOVERNANCE.md](GOVERNANCE.md) (currently maintained by repository owner `woyin`; there is no standalone Code of Conduct file yet).
-- Report security issues privately as described in [SECURITY.md](SECURITY.md): never disclose vulnerability details in a public issue, pull request or commit. GitHub private vulnerability reporting must first be enabled by the repository owner under Settings → Security; until then follow the minimal-issue route in SECURITY.md.
+- Report security issues privately as described in [SECURITY.md](SECURITY.md): never disclose vulnerability details in a public issue, pull request or commit. GitHub private vulnerability reporting is enabled and can be used directly; see [SECURITY.md](SECURITY.md) for details.
 - Set your Git author email to a GitHub noreply address (such as `ID+woyin@users.noreply.github.com`) and never commit real data, secrets, personal emails or absolute local paths.
 - See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md) for directions and changes.
 

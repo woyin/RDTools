@@ -10,7 +10,14 @@
 
 主机需要 Docker 与 compose 插件。镜像发布到 GHCR 包 `ghcr.io/woyin/rdtools-oss`。
 
-GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者需在包设置里把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public 一次（属远端操作）；在改公开之前，或决定保持私有时，主机先用有 `read:packages` 权限的令牌登录一次：
+GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者已把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public，因此现在可以匿名拉取（已实测，单平台 `linux/amd64`）：
+
+```sh
+docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 当前已验收提交 ecbcc47 的镜像
+docker pull ghcr.io/woyin/rdtools-oss:latest        # 默认分支最新通过验收的构建
+```
+
+当前可用标签：`sha-ecbcc47`、`master`、`latest`；版本标签镜像（如 `0.1.0`、`0.1`）尚未发布，需先推送 `v0.1.0` 标签才会出现（见下文「版本发布」）。若包被改回 private 或遇到匿名拉取限制，主机先用有 `read:packages` 权限的令牌登录一次：
 
 ```sh
 echo "<token>" | docker login ghcr.io -u <github-user> --password-stdin
@@ -44,6 +51,8 @@ RDTOOLS_IMAGE_TAG=sha-abc1234 deploy/deploy.sh --env-file /etc/rdtools/productio
 
 重跑同一标签是幂等的：镜像标签按同一提交重建，已存在的 Release 保持不变。版本标签构建不会调用 `CD`，生产部署仍只由默认分支推送后的成功 `CI` 触发（见下文）。
 
+首版变更记录见 [CHANGELOG.md](../CHANGELOG.md) 的 `v0.1.0` 条目；该标签**尚未创建**，`0.1.0` 镜像与 GitHub Release 目前都不存在。
+
 首个管理员：
 
 ```sh
@@ -70,7 +79,7 @@ RDTOOLS_IMAGE_TAG="sha-${sha:0:7}" deploy/deploy.sh --env-file /etc/rdtools/prod
 
 ## 合并纪律
 
-GitHub Free 的私有仓库不能开分支保护，Merge 按钮不会拦截未通过的 PR。两条替代约束：
+当前公开仓库的 `master` 尚未启用分支保护或 ruleset（GitHub Free 的私有仓库不能开分支保护），Merge 按钮不会拦截未通过的 PR。两条替代约束：
 
 - 在 PR 下评论 `/merge`（仅仓库所有者）：`Merge when green` 工作流等全部检查通过后才合并；可用 Secret `MERGE_TOKEN`（个人访问令牌）让合并自动触发后续流水线，否则工作流会自己为合并提交依次启动并等待 `CI`、`Container image` 和 `CD`：默认令牌发起的运行不会再联动后续工作流，所以这两级由守卫带上传入的 `commit` 手动触发，镜像工作流会先核对这次提交确有成功的 `CI`。
 - 本地克隆执行一次 `git config core.hooksPath .githooks`：之后向 `master` 的推送若包含任何没有成功 `CI` 运行的提交会被拒绝。紧急情况用 `PUSH_UNVERIFIED=1 git push` 明确绕过。

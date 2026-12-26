@@ -2,6 +2,18 @@
 
 纯静态、零第三方依赖、零外部脚本与跟踪的中文优先文档门户源码。
 
+## 线上地址
+
+文档门户与演示已由 `.github/workflows/pages.yml` 发布到 GitHub Pages，每次 `master` 推送自动重建（匿名访问均返回 200）：
+
+| 地址 | 内容 |
+| --- | --- |
+| <https://woyin.github.io/RDTools/> | 文档门户首页（14 页） |
+| <https://woyin.github.io/RDTools/docs/overview.html> | 项目概览（来自 `README.md`） |
+| <https://woyin.github.io/RDTools/docs/<slug>.html> | 各文档页：`quickstart`、`demo`、`flows`、`transition`、`rql`、`coding-governance`、`deploy`、`ci`、`governance`、`security`、`roadmap`、`en` |
+| <https://woyin.github.io/RDTools/demo/> | 公开演示（Hash 路由，如 `#/work-items`、`#/board`） |
+| <https://woyin.github.io/RDTools/search-index.json> | 站内检索索引 |
+
 ## 目录
 
 | 路径 | 说明 |

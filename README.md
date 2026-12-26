@@ -63,7 +63,20 @@ scripts/quickstart-stop.sh --purge  # 同时删除仓库外的凭据文件
 
 细节与可用环境变量（`RDTOOLS_QUICKSTART_HOME`、`RDTOOLS_QUICKSTART_PORT`、`RDTOOLS_QUICKSTART_WAIT_SECONDS`）见 [deploy/quickstart/README.md](deploy/quickstart/README.md)。
 
+### 容器镜像（GHCR）
+
+`ghcr.io/woyin/rdtools-oss` 已设为 Public，可匿名拉取（单平台 `linux/amd64`，已实测）：
+
+```sh
+docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 固定到已验收提交 ecbcc47
+docker pull ghcr.io/woyin/rdtools-oss:latest        # 默认分支最新通过验收的构建
+```
+
+当前可用标签：`sha-ecbcc47`、`master`、`latest`；版本标签镜像（如 `0.1.0`）尚未发布，需先推送 `v0.1.0` 标签。
+
 ## 文档与演示入口
+
+线上地址：文档门户 <https://woyin.github.io/RDTools/> · 公开演示 <https://woyin.github.io/RDTools/demo/>（均已上线，匿名访问 200）。
 
 ### 公开演示（浏览器内合成数据）
 
@@ -96,7 +109,7 @@ cd /tmp/rdtools-preview && python3 -m http.server 8099
 
 只预览文档门户可运行 `node scripts/build-oss-site.mjs --out /tmp/rdtools-site`，但该产物不含 `demo/`，演示入口会 404；完整拼装与部署目录见 [docs/site/README.md](docs/site/README.md)。
 
-`.github/workflows/pages.yml` 已定义 GitHub Pages 发布（`https://woyin.github.io/RDTools/` 为文档门户，`/RDTools/demo/` 为演示）。**Pages 目前尚未启用**：需仓库所有者在 Settings → Pages 选择 GitHub Actions（或推送 `master` 后手动触发该工作流）才会发布；启用前上述线上地址不可访问。门户源码与拼装说明见 [docs/site/README.md](docs/site/README.md)。
+`.github/workflows/pages.yml` 将文档门户与公开演示发布到 GitHub Pages，现已上线（匿名访问均返回 200）：文档门户 <https://woyin.github.io/RDTools/>，公开演示 <https://woyin.github.io/RDTools/demo/>。文档页为 `/RDTools/docs/<slug>.html`（`overview`、`quickstart`、`demo`、`flows`、`transition`、`rql`、`coding-governance`、`deploy`、`ci`、`governance`、`security`、`roadmap`、`en`），站内检索索引为 `/RDTools/search-index.json`。每次 `master` 推送自动重建；门户源码与拼装说明见 [docs/site/README.md](docs/site/README.md)。
 
 ## 架构
 
@@ -149,10 +162,10 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 ## 项目状态与边界
 
-- **版本与发布**：仓库目前没有带版本号的 git tag 或 GitHub Release，[CHANGELOG.md](CHANGELOG.md) 仅记录 `[Unreleased]`。推送 `vX.Y.Z` 标签会触发版本镜像与 Release 工作流，前提是该提交已在默认分支通过 `CI`（见 [docs/ci.md](docs/ci.md)）。
-- **容器镜像**：工作流固定发布 `ghcr.io/woyin/rdtools-oss`。个人账户首次发布的 GHCR 包默认私有，且可见性不继承仓库；仓库所有者需在包设置中把该包改为 Public 一次，之后匿名拉取才可用（见 [deploy/README.md](deploy/README.md)）。
+- **版本与发布**：仓库目前有 0 个版本化 git tag、0 个 GitHub Release；[CHANGELOG.md](CHANGELOG.md) 已整理首版 `v0.1.0` 变更记录（**待发布**，`v0.1.0` 标签尚未创建）。推送该标签会触发版本镜像与 Release 工作流，前提是该提交已在默认分支通过 `CI`（见 [docs/ci.md](docs/ci.md)）。
+- **容器镜像**：工作流固定发布 `ghcr.io/woyin/rdtools-oss`；该 GHCR 包已设为 Public，可匿名拉取（见上文「容器镜像（GHCR）」）。当前可用标签 `sha-ecbcc47`、`master`、`latest`，尚无 `0.1.0` 等版本标签镜像。个人账户首次发布的 GHCR 包默认私有且可见性不继承仓库，改为 Public 后匿名拉取才可用（见 [deploy/README.md](deploy/README.md)）。
 - **部署**：仓库不包含任何真实生产环境、凭据或数据；自动部署仅在你自己配置 webhook 后生效。
-- **Pages**：线上文档与演示地址在仓库所有者启用 GitHub Pages 前不可访问（见上文「文档与演示入口」）。
+- **Pages**：GitHub Pages 已启用，文档门户 <https://woyin.github.io/RDTools/> 与演示 <https://woyin.github.io/RDTools/demo/> 均已上线（匿名访问 200）。
 - **数据**：仓库内的测试、截图与演示数据全部为合成内容。
 
 ## 交付流水线
@@ -180,7 +193,7 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 - 贡献流程、提交与 PR 规范见 [CONTRIBUTING.md](CONTRIBUTING.md)；使用 [.github/ISSUE_TEMPLATE/](.github/ISSUE_TEMPLATE/) 与 [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md)。
 - 治理与维护者现状见 [GOVERNANCE.md](GOVERNANCE.md)（当前由仓库所有者 `woyin` 维护；尚无独立 Code of Conduct 文件）。
-- 安全问题按 [SECURITY.md](SECURITY.md) 私下报告：不要在公开 issue、PR 或提交中披露漏洞细节。GitHub 私有漏洞上报需仓库所有者先在 Settings → Security 启用；未启用时按 SECURITY.md 的最小 issue 方式联系维护者。
+- 安全问题按 [SECURITY.md](SECURITY.md) 私下报告：不要在公开 issue、PR 或提交中披露漏洞细节。GitHub 私有漏洞上报（Private vulnerability reporting）已启用，可直接使用；细节见 [SECURITY.md](SECURITY.md)。
 - 请将 Git author email 设为 GitHub noreply 地址（如 `ID+woyin@users.noreply.github.com`），不要提交真实数据、密钥、个人邮箱或本机绝对路径。
 - 路线与变更见 [ROADMAP.md](ROADMAP.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
