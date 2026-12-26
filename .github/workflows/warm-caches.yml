@@ -20,7 +20,7 @@ permissions:
   contents: read
 concurrency: warm-build-caches
 env:
-  NODE_VERSION: '22'
+  NODE_VERSION: '26'
 jobs:
   go:
     if: github.event_name != 'push'

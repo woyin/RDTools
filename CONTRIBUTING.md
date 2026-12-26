@@ -11,7 +11,7 @@
 
 ## 开发环境 / Development
 
-- 后端：Go 1.26（见 `backend-go/go.mod`）。
+- 后端：Go 1.27（见 `backend-go/go.mod`）。
 - 前端：Node.js 与 `frontend/package.json` 中的依赖。
 - 数据库：PostgreSQL 17；缓存：Redis。
 

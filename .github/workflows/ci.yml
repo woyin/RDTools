@@ -31,7 +31,7 @@ permissions:
 
 env:
   # The runner image ships this Node major line, and the image builds with it.
-  NODE_VERSION: '22'
+  NODE_VERSION: '26'
   # Go test shards; .github/scripts/go-test-shard.sh documents the format.
   # "name=regex" claims packages, "name=regex:k/n" also spreads the tests of
   # those packages over n runners, and the entry with an empty regex is the
@@ -295,7 +295,7 @@ jobs:
         working-directory: .
         run: |
           # The stub image is built offline from a pinned public base image.
-          docker pull node:22-bookworm-slim
+          docker pull node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
           docker build --network=none -t rdtools-sandbox-stub:local deploy/sandbox
       - name: Real Docker sandbox execution path and workspace mountability
         env:

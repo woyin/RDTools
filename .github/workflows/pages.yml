@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  NODE_VERSION: '22'
+  NODE_VERSION: '26'
   # Both entries are served from the project site sub-path.
   PAGES_BASE: '/RDTools/'
   DEMO_BASE: '/RDTools/demo/'
