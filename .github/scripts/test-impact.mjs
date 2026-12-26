@@ -41,5 +41,41 @@ try {
   check([test], full, {EVENT: 'workflow_dispatch'})
   check([{...test, filename: file + '\nREADME.md'}], full)
   check(Array(21).fill(test), ui)
-  console.log(`${passed} impact cases passed`)
+  // Release-gating scripts under docs/ops/full-go are code, not prose; the
+  // surrounding docs stay on the lightweight path.
+  check([{filename: 'docs/ops/full-go/verify-compose.mjs'}], full)
+  check([{filename: 'docs/ops/full-go/migration-expectations.test.mjs'}], full)
+  check([{filename: 'docs/enterprise-security-ops.md'}], [false, false, []])
+  // The push filter of the same workflow decides whether a push runs at all.
+  // Evaluate its patterns in order the way GitHub does: the last match wins.
+  const ignore = []
+  for (const line of ci.split('    paths-ignore:\n')[1].split('\n')) {
+    const entry = line.trim()
+    if (!entry.startsWith('- ')) break
+    ignore.push(entry.slice(2).replace(/^'(.*)'$/, '$1'))
+  }
+  assert.ok(ignore.length > 0, 'ci.yml declares no push paths-ignore')
+  const glob = (pattern) => new RegExp('^' + pattern
+    .replace(/[.+^$()|[\]\\{}]/g, '\\$&')
+    .replace(/\*\*/g, '\u0000')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\u0000/g, '.*')
+    .replace(/\?/g, '[^/]') + '$')
+  const ignored = (path) => ignore.reduce((state, pattern) => {
+    const negated = pattern.startsWith('!')
+    return glob(negated ? pattern.slice(1) : pattern).test(path) ? !negated : state
+  }, false)
+  const push = [
+    ['docs/ops/full-go/verify-compose.mjs', false],
+    ['docs/ops/full-go/migration-expectations.mjs', false],
+    ['docs/ops/full-go/migration-expectations.test.mjs', false],
+    ['docs/ci.md', true],
+    ['docs/plans/2026-09-28-jira-replacement/verify-all.sh', true],
+    ['README.md', true],
+    ['deploy/deploy.sh', true],
+    ['scripts/anything.sh', true],
+    ['backend-go/main.go', false],
+  ]
+  for (const [path, want] of push) assert.equal(ignored(path), want, 'push filter: ' + path)
+  console.log(`${passed} impact cases and ${push.length} push-filter cases passed`)
 } finally { rmSync(tmp, {recursive: true, force: true}) }

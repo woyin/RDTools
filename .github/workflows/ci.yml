@@ -5,9 +5,15 @@ on:
     branches: [main, master]
     # A push that changes none of the code paths has nothing to verify, build
     # or deploy, so the whole workflow stays skipped. Pull requests always run.
+    # docs/ops/full-go holds the release acceptance journey and the migration
+    # expectations it derives from the graph: those scripts gate publishing, so
+    # a push that touches them must run CI instead of being filtered as prose.
+    # The rest of docs/ is markdown or evidence data and stays ignored.
     paths-ignore:
-      - 'docs/**'
       - '**.md'
+      - 'docs/archive/**'
+      - 'docs/plans/**'
+      - 'docs/verification/**'
       - 'deploy/**'
       - 'scripts/**'
       - .env.example
@@ -119,6 +125,23 @@ jobs:
             echo "- Go jobs: $go"
             echo "- Frontend gates: $frontend"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The acceptance journey in the Container image workflow derives the migration
+  # count and head from backend-go/internal/migrate/graph.json through
+  # docs/ops/full-go/migration-expectations.mjs. It runs on every event rather
+  # than behind the changed-areas gate, so a docs-only change to those scripts
+  # still proves they agree with the committed graph.
+  migration-expectations:
+    name: Migration expectations match the committed graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Run the migration expectation regressions
+        run: node --test docs/ops/full-go/migration-expectations.test.mjs
 
   go-static:
     name: Go build, vet and static gates
