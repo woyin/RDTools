@@ -25,6 +25,17 @@ All workflows live in `.github/workflows/`. This page is the map for reading a r
 | Docker sandbox integration | the real Docker sandbox tests (`-tags sandboxdocker`, so the Go shards never compile them) run against the offline stub image: local unix Docker socket, synthetic temp repository, no database, no secrets, `--network none` inside the container, nothing published |
 | Browser E2E (1/3, 2/3, 3/3) | the complete Playwright suite against a real backend, split by measured duration; the job sets `E2E_OIDC_IDP=1` and guarantees `psql` before starting, then shard 1 asserts the pilot spec ran without skips (see below) |
 | Delivery image | the image builds, has no Python, boots as a stack (pull requests and manual runs only; never on a push) |
+| Workflow build provenance guard | every `docker/build-push-action` step sets `provenance: false`, `DOCKER_BUILD_SUMMARY=false`, `DOCKER_BUILD_RECORD_UPLOAD=false` and `BUILDX_NO_DEFAULT_ATTESTATIONS=true`, so no build record, summary or provenance attestation can embed the GitHub event payload |
+
+### Image builds and personal data
+
+`docker/build-push-action` v7 generates provenance by default and, when the build
+summary is available, exports and uploads a `.dockerbuild` build record. Both carry
+`buildDefinition.internalParameters.github_event_payload`, which includes commit
+author names and email addresses. Every build step therefore sets
+`provenance: false` and disables the summary and the build record upload;
+`GIT_COMMIT` build args and image tags remain for traceability.
+`.github/scripts/workflow-build-provenance.test.mjs` enforces this in CI.
 
 ### Browser E2E prerequisites and the no-skip assertion
 

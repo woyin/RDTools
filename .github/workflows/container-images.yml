@@ -124,11 +124,18 @@ jobs:
           }
       - name: Build Go runtime for inspection
         uses: docker/build-push-action@v7
+        # No event payload (commit author name/email) in provenance, build
+        # records or the job summary; GIT_COMMIT and tags keep traceability.
+        env:
+          DOCKER_BUILD_SUMMARY: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 'true'
         with:
           context: .
           platforms: linux/amd64
           load: true
           tags: rdtools-go:inspect
+          provenance: false
           build-args: |
             GIT_COMMIT=${{ steps.rev.outputs.sha }}
           cache-from: type=gha,scope=rdtools
@@ -161,10 +168,18 @@ jobs:
           RDTOOLS_VERIFY_ENV_FILE="$env_file" RDTOOLS_VERIFY_PASSWORD="Accept-$(openssl rand -hex 8)-a1!" node docs/ops/full-go/verify-compose.mjs
       - name: Build and push
         uses: docker/build-push-action@v7
+        # Without provenance: false a public repository gets mode=max provenance,
+        # which embeds the full GitHub event payload. Disable provenance, the
+        # build record upload and the job summary; keep GIT_COMMIT and tags.
+        env:
+          DOCKER_BUILD_SUMMARY: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 'true'
         with:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: true
+          provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |

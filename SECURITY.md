@@ -3,10 +3,17 @@
 ## Reporting a vulnerability
 
 Report security problems privately, never in a public issue, pull request,
-discussion or commit. Use GitHub private vulnerability reporting: on
-`github.com/woyin/RDTools` open **Security → Report a vulnerability**
-(GitHub Security Advisories). Do not disclose the problem publicly before a
-fix is available.
+discussion or commit.
+
+The private channel is GitHub private vulnerability reporting. It is available
+only after the repository owner enables it in the repository settings
+(**Settings → Security → Private vulnerability reporting**). When enabled, open
+**Security → Report a vulnerability** (GitHub Security Advisories).
+
+If that entry point is not available, do not post vulnerability details
+anywhere public. Open a minimal issue that only asks the maintainer to enable
+private vulnerability reporting, and wait for the private channel before
+sharing any detail.
 
 A useful report states the affected commit or version, the steps to reproduce,
 and the impact you observed. Include only what is needed to reproduce the
@@ -17,8 +24,3 @@ problem.
 This policy covers the code in this repository. Deployments you run yourself
 are yours to secure; this repository publishes source and container images, not
 a hosted service.
-
-## Repository setting required
-
-Private vulnerability reporting must be enabled in the repository settings for
-the entry point above to exist.

@@ -143,6 +143,18 @@ jobs:
       - name: Run the migration expectation regressions
         run: node --test docs/ops/full-go/migration-expectations.test.mjs
 
+  workflow-config:
+    name: Workflow build provenance guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Verify build steps disable provenance, build records and summary
+        run: node --test .github/scripts/workflow-build-provenance.test.mjs
+
   go-static:
     name: Go build, vet and static gates
     needs: changes
@@ -376,10 +388,19 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - name: Build the delivery image
         uses: docker/build-push-action@v7
+        # docker/build-push-action v7 otherwise embeds the GitHub event payload
+        # (commit author name and email) in provenance, the build record artifact
+        # and the job summary. Keep GIT_COMMIT and the tags for traceability, but
+        # disable all three so no personal data leaves the runner.
+        env:
+          DOCKER_BUILD_SUMMARY: 'false'
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 'true'
         with:
           context: .
           platforms: linux/amd64
           load: true
+          provenance: false
           tags: rdtools-go:ci
           build-args: |
             GIT_COMMIT=${{ github.sha }}
