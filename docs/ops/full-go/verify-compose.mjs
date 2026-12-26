@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { assertMigrationStatus, loadGraph } from './migration-expectations.mjs';
 
 const composeArgs = ['compose', ...(process.env.RDTOOLS_VERIFY_ENV_FILE ? ['--env-file',process.env.RDTOOLS_VERIFY_ENV_FILE] : [])];
 const compose = (...args) => execFileSync('docker', [...composeArgs, ...args], {encoding:'utf8', stdio:['pipe','pipe','pipe']});
@@ -16,7 +17,9 @@ async function request(method, path, body, status=200, extra={}) {
 const json = async (method,path,body,status=200) => (await request(method,path,body,status)).json();
 function pass(message) { console.log(`PASS ${message}`); }
 const migration = JSON.parse(compose('logs','--no-log-prefix','migrate').trim().split('\n').find(line=>line.startsWith('{')));
-assert.equal(migration.supported.length,88);assert.deepEqual(migration.heads,['20261120_0041']);pass('empty database -> Go 88-revision migration head');
+const graph = loadGraph();
+const applied = assertMigrationStatus(migration, graph);
+pass(`empty database -> Go ${applied.count}-revision migration head ${applied.heads.join(',')}`);
 compose('exec','-T','backend','rdtools-server','readiness');pass('native Go readiness probe');
 const openapi=await json('GET','/openapi.json');assert(openapi.openapi.startsWith('3.'));assert(Object.keys(openapi.paths).length>0);pass('Go OpenAPI document through real frontend/API router');
 const home=await request('GET','/');assert((await home.text()).includes('<html'));pass('built frontend homepage');
