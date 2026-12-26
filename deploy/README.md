@@ -10,14 +10,15 @@
 
 主机需要 Docker 与 compose 插件。镜像发布到 GHCR 包 `ghcr.io/woyin/rdtools-oss`。
 
-GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者已把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public，因此现在可以匿名拉取（已实测，单平台 `linux/amd64`）：
+GHCR 包的可见性不继承仓库：个人账户首次发布的包默认是 private，匿名拉取会失败。仓库所有者已把 `ghcr.io/woyin/rdtools-oss` 的 visibility 改为 Public，因此现在可以匿名拉取（已实测，单平台 `linux/amd64`；`arm64` 需模拟运行）：
 
 ```sh
+docker pull ghcr.io/woyin/rdtools-oss:0.1.0        # 固定到首个发布版 v0.1.0（提交 ecbcc47）
 docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 当前已验收提交 ecbcc47 的镜像
 docker pull ghcr.io/woyin/rdtools-oss:latest        # 默认分支最新通过验收的构建
 ```
 
-当前可用标签：`sha-ecbcc47`、`master`、`latest`；版本标签镜像（如 `0.1.0`、`0.1`）尚未发布，需先推送 `v0.1.0` 标签才会出现（见下文「版本发布」）。若包被改回 private 或遇到匿名拉取限制，主机先用有 `read:packages` 权限的令牌登录一次：
+当前可用标签：`0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`。首个版本 `v0.1.0` 已于 2026-12-26 发布，发行说明见 <https://github.com/woyin/RDTools/releases/tag/v0.1.0>；生产环境建议固定到版本标签 `0.1.0` 而非 `latest`。若包被改回 private 或遇到匿名拉取限制，主机先用有 `read:packages` 权限的令牌登录一次：
 
 ```sh
 echo "<token>" | docker login ghcr.io -u <github-user> --password-stdin
@@ -51,7 +52,7 @@ RDTOOLS_IMAGE_TAG=sha-abc1234 deploy/deploy.sh --env-file /etc/rdtools/productio
 
 重跑同一标签是幂等的：镜像标签按同一提交重建，已存在的 Release 保持不变。版本标签构建不会调用 `CD`，生产部署仍只由默认分支推送后的成功 `CI` 触发（见下文）。
 
-首版变更记录见 [CHANGELOG.md](../CHANGELOG.md) 的 `v0.1.0` 条目；该标签**尚未创建**，`0.1.0` 镜像与 GitHub Release 目前都不存在。
+首个版本 `v0.1.0` 已于 2026-12-26 发布（标签 `v0.1.0` 指向提交 `ecbcc47`，Release：<https://github.com/woyin/RDTools/releases/tag/v0.1.0>），`0.1.0`、`0.1`、`sha-ecbcc47` 镜像标签可匿名拉取（单平台 `linux/amd64`）；首版变更记录见 [CHANGELOG.md](../CHANGELOG.md)。
 
 首个管理员：
 

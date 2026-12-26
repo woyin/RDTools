@@ -14,6 +14,8 @@
 | <https://woyin.github.io/RDTools/demo/> | 公开演示（Hash 路由，如 `#/work-items`、`#/board`） |
 | <https://woyin.github.io/RDTools/search-index.json> | 站内检索索引 |
 
+项目发行页：<https://github.com/woyin/RDTools/releases/tag/v0.1.0>（v0.1.0，2026-12-26）；固定版镜像 `ghcr.io/woyin/rdtools-oss:0.1.0`（单平台 `linux/amd64`）。
+
 ## 目录
 
 | 路径 | 说明 |

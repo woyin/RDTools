@@ -65,18 +65,19 @@ Details and supported environment variables (`RDTOOLS_QUICKSTART_HOME`, `RDTOOLS
 
 ### Container image (GHCR)
 
-`ghcr.io/woyin/rdtools-oss` is Public and can be pulled anonymously (single-platform `linux/amd64`, verified):
+`ghcr.io/woyin/rdtools-oss` is Public and can be pulled anonymously (single-platform `linux/amd64`, verified; `arm64` requires emulation):
 
 ```sh
+docker pull ghcr.io/woyin/rdtools-oss:0.1.0        # pinned to the first release v0.1.0 (commit ecbcc47)
 docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # pinned to the verified commit ecbcc47
 docker pull ghcr.io/woyin/rdtools-oss:latest        # latest verified build from the default branch
 ```
 
-Available tags right now: `sha-ecbcc47`, `master` and `latest`. Version-tag images (such as `0.1.0`) are not published yet and require pushing the `v0.1.0` tag first.
+Available tags right now: `0.1.0`, `0.1`, `sha-ecbcc47`, `master` and `latest`. The first release `v0.1.0` was published on 2026-12-26; release notes: <https://github.com/woyin/RDTools/releases/tag/v0.1.0>.
 
 ## Documentation and demo entry points
 
-Online addresses: documentation portal <https://woyin.github.io/RDTools/> · public demo <https://woyin.github.io/RDTools/demo/> (both live, anonymous access returns 200).
+Online addresses: documentation portal <https://woyin.github.io/RDTools/> · live demo <https://woyin.github.io/RDTools/demo/> (both live, anonymous access returns 200).
 
 ### Public demo (synthetic data in the browser)
 
@@ -160,8 +161,8 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 ## Project status and boundaries
 
-- **Versions and releases**: the repository currently has 0 versioned git tags and 0 GitHub Releases; [CHANGELOG.md](CHANGELOG.md) holds the first-release `v0.1.0` change log (**pending release**; the `v0.1.0` tag has not been created yet). Pushing that tag triggers the version image and Release workflows, provided the commit has already passed `CI` on the default branch (see [docs/ci.md](docs/ci.md)).
-- **Container image**: workflows always publish to `ghcr.io/woyin/rdtools-oss`; the package is now Public and anonymous pulls work (see "Container image (GHCR)" above). Available tags right now: `sha-ecbcc47`, `master` and `latest`; there is no version-tag image such as `0.1.0` yet. A package first published from a personal account starts private and does not inherit repository visibility; anonymous pulls only work after the owner switches it to Public (see [deploy/README.md](deploy/README.md)).
+- **Versions and releases**: the first release `v0.1.0` was published on 2026-12-26 ([GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0), tag pointing at commit `ecbcc47`); [CHANGELOG.md](CHANGELOG.md) records its changes. Future `vX.Y.Z` tags trigger the version image and Release workflows, provided the tagged commit has already passed `CI` on the default branch (see [docs/ci.md](docs/ci.md)).
+- **Container image**: workflows always publish to `ghcr.io/woyin/rdtools-oss`; the package is now Public and anonymous pulls work (see "Container image (GHCR)" above). Available tags right now: `0.1.0`, `0.1`, `sha-ecbcc47`, `master` and `latest`; images are published for `linux/amd64` only. A package first published from a personal account starts private and does not inherit repository visibility; anonymous pulls only work after the owner switches it to Public (see [deploy/README.md](deploy/README.md)).
 - **Deployment**: the repository contains no real production environment, credentials or data; automatic deployment runs only after you configure your own webhook.
 - **Pages**: GitHub Pages is enabled; the documentation portal <https://woyin.github.io/RDTools/> and demo <https://woyin.github.io/RDTools/demo/> are live (anonymous 200).
 - **Data**: tests, screenshots and demo data in this repository are all synthetic.

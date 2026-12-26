@@ -15,6 +15,7 @@ This file separates **landed** capabilities from **candidate** directions. Candi
 - 成本与报告：AI FinOps 成本与收益、周报 / 迭代复盘 / 试点报告（E25–E26）。
 - 工程化：Docker sandbox 执行隔离（`local` / `docker`）、`/merge` 合并守卫、pre-push 守卫、Dependabot、缓存预热工作流、并行分片 CI（见 [docs/ci.md](docs/ci.md)）。
 - 许可与社区：MIT License、[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[CHANGELOG.md](CHANGELOG.md)、[GOVERNANCE.md](GOVERNANCE.md)。
+- 发布：首个版本 `v0.1.0` 已于 2026-12-26 发布（标签 `v0.1.0` → 提交 `ecbcc47`，[GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)）；镜像 `ghcr.io/woyin/rdtools-oss:0.1.0` 可匿名拉取（单平台 `linux/amd64`）。
 
 ## 候选方向 / Candidates
 
@@ -27,7 +28,6 @@ This file separates **landed** capabilities from **candidate** directions. Candi
 - FinOps 人工投入表单的事项 / 迭代 / 人员选择器。
 - 在公开仓库启用分支保护（[docs/ci.md](docs/ci.md) 记录了私有仓库的限制；仓库公开后可评估）。
 - 独立的 Code of Conduct 与行为举报渠道（当前缺失，见 [GOVERNANCE.md](GOVERNANCE.md)）。
-- 发布带版本号的 tag 与正式 Release（当前无 git tag）。
 - 合并链的 `MERGE_TOKEN` 自动续跑（[docs/ci.md](docs/ci.md) 提到为可选项）。
 - AI 原生与 Jira 替代计划中的后续里程碑（见 `docs/plans/2026-09-28-jira-replacement/tasks.json` 与 `docs/archive/plans/`）。
 

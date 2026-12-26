@@ -3,20 +3,20 @@
 本文件记录 RDTools 的显著变更，格式参考 Keep a Changelog。
 日期为提交日期（YYYY-MM-DD），来源于仓库提交历史。
 
-仓库目前有 0 个版本化 git tag、0 个 GitHub Release：下面的 `v0.1.0` 是首版变更记录，**标签尚未创建**（待发布）。推送 `v0.1.0` 标签后，`Release` 工作流会用 `.github/release.yml` 生成 Release Notes，`Container image` 会发布 `0.1.0`、`0.1`、`sha-<7>` 镜像标签；在此之前不存在 `0.1.0` 镜像或 GitHub Release。新变更先记在 `[Unreleased]` 下。
+首个版本 `v0.1.0` 已于 2026-12-26 发布（标签 `v0.1.0` 指向提交 `ecbcc47`，[GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)）；`Container image` 已发布 `0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest` 镜像标签（单平台 `linux/amd64`）。新变更先记在 `[Unreleased]` 下。
 
 ## [Unreleased]
 
 （暂无新条目）
 
-## [v0.1.0] - 2026-12-26（待发布，标签尚未创建）
+## [v0.1.0] - 2026-12-26
 
 ### Added
 
-- 首个公开版本：MIT License、公开仓库，以及公开容器镜像 `ghcr.io/woyin/rdtools-oss`（已设为 Public，可匿名拉取 `sha-ecbcc47`、`master`、`latest`；单平台 `linux/amd64`）。
+- 首个公开版本：MIT License、公开仓库、首个 GitHub Release `v0.1.0`（2026-12-26，<https://github.com/woyin/RDTools/releases/tag/v0.1.0>），以及公开容器镜像 `ghcr.io/woyin/rdtools-oss`（已设为 Public，可匿名拉取 `0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`；单平台 `linux/amd64`）。
 - 公开文档门户与公开演示上线：<https://woyin.github.io/RDTools/>（14 页文档、站内检索、CSP 同源、无外部请求）与 <https://woyin.github.io/RDTools/demo/>（浏览器内合成数据，不连接后端）。
 - 中英文 README（`README.md`、`README.en.md`）、真实截图、架构图与品牌资产。
-- Go 后端全量迁移：提交记录含 88 个数据库迁移、103 个 MCP 工具与后台执行器（2026-11-20）。
+- Go 后端全量迁移：提交记录含 97 个数据库迁移（迁移头 `20261225_0050`，依据 `backend-go/internal/migrate/graph.json`）、103 个 MCP 工具与后台执行器（2026-11-20 首次迁移时为 88 个，后随 0047–0050 等增至 97 个）。
 - 前端 React 19 + TypeScript 应用：事项详情、看板、迭代、RQL 搜索与保存过滤器、我的工作、追溯矩阵。
 - 治理能力（E18–E28）：工作台权限计数、事项详情分组、治理页深链、项目向导与模板、企业流程模板与团队规范、编码执行隔离与提交回链、四类节点追溯、成本与收益、周报 / 迭代复盘 / 试点报告、OIDC/SCIM/权限审计/组织隔离、异常中心 / 系统健康 / Agent 追踪（2026-12-26 合入）。
 - 企业能力：OIDC 登录、SCIM 2.0 同步、权限矩阵与审计日志、组织隔离（`strict` / `portfolio_logical`）。

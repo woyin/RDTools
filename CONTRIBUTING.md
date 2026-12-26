@@ -45,7 +45,7 @@ cd frontend && npm run generate:api-types && git diff --exit-code src/api/genera
 
 ## 安全 / Security
 
-不要在公开 issue、PR、讨论或提交中披露漏洞；按 [SECURITY.md](SECURITY.md) 报告。
+不要在公开 issue、PR、讨论或提交中披露漏洞；通过 GitHub 私密漏洞上报提交（仓库 **Security → Report a vulnerability**，或 <https://github.com/woyin/RDTools/security/advisories/new>）。详见 [SECURITY.md](SECURITY.md)。
 
 ## 治理与路线 / Governance and roadmap
 

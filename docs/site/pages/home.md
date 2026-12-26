@@ -12,6 +12,10 @@ RDTools 是一个可自托管的研发项目管理平台：后端为 Go，前端
 
 完整清单与候选方向见[路线图与变更记录](docs/roadmap.html)。
 
+## 发布与在线体验
+
+首个版本 `v0.1.0` 已于 2026-12-26 发布，发行说明见 [GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)。固定版容器镜像 `ghcr.io/woyin/rdtools-oss:0.1.0` 可匿名拉取（单平台 `linux/amd64`；`arm64` 需模拟运行）。在线体验：[在线演示](https://woyin.github.io/RDTools/demo/)。
+
 ## 文档地图
 
 | 目标 | 入口 |

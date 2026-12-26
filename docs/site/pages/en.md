@@ -5,7 +5,8 @@ RDTools is an open-source R&D project management platform: a Go backend, a React
 ## Start here
 
 - **Try it locally in one command**: [Quick start (Chinese)](docs/quickstart.html) — runs `scripts/quickstart.sh`, binds to loopback only, generates random credentials outside the repository and loads synthetic demo data.
-- **Online demo**: [Demo entry](demo/) — static frontend with in-browser synthetic data, no backend and no outbound requests.
+- **Online demo**: [Demo entry](demo/) — static frontend with in-browser synthetic data, no backend and no outbound requests; live at <https://woyin.github.io/RDTools/demo/>.
+- **Release and image**: [v0.1.0 release](https://github.com/woyin/RDTools/releases/tag/v0.1.0) (2026-12-26); pull `ghcr.io/woyin/rdtools-oss:0.1.0` (single-platform `linux/amd64`; `arm64` requires emulation).
 - **Repository overview**: [Project overview](docs/overview.html) — layout, verification commands, pipeline and license.
 
 ## Documentation map

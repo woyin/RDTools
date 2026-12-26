@@ -65,18 +65,19 @@ scripts/quickstart-stop.sh --purge  # 同时删除仓库外的凭据文件
 
 ### 容器镜像（GHCR）
 
-`ghcr.io/woyin/rdtools-oss` 已设为 Public，可匿名拉取（单平台 `linux/amd64`，已实测）：
+`ghcr.io/woyin/rdtools-oss` 已设为 Public，可匿名拉取（单平台 `linux/amd64`，已实测；`arm64` 需模拟运行）：
 
 ```sh
+docker pull ghcr.io/woyin/rdtools-oss:0.1.0        # 固定到首个发布版 v0.1.0（提交 ecbcc47）
 docker pull ghcr.io/woyin/rdtools-oss:sha-ecbcc47   # 固定到已验收提交 ecbcc47
 docker pull ghcr.io/woyin/rdtools-oss:latest        # 默认分支最新通过验收的构建
 ```
 
-当前可用标签：`sha-ecbcc47`、`master`、`latest`；版本标签镜像（如 `0.1.0`）尚未发布，需先推送 `v0.1.0` 标签。
+当前可用标签：`0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`。首个版本 `v0.1.0` 已于 2026-12-26 发布，发行说明见 <https://github.com/woyin/RDTools/releases/tag/v0.1.0>。
 
 ## 文档与演示入口
 
-线上地址：文档门户 <https://woyin.github.io/RDTools/> · 公开演示 <https://woyin.github.io/RDTools/demo/>（均已上线，匿名访问 200）。
+线上地址：文档门户 <https://woyin.github.io/RDTools/> · 在线体验（公开演示） <https://woyin.github.io/RDTools/demo/>（均已上线，匿名访问 200）。
 
 ### 公开演示（浏览器内合成数据）
 
@@ -162,8 +163,8 @@ node --test .github/scripts/*.test.mjs scripts/build-oss-site.test.mjs
 
 ## 项目状态与边界
 
-- **版本与发布**：仓库目前有 0 个版本化 git tag、0 个 GitHub Release；[CHANGELOG.md](CHANGELOG.md) 已整理首版 `v0.1.0` 变更记录（**待发布**，`v0.1.0` 标签尚未创建）。推送该标签会触发版本镜像与 Release 工作流，前提是该提交已在默认分支通过 `CI`（见 [docs/ci.md](docs/ci.md)）。
-- **容器镜像**：工作流固定发布 `ghcr.io/woyin/rdtools-oss`；该 GHCR 包已设为 Public，可匿名拉取（见上文「容器镜像（GHCR）」）。当前可用标签 `sha-ecbcc47`、`master`、`latest`，尚无 `0.1.0` 等版本标签镜像。个人账户首次发布的 GHCR 包默认私有且可见性不继承仓库，改为 Public 后匿名拉取才可用（见 [deploy/README.md](deploy/README.md)）。
+- **版本与发布**：首个版本 `v0.1.0` 已于 2026-12-26 发布（[GitHub Release](https://github.com/woyin/RDTools/releases/tag/v0.1.0)，标签指向提交 `ecbcc47`）；[CHANGELOG.md](CHANGELOG.md) 记录该版本变更。后续 `vX.Y.Z` 标签会触发版本镜像与 Release 工作流，前提是标签提交已在默认分支通过 `CI`（见 [docs/ci.md](docs/ci.md)）。
+- **容器镜像**：工作流固定发布 `ghcr.io/woyin/rdtools-oss`；该 GHCR 包已设为 Public，可匿名拉取（见上文「容器镜像（GHCR）」）。当前可用标签 `0.1.0`、`0.1`、`sha-ecbcc47`、`master`、`latest`，镜像仅提供 `linux/amd64` 单平台。个人账户首次发布的 GHCR 包默认私有且可见性不继承仓库，改为 Public 后匿名拉取才可用（见 [deploy/README.md](deploy/README.md)）。
 - **部署**：仓库不包含任何真实生产环境、凭据或数据；自动部署仅在你自己配置 webhook 后生效。
 - **Pages**：GitHub Pages 已启用，文档门户 <https://woyin.github.io/RDTools/> 与演示 <https://woyin.github.io/RDTools/demo/> 均已上线（匿名访问 200）。
 - **数据**：仓库内的测试、截图与演示数据全部为合成内容。
