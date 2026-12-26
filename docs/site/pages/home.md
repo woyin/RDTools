@@ -32,7 +32,7 @@ RDTools 是一个可自托管的研发项目管理平台：后端为 Go，前端
 
 | 层 | 技术 | 位置 |
 | --- | --- | --- |
-| 后端 | Go 1.26，15 个 internal 包，9 个 cmd | `backend-go/` |
+| 后端 | Go 1.27，15 个 internal 包，9 个 cmd | `backend-go/` |
 | 前端 | React 19、react-router 7、Vite 8、Tailwind 4 | `frontend/` |
 | 数据 | PostgreSQL 17 + Redis | `compose.yaml` |
 | 交付 | 单一镜像 + compose 验收旅程 | `.github/workflows/`、`deploy/` |

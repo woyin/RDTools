@@ -115,7 +115,7 @@ The `sandbox-docker` job is self-contained and needs no credentials; replay it
 locally with the same commands:
 
 ```bash
-docker pull node:22-bookworm-slim
+docker pull node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 docker build --network=none -t rdtools-sandbox-stub:local deploy/sandbox
 cd backend-go && SANDBOX_TEST_IMAGE=rdtools-sandbox-stub:local \
   go test -tags sandboxdocker -count=1 -v ./internal/execution

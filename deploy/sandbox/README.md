@@ -7,7 +7,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `Dockerfile` | 基于本机已有 `node:22-bookworm-slim` 离线构建的桩镜像，不拉取外部资源 |
+| `Dockerfile` | 基于本机已有 `node:26-bookworm-slim` 离线构建的桩镜像，不拉取外部资源 |
 | `agent-cli` | 合成"编码 CLI"桩：读 stdin prompt、探测网络隔离、在工作区写 `generated.txt` |
 | `verify-docker-sandbox.sh` | 一键验证：离线构建镜像 → 单元护栏 → 真实 runner 集成测试与可挂载性 → 隔离探测 → 商业 CLI 离线核实 |
 | `../../backend-go/internal/execution/sandbox_docker_integration_test.go` | 构建标签 `sandboxdocker` 的独立集成测试，调用真实 docker 与真实 runner |

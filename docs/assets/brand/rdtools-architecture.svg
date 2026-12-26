@@ -37,7 +37,7 @@
   </defs>
   <rect class="bg" x="0" y="0" width="1200" height="800"/>
   <text class="title" x="40" y="46">RDTools 架构总览</text>
-  <text class="subtitle" x="40" y="70">AI4Coding 研发管理平台 · Go 1.26 后端 + React 19 前端 + PostgreSQL 17 / Redis · 13 个可选功能模块由 RDTOOLS_FEATURES__&lt;NAME&gt;=true 开启</text>
+  <text class="subtitle" x="40" y="70">AI4Coding 研发管理平台 · Go 1.27 后端 + React 19 前端 + PostgreSQL 17 / Redis · 13 个可选功能模块由 RDTOOLS_FEATURES__&lt;NAME&gt;=true 开启</text>
 
   <!-- L1 clients -->
   <rect class="layer" x="28" y="92" width="1144" height="92" rx="16"/>
@@ -57,7 +57,7 @@
   <!-- L2 access -->
   <rect class="layer" x="28" y="204" width="1144" height="112" rx="16"/>
   <text class="layer-label" x="44" y="240">接入层</text>
-  <text class="layer-sub" x="44" y="258">cmd/server · Go 1.26</text>
+  <text class="layer-sub" x="44" y="258">cmd/server · Go 1.27</text>
   <rect class="box" x="170" y="224" width="230" height="76" rx="10"/>
   <text class="box-title" x="186" y="252">api</text>
   <text class="box-sub" x="186" y="272">REST /api/v1</text>
